@@ -63,6 +63,9 @@ const PATHS = [
   '/var/lib/neo4j/',
   '/data/diagram',
   '/data/expression',
+  // content-node's two folders for the interactor operations (spec 033 T006).
+  '/data/psicquic-cache',
+  '/data/custom-interactors',
   '/etc/nginx-reactome',
   '/etc/cron.d/certbot',
   '/root/.cache/ms-playwright',
