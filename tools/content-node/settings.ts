@@ -12,6 +12,16 @@
  */
 import { envSetting } from './graph.ts';
 
+/**
+ * A setting that must be a positive whole number, or its default: an unset,
+ * empty, fractional or non-numeric value never stops the service, and never
+ * becomes 0 (which would turn a limit off).
+ */
+export function positiveInteger(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value > 0 ? value : fallback;
+}
+
 export const settings = {
   /** The port to listen on: CONTENT_NODE_PORT, a number, or 4400. */
   port: (): number => Number(process.env['CONTENT_NODE_PORT']) || 4400,
@@ -45,6 +55,28 @@ export const settings = {
    * than another implementation or a fetch.
    */
   diagramFiles: (): string => process.env['DIAGRAM_FILES'] || '',
+
+  // The interactor operations moved from Java (spec 033, contracts/settings.md).
+  /** The PSICQUIC answers' cache folder; none set, nothing is cached. */
+  psicquicCache: (): string => process.env['PSICQUIC_CACHE'] || '',
+  /** How long a cached PSICQUIC answer is kept, in seconds: a day. */
+  psicquicCacheSeconds: (): number => positiveInteger('PSICQUIC_CACHE_SECONDS', 86_400),
+  /** The cache's cap on disk, in bytes: 2 GiB. */
+  psicquicCacheBytes: (): number => positiveInteger('PSICQUIC_CACHE_BYTES', 2 * 1024 ** 3),
+  /** The longest one fetch from a third-party PSICQUIC server may take. */
+  psicquicTimeoutMs: (): number => positiveInteger('PSICQUIC_TIMEOUT_MS', 30_000),
+  /** Fetches at once to any one third-party server. */
+  psicquicPerServer: (): number => positiveInteger('PSICQUIC_PER_SERVER', 4),
+  /** Fetches that may wait for one server; past it a fetch fails as a timed-out one does. */
+  psicquicQueue: (): number => positiveInteger('PSICQUIC_QUEUE', 200),
+  /** The custom interactors' token store; none set, uploads and token reads answer 503. */
+  customInteractors: (): string => process.env['CUSTOM_INTERACTORS'] || '',
+  /** The longest an upload by address may take. */
+  uploadFetchTimeoutMs: (): number => positiveInteger('UPLOAD_FETCH_TIMEOUT_MS', 15_000),
+  /** The largest upload, as content, form or address: Java's 50 MB. */
+  uploadMaxBytes: (): number => positiveInteger('UPLOAD_MAX_BYTES', 52_428_800),
+  /** Uploads a minute from one client. */
+  uploadRatePerMinute: (): number => positiveInteger('UPLOAD_RATE_PER_MINUTE', 10),
 
   /** The Solr core's URL, without credentials (solr.ts refuses one with them). */
   solrUrl: (): string => envSetting('SOLR_URL'),

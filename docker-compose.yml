@@ -374,6 +374,16 @@ services:
       # EXPRESSION_FILES left empty, so the heatmap answers 503 rather than
       # any other data. Refresh it when Expression Atlas updates an experiment.
       - ${EXPRESSION_FILES_DIR:-./deploy/content-node/no-expression-files}:/data/expression:ro
+      # The two folders the interactor operations write (spec 033,
+      # contracts/settings.md): cached PSICQUIC answers, and the custom
+      # interactors' token store, which is kept for good and moves with the
+      # server. PSICQUIC_CACHE_DIR and CUSTOM_INTERACTORS_DIR (in .env) name
+      # this host's folders, mounted read-write. Unset, each falls back to a
+      # named volume rather than a folder of this checkout, so nothing an
+      # upload holds can be written into the repository, and its setting is
+      # left empty, so node does not use it: no cache, and uploads answer 503.
+      - ${PSICQUIC_CACHE_DIR:-psicquic-cache-unset}:/data/psicquic-cache
+      - ${CUSTOM_INTERACTORS_DIR:-custom-interactors-unset}:/data/custom-interactors
     environment:
       - CONTENT_NODE_ENV_FILE=/run/secrets/content-node.env
       # The SBML service (java-library, spec 015): node is its only client.
@@ -383,6 +393,8 @@ services:
       - ANALYSIS_SERVICE=http://127.0.0.1:4350
       - DIAGRAM_FILES=${DIAGRAM_FILES_DIR:+/data/diagram}
       - EXPRESSION_FILES=${EXPRESSION_FILES_DIR:+/data/expression}
+      - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
+      - CUSTOM_INTERACTORS=${CUSTOM_INTERACTORS_DIR:+/data/custom-interactors}
     # Runs as the owner of that file, which is 0600 and should stay that way.
     # The image's own `node` user is uid 1000 and cannot read it, so the service
     # started, reported "graph credentials: MISSING", and answered 500 -- a
@@ -569,6 +581,9 @@ volumes:
   # The library service's SBML, BioPAX and diagram files, per release: kept across a
   # container replacement, as render's figures are.
   java-library-cache:
+  # content-node's fallbacks when its two folders are unset; never written to.
+  psicquic-cache-unset:
+  custom-interactors-unset:
   graphdb-release98:
   graphdb-logs:
   graphdb-unused:
