@@ -102,8 +102,6 @@ export const TYPES: Record<string, string> = {
 /** The names in TYPES that are whole modules, read as namespaces (`Search.Result`). */
 export const MODULES: ReadonlySet<string> = new Set(['Search', 'EventsHierarchy']);
 
-const UPLOAD = 'an upload is stored for good, so none is recorded';
-
 // One call per line reads as a table.
 // prettier-ignore
 export const CALLS: Call[] = [
@@ -118,8 +116,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchInteractorData', http: 'POST', route: ['/interactors/static/molecules/details', '/interactors/psicquic/molecules/{resource}/details'], type: 'DrawnInteractors' },
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getCustomInteractorsByAcc', http: 'GET', route: '/interactors/static/molecule/enhanced/{acc}/details', type: 'CustomInteraction[]' },
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getPsicquicResources', http: 'GET', route: '/interactors/psicquic/resources', type: 'PsicquicResource[]' },
-  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getInteractorsToken', http: 'POST', route: '/interactors/upload/{kind}/{source}', type: 'InteractorToken', gap: UPLOAD },
-  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchCustomInteractors', http: 'POST', route: '/interactors/token/{token}', type: 'DrawnInteractors', gap: UPLOAD },
+  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getInteractorsToken', http: 'POST', route: '/interactors/upload/{kind}/{source}', type: 'InteractorToken' },
+  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchCustomInteractors', http: 'POST', route: '/interactors/token/{token}', type: 'DrawnInteractors' },
   { file: `${PB}/reacfoam/reacfoam.service.ts`, method: 'fetchEventsHierarchy', http: 'GET', route: '/data/eventsHierarchy/{taxId}', type: 'EventsHierarchy.Data[]' },
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', http: 'GET', route: '/citation/static/{id}', type: 'text' },
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', n: 2, http: 'GET', route: '/citation/pathway/{id}', type: 'PathwayCitation', gap: 'the recordings never cite a pathway' },

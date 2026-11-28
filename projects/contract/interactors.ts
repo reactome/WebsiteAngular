@@ -75,6 +75,50 @@ export interface PsicquicResource {
 }
 
 /**
+ * A resource's interactors of the accessions asked about, for every source but
+ * Reactome's own (spec 033): a PSICQUIC service's, from
+ * /interactors/psicquic/molecule(s)/…, and a custom set's, from
+ * /interactors/token/{token}. Measured on the Java service (T002's recordings,
+ * tools/content-node/fixtures/interactors-java).
+ */
+export interface ResourceInteractors {
+  /**
+   * A PSICQUIC service's name as the request's path gave it (`MINT`, `BioGrid`),
+   * or the custom set's token.
+   */
+  resource: string;
+  /**
+   * Left out when no accession has an interactor above the score filter: Java
+   * writes non-empty fields only, so an empty answer is `{"resource":"MINT"}`.
+   */
+  entities?: InteractorEntity[];
+}
+
+/**
+ * The summary an upload and a custom PSICQUIC registration return. A field
+ * Java leaves null is left out: a registration has no counts, and only an
+ * upload of a file or from an address has a file's name.
+ */
+interface UploadSummary {
+  token: string;
+  name: string;
+  interactors?: number;
+  interactions?: number;
+  fileName?: string;
+}
+
+/**
+ * What an upload of custom interactors returns, from
+ * /interactors/upload/tuple/{content,form,url}. The parsed pairs are kept on
+ * the server, under the token, and not written.
+ */
+export interface TupleResult {
+  summary: UploadSummary;
+  /** What the parser wants the reader to know, when it accepted the data anyway. */
+  warningMessages?: string[];
+}
+
+/**
  * One interaction of /interactors/static/molecule/{id}/withEntities: the partner with
  * its Reactome physical entities joined in.
  */

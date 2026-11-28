@@ -12,6 +12,12 @@ import { ROOT } from './compile.ts';
 
 const HARS = path.join(ROOT, 'e2e', 'har');
 const RECORDED = path.join(import.meta.dirname, 'recorded');
+/**
+ * The Java service's answers for the interactor operations spec 033 moves to
+ * node, recorded with their inputs (T002): the uploads the site's recordings
+ * never make, and the PSICQUIC queries they make only in the background.
+ */
+const INTERACTORS_JAVA = path.join(ROOT, 'tools', 'content-node', 'fixtures', 'interactors-java');
 
 const PREFIX = '/ContentService';
 
@@ -51,7 +57,11 @@ function parses(text: string): boolean {
  * notJson}}. `path` is under /ContentService, without the prefix; `query` is
  * the URLSearchParams sent.
  */
-export function recordedAnswers({ hars = HARS, recorded = RECORDED } = {}): {
+export function recordedAnswers({
+  hars = HARS,
+  recorded = RECORDED,
+  interactorsJava = INTERACTORS_JAVA,
+} = {}): {
   answers: RecordedAnswer[];
   skipped: Skipped;
 } {
@@ -105,5 +115,31 @@ export function recordedAnswers({ hars = HARS, recorded = RECORDED } = {}): {
           body: JSON.stringify(answer),
         });
       }
+  if (existsSync(interactorsJava))
+    for (const name of readdirSync(interactorsJava).filter((f) => f.endsWith('.json'))) {
+      const { request, status, body } = JSON.parse(
+        readFileSync(path.join(interactorsJava, name), 'utf8')
+      ) as {
+        request: { method: string; path: string };
+        status: number;
+        body: string;
+      };
+      if (status !== 200) {
+        skipped.notOk++;
+        continue;
+      }
+      if (!parses(body)) {
+        skipped.notJson++;
+        continue;
+      }
+      const url = new URL(request.path, 'http://x');
+      answers.push({
+        method: request.method,
+        path: url.pathname,
+        query: url.searchParams,
+        source: name,
+        body,
+      });
+    }
   return { answers, skipped };
 }
