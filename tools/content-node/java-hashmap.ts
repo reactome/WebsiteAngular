@@ -432,3 +432,115 @@ function tableSizeFor(capacity: number): number {
   while (size < capacity) size *= 2;
   return size;
 }
+
+/** One key in a ConcurrentHashMap bin: a list only (see JavaConcurrentHashMap). */
+interface ConcurrentNode<V> {
+  readonly hash: number;
+  readonly key: string;
+  value: V;
+  next: ConcurrentNode<V> | null;
+}
+
+/**
+ * A java.util.concurrent.ConcurrentHashMap's iteration order (JDK 11), for
+ * string keys put by one thread, in that order: how miscore's caller keeps
+ * each accession's fetched MITAB before the answer is built (spec 033,
+ * research-psicquic.md §12), which decides the entities' order and ids.
+ *
+ * It is not HashMap's. The hash is spread the same way and then made
+ * non-negative; the table grows when the count *reaches* three quarters,
+ * not when it passes them; and growing splits each bin by its last run: the
+ * keys from the last change of side onwards keep their order, and each key
+ * before them is put in front of its side's list, so those come out
+ * reversed. Iteration is by bin, then along the list. Checked against
+ * JDK 11's own map (java-hashmap.spec.ts, fixtures/java-concurrent-hashmap.txt).
+ *
+ * A bin of nine keys makes Java grow the table or turn the bin into a tree,
+ * neither of which is modelled: that throws rather than guessing. With
+ * String.hashCode over accessions it does not happen at the sizes a diagram
+ * has (an expected bin holds under one key).
+ */
+export class JavaConcurrentHashMap<V = unknown> {
+  #table: (ConcurrentNode<V> | null)[] = new Array<ConcurrentNode<V> | null>(16).fill(null);
+  /** The count at which the table grows: three quarters of its length. */
+  #sizeCtl = 12;
+  size = 0;
+
+  static #spread(key: string): number {
+    const h = JavaHashMap.stringHash(key);
+    return (h ^ (h >>> 16)) & 0x7fffffff;
+  }
+
+  get(key: string): V | undefined {
+    const hash = JavaConcurrentHashMap.#spread(key);
+    for (let node = this.#table[(this.#table.length - 1) & hash] ?? null; node; node = node.next)
+      if (node.hash === hash && node.key === key) return node.value;
+    return undefined;
+  }
+
+  set(key: string, value: V): void {
+    const hash = JavaConcurrentHashMap.#spread(key);
+    const index = (this.#table.length - 1) & hash;
+    const first = this.#table[index] ?? null;
+    if (!first) {
+      this.#table[index] = { hash, key, value, next: null };
+    } else {
+      let existing = 1;
+      let node = first;
+      for (;;) {
+        if (node.hash === hash && node.key === key) {
+          node.value = value;
+          return;
+        }
+        if (!node.next) break;
+        node = node.next;
+        existing += 1;
+      }
+      node.next = { hash, key, value, next: null };
+      // Java's putVal: eight keys already in the bin, and it treeifies or presizes.
+      if (existing >= 8)
+        throw new Error('JavaConcurrentHashMap: a bin of nine keys, whose order is not modelled');
+    }
+    this.size += 1;
+    while (this.size >= this.#sizeCtl) this.#grow();
+  }
+
+  /** Every key, in Java's iteration order. */
+  keys(): string[] {
+    const keys: string[] = [];
+    for (const first of this.#table)
+      for (let node = first; node; node = node.next) keys.push(node.key);
+    return keys;
+  }
+
+  /** Java's transfer, as one thread does it: each bin split in two by its last run. */
+  #grow(): void {
+    const n = this.#table.length;
+    const next = new Array<ConcurrentNode<V> | null>(n * 2).fill(null);
+    for (let index = 0; index < n; index += 1) {
+      const first = this.#table[index] ?? null;
+      if (!first) continue;
+      let runBit = first.hash & n;
+      let lastRun = first;
+      for (let node = first.next; node; node = node.next) {
+        const bit = node.hash & n;
+        if (bit !== runBit) {
+          runBit = bit;
+          lastRun = node;
+        }
+      }
+      let low: ConcurrentNode<V> | null = runBit === 0 ? lastRun : null;
+      let high: ConcurrentNode<V> | null = runBit === 0 ? null : lastRun;
+      // Each key before the last run goes in front of its side: in reverse.
+      for (let node: ConcurrentNode<V> | null = first; node && node !== lastRun; node = node.next) {
+        const copy = { hash: node.hash, key: node.key, value: node.value };
+        if ((node.hash & n) === 0) low = { ...copy, next: low };
+        else high = { ...copy, next: high };
+      }
+      next[index] = low;
+      next[index + n] = high;
+    }
+    this.#table = next;
+    this.#sizeCtl = n * 2 - ((n * 2) >>> 2);
+  }
+}
