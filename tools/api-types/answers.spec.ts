@@ -11,6 +11,8 @@ it('keeps successful JSON content answers with a body, and counts the rest', () 
   const { answers, skipped } = recordedAnswers({
     hars: path.join(FIXTURES, 'har'),
     recorded: path.join(FIXTURES, 'recorded'),
+    // Not the real recordings: this test's own folders only.
+    interactorsJava: path.join(FIXTURES, 'no-interactors-java'),
   });
   expect(
     answers.map((a) => [
