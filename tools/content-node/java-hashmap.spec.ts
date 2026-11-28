@@ -5,7 +5,8 @@
 // hashCode is Objects.hash(id), as reaction-exporter's glyphs are, added one
 // by one or copied with new HashSet<>(list); and GO ids as strings).
 import { describe, expect, it } from 'vitest';
-import { JavaHashMap } from './java-hashmap.ts';
+import { readFileSync } from 'node:fs';
+import { JavaConcurrentHashMap, JavaHashMap } from './java-hashmap.ts';
 
 /** A set of glyph ids, hashed as Objects.hash(id). */
 const glyphSet = (options: { capacity?: number } = {}) =>
@@ -265,5 +266,54 @@ describe('JavaHashMap.computeIfAbsent, in the order JDK 11 gives', () => {
     expect(keys(map)).toBe(
       '0005765,0005886,0005743,0005654,0005635,0005789,0005777,0005788,0005634,0005739,0005829,0005794,0005783,0005576'
     );
+  });
+});
+
+/** Sets of keys as they were put, and JDK 11's ConcurrentHashMap order of them. */
+const CONCURRENT = readFileSync(
+  new URL('fixtures/java-concurrent-hashmap.txt', import.meta.url),
+  'utf8'
+)
+  .split('\n')
+  .filter((line) => line !== '' && !line.startsWith('#'))
+  .map((line) => {
+    const [put = '', java = ''] = line.split(' ');
+    return { put: put.split(','), java };
+  });
+
+describe('JavaConcurrentHashMap, in the order JDK 11 gives', () => {
+  const order = (put: string[]) => {
+    const map = new JavaConcurrentHashMap<number>();
+    for (const key of put) map.set(key, 1);
+    return map.keys().join(',');
+  };
+
+  it("iterates every set of the fixture in JDK 11's order", () => {
+    const wrong = CONCURRENT.filter(({ put, java }) => order(put) !== java).map(
+      ({ put }) => put.length
+    );
+    expect(wrong).toEqual([]);
+  });
+
+  it("is not HashMap's order: the fixture holds sets where the two differ", () => {
+    const hashMapOrder = (put: string[]) => {
+      const map = new JavaHashMap<string, number>();
+      for (const key of put) map.set(key, 1);
+      return [...map.keys()].join(',');
+    };
+    expect(CONCURRENT.filter(({ put, java }) => hashMapOrder(put) !== java).length).toBeGreaterThan(
+      50
+    );
+    expect(CONCURRENT.length).toBe(150);
+  });
+
+  it('keeps a key where it was when it is put again, with the new value', () => {
+    const map = new JavaConcurrentHashMap<number>();
+    for (const key of ['Q14204', 'P04637', 'Q13409']) map.set(key, 1);
+    const before = map.keys();
+    map.set('P04637', 2);
+    expect(map.keys()).toEqual(before);
+    expect(map.get('P04637')).toBe(2);
+    expect(map.size).toBe(3);
   });
 });
