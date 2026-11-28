@@ -43,6 +43,7 @@ const RUN_ON_LOAD = new Set([
   'tools/content-node/snapshot-charsets',
   'tools/content-node/snapshot-domain',
   'tools/content-node/snapshot-graph-names',
+  'tools/content-node/snapshot-psicquic-ontology',
   'tools/content-node/snapshot-rfd',
   'tools/content-node/snapshot-schema',
   'tools/render/render',
