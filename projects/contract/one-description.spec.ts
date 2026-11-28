@@ -311,6 +311,8 @@ const READER_ALIASES = [
   'NotFoundIdentifier',
   // The Reacfoam's tree (spec 006 T103b), as the pathway browser reads it.
   'EventsHierarchy.Data',
+  // An upload's answer (spec 033 T003), as the pathway browser reads it.
+  'InteractorToken',
 ];
 
 /**

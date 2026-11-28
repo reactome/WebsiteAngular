@@ -21,7 +21,18 @@ const KNOWN = JSON.parse(
  * description generated from the contract now, served in the suite from the
  * committed file (T028).
  */
-const NOT_READ: string[] = [];
+const NOT_READ: string[] = [
+  // The PSICQUIC queries' one-accession forms and their summaries: public API
+  // only, which the site never calls. Recorded from the Java service with the
+  // rest of spec 033's operations (T002), so node's answers can be checked.
+  '/interactors/psicquic/molecule/BioGrid/Q14204/details',
+  '/interactors/psicquic/molecule/BioGrid/Q14204/summary',
+  '/interactors/psicquic/molecule/MINT/NOT_AN_ACCESSION/details',
+  '/interactors/psicquic/molecule/MINT/Q14204/details',
+  '/interactors/psicquic/molecule/MINT/Q14204/summary',
+  '/interactors/psicquic/molecules/BioGrid/summary',
+  '/interactors/psicquic/molecules/MINT/summary',
+];
 
 describe('recorded content API answers', () => {
   const matched = matchAnswers();

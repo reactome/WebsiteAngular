@@ -1,6 +1,11 @@
 import cytoscape from 'cytoscape';
 
-import type { Interactor, InteractorEntity } from '../../../../../contract/interactors.ts';
+import type {
+  Interactor,
+  InteractorEntity,
+  ResourceInteractors,
+  TupleResult,
+} from '../../../../../contract/interactors.ts';
 
 export type { CustomInteraction, PsicquicResource } from '../../../../../contract/interactors.ts';
 
@@ -24,34 +29,17 @@ export interface DrawnInteractorEntity extends Omit<InteractorEntity, 'interacto
  * Interactors as the pathway browser draws them, from any source: Reactome's own
  * (the contract's `Interactors`), DisGeNET, a PSICQUIC registry, or a custom upload.
  */
-export interface DrawnInteractors {
+export interface DrawnInteractors extends Omit<ResourceInteractors, 'entities'> {
   entities?: DrawnInteractorEntity[];
-  /** "static", DisGeNET, a PSICQUIC resource (IntAct, MINT and the like), or a custom one. */
-  resource: string;
 }
 
-export interface InteractorToken {
-  summary: Summary;
-  /**
-   * What the parser wants the reader to know, when it accepted the data anyway.
-   *
-   * Plural, and it is an array: the service returns
-   * `{"warningMessages":["Missing header. Using a default one."]}`, measured
-   * against beta's ContentService on 2026-09-15. It was declared here as a
-   * singular string, which is why nothing ever displayed it -- and that
-   * particular warning matters, because "using a default one" means the reader's
-   * first line was taken as data rather than as a header.
-   */
-  warningMessages?: string[];
-}
-
-interface Summary {
-  token: string;
-  interactors: number;
-  interactions: number;
-  fileName: string;
-  name: string;
-}
+/**
+ * What an upload returns: the contract's `TupleResult` (spec 033). Its
+ * `warningMessages` is plural and an array, as the service returns it, so a
+ * "Missing header. Using a default one." -- the reader's first line taken as
+ * data, not as a header -- is shown to the reader.
+ */
+export type InteractorToken = TupleResult;
 
 /** Where a custom resource is sent, and what is sent (nothing when its field is empty). */
 export interface InputCategory {

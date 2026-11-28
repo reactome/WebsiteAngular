@@ -1,0 +1,231 @@
+// @vitest-environment node
+//
+// MITAB 2.5 as psimitab 1.8.6 reads it for the Java ContentService (spec 033
+// T007, research-psicquic.md §4): the recorded answers of two services, and
+// each of psimitab's own rules, quirks included.
+import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import {
+  MitabError,
+  confidences,
+  crossReferences,
+  quoteAwareSplit,
+  readMitab,
+} from './psicquic-mitab.ts';
+
+const MITAB = new URL('fixtures/interactors-java/mitab/', import.meta.url);
+
+/** A MITAB 2.5 line from its fifteen columns. */
+const line = (columns: string[]) => columns.join('\t');
+const COLUMNS = [
+  'uniprotkb:P04637',
+  'uniprotkb:Q14204',
+  'intact:EBI-366083',
+  '-',
+  'psi-mi:p53_human(display_short)',
+  '-',
+  'psi-mi:"MI:0018"(two hybrid)',
+  'Placeholder et al. (2000)',
+  'pubmed:10000001',
+  'taxid:9606(human)',
+  'taxid:9606(human)',
+  'psi-mi:"MI:0915"(physical association)',
+  'psi-mi:"MI:0469"(IntAct)',
+  'intact:EBI-0000001',
+  'intact-miscore:0.56',
+];
+
+describe('readMitab, on what two services sent the Java service', () => {
+  it.each(readdirSync(MITAB))('reads every line of %s', (file) => {
+    const text = gunzipSync(readFileSync(new URL(file, MITAB))).toString('utf8');
+    const read = readMitab(text);
+    expect(read).toHaveLength(text.split('\n').filter(Boolean).length);
+    expect(read.every((i) => i.interactorA && i.interactorB)).toBe(true);
+    // Each service's own score: what the per-resource clients read (§7).
+    const types = new Set(read.flatMap((i) => i.confidences.map((c) => c.type)));
+    expect(types.has(file.startsWith('mint') ? 'intact-miscore' : 'score')).toBe(true);
+  });
+});
+
+describe('readMitab, one line', () => {
+  it('reads the fifteen columns into their parts', () => {
+    const [read] = readMitab(`${line(COLUMNS)}\n`);
+    expect(read?.interactorA?.identifiers).toEqual([
+      { database: 'uniprotkb', identifier: 'P04637', text: null },
+    ]);
+    expect(read?.interactorA?.aliases).toEqual([
+      { dbSource: 'psi-mi', name: 'p53_human', aliasType: 'display_short' },
+    ]);
+    expect(read?.interactorA?.organism).toEqual([
+      { database: 'taxid', identifier: '9606', text: 'human' },
+    ]);
+    expect(read?.detectionMethods).toEqual([
+      { database: 'psi-mi', identifier: 'MI:0018', text: 'two hybrid' },
+    ]);
+    expect(read?.publications).toEqual([
+      { database: 'pubmed', identifier: '10000001', text: null },
+    ]);
+    expect(read?.confidences).toEqual([{ type: 'intact-miscore', value: '0.56', text: null }]);
+  });
+
+  it('drops an empty field, so the columns after it move left, as Java reads them', () => {
+    expect(quoteAwareSplit('a\t\tb', '\t', false)).toEqual(['a', 'b']);
+    const shifted = [...COLUMNS];
+    shifted[3] = '';
+    const [read] = readMitab(line(shifted));
+    // The alias column now holds A's second alias column; the method, the authors.
+    expect(read?.interactorB?.alternativeIdentifiers).toEqual([
+      { database: 'psi-mi', identifier: 'p53_human', text: 'display_short' },
+    ]);
+  });
+
+  it('skips a line that starts with #, and counts it', () => {
+    expect(() => readMitab(`#ID(s) interactor A\n${line(COLUMNS)}\nnot mitab`)).toThrow(
+      'Exception parsing line 2:'
+    );
+  });
+
+  it('ends lines at \\n, \\r and \\r\\n, with no line after a final break', () => {
+    expect(readMitab(`${line(COLUMNS)}\r\n${line(COLUMNS)}\r${line(COLUMNS)}\n`)).toHaveLength(3);
+  });
+
+  it('fails a blank line on its own terms, outside the reader’s handling of a bad line', () => {
+    const thrown = (() => {
+      try {
+        readMitab(`${line(COLUMNS)}\n\n${line(COLUMNS)}`);
+      } catch (error) {
+        return error;
+      }
+      return null;
+    })();
+    expect(thrown).toBeInstanceOf(MitabError);
+    expect(thrown).toMatchObject({ kind: 'blank', message: 'Empty String passed to create Field' });
+  });
+
+  it('fails a line it cannot read as the reader does', () => {
+    let thrown: unknown = null;
+    try {
+      readMitab('uniprotkb:P04637\tnot:a:valid:xref');
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(MitabError);
+    expect((thrown as MitabError).kind).toBe('line');
+    expect((thrown as MitabError).message).toMatch(/^Exception parsing line 0: /);
+  });
+
+  it('gives no interactor for a side whose every column is -', () => {
+    const one = [...COLUMNS];
+    one[1] = '-';
+    one[3] = '-';
+    one[5] = '-';
+    one[10] = '-';
+    const [read] = readMitab(line(one));
+    expect(read?.interactorB).toBeNull();
+    expect(read?.interactorA).not.toBeNull();
+  });
+
+  it('refuses a line of more than MITAB 2.5’s columns rather than read it in part', () => {
+    expect(() => readMitab(line([...COLUMNS, '-']))).toThrow(/more than MITAB 2.5's 15 columns/);
+  });
+});
+
+/** psimitab's own answers for 4,028 fields (fixtures/MitabProbe.java, on JDK 11). */
+const FIELDS = readFileSync(new URL('fixtures/psicquic-mitab-fields.txt', import.meta.url), 'utf8')
+  .split('\n')
+  .filter((row) => row !== '' && !row.startsWith('#'))
+  .map((row) => {
+    // mode, a tab, the field, then "\t=> " and Java's answer, which may hold a tab itself.
+    const tab = row.indexOf('\t');
+    const arrow = row.indexOf('\t=> ', tab + 1);
+    const field = row.slice(tab + 1, arrow).replaceAll('\\t', '\t');
+    return { mode: row.slice(0, tab), field, java: row.slice(arrow + '\t=> '.length) };
+  });
+
+/** What the port gives for a fixture row, written as the probe writes Java's. */
+function ported(mode: string, field: string): string {
+  const list = (parts: string[]) => `[${parts.join(', ')}]`;
+  try {
+    if (mode === 'split|') return list(quoteAwareSplit(field, '|', false));
+    if (mode === 'split|q') return list(quoteAwareSplit(field, '|', true));
+    if (mode === 'split:()') return list(quoteAwareSplit(field, ':()', true));
+    if (mode === 'splittab') return list(quoteAwareSplit(field, '\t', false));
+    if (mode === 'xref')
+      return crossReferences(field)
+        .map((x) => `${x.database}|${x.identifier}|${String(x.text)};`)
+        .join('');
+    if (mode === 'conf')
+      return confidences(field)
+        .map((x) => `${x.type}|${x.value}|${String(x.text)};`)
+        .join('');
+  } catch (error) {
+    return `THROWS ${error instanceof Error ? error.message : String(error)}`;
+  }
+  throw new Error(`unknown mode ${mode}`);
+}
+
+describe('quoteAwareSplit and the field readers, as psimitab 1.8.6 itself answers', () => {
+  it('gives psimitab’s answer for every field of the fixture, its refusals word for word', () => {
+    const wrong = FIELDS.filter(({ mode, field, java }) => {
+      // The fixture names the exception's class; the port's message is what is compared.
+      const expected = java.replace(/^THROWS [A-Za-z]+: /, 'THROWS ');
+      return ported(mode, field) !== expected;
+    }).map(({ mode, field }) => `${mode} ${JSON.stringify(field)}`);
+    expect(wrong.slice(0, 10)).toEqual([]);
+    expect(wrong).toHaveLength(0);
+  });
+
+  it('holds the cases it is for: thousands, hundreds of refusals, every mode', () => {
+    expect(FIELDS.length).toBeGreaterThan(4000);
+    expect(FIELDS.filter(({ java }) => java.startsWith('THROWS')).length).toBeGreaterThan(400);
+    expect(new Set(FIELDS.map(({ mode }) => mode))).toEqual(
+      new Set(['split|', 'split|q', 'split:()', 'splittab', 'xref', 'conf'])
+    );
+  });
+});
+
+describe('psimitab’s rules, one by one (each as Java gives it)', () => {
+  it('keeps a quoted delimiter, and the quotes unless asked to remove them', () => {
+    expect(quoteAwareSplit('"aaa|aaa"|bbb', '|', false)).toEqual(['"aaa|aaa"', 'bbb']);
+    expect(quoteAwareSplit('psi-mi:"MI:0018"(two hybrid)', ':()', true)).toEqual([
+      'psi-mi',
+      'MI:0018',
+      'two hybrid',
+    ]);
+    expect(quoteAwareSplit('"aa\\"a|a\\"aa"|bbb', '|', true)).toEqual(['aa"a|a"aa', 'bbb']);
+  });
+
+  it('does not split within the bracket that opened, and counts only that bracket', () => {
+    expect(quoteAwareSplit('db:id(text (with) parts:here)', ':()', true)).toEqual([
+      'db',
+      'id',
+      'text (with) parts:here',
+    ]);
+    expect(quoteAwareSplit('db:id(a [b) c', ':()', true)).toEqual(['db', 'id', 'a [b', ' c']);
+  });
+
+  it('repeats the last value for a - after it, as Java’s loop does', () => {
+    expect(crossReferences('psi-mi:"MI:0018"(two hybrid)|-')).toEqual([
+      { database: 'psi-mi', identifier: 'MI:0018', text: 'two hybrid' },
+      { database: 'psi-mi', identifier: 'MI:0018', text: 'two hybrid' },
+    ]);
+    expect(crossReferences('-|psi-mi:"MI:0018"')).toEqual([
+      { database: 'psi-mi', identifier: 'MI:0018', text: null },
+    ]);
+  });
+
+  it('reads the expansions a bare word stands for', () => {
+    expect(crossReferences('spoke')).toEqual([
+      { database: 'psi-mi', identifier: 'MI:1060', text: 'spoke expansion' },
+    ]);
+  });
+
+  it('keeps a confidence’s text untrimmed, and a bare value is not-defined free text', () => {
+    expect(confidences('author score:0.8( high )')).toEqual([
+      { type: 'author score', value: '0.8', text: ' high ' },
+    ]);
+    expect(confidences('0.7')).toEqual([{ type: 'not-defined', value: '0.7', text: 'free-text' }]);
+    expect(confidences('-:-')).toEqual([{ type: '-', value: '-', text: null }]);
+  });
+});
