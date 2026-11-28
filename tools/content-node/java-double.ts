@@ -31,7 +31,7 @@ export function jdk11DoubleText(value: number): string {
 }
 
 /** Significant digits and the decimal exponent: the value is 0.d1d2d3… × 10^exponent. */
-interface Decimal {
+export interface Decimal {
   readonly digits: string;
   readonly exponent: number;
 }
@@ -69,6 +69,21 @@ function digitsOf(value: number): Decimal {
     binaryExponent = field - EXPONENT_BIAS;
     precision = FRACTION_BITS + 1;
   }
+  return floatingDecimalDigits(significand, binaryExponent, precision);
+}
+
+/**
+ * FloatingDecimal's digits for a value given as a significand with its
+ * leading one at bit 52, the binary exponent of that bit, and how many bits
+ * of precision the value's own type has. A double gives 53 (fewer when
+ * subnormal); JDK 11 writes a float through the same steps, its 23-bit
+ * fraction moved up to bit 52 and a precision of 24 (java-float.ts).
+ */
+export function floatingDecimalDigits(
+  significand: bigint,
+  binaryExponent: number,
+  precision: number
+): Decimal {
   const trailingZeros = bitLength(significand & -significand) - 1;
   // The bits that matter, from the leading one to the last one bit, and how
   // many of them lie below the binary point.
@@ -238,7 +253,7 @@ function roundUp(digits: string, exponent: number): [string, number] {
 }
 
 /** Plain for 10^-3 ≤ value < 10^7, `d.dddE±n` otherwise; always a digit after the point. */
-function layOut({ digits, exponent }: Decimal): string {
+export function layOut({ digits, exponent }: Decimal): string {
   if (exponent > 0 && exponent < 8) {
     if (digits.length <= exponent) return `${digits.padEnd(exponent, '0')}.0`;
     return `${digits.slice(0, exponent)}.${digits.slice(exponent)}`;
