@@ -1,0 +1,3 @@
+uniprotkb:P04637	uniprotkb:Q14204	-	-	uniprotkb:P04637_alias(gene name)	uniprotkb:Q14204_alias(gene name)	psi-mi:"MI:0018"(two hybrid)	Placeholder et al. (2000)	pubmed:10000001	taxid:9606(human)	taxid:9606(human)	psi-mi:"MI:0915"(physical association)	psi-mi:"MI:0469"(IntAct)	intact:EBI-0000001	intact-miscore:0.8
+
+uniprotkb:P04637	uniprotkb:Q13409	-	-	uniprotkb:P04637_alias(gene name)	uniprotkb:Q13409_alias(gene name)	psi-mi:"MI:0018"(two hybrid)	Placeholder et al. (2000)	pubmed:10000002	taxid:9606(human)	taxid:9606(human)	psi-mi:"MI:0915"(physical association)	psi-mi:"MI:0469"(IntAct)	intact:EBI-0000002	intact-miscore:0.8

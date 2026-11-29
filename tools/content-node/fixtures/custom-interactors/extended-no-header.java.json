@@ -1,0 +1,4 @@
+{
+  "status": 400,
+  "messages": ["Missing header. Cannot parse your file properly"]
+}

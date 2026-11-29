@@ -1,0 +1,150 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"8c8bac337d2e40a32a6e1a145520af01\",\"interactors\":5,\"interactions\":4,\"name\":\"placeholder-extended-alias-collision\"}}",
+  "store": {
+    "DYNC1H1": [
+      {
+        "idA": "DYNC1H1",
+        "aliasA": "HEAVY",
+        "idB": "Q13409",
+        "aliasB": "DYNC1I2",
+        "score": "0.7",
+        "evidence": ["10000003"]
+      },
+      {
+        "idA": "TP53",
+        "aliasA": "P53ALIAS",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000002"]
+      },
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000001", "10000002"]
+      }
+    ],
+    "DYNC1I2": [
+      {
+        "idA": "DYNC1H1",
+        "aliasA": "HEAVY",
+        "idB": "Q13409",
+        "aliasB": "DYNC1I2",
+        "score": "0.7",
+        "evidence": ["10000003"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "DYNC1I2",
+        "idB": "TP53",
+        "aliasB": "P53ALIAS",
+        "score": "0.5",
+        "evidence": ["10000004"]
+      }
+    ],
+    "HEAVY": [
+      {
+        "idA": "DYNC1H1",
+        "aliasA": "HEAVY",
+        "idB": "Q13409",
+        "aliasB": "DYNC1I2",
+        "score": "0.7",
+        "evidence": ["10000003"]
+      }
+    ],
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000001", "10000002"]
+      }
+    ],
+    "P53ALIAS": [
+      {
+        "idA": "TP53",
+        "aliasA": "P53ALIAS",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000002"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "DYNC1I2",
+        "idB": "TP53",
+        "aliasB": "P53ALIAS",
+        "score": "0.5",
+        "evidence": ["10000004"]
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "DYNC1H1",
+        "aliasA": "HEAVY",
+        "idB": "Q13409",
+        "aliasB": "DYNC1I2",
+        "score": "0.7",
+        "evidence": ["10000003"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "DYNC1I2",
+        "idB": "TP53",
+        "aliasB": "P53ALIAS",
+        "score": "0.5",
+        "evidence": ["10000004"]
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "TP53",
+        "aliasA": "P53ALIAS",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000002"]
+      },
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000001", "10000002"]
+      }
+    ],
+    "TP53": [
+      {
+        "idA": "TP53",
+        "aliasA": "P53ALIAS",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000002"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "DYNC1I2",
+        "idB": "TP53",
+        "aliasB": "P53ALIAS",
+        "score": "0.5",
+        "evidence": ["10000004"]
+      },
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["10000001", "10000002"]
+      }
+    ]
+  }
+}

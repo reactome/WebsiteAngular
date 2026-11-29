@@ -1,0 +1,4 @@
+{
+  "exception": "org.supercsv.exception.SuperCsvException",
+  "message": "unexpected end of file while reading quoted column beginning on line 5 and ending on line 5"
+}

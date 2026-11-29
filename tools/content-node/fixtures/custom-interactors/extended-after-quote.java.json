@@ -1,0 +1,66 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"6e2f5593161498f439ec36ece8adf6e3\",\"interactors\":6,\"interactions\":3,\"name\":\"placeholder-extended-after-quote\"}}",
+  "store": {
+    "  P6 ": [
+      {
+        "idA": "P5",
+        "aliasA": null,
+        "idB": "  P6 ",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      }
+    ],
+    "P1x": [
+      {
+        "idA": "P1x",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P2": [
+      {
+        "idA": "P1x",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P3  ": [
+      {
+        "idA": "P3  ",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "0.6",
+        "evidence": null
+      }
+    ],
+    "P4": [
+      {
+        "idA": "P3  ",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "0.6",
+        "evidence": null
+      }
+    ],
+    "P5": [
+      {
+        "idA": "P5",
+        "aliasA": null,
+        "idB": "  P6 ",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      }
+    ]
+  }
+}

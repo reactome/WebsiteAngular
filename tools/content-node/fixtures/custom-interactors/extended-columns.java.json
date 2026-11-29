@@ -1,0 +1,62 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"c58ec13198ec230c3e207055e7b5d957\",\"interactors\":4,\"interactions\":3,\"name\":\"placeholder-extended-columns\"}}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q9Y6K9",
+        "aliasB": null,
+        "score": "0.6",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "Q9Y6K9": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q9Y6K9",
+        "aliasB": null,
+        "score": "0.6",
+        "evidence": null
+      }
+    ]
+  }
+}

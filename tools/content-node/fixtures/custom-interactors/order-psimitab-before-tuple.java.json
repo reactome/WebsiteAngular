@@ -1,0 +1,5 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"b86f8c622aa1c221548954fbf2e1744d\",\"interactors\":0,\"interactions\":0,\"name\":\"placeholder-order-psimitab-before-tuple\"},\"warningMessages\":[\"2 entries have been omitted. Their score is less than 0.45\"]}",
+  "store": {}
+}

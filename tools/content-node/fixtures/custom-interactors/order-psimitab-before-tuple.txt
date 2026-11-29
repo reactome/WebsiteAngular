@@ -1,0 +1,2 @@
+uniprotkb:P04637	uniprotkb:Q14204
+uniprotkb:P04637	uniprotkb:Q13409

@@ -10,6 +10,7 @@ import {
   MitabError,
   confidences,
   crossReferences,
+  parameterGroups,
   quoteAwareSplit,
   readMitab,
 } from './psicquic-mitab.ts';
@@ -227,5 +228,150 @@ describe('psimitab’s rules, one by one (each as Java gives it)', () => {
     ]);
     expect(confidences('0.7')).toEqual([{ type: 'not-defined', value: '0.7', text: 'free-text' }]);
     expect(confidences('-:-')).toEqual([{ type: '-', value: '-', text: null }]);
+  });
+});
+
+/**
+ * An upload's MITAB 2.6 to 2.8 lines, as psimitab 1.8.6 judges them
+ * (fixtures/MitabLineProbe.java, on JDK 11): each line the first of
+ * custom-interactors/psimitab-27.txt with "-" up to 46 columns, cut or
+ * extended to its length, its columns (numbered from 1) set.
+ */
+describe('readMitab with longerLines, against psimitab on 281 lines', () => {
+  const table = JSON.parse(
+    readFileSync(new URL('fixtures/psimitab-later-columns.json', import.meta.url), 'utf8')
+  ) as { lines: { columns: Record<string, string>; accepted: boolean; length?: number }[] };
+  const [first = ''] = readFileSync(
+    new URL('fixtures/custom-interactors/psimitab-27.txt', import.meta.url),
+    'utf8'
+  ).split('\n');
+  const base = first.split('\t');
+  while (base.length < 46) base.push('-');
+
+  it('reads the lines psimitab reads, and refuses the others', () => {
+    const differ: string[] = [];
+    for (const { columns, accepted, length = 46 } of table.lines) {
+      const built = base.slice(0, Math.min(length, 46));
+      while (built.length < length) built.push('');
+      for (const [n, value] of Object.entries(columns)) built[Number(n) - 1] = value;
+      let read = true;
+      try {
+        readMitab(built.join('\t'), { longerLines: true });
+      } catch (error) {
+        if (!(error instanceof MitabError)) throw error;
+        read = false;
+      }
+      if (read !== accepted) differ.push(`${JSON.stringify(columns)}: Java ${String(accepted)}`);
+    }
+    expect(differ).toEqual([]);
+    expect(table.lines.filter((l) => l.accepted)).toHaveLength(140);
+  });
+});
+
+/**
+ * psimitab's parameter pattern, as ParameterImpl.setValue has it. JavaScript's
+ * engine tries it in Java's order (greedy, no back-references), so its match
+ * and groups are Java's; but a group that matches nothing is "" in Java and
+ * undefined here, where the module answers Java's "". Kept only here: on a
+ * value that does not match, its nested `(…+…*)+` takes time exponential in
+ * the value's length.
+ */
+const PARAMETER_PATTERN =
+  /^([-+]?[0-9]+\.?[0-9]*)+x?([-+]?[0-9]*\.?[0-9]*)?\^?([-+]?[0-9]*\.?[0-9]*)?~?([-+]?[0-9]*\.?[0-9]*)?$/;
+const byPattern = (text: string) => {
+  const match = PARAMETER_PATTERN.exec(text);
+  return match ? [match[2] ?? '', match[3] ?? '', match[4] ?? ''] : null;
+};
+
+describe('parameterGroups, psimitab’s parameter pattern without its backtracking', () => {
+  const alphabet = ['0', '1', '.', '+', '-', 'x', '^', '~', 'a'];
+
+  // Up to seven (5,380,840 texts) was compared once, none differing, but
+  // takes five seconds. Java's own Pattern (JDK 11) was compared once too:
+  // every text here, 200,000 random ones and long ones, none differing, and
+  // never a null group in a match.
+  it('matches as the pattern does, with its groups, every text of up to six of 0 1 . + - x ^ ~ a', () => {
+    let texts = [''];
+    let compared = 0;
+    let matched = 0;
+    const differ: string[] = [];
+    for (let length = 0; length <= 6; length += 1) {
+      for (const text of texts) {
+        const want = byPattern(text);
+        const got = parameterGroups(text);
+        compared += 1;
+        if (got) matched += 1;
+        if (JSON.stringify(got) !== JSON.stringify(want) && differ.length < 10)
+          differ.push(
+            `${JSON.stringify(text)}: ${JSON.stringify(want)}, not ${JSON.stringify(got)}`
+          );
+      }
+      if (length < 6) texts = texts.flatMap((text) => alphabet.map((c) => text + c));
+    }
+    expect(differ).toEqual([]);
+    expect(compared).toBe(597_871);
+    expect(matched).toBe(36_076);
+  });
+
+  it('matches as the pattern does on 20,000 random longer texts, mostly of numbers', () => {
+    // A fixed-seed generator, so a failure repeats.
+    let seed = 33;
+    const random = (n: number) => {
+      seed = (seed * 1_103_515_245 + 12_345) % 2_147_483_648;
+      return seed % n;
+    };
+    const weighted = ['1', '2', '0', '1', '9', '.', '.', '+', '-', 'x', '^', '~', 'a', ' '];
+    const differ: string[] = [];
+    let matched = 0;
+    for (let n = 0; n < 20_000; n += 1) {
+      const length = 8 + random(17);
+      let text = '';
+      for (let k = 0; k < length; k += 1) text += weighted[random(weighted.length)];
+      const want = byPattern(text);
+      const got = parameterGroups(text);
+      if (got) matched += 1;
+      if (JSON.stringify(got) !== JSON.stringify(want) && differ.length < 10)
+        differ.push(`${JSON.stringify(text)}: ${JSON.stringify(want)}, not ${JSON.stringify(got)}`);
+    }
+    expect(differ).toEqual([]);
+    expect(matched).toBeGreaterThan(100);
+  });
+
+  it('reads a long value that does not match in time in proportion to its length', () => {
+    const [first = ''] = readFileSync(
+      new URL('fixtures/custom-interactors/psimitab-27.txt', import.meta.url),
+      'utf8'
+    ).split('\n');
+    const base = first.split('\t');
+    while (base.length < 46) base.push('-');
+    const n = 5000;
+    const values = [
+      '1'.repeat(n) + '!',
+      '1.'.repeat(n) + '!',
+      '+1'.repeat(n) + '!',
+      '-1.1'.repeat(n) + '!',
+      '1'.repeat(n) + 'xx',
+      '1.'.repeat(n) + '....',
+      '+1'.repeat(n) + '^^',
+      '1x' + '1'.repeat(n) + '^~~',
+      '1' + '+1.'.repeat(n) + 'x1^1~1~',
+    ];
+    const slow: string[] = [];
+    for (const value of values) {
+      const columns = [...base];
+      columns[29] = `kd:${value}`;
+      const start = performance.now();
+      // Not of the form, so taken as text, and the line is read.
+      let read = true;
+      try {
+        readMitab(columns.join('\t'), { longerLines: true });
+      } catch {
+        read = false;
+      }
+      const took = performance.now() - start;
+      if (took > 50 || !read)
+        slow.push(`${value.slice(0, 8)}…: ${took.toFixed(0)} ms, read ${String(read)}`);
+    }
+    expect(slow).toEqual([]);
   });
 });
