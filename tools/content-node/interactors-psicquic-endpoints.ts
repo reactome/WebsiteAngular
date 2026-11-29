@@ -19,7 +19,7 @@
  * research R3, declared.
  */
 import { readFileSync } from 'node:fs';
-import { javaError } from './answers.ts';
+import { javaError, unexpectedFailure } from './answers.ts';
 import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
 import type { Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
@@ -77,6 +77,9 @@ async function eachLimited<T, R>(items: T[], limit: number, work: (item: T) => P
   return results;
 }
 
+/** A service listed with no address: Java's NullPointerException, answered as "Something unexpected happened". */
+class NoAddress extends Error {}
+
 type Fetched = { lines: MitabInteraction[] } | { failure: unknown };
 
 /** Each accession's MITAB, or why its fetch failed, in the accessions' order. */
@@ -98,6 +101,12 @@ function fetchAll(restUrl: string, accs: string[]): Promise<Fetched[]> {
  */
 async function details(resource: string, accs: string[], dropFailed: boolean): Promise<Made> {
   const restUrl = serviceAddress(resource);
+  if (restUrl === null) {
+    // The POST's loop catches the NullPointerException for each accession,
+    // so all are left out; the GET's reaches the handler.
+    if (!dropFailed) throw new NoAddress(resource);
+    return { body: detailsJson(resource, []), complete: accs.length === 0 };
+  }
   const fetched = await fetchAll(restUrl, accs);
   const byAcc = new Map(accs.map((acc, i) => [acc, fetched[i] as Fetched]));
   if (!dropFailed) for (const result of fetched) if ('failure' in result) throw result.failure;
@@ -120,6 +129,8 @@ async function details(resource: string, accs: string[], dropFailed: boolean): P
 async function summary(resource: string, accs: string[]): Promise<Made> {
   if (accs.length === 0) return { body: summaryJson(resource, []), complete: true };
   const restUrl = serviceAddress(resource);
+  // Java's NullPointerException: "Something unexpected happened".
+  if (restUrl === null) throw new NoAddress(resource);
   const fetched = await fetchAll(restUrl, accs);
   const counts = accs.map((acc, i): [string, number] => {
     const result = fetched[i] as Fetched;
@@ -136,6 +147,7 @@ async function answered(request: Request, answer: () => Promise<string>) {
   } catch (failure) {
     if (failure instanceof PsicquicFailure || failure instanceof JavaNumberFormat)
       return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
+    if (failure instanceof NoAddress) return unexpectedFailure(request);
     throw failure;
   }
 }
@@ -184,7 +196,9 @@ export const interactorsPsicquicEndpoints: Endpoint[] = [
       const resource = pathId(rawSegment(request, 5));
       const acc = pathId(rawSegment(request, 6));
       return answered(request, () =>
-        cachedAnswer(cacheKey('details', resource, [acc]), () => details(resource, [acc], false))
+        cachedAnswer(cacheKey('details of one', resource, [acc]), () =>
+          details(resource, [acc], false)
+        )
       );
     },
   },

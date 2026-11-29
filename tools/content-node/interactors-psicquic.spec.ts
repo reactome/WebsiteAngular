@@ -39,8 +39,11 @@ beforeAll(async () => {
     const decoded = decodeURIComponent(acc.replace(/\+/g, ' '));
     asked.push(`${resource}/${decoded}`);
     if (failing.has(decoded)) {
-      response.statusCode = 500;
-      response.end();
+      // Slow to fail, so requests can be in flight together.
+      setTimeout(() => {
+        response.statusCode = 500;
+        response.end();
+      }, 100);
       return;
     }
     const file = new URL(`mitab/${resource}-${decoded}.tsv.gz`, RECORDED);
@@ -286,7 +289,48 @@ describe('a failed fetch, per operation as Java handles it', () => {
   );
 });
 
+describe('a service the registry lists with no address', () => {
+  beforeEach(() =>
+    setRegistryReading([{ name: 'BARE', soapUrl: null, restUrl: null, active: true }])
+  );
+
+  it("fails a GET and a POST summary as Java's NullPointerException does", async () => {
+    for (const [method, path] of [
+      ['GET', '/interactors/psicquic/molecule/BARE/Q14204/details'],
+      ['GET', '/interactors/psicquic/molecule/BARE/Q14204/summary'],
+      ['POST', '/interactors/psicquic/molecules/BARE/summary'],
+    ] as const) {
+      const answer = await ask(method, path, method === 'POST' ? BODY : undefined);
+      expect([answer.status, answer.body]).toEqual([
+        500,
+        error(
+          500,
+          'INTERNAL_SERVER_ERROR',
+          path,
+          'Something unexpected happened and the error has been reported.'
+        ),
+      ]);
+    }
+  });
+
+  it('leaves every accession out of a POST for details, as its loop catches each failure', async () => {
+    const answer = await ask('POST', '/interactors/psicquic/molecules/BARE/details', BODY);
+    expect([answer.status, answer.body]).toEqual([200, '{"resource":"BARE"}']);
+  });
+});
+
 describe('the cache in front of them', () => {
+  it('never gives a GET for details the answer of a POST in flight, which Java answers otherwise', async () => {
+    failing = new Set(['Q14204']);
+    const [posted, got] = await Promise.all([
+      ask('POST', '/interactors/psicquic/molecules/MINT/details', 'Q14204'),
+      ask('GET', '/interactors/psicquic/molecule/MINT/Q14204/details'),
+    ]);
+    expect([posted.status, posted.body]).toEqual([200, '{"resource":"MINT"}']);
+    expect(got.status).toBe(500);
+    expect(asked).toEqual(['mint/Q14204', 'mint/Q14204']);
+  });
+
   it('asks the resource once for the same request, and answers the second from the cache', async () => {
     const first = await ask('POST', '/interactors/psicquic/molecules/MINT/summary', BODY);
     const count = asked.length;

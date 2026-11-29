@@ -95,10 +95,12 @@ async function enter(server: string, deadline: AbortSignal): Promise<() => void>
 }
 
 /** The resource's address, from the registry's last reading, as Java's lookup by name finds it. */
-export function serviceAddress(resource: string): string {
+export function serviceAddress(resource: string): string | null {
   const found = registryService(resource);
   if (found === 'no reading') throw new PsicquicFailure(NO_REGISTRY);
-  if (!found?.restUrl) throw new PsicquicFailure(`${resource} not found`);
+  if (!found) throw new PsicquicFailure(`${resource} not found`);
+  // A service listed with no REST address: Java's getRestUrl().concat()
+  // fails then, which is the caller's to answer as Java does.
   return found.restUrl;
 }
 
@@ -110,7 +112,10 @@ export async function fetchInteractions(restUrl: string, acc: string): Promise<M
   const url = `${restUrl}interactor/${javaUrlEncode(acc)}`;
   // One deadline for the wait for a place and the fetch together.
   const deadline = AbortSignal.timeout(settings.psicquicTimeoutMs());
-  const leave = await enter(new URL(url).origin, deadline);
+  // An address java.net.URL refuses is its MalformedURLException, an IOException.
+  const origin = URL.canParse(url) ? new URL(url).origin : null;
+  if (origin === null) throw new PsicquicFailure(NOT_RESPONDING);
+  const leave = await enter(origin, deadline);
   let text: string;
   try {
     const response = await fetch(url, { signal: deadline });
