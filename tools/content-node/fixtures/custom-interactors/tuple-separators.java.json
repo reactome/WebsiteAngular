@@ -1,0 +1,60 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"c44ec34806a371c3693d7dc261e0c42f\",\"interactors\":3,\"interactions\":3,\"name\":\"placeholder-tuple-separators\"}}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "Q14204",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      },
+      {
+        "idA": "Q14204",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ]
+  }
+}

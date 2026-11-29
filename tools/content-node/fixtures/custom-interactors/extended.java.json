@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"a8316edbae13a17aabfe487704197671\",\"interactors\":2,\"interactions\":1,\"name\":\"placeholder-extended\"},\"warningMessages\":[\"1 entries have been omitted. Their score is less than 0.45\"]}",
+  "store": {
+    "DYNC1H1": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.8",
+        "evidence": ["10000001"]
+      }
+    ],
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.8",
+        "evidence": ["10000001"]
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.8",
+        "evidence": ["10000001"]
+      }
+    ],
+    "TP53": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.8",
+        "evidence": ["10000001"]
+      }
+    ]
+  }
+}

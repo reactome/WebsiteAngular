@@ -22,7 +22,9 @@
  *   confidences do not trim.
  *
  * Lines of more than MITAB 2.5's fifteen columns are refused rather than read
- * in part: the Java service asks for the default format, which is 2.5.
+ * in part: the Java service asks for the default format, which is 2.5. An
+ * upload (custom-interactors-parse) may be 2.6 or 2.7, which psimitab also
+ * reads: there the fifteen are read and the rest left, unchecked.
  */
 
 /** A cross reference: `database:identifier(text)`. */
@@ -308,8 +310,8 @@ function interactor(
 }
 
 /** One line, as psimitab builds a BinaryInteraction from it. */
-function interaction(columns: string[]): MitabInteraction {
-  if (columns.length > COLUMNS)
+function interaction(columns: string[], longerLines: boolean): MitabInteraction {
+  if (columns.length > COLUMNS && !longerLines)
     throw new MitabError(
       'line',
       `more than MITAB 2.5's ${String(COLUMNS)} columns: ${String(columns.length)}`
@@ -345,8 +347,12 @@ function lines(text: string): string[] {
 /**
  * Every interaction of a MITAB answer, in its order. Throws a MitabError as
  * Java fails: `blank` for a blank line, `line` for any other it cannot read.
+ * With `longerLines`, a line past fifteen columns is read for its fifteen.
  */
-export function readMitab(text: string): MitabInteraction[] {
+export function readMitab(
+  text: string,
+  { longerLines = false }: { longerLines?: boolean } = {}
+): MitabInteraction[] {
   const out: MitabInteraction[] = [];
   let index = 0;
   for (const line of lines(text)) {
@@ -356,7 +362,7 @@ export function readMitab(text: string): MitabInteraction[] {
       continue;
     }
     try {
-      out.push(interaction(columns));
+      out.push(interaction(columns, longerLines));
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
       throw new MitabError('line', `Exception parsing line ${String(index)}: ${cause}`);

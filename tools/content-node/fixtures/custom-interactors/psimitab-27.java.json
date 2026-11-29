@@ -1,0 +1,82 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"9e9db26cb6df8900ecab69c1a93cf4e7\",\"interactors\":3,\"interactions\":2,\"name\":\"placeholder-psimitab-27\"},\"warningMessages\":[\"1 entries have been omitted. Their score is less than 0.45\"]}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ],
+    "P04637_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "Q13409",
+        "aliasA": "Q13409_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.6",
+        "evidence": ["EBI-0000003"]
+      }
+    ],
+    "Q13409_ALIAS": [
+      {
+        "idA": "Q13409",
+        "aliasA": "Q13409_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.6",
+        "evidence": ["EBI-0000003"]
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "Q13409_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.6",
+        "evidence": ["EBI-0000003"]
+      }
+    ],
+    "Q14204_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      },
+      {
+        "idA": "Q13409",
+        "aliasA": "Q13409_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.6",
+        "evidence": ["EBI-0000003"]
+      }
+    ]
+  }
+}

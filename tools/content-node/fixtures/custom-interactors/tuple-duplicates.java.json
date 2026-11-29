@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"10aad5f8050eda9e38159fc908edc61a\",\"interactors\":2,\"interactions\":1,\"name\":\"placeholder-tuple-duplicates\"},\"warningMessages\":[\"Line 3 has duplicated interaction. Accession A: Q14204 and Accession B: P04637\",\"Line 4 has duplicated interaction. Accession A: P04637 and Accession B: Q14204\",\"Line 5 has duplicated interaction. Accession A: P04637 and Accession B: P04637\",\"Line 6 has duplicated interaction. Accession A: P04637 and Accession B: P04637\"]}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "1.0",
+        "evidence": null
+      }
+    ]
+  }
+}

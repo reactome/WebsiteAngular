@@ -76,7 +76,7 @@ export class JavaNumberFormat extends Error {}
  * the trimmed text. (A hexadecimal float, which Java takes, is refused here:
  * no score column holds one.)
  */
-function parseDouble(text: string): number {
+export function parseDouble(text: string): number {
   let start = 0;
   let end = text.length;
   while (start < end && text.charCodeAt(start) <= 0x20) start += 1;

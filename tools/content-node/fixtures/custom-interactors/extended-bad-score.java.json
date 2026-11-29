@@ -1,0 +1,4 @@
+{
+  "exception": "org.supercsv.exception.SuperCsvReflectionException",
+  "message": "error invoking method setConfidenceValue()"
+}

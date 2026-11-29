@@ -1,0 +1,84 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"bfecb2beea75982c5df482b180c5df56\",\"interactors\":3,\"interactions\":2,\"name\":\"placeholder-psimitab-intact-score\"},\"warningMessages\":[\"1 entries have been omitted. Their score is less than 0.45\"]}",
+  "store": {
+    "DYNC1H1": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53_HUMAN",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["EBI-0000003", "EBI-0000001"]
+      }
+    ],
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q13409",
+        "aliasB": "Q13409_ALIAS",
+        "score": "0.5",
+        "evidence": ["EBI-0000002"]
+      },
+      {
+        "idA": "P04637",
+        "aliasA": "TP53_HUMAN",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["EBI-0000003", "EBI-0000001"]
+      }
+    ],
+    "P04637_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q13409",
+        "aliasB": "Q13409_ALIAS",
+        "score": "0.5",
+        "evidence": ["EBI-0000002"]
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q13409",
+        "aliasB": "Q13409_ALIAS",
+        "score": "0.5",
+        "evidence": ["EBI-0000002"]
+      }
+    ],
+    "Q13409_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q13409",
+        "aliasB": "Q13409_ALIAS",
+        "score": "0.5",
+        "evidence": ["EBI-0000002"]
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53_HUMAN",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["EBI-0000003", "EBI-0000001"]
+      }
+    ],
+    "TP53_HUMAN": [
+      {
+        "idA": "P04637",
+        "aliasA": "TP53_HUMAN",
+        "idB": "Q14204",
+        "aliasB": "DYNC1H1",
+        "score": "0.9",
+        "evidence": ["EBI-0000003", "EBI-0000001"]
+      }
+    ]
+  }
+}
