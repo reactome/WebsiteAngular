@@ -5,7 +5,9 @@
 // (written by fixtures/TokenProbe.java on JDK 11), T002's recorded uploads and
 // registration, and T019's corpus. The bound is checked with Java's own
 // figures, on sparse files, which take no room on the disk.
+import { execFileSync } from 'node:child_process';
 import {
+  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -13,13 +15,16 @@ import {
   readdirSync,
   rmSync,
   statSync,
+  symlinkSync,
   truncateSync,
   utimesSync,
   writeFileSync,
 } from 'node:fs';
+import { createServer } from 'node:net';
+import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { javaError } from './answers.ts';
 import { type ParsedUpload, parseUpload } from './custom-interactors-parse.ts';
 import {
@@ -34,6 +39,37 @@ import {
   watchStore,
 } from './custom-interactors-store.ts';
 import type { Ontology } from './psicquic-score.ts';
+
+/**
+ * Failures the file system will not give on demand, given by the store's
+ * own calls: `open` and `rm` fail with `code` for a path ending in `name`;
+ * an opened file's `utimes` fails with `utimes`.
+ */
+const failing = vi.hoisted(() => ({
+  open: null as { name: string; code: string } | null,
+  rm: null as { name: string; code: string } | null,
+  utimes: null as string | null,
+}));
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof FsPromises>();
+  const fault = (code: string) => Object.assign(new Error(code), { code });
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const [file] = args;
+      if (failing.open && String(file).endsWith(failing.open.name)) throw fault(failing.open.code);
+      const handle = await real.open(...args);
+      const code = failing.utimes;
+      if (code) handle.utimes = () => Promise.reject(fault(code));
+      return handle;
+    },
+    rm: async (...args: Parameters<typeof real.rm>) => {
+      const [file] = args;
+      if (failing.rm && String(file).endsWith(failing.rm.name)) throw fault(failing.rm.code);
+      return real.rm(...args);
+    },
+  };
+});
 
 const FIXTURES = new URL('fixtures/', import.meta.url);
 const ONTOLOGY = (
@@ -53,7 +89,13 @@ beforeEach(() => {
   process.env['CUSTOM_INTERACTORS'] = store;
 });
 afterEach(() => {
+  failing.open = null;
+  failing.rm = null;
+  failing.utimes = null;
+  vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
+  chmodSync(scratch, 0o700);
+  if (existsSync(store)) chmodSync(store, 0o700);
   rmSync(scratch, { recursive: true, force: true });
 });
 
@@ -159,6 +201,34 @@ describe('CUSTOM_INTERACTORS unset', () => {
       '{"code":503,"reason":"SERVICE_UNAVAILABLE","url":"http://localhost/ContentService/interactors/token/x","messages":["Custom interactors are not available on this service"],"targets":null}'
     );
   });
+
+  it('naming a folder that is not there (a missing mount) is the 503 too, and no folder is made (declared: Java answers 200 without storing)', async () => {
+    rmSync(store, { recursive: true });
+    const statuses = [
+      (await refusal(readToken('24f1b76d30f02fb8a20cfef93cf2cded'))).status,
+      (await refusal(storeUpload('placeholder', null, TUPLE, parse))).status,
+      (await refusal(storePsicquic('placeholder', 'https://example.org/psicquic'))).status,
+    ];
+    expect(statuses).toEqual([503, 503, 503]);
+    expect(existsSync(store)).toBe(false);
+    // A file where the folder should be.
+    writeFileSync(store, '');
+    expect((await refusal(storeUpload('placeholder', null, TUPLE, parse))).status).toBe(503);
+  });
+});
+
+describe('a write the store cannot make', () => {
+  it('is a failure, not a refusal (declared: Java logs it and answers 200 with a token nothing holds)', async () => {
+    // Root writes whatever the mode says.
+    if (process.getuid?.() === 0) return;
+    chmodSync(store, 0o500);
+    await expect(storeUpload('placeholder', null, TUPLE, parse)).rejects.toMatchObject({
+      code: 'EACCES',
+    });
+    await expect(
+      storePsicquic('placeholder', 'https://example.org/psicquic')
+    ).rejects.toMatchObject({ code: 'EACCES' });
+  });
 });
 
 describe('an upload', () => {
@@ -217,6 +287,29 @@ describe('an upload', () => {
     expect(parses).toBe(2);
   });
 
+  it('stored by two requests at once, is the one copy kept, for both', async () => {
+    const token = uploadToken('placeholder', TUPLE);
+    let raced = 0;
+    for (let round = 0; round < 20; round += 1) {
+      rmSync(path.join(store, `${token}.json`), { force: true });
+      let parses = 0;
+      // Each parse its own warning, so the two copies differ.
+      const parsing = (content: string): ParsedUpload => {
+        parses += 1;
+        return { ...parse(content), warnings: [`placeholder ${String(parses)}`] };
+      };
+      const answers = await Promise.all([
+        storeUpload('placeholder', null, TUPLE, parsing),
+        storeUpload('placeholder', null, TUPLE, parsing),
+      ]);
+      if (parses === 2) raced += 1;
+      const kept = await readToken(token);
+      for (const answer of answers) expect(answer).toEqual(kept);
+    }
+    // Both parsed, and so both wrote, in some round at least.
+    expect(raced).toBeGreaterThan(0);
+  });
+
   it('refused by the parser, stores nothing', async () => {
     const refusing = (): ParsedUpload => {
       throw new Error('refused');
@@ -248,6 +341,82 @@ describe('an upload', () => {
     await storeUpload('placeholder', null, 'odd', () => parsed);
     const read = await readToken(uploadToken('placeholder', 'odd'));
     expect(read?.kind === 'pairs' ? read.byIdentifier : null).toEqual(parsed.byIdentifier);
+  });
+});
+
+describe('a score', () => {
+  const pair = (confidence: number) => ({
+    idA: 'P1',
+    aliasA: null,
+    idB: 'P2',
+    aliasB: null,
+    confidence,
+    evidence: [],
+  });
+
+  it('is kept whatever the double: NaN, ±Infinity and -0.0 as Jackson and Double.toString write them', async () => {
+    const scores = [NaN, Infinity, -Infinity, -0, 0, 0.45, 5e-324, Number.MAX_VALUE];
+    const parsed: ParsedUpload = {
+      interactors: 2,
+      interactions: scores.length,
+      warnings: [],
+      pairs: scores.map(pair),
+      byIdentifier: new Map([['P1', scores.map((_, i) => i)]]),
+    };
+    await storeUpload('placeholder', null, 'scores', () => parsed);
+    const token = uploadToken('placeholder', 'scores');
+    const read = await readToken(token);
+    const kept = read?.kind === 'pairs' ? read.pairs.map((p) => p.confidence) : [];
+    expect(kept.length).toBe(scores.length);
+    kept.forEach((score, i) => {
+      expect(Object.is(score, scores[i])).toBe(true);
+    });
+    const onDisk = JSON.parse(readFileSync(path.join(store, `${token}.json`), 'utf8')) as {
+      pairs: { confidence: unknown }[];
+    };
+    expect(onDisk.pairs.map((p) => p.confidence)).toEqual([
+      'NaN',
+      'Infinity',
+      '-Infinity',
+      '-0.0',
+      0,
+      0.45,
+      5e-324,
+      Number.MAX_VALUE,
+    ]);
+  });
+
+  it('of NaN in an upload, as T019’s corpus has Java store it, is read back NaN', async () => {
+    const content = readFileSync(
+      new URL('custom-interactors/extended-nan-duplicate.txt', FIXTURES),
+      'utf8'
+    );
+    const java = JSON.parse(
+      readFileSync(new URL('custom-interactors/extended-nan-duplicate.java.json', FIXTURES), 'utf8')
+    ) as { store: Record<string, { score: string }[]> };
+    const stored = await storeUpload('placeholder', null, content, parse);
+    const read = await readToken(stored.summary.token);
+    expect(read).toEqual(stored);
+    if (read?.kind !== 'pairs') throw new Error('not an upload');
+    for (const [identifier, pairs] of Object.entries(java.store))
+      expect(
+        (read.byIdentifier.get(identifier) ?? []).map((i) => String(read.pairs[i]?.confidence))
+      ).toEqual(pairs.map((p) => p.score));
+  });
+
+  it('written by Jackson as the number -0.0 is negative zero; any other text is a failure', async () => {
+    const T = '00000000000000000000000000000000';
+    const file = (confidence: string) =>
+      writeFileSync(
+        path.join(store, `${T}.json`),
+        `{"format":1,"kind":"pairs","summary":{"token":"${T}","name":"placeholder"},"warnings":[],"pairs":[{"idA":"P1","aliasA":null,"idB":"P2","aliasB":null,"confidence":${confidence},"evidence":[]}],"byIdentifier":{"P1":[0]}}`
+      );
+    file('-0.0');
+    const read = await readToken(T);
+    expect(Object.is(read?.kind === 'pairs' ? read.pairs[0]?.confidence : 0, -0)).toBe(true);
+    rmSync(path.join(store, `${T}.json`));
+    file('"nan"');
+    await expect(readToken(T)).rejects.toThrow('a stored score is malformed');
   });
 });
 
@@ -293,6 +462,97 @@ describe('a token', () => {
   it('whose file is malformed is a failure, not an unknown token', async () => {
     writeFileSync(path.join(store, '00000000000000000000000000000000.json'), '{"format":1');
     await expect(readToken('00000000000000000000000000000000')).rejects.toThrow();
+  });
+
+  const T = '00000000000000000000000000000000';
+  const planted = () =>
+    JSON.stringify({
+      format: 1,
+      kind: 'psicquic',
+      summary: { token: T, name: 'placeholder' },
+      url: 'https://example.org/',
+    });
+
+  it('whose file cannot be opened is unknown, as Java’s FileNotFoundException is', async () => {
+    // A name too long for the file system.
+    expect(await readToken(`PSI-${'0'.repeat(300)}`)).toBeNull();
+    expect(await readToken(`PSI--${'9'.repeat(300)}`)).toBeNull();
+    // A folder at the token's name.
+    mkdirSync(path.join(store, `${T}.json`));
+    expect(await readToken(T)).toBeNull();
+    rmSync(path.join(store, `${T}.json`), { recursive: true });
+    // Something in the way of the path (ENOTDIR), given by the open.
+    writeFileSync(path.join(store, `${T}.json`), planted());
+    failing.open = { name: `${T}.json`, code: 'ENOTDIR' };
+    expect(await readToken(T)).toBeNull();
+    failing.open = null;
+    // A file it may not read (root reads whatever the mode says).
+    if (process.getuid?.() !== 0) {
+      chmodSync(path.join(store, `${T}.json`), 0o000);
+      expect(await readToken(T)).toBeNull();
+    }
+  });
+
+  it('whose file is a link is unknown: never followed, whether it leads anywhere or not', async () => {
+    writeFileSync(path.join(scratch, 'outside.json'), planted());
+    symlinkSync(path.join(scratch, 'outside.json'), path.join(store, `${T}.json`));
+    expect(await readToken(T)).toBeNull();
+    rmSync(path.join(store, `${T}.json`));
+    symlinkSync(path.join(scratch, 'nowhere.json'), path.join(store, `${T}.json`));
+    expect(await readToken(T)).toBeNull();
+  });
+
+  it('whose file is a socket is unknown, never waited on', async () => {
+    const socket = createServer();
+    await new Promise<void>((resolve) => socket.listen(path.join(store, `${T}.json`), resolve));
+    try {
+      expect(await readToken(T)).toBeNull();
+    } finally {
+      await new Promise((resolve) => socket.close(resolve));
+    }
+  });
+
+  it('whose file is a pipe is unknown, never waited on', async () => {
+    execFileSync('mkfifo', [path.join(store, `${T}.json`)]);
+    expect(await readToken(T)).toBeNull();
+  });
+
+  it('whose file fails to open for any other reason is a failure, not an unknown token', async () => {
+    writeFileSync(path.join(store, `${T}.json`), planted());
+    failing.open = { name: `${T}.json`, code: 'EIO' };
+    await expect(readToken(T)).rejects.toMatchObject({ code: 'EIO' });
+  });
+});
+
+describe('a token’s name held by something else', () => {
+  it('is a failure for a registration or an upload, never tried for ever', async () => {
+    symlinkSync(path.join(scratch, 'nowhere.json'), path.join(store, 'PSI-0.json'));
+    await expect(storePsicquic('', 'https://example.org/a')).rejects.toThrow(
+      "PSI-0: its name is held by something that is not a token's file"
+    );
+    const token = uploadToken('placeholder', TUPLE);
+    mkdirSync(path.join(store, `${token}.json`));
+    await expect(storeUpload('placeholder', null, TUPLE, parse)).rejects.toThrow(
+      "its name is held by something that is not a token's file"
+    );
+    // Nothing written aside is left.
+    expect(readdirSync(store).sort()).toEqual([`${token}.json`, 'PSI-0.json']);
+  });
+
+  it('removed each time it is found, is written at most three times, then a failure', async () => {
+    writeFileSync(
+      path.join(store, 'PSI-0.json'),
+      JSON.stringify({
+        format: 1,
+        kind: 'psicquic',
+        summary: { token: 'PSI-0', name: '' },
+        url: 'https://example.org/b/',
+      })
+    );
+    failing.open = { name: 'PSI-0.json', code: 'ENOENT' };
+    await expect(storePsicquic('', 'https://example.org/a')).rejects.toThrow(
+      'PSI-0: removed each of 3 times it was found'
+    );
   });
 });
 
@@ -362,6 +622,35 @@ describe('what counts as a read, for the bound', () => {
     expect(statSync(upload).atimeMs).toBeGreaterThan(Date.now() - 60_000);
     expect(statSync(upload).mtime).toEqual(LONG_AGO);
   });
+
+  it('a token read at the same time as registrations again still counts', async () => {
+    await storePsicquic('', 'https://example.org/a');
+    const service = path.join(store, 'PSI-0.json');
+    // The read started a little later each round, to land within a registration's own read.
+    for (let round = 0; round < 60; round += 1) {
+      utimesSync(service, LONG_AGO, LONG_AGO);
+      const later = new Promise((resolve) => setTimeout(resolve, (round % 6) / 2));
+      await Promise.all([
+        storePsicquic('', 'https://example.org/a'),
+        later.then(() => readToken('PSI-0')),
+        storePsicquic('', 'https://example.org/a'),
+      ]);
+      expect(statSync(service).atimeMs).toBeGreaterThan(Date.now() - 60_000);
+    }
+  });
+
+  it('a file whose time cannot be set (another user’s) is read all the same, noted in the log once', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await storePsicquic('', 'https://example.org/a');
+    failing.utimes = 'EPERM';
+    expect(await readToken('PSI-0')).not.toBeNull();
+    expect(await readToken('PSI-0')).not.toBeNull();
+    expect(errors.mock.calls).toEqual([
+      [
+        "Custom interactors: the access time of a token's file could not be set (EPERM); the mount's own stands, as Java's does",
+      ],
+    ]);
+  });
 });
 
 describe('the bound, as Java’s checker applies it', () => {
@@ -418,6 +707,58 @@ describe('the bound, as Java’s checker applies it', () => {
     file(`${hex(2)}.0000.tmp`, 10, 0);
     utimesSync(path.join(store, `${hex(2)}.0000.tmp`), old, old);
     expect(await checkStore(store, NOW)).toEqual([`${hex(2)}.0000.tmp`]);
+  });
+
+  it('passes over a file it cannot remove, noting it, and goes on to the next', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    file(`${hex(1)}.json`, LIMIT, 10);
+    file(`${hex(2)}.json`, 10, 9);
+    failing.rm = { name: `${hex(1)}.json`, code: 'EBUSY' };
+    expect(await checkStore(store, NOW)).toEqual([`${hex(2)}.json`]);
+    expect(left()).toEqual([`${hex(1)}.json`]);
+    expect(errors).toHaveBeenCalledWith(
+      `Custom interactors: ${hex(1)}.json could not be removed (EBUSY)`
+    );
+  });
+
+  it('never runs two passes at once', async () => {
+    let active = 0;
+    let most = 0;
+    let passes = 0;
+    const stop = watchStore(1, async () => {
+      active += 1;
+      passes += 1;
+      most = Math.max(most, active);
+      await new Promise((resolve) => setTimeout(resolve, 30));
+      active -= 1;
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    } finally {
+      stop();
+    }
+    expect(passes).toBeGreaterThan(1);
+    expect(most).toBe(1);
+  });
+
+  it('notes a pass that fails, and tries again at the next', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    let passes = 0;
+    const stop = watchStore(5, () => {
+      passes += 1;
+      return Promise.reject(new Error('placeholder failure'));
+    });
+    try {
+      const deadline = Date.now() + 5_000;
+      while (passes < 3 && Date.now() < deadline)
+        await new Promise((resolve) => setTimeout(resolve, 5));
+    } finally {
+      stop();
+    }
+    expect(passes).toBeGreaterThanOrEqual(3);
+    expect(errors).toHaveBeenCalledWith(
+      "Custom interactors: the store's check failed (placeholder failure)"
+    );
   });
 
   it('is checked in the background while the store is set, at once and then every interval', async () => {

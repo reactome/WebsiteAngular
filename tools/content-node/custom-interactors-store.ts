@@ -21,10 +21,20 @@
  *   different address is refused (409); Java overwrites it, so anyone could
  *   repoint someone else's overlay (a declared difference).
  * - **Bounded as Java's checker bounds it** (checkStore).
- * - **No folder, no store**: CUSTOM_INTERACTORS unset is a 503.
+ * - **No folder, no store**: CUSTOM_INTERACTORS unset, or naming no folder,
+ *   is a 503. The store never makes its folder: a missing mount is a
+ *   deployment's fault to be seen, not a folder inside the container that
+ *   loses every upload at the next restart (Java logs it and answers 200
+ *   without storing; a declared difference).
+ * - **A token's file is a regular file or nothing.** What sits at its name
+ *   and cannot be opened (a folder, a link, an unreadable file, a name too
+ *   long) is an unknown token, as Java's FileNotFoundException makes it; a
+ *   link is never followed. A write that cannot be made is a failure (500),
+ *   where Java logs it and answers 200 with a token nothing holds (declared).
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { link, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { type FileHandle, link, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import type { ParsedUpload } from './custom-interactors-parse.ts';
@@ -88,7 +98,7 @@ export function psicquicRegistration(name: string, address: string) {
 
 const TOKEN = /^(?:[0-9a-f]{32}|PSI--?[0-9]+)$/;
 
-/** One stored pair: a TreeInteraction, as contracts/token-store.md has it. */
+/** One pair: a TreeInteraction, as contracts/token-store.md has it. */
 interface Pair {
   idA: string;
   aliasA: string | null;
@@ -117,11 +127,29 @@ export interface StoredPsicquic {
 
 type Stored = StoredPairs | StoredPsicquic;
 
-/** The store's folder, or the 503 when the deployment names none. */
-function folder(): string {
+const unavailable = () =>
+  new StoreRefusal(503, 'Custom interactors are not available on this service');
+
+/** The store's folder, or the 503 when the deployment names none, or one that is not there. */
+async function folder(): Promise<string> {
   const named = settings.customInteractors();
-  if (!named) throw new StoreRefusal(503, 'Custom interactors are not available on this service');
+  if (!named) throw unavailable();
+  const found = await stat(named).catch(() => null);
+  if (!found?.isDirectory()) throw unavailable();
   return named;
+}
+
+const codeOf = (failure: unknown): string =>
+  failure instanceof Error && 'code' in failure && typeof failure.code === 'string'
+    ? failure.code
+    : '';
+
+/** Notes a failure in the log, each different message once in a row, so a standing fault is not repeated every ten seconds. */
+let lastNoted = '';
+function note(message: string) {
+  if (message === lastNoted) return;
+  lastNoted = message;
+  console.error(`Custom interactors: ${message}`);
 }
 
 const fileOf = (dir: string, token: string) => path.join(dir, `${token}.json`);
@@ -136,6 +164,40 @@ const isTextList = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every(isText);
 const isCount = (value: unknown): value is number => Number.isInteger(value);
 
+/**
+ * A score as the file holds it. A double JSON has no number for is the
+ * string Jackson writes for it in Java's answers (WRITE_NAN_AS_STRINGS, on by
+ * default and left on by content-service's ObjectMapperConfig): "NaN",
+ * "Infinity", "-Infinity". Negative zero is "-0.0", as Double.toString writes
+ * it, JSON.stringify having no way to keep its sign; the number -0.0, as
+ * Jackson writes it, is read as negative zero too. Every double is written,
+ * and read back as itself.
+ */
+type FileScore = number | 'NaN' | 'Infinity' | '-Infinity' | '-0.0' | null;
+
+function fileScore(score: number | null): FileScore {
+  if (score === null) return null;
+  if (Number.isNaN(score)) return 'NaN';
+  if (score === Infinity) return 'Infinity';
+  if (score === -Infinity) return '-Infinity';
+  return Object.is(score, -0) ? '-0.0' : score;
+}
+
+const SCORES = new Map<unknown, number>([
+  ['NaN', NaN],
+  ['Infinity', Infinity],
+  ['-Infinity', -Infinity],
+  ['-0.0', -0],
+]);
+
+function scoreOf(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value === 'number') return value;
+  const score = SCORES.get(value);
+  if (score === undefined) throw new Error('a stored score is malformed');
+  return score;
+}
+
 function pairOf(value: unknown): Pair {
   if (
     !isRecord(value) ||
@@ -143,7 +205,6 @@ function pairOf(value: unknown): Pair {
     !isText(value['idB']) ||
     !isTextOrNull(value['aliasA']) ||
     !isTextOrNull(value['aliasB']) ||
-    !(value['confidence'] === null || typeof value['confidence'] === 'number') ||
     !isTextList(value['evidence'])
   )
     throw new Error('a stored pair is malformed');
@@ -152,7 +213,7 @@ function pairOf(value: unknown): Pair {
     aliasA: isText(value['aliasA']) ? value['aliasA'] : null,
     idB: value['idB'],
     aliasB: isText(value['aliasB']) ? value['aliasB'] : null,
-    confidence: typeof value['confidence'] === 'number' ? value['confidence'] : null,
+    confidence: scoreOf(value['confidence']),
     evidence: value['evidence'],
   };
 }
@@ -213,7 +274,7 @@ function textOf(stored: Stored): string {
     kind: 'pairs',
     summary: { token, interactors, interactions, fileName: fileName ?? null, name },
     warnings: stored.warnings,
-    pairs: stored.pairs,
+    pairs: stored.pairs.map((pair) => ({ ...pair, confidence: fileScore(pair.confidence) })),
     // fromEntries, so an identifier such as `__proto__` is a key like any other.
     byIdentifier: Object.fromEntries(stored.byIdentifier),
   });
@@ -221,51 +282,115 @@ function textOf(stored: Stored): string {
 
 // -------------------------------------------------------- reading, writing
 
-const missing = (failure: unknown) =>
-  failure instanceof Error && 'code' in failure && failure.code === 'ENOENT';
+/**
+ * The failures to open a token's file that Java's FileInputStream throws as
+ * a FileNotFoundException, which readToken answers as an unknown token:
+ * nothing there; a name too long; a link, a socket or a file it may not
+ * read there (node opens without following a link). A folder or a pipe
+ * opens, and is found not to be a regular file. Any other failure, to open
+ * or to read, is a failure (500), as Java's is.
+ */
+const NOT_A_FILE = new Set(['ENOTDIR', 'ENAMETOOLONG', 'EACCES', 'ELOOP', 'ENXIO']);
+
+type Read = { state: 'read'; text: string } | { state: 'absent' } | { state: 'not a file' };
 
 /**
- * The file's text, or null when there is none. A read is what Java's checker
- * keeps a file for: Java learns it from the file system's access time, which
- * the kernel moves on a read only as the mount allows (with relatime, once a
- * day at most); node sets it on every read, so the rule holds on any mount.
- * `asRead` false reads without counting: Java's registration of a custom
- * service never reads the file it overwrites.
+ * The file's text, `absent` when there is nothing at its name, or `not a
+ * file` when what is there is not a regular file the store can read.
+ *
+ * A read is what Java's checker keeps a file for: Java learns it from the
+ * file system's access time, which the kernel moves on a read only as the
+ * mount allows (relatime: once a day at most; noatime: never). Node sets it
+ * on every read (`asRead`), so the rule holds on any mount. A file owned by
+ * another user cannot have its time set, and keeps the mount's own, as
+ * Java's does (noted in the log once).
+ *
+ * `asRead` false reads without counting, as Java's registration of a custom
+ * service, which overwrites without reading, does not count: the file is
+ * opened with O_NOATIME, so the read leaves the time as it was, and a token
+ * read meanwhile keeps the time it set. Where O_NOATIME is refused (a file
+ * owned by another user), the kernel's own update stands.
  */
-async function readStored(file: string, asRead: boolean): Promise<string | null> {
-  let text: string;
+async function readStored(file: string, asRead: boolean): Promise<Read> {
+  // Never follow a link; never wait on a pipe.
+  const flags = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+  let handle: FileHandle;
   try {
-    const before = await stat(file);
-    text = await readFile(file, 'utf8');
-    // Removed since it was read: what was read is still the answer.
-    await utimes(file, asRead ? new Date() : before.atime, before.mtime).catch(() => undefined);
+    handle = await open(file, asRead ? flags : flags | constants.O_NOATIME).catch(
+      (failure: unknown) => {
+        if (!asRead && codeOf(failure) === 'EPERM') return open(file, flags);
+        throw failure;
+      }
+    );
   } catch (failure) {
-    // Not there, or removed by the bound since: unknown, as Java's
-    // FileNotFoundException is.
-    if (missing(failure)) return null;
+    const code = codeOf(failure);
+    // Not there, or removed by the bound since.
+    if (code === 'ENOENT') return { state: 'absent' };
+    if (NOT_A_FILE.has(code)) return { state: 'not a file' };
     throw failure;
   }
-  return text;
+  try {
+    const stats = await handle.stat();
+    if (!stats.isFile()) return { state: 'not a file' };
+    const text = await handle.readFile('utf8');
+    if (asRead)
+      await handle.utimes(new Date(), stats.mtime).catch((failure: unknown) => {
+        note(
+          `the access time of a token's file could not be set (${codeOf(failure) || String(failure)}); the mount's own stands, as Java's does`
+        );
+      });
+    return { state: 'read', text };
+  } finally {
+    await handle.close();
+  }
 }
 
 /**
  * Writes a token's file if there is none: written aside, then linked to its
  * name, which refuses to replace one another writer put there first. False
- * when the token already had a file.
+ * when something already had the name. A folder gone meanwhile is the 503;
+ * any other failure to write is a failure (500), where Java logs it and
+ * answers 200 with a token nothing holds (declared).
  */
 async function writeOnce(dir: string, token: string, stored: Stored): Promise<boolean> {
-  await mkdir(dir, { recursive: true });
   const aside = path.join(dir, `${token}.${randomUUID()}.tmp`);
   try {
     await writeFile(aside, textOf(stored), { flag: 'wx' });
     await link(aside, fileOf(dir, token));
     return true;
   } catch (failure) {
-    if (failure instanceof Error && 'code' in failure && failure.code === 'EEXIST') return false;
+    const code = codeOf(failure);
+    if (code === 'EEXIST') return false;
+    if (code === 'ENOENT' || code === 'ENOTDIR') throw unavailable();
     throw failure;
   } finally {
     await rm(aside, { force: true });
   }
+}
+
+/** Tries at writing a token whose file the bound removes each time it is found there. */
+const ATTEMPTS = 3;
+
+/**
+ * Writes the token's file, or reads the one already there: null when this
+ * writer's was put in place, else the text of the one that was. A name held
+ * by something that is not a token's file is a failure, never tried again.
+ */
+async function writeOrRead(
+  dir: string,
+  token: string,
+  stored: Stored,
+  asRead: boolean
+): Promise<string | null> {
+  for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
+    if (await writeOnce(dir, token, stored)) return null;
+    const read = await readStored(fileOf(dir, token), asRead);
+    if (read.state === 'read') return read.text;
+    if (read.state === 'not a file')
+      throw new Error(`${token}: its name is held by something that is not a token's file`);
+    // Removed by the bound since: written again.
+  }
+  throw new Error(`${token}: removed each of ${String(ATTEMPTS)} times it was found`);
 }
 
 /**
@@ -273,17 +398,24 @@ async function writeOnce(dir: string, token: string, stored: Stored): Promise<bo
  * token's form, which names no file and is never looked for.
  */
 export async function readToken(token: string): Promise<Stored | null> {
-  const dir = folder();
+  const dir = await folder();
   if (!TOKEN.test(token)) return null;
-  const text = await readStored(fileOf(dir, token), true);
-  return text === null ? null : storedOf(text, token);
+  const read = await readStored(fileOf(dir, token), true);
+  return read.state === 'read' ? storedOf(read.text, token) : null;
+}
+
+function uploadOf(text: string, token: string): StoredPairs {
+  const kept = storedOf(text, token);
+  if (kept.kind !== 'pairs') throw new Error(`${token} is not an upload`);
+  return kept;
 }
 
 /**
  * An upload, as getUserDataContainer keeps it: the stored set when the same
  * name and content were uploaded before (the summary as first stored, its
  * file name included), or the content parsed by `parse` and stored. A
- * refusal of `parse` stores nothing.
+ * refusal of `parse` stores nothing. Two requests storing the same upload at
+ * once both answer with the one copy that was kept.
  */
 export async function storeUpload(
   name: string,
@@ -292,10 +424,10 @@ export async function storeUpload(
   parse: (content: string) => ParsedUpload,
   charset: JavaCharset = 'UTF-8'
 ): Promise<StoredPairs> {
-  const dir = folder();
+  const dir = await folder();
   const token = uploadToken(name, content, charset);
-  const kept = await readKept(dir, token);
-  if (kept) return kept;
+  const read = await readStored(fileOf(dir, token), true);
+  if (read.state === 'read') return uploadOf(read.text, token);
   const parsed = parse(content);
   const stored: StoredPairs = {
     kind: 'pairs',
@@ -310,17 +442,9 @@ export async function storeUpload(
     pairs: parsed.pairs.map((pair) => ({ ...pair, evidence: [...pair.evidence] })),
     byIdentifier: new Map(parsed.byIdentifier),
   };
-  if (await writeOnce(dir, token, stored)) return stored;
   // Stored by another request for the same upload meanwhile: its copy.
-  return (await readKept(dir, token)) ?? stored;
-}
-
-async function readKept(dir: string, token: string): Promise<StoredPairs | null> {
-  const text = await readStored(fileOf(dir, token), true);
-  if (text === null) return null;
-  const kept = storedOf(text, token);
-  if (kept.kind !== 'pairs') throw new Error(`${token} is not an upload`);
-  return kept;
+  const kept = await writeOrRead(dir, token, stored, true);
+  return kept === null ? stored : uploadOf(kept, token);
 }
 
 /**
@@ -329,21 +453,17 @@ async function readKept(dir: string, token: string): Promise<StoredPairs | null>
  * already registered and is not written again; a different one is the 409.
  */
 export async function storePsicquic(name: string, address: string): Promise<StoredPsicquic> {
-  const dir = folder();
+  const dir = await folder();
   const { token, url } = psicquicRegistration(name, address);
   const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
-  for (;;) {
-    if (await writeOnce(dir, token, stored)) return stored;
-    const text = await readStored(fileOf(dir, token), false);
-    // Removed by the bound since: written again.
-    if (text === null) continue;
-    const kept = storedOf(text, token);
-    if (kept.kind === 'psicquic' && kept.url === url) return stored;
-    throw new StoreRefusal(
-      409,
-      `The token ${token} already names a different PSICQUIC service; register it under another name`
-    );
-  }
+  const kept = await writeOrRead(dir, token, stored, false);
+  if (kept === null) return stored;
+  const was = storedOf(kept, token);
+  if (was.kind === 'psicquic' && was.url === url) return stored;
+  throw new StoreRefusal(
+    409,
+    `The token ${token} already names a different PSICQUIC service; register it under another name`
+  );
 }
 
 // -------------------------------------------------------------- the bound
@@ -373,18 +493,30 @@ const ASIDE_LIFE_MS = 60 * 60 * 1000;
  *
  * Besides Java's rule: a writer's file left for an hour is removed (Java
  * writes in place), and a file the store did not write is counted but never
- * removed, where Java removes any file in the folder.
+ * removed, where Java removes any file in the folder. A file that cannot be
+ * removed is noted in the log and passed over, the pass going on to the
+ * next, where Java's checker thread ends at the first IOException and the
+ * store is never bounded again until a restart.
  */
 export async function checkStore(dir: string, now = Date.now()): Promise<string[]> {
   const files: { name: string; size: number; read: number }[] = [];
   const removed: string[] = [];
+  const remove = async (name: string) => {
+    try {
+      await rm(path.join(dir, name), { force: true });
+    } catch (failure) {
+      note(`${name} could not be removed (${codeOf(failure) || String(failure)})`);
+      return false;
+    }
+    removed.push(name);
+    return true;
+  };
   for (const name of await readdir(dir)) {
     // Gone since the listing (a token read's 404, another replica): not there.
     const stats = await stat(path.join(dir, name)).catch(() => null);
     if (!stats?.isFile()) continue;
     if (name.endsWith('.tmp') && now - stats.mtimeMs > ASIDE_LIFE_MS) {
-      await rm(path.join(dir, name), { force: true });
-      removed.push(name);
+      await remove(name);
       continue;
     }
     files.push({ name, size: stats.size, read: stats.atimeMs });
@@ -397,27 +529,33 @@ export async function checkStore(dir: string, now = Date.now()): Promise<string[
     .sort((a, b) => a.read - b.read || (a.name < b.name ? -1 : 1));
   for (const file of old) {
     if (!over()) break;
-    await rm(path.join(dir, file.name), { force: true });
-    removed.push(file.name);
-    size -= file.size;
+    if (await remove(file.name)) size -= file.size;
   }
   return removed;
 }
 
 /**
  * Checks the store every ten seconds, as Java's checker thread does, while
- * CUSTOM_INTERACTORS names one, the first at once; a pass that fails is
- * tried again at the next.
+ * CUSTOM_INTERACTORS names one, the first at once, never two at a time; a
+ * pass that fails is noted in the log and tried again at the next. `pass`
+ * is the check, for the spec to watch.
  * Returns what stops it. The timer never keeps the process alive.
  */
-export function watchStore(every = BOUND.everyMs): () => void {
+export function watchStore(
+  every = BOUND.everyMs,
+  pass: (dir: string) => Promise<unknown> = checkStore
+): () => void {
   let running = false;
   const check = () => {
     const dir = settings.customInteractors();
     if (!dir || running) return;
     running = true;
-    void checkStore(dir)
-      .catch(() => undefined)
+    void pass(dir)
+      .catch((failure: unknown) => {
+        note(
+          `the store's check failed (${failure instanceof Error ? failure.message : String(failure)})`
+        );
+      })
       .finally(() => {
         running = false;
       });
