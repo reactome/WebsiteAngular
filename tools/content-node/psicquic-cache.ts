@@ -18,8 +18,10 @@
  *   made wait for it and share its answer, or its failure, folder or not.
  * - **Bounded**: past `PSICQUIC_CACHE_BYTES` the least recently used go
  *   first; an answer over a tenth of the cap is served but not kept.
+ * - **Never the cause of a failure**: a folder that cannot be read or
+ *   written is a miss, and the answer is made as if there were no cache.
  */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { gunzipSync, gzipSync } from 'node:zlib';
@@ -46,25 +48,47 @@ interface Entry {
   used: number;
 }
 
-/** The index of what is on disk, by file name; built from the folder on first use. */
-let index: Map<string, Entry> | null = null;
-let indexedFolder = '';
+/**
+ * The index of what is on disk, by file name, for one folder: built from
+ * the folder once, by the first request; those arriving while it is built
+ * wait for the same scan.
+ */
+let index: { folder: string; entries: Promise<Map<string, Entry>> } | null = null;
 const inFlight = new Map<string, Promise<string>>();
 
 const fileOf = (key: string) => `${createHash('sha256').update(key).digest('hex')}.gz`;
+/** A writer's file, renamed into place when whole; one left behind is an hour old at most. */
+const ASIDE = /\.tmp$/;
+const ASIDE_LIFE_MS = 60 * 60 * 1000;
 
-async function loadIndex(folder: string): Promise<Map<string, Entry>> {
-  if (index && indexedFolder === folder) return index;
+async function scan(folder: string): Promise<Map<string, Entry>> {
   const found = new Map<string, Entry>();
   await mkdir(folder, { recursive: true });
   for (const name of await readdir(folder)) {
+    const file = path.join(folder, name);
+    // Gone since the listing (another replica, a clean-up): not there.
+    const stats = await stat(file).catch(() => null);
+    if (!stats) continue;
+    if (ASIDE.test(name)) {
+      // A writer that stopped half way.
+      if (Date.now() - stats.mtimeMs > ASIDE_LIFE_MS) await rm(file, { force: true });
+      continue;
+    }
     if (!/^[0-9a-f]{64}\.gz$/.test(name)) continue;
-    const { size, mtimeMs } = await stat(path.join(folder, name));
-    found.set(name, { size, made: mtimeMs, used: mtimeMs });
+    found.set(name, { size: stats.size, made: stats.mtimeMs, used: stats.mtimeMs });
   }
-  index = found;
-  indexedFolder = folder;
   return found;
+}
+
+function loadIndex(folder: string): Promise<Map<string, Entry>> {
+  if (index?.folder === folder) return index.entries;
+  const entries = scan(folder);
+  index = { folder, entries };
+  // A scan that failed is tried again by the next request.
+  entries.catch(() => {
+    if (index?.entries === entries) index = null;
+  });
+  return entries;
 }
 
 /** Removes the least recently used answers until the folder is within the cap. */
@@ -84,18 +108,21 @@ async function readKept(folder: string, key: string, now: number): Promise<strin
   const name = fileOf(key);
   const entry = entries.get(name);
   if (!entry) return null;
+  const file = path.join(folder, name);
   if (now - entry.made >= settings.psicquicCacheSeconds() * 1000) {
     entries.delete(name);
-    await rm(path.join(folder, name), { force: true });
+    await rm(file, { force: true });
     return null;
   }
   try {
-    const body = gunzipSync(await readFile(path.join(folder, name))).toString('utf8');
+    const body = gunzipSync(await readFile(file)).toString('utf8');
     entry.used = now;
     return body;
   } catch {
-    // Removed, or cut short: asked again, and written again.
+    // Removed, or cut short (gzip's check fails): gone from the folder too,
+    // asked again, and written again.
     entries.delete(name);
+    await rm(file, { force: true });
     return null;
   }
 }
@@ -106,17 +133,24 @@ async function keep(folder: string, key: string, body: string, now: number) {
   if (bytes.length > cap / 10) return;
   const entries = await loadIndex(folder);
   const name = fileOf(key);
-  // Written aside, then renamed, so a reader never sees half an answer.
-  const aside = path.join(folder, `${name}.${process.pid}.tmp`);
-  await writeFile(aside, bytes);
-  await rename(aside, path.join(folder, name));
+  // Written aside, then renamed, so a reader never sees half an answer; the
+  // name is the writer's own, whichever replica or request writes.
+  const aside = path.join(folder, `${name}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(aside, bytes);
+    await rename(aside, path.join(folder, name));
+  } catch (failure) {
+    await rm(aside, { force: true });
+    throw failure;
+  }
   entries.set(name, { size: bytes.length, made: now, used: now });
   await evict(folder, entries, cap);
 }
 
 /**
  * The answer for a key: kept, being made, or made now by `make`. A failure
- * of `make` reaches every waiter and is not kept.
+ * of `make` reaches every waiter and is not kept; a failure of the folder
+ * is a miss.
  */
 export async function cachedAnswer(
   key: string,
@@ -125,7 +159,7 @@ export async function cachedAnswer(
 ): Promise<string> {
   const folder = settings.psicquicCache();
   if (folder) {
-    const kept = await readKept(folder, key, now);
+    const kept = await readKept(folder, key, now).catch(() => null);
     if (kept !== null) return kept;
   }
   const running = inFlight.get(key);
@@ -146,5 +180,4 @@ export async function cachedAnswer(
 /** Forgets the index, so the next request rebuilds it from the folder (a restart, in the specs). */
 export function forgetIndex() {
   index = null;
-  indexedFolder = '';
 }
