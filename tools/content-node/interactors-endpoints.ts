@@ -33,7 +33,7 @@ import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
 import { caseInsensitive, javaSplit, javaTrim } from './java-text.ts';
 import { JavaHashMap } from './java-hashmap.ts';
-import { psicquicResources, registryServices } from './psicquic.ts';
+import { psicquicResources, registryServices, setRegistryReading } from './psicquic.ts';
 import type { Failure, JsonWritten } from './answers.ts';
 import type {
   CustomInteraction,
@@ -336,7 +336,9 @@ export async function refreshPsicquicResources({ timeout = 60_000 } = {}) {
       await response.body?.cancel();
       throw new Error(`registry answered ${response.status}`);
     }
-    psicquicCache = resourcesJson(psicquicResources(registryServices(await response.text())));
+    const services = registryServices(await response.text());
+    psicquicCache = resourcesJson(psicquicResources(services));
+    setRegistryReading(services);
   } catch (caught) {
     const failure = caught as Failure;
     if (failure instanceof ReferenceError) throw failure;
@@ -347,6 +349,7 @@ export async function refreshPsicquicResources({ timeout = 60_000 } = {}) {
       return;
     }
     psicquicCache = null;
+    setRegistryReading(null);
     console.error(`PSICQUIC resources: ${failure.message}`);
   }
 }
