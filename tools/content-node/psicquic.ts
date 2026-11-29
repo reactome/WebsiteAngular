@@ -100,3 +100,27 @@ export function psicquicResources(services: RegistryService[]) {
   keyed.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return keyed.map(({ service }) => service);
 }
+
+/**
+ * The registry's services as last read (interactors-endpoints.ts reads it at
+ * start and every five minutes), or null before a reading, or after one
+ * failed. The PSICQUIC queries find their resource here, where Java asks the
+ * registry on every request (spec 033 research R3: a declared difference).
+ */
+let lastReading: RegistryService[] | null = null;
+
+/** Keeps the registry's latest reading; null when a reading failed. */
+export function setRegistryReading(services: RegistryService[] | null) {
+  lastReading = services;
+}
+
+/**
+ * The service a resource's name names, as Java's registry client finds it:
+ * the name compared without case, an inactive service included. `no reading`
+ * when the registry has not been read.
+ */
+export function registryService(name: string): RegistryService | undefined | 'no reading' {
+  if (!lastReading) return 'no reading';
+  const wanted = name.toLowerCase();
+  return lastReading.find((service) => service.name?.toLowerCase() === wanted);
+}
