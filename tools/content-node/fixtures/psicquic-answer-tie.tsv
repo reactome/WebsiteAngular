@@ -1,0 +1,4 @@
+refseq:NP_000001	refseq:NP_000002	-	-	entrez gene/locuslink:TP53	entrez gene/locuslink:G2	psi-mi:"MI:0013"(biophysical)	-	pubmed:10000001	taxid:9606	taxid:9606	psi-mi:"MI:0407"(direct interaction)	psi-mi:"MI:0463"(biogrid)	biogrid:111	score:-
+refseq:NP_000001	refseq:NP_000003	-	-	entrez gene/locuslink:TP53	entrez gene/locuslink:G3	psi-mi:"MI:0013"(biophysical)	-	pubmed:10000001	taxid:9606	taxid:9606	psi-mi:"MI:0407"(direct interaction)	psi-mi:"MI:0463"(biogrid)	biogrid:222	score:-
+refseq:NP_000001	refseq:NP_000002	-	-	entrez gene/locuslink:TP53	entrez gene/locuslink:G2	psi-mi:"MI:0013"(biophysical)	-	pubmed:10000009	taxid:9606	taxid:9606	psi-mi:"MI:0407"(direct interaction)	psi-mi:"MI:0463"(biogrid)	biogrid:111	score:-
+refseq:NP_000001	refseq:NP_000003	-	-	entrez gene/locuslink:TP53	entrez gene/locuslink:G3	psi-mi:"MI:0013"(biophysical)	-	pubmed:10000009	taxid:9606	taxid:9606	psi-mi:"MI:0407"(direct interaction)	psi-mi:"MI:0463"(biogrid)	biogrid:222	score:-
