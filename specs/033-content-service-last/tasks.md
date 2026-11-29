@@ -59,7 +59,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
   - `PSICQUIC_TIMEOUT_MS` per fetch; `PSICQUIC_PER_SERVER` at once per server, in arrival order; `PSICQUIC_QUEUE` waiting at most, past which a fetch fails at once;
   - a failed or timed-out fetch handled as Java handles one: left out of a POST **details** answer (still 200); the "PSICQUIC resource is not responding" 500 for a POST **summary** and for either GET;
   - each of §11's errors in the envelope.
-- [ ] T013 [US1] The cache, in `tools/content-node/psicquic-cache.ts` with its spec (research R3):
+- [x] T013 [US1] The cache, in `tools/content-node/psicquic-cache.ts` with its spec (research R3):
   - the key: the operation, the resource's name exactly as the path gives it, and the accessions in the order Java's `HashSet` iterates them (split and trimmed as Java does; never sorted). A spec case shows two bodies Java orders differently never sharing an entry;
   - gzip files in `PSICQUIC_CACHE` named by the key's SHA-256; one day's life;
   - only a 200 with every accession answered is kept;
@@ -67,7 +67,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
   - the cap with least-recently-used eviction; an answer over a tenth of the cap served but not kept;
   - the index rebuilt from the folder at start; no folder set means no cache.
 
-  The spec's stub server counts what it is asked, so "served from the cache" is measured, not assumed (constitution I).
+  The spec's stub server counts what it is asked, so "served from the cache" is measured, not assumed (constitution I). — #1134. `cacheKey` and `cachedAnswer`: the spec counts the maker's calls (the third-party fetches) in each case, against a scratch folder. In-flight sharing holds with no folder set, so a burst never multiplies the fetches. The spec fails with incomplete answers kept (1 test), without in-flight sharing (2), and with an answer a day old still served (1).
 
 - [ ] T014 [US1] The four operations, in `tools/content-node/interactors-psicquic-endpoints.ts`, added to `tools/content-node/registry.ts` and to `fixtures/route-order.json`, writing through `nonEmptyJson<Interactors>` (T003). Each new shared module joins `SHARED` in `boundaries.spec.ts`. Each operation's spec runs against stub servers. Their four rows join `projects/contract/routes.ts` (as `ResourceInteractors`) and `openapi.json` is regenerated (moved here from T003). **Not routed yet**: `deploy/nginx/routes.spec.ts`'s `NOT_YET_ROUTED` names all four with this task's number.
 - [ ] T015 [US1] Parity on beta (research R4, quickstart §1). Start node on a spare port beside beta's, then compare:
