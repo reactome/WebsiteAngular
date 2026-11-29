@@ -81,6 +81,8 @@ describe('the record', () => {
       ['/ContentService/data/referenceSequences/identifiers', 'never'],
       ['/ContentService/exporter/fireworks/{id}', 'private'],
       ['/ContentService/exporter/voronoi/{id}', 'private'],
+      ['/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details', 'never'],
+      ['/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary', 'never'],
       ['/ContentService/interactors/psicquic/resources', 'never'],
       ['/ContentService/openapi.json', 'never'],
     ]);

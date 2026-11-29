@@ -114,14 +114,6 @@ export function postOrder(body: string[], fetched: (acc: string) => boolean): st
   return [...ret.keys()];
 }
 
-/** A request body's accessions, as the controller splits and trims them (String.split drops trailing empties). */
-export function bodyAccessions(body: string): string[] {
-  const parts = body.split(/,|;|\n|\t/);
-  while (parts.length > 1 && parts[parts.length - 1] === '') parts.pop();
-  if (parts.length === 1 && parts[0] === '') return [''];
-  return parts.map((part) => part.trim());
-}
-
 // -- ResourceURL and Toolbox, for the URLs --------------------------------------
 
 const PROTEIN = 'http://www.uniprot.org/uniprot/##ID##';

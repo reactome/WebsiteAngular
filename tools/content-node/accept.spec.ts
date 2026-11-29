@@ -113,6 +113,8 @@ describe("each route's produced type", () => {
       '/ContentService/interactors/static/molecules/summary': ['text/plain'],
       '/ContentService/interactors/static/molecules/details': ['text/plain'],
       '/ContentService/download/{filename}': ['application/x-www-form-urlencoded', 'text/plain'],
+      '/ContentService/interactors/psicquic/molecules/{resource}/details': ['text/plain'],
+      '/ContentService/interactors/psicquic/molecules/{resource}/summary': ['text/plain'],
       '/ContentService/contact': null,
     });
   });

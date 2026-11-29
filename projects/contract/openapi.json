@@ -5734,7 +5734,6 @@
     },
     "/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details": {
       "get": {
-        "x-contract": "not yet",
         "operationId": "getProteinDetailsByResource",
         "summary": "Retrieve clustered interaction, sorted by score, of a given accession by resource.",
         "tags": [
@@ -5789,7 +5788,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceInteractors"
+                }
+              }
+            }
           },
           "406": {
             "description": "Not acceptable according to the accept headers sent in the request",
@@ -5808,7 +5814,6 @@
     },
     "/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary": {
       "get": {
-        "x-contract": "not yet",
         "operationId": "getProteinSummaryByResource",
         "summary": "Retrieve a summary of a given accession by resource",
         "tags": [
@@ -5863,7 +5868,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceInteractors"
+                }
+              }
+            }
           },
           "406": {
             "description": "Not acceptable according to the accept headers sent in the request",
@@ -8484,7 +8496,6 @@
     },
     "/ContentService/interactors/psicquic/molecules/{resource}/details": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "getProteinsDetailsByResource",
         "requestBody": {
           "content": {
@@ -8541,7 +8552,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceInteractors"
+                }
+              }
+            }
           },
           "406": {
             "description": "Not acceptable according to the accept headers sent in the request",
@@ -8560,7 +8578,6 @@
     },
     "/ContentService/interactors/psicquic/molecules/{resource}/summary": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "getProteinsSummaryByResource",
         "requestBody": {
           "content": {
@@ -8617,7 +8634,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceInteractors"
+                }
+              }
+            }
           },
           "406": {
             "description": "Not acceptable according to the accept headers sent in the request",
@@ -48834,6 +48858,81 @@
         ],
         "additionalProperties": false,
         "description": "Recorded 21 times. 8 of 9 asked of /data/query/{id} (the release check, T032) have no stable id."
+      },
+      "ResourceInteractors": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "type": "string",
+            "description": "A PSICQUIC service's name as the request's path gave it (`MINT`, `BioGrid`), or the custom set's token."
+          },
+          "entities": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "acc": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "number"
+                },
+                "interactors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "acc": {
+                        "type": "string"
+                      },
+                      "alias": {
+                        "type": "string",
+                        "description": "Left out for some (5 of 388 static)."
+                      },
+                      "id": {
+                        "type": "number"
+                      },
+                      "score": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "type": "string",
+                        "description": "Not sent by the static set at all."
+                      },
+                      "accURL": {
+                        "type": "string"
+                      },
+                      "evidences": {
+                        "type": "number"
+                      },
+                      "evidencesURL": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "acc",
+                      "id"
+                    ],
+                    "description": "One of a resource's interactors. Java leaves out a field it has no value for, which a resource's client often lacks: measured over the site's recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL, VirHostNet's no evidence URL, and Reactome FIs' no evidences at all."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "acc",
+                "count"
+              ],
+              "description": "An accession's interactors from a resource: its count, and for details the interactors."
+            },
+            "description": "Left out when no accession has an interactor above the score filter: Java writes non-empty fields only, so an empty answer is `{\"resource\":\"MINT\"}`."
+          }
+        },
+        "required": [
+          "resource"
+        ],
+        "additionalProperties": false,
+        "description": "A resource's interactors of the accessions asked about, for every source but Reactome's own (spec 033): a PSICQUIC service's, from /interactors/psicquic/molecule(s)/…, and a custom set's, from /interactors/token/{token}. Measured on the Java service (T002's recordings, tools/content-node/fixtures/interactors-java)."
       },
       "ResultGroup_IconEntry": {
         "type": "object",

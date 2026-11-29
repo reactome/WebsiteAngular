@@ -223,4 +223,17 @@ describe('serviceAddress, from the registry’s last reading', () => {
     expect(serviceAddress('bind')).toBe('http://bind/');
     expect(() => serviceAddress('no-such-resource')).toThrow('no-such-resource not found');
   });
+
+  it('gives no address for a service listed without one, whose failure is the caller’s', () => {
+    setRegistryReading([{ name: 'BARE', soapUrl: null, restUrl: null, active: true }]);
+    expect(serviceAddress('bare')).toBe(null);
+  });
+});
+
+describe('an address java.net.URL refuses', () => {
+  it('fails as its MalformedURLException does: the resource is not responding', async () => {
+    expect(((await failure(fetchInteractions('', 'P04637'))) as Error).message).toBe(
+      NOT_RESPONDING
+    );
+  });
 });

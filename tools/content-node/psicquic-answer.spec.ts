@@ -8,14 +8,8 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { JavaHashMap } from './java-hashmap.ts';
-import {
-  bodyAccessions,
-  countOf,
-  detailsJson,
-  detailsOf,
-  postOrder,
-  summaryJson,
-} from './psicquic-answer.ts';
+import { plainIds } from './body.ts';
+import { countOf, detailsJson, detailsOf, postOrder, summaryJson } from './psicquic-answer.ts';
 import { clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
 import { readMitab } from './psicquic-mitab.ts';
@@ -53,7 +47,7 @@ const java = (name: string) =>
   (JSON.parse(readFileSync(new URL(`${name}.json`, RECORDED), 'utf8')) as { body: string }).body;
 
 describe('the PSICQUIC answers, rebuilt from the MITAB Java had', () => {
-  const body = bodyAccessions('P04637,Q14204,Q13409');
+  const body = plainIds('P04637,Q14204,Q13409');
   for (const resource of ['MINT', 'BioGrid']) {
     const r = resource.toLowerCase();
     it(`gives Java’s POST details for ${resource}, byte for byte`, () => {
@@ -86,11 +80,6 @@ describe('the PSICQUIC answers, rebuilt from the MITAB Java had', () => {
 });
 
 describe('what the answer is made from', () => {
-  it('splits a body as the controller does: a leading empty kept, trailing ones dropped, each trimmed', () => {
-    expect(bodyAccessions(' P04637 ;Q14204\tQ13409\n')).toEqual(['P04637', 'Q14204', 'Q13409']);
-    expect(bodyAccessions(',P04637,,')).toEqual(['', 'P04637']);
-  });
-
   it('trims the species off an alias, every "_HUMAN" and "HUMAN", and makes "_" a space', () => {
     const one = (alias: string) =>
       detailsJson('MINT', [

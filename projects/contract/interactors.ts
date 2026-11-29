@@ -91,7 +91,24 @@ export interface ResourceInteractors {
    * Left out when no accession has an interactor above the score filter: Java
    * writes non-empty fields only, so an empty answer is `{"resource":"MINT"}`.
    */
-  entities?: InteractorEntity[];
+  entities?: ResourceInteractorEntity[];
+}
+
+/** An accession's interactors from a resource: its count, and for details the interactors. */
+interface ResourceInteractorEntity extends Omit<InteractorEntity, 'interactors'> {
+  interactors?: ResourceInteractor[];
+}
+
+/**
+ * One of a resource's interactors. Java leaves out a field it has no value
+ * for, which a resource's client often lacks: measured over the site's
+ * recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL,
+ * VirHostNet's no evidence URL, and Reactome FIs' no evidences at all.
+ */
+interface ResourceInteractor extends Omit<Interactor, 'accURL' | 'evidences' | 'evidencesURL'> {
+  accURL?: string;
+  evidences?: number;
+  evidencesURL?: string;
 }
 
 /**

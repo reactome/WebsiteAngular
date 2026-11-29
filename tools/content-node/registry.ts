@@ -11,6 +11,7 @@ import { contentEndpoints } from './content-endpoints.ts';
 import { personEndpoints } from './person-endpoints.ts';
 import { schemaEndpoints } from './schema-endpoints.ts';
 import { interactorsEndpoints, refreshPsicquicResources } from './interactors-endpoints.ts';
+import { interactorsPsicquicEndpoints } from './interactors-psicquic-endpoints.ts';
 import { exportersEndpoints } from './exporters-endpoints.ts';
 import { reactionLayoutEndpoints } from './reaction-layout-endpoints.ts';
 import { entitiesEndpoints } from './entities-endpoints.ts';
@@ -41,6 +42,7 @@ export const endpoints: Endpoint[] = [
   ...entitiesEndpoints,
   ...schemaEndpoints,
   ...interactorsEndpoints,
+  ...interactorsPsicquicEndpoints,
   ...exportersEndpoints,
   ...reactionLayoutEndpoints,
   ...searchEndpoints,

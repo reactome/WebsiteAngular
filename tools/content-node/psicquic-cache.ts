@@ -33,9 +33,14 @@ export interface Made {
   readonly complete: boolean;
 }
 
-/** The key for an operation, a resource as the path gave it, and accessions in Java's order. */
+/**
+ * The key for an operation, a resource as the path gave it, and accessions
+ * in Java's order. One accession's details by GET are an operation of their
+ * own: a failed fetch fails the GET, where a POST leaves it out, so the two
+ * never share an answer being made.
+ */
 export function cacheKey(
-  operation: 'details' | 'summary',
+  operation: 'details' | 'details of one' | 'summary',
   resource: string,
   accessions: string[]
 ): string {
