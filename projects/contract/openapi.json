@@ -48859,66 +48859,6 @@
         "additionalProperties": false,
         "description": "Recorded 21 times. 8 of 9 asked of /data/query/{id} (the release check, T032) have no stable id."
       },
-      "ResourceInteractor": {
-        "type": "object",
-        "properties": {
-          "acc": {
-            "type": "string"
-          },
-          "alias": {
-            "type": "string",
-            "description": "Left out for some (5 of 388 static)."
-          },
-          "id": {
-            "type": "number"
-          },
-          "score": {
-            "type": "number"
-          },
-          "type": {
-            "type": "string",
-            "description": "Not sent by the static set at all."
-          },
-          "accURL": {
-            "type": "string"
-          },
-          "evidences": {
-            "type": "number"
-          },
-          "evidencesURL": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "acc",
-          "id"
-        ],
-        "description": "One of a resource's interactors. Java leaves out a field it has no value for, which a resource's client often lacks: measured over the site's recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL, VirHostNet's no evidence URL, and Reactome FIs' no evidences at all."
-      },
-      "ResourceInteractorEntity": {
-        "type": "object",
-        "properties": {
-          "acc": {
-            "type": "string"
-          },
-          "count": {
-            "type": "number"
-          },
-          "interactors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ResourceInteractor"
-            }
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "acc",
-          "count"
-        ],
-        "description": "An accession's interactors from a resource: its count, and for details the interactors."
-      },
       "ResourceInteractors": {
         "type": "object",
         "properties": {
@@ -48929,7 +48869,61 @@
           "entities": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ResourceInteractorEntity"
+              "type": "object",
+              "properties": {
+                "acc": {
+                  "type": "string"
+                },
+                "count": {
+                  "type": "number"
+                },
+                "interactors": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "acc": {
+                        "type": "string"
+                      },
+                      "alias": {
+                        "type": "string",
+                        "description": "Left out for some (5 of 388 static)."
+                      },
+                      "id": {
+                        "type": "number"
+                      },
+                      "score": {
+                        "type": "number"
+                      },
+                      "type": {
+                        "type": "string",
+                        "description": "Not sent by the static set at all."
+                      },
+                      "accURL": {
+                        "type": "string"
+                      },
+                      "evidences": {
+                        "type": "number"
+                      },
+                      "evidencesURL": {
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                      "acc",
+                      "id"
+                    ],
+                    "description": "One of a resource's interactors. Java leaves out a field it has no value for, which a resource's client often lacks: measured over the site's recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL, VirHostNet's no evidence URL, and Reactome FIs' no evidences at all."
+                  }
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "acc",
+                "count"
+              ],
+              "description": "An accession's interactors from a resource: its count, and for details the interactors."
             },
             "description": "Left out when no accession has an interactor above the score filter: Java writes non-empty fields only, so an empty answer is `{\"resource\":\"MINT\"}`."
           }

@@ -95,7 +95,7 @@ export interface ResourceInteractors {
 }
 
 /** An accession's interactors from a resource: its count, and for details the interactors. */
-export interface ResourceInteractorEntity extends Omit<InteractorEntity, 'interactors'> {
+interface ResourceInteractorEntity extends Omit<InteractorEntity, 'interactors'> {
   interactors?: ResourceInteractor[];
 }
 
@@ -105,10 +105,7 @@ export interface ResourceInteractorEntity extends Omit<InteractorEntity, 'intera
  * recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL,
  * VirHostNet's no evidence URL, and Reactome FIs' no evidences at all.
  */
-export interface ResourceInteractor extends Omit<
-  Interactor,
-  'accURL' | 'evidences' | 'evidencesURL'
-> {
+interface ResourceInteractor extends Omit<Interactor, 'accURL' | 'evidences' | 'evidencesURL'> {
   accURL?: string;
   evidences?: number;
   evidencesURL?: string;
