@@ -6,7 +6,7 @@
  *   accession encoded as java.net.URLEncoder encodes it (a space is `+`, and
  *   only letters, digits and `.-*_` are kept), not as encodeURIComponent does.
  * - **A fetch ends within `PSICQUIC_TIMEOUT_MS`**, where Java waits without
- *   limit. A fetch that times out, cannot connect, or is answered 400 or more
+ *   limit, its wait for a place in the server's line included. A fetch that times out, cannot connect, or is answered 400 or more
  *   fails as Java's does: "PSICQUIC resource is not responding". Whether that
  *   leaves one accession out (a POST for details) or fails the request (the
  *   rest) is the caller's, as it is Java's.
@@ -29,11 +29,17 @@ const UNPARSEABLE = "Couldn't parse PSICQUIC result";
 
 /**
  * java.net.URLEncoder.encode(text, "UTF-8"): letters, digits and `.-*_`
- * kept, a space `+`, every other byte of its UTF-8 `%XX` in upper case.
+ * kept, a space `+`, every other byte of its UTF-8 `%XX` in upper case. A
+ * lone surrogate is `?` (`%3F`), as String.getBytes makes it, where
+ * TextEncoder would make it U+FFFD (checked on JDK 11).
  */
 export function javaUrlEncode(text: string): string {
+  const java = text.replace(
+    /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g,
+    '?'
+  );
   let out = '';
-  for (const byte of new TextEncoder().encode(text)) {
+  for (const byte of new TextEncoder().encode(java)) {
     const c = String.fromCharCode(byte);
     if (/[A-Za-z0-9.\-*_]/.test(c)) out += c;
     else if (c === ' ') out += '+';
@@ -49,19 +55,43 @@ interface Lane {
 }
 const lanes = new Map<string, Lane>();
 
-/** A place in the server's lane, or a failure when its queue is full. */
-async function enter(server: string): Promise<() => void> {
+/**
+ * A place in the server's lane, or a failure when its queue is full or the
+ * deadline passes while waiting. A place given up passes straight to the
+ * next in line, never counted free between, so one arriving meanwhile
+ * cannot take it out of turn.
+ */
+async function enter(server: string, deadline: AbortSignal): Promise<() => void> {
   const lane = lanes.get(server) ?? { running: 0, waiting: [] };
   lanes.set(server, lane);
-  if (lane.running >= settings.psicquicPerServer()) {
-    if (lane.waiting.length >= settings.psicquicQueue()) throw new PsicquicFailure(NOT_RESPONDING);
-    await new Promise<void>((go) => lane.waiting.push(go));
-  }
-  lane.running += 1;
-  return () => {
-    lane.running -= 1;
-    lane.waiting.shift()?.();
+  const leave = () => {
+    const next = lane.waiting.shift();
+    if (next) next();
+    else lane.running -= 1;
   };
+  if (lane.running < settings.psicquicPerServer()) {
+    lane.running += 1;
+    return leave;
+  }
+  if (lane.waiting.length >= settings.psicquicQueue()) throw new PsicquicFailure(NOT_RESPONDING);
+  await new Promise<void>((go, fail) => {
+    const turn = () => {
+      deadline.removeEventListener('abort', late);
+      go();
+    };
+    const late = () => {
+      const at = lane.waiting.indexOf(turn);
+      if (at !== -1) lane.waiting.splice(at, 1);
+      fail(new PsicquicFailure(NOT_RESPONDING));
+    };
+    if (deadline.aborted) {
+      late();
+      return;
+    }
+    deadline.addEventListener('abort', late, { once: true });
+    lane.waiting.push(turn);
+  });
+  return leave;
 }
 
 /** The resource's address, from the registry's last reading, as Java's lookup by name finds it. */
@@ -78,12 +108,12 @@ export function serviceAddress(resource: string): string {
  */
 export async function fetchInteractions(restUrl: string, acc: string): Promise<MitabInteraction[]> {
   const url = `${restUrl}interactor/${javaUrlEncode(acc)}`;
-  const leave = await enter(new URL(url).origin);
+  // One deadline for the wait for a place and the fetch together.
+  const deadline = AbortSignal.timeout(settings.psicquicTimeoutMs());
+  const leave = await enter(new URL(url).origin, deadline);
   let text: string;
   try {
-    const response = await fetch(url, {
-      signal: AbortSignal.timeout(settings.psicquicTimeoutMs()),
-    });
+    const response = await fetch(url, { signal: deadline });
     // HttpURLConnection's stream refuses 400 and above.
     if (response.status >= 400) {
       await response.body?.cancel();

@@ -3,8 +3,10 @@
 // The PSICQUIC answers' cache (spec 033 T013, research R3). Each case counts
 // how often the maker -- the third-party fetches -- is asked, so "served from
 // the cache" is measured, not assumed.
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
 import { tmpdir } from 'node:os';
+import { gzipSync } from 'node:zlib';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { cacheKey, cachedAnswer, forgetIndex, type Made } from './psicquic-cache.ts';
@@ -105,29 +107,74 @@ describe('cachedAnswer', () => {
     expect(m.calls()).toBe(1);
   });
 
-  it('keeps the folder within its cap, the least recently used going first, and keeps none over a tenth', async () => {
+  it('keeps none over a tenth of the cap', async () => {
     process.env['PSICQUIC_CACHE_BYTES'] = '1000';
+    // Random letters, which gzip cannot shrink below a tenth.
     const big = maker(
       'y'.repeat(5000).replace(/y/g, () => String.fromCharCode(65 + Math.floor(Math.random() * 26)))
     );
     await cachedAnswer(cacheKey('details', 'MINT', ['BIG']), big.make);
     expect(readdirSync(folder)).toEqual([]);
+  });
+
+  it('keeps the folder within its cap, the least recently used going first', async () => {
+    const body = (i: number) => `answer ${String(i).padStart(2, '0')}`;
+    // Room for ten answers, all the same size.
+    process.env['PSICQUIC_CACHE_BYTES'] = String(gzipSync(body(0)).length * 10);
+    const key = (i: number) => cacheKey('details', 'MINT', [`A${String(i)}`]);
     const now = Date.now();
-    for (let i = 0; i < 40; i += 1)
-      await cachedAnswer(
-        cacheKey('details', 'MINT', [`A${String(i)}`]),
-        maker(`answer ${String(i)}`).make,
-        now + i
-      );
-    const files = readdirSync(folder);
-    expect(files.length).toBeGreaterThan(0);
-    expect(files.length).toBeLessThan(40);
-    // The newest is kept, the oldest is gone.
-    const newest = maker('again');
-    await cachedAnswer(cacheKey('details', 'MINT', ['A39']), newest.make, now + 40);
-    expect(newest.calls()).toBe(0);
-    const oldest = maker('again');
-    await cachedAnswer(cacheKey('details', 'MINT', ['A0']), oldest.make, now + 41);
-    expect(oldest.calls()).toBe(1);
+    for (let i = 0; i < 10; i += 1) await cachedAnswer(key(i), maker(body(i)).make, now + i);
+    // A0, the oldest made, is used again: A1 is now the least recently used.
+    const again = maker('again');
+    await cachedAnswer(key(0), again.make, now + 10);
+    await cachedAnswer(key(10), maker(body(10)).make, now + 11);
+    expect(readdirSync(folder)).toHaveLength(10);
+    const asked = await Promise.all(
+      [0, 1, 10].map(async (i) => {
+        const m = maker('again');
+        await cachedAnswer(key(i), m.make, now + 20);
+        return m.calls();
+      })
+    );
+    expect([again.calls(), ...asked]).toEqual([0, 0, 1, 0]);
+  });
+});
+
+describe('the folder never fails a request', () => {
+  it('makes the answer when the folder cannot be made', async () => {
+    const file = path.join(folder, 'not-a-folder');
+    writeFileSync(file, 'x');
+    process.env['PSICQUIC_CACHE'] = path.join(file, 'cache');
+    forgetIndex();
+    const m = maker('made');
+    expect(await cachedAnswer(KEY, m.make)).toBe('made');
+    expect(await cachedAnswer(KEY, m.make)).toBe('made');
+    expect(m.calls()).toBe(2);
+  });
+
+  it('removes a file cut short from the folder, which the cap would no longer count, and asks again', async () => {
+    await cachedAnswer(KEY, maker('first').make);
+    const name = `${createHash('sha256').update(KEY).digest('hex')}.gz`;
+    writeFileSync(path.join(folder, name), 'not gzip');
+    // An answer that is not kept, so nothing writes over the bad file.
+    const partial = maker('partial', false);
+    expect(await cachedAnswer(KEY, partial.make)).toBe('partial');
+    expect(readdirSync(folder)).toEqual([]);
+    const whole = maker('second');
+    await cachedAnswer(KEY, whole.make);
+    expect(await cachedAnswer(KEY, whole.make)).toBe('second');
+    expect([partial.calls(), whole.calls()]).toEqual([1, 1]);
+  });
+
+  it('clears a writer’s file left over an hour, and leaves a newer one', async () => {
+    const old = path.join(folder, 'a.1.tmp');
+    const recent = path.join(folder, 'b.2.tmp');
+    writeFileSync(old, 'x');
+    writeFileSync(recent, 'x');
+    const hourAgo = (Date.now() - 61 * 60 * 1000) / 1000;
+    utimesSync(old, hourAgo, hourAgo);
+    forgetIndex();
+    await cachedAnswer(KEY, maker('x').make);
+    expect(readdirSync(folder).filter((name) => name.endsWith('.tmp'))).toEqual(['b.2.tmp']);
   });
 });
