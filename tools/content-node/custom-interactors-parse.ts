@@ -64,7 +64,14 @@
  * overflows its stack between 2,500 and 3,000 of them (measured on JDK 11's
  * default thread stack), answering the container's 500. A tab-separated
  * file whose last column is empty is such a file: the line's trim takes the
- * last tab, so every row is one column short.
+ * last tab, so every row is one column short. Likewise a MITAB 2.6–2.8
+ * parameter (column 30) whose number is more than about a thousand pieces,
+ * each begun by a sign or following a dot (`+1+1…`, `1.1.…`): Java's regex
+ * recurses once per piece and overflows its stack, from 1,100 to 1,500
+ * pieces in runs on JDK 11's default thread stack, and psimitab refuses the
+ * line; node reads it as it reads a shorter one (psicquic-mitab's
+ * parameterGroups, which does not recurse). A run of plain digits is one
+ * piece, read by both at any length.
  */
 import { JavaHashMap } from './java-hashmap.ts';
 import { JavaNumberFormat, clientFor, clientInteraction, parseDouble } from './psicquic-clients.ts';

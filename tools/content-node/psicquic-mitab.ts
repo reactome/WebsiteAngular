@@ -416,19 +416,266 @@ function javaDate(text: string): boolean {
 /** Java's String.trim is empty: only characters up to U+0020. */
 const trimsEmpty = (text: string) => [...text].every((c) => c.charCodeAt(0) <= 0x20);
 
+/** PARAMETER_PROGRAM's instructions, and its classes of one character. */
+const CHAR = 0;
+const SPLIT = 1;
+const SAVE = 2;
+const END = 3;
+const SIGN = -1;
+const DIGIT = -2;
+
+/**
+ * psimitab's pattern for a parameter's value,
+ * `([-+]?[0-9]+\.?[0-9]*)+x?([-+]?[0-9]*\.?[0-9]*)?\^?([-+]?[0-9]*\.?[0-9]*)?~?([-+]?[0-9]*\.?[0-9]*)?`,
+ * compiled by hand to a regex engine's instructions, three numbers each:
+ * CHAR (a class, SIGN, DIGIT or a character's code; the next instruction),
+ * SPLIT (the branch tried first; the other), SAVE (a group boundary's slot;
+ * the next instruction) or END. Each greedy quantifier is a
+ * split whose first branch takes more; an optional group is a split whose
+ * first branch enters it (Java's Branch, so a group that matches nothing is
+ * "", never null). Slots 0 to 5 are groups 2, 3 and 4; group 1 (the factor)
+ * is not kept, as nothing reads it here.
+ */
+const PARAMETER_PROGRAM: Int32Array = (() => {
+  const steps: number[][] = [];
+  const at = () => steps.length;
+  /** `class?`: take it if it is there. */
+  const optional = (test: number) => {
+    const split = at();
+    steps.push([SPLIT, split + 1, split + 2], [CHAR, test, split + 2]);
+  };
+  /** `class*`: take as many as there are, then give them back one by one. */
+  const star = (test: number) => {
+    const split = at();
+    steps.push([SPLIT, split + 1, split + 2], [CHAR, test, split]);
+  };
+  // Group 1, `([-+]?[0-9]+\.?[0-9]*)+`.
+  const loop = at();
+  optional(SIGN);
+  const digits = at();
+  steps.push([CHAR, DIGIT, digits + 1], [SPLIT, digits, digits + 2]);
+  optional('.'.charCodeAt(0));
+  star(DIGIT);
+  steps.push([SPLIT, loop, at() + 1]);
+  // Groups 2, 3 and 4, each `([-+]?[0-9]*\.?[0-9]*)?` after its mark.
+  for (const [slot, mark] of [
+    [0, 'x'],
+    [2, '^'],
+    [4, '~'],
+  ] as const) {
+    optional(mark.charCodeAt(0));
+    const split = at();
+    steps.push([SPLIT, split + 1, -1], [SAVE, slot, split + 2]);
+    optional(SIGN);
+    star(DIGIT);
+    optional('.'.charCodeAt(0));
+    star(DIGIT);
+    steps.push([SAVE, slot + 1, at() + 1]);
+    steps[split] = [SPLIT, split + 1, at()];
+  }
+  steps.push([END, 0, 0]);
+  return Int32Array.from(steps.flat());
+})();
+
+/** Whether the character `code` is of `test`, a class or a character's code. */
+function inClass(test: number, code: number): boolean {
+  if (test === SIGN) return code === 0x2b || code === 0x2d;
+  if (test === DIGIT) return code >= 0x30 && code <= 0x39;
+  return code === test;
+}
+
+/**
+ * For each instruction, where following its splits and saves leads, in the
+ * order a backtracking engine tries them: pairs of a CHAR or END instruction
+ * and the slots set on the way there (a bit for each), each instruction
+ * passed once, by its first way, as the backtracking engine's search would
+ * end on the first.
+ */
+const PARAMETER_CLOSURES: readonly (readonly number[])[] = Array.from(
+  { length: PARAMETER_PROGRAM.length / 3 },
+  (_, start) => {
+    const out: number[] = [];
+    const passed = new Set<number>();
+    const follow = (pc: number, saved: number): void => {
+      if (passed.has(pc)) return;
+      passed.add(pc);
+      const op = PARAMETER_PROGRAM[pc * 3];
+      const a = PARAMETER_PROGRAM[pc * 3 + 1] ?? 0;
+      const b = PARAMETER_PROGRAM[pc * 3 + 2] ?? 0;
+      if (op === SPLIT) {
+        follow(a, saved);
+        follow(b, saved);
+      } else if (op === SAVE) follow(b, saved | (1 << a));
+      else out.push(pc, saved);
+    };
+    follow(start, 0);
+    return out;
+  }
+);
+
+/**
+ * The characters PARAMETER_PROGRAM tells apart, each a class of its own but
+ * the signs, which no instruction tells apart: `+-`, a digit, `.`, `x`, `^`
+ * and `~`, as 0 to 5; -1 for any other, which no instruction takes.
+ */
+function parameterClass(code: number): number {
+  switch (code) {
+    case 0x2b:
+    case 0x2d:
+      return 0;
+    case 0x2e:
+      return 2;
+    case 0x78:
+      return 3;
+    case 0x5e:
+      return 4;
+    case 0x7e:
+      return 5;
+    default:
+      return code >= 0x30 && code <= 0x39 ? 1 : -1;
+  }
+}
+/** A character of each class, in parameterClass's order. */
+const PARAMETER_CLASS_CHARS = '+0.x^~';
+
+/**
+ * One step of the Pike VM below: the list of threads it leads to, and where
+ * each of their slots comes from, six to a thread: a slot of a thread before
+ * (its index among the lists' slots), or -1 for one set to where the step
+ * ends.
+ */
+interface ParameterStep {
+  readonly to: number;
+  readonly slots: Int32Array;
+}
+
+/**
+ * The Pike VM's lists of threads met so far, each its threads' instructions
+ * in order, and its steps by class once taken; the lists, by their
+ * instructions. Each step depends only on the list and the class, so it is
+ * worked out once; there are few lists, as there are few instructions.
+ */
+const parameterLists: {
+  readonly pcs: Int32Array;
+  readonly steps: (ParameterStep | undefined)[];
+}[] = [];
+const parameterListIds = new Map<string, number>();
+
+/** The id of the list of threads at `pcs`, made if new. */
+function parameterList(pcs: readonly number[]): number {
+  const key = pcs.join(',');
+  const known = parameterListIds.get(key);
+  if (known !== undefined) return known;
+  parameterLists.push({ pcs: Int32Array.from(pcs), steps: [] });
+  parameterListIds.set(key, parameterLists.length - 1);
+  return parameterLists.length - 1;
+}
+
+/**
+ * The threads that the list `list` leads to on a character of class `cls`:
+ * each of its threads at a CHAR instruction that takes the character, in
+ * order, followed through its next instruction's closure, and of two threads
+ * at one instruction only the first.
+ */
+function parameterStep(list: number, cls: number): ParameterStep {
+  const { pcs, steps } = parameterLists[list] ?? { pcs: new Int32Array(0), steps: [] };
+  const known = steps[cls];
+  if (known !== undefined) return known;
+  const code = PARAMETER_CLASS_CHARS.charCodeAt(cls);
+  const to: number[] = [];
+  const slots: number[] = [];
+  pcs.forEach((pc, t) => {
+    if (PARAMETER_PROGRAM[pc * 3] !== CHAR || !inClass(PARAMETER_PROGRAM[pc * 3 + 1] ?? 0, code))
+      return;
+    const closure = PARAMETER_CLOSURES[PARAMETER_PROGRAM[pc * 3 + 2] ?? 0] ?? [];
+    for (let k = 0; k < closure.length; k += 2) {
+      const target = closure[k] ?? 0;
+      if (to.includes(target)) continue;
+      to.push(target);
+      const saved = closure[k + 1] ?? 0;
+      for (let s = 0; s < 6; s += 1) slots.push((saved >> s) & 1 ? -1 : t * 6 + s);
+    }
+  });
+  const step = { to: parameterList(to), slots: Int32Array.from(slots) };
+  steps[cls] = step;
+  return step;
+}
+
+/** The list of threads the Pike VM starts from, and their slots. */
+const PARAMETER_START = (() => {
+  const start = PARAMETER_CLOSURES[0] ?? [];
+  const slots: number[] = [];
+  for (let k = 1; k < start.length; k += 2)
+    for (let s = 0; s < 6; s += 1) slots.push(((start[k] ?? 0) >> s) & 1 ? 0 : -1);
+  return {
+    list: parameterList(start.filter((_, k) => k % 2 === 0)),
+    slots: Int32Array.from(slots),
+  };
+})();
+
+/** The Pike VM's two arrays of slots, six for each of a list's threads. */
+const PARAMETER_SLOTS = [
+  new Int32Array(PARAMETER_CLOSURES.length * 6),
+  new Int32Array(PARAMETER_CLOSURES.length * 6),
+] as const;
+
+/**
+ * `Pattern.matches` of psimitab's parameter pattern (PARAMETER_PROGRAM) on
+ * `text`: groups 2, 3 and 4 (base, exponent, uncertainty) of the match Java
+ * finds, or null for none.
+ *
+ * The pattern's nested `(…+…*)+` makes a backtracking regex engine, Java's
+ * or JavaScript's, take time exponential in the text's length on a value
+ * that does not match (twenty digits and a `!`: over a minute), which would
+ * freeze the service on one upload. This runs the program as a Pike VM
+ * (Thompson's simulation, each thread carrying its groups): every thread
+ * that could still match, one character of the text at a time, kept in the
+ * order a backtracking engine would try them; of two threads at one
+ * instruction only the first is kept, as both match the same rest and the
+ * backtracking engine would finish the first's. The match is the first
+ * thread at END once the text is read: the one Java's search finds, with the
+ * same groups. Time is the text's length times the program's (each step
+ * from a list of threads on a class is worked out once, parameterStep, and
+ * then only the groups are carried: there are 34 lists in all, of at most
+ * 20 threads); memory, the program's. Java's own engine recurses once per
+ * piece of the number (`+1+1…`) and overflows its stack past about a
+ * thousand, refusing the line; this reads it (declared, in
+ * custom-interactors-parse).
+ */
+export function parameterGroups(text: string): [string, string, string] | null {
+  let list = PARAMETER_START.list;
+  /** Each thread's six slots, now and at the next step (the call is synchronous, so they are shared). */
+  let [slots, next] = PARAMETER_SLOTS;
+  slots.set(PARAMETER_START.slots);
+  for (let at = 0; at < text.length; at += 1) {
+    const cls = parameterClass(text.charCodeAt(at));
+    if (cls < 0) return null;
+    const step = parameterStep(list, cls);
+    if (step.slots.length === 0) return null;
+    for (let j = 0; j < step.slots.length; j += 1) {
+      const source = step.slots[j] ?? -1;
+      next[j] = source < 0 ? at + 1 : (slots[source] ?? -1);
+    }
+    [slots, next] = [next, slots];
+    list = step.to;
+  }
+  const pcs = parameterLists[list]?.pcs ?? new Int32Array(0);
+  const t = pcs.findIndex((pc) => PARAMETER_PROGRAM[pc * 3] === END);
+  if (t < 0) return null;
+  const group = (n: number) => text.slice(slots[t * 6 + n] ?? 0, slots[t * 6 + n + 1] ?? 0);
+  return [group(0), group(2), group(4)];
+}
+
 /**
  * ParameterImpl.setValue: a value of the form factor x base ^ exponent ~
  * uncertainty (spaces removed) must have numbers Java can read there, and a
  * base other than 0; a value not of that form is taken as text.
  */
 function parameterValue(text: string): boolean {
-  const match =
-    /^([-+]?[0-9]+\.?[0-9]*)+x?([-+]?[0-9]*\.?[0-9]*)?\^?([-+]?[0-9]*\.?[0-9]*)?~?([-+]?[0-9]*\.?[0-9]*)?$/.exec(
-      text.replaceAll(' ', '')
-    );
+  const match = parameterGroups(text.replaceAll(' ', ''));
   if (!match) return true;
-  const [, , base = '', exponent = '', uncertainty = ''] = match;
-  const double = (g: string) => g === '' || /^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/.test(g);
+  const [base, exponent, uncertainty] = match;
+  const double = (g: string) => g === '' || /^[-+]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)$/.test(g);
   const int = (g: string) => g === '' || javaInt(g) !== null;
   return double(uncertainty) && int(exponent) && int(base) && javaInt(base) !== 0;
 }

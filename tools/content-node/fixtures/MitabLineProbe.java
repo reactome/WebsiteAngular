@@ -6,8 +6,9 @@ import java.util.*;
 
 /**
  * psimitab-later-columns.json's lines, each judged by psimitab 1.8.6's
- * PsimiTabReader as an upload's detection reads it: "true" when the line is
- * read, "false" when anything is thrown. Each line is the first line of
+ * PsimiTabReader as an upload's detection reads it (interactor-core's
+ * PsimiTabParser calls readLine(String) on each line): "true" when the line
+ * is read, "false" when anything is thrown. Each line is the first line of
  * custom-interactors/psimitab-27.txt with "-" up to 46 columns, cut or
  * extended (with empty columns) to its "length", its "columns" (numbered
  * from 1) set. Args: the table, the corpus file the lines start from.
@@ -29,7 +30,7 @@ public class MitabLineProbe {
         line.set(Integer.parseInt(c.getKey()) - 1, c.getValue().asText());
       }
       boolean read;
-      try { new PsimiTabReader().read(String.join("\t", line)); read = true; } catch (Throwable e) { read = false; }
+      try { new PsimiTabReader().readLine(String.join("\t", line)); read = true; } catch (Throwable e) { read = false; }
       out.append(read).append('\n');
     }
     System.out.print(out);
