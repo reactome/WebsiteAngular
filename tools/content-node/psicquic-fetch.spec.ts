@@ -99,6 +99,9 @@ describe('javaUrlEncode, as java.net.URLEncoder encodes (checked on JDK 11)', ()
     ['Q14204 ', 'Q14204+'],
     ["x!y'z(1)~*._-", 'x%21y%27z%281%29%7E*._-'],
     ['é/ü?&=#%+', '%C3%A9%2F%C3%BC%3F%26%3D%23%25%2B'],
+    ['a\ud800b', 'a%3Fb'],
+    ['\udc00', '%3F'],
+    ['x\ud83d\ude00', 'x%F0%9F%98%80'],
   ])('encodes %j as Java does', (text, java) => expect(javaUrlEncode(text)).toBe(java));
 });
 
@@ -162,6 +165,32 @@ describe('fetchInteractions', () => {
     server.close();
     expect(server.most()).toBe(2);
     expect(server.seen).toHaveLength(5);
+  });
+
+  it('gives a failed fetch’s place to the next in line', async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    const server = await stub((path) =>
+      path.endsWith('/A1') ? { status: 500, delay: 50 } : { body: `${LINE}\n` }
+    );
+    const results = await Promise.allSettled(
+      ['A1', 'A2'].map((acc) => fetchInteractions(server.base, acc))
+    );
+    server.close();
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'fulfilled']);
+  });
+
+  it('counts the wait for a place against the deadline, so a dead server’s line ends', async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    process.env['PSICQUIC_TIMEOUT_MS'] = '500';
+    const server = await stub(() => ({ never: true }));
+    const started = Date.now();
+    const first = fetchInteractions(server.base, 'A1').catch(() => Date.now() - started);
+    const second = fetchInteractions(server.base, 'A2').catch(() => Date.now() - started);
+    const [, waited] = await Promise.all([first, second]);
+    server.close();
+    // Its own deadline, not the first's and then its own (1,000 ms).
+    expect(waited).toBeLessThan(800);
+    expect(server.seen).toEqual(['/psicquic/interactor/A1']);
   });
 
   it('fails a fetch at once when the server’s queue is full', async () => {
