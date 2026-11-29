@@ -29,7 +29,9 @@
  * - **A token's file is a regular file or nothing.** What sits at its name
  *   and cannot be opened (a folder, a link, an unreadable file, a name too
  *   long) is an unknown token, as Java's FileNotFoundException makes it; a
- *   link is never followed. A write that cannot be made is a failure (500),
+ *   link is never followed. Any other failure to open it (EIO, too many
+ *   open files) is a failure (500), where Java's FileNotFoundException
+ *   makes every one a 404 (declared). A write that cannot be made is a failure (500),
  *   where Java logs it and answers 200 with a token nothing holds (declared).
  */
 import { createHash, randomUUID } from 'node:crypto';
@@ -144,11 +146,20 @@ const codeOf = (failure: unknown): string =>
     ? failure.code
     : '';
 
-/** Notes a failure in the log, each different message once in a row, so a standing fault is not repeated every ten seconds. */
-let lastNoted = '';
+/**
+ * Notes a failure in the log, each message at most once an hour, so a
+ * standing fault (or several, taking turns) is not repeated every ten
+ * seconds, and one that clears and comes back is noted again.
+ */
+const NOTE_EVERY_MS = 3_600_000;
+const noted = new Map<string, number>();
 function note(message: string) {
-  if (message === lastNoted) return;
-  lastNoted = message;
+  const now = Date.now();
+  const last = noted.get(message);
+  if (last !== undefined && now - last < NOTE_EVERY_MS) return;
+  // A message names a file: never let the memory of them grow without end.
+  if (noted.size >= 1000) noted.clear();
+  noted.set(message, now);
   console.error(`Custom interactors: ${message}`);
 }
 

@@ -7,6 +7,7 @@
 // figures, on sparse files, which take no room on the disk.
 import { execFileSync } from 'node:child_process';
 import {
+  constants,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -42,13 +43,15 @@ import type { Ontology } from './psicquic-score.ts';
 
 /**
  * Failures the file system will not give on demand, given by the store's
- * own calls: `open` and `rm` fail with `code` for a path ending in `name`;
- * an opened file's `utimes` fails with `utimes`.
+ * own calls: `open` and `rm` fail with `code` for a path ending in `name`
+ * (`open` only when asked with O_NOATIME, if `noAtime`); an opened file's
+ * `utimes` fails with `utimes`; `writeFile` fails with `writeFile`.
  */
 const failing = vi.hoisted(() => ({
-  open: null as { name: string; code: string } | null,
+  open: null as { name: string; code: string; noAtime?: boolean } | null,
   rm: null as { name: string; code: string } | null,
   utimes: null as string | null,
+  writeFile: null as string | null,
 }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
@@ -56,12 +59,20 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return {
     ...real,
     open: async (...args: Parameters<typeof real.open>) => {
-      const [file] = args;
-      if (failing.open && String(file).endsWith(failing.open.name)) throw fault(failing.open.code);
+      const [file, flags] = args;
+      const asked =
+        !failing.open?.noAtime ||
+        (typeof flags === 'number' && (flags & constants.O_NOATIME) !== 0);
+      if (failing.open && asked && String(file).endsWith(failing.open.name))
+        throw fault(failing.open.code);
       const handle = await real.open(...args);
       const code = failing.utimes;
       if (code) handle.utimes = () => Promise.reject(fault(code));
       return handle;
+    },
+    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
+      if (failing.writeFile) throw fault(failing.writeFile);
+      return real.writeFile(...args);
     },
     rm: async (...args: Parameters<typeof real.rm>) => {
       const [file] = args;
@@ -92,6 +103,7 @@ afterEach(() => {
   failing.open = null;
   failing.rm = null;
   failing.utimes = null;
+  failing.writeFile = null;
   vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
   chmodSync(scratch, 0o700);
@@ -231,7 +243,23 @@ describe('a write the store cannot make', () => {
   });
 });
 
+describe('a write the folder vanishes under', () => {
+  it('is the 503, as a missing folder is, whether the folder is gone or no longer a folder', async () => {
+    for (const code of ['ENOENT', 'ENOTDIR']) {
+      failing.writeFile = code;
+      expect((await refusal(storeUpload('placeholder', null, TUPLE, parse))).status).toBe(503);
+      expect((await refusal(storePsicquic('', 'https://example.org/a'))).status).toBe(503);
+    }
+  });
+});
+
 describe('an upload', () => {
+  it('in any script, its name and identifiers included, is read back as it was stored', async () => {
+    const content = '#ID_A\tID_B\nP04637-é\tQ14204-ü\nP04637-é\t受体-1\n';
+    const stored = await storeUpload('placeholder-ñ', 'données.txt', content, parse);
+    expect(await readToken(uploadToken('placeholder-ñ', content))).toEqual(stored);
+  });
+
   it('is stored under its token, and read back as it was parsed', async () => {
     const content = readFileSync(
       new URL('custom-interactors/extended-alias-collision.txt', FIXTURES),
@@ -653,6 +681,17 @@ describe('what counts as a read, for the bound', () => {
   });
 });
 
+describe('a registration again of another user’s file', () => {
+  it('which may not be read without moving its time (O_NOATIME refused), is read all the same', async () => {
+    await storePsicquic('placeholder', 'https://example.org/a');
+    const { token } = psicquicRegistration('placeholder', 'https://example.org/a');
+    failing.open = { name: `${token}.json`, code: 'EPERM', noAtime: true };
+    await expect(storePsicquic('placeholder', 'https://example.org/a')).resolves.toBeDefined();
+    // A read, which never asks for O_NOATIME, is untouched by the fault.
+    expect(await readToken(token)).not.toBeNull();
+  });
+});
+
 describe('the bound, as Java’s checker applies it', () => {
   const NOW = Date.parse('2026-11-29T12:00:00Z');
   const DAY = 86_400_000;
@@ -719,6 +758,21 @@ describe('the bound, as Java’s checker applies it', () => {
     expect(errors).toHaveBeenCalledWith(
       `Custom interactors: ${hex(1)}.json could not be removed (EBUSY)`
     );
+  });
+
+  it('notes each file it cannot remove at most once an hour, however the notes take turns, and again after', async () => {
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    file(`${hex(3)}.json`, LIMIT, 10);
+    file(`${hex(4)}.json`, 10, 9);
+    const real = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(real);
+    failing.rm = { name: '.json', code: 'EACCES' };
+    for (let pass = 0; pass < 5; pass += 1) await checkStore(store, NOW);
+    const notes = () => errors.mock.calls.filter(([m]) => String(m).includes('(EACCES)')).length;
+    expect(notes()).toBe(2);
+    clock.mockReturnValue(real + 3_600_000);
+    await checkStore(store, NOW);
+    expect(notes()).toBe(4);
   });
 
   it('never runs two passes at once', async () => {

@@ -145,7 +145,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
 - [ ] T025 [US2] [server] The same token parity on each other server that holds a store (the release server, production), on its converted copy, before that server's route moves. Record each server's counts in research.md. Every token must match (SC-004).
 - [ ] T026 [US2] Route the five: `routes-core.conf` and `proxy.conf.js`, out of `NOT_YET_ROUTED`; `test-config.sh` for every deployment. In the same PR:
-  - rows in `documentation/declared-differences.md` for research R5's and R6's declared differences: certificates, timeouts, the size while reading, one fetch, private addresses, the rate limit, and the store's (R5's list): the 409, the access time set by node, only the store's own files removed, a writer's `.tmp` removed after an hour, tie order, a file that cannot be removed passed over, a missing folder the 503, a failed write the 500, and a link at a token's name not followed;
+  - rows in `documentation/declared-differences.md` for research R5's and R6's declared differences: certificates, timeouts, the size while reading, one fetch, private addresses, the rate limit, and the store's (R5's list): the 409, the access time set by node, only the store's own files removed, a writer's `.tmp` removed after an hour, tie order, a file that cannot be removed passed over, a missing folder the 503, a failed write the 500, a link at a token's name not followed, and other failures to open a token's file the 500;
   - spec 006's T102 rewritten as "moved to node by spec 033";
   - spec 010's operation homes updated.
 
