@@ -1,0 +1,430 @@
+/**
+ * The custom interactors' token store (spec 033 T020, research R5): what an
+ * upload or a custom PSICQUIC registration is kept as, under its token, for
+ * the token reads of T022 and the uploads of T023. Made as the Java
+ * ContentService makes it (content-service 7b9eceb, interactor-core 1.1.5,
+ * reactome-utils 1.1.5), in node's own format (contracts/token-store.md).
+ *
+ * - **Two forms of token, neither random.** An upload's is the MD5 of its
+ *   name followed by its content, as bytes in the service's default charset
+ *   (CustomInteractorManager.getUserDataContainer); a custom PSICQUIC
+ *   service's is `PSI-` and the int product of the name's and the address's
+ *   String.hashCode, after the `/` Java adds to an address without one
+ *   (ParserUtils.processCustomPsicquic).
+ * - **A re-upload** of the same name and content is answered from the stored
+ *   copy, which is not parsed again (`readToken` first, as Java does).
+ * - **A token names a file only once checked**: 32 lower-case hexadecimal
+ *   digits, or `PSI-` and a signed integer. Anything else is unknown.
+ * - **A file is never changed once written**: written aside, then linked into
+ *   place, which, unlike a rename, fails rather than replace what another
+ *   writer put there first. A custom PSICQUIC token that already names a
+ *   different address is refused (409); Java overwrites it, so anyone could
+ *   repoint someone else's overlay (a declared difference).
+ * - **Bounded as Java's checker bounds it** (checkStore).
+ * - **No folder, no store**: CUSTOM_INTERACTORS unset is a 503.
+ */
+import { createHash, randomUUID } from 'node:crypto';
+import { link, mkdir, readFile, readdir, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import type { TupleResult } from '../../projects/contract/interactors.ts';
+import type { ParsedUpload } from './custom-interactors-parse.ts';
+import { JavaHashMap } from './java-hashmap.ts';
+import { settings } from './settings.ts';
+
+/**
+ * Why the store will not do what was asked, for the endpoints to answer in
+ * Java's envelope (javaError): its status, Spring's reason and the message.
+ */
+export class StoreRefusal extends Error {
+  readonly status: 409 | 503;
+  readonly reason: 'CONFLICT' | 'SERVICE_UNAVAILABLE';
+  constructor(status: 409 | 503, message: string) {
+    super(message);
+    this.status = status;
+    this.reason = status === 409 ? 'CONFLICT' : 'SERVICE_UNAVAILABLE';
+  }
+}
+
+/** The charsets the Java service's default might be; which one it is, T023 settles (T024's upload). */
+export type JavaCharset = 'UTF-8' | 'ISO-8859-1' | 'US-ASCII';
+
+/**
+ * String.getBytes(charset): a character the charset cannot write is `?`, as
+ * is a lone surrogate in UTF-8; a pair of surrogates is one character
+ * (fixtures/TokenProbe.java, on JDK 11).
+ */
+function javaBytes(text: string, charset: JavaCharset): Buffer {
+  if (charset === 'UTF-8') return Buffer.from(text.replace(/\p{Surrogate}/gu, '?'), 'utf8');
+  const highest = charset === 'US-ASCII' ? 0x7f : 0xff;
+  // A string's iterator yields code points, a lone surrogate on its own.
+  return Buffer.from(
+    Array.from(text, (c) => {
+      const code = c.codePointAt(0) ?? 0x3f;
+      return code <= highest ? code : 0x3f;
+    })
+  );
+}
+
+/**
+ * An upload's token: DigestUtils.md5DigestAsHex((name + content).getBytes()),
+ * in the deployed service's default charset, UTF-8 until T023 settles it.
+ */
+export function uploadToken(name: string, content: string, charset: JavaCharset = 'UTF-8') {
+  return createHash('md5')
+    .update(javaBytes(name + content, charset))
+    .digest('hex');
+}
+
+/**
+ * A custom PSICQUIC service as ParserUtils.processCustomPsicquic registers
+ * it: the address with a `/` at its end, and `PSI-` and the product of the
+ * two String.hashCodes as an int, overflow and all (an empty name is PSI-0).
+ */
+export function psicquicRegistration(name: string, address: string) {
+  const url = address.endsWith('/') ? address : `${address}/`;
+  const product = Math.imul(JavaHashMap.stringHash(name), JavaHashMap.stringHash(url));
+  return { token: `PSI-${String(product)}`, url };
+}
+
+const TOKEN = /^(?:[0-9a-f]{32}|PSI--?[0-9]+)$/;
+
+/** One stored pair: a TreeInteraction, as contracts/token-store.md has it. */
+interface Pair {
+  idA: string;
+  aliasA: string | null;
+  idB: string;
+  aliasB: string | null;
+  confidence: number | null;
+  evidence: string[];
+}
+
+/** An upload's stored set: what its answer wrote, and the pairs a token read answers from. */
+export interface StoredPairs {
+  kind: 'pairs';
+  summary: TupleResult['summary'];
+  warnings: string[];
+  pairs: Pair[];
+  /** Each identifier's pairs, as indices into `pairs`, in the order Java's stored set yields them. */
+  byIdentifier: Map<string, number[]>;
+}
+
+/** A custom PSICQUIC service: its summary, and its address with Java's `/`. */
+export interface StoredPsicquic {
+  kind: 'psicquic';
+  summary: { token: string; name: string };
+  url: string;
+}
+
+type Stored = StoredPairs | StoredPsicquic;
+
+/** The store's folder, or the 503 when the deployment names none. */
+function folder(): string {
+  const named = settings.customInteractors();
+  if (!named) throw new StoreRefusal(503, 'Custom interactors are not available on this service');
+  return named;
+}
+
+const fileOf = (dir: string, token: string) => path.join(dir, `${token}.json`);
+
+// ------------------------------------------------------------- the format
+
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isTextOrNull = (value: unknown) => value === null || isText(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isTextList = (value: unknown): value is string[] =>
+  Array.isArray(value) && value.every(isText);
+const isCount = (value: unknown): value is number => Number.isInteger(value);
+
+function pairOf(value: unknown): Pair {
+  if (
+    !isRecord(value) ||
+    !isText(value['idA']) ||
+    !isText(value['idB']) ||
+    !isTextOrNull(value['aliasA']) ||
+    !isTextOrNull(value['aliasB']) ||
+    !(value['confidence'] === null || typeof value['confidence'] === 'number') ||
+    !isTextList(value['evidence'])
+  )
+    throw new Error('a stored pair is malformed');
+  return {
+    idA: value['idA'],
+    aliasA: isText(value['aliasA']) ? value['aliasA'] : null,
+    idB: value['idB'],
+    aliasB: isText(value['aliasB']) ? value['aliasB'] : null,
+    confidence: typeof value['confidence'] === 'number' ? value['confidence'] : null,
+    evidence: value['evidence'],
+  };
+}
+
+function summaryOf(value: unknown, token: string): TupleResult['summary'] {
+  if (!isRecord(value) || value['token'] !== token || !isText(value['name']))
+    throw new Error(`the summary of ${token} is malformed`);
+  const { interactors, interactions, fileName } = value;
+  return {
+    token,
+    ...(isCount(interactors) ? { interactors } : {}),
+    ...(isCount(interactions) ? { interactions } : {}),
+    ...(isText(fileName) ? { fileName } : {}),
+    name: value['name'],
+  };
+}
+
+/** A stored file read back, its shape checked: one written by T017's conversion or by this module. */
+function storedOf(text: string, token: string): Stored {
+  const json: unknown = JSON.parse(text);
+  if (!isRecord(json) || json['format'] !== 1) throw new Error(`${token} is not format 1`);
+  if (json['kind'] === 'psicquic') {
+    if (!isText(json['url'])) throw new Error(`${token} has no address`);
+    const { name } = summaryOf(json['summary'], token);
+    return { kind: 'psicquic', summary: { token, name }, url: json['url'] };
+  }
+  if (json['kind'] !== 'pairs') throw new Error(`${token} is of no known kind`);
+  const pairs = Array.isArray(json['pairs']) ? json['pairs'].map(pairOf) : null;
+  const byIdentifier = json['byIdentifier'];
+  if (!pairs || !isTextList(json['warnings']) || !isRecord(byIdentifier))
+    throw new Error(`${token} is malformed`);
+  const indices = new Map<string, number[]>();
+  for (const [identifier, list] of Object.entries(byIdentifier)) {
+    if (!Array.isArray(list) || !list.every((i) => isCount(i) && i >= 0 && i < pairs.length))
+      throw new Error(`${token} names a pair it does not hold`);
+    indices.set(identifier, list.filter(isCount));
+  }
+  return {
+    kind: 'pairs',
+    summary: summaryOf(json['summary'], token),
+    warnings: json['warnings'],
+    pairs,
+    byIdentifier: indices,
+  };
+}
+
+function textOf(stored: Stored): string {
+  if (stored.kind === 'psicquic')
+    return JSON.stringify({
+      format: 1,
+      kind: 'psicquic',
+      summary: stored.summary,
+      url: stored.url,
+    });
+  const { token, interactors, interactions, fileName, name } = stored.summary;
+  return JSON.stringify({
+    format: 1,
+    kind: 'pairs',
+    summary: { token, interactors, interactions, fileName: fileName ?? null, name },
+    warnings: stored.warnings,
+    pairs: stored.pairs,
+    // fromEntries, so an identifier such as `__proto__` is a key like any other.
+    byIdentifier: Object.fromEntries(stored.byIdentifier),
+  });
+}
+
+// -------------------------------------------------------- reading, writing
+
+const missing = (failure: unknown) =>
+  failure instanceof Error && 'code' in failure && failure.code === 'ENOENT';
+
+/**
+ * The file's text, or null when there is none. A read is what Java's checker
+ * keeps a file for: Java learns it from the file system's access time, which
+ * the kernel moves on a read only as the mount allows (with relatime, once a
+ * day at most); node sets it on every read, so the rule holds on any mount.
+ * `asRead` false reads without counting: Java's registration of a custom
+ * service never reads the file it overwrites.
+ */
+async function readStored(file: string, asRead: boolean): Promise<string | null> {
+  let text: string;
+  try {
+    const before = await stat(file);
+    text = await readFile(file, 'utf8');
+    // Removed since it was read: what was read is still the answer.
+    await utimes(file, asRead ? new Date() : before.atime, before.mtime).catch(() => undefined);
+  } catch (failure) {
+    // Not there, or removed by the bound since: unknown, as Java's
+    // FileNotFoundException is.
+    if (missing(failure)) return null;
+    throw failure;
+  }
+  return text;
+}
+
+/**
+ * Writes a token's file if there is none: written aside, then linked to its
+ * name, which refuses to replace one another writer put there first. False
+ * when the token already had a file.
+ */
+async function writeOnce(dir: string, token: string, stored: Stored): Promise<boolean> {
+  await mkdir(dir, { recursive: true });
+  const aside = path.join(dir, `${token}.${randomUUID()}.tmp`);
+  try {
+    await writeFile(aside, textOf(stored), { flag: 'wx' });
+    await link(aside, fileOf(dir, token));
+    return true;
+  } catch (failure) {
+    if (failure instanceof Error && 'code' in failure && failure.code === 'EEXIST') return false;
+    throw failure;
+  } finally {
+    await rm(aside, { force: true });
+  }
+}
+
+/**
+ * What a token names, or null: an unknown token, or one that is not a
+ * token's form, which names no file and is never looked for.
+ */
+export async function readToken(token: string): Promise<Stored | null> {
+  const dir = folder();
+  if (!TOKEN.test(token)) return null;
+  const text = await readStored(fileOf(dir, token), true);
+  return text === null ? null : storedOf(text, token);
+}
+
+/**
+ * An upload, as getUserDataContainer keeps it: the stored set when the same
+ * name and content were uploaded before (the summary as first stored, its
+ * file name included), or the content parsed by `parse` and stored. A
+ * refusal of `parse` stores nothing.
+ */
+export async function storeUpload(
+  name: string,
+  fileName: string | null,
+  content: string,
+  parse: (content: string) => ParsedUpload,
+  charset: JavaCharset = 'UTF-8'
+): Promise<StoredPairs> {
+  const dir = folder();
+  const token = uploadToken(name, content, charset);
+  const kept = await readKept(dir, token);
+  if (kept) return kept;
+  const parsed = parse(content);
+  const stored: StoredPairs = {
+    kind: 'pairs',
+    summary: {
+      token,
+      interactors: parsed.interactors,
+      interactions: parsed.interactions,
+      ...(fileName === null ? {} : { fileName }),
+      name,
+    },
+    warnings: parsed.warnings,
+    pairs: parsed.pairs.map((pair) => ({ ...pair, evidence: [...pair.evidence] })),
+    byIdentifier: new Map(parsed.byIdentifier),
+  };
+  if (await writeOnce(dir, token, stored)) return stored;
+  // Stored by another request for the same upload meanwhile: its copy.
+  return (await readKept(dir, token)) ?? stored;
+}
+
+async function readKept(dir: string, token: string): Promise<StoredPairs | null> {
+  const text = await readStored(fileOf(dir, token), true);
+  if (text === null) return null;
+  const kept = storedOf(text, token);
+  if (kept.kind !== 'pairs') throw new Error(`${token} is not an upload`);
+  return kept;
+}
+
+/**
+ * A custom PSICQUIC service registered as registryCustomPsicquic registers
+ * it, answered with the name given. The same address under its token is
+ * already registered and is not written again; a different one is the 409.
+ */
+export async function storePsicquic(name: string, address: string): Promise<StoredPsicquic> {
+  const dir = folder();
+  const { token, url } = psicquicRegistration(name, address);
+  const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
+  for (;;) {
+    if (await writeOnce(dir, token, stored)) return stored;
+    const text = await readStored(fileOf(dir, token), false);
+    // Removed by the bound since: written again.
+    if (text === null) continue;
+    const kept = storedOf(text, token);
+    if (kept.kind === 'psicquic' && kept.url === url) return stored;
+    throw new StoreRefusal(
+      409,
+      `The token ${token} already names a different PSICQUIC service; register it under another name`
+    );
+  }
+}
+
+// -------------------------------------------------------------- the bound
+
+/**
+ * Java's figures (content-service WebConfig): a 2.5 GB cap less a 500 MB
+ * threshold, a week's time to live, checked every ten seconds.
+ */
+const BOUND = {
+  maxSize: 2_684_354_560,
+  threshold: 524_288_000,
+  ttlMs: 604_800_000,
+  everyMs: 10_000,
+};
+/** What the store writes: a token's file, Java's `.bin` beside a converted one, a writer's file. */
+const STORE_FILE = /^(?:(?:[0-9a-f]{32}|PSI--?[0-9]+)\.(?:json|bin)|.+\.tmp)$/;
+/** A writer's file, linked into place when whole; one left behind is an hour old at most. */
+const ASIDE_LIFE_MS = 60 * 60 * 1000;
+
+/**
+ * One pass of LruFolderContentChecker over the store, as configured by
+ * content-service's WebConfig: when the folder's regular files come to more
+ * than the cap less the threshold, those not read for a week are removed,
+ * least recently read first, until it is within again or none is left. A
+ * file read within the week is kept however full the folder is. Returns the
+ * files removed.
+ *
+ * Besides Java's rule: a writer's file left for an hour is removed (Java
+ * writes in place), and a file the store did not write is counted but never
+ * removed, where Java removes any file in the folder.
+ */
+export async function checkStore(dir: string, now = Date.now()): Promise<string[]> {
+  const files: { name: string; size: number; read: number }[] = [];
+  const removed: string[] = [];
+  for (const name of await readdir(dir)) {
+    // Gone since the listing (a token read's 404, another replica): not there.
+    const stats = await stat(path.join(dir, name)).catch(() => null);
+    if (!stats?.isFile()) continue;
+    if (name.endsWith('.tmp') && now - stats.mtimeMs > ASIDE_LIFE_MS) {
+      await rm(path.join(dir, name), { force: true });
+      removed.push(name);
+      continue;
+    }
+    files.push({ name, size: stats.size, read: stats.atimeMs });
+  }
+  let size = files.reduce((sum, file) => sum + file.size, 0);
+  const over = () => BOUND.maxSize < size + BOUND.threshold;
+  if (!over()) return removed;
+  const old = files
+    .filter((file) => STORE_FILE.test(file.name) && now > file.read + BOUND.ttlMs)
+    .sort((a, b) => a.read - b.read || (a.name < b.name ? -1 : 1));
+  for (const file of old) {
+    if (!over()) break;
+    await rm(path.join(dir, file.name), { force: true });
+    removed.push(file.name);
+    size -= file.size;
+  }
+  return removed;
+}
+
+/**
+ * Checks the store every ten seconds, as Java's checker thread does, while
+ * CUSTOM_INTERACTORS names one, the first at once; a pass that fails is
+ * tried again at the next.
+ * Returns what stops it. The timer never keeps the process alive.
+ */
+export function watchStore(every = BOUND.everyMs): () => void {
+  let running = false;
+  const check = () => {
+    const dir = settings.customInteractors();
+    if (!dir || running) return;
+    running = true;
+    void checkStore(dir)
+      .catch(() => undefined)
+      .finally(() => {
+        running = false;
+      });
+  };
+  // At once, then after each interval, as Java's thread checks, then sleeps.
+  check();
+  const timer = setInterval(check, every);
+  timer.unref();
+  return () => clearInterval(timer);
+}
