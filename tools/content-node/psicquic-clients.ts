@@ -61,14 +61,36 @@ const first = (others: Others, db: string) => others.get(db)?.[0] ?? '';
 /** AbstractClient.isPotencialAlias: 2 to 15 of the class, the whole alias. */
 const POTENTIAL_ALIAS = /^[a-zA-Z0-9\s:-_]{2,15}$/;
 
-/** Java's Double.parseDouble: refuses what is not a number, the empty text too. */
+/**
+ * Java's NumberFormatException, an IllegalArgumentException, which the
+ * content service answers as a 500 with its message (§11).
+ */
+export class JavaNumberFormat extends Error {}
+
+/**
+ * Java's Double.parseDouble (FloatingDecimal.readJavaFormatString, JDK 11):
+ * the text trimmed as String.trim trims (up to U+0020, no further), a float
+ * or double suffix allowed, NaN and Infinity taken; refused with Java's
+ * message, checked on JDK 11: "empty String", "multiple points" for a
+ * second point among the leading digits, otherwise `For input string:` and
+ * the trimmed text. (A hexadecimal float, which Java takes, is refused here:
+ * no score column holds one.)
+ */
 function parseDouble(text: string): number {
-  // Java trims, takes NaN, and allows a float or double suffix.
-  const trimmed = text.trim().replace(/^([+-]?(?:\d|\.\d).*?)[fFdD]$/, '$1');
-  if (trimmed === 'NaN' || trimmed === '+NaN' || trimmed === '-NaN') return Number.NaN;
-  const value = Number(trimmed);
-  if (trimmed === '' || Number.isNaN(value))
-    throw new Error(`NumberFormatException: ${JSON.stringify(text)}`);
+  let start = 0;
+  let end = text.length;
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
+  const trimmed = text.slice(start, end);
+  if (trimmed === '') throw new JavaNumberFormat('empty String');
+  const bare = trimmed.replace(/^([+-]?(?:\d|\.\d).*?)[fFdD]$/, '$1');
+  if (/^[+-]?NaN$/.test(bare)) return Number.NaN;
+  if (/^[+-]?\d*\.\d*\./.test(bare)) throw new JavaNumberFormat('multiple points');
+  // Number takes what Java does not: other white space, and 0x, 0b and 0o.
+  const value = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$|^[+-]?Infinity$/.test(bare)
+    ? Number(bare)
+    : Number.NaN;
+  if (Number.isNaN(value)) throw new JavaNumberFormat(`For input string: "${trimmed}"`);
   return value;
 }
 

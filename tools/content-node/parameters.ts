@@ -530,6 +530,19 @@ export const RECORD: Record<string, RecordEntry> = {
     java: '/interactors/static/molecule/{acc}/withEntities',
     path: { id: 'identifier' },
   },
+  // A third party's interactors (spec 033): node keeps each answer a day
+  // (psicquic-cache.ts), and the resource's data changes between releases, so
+  // the edge never stores one.
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': {
+    java: '/interactors/psicquic/molecule/{resource}/{acc}/details',
+    path: { resource: 'any', acc: 'any' },
+    cache: 'never',
+  },
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': {
+    java: '/interactors/psicquic/molecule/{resource}/{acc}/summary',
+    path: { resource: 'any', acc: 'any' },
+    cache: 'never',
+  },
   // A diagram's figure (spec 006 T090, T091, research D24): one per event,
   // format and quality per release, as the render service draws
   // it. A token makes it private, as on every endpoint; a parameter node does

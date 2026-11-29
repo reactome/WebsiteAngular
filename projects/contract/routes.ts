@@ -33,6 +33,7 @@ import type {
   InteractionWithEntities,
   Interactors,
   PsicquicResource,
+  ResourceInteractors,
 } from './interactors.ts';
 import type { ExpressionAnswer } from './expression.ts';
 import type { EventsHierarchyNode } from './events-hierarchy.ts';
@@ -76,6 +77,10 @@ export interface Routes {
   'GET /ContentService/interactors/static/molecule/{id}/details': Interactors;
   'POST /ContentService/interactors/static/molecules/details': Interactors;
   'GET /ContentService/interactors/psicquic/resources': PsicquicResource[];
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': ResourceInteractors;
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/details': ResourceInteractors;
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': ResourceInteractors;
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': ResourceInteractors;
   'GET /ContentService/interactors/static/molecule/enhanced/{id}/details': CustomInteraction[];
   'GET /ContentService/interactors/static/molecule/{id}/withEntities': InteractionWithEntities[];
   'GET /ContentService/search/query': GroupedResult<SearchEntry>;
