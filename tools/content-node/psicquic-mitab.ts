@@ -23,8 +23,11 @@
  *
  * Lines of more than MITAB 2.5's fifteen columns are refused rather than read
  * in part: the Java service asks for the default format, which is 2.5. An
- * upload (custom-interactors-parse) may be 2.6 or 2.7, which psimitab also
- * reads: there the fifteen are read and the rest left, unchecked.
+ * upload (custom-interactors-parse) may be 2.6, 2.7 or 2.8, which psimitab
+ * also reads (`longerLines`): there the columns past the fifteenth, up to
+ * the forty-sixth, are checked as psimitab checks them -- a malformed one
+ * fails the line -- and count towards whether a side is empty, but nothing
+ * is kept of them, as nothing past the fifteenth decides an upload's pairs.
  */
 
 /** A cross reference: `database:identifier(text)`. */
@@ -283,11 +286,16 @@ function authors(column: string | undefined): string[] {
   return out;
 }
 
+/**
+ * `later`: the side holds something in a column past the fifteenth that
+ * psimitab's Interactor.isEmpty counts (all but its annotations).
+ */
 function interactor(
   ids: string | undefined,
   alt: string | undefined,
   alias: string | undefined,
-  taxid: string | undefined
+  taxid: string | undefined,
+  later: boolean
 ): MitabInteractor | null {
   const read: MitabInteractor = {
     identifiers: crossReferences(ids),
@@ -299,7 +307,8 @@ function interactor(
     read.identifiers.length === 0 &&
     read.alternativeIdentifiers.length === 0 &&
     read.aliases.length === 0 &&
-    (read.organism === null || read.organism.length === 0);
+    (read.organism === null || read.organism.length === 0) &&
+    !later;
   if (empty) return null;
   if (read.identifiers.length === 0)
     throw new MitabError(
@@ -317,8 +326,9 @@ function interaction(columns: string[], longerLines: boolean): MitabInteraction 
       `more than MITAB 2.5's ${String(COLUMNS)} columns: ${String(columns.length)}`
     );
   const c = (i: number) => columns[i];
-  const interactorA = interactor(c(0), c(2), c(4), c(9));
-  const interactorB = interactor(c(1), c(3), c(5), c(10));
+  const later = longerLines ? laterColumns(columns) : { a: false, b: false };
+  const interactorA = interactor(c(0), c(2), c(4), c(9), later.a);
+  const interactorB = interactor(c(1), c(3), c(5), c(10), later.b);
   if (!interactorA && !interactorB)
     throw new MitabError(
       'line',
@@ -337,6 +347,170 @@ function interaction(columns: string[], longerLines: boolean): MitabInteraction 
   };
 }
 
+// ------------------------------------------- MITAB 2.6 to 2.8, for uploads
+
+/** Character.digit(c, 10) for one UTF-16 unit: every decimal digit of the BMP is in a run of ten. */
+function javaDigit(c: string): number {
+  if (!/\p{Nd}/u.test(c)) return -1;
+  let zero = c.charCodeAt(0);
+  while (zero > 0 && /\p{Nd}/u.test(String.fromCharCode(zero - 1))) zero -= 1;
+  return c.charCodeAt(0) - zero;
+}
+
+/** Integer.parseInt(text): a sign, then decimal digits of any script, within 32 bits. */
+function javaInt(text: string): number | null {
+  const negative = text.startsWith('-');
+  const digits = negative || text.startsWith('+') ? text.slice(1) : text;
+  if (digits === '') return null;
+  let value = 0;
+  for (const unit of digits.split('')) {
+    const digit = javaDigit(unit);
+    if (digit < 0) return null;
+    value = value * 10 + digit;
+    if (value > 2 ** 31 + (negative ? 0 : -1)) return null;
+  }
+  return negative ? -value : value;
+}
+
+/**
+ * DecimalFormat.parse at `at`, as SimpleDateFormat reads a number field:
+ * NaN, or an optional `-` then ∞ or digits of any script with an optional
+ * exponent; integer only, no grouping. Where it stopped, or -1.
+ */
+function dateNumber(text: string, at: number): number {
+  if (text.startsWith('NaN', at)) return at + 3;
+  let i = text.startsWith('-', at) ? at + 1 : at;
+  if (text.startsWith('\u221e', i)) return i + 1;
+  const start = i;
+  while (i < text.length && javaDigit(text.charAt(i)) >= 0) i += 1;
+  if (i === start) return -1;
+  if (text.charAt(i) === 'E') {
+    // The exponent is taken whole or not at all.
+    let e = text.startsWith('-', i + 1) ? i + 2 : i + 1;
+    const digits = e;
+    while (e < text.length && javaDigit(text.charAt(e)) >= 0) e += 1;
+    if (e > digits) i = e;
+  }
+  return i;
+}
+
+/**
+ * new SimpleDateFormat("yyyy/MM/dd", Locale.ENGLISH).parse(text), lenient:
+ * three numbers, each after any spaces or tabs, between two slashes; any
+ * value, and anything after the third, accepted.
+ */
+function javaDate(text: string): boolean {
+  let at = 0;
+  for (let field = 0; field < 3; field += 1) {
+    if (field > 0) {
+      if (text.charAt(at) !== '/') return false;
+      at += 1;
+    }
+    while (text.charAt(at) === ' ' || text.charAt(at) === '\t') at += 1;
+    at = dateNumber(text, at);
+    if (at < 0) return false;
+  }
+  return true;
+}
+
+/** Java's String.trim is empty: only characters up to U+0020. */
+const trimsEmpty = (text: string) => [...text].every((c) => c.charCodeAt(0) <= 0x20);
+
+/**
+ * ParameterImpl.setValue: a value of the form factor x base ^ exponent ~
+ * uncertainty (spaces removed) must have numbers Java can read there, and a
+ * base other than 0; a value not of that form is taken as text.
+ */
+function parameterValue(text: string): boolean {
+  const match =
+    /^([-+]?[0-9]+\.?[0-9]*)+x?([-+]?[0-9]*\.?[0-9]*)?\^?([-+]?[0-9]*\.?[0-9]*)?~?([-+]?[0-9]*\.?[0-9]*)?$/.exec(
+      text.replaceAll(' ', '')
+    );
+  if (!match) return true;
+  const [, , base = '', exponent = '', uncertainty = ''] = match;
+  const double = (g: string) => g === '' || /^[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)$/.test(g);
+  const int = (g: string) => g === '' || javaInt(g) !== null;
+  return double(uncertainty) && int(exponent) && int(base) && javaInt(base) !== 0;
+}
+
+/**
+ * One of psimitab's split methods for a column past the fifteenth: each
+ * value between `|` split on `:()` into one to three parts, and `read`
+ * deciding a value -- true for something kept, false for a `-`, or a
+ * refusal. Whether the column keeps anything (a kept value is repeated by
+ * a later `-`, as Java's loop does, so once kept, kept).
+ */
+function laterColumn(
+  column: string | undefined,
+  what: string,
+  read: (p: string[]) => boolean | 'refused'
+): boolean {
+  let kept = false;
+  for (const { parts: p } of parts(column)) {
+    const result = p.length === 0 || p.length > 3 ? 'refused' : read(p);
+    if (result === 'refused') throw lineError(what, p);
+    kept ||= result;
+  }
+  return kept;
+}
+
+const isDash = (p: string[]) => (p[0] ?? '').toLowerCase() === '-';
+/** A value of one part, `-` or `single`; of two or three, `many`. */
+const byLength =
+  (single: (v: string) => boolean | 'refused', many: (p: string[]) => boolean | 'refused') =>
+  (p: string[]) => (p.length === 1 ? (isDash(p) ? false : single(p[0] ?? '')) : many(p));
+const refuse = () => 'refused' as const;
+
+const annotation = byLength(
+  () => true,
+  (p) => (p.length === 2 ? true : 'refused')
+);
+const parameter = byLength(refuse, (p) => (parameterValue(p[1] ?? '') ? true : 'refused'));
+const checksum = byLength(refuse, (p) => (p.length === 2 ? true : 'refused'));
+const stoichiometry = byLength((v) => (javaInt(v) === null ? 'refused' : true), refuse);
+const feature = byLength(
+  (v) => (trimsEmpty(v) ? 'refused' : true),
+  (p) => (trimsEmpty(p[0] ?? '') ? 'refused' : true)
+);
+const date = byLength((v) => (javaDate(v) ? true : 'refused'), refuse);
+
+/**
+ * Columns 16 to 46 (MITAB 2.6 to 2.8), checked as buildBinaryInteraction
+ * reads them; whether each side holds something there that its
+ * Interactor.isEmpty counts. A refusal is a MitabError, as any bad line.
+ */
+function laterColumns(columns: string[]): { a: boolean; b: boolean } {
+  const c = (i: number) => columns[i];
+  const xrefs = (i: number) => crossReferences(c(i)).length > 0;
+  const side = (offset: 0 | 1) =>
+    [
+      xrefs(16 + offset), // biological role
+      xrefs(18 + offset), // experimental role
+      xrefs(20 + offset), // interactor type
+      xrefs(22 + offset), // xrefs
+      laterColumn(c(32 + offset), 'a checksum', checksum),
+      laterColumn(c(36 + offset), 'a feature', feature),
+      laterColumn(c(38 + offset), 'a stoichiometry', stoichiometry),
+      xrefs(40 + offset), // participant identification method
+      xrefs(42 + offset), // biological effect
+    ].some(Boolean);
+  const a = side(0);
+  const b = side(1);
+  for (const i of [15, 24, 44, 45]) crossReferences(c(i));
+  for (const i of [25, 26, 27]) laterColumn(c(i), 'an annotation', annotation);
+  organism(c(28));
+  laterColumn(c(29), 'a parameter', parameter);
+  for (const i of [30, 31]) laterColumn(c(i), 'a date', date);
+  laterColumn(c(34), 'a checksum', checksum);
+  // The negative flag: the whole column split on `:()`, one part, any text.
+  const negative = c(35);
+  if (negative !== undefined && negative !== '') {
+    const p = quoteAwareSplit(negative, ':()', true);
+    if (p.length !== 1) throw lineError('a negative field', p);
+  }
+  return { a, b };
+}
+
 /** Lines as Java's BufferedReader reads them: ended by \n, \r or \r\n; no line after a final break. */
 function lines(text: string): string[] {
   const found = text.split(/\r\n|\r|\n/);
@@ -347,7 +521,8 @@ function lines(text: string): string[] {
 /**
  * Every interaction of a MITAB answer, in its order. Throws a MitabError as
  * Java fails: `blank` for a blank line, `line` for any other it cannot read.
- * With `longerLines`, a line past fifteen columns is read for its fifteen.
+ * With `longerLines`, a line past fifteen columns is read for its fifteen,
+ * its further columns checked as psimitab checks them.
  */
 export function readMitab(
   text: string,

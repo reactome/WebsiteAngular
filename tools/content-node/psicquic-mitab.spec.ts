@@ -229,3 +229,40 @@ describe('psimitab’s rules, one by one (each as Java gives it)', () => {
     expect(confidences('-:-')).toEqual([{ type: '-', value: '-', text: null }]);
   });
 });
+
+/**
+ * An upload's MITAB 2.6 to 2.8 lines, as psimitab 1.8.6 judges them
+ * (fixtures/MitabLineProbe.java, on JDK 11): each line the first of
+ * custom-interactors/psimitab-27.txt with "-" up to 46 columns, cut or
+ * extended to its length, its columns (numbered from 1) set.
+ */
+describe('readMitab with longerLines, against psimitab on 281 lines', () => {
+  const table = JSON.parse(
+    readFileSync(new URL('fixtures/psimitab-later-columns.json', import.meta.url), 'utf8')
+  ) as { lines: { columns: Record<string, string>; accepted: boolean; length?: number }[] };
+  const [first = ''] = readFileSync(
+    new URL('fixtures/custom-interactors/psimitab-27.txt', import.meta.url),
+    'utf8'
+  ).split('\n');
+  const base = first.split('\t');
+  while (base.length < 46) base.push('-');
+
+  it('reads the lines psimitab reads, and refuses the others', () => {
+    const differ: string[] = [];
+    for (const { columns, accepted, length = 46 } of table.lines) {
+      const built = base.slice(0, Math.min(length, 46));
+      while (built.length < length) built.push('');
+      for (const [n, value] of Object.entries(columns)) built[Number(n) - 1] = value;
+      let read = true;
+      try {
+        readMitab(built.join('\t'), { longerLines: true });
+      } catch (error) {
+        if (!(error instanceof MitabError)) throw error;
+        read = false;
+      }
+      if (read !== accepted) differ.push(`${JSON.stringify(columns)}: Java ${String(accepted)}`);
+    }
+    expect(differ).toEqual([]);
+    expect(table.lines.filter((l) => l.accepted)).toHaveLength(140);
+  });
+});

@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"e99236fb9b9ae252d682238e18e006fb\",\"interactors\":4,\"interactions\":2,\"name\":\"placeholder-extended-nan-duplicate\"},\"warningMessages\":[\"Line 3 has duplicated interaction. Accession A: P1 and Accession B: P2\",\"Line 5 has duplicated interaction. Accession A: P3 and Accession B: P4\"]}",
+  "store": {
+    "P1": [
+      {
+        "idA": "P1",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "NaN",
+        "evidence": null
+      }
+    ],
+    "P2": [
+      {
+        "idA": "P1",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "NaN",
+        "evidence": null
+      }
+    ],
+    "P3": [
+      {
+        "idA": "P3",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "NaN",
+        "evidence": null
+      }
+    ],
+    "P4": [
+      {
+        "idA": "P3",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "NaN",
+        "evidence": null
+      }
+    ]
+  }
+}

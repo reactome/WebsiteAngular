@@ -32,10 +32,11 @@
  *   wrong number of columns is an error, and restarts the count of pairs
  *   below 0.45, which are left out with one warning.
  * - **PSI-MITAB** is read by psicquic-mitab (whose 2.5 columns are what the
- *   clustering reads; a longer line's further columns are not read, see
- *   below), clustered on the generic client's databases, scored, and made
- *   pairs by the generic client (T007-T011). A pair below 0.45 is left out
- *   with one warning.
+ *   clustering reads; a 2.6 to 2.8 line's further columns are checked as
+ *   psimitab checks them, so a malformed one makes the file not PSI-MITAB),
+ *   clustered on the generic client's databases, scored, and made pairs by
+ *   the generic client (T007-T011). A pair below 0.45 is left out with one
+ *   warning.
  * - **Duplicates** are found as CustomResource.checkForDuplicates finds them:
  *   among the pairs stored under A (as an identifier or an alias), the first
  *   naming B in the set's order, its score raised to the higher, its evidence
@@ -53,12 +54,17 @@
  * as Java's handlers do.
  *
  * Not matched, and declared: TupleParser's column count is a static field in
- * Java, shared by concurrent uploads; a PSI-MITAB 2.6 or 2.7 line's columns
- * past the fifteenth are not read, where psimitab would refuse a malformed
- * one; a hexadecimal score is refused (psicquic-clients' reading of a
- * double); and a set's bucket that Java would make a tree (eight pairs of one
- * identifier with one hash in a table of 64) orders equal hashes by their
- * text, where Java's order is its objects' identity.
+ * Java, shared by concurrent uploads; a hexadecimal score is refused
+ * (psicquic-clients' reading of a double; java-text's, which reads one, is a
+ * shared module this leaf may not import); a set's bucket that Java would
+ * make a tree (eight pairs of one identifier with one hash in a table of 64)
+ * orders equal hashes by their text, where Java's order is its objects'
+ * identity; and an extended file's rows of the wrong length are refused
+ * however many there are, where Java recurses once per such row and
+ * overflows its stack between 2,500 and 3,000 of them (measured on JDK 11's
+ * default thread stack), answering the container's 500. A tab-separated
+ * file whose last column is empty is such a file: the line's trim takes the
+ * last tab, so every row is one column short.
  */
 import { JavaHashMap } from './java-hashmap.ts';
 import { JavaNumberFormat, clientFor, clientInteraction, parseDouble } from './psicquic-clients.ts';
@@ -564,7 +570,8 @@ function parseExtended(lines: string[]): ParsedUpload {
   const resource = new Resource();
   const errors: string[] = [];
   const warnings: string[] = [];
-  // Java counts the pairs left out afresh after each line of the wrong length.
+  // Java counts the pairs left out afresh after each line of the wrong length
+  // (it starts over, recursively: see the declared differences above).
   let avoided = 0;
   for (let row = rows.readColumns(); row !== null; row = rows.readColumns()) {
     if (row.length !== fields.length) {

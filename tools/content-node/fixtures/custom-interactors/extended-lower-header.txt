@@ -1,0 +1,2 @@
+#id a,id b,score
+P1,P2,0.5

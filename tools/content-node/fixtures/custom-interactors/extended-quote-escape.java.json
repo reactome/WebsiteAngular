@@ -1,0 +1,26 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"d46b2a0d55c804c63272520919c159ff\",\"interactors\":2,\"interactions\":1,\"name\":\"placeholder-extended-quote-escape\"}}",
+  "store": {
+    "P\"1": [
+      {
+        "idA": "P\"1",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P2": [
+      {
+        "idA": "P\"1",
+        "aliasA": null,
+        "idB": "P2",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ]
+  }
+}
