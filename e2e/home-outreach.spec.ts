@@ -111,3 +111,21 @@ test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) =>
   await home(page, 390, 844);
   await expect(page.getByRole('button', { name: 'Cite Us' })).toHaveCSS('opacity', '0');
 });
+
+test("the hero's Voronoi background is shown only when asked for", async ({ page }) => {
+  // A preview (30 Nov 2026): two variants to compare, none by default.
+  const band = page.locator('.home-hero-band');
+  const image = () => band.evaluate((b) => getComputedStyle(b, '::before').backgroundImage);
+  await page.goto('/');
+  await expect(band).toBeVisible({ timeout: LOAD });
+  expect(await image()).toBe('none');
+  for (const variant of ['blur', 'crisp']) {
+    await page.goto(`/?bg=${variant}`);
+    await expect(band).toHaveClass(new RegExp(`home-hero-band--${variant}`), { timeout: LOAD });
+    expect(await image()).toContain('/assets/home/voronoi-hsa.svg');
+    // The search's suggestions hang below the band: it must not clip them.
+    expect(await band.evaluate((b) => getComputedStyle(b).overflow)).toBe('visible');
+    const loaded = await page.request.get('/assets/home/voronoi-hsa.svg');
+    expect(loaded.status()).toBe(200);
+  }
+});

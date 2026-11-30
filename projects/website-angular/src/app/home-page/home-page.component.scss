@@ -330,6 +330,72 @@ $transition: all 0.3s ease;
   background-image: linear-gradient(160deg, #003643 0%, #002b36 55%, #001a22 100%);
 }
 
+// The preview background (?bg=blur, ?bg=crisp): the human pathways' Voronoi
+// layout in white outlines behind the hero, fainter behind the search, where the
+// mask's ellipse sits, than at the edges. Still; it fades in once, and not at all
+// for a reader who asks for less motion.
+// The layer is clipped to the band itself, never the band: the search's
+// suggestions hang below the band and must not be cut off. The hero's contents
+// sit a layer above it, which also keeps the suggestions over the page below.
+.home-hero-band--voronoi {
+  position: relative;
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    // Past the band, so the blur has no soft edge, and clipped back to it.
+    inset: -12px;
+    clip-path: inset(12px);
+    z-index: 0;
+    pointer-events: none;
+    background: url('/assets/home/voronoi-hsa.svg') center / cover no-repeat;
+    mask-image: radial-gradient(
+      ellipse 55% 70% at 28% 50%,
+      rgb(0 0 0 / var(--voronoi-centre)),
+      #000 85%
+    );
+    opacity: var(--voronoi-opacity);
+    animation: home-voronoi-in 0.6s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+
+    @media (max-width: 900px) {
+      mask-image: radial-gradient(
+        ellipse 80% 45% at 50% 35%,
+        rgb(0 0 0 / var(--voronoi-centre)),
+        #000 90%
+      );
+    }
+  }
+}
+
+.home-hero-band--blur {
+  --voronoi-opacity: 0.22;
+  --voronoi-centre: 0.35;
+
+  &::before {
+    filter: blur(2.5px);
+  }
+}
+
+.home-hero-band--crisp {
+  --voronoi-opacity: 0.11;
+  --voronoi-centre: 0.45;
+}
+
+@keyframes home-voronoi-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .home-hero-figure {
   margin: 0;
   display: grid;
