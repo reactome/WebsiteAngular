@@ -116,7 +116,7 @@ const used = () => (usage.measured ?? 0) + usage.written + usage.reserved;
  * for a week, so a store whose files are all newer grows without end there
  * (declared).
  */
-export async function storeRoom(): Promise<number> {
+async function storeRoom(): Promise<number> {
   const dir = await folder();
   const cap = settings.customInteractorsMaxBytes();
   // Another folder (the specs': each its own) is measured afresh.
