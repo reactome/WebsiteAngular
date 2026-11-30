@@ -76,7 +76,7 @@
 ### The service (in `<library repo>`)
 
 - [ ] T011 [US2] Scaffold the Spring Boot application in `<library repo>`, with Java 11 bytecode, an executable jar, and a health endpoint reporting the pinned library commits. It runs on JDK 17 (spec 015 R10).
-- [ ] T012 [US2] Copy, unchanged, content-service's PSICQUIC controller and manager, and the `Interactors` JSON models, into `<library repo>`. Each file names its source commit (`7b9eceb`).
+- [x] T012 [US2] **Superseded by spec 033** (the PSICQUIC queries ported to node, not kept in the library service; #1140). Copy, unchanged, content-service's PSICQUIC controller and manager, and the `Interactors` JSON models, into `<library repo>`. Each file names its source commit (`7b9eceb`).
 - [ ] T013 [US2] Copy the upload and token controllers, `CustomInteractorManager`, `TupleManager` with its Kryo set-up, and the store's LRU checker into `<library repo>`. Pin interactor-core 1.1.5 and Kryo 5.3.0 and freeze them, with a comment saying why: old tokens stop reading if either changes.
 - [ ] T014 [US2] Copy the SBML, SBGN and event-PDF exporter controllers, `ExportManager` and its cache into `<library repo>`. Exclude Aspose.Slides from diagram-exporter (research R8). **SBML (spec 015, 24 Oct 2026):** the operation uses `sbml-exporter`'s fixed graph-only converter with its layout from the diagram files, not the relational converter, so the service needs no relational database for it. The service also gains a BioPAX Level 3 operation through `BioPAX3Exporter` (spec 015 R10). **SBGN and the event PDF:** on hold (5 Nov 2026), as T028–T031. _Where the four exports went (28 Nov 2026): SBML (spec 015 #660, #666) and BioPAX Level 3 (#754, #755) are served by the library service in `deploy/java-library/`; SBGN by node's own exporter (T028, T029); the event PDF by `pdf-export` (T030, T031). None is left for `<library repo>`; this task stays open only for `ExportManager`'s cache, if the library repository is ever made._
 - [ ] T015 [US2] Copy content-service's exception-to-status mapping (its error envelope) into `<library repo>`, so error bodies are Java's
@@ -120,8 +120,8 @@
 
 Each cutover is one PR. It adds the group's patterns to node's table, one nginx location per address in `deploy/nginx/common/routes-core.conf` (exporters: inside `routes.conf`'s rate-limited location), and the same in `proxy.conf.js` and `projects/website-angular/src/scripts/proxy-order.spec.ts`.
 
-- [ ] T024 [US2] Run PSICQUIC parity: paired simultaneous requests against the running server and the candidate, plus a reference-against-reference pair, over every active resource from node's `/interactors/psicquic/resources` and error cases. Record the report.
-- [ ] T025 [US2] Cut over the PSICQUIC queries (4 operations). Check on the deployed site that a PSICQUIC overlay draws interactors through node.
+- [x] T024 [US2] **Superseded by spec 033** (the PSICQUIC queries ported to node, not kept in the library service; #1140). Run PSICQUIC parity: paired simultaneous requests against the running server and the candidate, plus a reference-against-reference pair, over every active resource from node's `/interactors/psicquic/resources` and error cases. Record the report.
+- [x] T025 [US2] **Superseded by spec 033** (the PSICQUIC queries ported to node, not kept in the library service; #1140). Cut over the PSICQUIC queries (4 operations). Check on the deployed site that a PSICQUIC overlay draws interactors through node.
 - [ ] T026 [US2] Run token and upload parity:
   - read every existing overlay token through both sides, from a read-only copy of the store; report counts only;
   - send uploads (tuple content, form, URL; a PSICQUIC URL on loopback) to a reference container and the candidate, each with a throwaway store;

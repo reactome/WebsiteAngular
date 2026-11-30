@@ -200,6 +200,13 @@ const NOT_YET_ROUTED: Record<string, string> = {
   // Routed on beta alone (dev.conf) until the release and production run the
   // PDF service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
+  // Routed on beta alone (dev.conf) until the release server and production
+  // have their PSICQUIC cache folder: see "the PSICQUIC queries, on beta
+  // alone" below.
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,
@@ -362,6 +369,61 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
         'node',
         true,
       ]);
+    });
+});
+
+/**
+ * The PSICQUIC queries are node's on beta alone (spec 033 T016): node keeps
+ * their answers a day in a cache folder the release server and production do
+ * not have yet, and without it every visitor's request would go to the
+ * third-party services. Locally and through the dev proxy too, as on beta.
+ */
+describe('the PSICQUIC queries, on beta alone', () => {
+  const QUERIES = [
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/summary/',
+    '/ContentService/interactors/psicquic/molecule/InnateDB-All/CHEBI:15377/summary?x=1',
+    '/ContentService/interactors/psicquic/molecule/APID%20Interactomes/P04637-2/details',
+    '/ContentService/interactors/psicquic/molecules/IntAct/details',
+    '/ContentService/interactors/psicquic/molecules/Reactome-FIs/summary/',
+  ];
+  const NEIGHBOURS = [
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/x/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/pathways',
+    '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
+    '/ContentService/interactors/psicquic/molecules/details',
+    '/ContentService/interactors/upload/psicquic/url',
+    '/ContentService/interactors/token/0123456789abcdef0123456789abcdef',
+  ];
+  const deployment = (name: string) => {
+    const text = readFileSync(join(__dirname, name), 'utf8');
+    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+    if (at === -1) throw new Error(`${name} does not include routes.conf`);
+    return [...parse(text.slice(0, at)), ...locations];
+  };
+  for (const url of QUERIES) {
+    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'node', 'node', true]);
+    });
+    for (const name of ['release.conf', 'production.conf'])
+      it(`leaves ${url} to Java in ${name}`, () => {
+        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
+      });
+  }
+  for (const url of NEIGHBOURS)
+    it(`leaves ${url} to Java everywhere`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'tomcat', 'tomcat', false]);
     });
 });
 

@@ -338,12 +338,9 @@ describe('the dev server proxy', () => {
     '/ContentService/contact',
     // The PSICQUIC services the Pathway Browser can draw interactors from.
     '/ContentService/interactors/psicquic/resources',
-    // Their interactors: one accession's or many accessions', details and
-    // counts (spec 033).
-    '/ContentService/interactors/psicquic/molecules/IntAct/details',
-    '/ContentService/interactors/psicquic/molecules/IntAct/summary/',
-    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
-    '/ContentService/interactors/psicquic/molecule/InnateDB-All/P04637/summary?x=1',
+    // Their interactors (spec 033) are node's on beta alone, which the nginx
+    // spec's "the PSICQUIC queries, on beta alone" checks, the dev proxy's
+    // routing included.
     // The API description generated from the shared contract (spec 016, T028).
     '/ContentService/openapi.json',
     // A batch of objects by id (POST), and as a map.
