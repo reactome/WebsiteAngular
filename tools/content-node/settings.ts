@@ -83,12 +83,23 @@ export const settings = {
   uploadMaxBytes: (): number => positiveInteger('UPLOAD_MAX_BYTES', 52_428_800),
   /** Uploads a minute from one client. */
   uploadRatePerMinute: (): number => positiveInteger('UPLOAD_RATE_PER_MINUTE', 10),
+  /** Uploads (and registrations) under way at once from one client: past it, the 429 before the body. */
+  uploadsAtOncePerClient: (): number => positiveInteger('UPLOADS_AT_ONCE_PER_CLIENT', 1),
+  /**
+   * The bytes of new token files one client may have stored in a day: past
+   * it, the 429. A tenth of the store's cap, so that no one client can fill
+   * it and have the least recently read files of everyone else removed:
+   * 256 MiB keeps a 10 MB upload of the shortest pairs (169 MB stored) or
+   * thousands of ordinary ones.
+   */
+  uploadStoredBytesPerDay: (): number =>
+    positiveInteger('UPLOAD_STORED_BYTES_PER_DAY', 268_435_456),
   /** Reads of a custom interactors token a minute from one client. */
   tokenReadRatePerMinute: (): number => positiveInteger('TOKEN_READ_RATE_PER_MINUTE', 120),
   /**
-   * The token store's cap on disk: past it, with nothing old enough to
-   * remove, a new upload or registration is refused (503). Java's checker's
-   * own cap, 2.5 GB.
+   * The token store's cap on disk (Java's checker's own, 2.5 GB): past it,
+   * a new upload or registration makes room by removing the least recently
+   * read files, however recent; the 503 only when nothing can be removed.
    */
   customInteractorsMaxBytes: (): number =>
     positiveInteger('CUSTOM_INTERACTORS_MAX_BYTES', 2_684_354_560),

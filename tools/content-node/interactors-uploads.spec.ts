@@ -10,7 +10,16 @@
 // An address is fetched by user-address-fetch, which refuses loopback, where
 // the stub serving the files is: here its fetch is replaced by a plain one
 // that fails as it does (its own spec holds that it does).
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { type Server, createServer, get as httpGet, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -103,11 +112,16 @@ beforeEach(() => {
   store = mkdtempSync(path.join(tmpdir(), 'custom-uploads-store-'));
   process.env['CUSTOM_INTERACTORS'] = store;
   process.env['UPLOAD_RATE_PER_MINUTE'] = '100000';
+  // The specs send many uploads at once, from no X-Real-IP: one client.
+  process.env['UPLOADS_AT_ONCE_PER_CLIENT'] = '1000';
+  process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 ** 40);
   forgetUploadRate();
 });
 afterEach(() => {
   delete process.env['CUSTOM_INTERACTORS'];
   delete process.env['UPLOAD_RATE_PER_MINUTE'];
+  delete process.env['UPLOADS_AT_ONCE_PER_CLIENT'];
+  delete process.env['UPLOAD_STORED_BYTES_PER_DAY'];
   rmSync(store, { recursive: true, force: true });
 });
 
@@ -843,23 +857,7 @@ describe("T023's review: the store's cap (CUSTOM_INTERACTORS_MAX_BYTES)", () => 
     delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
   });
 
-  it('refuses a new upload or registration when the store is full of files read this week (the 503)', async () => {
-    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
-    writeFileSync(path.join(store, `${'a'.repeat(32)}.json`), 'x'.repeat(1000));
-    const full = envelope(
-      'tuple/content',
-      503,
-      'SERVICE_UNAVAILABLE',
-      'The store of custom interactors is full; try again later'
-    );
-    expect(await post('tuple/content?name=x', TUPLE)).toMatchObject({ status: 503, body: full });
-    expect(await post('psicquic/url?name=x', 'https://example.org/p')).toMatchObject({
-      status: 503,
-    });
-    expect(readdirSync(store)).toEqual([`${'a'.repeat(32)}.json`]);
-  });
-
-  it('refuses one whose file would pass the room left, keeping nothing', async () => {
+  it('refuses one whose file would pass the room left, removing nothing for it', async () => {
     process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '5000';
     expect((await post('tuple/content?name=small', TUPLE)).status).toBe(200);
     expect(await post('tuple/content?name=large', manyPairs(200))).toMatchObject({ status: 503 });
@@ -1117,5 +1115,227 @@ describe("T023's review: a token read", () => {
     expect(refused.status).toBe(429);
     expect(refused.body).toContain('More than 2 token reads a minute; try again shortly');
     expect((await read(token, 'P04637', '192.0.2.51')).status).toBe(404);
+  });
+});
+
+describe("T023's second review: the store at its cap, and what one client may hold", () => {
+  const limits = { ...workerLimits };
+  const apart = TOKEN_APART.bytes;
+  afterEach(() => {
+    Object.assign(workerLimits, limits);
+    TOKEN_APART.bytes = apart;
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+  const file = (token: string) => path.join(store, `${token}.json`);
+  const from = (address: string) => ({ 'content-type': 'text/plain', 'x-real-ip': address });
+  /** Sets a token's file's last read, `ago` seconds ago. */
+  const readAgo = (token: string, ago: number) => {
+    const at = new Date(Date.now() - ago * 1000);
+    utimesSync(file(token), at, at);
+  };
+
+  it('makes room at the cap by removing the least recently read, however recent, and no more', async () => {
+    // Three uploads, their files of one size (names of one length).
+    for (const name of ['a', 'b', 'c'])
+      expect((await post(`tuple/content?name=${name}`, TUPLE)).status).toBe(200);
+    const size = statSync(file(uploadToken('a', TUPLE))).size;
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(3 * size + Math.floor(size / 2));
+    // All read within the minute: none old enough for Java's week, b the least recent.
+    readAgo(uploadToken('b', TUPLE), 30);
+    readAgo(uploadToken('c', TUPLE), 20);
+    readAgo(uploadToken('a', TUPLE), 10);
+    // A fourth needs one file's room: b's alone is taken.
+    expect((await post('tuple/content?name=d', TUPLE)).status).toBe(200);
+    expect(readdirSync(store).sort()).toEqual(
+      ['a', 'c', 'd'].map((name) => `${uploadToken(name, TUPLE)}.json`).sort()
+    );
+    // A registration, then c's.
+    readAgo(uploadToken('d', TUPLE), 5);
+    const registered = await post('psicquic/url?name=p', `https://example.org/${'p'.repeat(size)}`);
+    expect(registered.status).toBe(200);
+    expect(existsSync(file(uploadToken('c', TUPLE)))).toBe(false);
+    expect(existsSync(file(uploadToken('a', TUPLE)))).toBe(true);
+  });
+
+  it('is the 503 only when nothing can be removed: files not the store’s, or being written', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    writeFileSync(path.join(store, 'notes.txt'), 'x'.repeat(600));
+    writeFileSync(path.join(store, `${'b'.repeat(32)}.0000.tmp`), 'x'.repeat(400));
+    const full = envelope(
+      'tuple/content',
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The store of custom interactors is full; try again later'
+    );
+    expect(await post('tuple/content?name=x', TUPLE)).toMatchObject({ status: 503, body: full });
+    expect((await post('psicquic/url?name=x', 'https://example.org/p')).status).toBe(503);
+    expect(readdirSync(store).sort()).toEqual([`${'b'.repeat(32)}.0000.tmp`, 'notes.txt']);
+  });
+
+  it('keeps every upload of a store filled to just under its cap: no reservation is left held', async () => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f'];
+    expect((await post('tuple/content?name=z', TUPLE)).status).toBe(200);
+    const size = statSync(file(uploadToken('z', TUPLE))).size;
+    rmSync(file(uploadToken('z', TUPLE)));
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(names.length * size + 10);
+    for (const name of names) {
+      expect((await post(`tuple/content?name=${name}`, TUPLE)).status).toBe(200);
+      // One at a time, so that a reservation left held is in the way of the next.
+    }
+    expect(readdirSync(store)).toHaveLength(names.length);
+  });
+
+  it('holds a client to UPLOAD_STORED_BYTES_PER_DAY of new files, the 429 past it', async () => {
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.30'))).status).toBe(200);
+    const size = statSync(file(uploadToken('a', TUPLE))).size;
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 * size + Math.floor(size / 2));
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.30'))).status).toBe(200);
+    // A third file would pass it: refused, nothing kept.
+    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.30'));
+    expect(refused).toMatchObject({
+      status: 429,
+      body: envelope(
+        'tuple/content',
+        429,
+        'TOO_MANY_REQUESTS',
+        `More than ${String(2 * size + Math.floor(size / 2))} bytes of uploads stored a day from one client; try again later`
+      ),
+    });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(86_000);
+    expect(existsSync(file(uploadToken('c', TUPLE)))).toBe(false);
+    // A stored copy takes nothing more; another client is counted apart.
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.30'))).status).toBe(200);
+    expect((await post('tuple/content?name=c', TUPLE, from('192.0.2.31'))).status).toBe(200);
+    // A registration counts too.
+    expect(
+      (
+        await post(
+          'psicquic/url?name=p',
+          `https://example.org/${'p'.repeat(size)}`,
+          from('192.0.2.30')
+        )
+      ).status
+    ).toBe(429);
+    // Nothing left: refused before the body is read.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 * size);
+    const unread = begun('tuple/content?name=d', '#', 1_000_000, { 'x-real-ip': '192.0.2.30' });
+    expect(await unread.answer).toBe(429);
+    unread.abort();
+  });
+
+  it('lets one upload per client be under way at once, the 429 for a second before its body', async () => {
+    delete process.env['UPLOADS_AT_ONCE_PER_CLIENT'];
+    const held = begun('tuple/content?name=x', '#', 100, { 'x-real-ip': '192.0.2.40' });
+    await until(() => uploadsInFlight().uploads === 1);
+    const second = begun('tuple/content?name=y', '#', 100, { 'x-real-ip': '192.0.2.40' });
+    expect(await second.answer).toBe(429);
+    second.abort();
+    expect((await post('tuple/content?name=y', TUPLE, from('192.0.2.41'))).status).toBe(200);
+    held.abort();
+    await until(() => uploadsInFlight().uploads === 0);
+    expect((await post('tuple/content?name=y', TUPLE, from('192.0.2.40'))).status).toBe(200);
+  });
+
+  it('answers the upload kept when the time limit comes after its file was put in place', async () => {
+    workerLimits.ms = 1_500;
+    workerLimits.afterLinkMs = 5_000;
+    const answer = await post('tuple/content?name=x', TUPLE);
+    expect(answer.status).toBe(200);
+    expect(JSON.parse(answer.body)).toMatchObject({ summary: { token: uploadToken('x', TUPLE) } });
+    expect(readdirSync(store)).toEqual([`${uploadToken('x', TUPLE)}.json`]);
+  });
+
+  it('answers a stopped upload as kept only when the file in place is its own', async () => {
+    // Two of the same upload at once: one puts its file in place, the other finds it there.
+    workerLimits.ms = 1_500;
+    workerLimits.afterLinkMs = 5_000;
+    const answers = await Promise.all([
+      post('tuple/content?name=x', TUPLE),
+      post('tuple/content?name=x', TUPLE),
+    ]);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 413]);
+    expect(readdirSync(store)).toEqual([`${uploadToken('x', TUPLE)}.json`]);
+  });
+
+  it('counts a client’s uploads under way against what it may store', async () => {
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.32'))).status).toBe(200);
+    const size = statSync(file(uploadToken('a', TUPLE))).size;
+    rmSync(file(uploadToken('a', TUPLE)));
+    forgetUploadRate();
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size + Math.floor(size / 2));
+    process.env['UPLOADS_AT_ONCE_PER_CLIENT'] = '2';
+    // Each held under way a while once its file is written.
+    workerLimits.afterLinkMs = 2_000;
+    const answers = await Promise.all(
+      ['b', 'c'].map((name) => post(`tuple/content?name=${name}`, TUPLE, from('192.0.2.32')))
+    );
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 429]);
+  });
+
+  it('frees a worker’s place as soon as it has answered, whether or not it ends', async () => {
+    workerLimits.afterAnswerMs = 60_000;
+    workerLimits.workers = 1;
+    workerLimits.waiting = 0;
+    const started = performance.now();
+    expect((await post('tuple/content?name=x', TUPLE)).status).toBe(200);
+    await until(() => uploadsInFlight().uploads === 0);
+    expect(workersNow().uploadsRunning).toBe(0);
+    expect((await post('tuple/content?name=y', TUPLE)).status).toBe(200);
+    expect(performance.now() - started).toBeLessThan(20_000);
+  });
+
+  it('reads a large registration’s token on the service’s thread, never on a worker', async () => {
+    const registered = await post('psicquic/url?name=p', `${stubBase}/psicquic`);
+    expect(registered.status).toBe(200);
+    served.set('/psicquic/P04637', '');
+    const token = psicquicRegistration('p', `${stubBase}/psicquic`).token;
+    const read = (body: string) =>
+      new Promise<number>((resolve, reject) => {
+        const sent = httpRequest(
+          {
+            host: '127.0.0.1',
+            port: servicePort,
+            method: 'POST',
+            path: `/ContentService/interactors/token/${token}`,
+            headers: { 'content-type': 'text/plain' },
+          },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode ?? 0);
+          }
+        );
+        sent.on('error', reject);
+        sent.end(body);
+      });
+    expect(await read('P04637')).toBe(200);
+    TOKEN_APART.bytes = 1;
+    expect(await read('P04637')).toBe(200);
+  });
+
+  it('reads one large token at a time', async () => {
+    const content = manyPairs(20_000);
+    expect((await post('tuple/content?name=x', content)).status).toBe(200);
+    TOKEN_APART.bytes = 1;
+    workerLimits.waiting = 0;
+    const token = uploadToken('x', content);
+    const read = () =>
+      new Promise<number>((resolve, reject) => {
+        const sent = httpRequest(
+          {
+            host: '127.0.0.1',
+            port: servicePort,
+            method: 'POST',
+            path: `/ContentService/interactors/token/${token}`,
+            headers: { 'content-type': 'text/plain' },
+          },
+          (response) => {
+            response.resume();
+            resolve(response.statusCode ?? 0);
+          }
+        );
+        sent.on('error', reject);
+        sent.end('A1,B1');
+      });
+    expect((await Promise.all([read(), read()])).sort()).toEqual([200, 503]);
   });
 });

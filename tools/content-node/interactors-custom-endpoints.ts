@@ -34,6 +34,13 @@
  *   X-Real-IP (never X-Forwarded-For, which a request sets itself), an IPv6
  *   address by its /64 (clientOf), then the 429 with Retry-After, before
  *   the body is read;
+ * - UPLOADS_AT_ONCE_PER_CLIENT uploads (registrations among them) under way
+ *   at once from one client, then the 429 with Retry-After, before the body
+ *   is read: one client cannot hold the workers and the bytes below;
+ * - UPLOAD_STORED_BYTES_PER_DAY of new token files a day from one client
+ *   (a stored copy counts nothing): the 429 with Retry-After, before the
+ *   body when nothing is left, else as the file passes what is left,
+ *   nothing kept;
  * - uploads under way at once are bounded before their body is read: the
  *   workers and those waiting for one, and four times UPLOAD_MAX_BYTES of
  *   bodies (an upload by address at UPLOAD_MAX_BYTES), past either the 503
@@ -41,9 +48,11 @@
  * - a parse past the worker's heap or its time (custom-interactors-worker),
  *   or a file past what node reads back (custom-interactors-store's bound),
  *   is the 413, nothing kept; more than two at once wait, and past twenty
- *   waiting it is the 503; a visitor gone stops their worker;
- * - a store past CUSTOM_INTERACTORS_MAX_BYTES, with nothing old enough to
- *   remove, refuses new uploads and registrations (the 503);
+ *   waiting it is the 503; a visitor gone stops their worker; a worker
+ *   stopped after its file was put in place is answered as kept;
+ * - a store at CUSTOM_INTERACTORS_MAX_BYTES makes room by removing the
+ *   least recently read of its files, however recent (Java: only those
+ *   unread for a week); the 503 only when nothing can be removed;
  * - a multipart body node cannot parse is the 500 without Java's nested
  *   detail (any multipart/* body is read first, as commons-fileupload does,
  *   so a broken one is the 500 before the 415);
@@ -102,8 +111,9 @@
  * - a complete answer is kept a day in the PSICQUIC cache, by the service's
  *   address, within the registry answers' cap;
  * - TOKEN_READ_RATE_PER_MINUTE reads a minute from one client (as uploads
- *   are counted), then the 429; a large upload's file (TOKEN_APART) is read
- *   on a worker, past its heap or time the 503.
+ *   are counted), then the 429; a large upload's file (TOKEN_APART; a
+ *   registration's never) is read on a worker, one at a time, past its
+ *   heap or time the 503.
  */
 import { isIPv6 } from 'node:net';
 import type { CustomPsicquicResource, TupleResult } from '../../projects/contract/interactors.ts';
@@ -312,6 +322,9 @@ async function sharedAnswer(
   }
 }
 
+/** An upload's token, the MD5 of its name and content; a registration's is `PSI-` and a number. */
+const UPLOAD_TOKEN = /^[0-9a-f]{32}$/;
+
 /** The start of an answer written for no resource, which a token's own replaces. */
 const NO_RESOURCE = '{"resource":""';
 
@@ -322,7 +335,8 @@ async function tokenAnswer(
   gone: AbortSignal
 ): Promise<string | null> {
   // A large upload's file is read and answered on a worker, never on the service's thread.
-  const size = await tokenFileSize(token);
+  // Only an upload's (its token an MD5): a registration is read here, as any other.
+  const size = UPLOAD_TOKEN.test(token) ? await tokenFileSize(token) : null;
   if (size !== null && size >= TOKEN_APART.bytes) return readTokenApart(token, accessions, gone);
   const stored = await readToken(token);
   if (stored === null) return null;
@@ -509,13 +523,107 @@ class Rate {
 }
 
 const MINUTE_MS = 60_000;
+const DAY_MS = 86_400_000;
 const uploadRate = new Rate(() => settings.uploadRatePerMinute(), 'uploads');
 const tokenReadRate = new Rate(() => settings.tokenReadRatePerMinute(), 'token reads');
 
-/** Forgets every client's uploads and token reads: for the specs, each of which starts afresh. */
+/**
+ * What each client has had stored in the last day (UPLOAD_STORED_BYTES_PER_DAY),
+ * and what its uploads under way are writing: so that no one client can
+ * fill the store, which removes the least recently read files to make room
+ * (custom-interactors-store's makeRoom). Clients not counted for a day are
+ * forgotten from the front, as the rate forgets them.
+ */
+class DailyStored {
+  readonly #kept = new Map<string, [at: number, bytes: number][]>();
+  readonly #writing = new Map<string, number>();
+
+  forget(): void {
+    this.#kept.clear();
+    this.#writing.clear();
+  }
+
+  /** The client's last day, older entries and clients dropped. */
+  #day(client: string, now: number): [number, number][] {
+    for (const [key, kept] of this.#kept) {
+      if (now - (kept.at(-1)?.[0] ?? 0) < DAY_MS) break;
+      this.#kept.delete(key);
+    }
+    const kept = (this.#kept.get(client) ?? []).filter(([at]) => now - at < DAY_MS);
+    if (kept.length > 0) this.#kept.set(client, kept);
+    else this.#kept.delete(client);
+    return kept;
+  }
+
+  /** The bytes the client may still have stored today, its uploads under way's taken. */
+  left(client: string): number {
+    const kept = this.#day(client, Date.now()).reduce((sum, [, bytes]) => sum + bytes, 0);
+    return settings.uploadStoredBytesPerDay() - kept - (this.#writing.get(client) ?? 0);
+  }
+
+  /** The seconds until the client's oldest file today is no longer counted. */
+  retryAfter(client: string): number {
+    const now = Date.now();
+    const oldest = this.#day(client, now)[0]?.[0] ?? now;
+    return Math.max(1, Math.ceil((oldest + DAY_MS - now) / 1000));
+  }
+
+  /**
+   * One upload's or registration's count: `allow` throws the 429 before its
+   * file passes what is left to its client today (the first throw is the
+   * last call that counts); `end` counts the bytes it put in place.
+   */
+  begin(client: string) {
+    let mine = 0;
+    let ended = false;
+    const writing = (bytes: number) => {
+      const others = (this.#writing.get(client) ?? 0) - mine;
+      mine = bytes;
+      if (others + mine > 0) this.#writing.set(client, others + mine);
+      else this.#writing.delete(client);
+    };
+    return {
+      allow: (total: number) => {
+        if (ended) return;
+        if (total - mine > this.left(client)) throw new StoreRefusal(429, this.message());
+        writing(total);
+      },
+      end: (written: number) => {
+        if (ended) return;
+        ended = true;
+        writing(0);
+        if (written <= 0) return;
+        const now = Date.now();
+        const kept = this.#day(client, now);
+        kept.push([now, written]);
+        this.#kept.delete(client);
+        this.#kept.set(client, kept);
+      },
+    };
+  }
+
+  message(): string {
+    return `More than ${String(settings.uploadStoredBytesPerDay())} bytes of uploads stored a day from one client; try again later`;
+  }
+
+  /** The 429 for a client with nothing left today, with Retry-After. */
+  refusal(request: Request, client: string): Answer {
+    return {
+      ...javaError(request, 429, 'TOO_MANY_REQUESTS', this.message()),
+      headers: { 'Retry-After': String(this.retryAfter(client)) },
+    };
+  }
+}
+const dailyStored = new DailyStored();
+
+/** Each client's uploads under way (UPLOADS_AT_ONCE_PER_CLIENT). */
+const clientsUnderWay = new Map<string, number>();
+
+/** Forgets every client's uploads, token reads and files stored: for the specs, each of which starts afresh. */
 export function forgetUploadRate(): void {
   uploadRate.forget();
   tokenReadRate.forget();
+  dailyStored.forget();
 }
 
 /** The clients the rates remember: for the spec, which shows they are forgotten. */
@@ -547,16 +655,30 @@ export const uploadsInFlight = () => ({ ...underWay });
 
 /**
  * An upload let in before its body is read, or refused: past its client's
- * rate, the 429; past the uploads that may be under way at once (the
- * workers and those waiting for one) or the bytes they may hold, the 503,
- * its body never read. `fetches`: an upload by address, which holds the
- * file it fetches, not its short body.
+ * rate, with UPLOADS_AT_ONCE_PER_CLIENT of its uploads under way already,
+ * or with nothing left of what it may have stored today, the 429; past the
+ * uploads that may be under way at once (the workers and those waiting for
+ * one) or the bytes they may hold, the 503; its body never read. `fetches`:
+ * an upload by address, which holds the file it fetches, not its short body.
  */
 const admitUpload =
   (fetches = false) =>
   (request: Request): Admitted => {
     const refused = uploadRate.refusal(request);
     if (refused) return refused;
+    const client = clientOf(request);
+    const clientNow = clientsUnderWay.get(client) ?? 0;
+    if (clientNow >= settings.uploadsAtOncePerClient())
+      return {
+        ...javaError(
+          request,
+          429,
+          'TOO_MANY_REQUESTS',
+          `More than ${String(settings.uploadsAtOncePerClient())} upload at once from one client; try again when it has ended`
+        ),
+        headers: { 'Retry-After': '5' },
+      };
+    if (dailyStored.left(client) <= 0) return dailyStored.refusal(request, client);
     const max = settings.uploadMaxBytes();
     const declared = Number(request.get?.('content-length'));
     const bytes =
@@ -576,9 +698,13 @@ const admitUpload =
       };
     underWay.uploads += 1;
     underWay.bytes += bytes;
+    clientsUnderWay.set(client, clientNow + 1);
     return () => {
       underWay.uploads -= 1;
       underWay.bytes -= bytes;
+      const now = (clientsUnderWay.get(client) ?? 1) - 1;
+      if (now > 0) clientsUnderWay.set(client, now);
+      else clientsUnderWay.delete(client);
     };
   };
 
@@ -677,6 +803,8 @@ function uploadFailure(request: Request, failure: unknown): Answer {
   }
   if (failure instanceof AddressIllegalArgument)
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
+  if (failure instanceof StoreRefusal && failure.status === 429)
+    return dailyStored.refusal(request, clientOf(request));
   if (failure instanceof StoreRefusal)
     return javaError(request, failure.status, failure.reason, failure.message);
   if (failure instanceof VisitorGone) return goneAnswer(request);
@@ -694,10 +822,16 @@ async function stored(
   fileName: string | null,
   content: string
 ): Promise<Answer> {
+  const count = dailyStored.begin(clientOf(request));
+  let written = 0;
   try {
-    return json(tupleJson(await storeUploadApart(name, fileName, content, visitorGone(request))));
+    const kept = await storeUploadApart(name, fileName, content, visitorGone(request), count.allow);
+    written = kept.written;
+    return json(tupleJson(kept));
   } catch (failure) {
     return uploadFailure(request, failure);
+  } finally {
+    count.end(written);
   }
 }
 
@@ -956,11 +1090,18 @@ async function psicquicUpload(request: Request): Promise<Answer> {
   if (taken === 'unprocessable') return javaError(request, 422, 'UNPROCESSABLE_ENTITY', null);
   // An IllegalArgumentException or IndexOutOfBoundsException: GlobalExceptionHandler's 500 of its message.
   if (taken !== 'taken') return javaError(request, 500, 'INTERNAL_SERVER_ERROR', taken.illegal);
+  const count = dailyStored.begin(clientOf(request));
+  let written = 0;
   try {
-    const service = await storePsicquic(upload.name, upload.body);
+    const service = await storePsicquic(upload.name, upload.body, {
+      allow: count.allow,
+      wrote: (bytes) => (written = bytes),
+    });
     return json(psicquicJson(service.summary.token, service.summary.name));
   } catch (failure) {
     return uploadFailure(request, failure);
+  } finally {
+    count.end(written);
   }
 }
 

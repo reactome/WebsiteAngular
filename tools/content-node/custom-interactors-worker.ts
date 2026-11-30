@@ -6,22 +6,31 @@
  *   takes (50 MB of the shortest pairs, 7.6 million of them) at 98 seconds
  *   of parsing and 3.7 GB of heap, which on the service's thread would stop
  *   every other request for that long and could end the process.
- * - **A large token's file read** (TOKEN_APART_BYTES and more): a file of
+ * - **A large upload's token read** (TOKEN_APART and more): a file of
  *   hundreds of megabytes takes seconds to read and parse (4.5 s for
  *   339 MB), which on the service's thread would hold every other request.
  *
  * On a worker it stops nothing else, and it is bounded:
- * - its heap (workerLimits.heapMb): past it the worker alone ends, and an
- *   upload is the 413 (nothing is kept; Java keeps it, slowly -- declared);
+ * - its heap (workerLimits.heapMb, readHeapMb): past it the worker alone
+ *   ends, and an upload is the 413 (nothing is kept; Java keeps it, slowly
+ *   -- declared), a token read the 503;
  * - its time (workerLimits.ms): past it the worker is stopped, and an upload
  *   is the 413 too -- the time is the upload's own, set by what it holds,
  *   so sending it again would take as long, which a 503's "try again" would
- *   invite (Java reads on, for as long as it takes -- declared);
+ *   invite (Java reads on, for as long as it takes -- declared). The time
+ *   holds until the worker has answered, and the worker is stopped once it
+ *   has, whether or not it would end by itself;
  * - its visitor: one gone, waiting or under way, frees its place and stops
- *   its worker, as nobody is waiting for its answer.
- * At most `workers` of each kind run at once; the next waits for one, and
- * past `waiting` waiting it is the 503. A worker stopped while it wrote
- * leaves its file aside (`.tmp`), which is removed here when it has ended.
+ *   its worker, as nobody is waiting for its answer;
+ * - an upload's room in the store: the worker asks this thread for room as
+ *   its file grows (reserveRoom's grow, after the client's quota), so the
+ *   store's count stays on one thread.
+ * At most `workers` uploads and `readers` token reads run at once; the next
+ * waits for one, and past `waiting` waiting it is the 503. A worker leaves
+ * its file aside (`.tmp`) until this thread, the worker ended or answered,
+ * removes it: a worker stopped after its file was linked into place (the
+ * file aside and the token's file one file) has kept the upload, and is
+ * answered so, not as the 413.
  *
  * The worker runs storeUpload (custom-interactors-store), which finds a
  * stored copy or parses (custom-interactors-parse) and writes one, and
@@ -30,9 +39,15 @@
  * answer. The store's and the parser's refusals come back as themselves.
  */
 import { randomUUID } from 'node:crypto';
-import { rm } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
+import {
+  type MessagePort,
+  Worker,
+  isMainThread,
+  parentPort,
+  workerData,
+} from 'node:worker_threads';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import { pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
@@ -42,11 +57,29 @@ import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
 
 /**
- * The most heap a worker may take, in MB; the most time, in milliseconds;
- * the workers of each kind at once; and those that may wait for one.
- * Smaller in the spec.
+ * Each kind's bounds: the most heap a worker may take, in MB; the most
+ * time, in milliseconds; the workers at once; and those that may wait for
+ * one. The heaps are what T023's second review measured each needs, with
+ * room to spare: an upload whose file is as large as one client may
+ * keep in a day (UPLOAD_STORED_BYTES_PER_DAY's 256 MiB: 2.85 million of the
+ * shortest pairs, a 254 MiB file) parsed and stored in 1,153 to 1,280 MB;
+ * a token's file near the store's bound (492 MB) read in 1,537 to 1,792 MB
+ * (a seventh more). What each holds besides its heap, and so the service's
+ * mem_limit, deploy/content-node/compose.spec.ts checks.
+ * `afterLinkMs` and `afterAnswerMs` are the spec's alone: a pause after an
+ * upload's file is put in place, and a worker kept alive after it has
+ * answered. Smaller in the spec.
  */
-export const workerLimits = { heapMb: 2048, ms: 120_000, workers: 2, waiting: 20 };
+export const workerLimits = {
+  heapMb: 1664,
+  readHeapMb: 2048,
+  ms: 120_000,
+  workers: 2,
+  readers: 1,
+  waiting: 20,
+  afterLinkMs: 0,
+  afterAnswerMs: 0,
+};
 
 /** A token's file this large or larger is read on a worker. Smaller in the spec. */
 export const TOKEN_APART = { bytes: 16 * 1024 * 1024 };
@@ -57,14 +90,15 @@ export interface UploadKept {
   warnings: string[];
 }
 
-/** An upload as the worker is given it: `aside` its file's name until whole, `room` the most it may write. */
+/** An upload as the worker is given it: `aside` its file's name until whole. */
 interface UploadJob {
   kind: 'custom-interactors-upload';
   name: string;
   fileName: string | null;
   content: string;
   aside: string;
-  room: number;
+  afterLinkMs: number;
+  afterAnswerMs: number;
 }
 
 /** A read of an upload's token, for these accessions. */
@@ -72,24 +106,38 @@ interface ReadJob {
   kind: 'custom-interactors-read';
   token: string;
   accessions: string[];
+  afterAnswerMs: number;
 }
 
 type Job = UploadJob | ReadJob;
 
-/** What the worker sends back: the upload kept, the answer read, or why not. */
+/** What the worker sends back at the end: the upload kept, the answer read, or why not. */
 type Outcome =
   | { kept: UploadKept; written: number }
   | { answer: string | null }
   | { upload: { exception: string; javaMessage: string | null; messages: string[] | null } }
-  | { store: { status: 409 | 413 | 503; message: string } }
+  | { store: { status: 409 | 413 | 429 | 503; message: string } }
   | { javaAnswer: { message: string; nullPointer: boolean } }
   | { failed: string };
 
+/**
+ * What the worker sends before the end: an upload as it will be kept, before
+ * its file is written; or a request for room for `total` bytes of its file.
+ * The parent answers the request with the room the upload now holds, or
+ * with why it may hold no more (`refused`, the store's refusal).
+ */
+type Progress = { ready: UploadKept } | { grow: { id: number; total: number } };
+interface Grown {
+  grown:
+    { id: number; room: number } | { id: number; refused: { status: 429 | 503; message: string } };
+}
+
+const isRecord = (data: unknown): data is Record<string, unknown> =>
+  typeof data === 'object' && data !== null;
+
 const isJob = (data: unknown): data is Job =>
-  typeof data === 'object' &&
-  data !== null &&
-  'kind' in data &&
-  (data.kind === 'custom-interactors-upload' || data.kind === 'custom-interactors-read');
+  isRecord(data) &&
+  (data['kind'] === 'custom-interactors-upload' || data['kind'] === 'custom-interactors-read');
 
 /** A failure as the worker sends it back. */
 function outcomeOf(failure: unknown): Outcome {
@@ -108,15 +156,34 @@ function outcomeOf(failure: unknown): Outcome {
   return { failed: failure instanceof Error ? failure.message : String(failure) };
 }
 
-/** On the worker: the job, then its outcome, and the thread ends. */
-async function work(job: Job): Promise<Outcome> {
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** On the worker: the job, then its outcome. `port` its parent, asked for room as the file grows. */
+async function work(job: Job, port: MessagePort): Promise<Outcome> {
   if (job.kind === 'custom-interactors-read') {
     const stored = await readToken(job.token);
     if (stored === null) return { answer: null };
     if (stored.kind !== 'pairs') throw new Error(`${job.token} is not an upload`);
     return { answer: pairsAnswer(job.token, stored, job.accessions) };
   }
-  const { name, fileName, content, aside, room } = job;
+  const asked = new Map<number, (grown: Grown['grown']) => void>();
+  port.on('message', (message: unknown) => {
+    if (!isRecord(message) || !isRecord(message['grown'])) return;
+    const grown = message['grown'] as Grown['grown'];
+    asked.get(grown.id)?.(grown);
+    asked.delete(grown.id);
+  });
+  let next = 0;
+  const more = async (total: number) => {
+    const id = (next += 1);
+    const grown = await new Promise<Grown['grown']>((resolve) => {
+      asked.set(id, resolve);
+      port.postMessage({ grow: { id, total } } satisfies Progress);
+    });
+    if ('refused' in grown) throw new StoreRefusal(grown.refused.status, grown.refused.message);
+    return grown.room;
+  };
+  const { name, fileName, content, aside, afterLinkMs } = job;
   let written = 0;
   const stored = await storeUpload(
     name,
@@ -125,19 +192,30 @@ async function work(job: Job): Promise<Outcome> {
     (text) => parseUpload(text, ontologyTerms()),
     {
       aside,
-      room,
+      room: 0,
+      more,
+      keepAside: true,
+      ready: (kept) =>
+        port.postMessage({
+          ready: { summary: kept.summary, warnings: kept.warnings },
+        } satisfies Progress),
       wrote: (bytes) => (written = bytes),
     }
   );
+  // The spec's pause, once the file is in place and its own work done.
+  if (afterLinkMs > 0) await pause(afterLinkMs);
   return { kept: { summary: stored.summary, warnings: stored.warnings }, written };
 }
 
 if (!isMainThread && parentPort && isJob(workerData)) {
   const port = parentPort;
-  work(workerData).then(
-    (outcome) => port.postMessage(outcome),
-    (failure: unknown) => port.postMessage(outcomeOf(failure))
-  );
+  const job = workerData;
+  const answer = (outcome: Outcome) => {
+    port.postMessage(outcome);
+    // The spec's worker that answers and does not end.
+    if (job.afterAnswerMs > 0) setTimeout(() => undefined, job.afterAnswerMs);
+  };
+  work(job, port).then(answer, (failure: unknown) => answer(outcomeOf(failure)));
 }
 
 /** The visitor has gone: nobody is waiting for the answer. */
@@ -152,8 +230,10 @@ class Lane {
   #running = 0;
   readonly #queue: (() => void)[] = [];
   readonly #busy: string;
-  constructor(busy: string) {
+  readonly #places: () => number;
+  constructor(busy: string, places: () => number) {
     this.#busy = busy;
+    this.#places = places;
   }
 
   /** How many wait, and how many run: for the spec. */
@@ -167,7 +247,7 @@ class Lane {
   /** A place, and what gives it up; a visitor gone while waiting gives up theirs. */
   async enter(gone: AbortSignal): Promise<() => void> {
     if (gone.aborted) throw new VisitorGone();
-    if (this.#running >= workerLimits.workers) {
+    if (this.#running >= this.#places()) {
       if (this.#queue.length >= workerLimits.waiting) throw new StoreRefusal(503, this.#busy);
       await new Promise<void>((resolve, reject) => {
         const start = () => {
@@ -194,8 +274,14 @@ class Lane {
   }
 }
 
-const uploads = new Lane('Too many uploads are being read; try again shortly');
-const reads = new Lane('Too many large tokens are being read; try again shortly');
+const uploads = new Lane(
+  'Too many uploads are being read; try again shortly',
+  () => workerLimits.workers
+);
+const reads = new Lane(
+  'Too many large tokens are being read; try again shortly',
+  () => workerLimits.readers
+);
 
 /** Uploads and large token reads waiting for a place, and running: for the spec. */
 export const workersNow = () => ({
@@ -212,44 +298,92 @@ interface Stops {
 }
 
 /**
- * A worker's run: its outcome; `stops` when it ran out of heap or time; or
- * VisitorGone when the visitor went first, the worker stopped.
+ * A worker's end: its answer; or, stopped before it answered, why (its heap
+ * or its time, as `stops` answers them; VisitorGone; the worker's own
+ * failure); and the upload as it would be kept, if the worker said so first.
  */
-function run(job: Job, gone: AbortSignal, stops: Stops): Promise<Outcome> {
-  return new Promise<Outcome>((resolve, reject) => {
+type Ended = { ready: UploadKept | undefined } & (
+  { stopped: false; outcome: Outcome } | { stopped: true; outcome: Outcome | Error }
+);
+
+/**
+ * A worker's run, settled by its answer (the worker then stopped, whether or
+ * not it would have ended) or, once it has ended, by why it was stopped
+ * first: its heap or its time (`stops`), its visitor gone, or its failure.
+ * `grow` answers the worker's requests for room. The time limit holds until
+ * the answer has come, however the worker spends it.
+ */
+function run(
+  job: Job,
+  gone: AbortSignal,
+  stops: Stops,
+  heapMb: number,
+  grow: (total: number) => Promise<number> = () => Promise.resolve(0)
+): Promise<Ended> {
+  return new Promise<Ended>((resolve) => {
     const worker = new Worker(new URL(import.meta.url), {
       workerData: job,
-      resourceLimits: { maxOldGenerationSizeMb: workerLimits.heapMb },
+      resourceLimits: { maxOldGenerationSizeMb: heapMb },
     });
-    let outcome: Outcome | undefined;
+    let settled = false;
+    let ready: UploadKept | undefined;
     let stopped: Outcome | Error | undefined;
+    const finish = () => {
+      settled = true;
+      clearTimeout(timer);
+      gone.removeEventListener('abort', left);
+    };
     const stop = (why: Outcome | Error) => {
-      if (outcome || stopped) return;
+      if (settled || stopped) return;
       stopped = why;
       void worker.terminate();
     };
     const timer = setTimeout(() => stop(stops.time), workerLimits.ms);
     const left = () => stop(new VisitorGone());
     gone.addEventListener('abort', left, { once: true });
-    worker.once('message', (message: Outcome) => {
-      outcome = message;
+    worker.on('message', (message: Outcome | Progress) => {
+      if (settled || stopped) return;
+      if ('ready' in message) {
+        ready = message.ready;
+        return;
+      }
+      if ('grow' in message) {
+        const { id, total } = message.grow;
+        grow(total).then(
+          (room) => worker.postMessage({ grown: { id, room } } satisfies Grown),
+          (failure: unknown) => {
+            if (
+              !(failure instanceof StoreRefusal) ||
+              (failure.status !== 429 && failure.status !== 503)
+            )
+              return stop(failure instanceof Error ? failure : new Error(String(failure)));
+            const refused = { status: failure.status, message: failure.message };
+            worker.postMessage({ grown: { id, refused } } satisfies Grown);
+          }
+        );
+        return;
+      }
+      // Answered: settled now, whether or not the worker goes on to end.
+      finish();
+      void worker.terminate();
+      resolve({ outcome: message, ready, stopped: false });
     });
     worker.once('error', (failure: Error & { code?: string }) => {
+      if (settled) return;
       stopped ??= failure.code === 'ERR_WORKER_OUT_OF_MEMORY' ? stops.heap : failure;
     });
     worker.once('exit', () => {
-      clearTimeout(timer);
-      gone.removeEventListener('abort', left);
-      const ended =
-        outcome ?? stopped ?? new Error('a custom interactors worker ended with no answer');
-      if (ended instanceof Error) reject(ended);
-      else resolve(ended);
+      if (settled) return;
+      finish();
+      const outcome = stopped ?? new Error('a custom interactors worker ended with no answer');
+      resolve({ outcome, ready, stopped: true });
     });
   });
 }
 
 /** An outcome that is not the one asked for, thrown as what it is. */
-function thrown(outcome: Outcome): Error {
+function thrown(outcome: Outcome | Error): Error {
+  if (outcome instanceof Error) return outcome;
   if ('upload' in outcome) {
     const { exception, javaMessage, messages } = outcome.upload;
     return new UploadRefusal(exception, javaMessage, messages);
@@ -265,56 +399,88 @@ function thrown(outcome: Outcome): Error {
 const seconds = () => `${String(workerLimits.ms / 1000)} s`;
 
 /**
+ * The bytes of a token's file a stopped worker put in place, or null: the
+ * worker leaves its file aside once linked (keepAside), so the file aside
+ * and the token's file being one file is the worker's own, put in place
+ * whole; anything else at the token's name another's.
+ */
+async function inPlace(dir: string, aside: string, token: string): Promise<number | null> {
+  const [mine, there] = await Promise.all(
+    [aside, `${token}.json`].map((name) => lstat(path.join(dir, name)).catch(() => null))
+  );
+  if (!mine || mine.ino !== there?.ino || mine.dev !== there.dev) return null;
+  return there.size;
+}
+
+/** An upload kept, and the bytes of the file this upload put in place (0 for a stored copy). */
+export interface UploadStored extends UploadKept {
+  written: number;
+}
+
+/**
  * The upload kept, as storeUpload keeps it (a stored copy, or the content
  * parsed and stored), on a worker; its refusals thrown as the parser's
  * UploadRefusal and the store's StoreRefusal; VisitorGone when `gone`
- * aborts first, its place freed and its worker stopped.
+ * aborts first, its place freed and its worker stopped. Its file takes room
+ * in the store as it grows (reserveRoom), `allow` asked first each time and
+ * throwing its refusal (the endpoint's quota for the client). A worker
+ * stopped once its file was put in place is answered as what it kept.
  */
 export async function storeUploadApart(
   name: string,
   fileName: string | null,
   content: string,
-  gone: AbortSignal = new AbortController().signal
-): Promise<UploadKept> {
+  gone: AbortSignal = new AbortController().signal,
+  allow: (total: number) => void = () => undefined
+): Promise<UploadStored> {
   const leave = await uploads.enter(gone);
   const aside = `upload-${randomUUID()}.tmp`;
+  const dir = settings.customInteractors();
   let written = 0;
   let release: ((written: number) => void) | undefined;
   try {
-    const reserved = await reserveRoom();
-    release = reserved.release;
+    const reservation = await reserveRoom(aside);
+    release = reservation.release;
     const job: UploadJob = {
       kind: 'custom-interactors-upload',
       name,
       fileName,
       content,
       aside,
-      room: reserved.room,
+      afterLinkMs: workerLimits.afterLinkMs,
+      afterAnswerMs: workerLimits.afterAnswerMs,
     };
-    const outcome = await run(job, gone, {
-      heap: {
-        store: {
-          status: 413,
-          message: `The upload is too large to read: it took more than ${String(workerLimits.heapMb)} MB`,
-        },
-      },
-      time: {
-        store: {
-          status: 413,
-          message: `The upload is too large to read: it took more than ${seconds()}`,
-        },
-      },
+    const tooLarge = (what: string): Outcome => ({
+      store: { status: 413, message: `The upload is too large to read: it took more than ${what}` },
     });
-    if (!('kept' in outcome)) throw thrown(outcome);
-    written = outcome.written;
-    return outcome.kept;
+    const ended = await run(
+      job,
+      gone,
+      { heap: tooLarge(`${String(workerLimits.heapMb)} MB`), time: tooLarge(seconds()) },
+      workerLimits.heapMb,
+      async (total) => {
+        allow(total);
+        return reservation.grow(total);
+      }
+    );
+    if (!ended.stopped) {
+      if (!('kept' in ended.outcome)) throw thrown(ended.outcome);
+      written = ended.outcome.written;
+      return { ...ended.outcome.kept, written };
+    }
+    // Stopped after its file was put in place: the upload is kept, and answered so.
+    const kept = ended.ready && dir ? await inPlace(dir, aside, ended.ready.summary.token) : null;
+    if (kept !== null && ended.ready) {
+      written = kept;
+      if (!(ended.outcome instanceof VisitorGone)) return { ...ended.ready, written };
+    }
+    throw thrown(ended.outcome);
   } finally {
+    // The worker has ended, or has answered and has nothing more to write:
+    // its file aside, linked into place or left by a stop, is removed.
+    if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
     release?.(written);
     leave();
-    // A worker stopped while it wrote leaves its file aside; one that ended
-    // as it should has removed it already. The worker has ended by now.
-    const dir = settings.customInteractors();
-    if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
   }
 }
 
@@ -331,22 +497,22 @@ export async function readTokenApart(
 ): Promise<string | null> {
   const leave = await reads.enter(gone);
   try {
-    const outcome = await run({ kind: 'custom-interactors-read', token, accessions }, gone, {
-      heap: {
-        store: {
-          status: 503,
-          message: `The token is too large to read: it took more than ${String(workerLimits.heapMb)} MB`,
-        },
-      },
-      time: {
-        store: {
-          status: 503,
-          message: `The token is too large to read: it took more than ${seconds()}`,
-        },
-      },
+    const tooLarge = (what: string): Outcome => ({
+      store: { status: 503, message: `The token is too large to read: it took more than ${what}` },
     });
-    if (!('answer' in outcome)) throw thrown(outcome);
-    return outcome.answer;
+    const ended = await run(
+      {
+        kind: 'custom-interactors-read',
+        token,
+        accessions,
+        afterAnswerMs: workerLimits.afterAnswerMs,
+      },
+      gone,
+      { heap: tooLarge(`${String(workerLimits.readHeapMb)} MB`), time: tooLarge(seconds()) },
+      workerLimits.readHeapMb
+    );
+    if (ended.stopped || !('answer' in ended.outcome)) throw thrown(ended.outcome);
+    return ended.outcome.answer;
   } finally {
     leave();
   }

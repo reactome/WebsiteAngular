@@ -35,7 +35,7 @@ const PROTOCOLS = new Set(['http', 'https', 'ftp', 'file', 'jar', 'mailto', 'jrt
 const isLetter = (c: string) => /^\p{L}$/u.test(c);
 const isLetterOrDigit = (c: string) => /^[\p{L}\p{Nd}]$/u.test(c);
 
-/** Character.digit(c, 10): a decimal digit's value in any script, else -1. */
+/** Character.digit(c, 10) for one UTF-16 unit: a decimal digit's value in any script, else -1 (a surrogate alone is no digit). */
 function digit(c: string): number {
   if (!/^\p{Nd}$/u.test(c)) return -1;
   // Decimal digits come in runs from zero to nine: the value is the place in its run.
@@ -409,12 +409,17 @@ export function javaUrlDecode(text: string): string {
   return out;
 }
 
-/** Integer.parseInt(pair, 16), a sign allowed, as URLDecoder reads an escape; null where it throws. */
+/**
+ * Integer.parseInt(pair, 16), a sign allowed, as URLDecoder reads an escape;
+ * null where it throws. Java reads it a UTF-16 unit at a time
+ * (Character.digit(char)), so a digit beyond the BMP (U+1D7CE) is two units
+ * neither of which is a digit: never read by code point.
+ */
 function parseHex(pair: string): number | null {
   const sign = pair[0] === '-' || pair[0] === '+';
-  const digits = sign ? pair.slice(1) : pair;
-  if (digits === '' || ![...digits].every((c) => hexDigit(c) >= 0)) return null;
-  const value = [...digits].reduce((sum, c) => sum * 16 + hexDigit(c), 0);
+  const units = (sign ? pair.slice(1) : pair).split('');
+  if (units.length === 0 || !units.every((c) => hexDigit(c) >= 0)) return null;
+  const value = units.reduce((sum, c) => sum * 16 + hexDigit(c), 0);
   return pair[0] === '-' ? -value : value;
 }
 

@@ -3532,4 +3532,56 @@
   "rewritten" : "jar:file:/x%zz.jar#r!/y",
   "fetchable" : "java.net.MalformedURLException: no !/ in spec",
   "registered" : "java.net.MalformedURLException: no !/ in spec"
+}, {
+  "address" : "file:///a%𝟎",
+  "url" : "/a%𝟎",
+  "fileName" : "a%𝟎",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"𝟎\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "ftp://u%𝟎:p@example.org/",
+  "url" : "/",
+  "fileName" : "",
+  "rewritten" : "ftp://u%𝟎:p@example.org/",
+  "fetchable" : "ftp://u%𝟎:p@example.org/",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "jar:file:///a%𝟎!/b",
+  "url" : "file:///a%𝟎!/b",
+  "fileName" : "b",
+  "rewritten" : "jar:file:///a%𝟎!/b",
+  "fetchable" : "jar:file:///a%𝟎!/b",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "https://example.org/a%𝟎.txt",
+  "url" : "/a%𝟎.txt",
+  "fileName" : "a%𝟎.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"𝟎\"",
+  "registered" : true
+}, {
+  "address" : "https://example.org/a%𝟎𝟏.txt",
+  "url" : "/a%𝟎𝟏.txt",
+  "fileName" : "a%𝟎𝟏.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"𝟎\"",
+  "registered" : true
+}, {
+  "address" : "file:///a%١٢",
+  "url" : "/a%١٢",
+  "fileName" : "a%١٢",
+  "rewritten" : "file:///a%١٢",
+  "fetchable" : "file:/a%١٢",
+  "registered" : true
+}, {
+  "address" : "https://example.org/a%١٢.txt",
+  "url" : "/a%١٢.txt",
+  "fileName" : "a%١٢.txt",
+  "rewritten" : "https://example.org/a%١٢.txt",
+  "fetchable" : "https://example.org/a%١٢.txt",
+  "registered" : true
+}, {
+  "address" : "file:///a%𝟎𝟏",
+  "url" : "/a%𝟎𝟏",
+  "fileName" : "a%𝟎𝟏",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"𝟎\"",
+  "registered" : "java.lang.IllegalArgumentException"
 } ]

@@ -34,6 +34,8 @@ import {
   checkStore,
   psicquicRegistration,
   readToken,
+  reserveRoom,
+  reservedNow,
   storePsicquic,
   storeLimits,
   storeUpload,
@@ -891,5 +893,45 @@ describe('the bound, as Java’s checker applies it', () => {
     } finally {
       stop();
     }
+  });
+});
+
+describe("T023's second review: room reserved in the store", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('is reserved one writer at a time, so two never take the same room', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    // 600 of the 1,000 held by a file read a minute ago: each writer's 700 needs it removed.
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    const minuteAgo = new Date(Date.now() - 60_000);
+    utimesSync(held, minuteAgo, minuteAgo);
+    const [first, second] = await Promise.all([reserveRoom(null), reserveRoom(null)]);
+    // Both look at the store at once: one removes the file and takes its room, the other finds none.
+    const grown = await Promise.allSettled([first.grow(700), second.grow(700)]);
+    expect(existsSync(held)).toBe(false);
+    expect(grown.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(grown.find((one) => one.status === 'fulfilled')).toMatchObject({ value: 700 });
+    expect(grown.find((one) => one.status === 'rejected')).toMatchObject({
+      reason: { status: 503 },
+    });
+    first.release(0);
+    second.release(0);
+    expect(reservedNow()).toBe(0);
+  });
+
+  it('leaves a writer’s file aside out of the measure, being in its reservation', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const writer = await reserveRoom('w.tmp');
+    expect(await writer.grow(900)).toBe(900);
+    writeFileSync(path.join(store, 'w.tmp'), 'x'.repeat(900));
+    // Measured afresh: the 900 on disk are the 900 reserved, not 900 more.
+    await checkStore(store);
+    const other = await reserveRoom(null);
+    expect(await other.grow(100)).toBe(100);
+    writer.release(0);
+    other.release(0);
   });
 });
