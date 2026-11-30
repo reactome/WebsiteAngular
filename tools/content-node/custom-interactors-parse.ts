@@ -252,6 +252,8 @@ class Resource {
   }
   /** Each pair key's TreeInteraction.hashCode, 31 × hA × hB, kept as the key is made. */
   readonly #hashes = new Map<string, number>();
+  /** The identifiers whose sets hold a pair under an alias: a pair naming neither side by it. */
+  readonly #aliasHeld = new Set<string>();
 
   #set(identifier: string): JavaHashMap<string, number> {
     let set = this.sets.get(identifier);
@@ -291,7 +293,9 @@ class Resource {
       if (identifier === null) continue;
       const set = this.#set(identifier);
       // HashSet.add keeps the pair already there.
-      if (!set.has(key)) set.set(key, index);
+      if (set.has(key)) continue;
+      set.set(key, index);
+      if (identifier !== pair.idA && identifier !== pair.idB) this.#aliasHeld.add(identifier);
     }
   }
 
@@ -305,7 +309,7 @@ class Resource {
     if (c.idA === null || c.idB === null) throw npe();
     /** The first pair under `identifier` naming `other`, updated: 'duplicate', 'evidence' added, or 'none' found. */
     const visit = (identifier: string, other: string): 'duplicate' | 'evidence' | 'none' => {
-      for (const index of this.sets.get(identifier)?.values() ?? []) {
+      for (const index of this.#naming(identifier, other)) {
         const stored = this.pairs[index];
         if (!stored || (other !== stored.idA && other !== stored.idB)) continue;
         if (c.confidence === null) throw npe();
@@ -323,6 +327,26 @@ class Resource {
     if (onA !== 'none') return onA === 'duplicate';
     // Evidence added on B's side is not counted as Java counts A's: the pair is then added again.
     return visit(c.idB, c.idA) === 'duplicate';
+  }
+
+  /**
+   * The pairs under `identifier` that may name `other`, in the set's order,
+   * for checkForDuplicates to take the first that does. Where every pair in
+   * the set names the identifier itself, as A or B (no alias holds one
+   * there), only the pair of the two can name another: it is looked up by
+   * its key, where Java walks the set, so a file of many pairs on one
+   * identifier is not read in time proportional to their square. Otherwise
+   * the whole set, in order, as Java walks it.
+   */
+  *#naming(identifier: string, other: string): Iterable<number> {
+    const set = this.sets.get(identifier);
+    if (!set) return;
+    if (other !== identifier && !this.#aliasHeld.has(identifier)) {
+      const index = set.get(Resource.#key(identifier, other));
+      if (index !== undefined) yield index;
+      return;
+    }
+    yield* set.values();
   }
 
   /** The summary's counts: distinct pairs (either way round), and distinct identifiers among their A and B. */

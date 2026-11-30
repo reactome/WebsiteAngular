@@ -136,6 +136,16 @@ export interface TupleResult {
 }
 
 /**
+ * What a custom PSICQUIC registration returns, from
+ * /interactors/upload/psicquic/url: its summary, the token and the name
+ * given. The address is kept on the server, under the token, and not
+ * written.
+ */
+export interface CustomPsicquicResource {
+  summary: Pick<UploadSummary, 'token' | 'name'>;
+}
+
+/**
  * One interaction of /interactors/static/molecule/{id}/withEntities: the partner with
  * its Reactome physical entities joined in.
  */

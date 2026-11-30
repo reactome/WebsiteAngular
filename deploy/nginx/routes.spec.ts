@@ -208,8 +208,12 @@ const NOT_YET_ROUTED: Record<string, string> = {
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
   // Not routed until every server's token store is converted and compared
-  // (spec 033 T024, T025): T026 routes it with the four uploads.
+  // (spec 033 T024, T025): T026 routes the token read with the four uploads.
   '/ContentService/interactors/token/{token}': 'spec 033 T026',
+  '/ContentService/interactors/upload/tuple/form': 'spec 033 T026',
+  '/ContentService/interactors/upload/tuple/content': 'spec 033 T026',
+  '/ContentService/interactors/upload/tuple/url': 'spec 033 T026',
+  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T026',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,

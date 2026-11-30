@@ -24,6 +24,12 @@ deploy/java-library/convert-tokens/src/test/resources
 # T022), and JDK 11's upper case, written by snapshot-upper-case.ts.
 tools/content-node/fixtures/custom-interactors-token-answers.json
 tools/content-node/upper-case-jdk11.json
+# Tika's magics as tika-core holds them (snapshot-tika-magic.ts), and JDK 11's
+# readings of addresses and of stored sets (UrlProbe.java, ReadBackProbe.java;
+# spec 033 T023), as the probes wrote them.
+tools/content-node/tika-magic.json
+tools/content-node/fixtures/java-urls.json
+tools/content-node/fixtures/custom-interactors-read-back/*.json
 
 # Generated, not authored
 # Written by tools/content-node/snapshot-jsoup/JsoupTables.java from Jsoup's jar.

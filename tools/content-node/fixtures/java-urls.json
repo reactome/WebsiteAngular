@@ -1,0 +1,3170 @@
+[ {
+  "address" : "http://127.0.0.1:41861/tuple.txt",
+  "url" : "/tuple.txt",
+  "fileName" : "tuple.txt",
+  "rewritten" : "http://127.0.0.1:41861/tuple.txt",
+  "fetchable" : "http://127.0.0.1:41861/tuple.txt",
+  "registered" : true
+}, {
+  "address" : "https://example.org/data/file.txt",
+  "url" : "/data/file.txt",
+  "fileName" : "file.txt",
+  "rewritten" : "https://example.org/data/file.txt",
+  "fetchable" : "https://example.org/data/file.txt",
+  "registered" : true
+}, {
+  "address" : "https://example.org/data/my file.txt",
+  "url" : "/data/my file.txt",
+  "fileName" : "my file.txt",
+  "rewritten" : "https://example.org/data/my%20file.txt",
+  "fetchable" : "https://example.org/data/my%20file.txt",
+  "registered" : true
+}, {
+  "address" : "https://example.org/data/my%20file.txt",
+  "url" : "/data/my%20file.txt",
+  "fileName" : "my%20file.txt",
+  "rewritten" : "https://example.org/data/my%20file.txt",
+  "fetchable" : "https://example.org/data/my%20file.txt",
+  "registered" : true
+}, {
+  "address" : "https://example.org/a/b.txt?x=1",
+  "url" : "/a/b.txt?x=1",
+  "fileName" : "b.txt?x=1",
+  "rewritten" : "https://example.org/a/b.txt%3Fx%3D1",
+  "fetchable" : "https://example.org/a/b.txt%3Fx%3D1",
+  "registered" : true
+}, {
+  "address" : "https://example.org/a/b.txt?u=c/d",
+  "url" : "/a/b.txt?u=c/d",
+  "fileName" : "d",
+  "rewritten" : "https://example.org/a/b.txt?u=c/d",
+  "fetchable" : "https://example.org/a/b.txt?u=c/d",
+  "registered" : true
+}, {
+  "address" : "https://example.org/a/b.txt#frag",
+  "url" : "/a/b.txt",
+  "fileName" : "b.txt",
+  "rewritten" : "https://example.org/a/b.txt#frag",
+  "fetchable" : "https://example.org/a/b.txt#frag",
+  "registered" : true
+}, {
+  "address" : "https://example.org/",
+  "url" : "/",
+  "fileName" : "",
+  "rewritten" : "https://example.org/",
+  "fetchable" : "https://example.org/",
+  "registered" : true
+}, {
+  "address" : "https://example.org",
+  "url" : "",
+  "fileName" : "",
+  "rewritten" : "https://example.org",
+  "fetchable" : "https://example.org",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a+b.txt",
+  "url" : "/a+b.txt",
+  "fileName" : "a+b.txt",
+  "rewritten" : "http://example.org/a+b.txt",
+  "fetchable" : "http://example.org/a+b.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/100%.txt",
+  "url" : "/100%.txt",
+  "fileName" : "100%.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \".t\"",
+  "registered" : true
+}, {
+  "address" : "http://example.org/%zz.txt",
+  "url" : "/%zz.txt",
+  "fileName" : "%zz.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : true
+}, {
+  "address" : "http://example.org/%e9t%C3%A9.txt",
+  "url" : "/%e9t%C3%A9.txt",
+  "fileName" : "%e9t%C3%A9.txt",
+  "rewritten" : "http://example.org/%e9t%C3%A9.txt",
+  "fetchable" : "http://example.org/%e9t%C3%A9.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/é.txt",
+  "url" : "/é.txt",
+  "fileName" : "é.txt",
+  "rewritten" : "http://example.org/%C3%A9.txt",
+  "fetchable" : "http://example.org/%C3%A9.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a\\b.txt",
+  "url" : "/a\\b.txt",
+  "fileName" : "b.txt",
+  "rewritten" : "http://example.org/a\\b.txt",
+  "fetchable" : "http://example.org/a\\b.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/x/../y/./z.txt",
+  "url" : "/x/../y/./z.txt",
+  "fileName" : "z.txt",
+  "rewritten" : "http://example.org/x/../y/./z.txt",
+  "fetchable" : "http://example.org/x/../y/./z.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/x/..",
+  "url" : "/x/..",
+  "fileName" : "..",
+  "rewritten" : "http://example.org/x/..",
+  "fetchable" : "http://example.org/x/..",
+  "registered" : true
+}, {
+  "address" : "  http://example.org/t.txt  ",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "  http://example.org/t.txt  ",
+  "fetchable" : "http://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "\thttp://example.org/t.txt\n",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "\thttp://example.org/t.txt\n",
+  "fetchable" : "http://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "url:http://example.org/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "url:http://example.org/t.txt",
+  "fetchable" : "http://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "URL:https://example.org/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "URL:https://example.org/t.txt",
+  "fetchable" : "https://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "HTTP://EXAMPLE.ORG/T.TXT",
+  "url" : "/T.TXT",
+  "fileName" : "T.TXT",
+  "rewritten" : "HTTP://EXAMPLE.ORG/T.TXT",
+  "fetchable" : "http://EXAMPLE.ORG/T.TXT",
+  "registered" : true
+}, {
+  "address" : "example.org/t.txt",
+  "url" : "java.net.MalformedURLException: no protocol: example.org/t.txt",
+  "fileName" : "",
+  "rewritten" : "example.org/t.txt",
+  "fetchable" : "java.net.MalformedURLException: no protocol: example.org/t.txt",
+  "registered" : "java.net.MalformedURLException: no protocol: example.org/t.txt"
+}, {
+  "address" : "/t.txt",
+  "url" : "java.net.MalformedURLException: no protocol: /t.txt",
+  "fileName" : "",
+  "rewritten" : "/t.txt",
+  "fetchable" : "java.net.MalformedURLException: no protocol: /t.txt",
+  "registered" : "java.net.MalformedURLException: no protocol: /t.txt"
+}, {
+  "address" : "",
+  "url" : "java.net.MalformedURLException: no protocol: ",
+  "fileName" : "",
+  "rewritten" : "",
+  "fetchable" : "java.net.MalformedURLException: no protocol: ",
+  "registered" : "java.net.MalformedURLException: no protocol: "
+}, {
+  "address" : " ",
+  "url" : "java.net.MalformedURLException: no protocol:  ",
+  "fileName" : "",
+  "rewritten" : " ",
+  "fetchable" : "java.net.MalformedURLException: no protocol:  ",
+  "registered" : "java.net.MalformedURLException: no protocol:  "
+}, {
+  "address" : "foo:bar",
+  "url" : "java.net.MalformedURLException: unknown protocol: foo",
+  "fileName" : "",
+  "rewritten" : "foo:bar",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: foo",
+  "registered" : "java.net.MalformedURLException: unknown protocol: foo"
+}, {
+  "address" : "ftp://example.org/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "ftp://example.org/t.txt",
+  "fetchable" : "ftp://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "file:/srv/placeholder.txt",
+  "url" : "/srv/placeholder.txt",
+  "fileName" : "placeholder.txt",
+  "rewritten" : "file:/srv/placeholder.txt",
+  "fetchable" : "file:/srv/placeholder.txt",
+  "registered" : true
+}, {
+  "address" : "file:///tmp/x.txt",
+  "url" : "/tmp/x.txt",
+  "fileName" : "x.txt",
+  "rewritten" : "file:///tmp/x.txt",
+  "fetchable" : "file:/tmp/x.txt",
+  "registered" : true
+}, {
+  "address" : "jar:http://example.org/a.jar!/b.txt",
+  "url" : "http://example.org/a.jar!/b.txt",
+  "fileName" : "b.txt",
+  "rewritten" : "jar:http://example.org/a.jar!/b.txt",
+  "fetchable" : "jar:http://example.org/a.jar!/b.txt",
+  "registered" : true
+}, {
+  "address" : "jar:http://example.org/a.jar",
+  "url" : "java.net.MalformedURLException: no !/ in spec",
+  "fileName" : "",
+  "rewritten" : "jar:http://example.org/a.jar",
+  "fetchable" : "java.net.MalformedURLException: no !/ in spec",
+  "registered" : "java.net.MalformedURLException: no !/ in spec"
+}, {
+  "address" : "mailto:someone@example.org",
+  "url" : "someone@example.org",
+  "fileName" : "someone@example.org",
+  "rewritten" : "mailto:someone%40example.org",
+  "fetchable" : "mailto:someone%40example.org",
+  "registered" : true
+}, {
+  "address" : "jrt:/java.base/java/lang/Object.class",
+  "url" : "/java.base/java/lang/Object.class",
+  "fileName" : "Object.class",
+  "rewritten" : "jrt:/java.base/java/lang/Object.class",
+  "fetchable" : "jrt:/java.base/java/lang/Object.class",
+  "registered" : true
+}, {
+  "address" : "jrt:x",
+  "url" : "x",
+  "fileName" : "x",
+  "rewritten" : "jrt:x",
+  "fetchable" : "jrt:x",
+  "registered" : "java.net.MalformedURLException: jrt:x missing path or /"
+}, {
+  "address" : "war:file:/x.war*/y",
+  "url" : "java.net.MalformedURLException: unknown protocol: war",
+  "fileName" : "",
+  "rewritten" : "war:file:/x.war*/y",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: war",
+  "registered" : "java.net.MalformedURLException: unknown protocol: war"
+}, {
+  "address" : "classpath:/x",
+  "url" : "java.net.MalformedURLException: unknown protocol: classpath",
+  "fileName" : "",
+  "rewritten" : "classpath:/x",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: classpath",
+  "registered" : "java.net.MalformedURLException: unknown protocol: classpath"
+}, {
+  "address" : "http://example.org:80/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org:80/t.txt",
+  "fetchable" : "http://example.org:80/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org:x/t.txt",
+  "url" : "java.net.MalformedURLException: Error at index 0 in: \"x\"",
+  "fileName" : "",
+  "rewritten" : "http://example.org:x/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Error at index 0 in: \"x\"",
+  "registered" : "java.net.MalformedURLException: Error at index 0 in: \"x\""
+}, {
+  "address" : "http://example.org:/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org:/t.txt",
+  "fetchable" : "http://example.org:/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org:-1/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org:-1/t.txt",
+  "fetchable" : "http://example.org:-1/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org:-5/t.txt",
+  "url" : "java.net.MalformedURLException: Invalid port number :-5",
+  "fileName" : "",
+  "rewritten" : "http://example.org:-5/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Invalid port number :-5",
+  "registered" : "java.net.MalformedURLException: Invalid port number :-5"
+}, {
+  "address" : "http://example.org:+80/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org:+80/t.txt",
+  "fetchable" : "http://example.org:+80/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org:99999999999/t.txt",
+  "url" : "java.net.MalformedURLException: Error at index 9 in: \"99999999999\"",
+  "fileName" : "",
+  "rewritten" : "http://example.org:99999999999/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Error at index 9 in: \"99999999999\"",
+  "registered" : "java.net.MalformedURLException: Error at index 9 in: \"99999999999\""
+}, {
+  "address" : "http://[::1]/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://[::1]/t.txt",
+  "fetchable" : "http://[::1]/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://[::1]:8080/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://[::1]:8080/t.txt",
+  "fetchable" : "http://[::1]:8080/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://[zz]/t.txt",
+  "url" : "java.net.MalformedURLException: Invalid host: [zz]",
+  "fileName" : "",
+  "rewritten" : "http://[zz]/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Invalid host: [zz]",
+  "registered" : "java.net.MalformedURLException: Invalid host: [zz]"
+}, {
+  "address" : "http://[::1]x/t.txt",
+  "url" : "java.net.MalformedURLException: Invalid authority field: [::1]x",
+  "fileName" : "",
+  "rewritten" : "http://[::1]x/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Invalid authority field: [::1]x",
+  "registered" : "java.net.MalformedURLException: Invalid authority field: [::1]x"
+}, {
+  "address" : "http://[/t.txt",
+  "url" : "java.net.MalformedURLException: Invalid authority field: [",
+  "fileName" : "",
+  "rewritten" : "http://[/t.txt",
+  "fetchable" : "java.net.MalformedURLException: Invalid authority field: [",
+  "registered" : "java.net.MalformedURLException: Invalid authority field: ["
+}, {
+  "address" : "http://a@b@example.org/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://a@b@example.org/t.txt",
+  "fetchable" : "http://a@b@example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://user:pw@example.org/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://user:pw@example.org/t.txt",
+  "fetchable" : "http://user:pw@example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "http:example.org/t.txt",
+  "url" : "example.org/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http:example.org/t.txt",
+  "fetchable" : "http:example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "http:/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http:/t.txt",
+  "fetchable" : "http:/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://",
+  "url" : "",
+  "fileName" : "",
+  "rewritten" : "http://",
+  "fetchable" : "http:",
+  "registered" : true
+}, {
+  "address" : "http:",
+  "url" : "",
+  "fileName" : "",
+  "rewritten" : "http:",
+  "fetchable" : "http:",
+  "registered" : true
+}, {
+  "address" : "http://example.org/t.txt\u0000",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org/t.txt\u0000",
+  "fetchable" : "http://example.org/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a\u0000b/t.txt",
+  "url" : "/a\u0000b/t.txt",
+  "fileName" : "java.lang.IllegalArgumentException: Null character present in file/path name. There are no known legitimate use cases for such data, but several injection attacks may use it"
+}, {
+  "address" : "h ttp://x/t.txt",
+  "url" : "java.net.MalformedURLException: no protocol: h ttp://x/t.txt",
+  "fileName" : "",
+  "rewritten" : "h ttp://x/t.txt",
+  "fetchable" : "java.net.MalformedURLException: no protocol: h ttp://x/t.txt",
+  "registered" : "java.net.MalformedURLException: no protocol: h ttp://x/t.txt"
+}, {
+  "address" : "1http://x/t.txt",
+  "url" : "java.net.MalformedURLException: no protocol: 1http://x/t.txt",
+  "fileName" : "",
+  "rewritten" : "1http://x/t.txt",
+  "fetchable" : "java.net.MalformedURLException: no protocol: 1http://x/t.txt",
+  "registered" : "java.net.MalformedURLException: no protocol: 1http://x/t.txt"
+}, {
+  "address" : "ht.tp://x/a",
+  "url" : "java.net.MalformedURLException: unknown protocol: ht.tp",
+  "fileName" : "",
+  "rewritten" : "ht.tp://x/a",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: ht.tp",
+  "registered" : "java.net.MalformedURLException: unknown protocol: ht.tp"
+}, {
+  "address" : "ht+tp://x/a",
+  "url" : "java.net.MalformedURLException: unknown protocol: ht+tp",
+  "fileName" : "",
+  "rewritten" : "ht+tp://x/a",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: ht+tp",
+  "registered" : "java.net.MalformedURLException: unknown protocol: ht+tp"
+}, {
+  "address" : "é://x/a",
+  "url" : "java.net.MalformedURLException: unknown protocol: é",
+  "fileName" : "",
+  "rewritten" : "é://x/a",
+  "fetchable" : "java.net.MalformedURLException: unknown protocol: é",
+  "registered" : "java.net.MalformedURLException: unknown protocol: é"
+}, {
+  "address" : "http://example.org/t.txt?",
+  "url" : "/t.txt?",
+  "fileName" : "t.txt?",
+  "rewritten" : "http://example.org/t.txt%3F",
+  "fetchable" : "http://example.org/t.txt%3F",
+  "registered" : true
+}, {
+  "address" : "http://example.org/?q",
+  "url" : "/?q",
+  "fileName" : "?q",
+  "rewritten" : "http://example.org/%3Fq",
+  "fetchable" : "http://example.org/%3Fq",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a?b?c/d",
+  "url" : "/a?b?c/d",
+  "fileName" : "d",
+  "rewritten" : "http://example.org/a?b?c/d",
+  "fetchable" : "http://example.org/a?b?c/d",
+  "registered" : true
+}, {
+  "address" : "#frag",
+  "url" : "java.net.MalformedURLException: no protocol: #frag",
+  "fileName" : "",
+  "rewritten" : "#frag",
+  "fetchable" : "java.net.MalformedURLException: no protocol: #frag",
+  "registered" : "java.net.MalformedURLException: no protocol: #frag"
+}, {
+  "address" : "http://x/#a/b",
+  "url" : "/",
+  "fileName" : "",
+  "rewritten" : "http://x/#a/b",
+  "fetchable" : "http://x/#a/b",
+  "registered" : true
+}, {
+  "address" : "http://example.org/t.txt%",
+  "url" : "/t.txt%",
+  "fileName" : "t.txt%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a%2Fb.txt",
+  "url" : "/a%2Fb.txt",
+  "fileName" : "a%2Fb.txt",
+  "rewritten" : "http://example.org/a%2Fb.txt",
+  "fetchable" : "http://example.org/a%2Fb.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/file name with spaces.tsv",
+  "url" : "/file name with spaces.tsv",
+  "fileName" : "file name with spaces.tsv",
+  "rewritten" : "http://example.org/file%20name%20with%20spaces.tsv",
+  "fetchable" : "http://example.org/file%20name%20with%20spaces.tsv",
+  "registered" : true
+}, {
+  "address" : "http://example.org/dir/t.txt/t.txt",
+  "url" : "/dir/t.txt/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://example.org/dir/t.txt/t.txt",
+  "fetchable" : "http://example.org/dir/t.txt/t.txt",
+  "registered" : true
+}, {
+  "address" : "http://t.txt/t.txt",
+  "url" : "/t.txt",
+  "fileName" : "t.txt",
+  "rewritten" : "http://t.txt/t.txt",
+  "fetchable" : "http://t.txt/t.txt",
+  "registered" : true
+}, {
+  "address" : "https://example.org/psicquic/webservices/current/search/query/",
+  "url" : "/psicquic/webservices/current/search/query/",
+  "fileName" : "",
+  "rewritten" : "https://example.org/psicquic/webservices/current/search/query/",
+  "fetchable" : "https://example.org/psicquic/webservices/current/search/query/",
+  "registered" : true
+}, {
+  "address" : "https://example.org/psicquic",
+  "url" : "/psicquic",
+  "fileName" : "psicquic",
+  "rewritten" : "https://example.org/psicquic",
+  "fetchable" : "https://example.org/psicquic",
+  "registered" : true
+}, {
+  "address" : "http://example.org/ü/x",
+  "url" : "/ü/x",
+  "fileName" : "x",
+  "rewritten" : "http://example.org/ü/x",
+  "fetchable" : "http://example.org/ü/x",
+  "registered" : true
+}, {
+  "address" : "http://exa mple.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://exa mple.org/x",
+  "fetchable" : "http://exa mple.org/x",
+  "registered" : true
+}, {
+  "address" : "HTTPS://example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "HTTPS://example.org/x",
+  "fetchable" : "https://example.org/x",
+  "registered" : true
+}, {
+  "address" : "http://example.org/😀.txt",
+  "url" : "/😀.txt",
+  "fileName" : "😀.txt",
+  "rewritten" : "http://example.org/%F0%9F%98%80.txt",
+  "fetchable" : "http://example.org/%F0%9F%98%80.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/?.txt",
+  "url" : "/?.txt",
+  "fileName" : "?.txt",
+  "rewritten" : "http://example.org/%3F.txt",
+  "fetchable" : "http://example.org/%3F.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a;b.txt",
+  "url" : "/a;b.txt",
+  "fileName" : "a;b.txt",
+  "rewritten" : "http://example.org/a%3Bb.txt",
+  "fetchable" : "http://example.org/a%3Bb.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/~x.txt",
+  "url" : "/~x.txt",
+  "fileName" : "~x.txt",
+  "rewritten" : "http://example.org/%7Ex.txt",
+  "fetchable" : "http://example.org/%7Ex.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/*.txt",
+  "url" : "/*.txt",
+  "fileName" : "*.txt",
+  "rewritten" : "http://example.org/*.txt",
+  "fetchable" : "http://example.org/*.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a&b.txt",
+  "url" : "/a&b.txt",
+  "fileName" : "a&b.txt",
+  "rewritten" : "http://example.org/a%26b.txt",
+  "fetchable" : "http://example.org/a%26b.txt",
+  "registered" : true
+}, {
+  "address" : "http://example.org/a=b.txt",
+  "url" : "/a=b.txt",
+  "fileName" : "a=b.txt",
+  "rewritten" : "http://example.org/a%3Db.txt",
+  "fetchable" : "http://example.org/a%3Db.txt",
+  "registered" : true
+}, {
+  "address" : "jar:file:/x.jar!/",
+  "url" : "file:/x.jar!/",
+  "fileName" : "",
+  "rewritten" : "jar:file:/x.jar!/",
+  "fetchable" : "jar:file:/x.jar!/",
+  "registered" : true
+}, {
+  "address" : "mailto:",
+  "url" : "java.net.MalformedURLException: No email address",
+  "fileName" : "",
+  "rewritten" : "mailto:",
+  "fetchable" : "java.net.MalformedURLException: No email address",
+  "registered" : "java.net.MalformedURLException: No email address"
+}, {
+  "address" : "jar:foo:x!/y",
+  "url" : "java.net.MalformedURLException: invalid url: foo:x!/y (java.net.MalformedURLException: unknown protocol: foo)",
+  "fileName" : "",
+  "rewritten" : "jar:foo:x!/y",
+  "fetchable" : "java.net.MalformedURLException: invalid url: foo:x!/y (java.net.MalformedURLException: unknown protocol: foo)",
+  "registered" : "java.net.MalformedURLException: invalid url: foo:x!/y (java.net.MalformedURLException: unknown protocol: foo)"
+}, {
+  "address" : "jar:http://a/b!/c!/d",
+  "url" : "http://a/b!/c!/d",
+  "fileName" : "d",
+  "rewritten" : "jar:http://a/b!/c!/d",
+  "fetchable" : "jar:http://a/b!/c!/d",
+  "registered" : true
+}, {
+  "address" : " jar:http://a/b.jar!/c",
+  "url" : "java.net.MalformedURLException",
+  "fileName" : "",
+  "rewritten" : " jar:http://a/b.jar!/c",
+  "fetchable" : "java.net.MalformedURLException",
+  "registered" : "java.net.MalformedURLException"
+}, {
+  "address" : "url:jar:http://a/b.jar!/c",
+  "url" : "java.net.MalformedURLException",
+  "fileName" : "",
+  "rewritten" : "url:jar:http://a/b.jar!/c",
+  "fetchable" : "java.net.MalformedURLException",
+  "registered" : "java.net.MalformedURLException"
+}, {
+  "address" : "JAR:http://a/b.jar!/c",
+  "url" : "http://a/b.jar!/c",
+  "fileName" : "c",
+  "rewritten" : "JAR:http://a/b.jar!/c",
+  "fetchable" : "jar:http://a/b.jar!/c",
+  "registered" : true
+}, {
+  "address" : "jar:!/x",
+  "url" : "java.net.MalformedURLException: invalid url: !/x (java.net.MalformedURLException: no protocol: )",
+  "fileName" : "",
+  "rewritten" : "jar:!/x",
+  "fetchable" : "java.net.MalformedURLException: invalid url: !/x (java.net.MalformedURLException: no protocol: )",
+  "registered" : "java.net.MalformedURLException: invalid url: !/x (java.net.MalformedURLException: no protocol: )"
+}, {
+  "address" : "jar:http://a/b.jar!/c#r",
+  "url" : "http://a/b.jar!/c",
+  "fileName" : "c",
+  "rewritten" : "jar:http://a/b.jar!/c#r",
+  "fetchable" : "jar:http://a/b.jar!/c#r",
+  "registered" : true
+}, {
+  "address" : "mailto:  ",
+  "url" : "java.net.MalformedURLException: No email address",
+  "fileName" : "",
+  "rewritten" : "mailto:  ",
+  "fetchable" : "java.net.MalformedURLException: No email address",
+  "registered" : "java.net.MalformedURLException: No email address"
+}, {
+  "address" : "mailto:a#b",
+  "url" : "a",
+  "fileName" : "a",
+  "rewritten" : "mailto:a#b",
+  "fetchable" : "mailto:a",
+  "registered" : true
+}, {
+  "address" : "MAILTO:a@b",
+  "url" : "a@b",
+  "fileName" : "a@b",
+  "rewritten" : "MAILTO:a%40b",
+  "fetchable" : "mailto:a%40b",
+  "registered" : true
+}, {
+  "address" : "http://[::ffff:1.2.3.4]/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[::ffff:1.2.3.4]/x",
+  "fetchable" : "http://[::ffff:1.2.3.4]/x",
+  "registered" : true
+}, {
+  "address" : "http://[1::2::3]/x",
+  "url" : "java.net.MalformedURLException: Invalid host: [1::2::3]",
+  "fileName" : "",
+  "rewritten" : "http://[1::2::3]/x",
+  "fetchable" : "java.net.MalformedURLException: Invalid host: [1::2::3]",
+  "registered" : "java.net.MalformedURLException: Invalid host: [1::2::3]"
+}, {
+  "address" : "http://[::1%eth0]/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[::1%eth0]/x",
+  "fetchable" : "http://[::1%eth0]/x",
+  "registered" : true
+}, {
+  "address" : "http://[::1%]/x",
+  "url" : "java.net.MalformedURLException: Invalid host: [::1%]",
+  "fileName" : "",
+  "rewritten" : "http://[::1%]/x",
+  "fetchable" : "java.net.MalformedURLException: Invalid host: [::1%]",
+  "registered" : "java.net.MalformedURLException: Invalid host: [::1%]"
+}, {
+  "address" : "http://[fe80::1%25eth0]/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[fe80::1%25eth0]/x",
+  "fetchable" : "http://[fe80::1%25eth0]/x",
+  "registered" : true
+}, {
+  "address" : "http://[::1]:/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[::1]:/x",
+  "fetchable" : "http://[::1]:/x",
+  "registered" : true
+}, {
+  "address" : "http://[::1]:x/x",
+  "url" : "java.net.MalformedURLException: Error at index 0 in: \"x\"",
+  "fileName" : "",
+  "rewritten" : "http://[::1]:x/x",
+  "fetchable" : "java.net.MalformedURLException: Error at index 0 in: \"x\"",
+  "registered" : "java.net.MalformedURLException: Error at index 0 in: \"x\""
+}, {
+  "address" : "http://[]/x",
+  "url" : "java.net.MalformedURLException: Invalid authority field: []",
+  "fileName" : "",
+  "rewritten" : "http://[]/x",
+  "fetchable" : "java.net.MalformedURLException: Invalid authority field: []",
+  "registered" : "java.net.MalformedURLException: Invalid authority field: []"
+}, {
+  "address" : "http://[1]/x",
+  "url" : "java.net.MalformedURLException: Invalid authority field: [1]",
+  "fileName" : "",
+  "rewritten" : "http://[1]/x",
+  "fetchable" : "java.net.MalformedURLException: Invalid authority field: [1]",
+  "registered" : "java.net.MalformedURLException: Invalid authority field: [1]"
+}, {
+  "address" : "http://example.org:٨٠/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://example.org:٨٠/x",
+  "fetchable" : "http://example.org:٨٠/x",
+  "registered" : true
+}, {
+  "address" : "http://example.org:2147483647/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://example.org:2147483647/x",
+  "fetchable" : "http://example.org:2147483647/x",
+  "registered" : true
+}, {
+  "address" : "http://example.org:2147483648/x",
+  "url" : "java.net.MalformedURLException: Error at index 9 in: \"2147483648\"",
+  "fileName" : "",
+  "rewritten" : "http://example.org:2147483648/x",
+  "fetchable" : "java.net.MalformedURLException: Error at index 9 in: \"2147483648\"",
+  "registered" : "java.net.MalformedURLException: Error at index 9 in: \"2147483648\""
+}, {
+  "address" : "http://example.org:-/x",
+  "url" : "java.net.MalformedURLException: Error at index 1 in: \"-\"",
+  "fileName" : "",
+  "rewritten" : "http://example.org:-/x",
+  "fetchable" : "java.net.MalformedURLException: Error at index 1 in: \"-\"",
+  "registered" : "java.net.MalformedURLException: Error at index 1 in: \"-\""
+}, {
+  "address" : "http://example.org:+/x",
+  "url" : "java.net.MalformedURLException: Error at index 1 in: \"+\"",
+  "fileName" : "",
+  "rewritten" : "http://example.org:+/x",
+  "fetchable" : "java.net.MalformedURLException: Error at index 1 in: \"+\"",
+  "registered" : "java.net.MalformedURLException: Error at index 1 in: \"+\""
+}, {
+  "address" : "http://x/%-1.txt",
+  "url" : "/%-1.txt",
+  "fileName" : "%-1.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - negative value",
+  "registered" : true
+}, {
+  "address" : "http://x/%+1.txt",
+  "url" : "/%+1.txt",
+  "fileName" : "%+1.txt",
+  "rewritten" : "http://x/%+1.txt",
+  "fetchable" : "http://x/%+1.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/%1",
+  "url" : "/%1",
+  "fileName" : "%1",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : true
+}, {
+  "address" : "http://x/a%",
+  "url" : "/a%",
+  "fileName" : "a%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : true
+}, {
+  "address" : "http://x/%41%42.txt",
+  "url" : "/%41%42.txt",
+  "fileName" : "%41%42.txt",
+  "rewritten" : "http://x/%41%42.txt",
+  "fetchable" : "http://x/%41%42.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/%c3.txt",
+  "url" : "/%c3.txt",
+  "fileName" : "%c3.txt",
+  "rewritten" : "http://x/%c3.txt",
+  "fetchable" : "http://x/%c3.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/%-0.txt",
+  "url" : "/%-0.txt",
+  "fileName" : "%-0.txt",
+  "rewritten" : "http://x/%-0.txt",
+  "fetchable" : "http://x/%-0.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/%１２.txt",
+  "url" : "/%１２.txt",
+  "fileName" : "%１２.txt",
+  "rewritten" : "http://x/%１２.txt",
+  "fetchable" : "http://x/%１２.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/%ＡＢ.txt",
+  "url" : "/%ＡＢ.txt",
+  "fileName" : "%ＡＢ.txt",
+  "rewritten" : "http://x/%ＡＢ.txt",
+  "fetchable" : "http://x/%ＡＢ.txt",
+  "registered" : true
+}, {
+  "address" : "http:////x/y.txt",
+  "url" : "////x/y.txt",
+  "fileName" : "y.txt",
+  "rewritten" : "http:////x/y.txt",
+  "fetchable" : "http:////x/y.txt",
+  "registered" : true
+}, {
+  "address" : "http://x?y/z",
+  "url" : "?y/z",
+  "fileName" : "z",
+  "rewritten" : "http://x?y/z",
+  "fetchable" : "http://x?y/z",
+  "registered" : true
+}, {
+  "address" : "http://x?y",
+  "url" : "?y",
+  "fileName" : "?y",
+  "rewritten" : "http://x%3Fy",
+  "fetchable" : "http://x%3Fy",
+  "registered" : true
+}, {
+  "address" : "http://x\\y\\z.txt",
+  "url" : "",
+  "fileName" : "",
+  "rewritten" : "http://x\\y\\z.txt",
+  "fetchable" : "http://x\\y\\z.txt",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '\\'"
+}, {
+  "address" : "file:x.txt",
+  "url" : "x.txt",
+  "fileName" : "x.txt",
+  "rewritten" : "file:x.txt",
+  "fetchable" : "file:x.txt",
+  "registered" : true
+}, {
+  "address" : "file://host/x.txt",
+  "url" : "/x.txt",
+  "fileName" : "x.txt",
+  "rewritten" : "file://host/x.txt",
+  "fetchable" : "file://host/x.txt",
+  "registered" : true
+}, {
+  "address" : "jrt:/",
+  "url" : "/",
+  "fileName" : "",
+  "rewritten" : "jrt:/",
+  "fetchable" : "jrt:/",
+  "registered" : true
+}, {
+  "address" : "jrt:/java.base",
+  "url" : "/java.base",
+  "fileName" : "java.base",
+  "rewritten" : "jrt:/java.base",
+  "fetchable" : "jrt:/java.base",
+  "registered" : true
+}, {
+  "address" : "jrt:",
+  "url" : "",
+  "fileName" : "",
+  "rewritten" : "jrt:",
+  "fetchable" : "jrt:",
+  "registered" : "java.net.MalformedURLException: jrt: missing path or /"
+}, {
+  "address" : "ftp://u:p@x/y.txt",
+  "url" : "/y.txt",
+  "fileName" : "y.txt",
+  "rewritten" : "ftp://u:p@x/y.txt",
+  "fetchable" : "ftp://u:p@x/y.txt",
+  "registered" : true
+}, {
+  "address" : "https:x",
+  "url" : "x",
+  "fileName" : "x",
+  "rewritten" : "https:x",
+  "fetchable" : "https:x",
+  "registered" : true
+}, {
+  "address" : "https://x/a.txt a.txt",
+  "url" : "/a.txt a.txt",
+  "fileName" : "a.txt a.txt",
+  "rewritten" : "https://x/a.txt%20a.txt",
+  "fetchable" : "https://x/a.txt%20a.txt",
+  "registered" : true
+}, {
+  "address" : "http://x/a/a",
+  "url" : "/a/a",
+  "fileName" : "a",
+  "rewritten" : "http://x/a/a",
+  "fetchable" : "http://x/a/a",
+  "registered" : true
+}, {
+  "address" : "http://a/a.txt?a.txt",
+  "url" : "/a.txt?a.txt",
+  "fileName" : "a.txt?a.txt",
+  "rewritten" : "http://a/a.txt%3Fa.txt",
+  "fetchable" : "http://a/a.txt%3Fa.txt",
+  "registered" : true
+}, {
+  "address" : "http://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a b/x",
+  "fetchable" : "http://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://u v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u v@ab/x",
+  "fetchable" : "http://u v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a!b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a!b/x",
+  "fetchable" : "http://a!b/x",
+  "registered" : true
+}, {
+  "address" : "http://u!v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u!v@ab/x",
+  "fetchable" : "http://u!v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a\"b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a\"b/x",
+  "fetchable" : "http://a\"b/x",
+  "registered" : true
+}, {
+  "address" : "http://u\"v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\"v@ab/x",
+  "fetchable" : "http://u\"v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a$b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a$b/x",
+  "fetchable" : "http://a$b/x",
+  "registered" : true
+}, {
+  "address" : "http://u$v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u$v@ab/x",
+  "fetchable" : "http://u$v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a%b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a%b/x",
+  "fetchable" : "http://a%b/x",
+  "registered" : true
+}, {
+  "address" : "http://u%v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u%v@ab/x",
+  "fetchable" : "http://u%v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a&b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a&b/x",
+  "fetchable" : "http://a&b/x",
+  "registered" : true
+}, {
+  "address" : "http://u&v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u&v@ab/x",
+  "fetchable" : "http://u&v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a'b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a'b/x",
+  "fetchable" : "http://a'b/x",
+  "registered" : true
+}, {
+  "address" : "http://u'v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u'v@ab/x",
+  "fetchable" : "http://u'v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a(b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a(b/x",
+  "fetchable" : "http://a(b/x",
+  "registered" : true
+}, {
+  "address" : "http://u(v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u(v@ab/x",
+  "fetchable" : "http://u(v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a)b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a)b/x",
+  "fetchable" : "http://a)b/x",
+  "registered" : true
+}, {
+  "address" : "http://u)v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u)v@ab/x",
+  "fetchable" : "http://u)v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a*b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a*b/x",
+  "fetchable" : "http://a*b/x",
+  "registered" : true
+}, {
+  "address" : "http://u*v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u*v@ab/x",
+  "fetchable" : "http://u*v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a+b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a+b/x",
+  "fetchable" : "http://a+b/x",
+  "registered" : true
+}, {
+  "address" : "http://u+v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u+v@ab/x",
+  "fetchable" : "http://u+v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a,b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a,b/x",
+  "fetchable" : "http://a,b/x",
+  "registered" : true
+}, {
+  "address" : "http://u,v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u,v@ab/x",
+  "fetchable" : "http://u,v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a-b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a-b/x",
+  "fetchable" : "http://a-b/x",
+  "registered" : true
+}, {
+  "address" : "http://u-v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u-v@ab/x",
+  "fetchable" : "http://u-v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a.b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a.b/x",
+  "fetchable" : "http://a.b/x",
+  "registered" : true
+}, {
+  "address" : "http://u.v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u.v@ab/x",
+  "fetchable" : "http://u.v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a0b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a0b/x",
+  "fetchable" : "http://a0b/x",
+  "registered" : true
+}, {
+  "address" : "http://u0v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u0v@ab/x",
+  "fetchable" : "http://u0v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a1b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a1b/x",
+  "fetchable" : "http://a1b/x",
+  "registered" : true
+}, {
+  "address" : "http://u1v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u1v@ab/x",
+  "fetchable" : "http://u1v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a2b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a2b/x",
+  "fetchable" : "http://a2b/x",
+  "registered" : true
+}, {
+  "address" : "http://u2v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u2v@ab/x",
+  "fetchable" : "http://u2v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a3b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a3b/x",
+  "fetchable" : "http://a3b/x",
+  "registered" : true
+}, {
+  "address" : "http://u3v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u3v@ab/x",
+  "fetchable" : "http://u3v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a4b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a4b/x",
+  "fetchable" : "http://a4b/x",
+  "registered" : true
+}, {
+  "address" : "http://u4v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u4v@ab/x",
+  "fetchable" : "http://u4v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a5b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a5b/x",
+  "fetchable" : "http://a5b/x",
+  "registered" : true
+}, {
+  "address" : "http://u5v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u5v@ab/x",
+  "fetchable" : "http://u5v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a6b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a6b/x",
+  "fetchable" : "http://a6b/x",
+  "registered" : true
+}, {
+  "address" : "http://u6v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u6v@ab/x",
+  "fetchable" : "http://u6v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a7b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a7b/x",
+  "fetchable" : "http://a7b/x",
+  "registered" : true
+}, {
+  "address" : "http://u7v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u7v@ab/x",
+  "fetchable" : "http://u7v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a8b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a8b/x",
+  "fetchable" : "http://a8b/x",
+  "registered" : true
+}, {
+  "address" : "http://u8v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u8v@ab/x",
+  "fetchable" : "http://u8v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a9b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a9b/x",
+  "fetchable" : "http://a9b/x",
+  "registered" : true
+}, {
+  "address" : "http://u9v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u9v@ab/x",
+  "fetchable" : "http://u9v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a;b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a;b/x",
+  "fetchable" : "http://a;b/x",
+  "registered" : true
+}, {
+  "address" : "http://u;v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u;v@ab/x",
+  "fetchable" : "http://u;v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a<b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a<b/x",
+  "fetchable" : "http://a<b/x",
+  "registered" : true
+}, {
+  "address" : "http://u<v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u<v@ab/x",
+  "fetchable" : "http://u<v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a=b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a=b/x",
+  "fetchable" : "http://a=b/x",
+  "registered" : true
+}, {
+  "address" : "http://u=v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u=v@ab/x",
+  "fetchable" : "http://u=v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a>b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a>b/x",
+  "fetchable" : "http://a>b/x",
+  "registered" : true
+}, {
+  "address" : "http://u>v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u>v@ab/x",
+  "fetchable" : "http://u>v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aAb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aAb/x",
+  "fetchable" : "http://aAb/x",
+  "registered" : true
+}, {
+  "address" : "http://uAv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uAv@ab/x",
+  "fetchable" : "http://uAv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aBb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aBb/x",
+  "fetchable" : "http://aBb/x",
+  "registered" : true
+}, {
+  "address" : "http://uBv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uBv@ab/x",
+  "fetchable" : "http://uBv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aCb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aCb/x",
+  "fetchable" : "http://aCb/x",
+  "registered" : true
+}, {
+  "address" : "http://uCv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uCv@ab/x",
+  "fetchable" : "http://uCv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aDb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aDb/x",
+  "fetchable" : "http://aDb/x",
+  "registered" : true
+}, {
+  "address" : "http://uDv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uDv@ab/x",
+  "fetchable" : "http://uDv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aEb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aEb/x",
+  "fetchable" : "http://aEb/x",
+  "registered" : true
+}, {
+  "address" : "http://uEv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uEv@ab/x",
+  "fetchable" : "http://uEv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aFb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aFb/x",
+  "fetchable" : "http://aFb/x",
+  "registered" : true
+}, {
+  "address" : "http://uFv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uFv@ab/x",
+  "fetchable" : "http://uFv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aGb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aGb/x",
+  "fetchable" : "http://aGb/x",
+  "registered" : true
+}, {
+  "address" : "http://uGv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uGv@ab/x",
+  "fetchable" : "http://uGv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aHb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aHb/x",
+  "fetchable" : "http://aHb/x",
+  "registered" : true
+}, {
+  "address" : "http://uHv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uHv@ab/x",
+  "fetchable" : "http://uHv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aIb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aIb/x",
+  "fetchable" : "http://aIb/x",
+  "registered" : true
+}, {
+  "address" : "http://uIv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uIv@ab/x",
+  "fetchable" : "http://uIv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aJb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aJb/x",
+  "fetchable" : "http://aJb/x",
+  "registered" : true
+}, {
+  "address" : "http://uJv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uJv@ab/x",
+  "fetchable" : "http://uJv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aKb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aKb/x",
+  "fetchable" : "http://aKb/x",
+  "registered" : true
+}, {
+  "address" : "http://uKv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uKv@ab/x",
+  "fetchable" : "http://uKv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aLb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aLb/x",
+  "fetchable" : "http://aLb/x",
+  "registered" : true
+}, {
+  "address" : "http://uLv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uLv@ab/x",
+  "fetchable" : "http://uLv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aMb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aMb/x",
+  "fetchable" : "http://aMb/x",
+  "registered" : true
+}, {
+  "address" : "http://uMv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uMv@ab/x",
+  "fetchable" : "http://uMv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aNb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aNb/x",
+  "fetchable" : "http://aNb/x",
+  "registered" : true
+}, {
+  "address" : "http://uNv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uNv@ab/x",
+  "fetchable" : "http://uNv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aOb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aOb/x",
+  "fetchable" : "http://aOb/x",
+  "registered" : true
+}, {
+  "address" : "http://uOv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uOv@ab/x",
+  "fetchable" : "http://uOv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aPb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aPb/x",
+  "fetchable" : "http://aPb/x",
+  "registered" : true
+}, {
+  "address" : "http://uPv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uPv@ab/x",
+  "fetchable" : "http://uPv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aQb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aQb/x",
+  "fetchable" : "http://aQb/x",
+  "registered" : true
+}, {
+  "address" : "http://uQv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uQv@ab/x",
+  "fetchable" : "http://uQv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aRb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aRb/x",
+  "fetchable" : "http://aRb/x",
+  "registered" : true
+}, {
+  "address" : "http://uRv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uRv@ab/x",
+  "fetchable" : "http://uRv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aSb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aSb/x",
+  "fetchable" : "http://aSb/x",
+  "registered" : true
+}, {
+  "address" : "http://uSv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uSv@ab/x",
+  "fetchable" : "http://uSv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aTb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aTb/x",
+  "fetchable" : "http://aTb/x",
+  "registered" : true
+}, {
+  "address" : "http://uTv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uTv@ab/x",
+  "fetchable" : "http://uTv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aUb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aUb/x",
+  "fetchable" : "http://aUb/x",
+  "registered" : true
+}, {
+  "address" : "http://uUv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uUv@ab/x",
+  "fetchable" : "http://uUv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aVb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aVb/x",
+  "fetchable" : "http://aVb/x",
+  "registered" : true
+}, {
+  "address" : "http://uVv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uVv@ab/x",
+  "fetchable" : "http://uVv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aWb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aWb/x",
+  "fetchable" : "http://aWb/x",
+  "registered" : true
+}, {
+  "address" : "http://uWv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uWv@ab/x",
+  "fetchable" : "http://uWv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aXb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aXb/x",
+  "fetchable" : "http://aXb/x",
+  "registered" : true
+}, {
+  "address" : "http://uXv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uXv@ab/x",
+  "fetchable" : "http://uXv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aYb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aYb/x",
+  "fetchable" : "http://aYb/x",
+  "registered" : true
+}, {
+  "address" : "http://uYv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uYv@ab/x",
+  "fetchable" : "http://uYv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aZb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aZb/x",
+  "fetchable" : "http://aZb/x",
+  "registered" : true
+}, {
+  "address" : "http://uZv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uZv@ab/x",
+  "fetchable" : "http://uZv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a\\b/x",
+  "fetchable" : "http://a\\b/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '\\'"
+}, {
+  "address" : "http://u\\v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\\v@ab/x",
+  "fetchable" : "http://u\\v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: '\\'"
+}, {
+  "address" : "http://a]b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a]b/x",
+  "fetchable" : "http://a]b/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: ']'"
+}, {
+  "address" : "http://u]v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u]v@ab/x",
+  "fetchable" : "http://u]v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: ']'"
+}, {
+  "address" : "http://a^b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a^b/x",
+  "fetchable" : "http://a^b/x",
+  "registered" : true
+}, {
+  "address" : "http://u^v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u^v@ab/x",
+  "fetchable" : "http://u^v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a_b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a_b/x",
+  "fetchable" : "http://a_b/x",
+  "registered" : true
+}, {
+  "address" : "http://u_v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u_v@ab/x",
+  "fetchable" : "http://u_v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a`b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a`b/x",
+  "fetchable" : "http://a`b/x",
+  "registered" : true
+}, {
+  "address" : "http://u`v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u`v@ab/x",
+  "fetchable" : "http://u`v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aab/x",
+  "fetchable" : "http://aab/x",
+  "registered" : true
+}, {
+  "address" : "http://uav@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uav@ab/x",
+  "fetchable" : "http://uav@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://abb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://abb/x",
+  "fetchable" : "http://abb/x",
+  "registered" : true
+}, {
+  "address" : "http://ubv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ubv@ab/x",
+  "fetchable" : "http://ubv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://acb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://acb/x",
+  "fetchable" : "http://acb/x",
+  "registered" : true
+}, {
+  "address" : "http://ucv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ucv@ab/x",
+  "fetchable" : "http://ucv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://adb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://adb/x",
+  "fetchable" : "http://adb/x",
+  "registered" : true
+}, {
+  "address" : "http://udv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://udv@ab/x",
+  "fetchable" : "http://udv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aeb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aeb/x",
+  "fetchable" : "http://aeb/x",
+  "registered" : true
+}, {
+  "address" : "http://uev@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uev@ab/x",
+  "fetchable" : "http://uev@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://afb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://afb/x",
+  "fetchable" : "http://afb/x",
+  "registered" : true
+}, {
+  "address" : "http://ufv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ufv@ab/x",
+  "fetchable" : "http://ufv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://agb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://agb/x",
+  "fetchable" : "http://agb/x",
+  "registered" : true
+}, {
+  "address" : "http://ugv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ugv@ab/x",
+  "fetchable" : "http://ugv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ahb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ahb/x",
+  "fetchable" : "http://ahb/x",
+  "registered" : true
+}, {
+  "address" : "http://uhv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uhv@ab/x",
+  "fetchable" : "http://uhv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aib/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aib/x",
+  "fetchable" : "http://aib/x",
+  "registered" : true
+}, {
+  "address" : "http://uiv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uiv@ab/x",
+  "fetchable" : "http://uiv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ajb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ajb/x",
+  "fetchable" : "http://ajb/x",
+  "registered" : true
+}, {
+  "address" : "http://ujv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ujv@ab/x",
+  "fetchable" : "http://ujv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://akb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://akb/x",
+  "fetchable" : "http://akb/x",
+  "registered" : true
+}, {
+  "address" : "http://ukv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ukv@ab/x",
+  "fetchable" : "http://ukv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://alb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://alb/x",
+  "fetchable" : "http://alb/x",
+  "registered" : true
+}, {
+  "address" : "http://ulv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ulv@ab/x",
+  "fetchable" : "http://ulv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://amb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://amb/x",
+  "fetchable" : "http://amb/x",
+  "registered" : true
+}, {
+  "address" : "http://umv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://umv@ab/x",
+  "fetchable" : "http://umv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://anb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://anb/x",
+  "fetchable" : "http://anb/x",
+  "registered" : true
+}, {
+  "address" : "http://unv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://unv@ab/x",
+  "fetchable" : "http://unv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aob/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aob/x",
+  "fetchable" : "http://aob/x",
+  "registered" : true
+}, {
+  "address" : "http://uov@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uov@ab/x",
+  "fetchable" : "http://uov@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://apb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://apb/x",
+  "fetchable" : "http://apb/x",
+  "registered" : true
+}, {
+  "address" : "http://upv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://upv@ab/x",
+  "fetchable" : "http://upv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aqb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aqb/x",
+  "fetchable" : "http://aqb/x",
+  "registered" : true
+}, {
+  "address" : "http://uqv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uqv@ab/x",
+  "fetchable" : "http://uqv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://arb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://arb/x",
+  "fetchable" : "http://arb/x",
+  "registered" : true
+}, {
+  "address" : "http://urv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://urv@ab/x",
+  "fetchable" : "http://urv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://asb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://asb/x",
+  "fetchable" : "http://asb/x",
+  "registered" : true
+}, {
+  "address" : "http://usv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://usv@ab/x",
+  "fetchable" : "http://usv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://atb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://atb/x",
+  "fetchable" : "http://atb/x",
+  "registered" : true
+}, {
+  "address" : "http://utv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://utv@ab/x",
+  "fetchable" : "http://utv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aub/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aub/x",
+  "fetchable" : "http://aub/x",
+  "registered" : true
+}, {
+  "address" : "http://uuv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uuv@ab/x",
+  "fetchable" : "http://uuv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://avb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://avb/x",
+  "fetchable" : "http://avb/x",
+  "registered" : true
+}, {
+  "address" : "http://uvv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uvv@ab/x",
+  "fetchable" : "http://uvv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://awb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://awb/x",
+  "fetchable" : "http://awb/x",
+  "registered" : true
+}, {
+  "address" : "http://uwv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uwv@ab/x",
+  "fetchable" : "http://uwv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://axb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://axb/x",
+  "fetchable" : "http://axb/x",
+  "registered" : true
+}, {
+  "address" : "http://uxv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uxv@ab/x",
+  "fetchable" : "http://uxv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ayb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ayb/x",
+  "fetchable" : "http://ayb/x",
+  "registered" : true
+}, {
+  "address" : "http://uyv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uyv@ab/x",
+  "fetchable" : "http://uyv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://azb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://azb/x",
+  "fetchable" : "http://azb/x",
+  "registered" : true
+}, {
+  "address" : "http://uzv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uzv@ab/x",
+  "fetchable" : "http://uzv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a{b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a{b/x",
+  "fetchable" : "http://a{b/x",
+  "registered" : true
+}, {
+  "address" : "http://u{v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u{v@ab/x",
+  "fetchable" : "http://u{v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a|b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a|b/x",
+  "fetchable" : "http://a|b/x",
+  "registered" : true
+}, {
+  "address" : "http://u|v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u|v@ab/x",
+  "fetchable" : "http://u|v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a}b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a}b/x",
+  "fetchable" : "http://a}b/x",
+  "registered" : true
+}, {
+  "address" : "http://u}v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u}v@ab/x",
+  "fetchable" : "http://u}v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a~b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a~b/x",
+  "fetchable" : "http://a~b/x",
+  "registered" : true
+}, {
+  "address" : "http://u~v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u~v@ab/x",
+  "fetchable" : "http://u~v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aéb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aéb/x",
+  "fetchable" : "http://aéb/x",
+  "registered" : true
+}, {
+  "address" : "http://uév@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uév@ab/x",
+  "fetchable" : "http://uév@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a b/x",
+  "fetchable" : "http://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://u v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u v@ab/x",
+  "fetchable" : "http://u v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://aßb/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://aßb/x",
+  "fetchable" : "http://aßb/x",
+  "registered" : true
+}, {
+  "address" : "http://ußv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ußv@ab/x",
+  "fetchable" : "http://ußv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a中b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a中b/x",
+  "fetchable" : "http://a中b/x",
+  "registered" : true
+}, {
+  "address" : "http://u中v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u中v@ab/x",
+  "fetchable" : "http://u中v@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ab/x",
+  "fetchable" : "http://ab/x",
+  "registered" : true
+}, {
+  "address" : "http://uv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uv@ab/x",
+  "fetchable" : "http://uv@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ab/x\ny",
+  "url" : "/x\ny",
+  "fileName" : "x\ny",
+  "rewritten" : "http://ab/x%0Ay",
+  "fetchable" : "http://ab/x%0Ay",
+  "registered" : "java.net.MalformedURLException: Illegal character in URL"
+}, {
+  "address" : "http://ab/x\ry",
+  "url" : "/x\ry",
+  "fileName" : "x\ry",
+  "rewritten" : "http://ab/x%0Dy",
+  "fetchable" : "http://ab/x%0Dy",
+  "registered" : true
+}, {
+  "address" : "http://u:v:w@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u:v:w@ab/x",
+  "fetchable" : "http://u:v:w@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://u@[::1]/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u@[::1]/x",
+  "fetchable" : "http://u@[::1]/x",
+  "registered" : true
+}, {
+  "address" : "http://a.b-c_d~e/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a.b-c_d~e/x",
+  "fetchable" : "http://a.b-c_d~e/x",
+  "registered" : true
+}, {
+  "address" : "http://%41b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://%41b/x",
+  "fetchable" : "http://%41b/x",
+  "registered" : true
+}, {
+  "address" : "http://u%zz@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u%zz@ab/x",
+  "fetchable" : "http://u%zz@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://:80/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://:80/x",
+  "fetchable" : "http://:80/x",
+  "registered" : true
+}, {
+  "address" : "http://@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://@ab/x",
+  "fetchable" : "http://@ab/x",
+  "registered" : true
+}, {
+  "address" : "http://ab:80:90/x",
+  "url" : "java.net.MalformedURLException: Error at index 2 in: \"80:90\"",
+  "fileName" : "",
+  "rewritten" : "http://ab:80:90/x",
+  "fetchable" : "java.net.MalformedURLException: Error at index 2 in: \"80:90\"",
+  "registered" : "java.net.MalformedURLException: Error at index 2 in: \"80:90\""
+}, {
+  "address" : "http://a\u0001b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=1)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0001b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=1)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=1)"
+}, {
+  "address" : "http://u\u0001v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0001v@ab/x",
+  "fetchable" : "http://u\u0001v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=1)"
+}, {
+  "address" : "http://ab/x\u0001y",
+  "url" : "/x\u0001y",
+  "fileName" : "x\u0001y",
+  "rewritten" : "http://ab/x%01y",
+  "fetchable" : "http://ab/x%01y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0002b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=2)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0002b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=2)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=2)"
+}, {
+  "address" : "http://u\u0002v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0002v@ab/x",
+  "fetchable" : "http://u\u0002v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=2)"
+}, {
+  "address" : "http://ab/x\u0002y",
+  "url" : "/x\u0002y",
+  "fileName" : "x\u0002y",
+  "rewritten" : "http://ab/x%02y",
+  "fetchable" : "http://ab/x%02y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0003b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=3)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0003b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=3)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=3)"
+}, {
+  "address" : "http://u\u0003v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0003v@ab/x",
+  "fetchable" : "http://u\u0003v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=3)"
+}, {
+  "address" : "http://ab/x\u0003y",
+  "url" : "/x\u0003y",
+  "fileName" : "x\u0003y",
+  "rewritten" : "http://ab/x%03y",
+  "fetchable" : "http://ab/x%03y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0004b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=4)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0004b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=4)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=4)"
+}, {
+  "address" : "http://u\u0004v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0004v@ab/x",
+  "fetchable" : "http://u\u0004v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=4)"
+}, {
+  "address" : "http://ab/x\u0004y",
+  "url" : "/x\u0004y",
+  "fileName" : "x\u0004y",
+  "rewritten" : "http://ab/x%04y",
+  "fetchable" : "http://ab/x%04y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0005b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=5)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0005b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=5)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=5)"
+}, {
+  "address" : "http://u\u0005v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0005v@ab/x",
+  "fetchable" : "http://u\u0005v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=5)"
+}, {
+  "address" : "http://ab/x\u0005y",
+  "url" : "/x\u0005y",
+  "fileName" : "x\u0005y",
+  "rewritten" : "http://ab/x%05y",
+  "fetchable" : "http://ab/x%05y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0006b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=6)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0006b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=6)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=6)"
+}, {
+  "address" : "http://u\u0006v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0006v@ab/x",
+  "fetchable" : "http://u\u0006v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=6)"
+}, {
+  "address" : "http://ab/x\u0006y",
+  "url" : "/x\u0006y",
+  "fileName" : "x\u0006y",
+  "rewritten" : "http://ab/x%06y",
+  "fetchable" : "http://ab/x%06y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0007b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=7)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0007b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=7)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=7)"
+}, {
+  "address" : "http://u\u0007v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0007v@ab/x",
+  "fetchable" : "http://u\u0007v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=7)"
+}, {
+  "address" : "http://ab/x\u0007y",
+  "url" : "/x\u0007y",
+  "fileName" : "x\u0007y",
+  "rewritten" : "http://ab/x%07y",
+  "fetchable" : "http://ab/x%07y",
+  "registered" : true
+}, {
+  "address" : "http://a\bb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=8)",
+  "fileName" : "",
+  "rewritten" : "http://a\bb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=8)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=8)"
+}, {
+  "address" : "http://u\bv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\bv@ab/x",
+  "fetchable" : "http://u\bv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=8)"
+}, {
+  "address" : "http://ab/x\by",
+  "url" : "/x\by",
+  "fileName" : "x\by",
+  "rewritten" : "http://ab/x%08y",
+  "fetchable" : "http://ab/x%08y",
+  "registered" : true
+}, {
+  "address" : "http://a\tb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=9)",
+  "fileName" : "",
+  "rewritten" : "http://a\tb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=9)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=9)"
+}, {
+  "address" : "http://u\tv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\tv@ab/x",
+  "fetchable" : "http://u\tv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=9)"
+}, {
+  "address" : "http://ab/x\ty",
+  "url" : "/x\ty",
+  "fileName" : "x\ty",
+  "rewritten" : "http://ab/x%09y",
+  "fetchable" : "http://ab/x%09y",
+  "registered" : true
+}, {
+  "address" : "http://a\nb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: LF",
+  "fileName" : "",
+  "rewritten" : "http://a\nb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: LF",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: LF"
+}, {
+  "address" : "http://u\nv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\nv@ab/x",
+  "fetchable" : "http://u\nv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character in URL"
+}, {
+  "address" : "http://ab/x\ny",
+  "url" : "/x\ny",
+  "fileName" : "x\ny",
+  "rewritten" : "http://ab/x%0Ay",
+  "fetchable" : "http://ab/x%0Ay",
+  "registered" : "java.net.MalformedURLException: Illegal character in URL"
+}, {
+  "address" : "http://a\u000Bb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=11)",
+  "fileName" : "",
+  "rewritten" : "http://a\u000Bb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=11)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=11)"
+}, {
+  "address" : "http://u\u000Bv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u000Bv@ab/x",
+  "fetchable" : "http://u\u000Bv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=11)"
+}, {
+  "address" : "http://ab/x\u000By",
+  "url" : "/x\u000By",
+  "fileName" : "x\u000By",
+  "rewritten" : "http://ab/x%0By",
+  "fetchable" : "http://ab/x%0By",
+  "registered" : true
+}, {
+  "address" : "http://a\fb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=12)",
+  "fileName" : "",
+  "rewritten" : "http://a\fb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=12)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=12)"
+}, {
+  "address" : "http://u\fv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\fv@ab/x",
+  "fetchable" : "http://u\fv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=12)"
+}, {
+  "address" : "http://ab/x\fy",
+  "url" : "/x\fy",
+  "fileName" : "x\fy",
+  "rewritten" : "http://ab/x%0Cy",
+  "fetchable" : "http://ab/x%0Cy",
+  "registered" : true
+}, {
+  "address" : "http://a\rb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: CR",
+  "fileName" : "",
+  "rewritten" : "http://a\rb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: CR",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: CR"
+}, {
+  "address" : "http://u\rv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\rv@ab/x",
+  "fetchable" : "http://u\rv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: CR"
+}, {
+  "address" : "http://ab/x\ry",
+  "url" : "/x\ry",
+  "fileName" : "x\ry",
+  "rewritten" : "http://ab/x%0Dy",
+  "fetchable" : "http://ab/x%0Dy",
+  "registered" : true
+}, {
+  "address" : "http://a\u000Eb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=14)",
+  "fileName" : "",
+  "rewritten" : "http://a\u000Eb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=14)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=14)"
+}, {
+  "address" : "http://u\u000Ev@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u000Ev@ab/x",
+  "fetchable" : "http://u\u000Ev@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=14)"
+}, {
+  "address" : "http://ab/x\u000Ey",
+  "url" : "/x\u000Ey",
+  "fileName" : "x\u000Ey",
+  "rewritten" : "http://ab/x%0Ey",
+  "fetchable" : "http://ab/x%0Ey",
+  "registered" : true
+}, {
+  "address" : "http://a\u000Fb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=15)",
+  "fileName" : "",
+  "rewritten" : "http://a\u000Fb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=15)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=15)"
+}, {
+  "address" : "http://u\u000Fv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u000Fv@ab/x",
+  "fetchable" : "http://u\u000Fv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=15)"
+}, {
+  "address" : "http://ab/x\u000Fy",
+  "url" : "/x\u000Fy",
+  "fileName" : "x\u000Fy",
+  "rewritten" : "http://ab/x%0Fy",
+  "fetchable" : "http://ab/x%0Fy",
+  "registered" : true
+}, {
+  "address" : "http://a\u0010b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=16)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0010b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=16)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=16)"
+}, {
+  "address" : "http://u\u0010v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0010v@ab/x",
+  "fetchable" : "http://u\u0010v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=16)"
+}, {
+  "address" : "http://ab/x\u0010y",
+  "url" : "/x\u0010y",
+  "fileName" : "x\u0010y",
+  "rewritten" : "http://ab/x%10y",
+  "fetchable" : "http://ab/x%10y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0011b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=17)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0011b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=17)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=17)"
+}, {
+  "address" : "http://u\u0011v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0011v@ab/x",
+  "fetchable" : "http://u\u0011v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=17)"
+}, {
+  "address" : "http://ab/x\u0011y",
+  "url" : "/x\u0011y",
+  "fileName" : "x\u0011y",
+  "rewritten" : "http://ab/x%11y",
+  "fetchable" : "http://ab/x%11y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0012b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=18)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0012b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=18)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=18)"
+}, {
+  "address" : "http://u\u0012v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0012v@ab/x",
+  "fetchable" : "http://u\u0012v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=18)"
+}, {
+  "address" : "http://ab/x\u0012y",
+  "url" : "/x\u0012y",
+  "fileName" : "x\u0012y",
+  "rewritten" : "http://ab/x%12y",
+  "fetchable" : "http://ab/x%12y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0013b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=19)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0013b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=19)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=19)"
+}, {
+  "address" : "http://u\u0013v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0013v@ab/x",
+  "fetchable" : "http://u\u0013v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=19)"
+}, {
+  "address" : "http://ab/x\u0013y",
+  "url" : "/x\u0013y",
+  "fileName" : "x\u0013y",
+  "rewritten" : "http://ab/x%13y",
+  "fetchable" : "http://ab/x%13y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0014b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=20)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0014b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=20)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=20)"
+}, {
+  "address" : "http://u\u0014v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0014v@ab/x",
+  "fetchable" : "http://u\u0014v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=20)"
+}, {
+  "address" : "http://ab/x\u0014y",
+  "url" : "/x\u0014y",
+  "fileName" : "x\u0014y",
+  "rewritten" : "http://ab/x%14y",
+  "fetchable" : "http://ab/x%14y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0015b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=21)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0015b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=21)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=21)"
+}, {
+  "address" : "http://u\u0015v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0015v@ab/x",
+  "fetchable" : "http://u\u0015v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=21)"
+}, {
+  "address" : "http://ab/x\u0015y",
+  "url" : "/x\u0015y",
+  "fileName" : "x\u0015y",
+  "rewritten" : "http://ab/x%15y",
+  "fetchable" : "http://ab/x%15y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0016b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=22)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0016b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=22)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=22)"
+}, {
+  "address" : "http://u\u0016v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0016v@ab/x",
+  "fetchable" : "http://u\u0016v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=22)"
+}, {
+  "address" : "http://ab/x\u0016y",
+  "url" : "/x\u0016y",
+  "fileName" : "x\u0016y",
+  "rewritten" : "http://ab/x%16y",
+  "fetchable" : "http://ab/x%16y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0017b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=23)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0017b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=23)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=23)"
+}, {
+  "address" : "http://u\u0017v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0017v@ab/x",
+  "fetchable" : "http://u\u0017v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=23)"
+}, {
+  "address" : "http://ab/x\u0017y",
+  "url" : "/x\u0017y",
+  "fileName" : "x\u0017y",
+  "rewritten" : "http://ab/x%17y",
+  "fetchable" : "http://ab/x%17y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0018b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=24)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0018b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=24)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=24)"
+}, {
+  "address" : "http://u\u0018v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0018v@ab/x",
+  "fetchable" : "http://u\u0018v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=24)"
+}, {
+  "address" : "http://ab/x\u0018y",
+  "url" : "/x\u0018y",
+  "fileName" : "x\u0018y",
+  "rewritten" : "http://ab/x%18y",
+  "fetchable" : "http://ab/x%18y",
+  "registered" : true
+}, {
+  "address" : "http://a\u0019b/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=25)",
+  "fileName" : "",
+  "rewritten" : "http://a\u0019b/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=25)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=25)"
+}, {
+  "address" : "http://u\u0019v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u0019v@ab/x",
+  "fetchable" : "http://u\u0019v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=25)"
+}, {
+  "address" : "http://ab/x\u0019y",
+  "url" : "/x\u0019y",
+  "fileName" : "x\u0019y",
+  "rewritten" : "http://ab/x%19y",
+  "fetchable" : "http://ab/x%19y",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Ab/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=26)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Ab/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=26)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=26)"
+}, {
+  "address" : "http://u\u001Av@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Av@ab/x",
+  "fetchable" : "http://u\u001Av@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=26)"
+}, {
+  "address" : "http://ab/x\u001Ay",
+  "url" : "/x\u001Ay",
+  "fileName" : "x\u001Ay",
+  "rewritten" : "http://ab/x%1Ay",
+  "fetchable" : "http://ab/x%1Ay",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Bb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=27)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Bb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=27)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=27)"
+}, {
+  "address" : "http://u\u001Bv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Bv@ab/x",
+  "fetchable" : "http://u\u001Bv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=27)"
+}, {
+  "address" : "http://ab/x\u001By",
+  "url" : "/x\u001By",
+  "fileName" : "x\u001By",
+  "rewritten" : "http://ab/x%1By",
+  "fetchable" : "http://ab/x%1By",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Cb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=28)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Cb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=28)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=28)"
+}, {
+  "address" : "http://u\u001Cv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Cv@ab/x",
+  "fetchable" : "http://u\u001Cv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=28)"
+}, {
+  "address" : "http://ab/x\u001Cy",
+  "url" : "/x\u001Cy",
+  "fileName" : "x\u001Cy",
+  "rewritten" : "http://ab/x%1Cy",
+  "fetchable" : "http://ab/x%1Cy",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Db/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=29)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Db/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=29)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=29)"
+}, {
+  "address" : "http://u\u001Dv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Dv@ab/x",
+  "fetchable" : "http://u\u001Dv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=29)"
+}, {
+  "address" : "http://ab/x\u001Dy",
+  "url" : "/x\u001Dy",
+  "fileName" : "x\u001Dy",
+  "rewritten" : "http://ab/x%1Dy",
+  "fetchable" : "http://ab/x%1Dy",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Eb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=30)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Eb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=30)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=30)"
+}, {
+  "address" : "http://u\u001Ev@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Ev@ab/x",
+  "fetchable" : "http://u\u001Ev@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=30)"
+}, {
+  "address" : "http://ab/x\u001Ey",
+  "url" : "/x\u001Ey",
+  "fileName" : "x\u001Ey",
+  "rewritten" : "http://ab/x%1Ey",
+  "fetchable" : "http://ab/x%1Ey",
+  "registered" : true
+}, {
+  "address" : "http://a\u001Fb/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=31)",
+  "fileName" : "",
+  "rewritten" : "http://a\u001Fb/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=31)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=31)"
+}, {
+  "address" : "http://u\u001Fv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u\u001Fv@ab/x",
+  "fetchable" : "http://u\u001Fv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=31)"
+}, {
+  "address" : "http://ab/x\u001Fy",
+  "url" : "/x\u001Fy",
+  "fileName" : "x\u001Fy",
+  "rewritten" : "http://ab/x%1Fy",
+  "fetchable" : "http://ab/x%1Fy",
+  "registered" : true
+}, {
+  "address" : "http://a[b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a[b/x",
+  "fetchable" : "http://a[b/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '['"
+}, {
+  "address" : "http://u[v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u[v@ab/x",
+  "fetchable" : "http://u[v@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: '['"
+}, {
+  "address" : "http://u@a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u@a\\b/x",
+  "fetchable" : "http://u@a\\b/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '\\'"
+}, {
+  "address" : "http://[::1]\\x/y",
+  "url" : "java.net.MalformedURLException: Invalid authority field: [::1]\\x",
+  "fileName" : "",
+  "rewritten" : "http://[::1]\\x/y",
+  "fetchable" : "java.net.MalformedURLException: Invalid authority field: [::1]\\x",
+  "registered" : "java.net.MalformedURLException: Invalid authority field: [::1]\\x"
+}, {
+  "address" : "https://a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "https://a\\b/x",
+  "fetchable" : "https://a\\b/x",
+  "registered" : true
+}, {
+  "address" : "http://ab/x\\y",
+  "url" : "/x\\y",
+  "fileName" : "y",
+  "rewritten" : "http://ab/x\\y",
+  "fetchable" : "http://ab/x\\y",
+  "registered" : true
+}, {
+  "address" : "http://u@v@a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u@v@a\\b/x",
+  "fetchable" : "http://u@v@a\\b/x",
+  "registered" : true
+}, {
+  "address" : "http://ab/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)",
+  "fileName" : "",
+  "rewritten" : "http://ab/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)"
+}, {
+  "address" : "http://uv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uv@ab/x",
+  "fetchable" : "http://uv@ab/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=127)"
+}, {
+  "address" : "https://ab/x",
+  "url" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)",
+  "fileName" : "",
+  "rewritten" : "https://ab/x",
+  "fetchable" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: control char (code=127)"
+}, {
+  "address" : "http://ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ab/x",
+  "fetchable" : "http://ab/x",
+  "registered" : true
+}, {
+  "address" : "http://uv@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://uv@ab/x",
+  "fetchable" : "http://uv@ab/x",
+  "registered" : true
+}, {
+  "address" : "https://ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "https://ab/x",
+  "fetchable" : "https://ab/x",
+  "registered" : true
+}, {
+  "address" : "http://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a b/x",
+  "fetchable" : "http://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://u v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u v@ab/x",
+  "fetchable" : "http://u v@ab/x",
+  "registered" : true
+}, {
+  "address" : "https://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "https://a b/x",
+  "fetchable" : "https://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://a­b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a­b/x",
+  "fetchable" : "http://a­b/x",
+  "registered" : true
+}, {
+  "address" : "http://u­v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u­v@ab/x",
+  "fetchable" : "http://u­v@ab/x",
+  "registered" : true
+}, {
+  "address" : "https://a­b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "https://a­b/x",
+  "fetchable" : "https://a­b/x",
+  "registered" : true
+}, {
+  "address" : "http://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a b/x",
+  "fetchable" : "http://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://u v@ab/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://u v@ab/x",
+  "fetchable" : "http://u v@ab/x",
+  "registered" : true
+}, {
+  "address" : "https://a b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "https://a b/x",
+  "fetchable" : "https://a b/x",
+  "registered" : true
+}, {
+  "address" : "http://u@[::1\u0001]/x",
+  "url" : "java.net.MalformedURLException: Invalid host: [::1\u0001]",
+  "fileName" : "",
+  "rewritten" : "http://u@[::1\u0001]/x",
+  "fetchable" : "java.net.MalformedURLException: Invalid host: [::1\u0001]",
+  "registered" : "java.net.MalformedURLException: Invalid host: [::1\u0001]"
+}, {
+  "address" : "http://[::1]/x\n",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[::1]/x\n",
+  "fetchable" : "http://[::1]/x",
+  "registered" : true
+}, {
+  "address" : "http://[::1]/x#\n",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://[::1]/x#\n",
+  "fetchable" : "http://[::1]/x#",
+  "registered" : true
+}, {
+  "address" : "http://ab/x#a\nb",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://ab/x#a\nb",
+  "fetchable" : "http://ab/x#a\nb",
+  "registered" : "java.net.MalformedURLException: Illegal character in URL"
+}, {
+  "address" : "ftp://a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://a\\b/x",
+  "fetchable" : "ftp://a\\b/x",
+  "registered" : "java.lang.IllegalArgumentException: Illegal character found in host: '\\'"
+}, {
+  "address" : "file://a\\b/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "file://a\\b/x",
+  "fetchable" : "file://a\\b/x",
+  "registered" : "java.lang.IllegalArgumentException: Illegal character found in host: '\\'"
+}, {
+  "address" : "http://a\u0001b@c/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a\u0001b@c/x",
+  "fetchable" : "http://a\u0001b@c/x",
+  "registered" : "java.net.MalformedURLException: Illegal character found in user-info: control char (code=1)"
+}, {
+  "address" : "http://a@b@c\u0001d/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "http://a@b@c\u0001d/x",
+  "fetchable" : "http://a@b@c\u0001d/x",
+  "registered" : true
+} ]

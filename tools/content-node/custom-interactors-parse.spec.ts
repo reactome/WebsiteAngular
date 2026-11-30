@@ -201,3 +201,16 @@ describe("MessageFormat, as Response.java's messages use it", () => {
     expect(messageFormat('{0} and {1}', 'one')).toBe('one and {1}');
   });
 });
+
+describe('a file of many pairs on one identifier', () => {
+  it('is read in time proportional to its pairs, not their square (T023)', () => {
+    // Java walks the identifier's whole set for each new pair; 30,000 pairs on one is
+    // 450 million steps that way, and well under a second looked up.
+    const lines = ['#ID_A\tID_B'];
+    for (let i = 0; i < 30_000; i += 1) lines.push(`P04637\tQ${String(i)}`);
+    const started = performance.now();
+    const parsed = parseUpload(`${lines.join('\n')}\n`, ONTOLOGY);
+    expect(parsed.interactions).toBe(30_000);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+});

@@ -35,6 +35,7 @@ import {
   psicquicRegistration,
   readToken,
   storePsicquic,
+  storeLimits,
   storeUpload,
   uploadToken,
   watchStore,
@@ -45,7 +46,8 @@ import type { Ontology } from './psicquic-score.ts';
  * Failures the file system will not give on demand, given by the store's
  * own calls: `open` and `rm` fail with `code` for a path ending in `name`
  * (`open` only when asked with O_NOATIME, if `noAtime`); an opened file's
- * `utimes` fails with `utimes`; `writeFile` fails with `writeFile`.
+ * `utimes` fails with `utimes`; a file written (opened to be made, `wx`)
+ * fails with `writeFile`.
  */
 const failing = vi.hoisted(() => ({
   open: null as { name: string; code: string; noAtime?: boolean } | null,
@@ -65,14 +67,12 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         (typeof flags === 'number' && (flags & constants.O_NOATIME) !== 0);
       if (failing.open && asked && String(file).endsWith(failing.open.name))
         throw fault(failing.open.code);
+      // A token's file is written aside, opened to be made.
+      if (failing.writeFile && flags === 'wx') throw fault(failing.writeFile);
       const handle = await real.open(...args);
       const code = failing.utimes;
       if (code) handle.utimes = () => Promise.reject(fault(code));
       return handle;
-    },
-    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
-      if (failing.writeFile) throw fault(failing.writeFile);
-      return real.writeFile(...args);
     },
     rm: async (...args: Parameters<typeof real.rm>) => {
       const [file] = args;
@@ -369,6 +369,49 @@ describe('an upload', () => {
     await storeUpload('placeholder', null, 'odd', () => parsed);
     const read = await readToken(uploadToken('placeholder', 'odd'));
     expect(read?.kind === 'pairs' ? read.byIdentifier : null).toEqual(parsed.byIdentifier);
+  });
+});
+
+describe('an upload’s file, written in pieces', () => {
+  it('is the JSON the format has, as one string would have written it', async () => {
+    const content = readFileSync(
+      new URL('custom-interactors/extended-alias-collision.txt', FIXTURES),
+      'utf8'
+    );
+    const stored = await storeUpload('placeholder', 'données.txt', content, parse);
+    const text = readFileSync(path.join(store, `${stored.summary.token}.json`), 'utf8');
+    const { token, interactors, interactions, fileName, name } = stored.summary;
+    expect(text).toBe(
+      JSON.stringify({
+        format: 1,
+        kind: 'pairs',
+        summary: { token, interactors, interactions, fileName, name },
+        warnings: stored.warnings,
+        pairs: stored.pairs,
+        byIdentifier: Object.fromEntries(stored.byIdentifier),
+      })
+    );
+  });
+
+  it('past the bound node reads a file within, is the 413, and nothing is kept', async () => {
+    const bound = storeLimits.maxStoredBytes;
+    // Large enough to be written in more than one piece.
+    const lines = ['#ID_A\tID_B'];
+    for (let i = 0; i < 20_000; i += 1) lines.push(`A${String(i % 100)}\tB${String(i)}`);
+    const content = `${lines.join('\n')}\n`;
+    try {
+      storeLimits.maxStoredBytes = 1_500_000;
+      const refused = await refusal(storeUpload('placeholder', null, content, parse));
+      expect(refused).toMatchObject({ status: 413, reason: 'PAYLOAD_TOO_LARGE' });
+      expect(readdirSync(store)).toEqual([]);
+      storeLimits.maxStoredBytes = 3_000_000;
+      const kept = await storeUpload('placeholder', null, content, parse);
+      expect(statSync(path.join(store, `${kept.summary.token}.json`)).size).toBeGreaterThan(
+        1_500_000
+      );
+    } finally {
+      storeLimits.maxStoredBytes = bound;
+    }
   });
 });
 

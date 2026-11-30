@@ -36,7 +36,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { type FileHandle, link, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { type FileHandle, link, open, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import type { ParsedUpload } from './custom-interactors-parse.ts';
@@ -48,14 +48,37 @@ import { settings } from './settings.ts';
  * Java's envelope (javaError): its status, Spring's reason and the message.
  */
 export class StoreRefusal extends Error {
-  readonly status: 409 | 503;
-  readonly reason: 'CONFLICT' | 'SERVICE_UNAVAILABLE';
-  constructor(status: 409 | 503, message: string) {
+  readonly status: 409 | 413 | 503;
+  readonly reason: 'CONFLICT' | 'PAYLOAD_TOO_LARGE' | 'SERVICE_UNAVAILABLE';
+  constructor(status: 409 | 413 | 503, message: string) {
     super(message);
     this.status = status;
-    this.reason = status === 409 ? 'CONFLICT' : 'SERVICE_UNAVAILABLE';
+    this.reason = REASONS[status];
   }
 }
+const REASONS = {
+  409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE',
+  503: 'SERVICE_UNAVAILABLE',
+} as const;
+
+/**
+ * The largest file the store writes: what node can read back whole, as one
+ * string, every time the token is read -- the conversion's own bound
+ * (ConvertTokens.MAX_JSON_BYTES, contracts/token-store.md). An upload whose
+ * file would be larger is refused (413), and nothing is kept; Java keeps
+ * it (declared).
+ */
+export const MAX_STORED_BYTES = 500_000_000;
+
+/** The bound the store applies, MAX_STORED_BYTES: a smaller one in its spec. */
+export const storeLimits = { maxStoredBytes: MAX_STORED_BYTES };
+
+const tooLargeToKeep = () =>
+  new StoreRefusal(
+    413,
+    `The upload is too large to keep: its interactions take more than ${String(storeLimits.maxStoredBytes)} bytes stored`
+  );
 
 /** The charsets the Java service's default might be; which one it is, T023 settles (T024's upload). */
 export type JavaCharset = 'UTF-8' | 'ISO-8859-1' | 'US-ASCII';
@@ -271,24 +294,65 @@ function storedOf(text: string, token: string): Stored {
   };
 }
 
-function textOf(stored: Stored): string {
-  if (stored.kind === 'psicquic')
-    return JSON.stringify({
+/**
+ * A token's file, in pieces, as contracts/token-store.md has it: an
+ * upload's pair by pair and identifier by identifier, so no one string
+ * holds the whole of a large one (V8's limit on a string is 2^29 - 24
+ * units; T023 measured the largest upload's file past it). The pieces
+ * joined are the file's JSON.
+ */
+function* textOf(stored: Stored): Generator<string> {
+  if (stored.kind === 'psicquic') {
+    yield JSON.stringify({
       format: 1,
       kind: 'psicquic',
       summary: stored.summary,
       url: stored.url,
     });
+    return;
+  }
   const { token, interactors, interactions, fileName, name } = stored.summary;
-  return JSON.stringify({
-    format: 1,
-    kind: 'pairs',
-    summary: { token, interactors, interactions, fileName: fileName ?? null, name },
-    warnings: stored.warnings,
-    pairs: stored.pairs.map((pair) => ({ ...pair, confidence: fileScore(pair.confidence) })),
-    // fromEntries, so an identifier such as `__proto__` is a key like any other.
-    byIdentifier: Object.fromEntries(stored.byIdentifier),
-  });
+  const summary = { token, interactors, interactions, fileName: fileName ?? null, name };
+  yield `{"format":1,"kind":"pairs","summary":${JSON.stringify(summary)},"warnings":${JSON.stringify(stored.warnings)},"pairs":[`;
+  let first = true;
+  for (const pair of stored.pairs) {
+    yield `${first ? '' : ','}${JSON.stringify({ ...pair, confidence: fileScore(pair.confidence) })}`;
+    first = false;
+  }
+  yield '],"byIdentifier":{';
+  first = true;
+  // Each identifier a key like any other, `__proto__` included: JSON.parse makes it an own key.
+  for (const [identifier, indices] of stored.byIdentifier) {
+    yield `${first ? '' : ','}${JSON.stringify(identifier)}:${JSON.stringify(indices)}`;
+    first = false;
+  }
+  yield '}}';
+}
+
+/** Writes the pieces to a new file, a megabyte at a time; past the store's bound, the 413. */
+async function writePieces(file: string, pieces: Iterable<string>): Promise<void> {
+  const handle = await open(file, 'wx');
+  try {
+    let written = 0;
+    let pending: string[] = [];
+    let pendingLength = 0;
+    const flush = async () => {
+      const bytes = Buffer.from(pending.join(''), 'utf8');
+      pending = [];
+      pendingLength = 0;
+      written += bytes.length;
+      if (written > storeLimits.maxStoredBytes) throw tooLargeToKeep();
+      await handle.write(bytes);
+    };
+    for (const piece of pieces) {
+      pending.push(piece);
+      pendingLength += piece.length;
+      if (pendingLength >= 1 << 20) await flush();
+    }
+    await flush();
+  } finally {
+    await handle.close();
+  }
 }
 
 // -------------------------------------------------------- reading, writing
@@ -366,7 +430,7 @@ async function readStored(file: string, asRead: boolean): Promise<Read> {
 async function writeOnce(dir: string, token: string, stored: Stored): Promise<boolean> {
   const aside = path.join(dir, `${token}.${randomUUID()}.tmp`);
   try {
-    await writeFile(aside, textOf(stored), { flag: 'wx' });
+    await writePieces(aside, textOf(stored));
     await link(aside, fileOf(dir, token));
     return true;
   } catch (failure) {
@@ -422,6 +486,32 @@ function uploadOf(text: string, token: string): StoredPairs {
 }
 
 /**
+ * One identifier's pairs in the order a token read sees them: as Kryo reads
+ * the stored set back, into `new HashSet<>(Math.max((int) (n / .75f) + 1,
+ * 16))`, each pair added in the order the set as written yields it
+ * (contracts/token-store.md, "Read back is not as written"). A set of 12,
+ * 24, 48… pairs has twice the buckets it was written with, so its order can
+ * differ; at other sizes it is the order as written. A pair's hash is
+ * TreeInteraction's, 31 × hA × hB.
+ */
+function readBackOrder(pairs: readonly { idA: string; idB: string }[], indices: number[]) {
+  const hash = (index: number) => {
+    const pair = pairs[index];
+    if (!pair) throw new Error(`a set names pair ${String(index)}, which the upload does not hold`);
+    return Math.imul(
+      Math.imul(31, JavaHashMap.stringHash(pair.idA)),
+      JavaHashMap.stringHash(pair.idB)
+    );
+  };
+  const set = new JavaHashMap<number, number>({
+    hash,
+    capacity: JavaHashMap.capacityFor(indices.length),
+  });
+  for (const index of indices) set.set(index, index);
+  return [...set.values()];
+}
+
+/**
  * An upload, as getUserDataContainer keeps it: the stored set when the same
  * name and content were uploaded before (the summary as first stored, its
  * file name included), or the content parsed by `parse` and stored. A
@@ -451,7 +541,12 @@ export async function storeUpload(
     },
     warnings: parsed.warnings,
     pairs: parsed.pairs.map((pair) => ({ ...pair, evidence: [...pair.evidence] })),
-    byIdentifier: new Map(parsed.byIdentifier),
+    byIdentifier: new Map(
+      [...parsed.byIdentifier].map(([identifier, indices]) => [
+        identifier,
+        readBackOrder(parsed.pairs, indices),
+      ])
+    ),
   };
   // Stored by another request for the same upload meanwhile: its copy.
   const kept = await writeOrRead(dir, token, stored, true);

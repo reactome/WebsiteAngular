@@ -8925,7 +8925,6 @@
     },
     "/ContentService/interactors/upload/psicquic/url": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "registryPsicquicURL",
         "requestBody": {
           "content": {
@@ -8983,7 +8982,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomPsicquicResource"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad request",
@@ -9008,7 +9014,6 @@
     },
     "/ContentService/interactors/upload/tuple/content": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "postFileContent",
         "requestBody": {
           "content": {
@@ -9065,7 +9070,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TupleResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad request",
@@ -9108,7 +9120,6 @@
     },
     "/ContentService/interactors/upload/tuple/form": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "postFile",
         "requestBody": {
           "content": {
@@ -9173,7 +9184,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TupleResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad request",
@@ -9216,7 +9234,6 @@
     },
     "/ContentService/interactors/upload/tuple/url": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "postUrl",
         "requestBody": {
           "content": {
@@ -9273,7 +9290,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TupleResult"
+                }
+              }
+            }
           },
           "400": {
             "description": "Bad request",
@@ -19414,6 +19438,32 @@
         ],
         "additionalProperties": false,
         "description": "One interaction of /interactors/static/molecule/enhanced/{id}/details, with more about the partner. The identifier, URLs, database and display name are written as the text \"null\" when the graph has none, as Java writes them."
+      },
+      "CustomPsicquicResource": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "token",
+              "name"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false,
+        "description": "What a custom PSICQUIC registration returns, from /interactors/upload/psicquic/url: its summary, the token and the name given. The address is kept on the server, under the token, and not written."
       },
       "DBInfo_JsogReference": {
         "type": "object",
@@ -54022,6 +54072,49 @@
             "type": "string"
           }
         }
+      },
+      "TupleResult": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "type": "object",
+            "properties": {
+              "token": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "interactors": {
+                "type": "number"
+              },
+              "interactions": {
+                "type": "number"
+              },
+              "fileName": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "token",
+              "name"
+            ],
+            "additionalProperties": false,
+            "description": "The summary an upload and a custom PSICQUIC registration return. A field Java leaves null is left out: a registration has no counts, and only an upload of a file or from an address has a file's name."
+          },
+          "warningMessages": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the parser wants the reader to know, when it accepted the data anyway."
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "additionalProperties": false,
+        "description": "What an upload of custom interactors returns, from /interactors/upload/tuple/{content,form,url}. The parsed pairs are kept on the server, under the token, and not written."
       },
       "UndirectedInteraction_JsogReference": {
         "type": "object",
