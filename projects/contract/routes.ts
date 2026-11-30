@@ -81,6 +81,7 @@ export interface Routes {
   'POST /ContentService/interactors/psicquic/molecules/{resource}/details': ResourceInteractors;
   'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': ResourceInteractors;
   'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': ResourceInteractors;
+  'POST /ContentService/interactors/token/{token}': ResourceInteractors;
   'GET /ContentService/interactors/static/molecule/enhanced/{id}/details': CustomInteraction[];
   'GET /ContentService/interactors/static/molecule/{id}/withEntities': InteractionWithEntities[];
   'GET /ContentService/search/query': GroupedResult<SearchEntry>;

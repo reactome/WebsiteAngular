@@ -22,13 +22,21 @@
  *   de-duplication, on clusters made with micluster's default list (§10).
  * - **The JSON** leaves out empty fields (non_empty): no `entities` when none,
  *   no `evidences` when 0, no alias or URL when null or empty. Scores are
- *   Double.toString's.
+ *   Double.toString's; NaN and the infinities are strings, as Jackson writes
+ *   them, and a custom pair's missing score is left out. A character beyond
+ *   the BMP is two escapes, as Jackson's UTF-8 generator writes it.
+ * - **A custom token's answer** (T022) is written by the same code, with the
+ *   token as its resource and `custom`'s URLs. Its evidence is a visitor's
+ *   text, so Toolbox's failures on it are Java's too: `id#` has no
+ *   database (an ArrayIndexOutOfBoundsException), `id##db` an empty one
+ *   (ResourceURL.getByName's null, a NullPointerException).
  */
 import { jdk11DoubleText } from './java-double.ts';
 import { JavaConcurrentHashMap, JavaHashMap } from './java-hashmap.ts';
 import { type ClientInteraction, clientFor, clientInteraction } from './psicquic-clients.ts';
 import { type Cluster, pairOf } from './psicquic-cluster.ts';
 import { jdk11FloatText } from './java-float.ts';
+import { javaUpperCase } from './java-upper-case.ts';
 import { miScore, type Ontology } from './psicquic-score.ts';
 
 /** MINIMUM_VALID_SCORE: kept at or above. */
@@ -36,9 +44,43 @@ const MINIMUM_SCORE = 0.45;
 
 /** One interaction of an answer: the partner, after any turn and the rounding. */
 export interface AnswerInteraction {
+  /** A custom pair's partner stored as `-` has no accession, which Java's writing dereferences. */
+  readonly partner: { acc: string | null; alias: string | null };
+  /** A custom pair's may be missing. */
+  readonly score: number | null;
+  readonly evidences: string[];
+}
+
+/** A PSICQUIC answer's interaction, which always has a score. */
+type Scored = AnswerInteraction & {
   readonly partner: { acc: string; alias: string | null };
   readonly score: number;
-  readonly evidences: string[];
+};
+
+/**
+ * A RuntimeException writing an answer throws in Java, which the content
+ * service answers as a 500 (GlobalExceptionHandler): a NullPointerException
+ * with its "Something unexpected happened" message, any other with its own.
+ */
+export class JavaAnswerFailure extends Error {
+  readonly nullPointer: boolean;
+  constructor(message: string, nullPointer = false) {
+    super(message);
+    this.nullPointer = nullPointer;
+  }
+}
+
+/**
+ * String.trim: up to U+0020 off both ends, and nothing above it. java-text's
+ * own, which this leaf may not import (boundaries.spec: a leaf imports only
+ * leaves), as custom-interactors-parse and jsoup-text keep theirs.
+ */
+function javaTrim(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && text.charCodeAt(start) <= 0x20) start += 1;
+  while (end > start && text.charCodeAt(end - 1) <= 0x20) end -= 1;
+  return text.slice(start, end);
 }
 
 /** Each cluster's client interaction, with the score Java writes into it. */
@@ -72,14 +114,14 @@ export function detailsOf(
   clusters: Cluster[],
   ontology: Ontology
 ): AnswerInteraction[] {
-  const kept: AnswerInteraction[] = [];
+  const kept: Scored[] = [];
   for (const it of interactionsOf(resource, clusters, ontology)) {
     const [, partner] = it.a.acc === acc ? [it.a, it.b] : [it.b, it.a];
     if (it.score >= MINIMUM_SCORE)
       kept.push({ partner, score: round(it.score), evidences: it.evidences });
   }
   // A HashMap of partner to a set ordered by score alone: an equal score is not added.
-  const byPartner = new JavaHashMap<string, AnswerInteraction[]>();
+  const byPartner = new JavaHashMap<string, Scored[]>();
   for (const it of kept) {
     const set = byPartner.get(it.partner.acc);
     if (!set) byPartner.set(it.partner.acc, [it]);
@@ -89,7 +131,7 @@ export function detailsOf(
     }
   }
   // The highest of each group, groups in HashMap order; then sorted (stably) and reversed.
-  const unique = [...byPartner.values()].map((set) => set[set.length - 1] as AnswerInteraction);
+  const unique = [...byPartner.values()].map((set) => set[set.length - 1] as Scored);
   return unique.sort((x, y) => x.score - y.score).reverse();
 }
 
@@ -207,6 +249,16 @@ function accessionUrl(acc: string, resource: string): string | null {
   return url === null ? null : url.replaceAll('##ID##', acc);
 }
 
+/**
+ * String.split on "#", as Java's: trailing empty strings removed, so "id#"
+ * is one piece and "#" none.
+ */
+function splitHash(text: string): string[] {
+  const parts = text.split('#');
+  while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
+  return parts;
+}
+
 /** Toolbox.getEvidencesURL: the first database's evidences, in HashMap order, as one URL. */
 function evidencesUrl(evidences: string[], resource: string): string | null {
   if (evidences.length === 0 || !urlsOf(resource).hasEvidenceUrl) return null;
@@ -215,9 +267,15 @@ function evidencesUrl(evidences: string[], resource: string): string | null {
   let database = resource.toUpperCase().replaceAll('-', '');
   for (let evidence of evidences) {
     if (evidence.includes('#')) {
-      const [id = '', db = ''] = evidence.split('#');
+      const parts = splitHash(evidence);
+      // eviArray[0], then eviArray[1]: past the end, Java's exception.
+      const [id, db] = parts;
+      if (id === undefined || db === undefined)
+        throw new JavaAnswerFailure(
+          `Index ${String(parts.length)} out of bounds for length ${String(parts.length)}`
+        );
       evidence = id;
-      database = db.toUpperCase();
+      database = javaUpperCase(db);
     }
     const set = byDatabase.get(database);
     if (!set) byDatabase.set(database, [evidence]);
@@ -225,6 +283,8 @@ function evidencesUrl(evidences: string[], resource: string): string | null {
   }
   const [key] = byDatabase.keys();
   if (key === undefined) return null;
+  // ResourceURL.getByName("") is null, which the next line dereferences.
+  if (key === '') throw new JavaAnswerFailure('getByName("") is null', true);
   const ids = [...(byDatabase.get(key) ?? [])].sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
   const keyUrls = urlsOf(key);
   const term = keyUrls.multivalued ? ids.join('%20OR%20') : (ids[0] ?? '');
@@ -237,34 +297,62 @@ function evidencesUrl(evidences: string[], resource: string): string | null {
 function aliasWithoutSpecies(alias: string | null): string | null {
   if (alias === null) return null;
   // Java's String.replace replaces every occurrence.
-  return alias.replaceAll('_HUMAN', '').replaceAll('HUMAN', '').trim().replaceAll('_', ' ');
+  return javaTrim(alias.replaceAll('_HUMAN', '').replaceAll('HUMAN', '')).replaceAll('_', ' ');
 }
 
 // -- Writing, as content-service's Jackson writes it ------------------------------
 
-const string = (text: string) => JSON.stringify(text);
+/**
+ * A string as Jackson's UTF-8 generator writes it, which Spring writes the
+ * answer with: JSON.stringify's, but every surrogate, paired or not, an
+ * escape of its own (`\uD83D\uDE00`, as jackson-core 2.13 writes a
+ * character beyond the BMP), and an escape's hex in upper case
+ * (`\u001F`). Only an escape is changed, an odd run of backslashes before
+ * the `u`.
+ */
+const string = (text: string) =>
+  JSON.stringify(text)
+    .replace(/(\\+)u([0-9a-f]{4})/g, (match, slashes: string, hex: string) =>
+      slashes.length % 2 ? `${slashes}u${hex.toUpperCase()}` : match
+    )
+    .replace(/[\ud800-\udfff]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).toUpperCase()}`);
 
-/** The details answer: entities in the given order, ids counted across them. */
-export function detailsJson(resource: string, entities: [string, AnswerInteraction[]][]): string {
+/** A Double as Jackson writes it: NaN and the infinities as strings. */
+const double = (value: number) =>
+  Number.isFinite(value) ? jdk11DoubleText(value) : `"${jdk11DoubleText(value)}"`;
+
+/**
+ * The details answer: entities in the given order, ids counted across them.
+ * `urls` is the resource the URLs are made for: `resource` itself, but
+ * `custom` for a token's answer, whose `resource` is the token.
+ */
+export function detailsJson(
+  resource: string,
+  entities: [string, AnswerInteraction[]][],
+  urls = resource
+): string {
   let id = 1;
   const written: string[] = [];
   for (const [acc, interactions] of entities) {
     if (interactions.length === 0) continue;
     const rows = interactions.map((it) => {
-      const fields = [`"acc":${string(it.partner.acc)}`];
+      const { acc } = it.partner;
+      // Toolbox.getAccessionURL(null), after the fields before it are set.
+      if (acc === null) throw new JavaAnswerFailure('an interactor with no accession', true);
+      const fields = [`"acc":${string(acc)}`];
       const alias = aliasWithoutSpecies(it.partner.alias);
       if (alias) fields.push(`"alias":${string(alias)}`);
       fields.push(`"id":${String(id++)}`);
       if (it.evidences.length > 0) fields.push(`"evidences":${String(it.evidences.length)}`);
-      fields.push(`"score":${jdk11DoubleText(it.score)}`);
-      const accUrl = accessionUrl(it.partner.acc, resource);
+      if (it.score !== null) fields.push(`"score":${double(it.score)}`);
+      const accUrl = accessionUrl(acc, urls);
       if (accUrl) fields.push(`"accURL":${string(accUrl)}`);
-      const evidenceUrl = evidencesUrl(it.evidences, resource);
+      const evidenceUrl = evidencesUrl(it.evidences, urls);
       if (evidenceUrl) fields.push(`"evidencesURL":${string(evidenceUrl)}`);
       return `{${fields.join(',')}}`;
     });
     written.push(
-      `{"acc":${string(acc.trim())},"count":${String(interactions.length)},"interactors":[${rows.join(',')}]}`
+      `{"acc":${string(javaTrim(acc))},"count":${String(interactions.length)},"interactors":[${rows.join(',')}]}`
     );
   }
   return written.length === 0
@@ -276,7 +364,7 @@ export function detailsJson(resource: string, entities: [string, AnswerInteracti
 export function summaryJson(resource: string, counts: [string, number][]): string {
   const written = counts
     .filter(([, count]) => count > 0)
-    .map(([acc, count]) => `{"acc":${string(acc.trim())},"count":${String(count)}}`);
+    .map(([acc, count]) => `{"acc":${string(javaTrim(acc))},"count":${String(count)}}`);
   return written.length === 0
     ? `{"resource":${string(resource)}}`
     : `{"resource":${string(resource)},"entities":[${written.join(',')}]}`;

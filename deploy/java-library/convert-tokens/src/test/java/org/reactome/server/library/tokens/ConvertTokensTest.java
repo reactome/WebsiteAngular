@@ -288,8 +288,21 @@ class ConvertTokensTest {
      * quotes removed; none when it is then the interactor's accession.
      */
     private static String alias(String stored, String accession) {
-        String alias = stored == null || stored.isEmpty() ? null : stored.toUpperCase(Locale.ENGLISH).replaceAll("\"", "");
-        return Objects.equals(alias, accession) || alias == null ? null : alias.toUpperCase(Locale.ENGLISH);
+        String alias = stored == null || stored.isEmpty() ? null : upperCase(stored).replaceAll("\"", "");
+        return Objects.equals(alias, accession) || alias == null ? null : upperCase(alias);
+    }
+
+    /**
+     * String.toUpperCase as the deployed service's JDK 11 has it (Unicode 10), whichever JDK runs this test (the
+     * image's is 17): for the corpus's text, that is the English locale's, but Georgian's Mkhedruli letters
+     * (U+10D0 to U+10FF), which had no capitals until Unicode 11, are left as they are. Node holds JDK 11's
+     * whole mapping (tools/content-node/java-upper-case.ts); the corpus needs only this.
+     */
+    private static String upperCase(String text) {
+        StringBuilder upper = new StringBuilder();
+        text.codePoints().forEach(c -> upper.append(c >= 0x10D0 && c <= 0x10FF
+                ? new String(Character.toChars(c)) : new String(Character.toChars(c)).toUpperCase(Locale.ENGLISH)));
+        return upper.toString();
     }
 
     /** The largest expected file, in bytes. */

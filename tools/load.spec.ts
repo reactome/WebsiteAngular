@@ -46,6 +46,7 @@ const RUN_ON_LOAD = new Set([
   'tools/content-node/snapshot-psicquic-ontology',
   'tools/content-node/snapshot-rfd',
   'tools/content-node/snapshot-schema',
+  'tools/content-node/snapshot-upper-case',
   'tools/render/render',
 ]);
 

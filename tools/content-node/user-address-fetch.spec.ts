@@ -20,7 +20,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolverOptions } from 'node:dns';
 import {
   AddressRefusal,
+  CONNECTION_REFUSED,
   FAMILY_GRACE_MS,
+  REFUSAL_REASONS,
   type FetchOptions,
   type QueryResolver,
   type Resolved,
@@ -576,6 +578,44 @@ describe('fetching an address a visitor gave', () => {
       expect((await refusal(`http://files.test:${server.port}/${status}`)).status).toBe(422);
   });
 
+  // A custom PSICQUIC token's read answers with these (T022); TokenAnswerProbe saw each from Java.
+  it("gives HttpURLConnection's exception for an answer of 400 or more, at the address answering", async () => {
+    const server = await serve((request, response) => {
+      if (request.url === '/moved') response.writeHead(302, { location: '/404' });
+      else response.statusCode = Number(request.url?.slice(1));
+      response.end('not here');
+    });
+    const at = `http://files.test:${server.port}`;
+    const exceptions: (string | null)[] = [];
+    for (const path of ['/404', '/410', '/400', '/500', '/moved'])
+      exceptions.push((await refusal(`${at}${path}`)).javaException);
+    expect(exceptions).toEqual([
+      `java.io.FileNotFoundException: ${at}/404`,
+      `java.io.FileNotFoundException: ${at}/410`,
+      `java.io.IOException: Server returned HTTP response code: 400 for URL: ${at}/400`,
+      `java.io.IOException: Server returned HTTP response code: 500 for URL: ${at}/500`,
+      `java.io.FileNotFoundException: ${at}/404`,
+    ]);
+  });
+
+  it("gives Java's exception for a name that does not resolve and a connection refused, and none for node's own refusals", async () => {
+    expect((await refusal('http://nowhere.test/')).javaException).toBe(
+      'java.net.UnknownHostException: nowhere.test'
+    );
+    const closed = createHttp();
+    await new Promise<void>((ready) => closed.listen(0, '127.0.0.1', ready));
+    const port = portOf(closed);
+    await new Promise<void>((done) => closed.close(() => done()));
+    expect((await refusal(`http://files.test:${port}/`)).javaException).toBe(CONNECTION_REFUSED);
+    expect((await refusal('http://127.0.0.2/')).javaException).toBeNull();
+    const slow = {
+      ...BASE,
+      timeoutMs: 300,
+      resolve: () => new Promise<Resolved[]>(() => undefined),
+    };
+    expect((await refusal('http://slow.test/', slow)).javaException).toBeNull();
+  });
+
   it('ends a fetch whose server never answers within the deadline', async () => {
     const server = await serve(() => undefined);
     const started = Date.now();
@@ -1032,6 +1072,7 @@ describe('fetching an https address', () => {
     });
     expect(refused.status).toBe(422);
     expect(causeCode(refused)).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
+    expect([refused.kind, refused.publicReason]).toEqual(['certificate', 'certificate refused']);
   });
 
   it('refuses it even when NODE_TLS_REJECT_UNAUTHORIZED says not to check', async () => {
@@ -1069,6 +1110,78 @@ describe('fetching an https address', () => {
     const bare = await refusal(`https://127.0.0.1:${server.port}/`, options);
     expect(bare.status).toBe(422);
     expect(causeCode(bare)).toBe('ERR_TLS_CERT_ALTNAME_INVALID');
+  });
+});
+
+describe('what a refusal may tell a visitor', () => {
+  it('names its kind of failure, and no address, name or detail', async () => {
+    const steps = await serve((request, response) => {
+      const step = Number(/^\/(\d+)$/.exec(request.url ?? '')?.[1] ?? 0);
+      if (request.url === '/big') response.end('x'.repeat(2_000));
+      else if (request.url === '/never') return;
+      else if (step > 0) {
+        response.writeHead(307, { location: `/${step - 1}` });
+        response.end();
+      } else response.end('arrived');
+    });
+    const at = `http://files.test:${steps.port}`;
+    const inside = table({ 'inside.test': ['10.1.2.3'], 'files.test': ['127.0.0.1'] });
+    const options = { ...BASE, resolve: inside.resolve };
+    const gone = new AbortController();
+    setTimeout(() => gone.abort(), 100);
+    const cases: [string, FetchOptions][] = [
+      ['http://inside.test/', options],
+      ['http://127.0.0.2/', options],
+      ['ftp://files.test/', options],
+      ['not an address', options],
+      [`${at}/6`, options],
+      [`${at}/big`, options],
+      [`${at}/never`, { ...options, timeoutMs: 300 }],
+      [`${at}/never`, { ...options, signal: gone.signal }],
+      ['http://nowhere.test/', options],
+    ];
+    const told: [string, string][] = [];
+    for (const [address, given] of cases) {
+      const refused = await refusal(address, given);
+      expect(refused.publicReason).toBe(REFUSAL_REASONS[refused.kind]);
+      told.push([refused.kind, refused.publicReason]);
+    }
+    expect(told).toEqual([
+      ['not public', 'not a public address'],
+      ['not public', 'not a public address'],
+      ['scheme', 'scheme not allowed'],
+      ['unreadable', 'unreadable'],
+      ['redirects', 'too many redirects'],
+      ['too large', 'too large'],
+      ['timed out', 'timed out'],
+      ['cancelled', 'cancelled'],
+      ['unresolved', 'the name does not resolve'],
+    ]);
+    // A name resolving inside is told as Java tells a name that does not resolve.
+    expect((await refusal('http://inside.test/', options)).javaException).toBe(
+      'java.net.UnknownHostException: inside.test'
+    );
+    expect((await refusal('http://127.0.0.2/', options)).javaException).toBeNull();
+    // The detail, for the log, may name what a name resolved to; the reason never does.
+    expect((await refusal('http://inside.test/', options)).message).toContain('10.1.2.3');
+    for (const reason of Object.values(REFUSAL_REASONS))
+      expect(reason).not.toMatch(/\d|inside|files|nowhere|test/);
+  });
+});
+
+describe("the caller's own end", () => {
+  it('stops the fetch at once when the caller aborts, whatever the deadline', async () => {
+    const server = await serve(() => undefined);
+    const gone = new AbortController();
+    setTimeout(() => gone.abort(), 100);
+    const started = Date.now();
+    const refused = await refusal(`http://files.test:${server.port}/`, {
+      ...BASE,
+      timeoutMs: 10_000,
+      signal: gone.signal,
+    });
+    expect(refused.kind).toBe('cancelled');
+    expect(Date.now() - started).toBeLessThan(1_000);
   });
 });
 

@@ -8837,7 +8837,6 @@
     },
     "/ContentService/interactors/token/{token}": {
       "post": {
-        "x-contract": "not yet",
         "operationId": "getInteractors",
         "requestBody": {
           "content": {
@@ -8894,7 +8893,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Not yet described by the contract."
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceInteractors"
+                }
+              }
+            }
           },
           "404": {
             "description": "Could not find the given token",

@@ -1,3 +1,6 @@
+// @vitest-environment node
+//
+// (Node's modules read their tables from beside them, by a file URL.)
 import { createHash } from 'node:crypto';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -5,6 +8,7 @@ import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type StoredPairs, readToken } from '../../tools/content-node/custom-interactors-store.ts';
 import { JavaHashMap } from '../../tools/content-node/java-hashmap.ts';
+import { javaUpperCase } from '../../tools/content-node/java-upper-case.ts';
 
 /**
  * The token conversion (spec 033 T017), as node reads what it writes.
@@ -73,12 +77,13 @@ const accessionOf = (stored: string): string | null =>
   stored === '-' ? null : stored.replaceAll('"', '');
 
 /**
- * Interactor.setAlias then getAlias: none for an empty one; upper-cased and
- * quotes removed; none when it is then the interactor's accession.
+ * Interactor.setAlias then getAlias: none for an empty one; upper-cased (by
+ * JDK 11: Georgian stays as it is) and quotes removed; none when it is then
+ * the interactor's accession.
  */
 function aliasOf(stored: string | null, accession: string | null): string | null {
-  const alias = stored ? stored.toUpperCase().replaceAll('"', '') : null;
-  return alias === null || alias === accession ? null : alias;
+  const alias = stored ? javaUpperCase(stored).replaceAll('"', '') : null;
+  return alias === null || alias === accession ? null : javaUpperCase(alias);
 }
 
 /** A token read of one accession, from what node's store read. */

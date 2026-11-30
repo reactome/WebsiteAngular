@@ -115,6 +115,7 @@ describe("each route's produced type", () => {
       '/ContentService/download/{filename}': ['application/x-www-form-urlencoded', 'text/plain'],
       '/ContentService/interactors/psicquic/molecules/{resource}/details': ['text/plain'],
       '/ContentService/interactors/psicquic/molecules/{resource}/summary': ['text/plain'],
+      '/ContentService/interactors/token/{token}': ['text/plain'],
       '/ContentService/contact': null,
     });
   });

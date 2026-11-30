@@ -13,7 +13,8 @@
  *   already used falls through to "other". Most clients drop one over 15
  *   characters; BIND prefers UniProt over psi-mi; ChEMBL takes the first
  *   usable "unknown" alias. The Interactor model then upper-cases it,
- *   removes quotes, and gives none for one equal to the accession.
+ *   removes quotes, and gives none for one equal to the accession. Every
+ *   upper-casing is JDK 11's (javaUpperCase), not node's (T022).
  * - **The psi-mi alias test** is `[a-zA-Z0-9\s:-_]{2,15}`, where `:-_` is
  *   the range from ':' to '_', not three characters.
  * - **The score** is the first intact-miscore, else the first miscore
@@ -24,6 +25,7 @@
  *   order, empty ones kept.
  */
 import type { JavaHashMap } from './java-hashmap.ts';
+import { javaUpperCase } from './java-upper-case.ts';
 import type { Cluster } from './psicquic-cluster.ts';
 import type { Confidence } from './psicquic-mitab.ts';
 
@@ -109,7 +111,7 @@ function baseAlias(others: Others): string | null {
     }
   }
   const chosen = psimi || uniprot || other;
-  return chosen.length > ALIAS_LIMIT ? null : chosen.toUpperCase();
+  return chosen.length > ALIAS_LIMIT ? null : javaUpperCase(chosen);
 }
 
 function baseAcc(databases: string): (accs: Accs) => string {
@@ -195,7 +197,7 @@ export function clientFor(resource: string): Client {
               else if (other === '') other = first(others, db);
             }
             const chosen = entrez || biogrid || other;
-            return chosen === '' ? null : chosen.toUpperCase();
+            return chosen === '' ? null : javaUpperCase(chosen);
           },
         }
       );
@@ -211,7 +213,7 @@ export function clientFor(resource: string): Client {
             else if (other === '') other = first(others, db);
           }
           const chosen = psimi || uniprot || other;
-          return chosen === '' ? null : chosen.toUpperCase();
+          return chosen === '' ? null : javaUpperCase(chosen);
         },
       });
     case 'BIND':
@@ -228,7 +230,7 @@ export function clientFor(resource: string): Client {
           }
           // UniProt before psi-mi here, unlike the other clients.
           const chosen = uniprot || bind || psimi;
-          return chosen === '' ? null : chosen.toUpperCase();
+          return chosen === '' ? null : javaUpperCase(chosen);
         },
       });
     case 'CHEMBL':
@@ -253,7 +255,7 @@ export function clientFor(resource: string): Client {
               }
           }
           const chosen = uniprot || psimi;
-          return chosen === '' ? null : chosen.toUpperCase();
+          return chosen === '' ? null : javaUpperCase(chosen);
         },
       });
     case 'MENTHA': {
@@ -303,7 +305,7 @@ export function clientFor(resource: string): Client {
  */
 function modelAlias(acc: string, alias: string | null): string | null {
   if (alias === null || alias === '') return null;
-  const stored = alias.toUpperCase().replaceAll('"', '');
+  const stored = javaUpperCase(alias).replaceAll('"', '');
   return stored === acc ? null : stored;
 }
 

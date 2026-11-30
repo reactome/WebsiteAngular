@@ -10,6 +10,7 @@ import {
   NOT_RESPONDING,
   PsicquicFailure,
   fetchInteractions,
+  laneCount,
   javaUrlEncode,
   serviceAddress,
 } from './psicquic-fetch.ts';
@@ -203,6 +204,22 @@ describe('fetchInteractions', () => {
     server.close();
     expect(results.map((r) => r.status)).toEqual(['fulfilled', 'fulfilled', 'rejected']);
     expect(server.seen).toHaveLength(2);
+  });
+
+  it('forgets a server’s lane once nothing runs or waits in it', async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    const before = laneCount();
+    const servers = await Promise.all([1, 2, 3].map(() => stub(() => ({ body: `${LINE}\n` }))));
+    await Promise.all(
+      servers.flatMap((server) => ['A1', 'A2'].map((acc) => fetchInteractions(server.base, acc)))
+    );
+    for (const server of servers) server.close();
+    expect(laneCount()).toBe(before);
+    // A server whose fetches fail leaves none behind either.
+    const failing = await stub(() => ({ status: 500 }));
+    await Promise.allSettled(['A1', 'A2'].map((acc) => fetchInteractions(failing.base, acc)));
+    failing.close();
+    expect(laneCount()).toBe(before);
   });
 });
 

@@ -37,10 +37,11 @@ export interface Made {
  * The key for an operation, a resource as the path gave it, and accessions
  * in Java's order. One accession's details by GET are an operation of their
  * own: a failed fetch fails the GET, where a POST leaves it out, so the two
- * never share an answer being made.
+ * never share an answer being made. A custom PSICQUIC service's (T022) is
+ * keyed by its address, whichever token names it.
  */
 export function cacheKey(
-  operation: 'details' | 'details of one' | 'summary',
+  operation: 'details' | 'details of one' | 'summary' | 'custom',
   resource: string,
   accessions: string[]
 ): string {

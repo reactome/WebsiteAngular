@@ -129,7 +129,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
   — #1138. In `user-address-fetch.ts`, a leaf that throws `AddressRefusal` (422, or 431 for too large, with Java's message) for T022 and T023 to answer. The name is resolved by the module, by c-ares (A and AAAA, cancelled at the deadline, holding none of libuv's threads), and refused if any address it gives is not public: IANA's special-purpose IPv4 blocks, anything outside IPv6's 2000::/3 and its special blocks, and an IPv4 address mapped or translated into IPv6 judged as that IPv4 address. Literal addresses are checked after the URL parser normalises them (`2130706433`, `0x7f000001`). The connection is pinned: `http.request`'s own `lookup` answers only the checked addresses, and checks each again as it hands it over, before any byte is sent. The host stays the name, so SNI and the certificate check are the name's, with `rejectUnauthorized` set explicitly. Redirects (300, 301, 302, 303, 307, 308) are followed by hand, at most 5, each hop checked. One deadline covers the lookup, the connection and the body, and settles the fetch whatever the request's state; a 101 or a connection closed before an answer is a 422. The size is counted while reading. A 400 or more is a 422, and credentials in the address are never sent, as in Java. 151 cases (every refused range's first and last address and both neighbours among them), against servers on 127.0.0.1 and 127.0.0.2 (loopback, so refused, but listening, so a bypass would be seen), with the spec's own CA made by `openssl`. 30 mutants, all caught; the review's fixes 19 more, 18 caught and one equivalent (a `close` listener behind the `upgrade` one). **Declared** (security fixes, for T026): certificates checked; one deadline; size counted while reading; one fetch; no address that is not public, at any hop; only http and https (Java reads a `file:` address, then answers 500); redirects at most 5, 308 included, across schemes (Java: 20, of 300–303 and 307, not 308, never across schemes; a 305's Location is Java's proxy, node's content is the 305's body).
 
-- [ ] T022 [US2] Reading by token, in `tools/content-node/interactors-custom-endpoints.ts` with its spec:
+- [x] T022 [US2] Reading by token, in `tools/content-node/interactors-custom-endpoints.ts` with its spec:
   - the body split on `,` `;` newline or tab and trimmed, into Java's `HashSet` order;
   - stored pairs answered from `byIdentifier` through Java's `HashSet<CustomInteraction>` (hash `hA × hB`, equal whichever way round) and the stable sort and reverse;
   - each accession and alias as interactor-core's `Interactor` gives it back (`setAcc`/`getAcc`: quotes removed, `-` none; `setAlias`/`getAlias`: none when empty, upper-cased, quotes removed, none when it is then the accession), the upper-casing JDK 11's own (Unicode 10, the English locale), not node's: the two differ on 184 code points (Georgian `ა`, U+10D0, among them), so a table of those exceptions with a corpus case such as `ა` pinned by T017's probe, and a quote-only alias (Java answers `""`), and side A the one whose accession so given is the one asked for (T017's `java-answers.json`, from the deployed classes, has each case);
@@ -138,9 +138,36 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
   T002's custom PSICQUIC recording is weak: its placeholder service's interactions scored below 0.45, so Java's answer was empty. Record one more, from a stub whose interactions pass the filter, before relying on it.
 
+  — #1143. In `interactors-custom-endpoints.ts` (not routed: `NOT_YET_ROUTED`, T026), with its contract row. Java's answers come from `fixtures/TokenAnswerProbe.java`, the deployed service's own controller, managers and mapper run offline on JDK 11, with no request to a running service. It answered 33 token reads, all matched byte for byte: T017's corpus, extended here, and ten custom services at its own stub MITAB server, including T002's MINT answers, whose interactions pass and fail the 0.45 filter, and each way a fetch fails. Node also gives T002's recorded token reads for uploads it parsed and stored itself. JDK 11's upper case comes from JDK 11 itself (`snapshot-upper-case.ts`, `upper-case-jdk11.json`, 1,396 code points; node differs on 184) and is used for the PSICQUIC clients' aliases too. A custom service is cached by its address. **Found:**
+  - Jackson's UTF-8 generator escapes every surrogate, even in a pair (`\uD83D\uDE00`), and so does `psicquic-answer` now.
+  - NaN and the infinities are written as strings.
+  - Evidence `id#` is Java's `ArrayIndexOutOfBoundsException` (a 500 with its message), and `id##db` a `NullPointerException`.
+  - A partner stored as `-` makes the whole read Java's "Something unexpected" 500.
+  - A custom service's failure is `HttpURLConnection`'s exception text (now on `AddressRefusal.javaException`), or psimitab's `Exception parsing line N: [columns]`.
+  - A blank line and an unreadable score are answered unwrapped.
+
+  Review fixes:
+  - a refusal's detail (what a name resolved to, TLS detail) is logged, never answered: the 500 gives the failure's kind alone (`AddressRefusal.publicReason`);
+  - a custom service's fetches take places in psicquic-fetch's per-server lanes and stop when the visitor goes. A read stops fetching at `CUSTOM_PSICQUIC_REQUEST_MS` (300 s, nginx's read timeout, contracts/settings.md);
+  - the registry path answers Toolbox's `ArrayIndexOutOfBoundsException` for evidence with no database as Java does (Mentha's `#`, checked on the deployed classes);
+  - entity accessions keep a no-break space, as `String.trim` does.
+
+  51 mutants, 46 caught. Five survived: two equivalent (code removed), one unreachable branch (removed), a null score no parser stores, and MINT's client in place of the generic one (identical on every input tried). The review fixes added 24 mutants, all caught.
+
+  **Declared** (T026), where Java fetches each accession in turn, live and with no limit:
+  - a failure only node has is the same 500 with a fixed reason: `not a public address`, `timed out`, `too large`, `certificate refused`, `too many redirects`, `scheme not allowed`, `unreadable`, `unreachable`, `cancelled` or `too busy`;
+  - connection failures other than a refusal (EHOSTUNREACH, ECONNRESET, a connect timeout) are `unreachable`, where Java names `NoRouteToHostException` or `SocketException`;
+  - `UnknownHostException` names the host as the URL parser gives it: lower case, IDN as punycode;
+  - a redirect's address is written normalised (`url.href`);
+  - each fetch takes a place in the service's per-server lane (`too busy` past the queue) and ends within `PSICQUIC_TIMEOUT_MS`;
+  - a read stops at `CUSTOM_PSICQUIC_REQUEST_MS`, and when its visitor goes (a visitor gone before it was counted, even before the handler listened, shares nothing and starts nothing). Identical reads in flight share one, which stops only when every visitor waiting for it has gone, and is then forgotten and never kept; a visitor arriving as the last one left asks again;
+  - a name that resolves only to addresses that are not public is answered as one that does not resolve (`java.net.UnknownHostException: <host>`), so the answer is no map of internal names; a literal address that is not public is `not a public address`;
+  - an idle per-server lane is forgotten;
+  - a complete answer is kept a day in the PSICQUIC cache, by address, within the registry answers' cap.
+
 - [ ] T023 [US2] The four uploads, in `tools/content-node/interactors-custom-endpoints.ts`:
   - content, form (the types Java's sniffing accepts; 415 otherwise), and by address (Java's file-name encoding of the address; through T021; too large 431, unreadable or refused 422);
-  - registering a custom PSICQUIC service, which only parses the address, as Java does;
+  - registering a custom PSICQUIC service, which only parses the address, as Java does, and stores it with the `/` Java's ParserUtils adds to one without (the store's `psicquicRegistration` does; T022's reads append the accession to it);
   - `UPLOAD_MAX_BYTES` on every form (the upload routes' own `bodyLimit`), and `UPLOAD_RATE_PER_MINUTE` per client keyed on nginx's `X-Real-IP`, never `X-Forwarded-For`.
   - `byIdentifier` written in the order a Java token read would see it: Kryo reads each stored set back into `new HashSet<>(Math.max((int) (n / .75f) + 1, 16))`, so each set's pairs, in the order the parse's set yields them, are added to a set of that capacity and written in its order (contracts/token-store.md, "Read back is not as written"; found by T017). Node's store writes the parse's order today (`custom-interactors-store.ts`, `parsed.byIdentifier`). Spec cases with an identifier of 12 pairs and of 24, where the two orders differ, each checked against Java's order read back;
   - the largest accepted upload (50 MB of the shortest pairs) measured end to end, parse to stored file to token read: T020's store writes each file as one JSON string, and some millions of pairs could pass V8's string limit (about 536 million characters) and fail with a RangeError (500). If it does, or comes close, write the file as a stream.
