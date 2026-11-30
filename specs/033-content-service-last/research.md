@@ -154,3 +154,18 @@ Run against beta's Java service, 29–30 Nov 2026, one pair at a time with a two
 - **POST summary** was compared on 9 of the 20 pathways (126 pairs: the 3 pilot pathways and the 6 smallest events). Java took 2 to 60 minutes over each summary of more than ten identifiers (node: 1 to 15 s), and comparing the rest would have taken days of Java's time and the third-party servers'. Node computes a summary from the same fetched and scored interactions as the details, which were compared on all 20.
 
 **Left unmatched: nothing.** No part needs the fallback (R4), so `deploy/java-library` gains nothing for PSICQUIC.
+
+## R9. The interactors panel before and after the route moved (T031, SC-001)
+
+**Method.** A scripted browser (Playwright's Chromium) opened each pathway in the Pathway Browser on beta, opened the interactors panel, and timed how long after that every resource's count showed: IntAct and the thirteen PSICQUIC resources. Each pathway was visited twice, each visit in a fresh browser (so nothing came from the browser's own cache), 30 seconds apart. "Before" was taken on 30 Nov 2026 with the four PSICQUIC operations answered by Java; "after" the same day, once T016 (#1140) had moved them to node on beta. Node had not been asked for these pathways through the panel before the "after" run, so its first visit fetched from the third-party services. Every request answered 200 in both runs.
+
+| Pathway       | Before, first visit | Before, second visit | After, first visit | After, second visit |
+| ------------- | ------------------: | -------------------: | -----------------: | ------------------: |
+| R-HSA-112409  |               9.6 s |                8.5 s |              5.8 s |              0.07 s |
+| R-HSA-9839373 |               9.0 s |                9.3 s |              5.3 s |              0.05 s |
+| R-HSA-109606  |              12.9 s |               11.8 s |             10.1 s |              0.09 s |
+
+- **Same counts.** Every resource showed the same count before and after, on all three pathways.
+- **Second visit:** every count showed within 0.1 s, from node's cache. Before, a second visit took as long as the first, because Java keeps nothing between requests. **SC-001 is met** (within 1 second for resources asked in the last day).
+- **First visit:** each PSICQUIC request took 5.1 to 12.9 s with Java and 1.1 to 10.1 s with node. Node waits on the same third-party servers, so the slowest one sets the time; it is quicker on the whole because it makes no ontology calls per request (R1's snapshot) and fetches four at a time from each server (R3).
+- IntAct, answered by node before and after, took 0.3 s or less throughout.
