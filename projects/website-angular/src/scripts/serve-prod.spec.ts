@@ -410,12 +410,12 @@ describe('serve-prod and the API roots', () => {
   });
 
   for (const api of [
-    // A path still answered by Java (spec 010: the PSICQUIC interactors stay
-    // there). /database/version, then /query/{id}/displayName, then
+    // A path still answered by Java (spec 033 US2: custom interactors' tokens).
+    // /database/version, then /query/{id}/displayName, then
     // /query/abridged/{id}, then /pathways/top/{species}/curated, then
-    // /detail/{id}/getSubGraph, were the example until each moved to the node
-    // content service.
-    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
+    // /detail/{id}/getSubGraph, then the PSICQUIC queries, were the example
+    // until each moved to the node content service.
+    '/ContentService/interactors/token/0123456789abcdef0123456789abcdef',
     '/ContentService/v3/api-docs',
     '/AnalysisService/v3/api-docs',
     '/ContentService/swagger-ui/index.html',

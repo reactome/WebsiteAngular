@@ -338,6 +338,12 @@ describe('the dev server proxy', () => {
     '/ContentService/contact',
     // The PSICQUIC services the Pathway Browser can draw interactors from.
     '/ContentService/interactors/psicquic/resources',
+    // Their interactors: one accession's or many accessions', details and
+    // counts (spec 033).
+    '/ContentService/interactors/psicquic/molecules/IntAct/details',
+    '/ContentService/interactors/psicquic/molecules/IntAct/summary/',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
+    '/ContentService/interactors/psicquic/molecule/InnateDB-All/P04637/summary?x=1',
     // The API description generated from the shared contract (spec 016, T028).
     '/ContentService/openapi.json',
     // A batch of objects by id (POST), and as a map.
@@ -383,12 +389,13 @@ describe('the dev server proxy', () => {
     // The interactor endpoints node does not serve.
     '/ContentService/interactors/static/molecule/P04637/summary/x',
     '/ContentService/interactors/static/molecules/pathways',
-    '/ContentService/interactors/psicquic/molecules/IntAct/details',
+    '/ContentService/interactors/psicquic/molecules/IntAct/pathways',
+    '/ContentService/interactors/psicquic/molecules/IntAct/details/x',
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
     '/ContentService/interactors/psicquic/resources/x',
     // Java's own description, and a near miss of node's.
     '/ContentService/v3/api-docs',
     '/ContentService/openapi.jsonx',
-    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
     '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/static/molecule/P04637/details.pdf',
     // Spring's own 404s: no species, or more after it.
