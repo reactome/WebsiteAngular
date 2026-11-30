@@ -98,6 +98,11 @@ beforeAll(async () => {
     const acc = decodeURIComponent(encoded.replace(/\+/g, ' '));
     let status = 200;
     let body = '';
+    if (name === 'slowmint') {
+      // MINT's answers, each 200 ms late, so reads overlap.
+      setTimeout(() => response.end(MINT.has(acc) ? mitab(acc) : ''), 200);
+      return;
+    }
     if (name === 'mint' || name === 'partial') {
       if (name === 'partial' && acc === 'Q14204') status = 500;
       else if (MINT.has(acc)) body = mitab(acc);
@@ -156,6 +161,9 @@ afterAll(() => {
 const placed = (text: string) =>
   text.replaceAll('{stub}', stubBase).replaceAll('{closed}', closedBase);
 
+/** Whether a stopped fetch takes 300 ms to fail, as one might mid-connection. */
+let slowToStop = false;
+
 /** What the service fetched through user-address-fetch, and with what bounds. */
 const fetched: { address: string; options: FetchOptions }[] = [];
 
@@ -180,17 +188,21 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
           );
         else resolve(Buffer.concat(chunks));
       });
-    }).on('error', (error: Error & { code?: string }) =>
-      reject(
-        new AddressRefusal(
-          422,
-          options.signal?.aborted ? 'cancelled' : 'unreachable',
-          error.message,
-          error,
-          error.code === 'ECONNREFUSED' ? CONNECTION_REFUSED : undefined
-        )
-      )
-    );
+    }).on('error', (error: Error & { code?: string }) => {
+      const fail = () =>
+        reject(
+          new AddressRefusal(
+            422,
+            options.signal?.aborted ? 'cancelled' : 'unreachable',
+            error.message,
+            error,
+            error.code === 'ECONNREFUSED' ? CONNECTION_REFUSED : undefined
+          )
+        );
+      // A fetch slow to give up once stopped holds its read in flight a while.
+      if (slowToStop && options.signal?.aborted) setTimeout(fail, 300);
+      else fail();
+    });
   });
 }
 
@@ -400,7 +412,68 @@ describe("the bounds on a custom service's fetches", () => {
   beforeEach(() => {
     inFlight = 0;
     mostInFlight = 0;
+    slowToStop = false;
     for (const token of ['PSI-401', 'PSI-402', 'PSI-403']) slow(token);
+    writeFileSync(
+      path.join(store, 'PSI-404.json'),
+      JSON.stringify({
+        format: 1,
+        kind: 'psicquic',
+        summary: { token: 'PSI-404', name: 'slow MINT' },
+        url: `${stubBase}/slowmint/`,
+      })
+    );
+  });
+
+  /** A read whose visitor goes after `ms`. */
+  function leaving(token: string, body: string, ms: number) {
+    const sent = httpRequest({
+      host: '127.0.0.1',
+      port: servicePort,
+      method: 'POST',
+      path: `/ContentService/interactors/token/${token}`,
+      headers: { 'content-type': 'text/plain' },
+    });
+    sent.on('error', () => undefined);
+    sent.end(body);
+    setTimeout(() => sent.destroy(), ms);
+  }
+  const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("gives a visitor still waiting Java's answer when another sharing the read has gone", async () => {
+    const three = 'P04637,Q14204,Q13409';
+    const java = javaAnswers.find((a) => a.token === 'PSI-101' && a.body === three);
+    leaving('PSI-404', three, 100);
+    await settle(20);
+    const staying = await ask('PSI-404', three);
+    expect({ status: staying.status, body: staying.body }).toEqual({
+      status: 200,
+      body: java?.answer.replace('"resource":"PSI-101"', '"resource":"PSI-404"'),
+    });
+    // One read made for both, not one each.
+    expect(asked).toHaveLength(3);
+  });
+
+  it('asks again for a visitor who arrived as the last one sharing a read left', async () => {
+    const three = 'P04637,Q14204,Q13409';
+    const java = javaAnswers.find((a) => a.token === 'PSI-101' && a.body === three);
+    slowToStop = true;
+    leaving('PSI-404', three, 100);
+    // The read is stopped at 100 ms, and still in flight until 400.
+    await settle(150);
+    const arrived = await ask('PSI-404', three);
+    expect({ status: arrived.status, body: arrived.body }).toEqual({
+      status: 200,
+      body: java?.answer.replace('"resource":"PSI-101"', '"resource":"PSI-404"'),
+    });
+  });
+
+  it('stops a shared read once every visitor waiting for it has gone', async () => {
+    leaving('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8', 300);
+    leaving('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8', 300);
+    await settle(1_200);
+    expect(asked.length).toBeLessThanOrEqual(2);
+    expect(inFlight).toBe(0);
   });
   afterEach(() => {
     delete process.env['PSICQUIC_PER_SERVER'];
@@ -423,18 +496,19 @@ describe("the bounds on a custom service's fetches", () => {
   it('fails a fetch at once when its lane\'s queue is full: "too busy"', async () => {
     process.env['PSICQUIC_PER_SERVER'] = '1';
     process.env['PSICQUIC_QUEUE'] = '1';
-    const answers = await Promise.all([
-      ask('PSI-401', 'A1'),
-      ask('PSI-402', 'B1'),
-      ask('PSI-403', 'C1'),
-    ]);
-    expect(answers.map((a) => a.status)).toEqual([200, 200, 500]);
-    expect(answers[2].body).toBe(
-      error(
-        500,
-        'INTERNAL_SERVER_ERROR',
-        'PSI-403',
-        'Error querying your PSICQUIC Resource: too busy'
+    const tokens = ['PSI-401', 'PSI-402', 'PSI-403'];
+    const answers = await Promise.all(tokens.map((token) => ask(token, token)));
+    // Whichever arrived last finds the one place taken and the one queued.
+    const refused = tokens.filter((_token, i) => answers[i]?.status === 500);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 500]);
+    expect(refused.map((token) => answers[tokens.indexOf(token)]?.body)).toEqual(
+      refused.map((token) =>
+        error(
+          500,
+          'INTERNAL_SERVER_ERROR',
+          token,
+          'Error querying your PSICQUIC Resource: too busy'
+        )
       )
     );
     expect(asked).toHaveLength(2);

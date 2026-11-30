@@ -152,7 +152,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
   - the registry path answers Toolbox's `ArrayIndexOutOfBoundsException` for evidence with no database as Java does (Mentha's `#`, checked on the deployed classes);
   - entity accessions keep a no-break space, as `String.trim` does.
 
-  51 mutants, 46 caught. Five survived: two equivalent (code removed), one unreachable branch (removed), a null score no parser stores, and MINT's client in place of the generic one (identical on every input tried). The review fixes added 15 mutants, all caught.
+  51 mutants, 46 caught. Five survived: two equivalent (code removed), one unreachable branch (removed), a null score no parser stores, and MINT's client in place of the generic one (identical on every input tried). The review fixes added 19 mutants, all caught.
 
   **Declared** (T026), where Java fetches each accession in turn, live and with no limit:
   - a failure only node has is the same 500 with a fixed reason: `not a public address`, `timed out`, `too large`, `certificate refused`, `too many redirects`, `scheme not allowed`, `unreadable`, `unreachable`, `cancelled` or `too busy`;
@@ -160,7 +160,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
   - `UnknownHostException` names the host as the URL parser gives it: lower case, IDN as punycode;
   - a redirect's address is written normalised (`url.href`);
   - each fetch takes a place in the service's per-server lane (`too busy` past the queue) and ends within `PSICQUIC_TIMEOUT_MS`;
-  - a read stops at `CUSTOM_PSICQUIC_REQUEST_MS` and when the visitor goes. Identical reads in flight share one, so a first visitor's going ends the others';
+  - a read stops at `CUSTOM_PSICQUIC_REQUEST_MS`, and when its visitor goes. Identical reads in flight share one, which stops only when every visitor waiting for it has gone, and is then never kept; a visitor arriving as the last one left asks again;
   - a complete answer is kept a day in the PSICQUIC cache, by address, within the registry answers' cap.
 
 - [ ] T023 [US2] The four uploads, in `tools/content-node/interactors-custom-endpoints.ts`:

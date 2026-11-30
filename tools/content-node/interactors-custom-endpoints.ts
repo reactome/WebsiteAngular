@@ -45,8 +45,9 @@
  *   services; one past the queue is `too busy`) and ends within
  *   PSICQUIC_TIMEOUT_MS;
  * - a read stops fetching at CUSTOM_PSICQUIC_REQUEST_MS (`timed out`), and
- *   as soon as the visitor has gone. Identical reads in flight share one
- *   (the cache's), so a first visitor's going ends the others' too;
+ *   as soon as its visitor has gone. Identical reads in flight share one
+ *   (the cache's), which stops only when every visitor waiting for it has
+ *   gone (sharedAnswer);
  * - a complete answer is kept a day in the PSICQUIC cache, by the service's
  *   address, within the registry answers' cap.
  */
@@ -63,7 +64,7 @@ import {
   detailsJson,
   detailsOf,
 } from './psicquic-answer.ts';
-import { cacheKey, cachedAnswer } from './psicquic-cache.ts';
+import { type Made, cacheKey, cachedAnswer } from './psicquic-cache.ts';
 import { JavaNumberFormat, clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
 import { PsicquicFailure, enterLane, javaUrlEncode } from './psicquic-fetch.ts';
@@ -158,6 +159,7 @@ const TOO_BUSY = 'too busy';
  * when, CUSTOM_PSICQUIC_REQUEST_MS after it began, it stops fetching.
  */
 interface Bounds {
+  /** Every visitor waiting for this read has gone. */
   readonly gone: AbortSignal;
   readonly ends: number;
 }
@@ -228,6 +230,63 @@ async function customPsicquic(url: string, accessions: string[], bounds: Bounds)
   return answered;
 }
 
+/** One answer being made for every visitor waiting for it, and how many still are. */
+interface Shared {
+  readonly stop: AbortController;
+  waiters: number;
+}
+const sharing = new Map<string, Shared>();
+
+/** The most times a visitor still waiting asks again for an answer others' going stopped. */
+const ASK_AGAIN = 3;
+
+/**
+ * The cache's answer for `key`, made by `make` once for every visitor
+ * asking for it at once (cachedAnswer shares it). The making stops only
+ * when every visitor waiting for it has gone: one going is no longer
+ * counted, and the last going stops it. A stopped making is never kept
+ * (cachedAnswer keeps only an answer), and a visitor still there whose
+ * answer it was meant to be (one arriving as the last one left) asks again.
+ */
+async function sharedAnswer(
+  key: string,
+  gone: AbortSignal,
+  make: (stop: AbortSignal) => Promise<Made>
+): Promise<string> {
+  for (let attempt = 1; ; attempt += 1) {
+    const found = sharing.get(key);
+    const mine: Shared = found ?? { stop: new AbortController(), waiters: 0 };
+    if (!found) sharing.set(key, mine);
+    mine.waiters += 1;
+    const forget = () => {
+      if (sharing.get(key) === mine) sharing.delete(key);
+    };
+    const leave = () => {
+      mine.waiters -= 1;
+      if (mine.waiters > 0) return;
+      mine.stop.abort();
+      forget();
+    };
+    gone.addEventListener('abort', leave, { once: true });
+    try {
+      return await cachedAnswer(key, () => make(mine.stop.signal));
+    } catch (failure) {
+      const stoppedForOthers =
+        !gone.aborted &&
+        failure instanceof CustomPsicquicFailure &&
+        failure.message === REFUSAL_REASONS.cancelled;
+      if (stoppedForOthers && attempt < ASK_AGAIN) continue;
+      throw failure;
+    } finally {
+      if (!gone.aborted) {
+        gone.removeEventListener('abort', leave);
+        mine.waiters -= 1;
+        if (mine.waiters === 0) forget();
+      }
+    }
+  }
+}
+
 /** The start of an answer written for no resource, which a token's own replaces. */
 const NO_RESOURCE = '{"resource":""';
 
@@ -246,11 +305,17 @@ async function tokenAnswer(
       CUSTOM
     );
   // Kept for the address, whichever token names it: written for none, then this one's.
-  const bounds = { gone, ends: Date.now() + settings.customPsicquicRequestMs() };
-  const body = await cachedAnswer(cacheKey('custom', stored.url, accessions), async () => ({
-    body: detailsJson('', await customPsicquic(stored.url, accessions, bounds), CUSTOM),
-    complete: true,
-  }));
+  const body = await sharedAnswer(
+    cacheKey('custom', stored.url, accessions),
+    gone,
+    async (stop) => {
+      const bounds = { gone: stop, ends: Date.now() + settings.customPsicquicRequestMs() };
+      return {
+        body: detailsJson('', await customPsicquic(stored.url, accessions, bounds), CUSTOM),
+        complete: true,
+      };
+    }
+  );
   return detailsJson(token, []).slice(0, -1) + body.slice(NO_RESOURCE.length);
 }
 
