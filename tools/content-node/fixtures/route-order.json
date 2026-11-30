@@ -87,6 +87,7 @@
   "POST /ContentService/interactors/psicquic/molecules/{resource}/details",
   "GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary",
   "POST /ContentService/interactors/psicquic/molecules/{resource}/summary",
+  "POST /ContentService/interactors/token/{token}",
   "GET /ContentService/exporter/diagram/{id}",
   "GET /ContentService/exporter/event/{id}",
   "GET /ContentService/exporter/document/event/{id}",

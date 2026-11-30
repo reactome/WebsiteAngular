@@ -18,7 +18,6 @@
  * a timeout on each fetch; at most a few fetches at once per server -- is
  * research R3, declared.
  */
-import { readFileSync } from 'node:fs';
 import { javaError, unexpectedFailure } from './answers.ts';
 import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
 import type { Endpoint, Request } from './endpoint.ts';
@@ -29,34 +28,9 @@ import { JavaNumberFormat, clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
 import { PsicquicFailure, fetchInteractions, serviceAddress } from './psicquic-fetch.ts';
 import type { MitabInteraction } from './psicquic-mitab.ts';
-import type { Ontology } from './psicquic-score.ts';
+import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
 import { pathId, rawSegment } from './spring.ts';
-
-/**
- * The ontology terms the MI-score reads: OLS4's first page per branch, as
- * the deployed Java service receives them (T009's snapshot, retaken by
- * snapshot-psicquic-ontology.ts). Read once, on the first query.
- */
-let ontology: Ontology | undefined;
-function ontologyTerms(): Ontology {
-  if (ontology) return ontology;
-  const read: unknown = JSON.parse(
-    readFileSync(new URL('fixtures/psicquic-ontology.json', import.meta.url), 'utf8')
-  );
-  const branches =
-    typeof read === 'object' && read !== null && 'branches' in read ? read.branches : null;
-  if (typeof branches !== 'object' || branches === null)
-    throw new Error('psicquic-ontology.json holds no branches');
-  const terms: Ontology = {};
-  for (const [branch, children] of Object.entries(branches)) {
-    if (!Array.isArray(children) || !children.every((c) => typeof c === 'string'))
-      throw new Error(`psicquic-ontology.json: ${branch} is not a list of terms`);
-    terms[branch] = children;
-  }
-  ontology = terms;
-  return terms;
-}
 
 /**
  * `work` for each item, at most `limit` at once, results in the items' order.

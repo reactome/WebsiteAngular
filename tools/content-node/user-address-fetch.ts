@@ -60,20 +60,44 @@ import type { Duplex } from 'node:stream';
  * envelope: its status, Spring's reason, Java's message (null for the 422,
  * whose UnprocessableEntityException has none), and, as this error's own
  * message, what went wrong, for the log only.
+ *
+ * `javaException` is the exception HttpURLConnection would have thrown for
+ * the same failure, as its toString, where Java fails the same way: an
+ * answer of 400 or more, a name that does not resolve, a connection refused.
+ * A custom PSICQUIC token's read writes it into its 500 (T022); a failure
+ * only node has (a refused address, the deadline, the size) has none.
  */
 export class AddressRefusal extends Error {
   readonly status: 422 | 431;
   readonly reason: 'UNPROCESSABLE_ENTITY' | 'REQUEST_HEADER_FIELDS_TOO_LARGE';
   readonly javaMessage: string | null;
-  constructor(status: 422 | 431, detail: string, cause?: unknown) {
+  readonly javaException: string | null;
+  constructor(status: 422 | 431, detail: string, cause?: unknown, javaException?: string) {
     super(detail, cause === undefined ? undefined : { cause });
     this.status = status;
     this.reason = status === 422 ? 'UNPROCESSABLE_ENTITY' : 'REQUEST_HEADER_FIELDS_TOO_LARGE';
     this.javaMessage = status === 422 ? null : 'Requested entity is too large';
+    this.javaException = javaException ?? null;
   }
 }
 
-const unreadable = (detail: string, cause?: unknown) => new AddressRefusal(422, detail, cause);
+const unreadable = (detail: string, cause?: unknown, javaException?: string) =>
+  new AddressRefusal(422, detail, cause, javaException);
+
+/** HttpURLConnection's exception for a connection refused, on JDK 11 and Linux. */
+export const CONNECTION_REFUSED =
+  'java.net.ConnectException: Connection refused (Connection refused)';
+
+/**
+ * HttpURLConnection's exception for an answer of 400 or more, `address`
+ * being the one it was asked at: 404 and 410 a FileNotFoundException, any
+ * other an IOException.
+ */
+export function answeredException(status: number, address: string): string {
+  return status === 404 || status === 410
+    ? `java.io.FileNotFoundException: ${address}`
+    : `java.io.IOException: Server returned HTTP response code: ${String(status)} for URL: ${address}`;
+}
 const tooLarge = (detail: string) => new AddressRefusal(431, detail);
 
 /** One address a name resolves to, as dns.lookup gives it. */
@@ -352,7 +376,8 @@ async function checkedAddresses(
     deadline.signal,
     deadline.ends - Date.now()
   ).catch((caught: unknown) => {
-    throw unreadable(`${host} does not resolve`, caught);
+    // A lookup the deadline ended has lost the race to it already (beforeDeadline).
+    throw unreadable(`${host} does not resolve`, caught, `java.net.UnknownHostException: ${host}`);
   });
   const refused = found.find((one) => !allowed(one.address, options));
   if (refused) throw unreadable(`${host} resolves to ${refused.address}, not a public address`);
@@ -469,7 +494,12 @@ async function fetchWithin(
     }
     if (status >= 400) {
       response.destroy();
-      throw unreadable(`answered ${status}`);
+      // Java names the address as it was given, or as a redirect gave it.
+      throw unreadable(
+        `answered ${status}`,
+        undefined,
+        answeredException(status, hop === 0 ? address : url.href)
+      );
     }
     const declared = Number(response.headers['content-length']);
     if (Number.isFinite(declared) && declared > options.maxBytes) {
@@ -496,6 +526,10 @@ export async function fetchUserAddress(address: string, options: FetchOptions): 
   } catch (caught) {
     if (caught instanceof AddressRefusal) throw caught;
     if (signal.aborted) throw unreadable('timed out', caught);
-    throw unreadable(caught instanceof Error ? caught.message : 'failed', caught);
+    const refused =
+      caught instanceof Error && 'code' in caught && caught.code === 'ECONNREFUSED'
+        ? CONNECTION_REFUSED
+        : undefined;
+    throw unreadable(caught instanceof Error ? caught.message : 'failed', caught, refused);
   }
 }

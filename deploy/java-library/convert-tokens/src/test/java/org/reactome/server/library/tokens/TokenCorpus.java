@@ -47,6 +47,10 @@ final class TokenCorpus {
     static final String TIE_FIRST = "TIEA1";
     static final String TIE_SECOND = "TIEA52";
 
+    /** Two partners of TIEX at one score, in one order in TIEX's set as stored and the other in a token read's. */
+    static final String TIE_X_FIRST = "TIEXA1";
+    static final String TIE_X_SECOND = "TIEXA2";
+
     /** The four tokens that convert, by kind of upload. */
     static final Map<String, String> CONVERTED = new LinkedHashMap<>();
 
@@ -186,7 +190,33 @@ final class TokenCorpus {
                 row("Q13409", "DYNC1I2", "Q8TF09", "q8tf09", 0.5, "10000022"),
                 row("Q13409", "DYNC1I2", "\"Q96FJ2\"", "\"dynll2\"", 0.5, "10000023"),
                 row("Q13409", "DYNC1I2", "-", null, 0.5, "10000024"),
-                row("\"P61981\"", null, "Q13409", "DYNC1I2", 0.5, "10000025")));
+                row("\"P61981\"", null, "Q13409", "DYNC1I2", 0.5, "10000025"),
+                // Upper-cased as JDK 11 does it (Unicode 10, with no Georgian capitals), not as a later JDK or
+                // node does; and an alias of quotes alone, which is then empty (spec 033 T022).
+                row("O60331", "ა", "Q9UBP0", "\"\"", 0.5, "10000026"),
+                // Evidence a token read cannot write: "id#" has no database (an ArrayIndexOutOfBoundsException),
+                // "id##db" an empty one (a NullPointerException); and two databases, "ʂ" before "b" in the
+                // map JDK 11's upper case puts them in, where a later one's (Ʂ) would put "b" first.
+                row("O60332", null, "Q9UBP1", null, 0.5, "10000027#"),
+                row("O60333", null, "Q9UBP2", null, 0.5, "10000028##intact"),
+                row("O60334", null, "Q9UBP3", null, 0.5, "10000029#ʂ"),
+                row("O60334", null, "Q9UBP3", null, 0.5, "10000030#b"),
+                // Trimmed as String.trim trims, once "_HUMAN" is gone: a no-break space kept, a control
+                // character removed.
+                row("O60335", "p53\u00a0", "Q9UBP4", "\u0001x_human ", 0.5, "10000031"),
+                // Aliases that are, once upper-cased, the accession: none.
+                row("O60336", "O60336", "Q9UBP5", "q9ubp5", 0.5, "10000032"),
+                // 0.0 before -0.0 in ZERO's set, so a sort that took them as equal would answer them
+                // the other way round.
+                row("ZERO", null, "ZEROA1", null, 0.0, "10000033"),
+                row("ZERO", null, "ZEROA2", null, -0.0, "10000034")));
+        // TIEX: two pairs at one score, TIEXA1 before TIEXA2 in a set of 32 buckets and after it in one of
+        // 16; with eleven more under TIEX as an alias, CustomResource.get's set has 32 and the token read's
+        // second set, of the two that name TIEX, 16, which is the order answered.
+        rows.add(row("TIEX", null, TIE_X_FIRST, null, 0.5, "10000035"));
+        rows.add(row("TIEX", null, TIE_X_SECOND, null, 0.5, "10000036"));
+        for (int i = 1; i <= 11; i++)
+            rows.add(row("TIEXB" + i, "TIEX", "TIEXC" + i, null, 0.5, String.valueOf(10000036 + i)));
         return upload("placeholder-extended-é", "données-名.txt", rows,
                 List.of("Line 18 has been removed: its score is below 0.45.", "Liné 19 «quoted»\tand a tab"));
     }

@@ -20,6 +20,7 @@
  * - **A term under two parents takes the parent that comes later in a fixed
  *   HashMap order** of the parents, as Java's map is filled.
  */
+import { readFileSync } from 'node:fs';
 import { JavaHashMap } from './java-hashmap.ts';
 
 const f = Math.fround;
@@ -164,4 +165,29 @@ export function miScore(
   a = f(a + f(method * 1));
   a = f(a + f(publication * 1));
   return f(a / f(3));
+}
+
+/**
+ * The ontology terms the MI-score reads: OLS4's first page per branch, as
+ * the deployed Java service receives them (T009's snapshot, retaken by
+ * snapshot-psicquic-ontology.ts). Read once, on the first query.
+ */
+let ontology: Ontology | undefined;
+export function ontologyTerms(): Ontology {
+  if (ontology) return ontology;
+  const read: unknown = JSON.parse(
+    readFileSync(new URL('fixtures/psicquic-ontology.json', import.meta.url), 'utf8')
+  );
+  const branches =
+    typeof read === 'object' && read !== null && 'branches' in read ? read.branches : null;
+  if (typeof branches !== 'object' || branches === null)
+    throw new Error('psicquic-ontology.json holds no branches');
+  const terms: Ontology = {};
+  for (const [branch, children] of Object.entries(branches)) {
+    if (!Array.isArray(children) || !children.every((c) => typeof c === 'string'))
+      throw new Error(`psicquic-ontology.json: ${branch} is not a list of terms`);
+    terms[branch] = children;
+  }
+  ontology = terms;
+  return terms;
 }

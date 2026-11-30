@@ -20,6 +20,10 @@ tools/content-node/fixtures/interactors-java/ontology
 # The token conversion's own output and Java's answers (spec 033 T017),
 # compared byte for byte by its test.
 deploy/java-library/convert-tokens/src/test/resources
+# Java's answers to token reads, written by TokenAnswerProbe.java (spec 033
+# T022), and JDK 11's upper case, written by snapshot-upper-case.ts.
+tools/content-node/fixtures/custom-interactors-token-answers.json
+tools/content-node/upper-case-jdk11.json
 
 # Generated, not authored
 # Written by tools/content-node/snapshot-jsoup/JsoupTables.java from Jsoup's jar.

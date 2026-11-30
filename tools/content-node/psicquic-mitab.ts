@@ -75,13 +75,17 @@ export interface MitabInteraction {
 /**
  * Why an answer could not be read, in the two ways Java fails: a blank line,
  * which escapes the reader (`blank`), and any other bad line, which the reader
- * wraps as a PsimiTabException (`line`).
+ * wraps as a PsimiTabException (`line`). That exception's own message is
+ * `javaMessage`: the line's number and its columns (Arrays.toString), not the
+ * cause, which is this error's message.
  */
 export class MitabError extends Error {
   readonly kind: 'blank' | 'line';
-  constructor(kind: 'blank' | 'line', message: string) {
+  readonly javaMessage: string;
+  constructor(kind: 'blank' | 'line', message: string, javaMessage = message) {
     super(message);
     this.kind = kind;
+    this.javaMessage = javaMessage;
   }
 }
 
@@ -787,7 +791,11 @@ export function readMitab(
       out.push(interaction(columns, longerLines));
     } catch (error) {
       const cause = error instanceof Error ? error.message : String(error);
-      throw new MitabError('line', `Exception parsing line ${String(index)}: ${cause}`);
+      throw new MitabError(
+        'line',
+        `Exception parsing line ${String(index)}: ${cause}`,
+        `Exception parsing line ${String(index)}: [${columns.join(', ')}]`
+      );
     }
     index += 1;
   }
