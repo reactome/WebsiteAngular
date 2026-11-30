@@ -104,7 +104,8 @@ RUN set -eu; \
 # The entry point as the image runs it, on the image's JRE: the tests' store
 # converted to the very files the tests expect. A stage of its own, so the
 # store stays out of the image; the image takes the entry point from here, so
-# no build skips the check.
+# no build skips the check. Each check is a command of its own: under set -e
+# only the last of an && list would stop the build.
 FROM eclipse-temurin:17-jre AS convert-tokens-check
 COPY --from=convert-tokens /convert-tokens/target/convert-tokens.jar /app/convert-tokens/convert-tokens.jar
 COPY --from=convert-tokens /convert-tokens/target/lib /app/convert-tokens/lib
@@ -115,7 +116,10 @@ RUN set -eu; \
     chmod 755 /usr/local/bin/convert-tokens; \
     status=0; convert-tokens /check/store > /check/report || status=$?; \
     [ "$status" -eq 1 ]; \
-    grep -qx 'read: 14' /check/report && grep -qx 'converted: 4' /check/report && grep -qx 'failed: 10' /check/report; \
+    grep -qx 'read: 14' /check/report; \
+    grep -qx 'converted: 4' /check/report; \
+    grep -qx 'failed: 10' /check/report; \
+    grep -qx 'largest: [0-9]* bytes' /check/report; \
     for f in /check/expected/*.json; do cmp "$f" "/check/store/$(basename "$f")"; done
 
 FROM eclipse-temurin:17-jre

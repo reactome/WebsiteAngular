@@ -28,8 +28,9 @@ import java.util.stream.Stream;
  * <p>Each file is read exactly as content-service's {@code TupleManager} reads it (content-service 7b9eceb), with
  * interactor-core 1.1.5's own model classes, so what is converted is what a token read would have answered from.
  *
- * <p>It prints the contract's report and nothing else: the number of files read, converted and failed, and for
- * each failure the token and the exception's class. No content of any upload is printed. It exits 0 when every
+ * <p>It prints the contract's report and nothing else: the number of files read, converted and failed, the size of
+ * the largest file made (in bytes, those too large included), and for each failure the token and the exception's
+ * class. No content of any upload is printed. It exits 0 when every
  * file converted, 1 when any failed, 2 when not given one folder.
  *
  * <p>A {@code <token>.json} is never replaced: a token that already has one is a failure, and its file stays as
@@ -42,6 +43,13 @@ public final class ConvertTokens {
 
     static final String NOT_A_TOKEN = "not a token's name";
 
+    /**
+     * The largest {@code <token>.json} written, in bytes. Node reads a token's file into one string, which V8
+     * holds to 2^29 - 24 (536,870,888) UTF-16 units, and a file's UTF-8 bytes are never fewer than its units: a
+     * file of more could not be read, so its token fails here (contracts/token-store.md).
+     */
+    static final long MAX_JSON_BYTES = 500_000_000L;
+
     private ConvertTokens() {
     }
 
@@ -50,6 +58,10 @@ public final class ConvertTokens {
     }
 
     static int run(String[] args, PrintStream out, PrintStream err) {
+        return run(args, out, err, MAX_JSON_BYTES);
+    }
+
+    static int run(String[] args, PrintStream out, PrintStream err, long maxJsonBytes) {
         if (args.length != 1) {
             err.println("Usage: convert-tokens <folder of <token>.bin files>");
             return 2;
@@ -68,6 +80,7 @@ public final class ConvertTokens {
             return 2;
         }
         int converted = 0;
+        long largest = 0;
         List<String> failures = new ArrayList<>();
         for (Path file : files) {
             String name = file.getFileName().toString();
@@ -77,7 +90,10 @@ public final class ConvertTokens {
                 continue;
             }
             try {
-                write(folder, token, TokenJson.of(token, read(file)));
+                byte[] json = TokenJson.of(token, read(file)).getBytes(StandardCharsets.UTF_8);
+                largest = Math.max(largest, json.length);
+                if (json.length > maxJsonBytes) throw new TokenTooLargeException();
+                write(folder, token, json);
                 converted += 1;
             } catch (Exception | StackOverflowError | OutOfMemoryError e) {
                 // The class alone: a message may quote what the file holds.
@@ -87,6 +103,7 @@ public final class ConvertTokens {
         out.println("read: " + files.size());
         out.println("converted: " + converted);
         out.println("failed: " + failures.size());
+        out.println("largest: " + largest + " bytes");
         for (String failure : failures) out.println("failed " + failure);
         return failures.isEmpty() ? 0 : 1;
     }
@@ -124,10 +141,10 @@ public final class ConvertTokens {
      * Written aside, then linked to its name, which fails rather than replace a file already there (as node's
      * store writes). The aside file is removed either way.
      */
-    private static void write(Path folder, String token, String json) throws IOException {
+    private static void write(Path folder, String token, byte[] json) throws IOException {
         Path aside = folder.resolve(token + "." + UUID.randomUUID() + ".tmp");
         try {
-            Files.write(aside, json.getBytes(StandardCharsets.UTF_8), StandardOpenOption.CREATE_NEW);
+            Files.write(aside, json, StandardOpenOption.CREATE_NEW);
             Files.createLink(folder.resolve(token + ".json"), aside);
         } finally {
             Files.deleteIfExists(aside);

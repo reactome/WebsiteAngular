@@ -65,8 +65,10 @@ final class TokenCorpus {
     private TokenCorpus() {
     }
 
+    /** Writes the store into the folder, and prints the converted tokens: tuple, extended, PSI-MITAB, PSICQUIC. */
     public static void main(String[] args) throws Exception {
         write(Path.of(args[0]));
+        System.out.println(String.join(" ", CONVERTED.values()));
     }
 
     /** Every file of the store, in a folder of its own. */
@@ -155,7 +157,8 @@ final class TokenCorpus {
      * The extended format: aliases and evidence; P04637 in twelve pairs, so its set is read back at another
      * capacity (32) than it was written at (16); ties in score, two of them in one bucket; every double the contract names
      * (NaN, both infinities, negative zero, the smallest, a large and a small one); a pair again, reversed, with
-     * new evidence and other aliases, which the parser adds again; and names and values beyond ASCII.
+     * new evidence and other aliases, which the parser adds again; names and values beyond ASCII; and aliases
+     * and accessions that a token read writes otherwise than they are stored.
      */
     static TupleResult extended() throws NoSuchAlgorithmException {
         List<CustomInteraction> rows = new ArrayList<>(List.of(
@@ -175,7 +178,15 @@ final class TokenCorpus {
                 row("Q14204", "DYNC1H1-ALT", "P04637", "P53-ALT", 0.9, "10000014"),
                 row("Ünïcödé-ß", "名前", "Q-😀", "al\"ias\\", 0.6, "pmid:\"quoted\" \uD800 lone"),
                 row("P04637", "TP53", "Ünïcödé-ß", "名前", 0.5, "10000015"),
-                row("Q13409", "DYNC1I2", "O14576", "DYNC1I1", 0.5, "10000016")));
+                row("Q13409", "DYNC1I2", "O14576", "DYNC1I1", 0.5, "10000016"),
+                // Aliases as a token read writes them (Interactor.setAlias, getAlias): upper-cased, quotes
+                // removed, none when it is the accession; an accession's quotes removed, and "-" none at all.
+                row("Q13409", "DYNC1I2", "O43237", "dync1li2", 0.5, "10000020"),
+                row("Q13409", "DYNC1I2", "Q9NP97", "Q9NP97", 0.5, "10000021"),
+                row("Q13409", "DYNC1I2", "Q8TF09", "q8tf09", 0.5, "10000022"),
+                row("Q13409", "DYNC1I2", "\"Q96FJ2\"", "\"dynll2\"", 0.5, "10000023"),
+                row("Q13409", "DYNC1I2", "-", null, 0.5, "10000024"),
+                row("\"P61981\"", null, "Q13409", "DYNC1I2", 0.5, "10000025")));
         return upload("placeholder-extended-é", "données-名.txt", rows,
                 List.of("Line 18 has been removed: its score is below 0.45.", "Liné 19 «quoted»\tand a tab"));
     }

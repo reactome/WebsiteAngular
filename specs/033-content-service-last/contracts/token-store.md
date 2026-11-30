@@ -34,6 +34,7 @@ A token is either an upload's (32 lower-case hexadecimal digits) or a custom PSI
 - **`pairs`** holds each `TreeInteraction` the sets hold once, in the order first met in `byIdentifier`: one object under several identifiers (its A, B and their aliases) is one pair, and two equal ones (A-B and B-A, which the extended parser can store both of) are two. A pair no set holds is not written.
 - **`confidence`** is written as Java's `Double` writes it: 1.0 for a two-column tuple, the file's own value for the extended format, the computed score for PSI-MITAB. Every double is kept. A double JSON has no number for is the string Jackson writes for it in Java's answers (`WRITE_NAN_AS_STRINGS`, on by default and left on by content-service's `ObjectMapperConfig`; checked with jackson-databind 2.13.4.2 on JDK 11): `"NaN"`, `"Infinity"`, `"-Infinity"`. The extended format keeps a `NaN` score (its check `score < 0.45` is false for it), so these occur. Negative zero is the number `-0.0` as Jackson writes it, or the string `"-0.0"`, which node writes because `JSON.stringify` drops the sign; both read as negative zero. Any other string is a malformed file.
 - **Every field the stored classes have is written.** interactor-core 1.1.5's `TupleResult` holds the summary, the `CustomResource` (its radix tree) and the warnings; `Summary` the token, the two counts, the file name and the name; `TreeInteraction` the score, the evidence, the two identifiers and their aliases; `CustomPsicquicResource` the summary and the address. Kryo stores fields, so a stored object holds these and nothing else. The conversion fails a token whose object does not fit this shape (another class, a pair without both identifiers, a list holding a null, a summary with no name or naming another token, a custom service's summary with an upload's fields), rather than write it short; T018's runs on the real stores say whether any does.
+- **A file node can read whole.** Node reads a token's file into one string, which V8 holds to 2^29 − 24 (536,870,888) UTF-16 units, never more than the file's UTF-8 bytes. The conversion refuses a token whose file would be larger than 500,000,000 bytes (`ConvertTokens.MAX_JSON_BYTES`): it fails with `TokenTooLargeException`, and nothing is written for it.
 - **A file is never changed once written.** A custom PSICQUIC registration whose token already names a different service is refused (research R5), where Java overwrites.
 
 **The folder and its files:**
@@ -47,9 +48,10 @@ A token is either an upload's (32 lower-case hexadecimal digits) or a custom PSI
 read: 7
 converted: 4
 failed: 3
+largest: 3566 bytes
 failed 0123456789abcdef0123456789abcdef com.esotericsoftware.kryo.KryoException
 failed PSI--7 java.nio.file.FileAlreadyExistsException
 failed not-a-token.bin not a token's name
 ```
 
-"Read" counts every `.bin` file in the folder; other files are not the conversion's. A `.bin` whose name is neither token's form is a failure, and is not read. A token that has a `<token>.json` already is a failure, and its file is left as it was. It exits 0 when every file converted, 1 when any failed.
+"Largest" is the size in bytes of the largest file the conversion made, a token refused for its size included, for T018 to record. "Read" counts every `.bin` file in the folder; other files are not the conversion's. A `.bin` whose name is neither token's form is a failure, and is not read. A token that has a `<token>.json` already is a failure, and its file is left as it was. It exits 0 when every file converted, 1 when any failed.

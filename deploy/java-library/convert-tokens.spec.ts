@@ -12,19 +12,28 @@ import { JavaHashMap } from '../../tools/content-node/java-hashmap.ts';
  * `convert-tokens/src/test/resources/convert-tokens/` holds what the
  * conversion's own test (ConvertTokensTest) checks it writes, byte for byte,
  * for a store written as the Java service writes one: each converted token's
- * `<token>.json`, and `java-answers.json`, Java's answer to a token read of
- * every identifier each upload holds (and two it does not), made by
- * CustomInteractorManager's path from the file read back. Here node's store
- * reads those files, and the same path is taken from what it read: Java's
+ * `<token>.json`; and `java-answers.json`, the deployed service's own answer
+ * to a token read of every identifier each upload holds (and two it does
+ * not), written by `convert-tokens/probe/TokenReadProbe.java` with the
+ * service's classes from the same store. Here node's store reads the
+ * converted files, and the same path is taken from what it read: Java's
  * HashSet<CustomInteraction> built from `byIdentifier` (CustomResource.get),
- * those naming the accession kept in a new one, the accession put on side A,
- * a stable sort by score and its reverse.
+ * those naming the accession kept in a new one, each accession and alias as
+ * interactor-core's Interactor gives it back, the accession put on side A, a
+ * stable sort by score and its reverse.
  */
 const RESOURCES = path.join(__dirname, 'convert-tokens/src/test/resources/convert-tokens');
 const EXPECTED = path.join(RESOURCES, 'expected');
 
-type Row = [string, string | null, string, string | null, number | null, string[]];
-type JavaRow = [string, string | null, string, string | null, string | null, string[]];
+type Row = [string | null, string | null, string | null, string | null, number | null, string[]];
+type JavaRow = [
+  string | null,
+  string | null,
+  string | null,
+  string | null,
+  string | null,
+  string[],
+];
 const javaAnswers = JSON.parse(
   readFileSync(path.join(RESOURCES, 'java-answers.json'), 'utf8')
 ) as Record<string, Record<string, JavaRow[]> | { name: string; url: string }>;
@@ -59,6 +68,19 @@ function compareScores(a: number | null, b: number | null): number {
   return Object.is(a, -0) ? -1 : 1;
 }
 
+/** Interactor.setAcc then getAcc: quotes removed; "-" is the IntAct id, which a custom pair has none of. */
+const accessionOf = (stored: string): string | null =>
+  stored === '-' ? null : stored.replaceAll('"', '');
+
+/**
+ * Interactor.setAlias then getAlias: none for an empty one; upper-cased and
+ * quotes removed; none when it is then the interactor's accession.
+ */
+function aliasOf(stored: string | null, accession: string | null): string | null {
+  const alias = stored ? stored.toUpperCase().replaceAll('"', '') : null;
+  return alias === null || alias === accession ? null : alias;
+}
+
 /** A token read of one accession, from what node's store read. */
 function answer(stored: StoredPairs, accession: string): Row[] {
   const copied = customInteractions(
@@ -67,11 +89,13 @@ function answer(stored: StoredPairs, accession: string): Row[] {
   const named = customInteractions(
     copied.filter((pair) => accession === pair.idA || accession === pair.idB)
   );
-  const rows = named.map((p): Row =>
-    accession === p.idA
-      ? [p.idA, p.aliasA, p.idB, p.aliasB, p.confidence, p.evidence]
-      : [p.idB, p.aliasB, p.idA, p.aliasA, p.confidence, p.evidence]
-  );
+  const rows = named.map((p): Row => {
+    const [a, b] = [accessionOf(p.idA), accessionOf(p.idB)];
+    const [aliasA, aliasB] = [aliasOf(p.aliasA, a), aliasOf(p.aliasB, b)];
+    return accession === a
+      ? [a, aliasA, b, aliasB, p.confidence, p.evidence]
+      : [b, aliasB, a, aliasA, p.confidence, p.evidence];
+  });
   // Array.prototype.sort is stable, as Collections.sort is.
   return rows.sort((x, y) => compareScores(x[4], y[4])).reverse();
 }

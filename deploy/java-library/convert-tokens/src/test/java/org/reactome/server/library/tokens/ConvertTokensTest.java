@@ -31,7 +31,9 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -46,11 +48,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * The token conversion over a store written as the Java service writes one (TokenCorpus).
  *
- * <p>Its files are compared byte for byte with {@code src/test/resources/convert-tokens/}: each converted
- * token's {@code <token>.json}, and {@code java-answers.json}, Java's own answer to a token read of each
- * identifier, made by CustomInteractorManager's path from the file read back. Node's spec
- * ({@code deploy/java-library/convert-tokens.spec.ts}) reads those same files with node's store, and checks it
- * answers as Java does. {@code -Dconvert-tokens.update=true} writes them afresh.
+ * <p>Its files are compared byte for byte with {@code src/test/resources/convert-tokens/expected/}, each
+ * converted token's {@code <token>.json} ({@code -Dconvert-tokens.update=true} writes them afresh). Beside them,
+ * {@code java-answers.json} is the deployed service's own answer to a token read of each identifier, written by
+ * {@code probe/TokenReadProbe.java} with the service's classes from this store; this test's {@link #answer} must
+ * give the same, and node's spec ({@code deploy/java-library/convert-tokens.spec.ts}) reads the converted files
+ * with node's store and checks it answers the same.
  */
 class ConvertTokensTest {
 
@@ -77,7 +80,7 @@ class ConvertTokensTest {
     }
 
     @Test
-    void reportsCountsAndEachFailuresTokenAndClass() {
+    void reportsCountsAndEachFailuresTokenAndClass() throws IOException {
         List<String> failures = new ArrayList<>(List.of(
                 TokenCorpus.UNREADABLE + " com.esotericsoftware.kryo.KryoException",
                 TokenCorpus.TRUNCATED + " com.esotericsoftware.kryo.io.KryoBufferUnderflowException",
@@ -90,7 +93,7 @@ class ConvertTokensTest {
                 TokenCorpus.NULL_EVIDENCE + " org.reactome.server.library.tokens.UnconvertibleTokenException",
                 TokenCorpus.SERVICE_WITH_COUNTS + " org.reactome.server.library.tokens.UnconvertibleTokenException"));
         Collections.sort(failures);
-        StringBuilder expected = new StringBuilder("read: 14\nconverted: 4\nfailed: 10\n");
+        StringBuilder expected = new StringBuilder("read: 14\nconverted: 4\nfailed: 10\nlargest: " + largest() + " bytes\n");
         for (String failure : failures) expected.append("failed ").append(failure).append('\n');
         assertEquals(expected.toString(), out.replace(System.lineSeparator(), "\n"));
         assertEquals("", err);
@@ -185,7 +188,38 @@ class ConvertTokensTest {
         // Escaped, so a lone surrogate is written as itself, not as UTF-8's `?`.
         byte[] text = (JSON.writerWithDefaultPrettyPrinter().with(JsonWriteFeature.ESCAPE_NON_ASCII)
                 .writeValueAsString(answers) + "\n").getBytes(StandardCharsets.UTF_8);
-        same(text, RESOURCES.resolve("java-answers.json"));
+        // Never written by this test: it is the deployed service's.
+        assertEquals(Files.readString(RESOURCES.resolve("java-answers.json")), new String(text, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void failsATokenTooLargeForNodeAndReportsTheLargest(@TempDir Path small) throws Exception {
+        TokenCorpus.write(small);
+        long largest = largest();
+        String biggest = TokenCorpus.CONVERTED.get("extended");
+        assertEquals(largest, Files.size(RESOURCES.resolve("expected").resolve(biggest + ".json")));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        PrintStream report = new PrintStream(bytes, true, StandardCharsets.UTF_8);
+        assertEquals(1, ConvertTokens.run(new String[]{small.toString()}, report, report, largest - 1));
+        String text = bytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n");
+        // Made, so counted among the largest, but refused and not written.
+        assertTrue(text.startsWith("read: 14\nconverted: 3\nfailed: 11\nlargest: " + largest + " bytes\n"), text);
+        assertTrue(text.contains("\nfailed " + biggest + " org.reactome.server.library.tokens.TokenTooLargeException\n"), text);
+        assertFalse(Files.exists(small.resolve(biggest + ".json")));
+    }
+
+    @Test
+    void writesATokenOfExactlyTheLimit(@TempDir Path exact) throws Exception {
+        TokenCorpus.write(exact);
+        PrintStream quiet = new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8);
+        assertEquals(1, ConvertTokens.run(new String[]{exact.toString()}, quiet, quiet, largest()));
+        assertTrue(Files.exists(exact.resolve(TokenCorpus.CONVERTED.get("extended") + ".json")));
+    }
+
+    @Test
+    void theLimitIsBelowWhatNodeCanHoldInOneString() {
+        // V8's longest string, in UTF-16 units; a file's UTF-8 bytes are never fewer than its units.
+        assertTrue(ConvertTokens.MAX_JSON_BYTES < (1L << 29) - 24);
     }
 
     @Test
@@ -201,7 +235,7 @@ class ConvertTokensTest {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         PrintStream report = new PrintStream(bytes, true, StandardCharsets.UTF_8);
         assertEquals(0, ConvertTokens.run(new String[]{empty.toString()}, report, report));
-        assertEquals("read: 0\nconverted: 0\nfailed: 0\n", bytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n"));
+        assertEquals("read: 0\nconverted: 0\nfailed: 0\nlargest: 0 bytes\n", bytes.toString(StandardCharsets.UTF_8).replace(System.lineSeparator(), "\n"));
     }
 
     /**
@@ -209,7 +243,8 @@ class ConvertTokensTest {
      * the stored set copied by CustomResource.get, those naming the accession as A or B into a new HashSet,
      * the accession put on side A, sorted by score (Interaction.compareTo: a null first, then Double.compareTo)
      * and reversed. Each interaction as its fields: A, its alias, B, its alias, the score as Double.toString
-     * writes it, the evidence.
+     * writes it, the evidence; each accession and alias as interactor-core's Interactor gives them back
+     * ({@link #accession}, {@link #alias}), and side A the one whose accession, so given, is the one asked for.
      */
     static List<List<Object>> answer(CustomResource resource, String accession) {
         Set<CustomInteraction> set = new HashSet<>();
@@ -219,12 +254,14 @@ class ConvertTokensTest {
         List<List<Object>> interactions = new ArrayList<>();
         List<Double> scores = new ArrayList<>();
         for (CustomInteraction c : set) {
-            boolean onA = accession.equals(c.getInteractorIdA());
+            String a = accession(c.getInteractorIdA()), b = accession(c.getInteractorIdB());
+            String aliasA = alias(c.getInteractorAliasA(), a), aliasB = alias(c.getInteractorAliasB(), b);
+            boolean onA = accession.equals(a);
             List<Object> interaction = new ArrayList<>();
-            interaction.add(onA ? c.getInteractorIdA() : c.getInteractorIdB());
-            interaction.add(onA ? c.getInteractorAliasA() : c.getInteractorAliasB());
-            interaction.add(onA ? c.getInteractorIdB() : c.getInteractorIdA());
-            interaction.add(onA ? c.getInteractorAliasB() : c.getInteractorAliasA());
+            interaction.add(onA ? a : b);
+            interaction.add(onA ? aliasA : aliasB);
+            interaction.add(onA ? b : a);
+            interaction.add(onA ? aliasB : aliasA);
             interaction.add(c.getConfidenceValue() == null ? null : c.getConfidenceValue().toString());
             interaction.add(c.getEvidence() == null ? List.of() : new ArrayList<>(c.getEvidence()));
             interactions.add(interaction);
@@ -239,6 +276,29 @@ class ConvertTokensTest {
         });
         Collections.reverse(order);
         return order.stream().map(interactions::get).collect(Collectors.toList());
+    }
+
+    /** Interactor.setAcc then getAcc: quotes removed; "-" is the IntAct id, which a custom pair has none of. */
+    private static String accession(String stored) {
+        return stored.equals("-") ? null : stored.replaceAll("\"", "");
+    }
+
+    /**
+     * Interactor.setAlias then getAlias: none for an empty one; upper-cased (the service's locale, English) and
+     * quotes removed; none when it is then the interactor's accession.
+     */
+    private static String alias(String stored, String accession) {
+        String alias = stored == null || stored.isEmpty() ? null : stored.toUpperCase(Locale.ENGLISH).replaceAll("\"", "");
+        return Objects.equals(alias, accession) || alias == null ? null : alias.toUpperCase(Locale.ENGLISH);
+    }
+
+    /** The largest expected file, in bytes. */
+    private static long largest() throws IOException {
+        long largest = 0;
+        try (Stream<Path> files = Files.list(RESOURCES.resolve("expected"))) {
+            for (Path file : (Iterable<Path>) files::iterator) largest = Math.max(largest, Files.size(file));
+        }
+        return largest;
     }
 
     /** TupleManager.read, line for line, apart from the conversion's own copy. */
