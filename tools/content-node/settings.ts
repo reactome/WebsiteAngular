@@ -83,6 +83,15 @@ export const settings = {
   uploadMaxBytes: (): number => positiveInteger('UPLOAD_MAX_BYTES', 52_428_800),
   /** Uploads a minute from one client. */
   uploadRatePerMinute: (): number => positiveInteger('UPLOAD_RATE_PER_MINUTE', 10),
+  /** Reads of a custom interactors token a minute from one client. */
+  tokenReadRatePerMinute: (): number => positiveInteger('TOKEN_READ_RATE_PER_MINUTE', 120),
+  /**
+   * The token store's cap on disk: past it, with nothing old enough to
+   * remove, a new upload or registration is refused (503). Java's checker's
+   * own cap, 2.5 GB.
+   */
+  customInteractorsMaxBytes: (): number =>
+    positiveInteger('CUSTOM_INTERACTORS_MAX_BYTES', 2_684_354_560),
 
   /** The Solr core's URL, without credentials (solr.ts refuses one with them). */
   solrUrl: (): string => envSetting('SOLR_URL'),

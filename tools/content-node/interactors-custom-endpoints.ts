@@ -31,13 +31,22 @@
  *   for content or an address's body past it (Java has no limit there);
  *   without a Content-Length, a form's 413 names no size;
  * - UPLOAD_RATE_PER_MINUTE uploads a minute from one client, nginx's
- *   X-Real-IP (never X-Forwarded-For, which a request sets itself), then
- *   the 429 with Retry-After;
- * - a parse past the worker's heap, or a file past what node reads back
- *   (custom-interactors-store's bound), is the 413, nothing kept; more than
- *   two at once wait, and past twenty waiting it is the 503;
+ *   X-Real-IP (never X-Forwarded-For, which a request sets itself), an IPv6
+ *   address by its /64 (clientOf), then the 429 with Retry-After, before
+ *   the body is read;
+ * - uploads under way at once are bounded before their body is read: the
+ *   workers and those waiting for one, and four times UPLOAD_MAX_BYTES of
+ *   bodies (an upload by address at UPLOAD_MAX_BYTES), past either the 503
+ *   with Retry-After;
+ * - a parse past the worker's heap or its time (custom-interactors-worker),
+ *   or a file past what node reads back (custom-interactors-store's bound),
+ *   is the 413, nothing kept; more than two at once wait, and past twenty
+ *   waiting it is the 503; a visitor gone stops their worker;
+ * - a store past CUSTOM_INTERACTORS_MAX_BYTES, with nothing old enough to
+ *   remove, refuses new uploads and registrations (the 503);
  * - a multipart body node cannot parse is the 500 without Java's nested
- *   detail;
+ *   detail (any multipart/* body is read first, as commons-fileupload does,
+ *   so a broken one is the 500 before the 415);
  * - an address is fetched once, within user-address-fetch's bounds (T021).
  *
  * **The read by token**, /interactors/token/{token}: the interactors a
@@ -91,8 +100,12 @@
  *   (the cache's), which stops only when every visitor waiting for it has
  *   gone (sharedAnswer);
  * - a complete answer is kept a day in the PSICQUIC cache, by the service's
- *   address, within the registry answers' cap.
+ *   address, within the registry answers' cap;
+ * - TOKEN_READ_RATE_PER_MINUTE reads a minute from one client (as uploads
+ *   are counted), then the 429; a large upload's file (TOKEN_APART) is read
+ *   on a worker, past its heap or time the 503.
  */
+import { isIPv6 } from 'node:net';
 import type { CustomPsicquicResource, TupleResult } from '../../projects/contract/interactors.ts';
 import { type JsonMember, RawJson, javaError, nonEmptyJson, unexpectedFailure } from './answers.ts';
 import {
@@ -102,18 +115,24 @@ import {
   plainTextProblem,
   unreadableCharset,
 } from './body.ts';
+import { CUSTOM, pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal } from './custom-interactors-parse.ts';
 import {
-  type StoredPairs,
   StoreRefusal,
   readToken,
   storePsicquic,
+  tokenFileSize,
 } from './custom-interactors-store.ts';
-import { type UploadKept, storeUploadApart } from './custom-interactors-worker.ts';
-import type { Answer, Endpoint, Request } from './endpoint.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import {
+  TOKEN_APART,
+  type UploadKept,
+  VisitorGone,
+  readTokenApart,
+  storeUploadApart,
+  workerLimits,
+} from './custom-interactors-worker.ts';
+import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
-import { javaUpperCase } from './java-upper-case.ts';
 import {
   type AnswerInteraction,
   JavaAnswerFailure,
@@ -139,77 +158,8 @@ import {
 } from './java-url.ts';
 import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-address-fetch.ts';
 
-/** TokenController's CUSTOM_RESOURCE_NAME: the resource a token's URLs are made for. */
-const CUSTOM = 'custom';
 /** InteractorConstant.GENERIC_CLIENT_FACTORY: no client has the name, so the generic one. */
 const GENERIC = 'GENERIC';
-
-type Pair = StoredPairs['pairs'][number];
-
-/**
- * A HashSet<CustomInteraction> of these pairs, added in this order, in its
- * iteration order: equal whichever way round A and B are, its hash
- * hA × hB, the one already there kept.
- */
-function customInteractions(pairs: Iterable<Pair>): Pair[] {
-  const hashes = new Map<string, number>();
-  const set = new JavaHashMap<string, Pair>({ hash: (key) => hashes.get(key) ?? 0 });
-  for (const pair of pairs) {
-    const key = JSON.stringify(pair.idA < pair.idB ? [pair.idA, pair.idB] : [pair.idB, pair.idA]);
-    hashes.set(key, Math.imul(JavaHashMap.stringHash(pair.idA), JavaHashMap.stringHash(pair.idB)));
-    if (!set.has(key)) set.set(key, pair);
-  }
-  return [...set.values()];
-}
-
-/** Interactor.setAcc then getAcc: quotes removed; `-` is the IntAct id, which a custom pair has none of. */
-const accessionOf = (stored: string): string | null =>
-  stored === '-' ? null : stored.replaceAll('"', '');
-
-/**
- * The alias Interactor keeps (setAlias): none for an empty one, else
- * upper-cased by JDK 11 and quotes removed; and none when it is then the
- * accession, as getAliasWithoutSpecies reads it.
- */
-function aliasOf(stored: string | null, accession: string | null): string | null {
-  const alias = stored ? javaUpperCase(stored).replaceAll('"', '') : null;
-  return alias === accession ? null : alias;
-}
-
-/** Interaction.compareTo: a missing score first, then Double.compareTo (-0.0 below 0.0, NaN above all). */
-function compareScores(a: number | null, b: number | null): number {
-  if (a === null) return b === null ? 0 : -1;
-  if (b === null) return 1;
-  if (a < b) return -1;
-  if (a > b) return 1;
-  if (Number.isNaN(a)) return Number.isNaN(b) ? 0 : 1;
-  if (Number.isNaN(b)) return -1;
-  if (Object.is(a, b)) return 0;
-  return Object.is(a, -0) ? -1 : 1;
-}
-
-/** One accession's interactions from an upload's pairs (getInteractorFromCustomResource, convertCustomInteraction). */
-function pairInteractions(stored: StoredPairs, accession: string): AnswerInteraction[] {
-  const copied = customInteractions(
-    (stored.byIdentifier.get(accession) ?? []).flatMap((index) => stored.pairs[index] ?? [])
-  );
-  const named = customInteractions(
-    copied.filter((pair) => accession === pair.idA || accession === pair.idB)
-  );
-  const interactions = named.map((pair) => {
-    const [a, b] = [accessionOf(pair.idA), accessionOf(pair.idB)];
-    return {
-      partner:
-        accession === a
-          ? { acc: b, alias: aliasOf(pair.aliasB, b) }
-          : { acc: a, alias: aliasOf(pair.aliasA, a) },
-      score: pair.confidence,
-      evidences: pair.evidence,
-    };
-  });
-  // Array.prototype.sort is stable, as Collections.sort is.
-  return interactions.sort((x, y) => compareScores(x.score, y.score)).reverse();
-}
 
 /** A custom PSICQUIC service's failure, Java's exception as its message (the 500's after the prefix). */
 class CustomPsicquicFailure extends Error {}
@@ -371,14 +321,12 @@ async function tokenAnswer(
   accessions: string[],
   gone: AbortSignal
 ): Promise<string | null> {
+  // A large upload's file is read and answered on a worker, never on the service's thread.
+  const size = await tokenFileSize(token);
+  if (size !== null && size >= TOKEN_APART.bytes) return readTokenApart(token, accessions, gone);
   const stored = await readToken(token);
   if (stored === null) return null;
-  if (stored.kind === 'pairs')
-    return detailsJson(
-      token,
-      accessions.map((acc) => [acc, pairInteractions(stored, acc)]),
-      CUSTOM
-    );
+  if (stored.kind === 'pairs') return pairsAnswer(token, stored, accessions);
   // Kept for the address, whichever token names it: written for none, then this one's.
   const body = await sharedAnswer(
     cacheKey('custom', stored.url, accessions),
@@ -443,8 +391,13 @@ function failureAnswer(request: Request, failure: unknown) {
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
   if (failure instanceof StoreRefusal)
     return javaError(request, failure.status, failure.reason, failure.message);
+  if (failure instanceof VisitorGone) return goneAnswer(request);
   throw failure;
 }
+
+/** The answer to a visitor who has gone, which nobody reads. */
+const goneAnswer = (request: Request) =>
+  javaError(request, 503, 'SERVICE_UNAVAILABLE', 'The request was given up');
 
 // ------------------------------------------------------------- the uploads
 
@@ -462,48 +415,176 @@ function visitorGone(request: Request): AbortSignal {
   return gone.signal;
 }
 
-/** The uploads each client made in the last minute, by nginx's X-Real-IP: when each came. */
-const uploadTimes = new Map<string, number[]>();
-const MINUTE_MS = 60_000;
-
-/** Forgets every client's uploads: for the specs, each of which starts afresh. */
-export function forgetUploadRate(): void {
-  uploadTimes.clear();
+/**
+ * The client a request is counted against: nginx's X-Real-IP, which nginx
+ * sets from the connection; never X-Forwarded-For, which a request can set
+ * itself. An IPv6 address is counted by its /64, the block one subscriber
+ * is usually given, so that a client cannot pass the rate by taking
+ * another of its own addresses (an IPv4 address mapped into IPv6 as that
+ * IPv4 address). A request without it (one that did not come through
+ * nginx) is counted with every other such request.
+ */
+export function clientOf(request: Request): string {
+  const real = (request.get?.('x-real-ip') ?? '').trim();
+  const address = (real.split('%')[0] ?? '').toLowerCase();
+  if (!isIPv6(address)) return real;
+  const groups = ipv6Groups(address);
+  if (groups.slice(0, 5).every((group) => group === 0) && groups[5] === 0xffff)
+    return [groups[6] ?? 0, groups[7] ?? 0]
+      .flatMap((group) => [group >> 8, group & 0xff])
+      .join('.');
+  return `${groups
+    .slice(0, 4)
+    .map((group) => group.toString(16))
+    .join(':')}::/64`;
 }
+
+/** An IPv6 address's eight groups (one net.isIPv6 takes): `::` filled in, an IPv4 tail as two. */
+function ipv6Groups(address: string): number[] {
+  const groups = (part: string) =>
+    part === ''
+      ? []
+      : part.split(':').flatMap((group) => {
+          if (!group.includes('.')) return [parseInt(group, 16)];
+          const [a = 0, b = 0, c = 0, d = 0] = group.split('.').map(Number);
+          return [(a << 8) | b, (c << 8) | d];
+        });
+  const [head = '', tail = ''] = address.split('::');
+  const front = groups(head);
+  const back = address.includes('::') ? groups(tail) : [];
+  return [...front, ...Array<number>(8 - front.length - back.length).fill(0), ...back];
+}
+
+/** Requests counted in the last minute, by client: when each came, each client's list oldest first. */
+class Rate {
+  // A Map keeps the order keys were set in: a client counted is moved to
+  // the end, so those not counted for a minute are at the front, and are
+  // forgotten there without walking the rest.
+  readonly #times = new Map<string, number[]>();
+  readonly #limit: () => number;
+  readonly #what: string;
+  constructor(limit: () => number, what: string) {
+    this.#limit = limit;
+    this.#what = what;
+  }
+
+  /** How many clients are remembered: for the spec. */
+  get clients(): number {
+    return this.#times.size;
+  }
+
+  forget(): void {
+    this.#times.clear();
+  }
+
+  /** The 429 for a client past the limit in the last minute, or undefined, the request counted. */
+  refusal(request: Request): Answer | undefined {
+    const client = clientOf(request);
+    const now = Date.now();
+    for (const [key, times] of this.#times) {
+      if (now - (times.at(-1) ?? 0) < MINUTE_MS) break;
+      this.#times.delete(key);
+    }
+    const limit = this.#limit();
+    const times = (this.#times.get(client) ?? []).filter((time) => now - time < MINUTE_MS);
+    if (times.length >= limit) {
+      // Left where it is: its last count has not changed.
+      this.#times.set(client, times);
+      const wait = Math.max(1, Math.ceil(((times[0] ?? now) + MINUTE_MS - now) / 1000));
+      return {
+        ...javaError(
+          request,
+          429,
+          'TOO_MANY_REQUESTS',
+          `More than ${String(limit)} ${this.#what} a minute; try again shortly`
+        ),
+        headers: { 'Retry-After': String(wait) },
+      };
+    }
+    times.push(now);
+    this.#times.delete(client);
+    this.#times.set(client, times);
+    return undefined;
+  }
+}
+
+const MINUTE_MS = 60_000;
+const uploadRate = new Rate(() => settings.uploadRatePerMinute(), 'uploads');
+const tokenReadRate = new Rate(() => settings.tokenReadRatePerMinute(), 'token reads');
+
+/** Forgets every client's uploads and token reads: for the specs, each of which starts afresh. */
+export function forgetUploadRate(): void {
+  uploadRate.forget();
+  tokenReadRate.forget();
+}
+
+/** The clients the rates remember: for the spec, which shows they are forgotten. */
+export const rememberedClients = () => ({
+  uploads: uploadRate.clients,
+  tokenReads: tokenReadRate.clients,
+});
 
 /**
- * The 429 for a client past UPLOAD_RATE_PER_MINUTE uploads in the last
- * minute, or undefined, the upload counted. A client is nginx's X-Real-IP,
- * which nginx sets from the connection; never X-Forwarded-For, which a
- * request can set itself. A request without it (one that did not come
- * through nginx) is counted with every other such request.
+ * The uploads under way, from before their body is read until their answer
+ * has gone (or their visitor has): how many, and the bytes each may hold
+ * in memory -- its body, or for an upload by address the file it fetches
+ * -- counted at UPLOAD_MAX_BYTES unless its Content-Length says less.
  */
-function rateRefusal(request: Request): Answer | undefined {
-  const client = request.get?.('x-real-ip') ?? '';
-  const now = Date.now();
-  const limit = settings.uploadRatePerMinute();
-  const times = (uploadTimes.get(client) ?? []).filter((time) => now - time < MINUTE_MS);
-  if (times.length >= limit) {
-    uploadTimes.set(client, times);
-    const wait = Math.max(1, Math.ceil(((times[0] ?? now) + MINUTE_MS - now) / 1000));
-    return {
-      ...javaError(
-        request,
-        429,
-        'TOO_MANY_REQUESTS',
-        `More than ${String(limit)} uploads a minute; try again shortly`
-      ),
-      headers: { 'Retry-After': String(wait) },
+const underWay = { uploads: 0, bytes: 0 };
+
+/**
+ * The bytes uploads under way may hold at once, as a number of the largest
+ * (UPLOAD_MAX_BYTES each): T023's review put an upload waiting for a
+ * worker at up to six times its size in the service's memory (its body,
+ * the text decoded, the form's copies; the body is now let go once
+ * decoded), so four of 50 MB stay within about 1.2 GB, where twenty-two
+ * once could wait. Smaller in the spec.
+ */
+export const uploadsUnderWay = { largest: 4 };
+
+/** The uploads under way: for the spec, which shows each is let go. */
+export const uploadsInFlight = () => ({ ...underWay });
+
+/**
+ * An upload let in before its body is read, or refused: past its client's
+ * rate, the 429; past the uploads that may be under way at once (the
+ * workers and those waiting for one) or the bytes they may hold, the 503,
+ * its body never read. `fetches`: an upload by address, which holds the
+ * file it fetches, not its short body.
+ */
+const admitUpload =
+  (fetches = false) =>
+  (request: Request): Admitted => {
+    const refused = uploadRate.refusal(request);
+    if (refused) return refused;
+    const max = settings.uploadMaxBytes();
+    const declared = Number(request.get?.('content-length'));
+    const bytes =
+      !fetches && Number.isSafeInteger(declared) && declared >= 0 ? Math.min(declared, max) : max;
+    if (
+      underWay.uploads >= workerLimits.workers + workerLimits.waiting ||
+      underWay.bytes + bytes > uploadsUnderWay.largest * max
+    )
+      return {
+        ...javaError(
+          request,
+          503,
+          'SERVICE_UNAVAILABLE',
+          'Too many uploads are being read; try again shortly'
+        ),
+        headers: { 'Retry-After': '5' },
+      };
+    underWay.uploads += 1;
+    underWay.bytes += bytes;
+    return () => {
+      underWay.uploads -= 1;
+      underWay.bytes -= bytes;
     };
-  }
-  times.push(now);
-  uploadTimes.set(client, times);
-  // Clients not seen for a minute are forgotten, so the map stays small.
-  if (uploadTimes.size > 10_000)
-    for (const [key, seen] of uploadTimes)
-      if (now - (seen.at(-1) ?? 0) >= MINUTE_MS) uploadTimes.delete(key);
-  return undefined;
-}
+  };
+
+/** A token read let in before its body is read, or its client's 429. */
+const admitTokenRead = (request: Request): Admitted =>
+  tokenReadRate.refusal(request) ?? (() => undefined);
 
 /**
  * A value as Jackson's UTF-8 generator writes it, which Spring's message
@@ -598,6 +679,7 @@ function uploadFailure(request: Request, failure: unknown): Answer {
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
   if (failure instanceof StoreRefusal)
     return javaError(request, failure.status, failure.reason, failure.message);
+  if (failure instanceof VisitorGone) return goneAnswer(request);
   throw failure;
 }
 
@@ -613,7 +695,7 @@ async function stored(
   content: string
 ): Promise<Answer> {
   try {
-    return json(tupleJson(await storeUploadApart(name, fileName, content)));
+    return json(tupleJson(await storeUploadApart(name, fileName, content, visitorGone(request))));
   } catch (failure) {
     return uploadFailure(request, failure);
   }
@@ -681,6 +763,8 @@ function textUpload(request: Request, method: string) {
     return {
       answer: javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', unreadableCharset(contentType)),
     };
+  // Decoded: the bytes are not held while the upload waits for a worker.
+  request.body = undefined;
   return { name, body };
 }
 
@@ -751,33 +835,97 @@ function tooLargeForm(request: Request): Answer {
 }
 
 /**
+ * Whether commons-fileupload 1.4 fails to read a multipart body, where
+ * Spring answers the 500 before any mapping. Its ParameterParser splits the
+ * type's parameters on whichever of `;` and `,` comes first, names in lower
+ * case; without a `boundary`, it fails ("no multipart boundary was
+ * found"). It then reads each delimiter by skipPreamble, which 1.4 never
+ * stops using (FileItemIteratorImpl sets skipPreamble only to true): the
+ * next `--boundary` anywhere, then a line end (CRLF, or LF alone) for a
+ * part to follow; anything else is taken as the end, with no fault. Only a
+ * part fails it: its headers not ended (CRLFCRLF) within 10,240 bytes, or
+ * its content not ended by a delimiter (CRLF `--boundary`): "Stream ended
+ * unexpectedly". A part that is itself multipart (a form field of type
+ * multipart/mixed) is not walked into. Each verdict as
+ * fixtures/MultipartProbe.java gives it on the deployed libraries.
+ */
+function multipartUnreadable(body: Buffer, contentType: string): boolean {
+  const separator = [';', ',']
+    .filter((c) => contentType.includes(c))
+    .sort((a, b) => contentType.indexOf(a) - contentType.indexOf(b))[0];
+  const boundary = separator
+    ? contentType
+        .split(separator)
+        .slice(1)
+        .map((parameter) => parameter.split('='))
+        .find(([name]) => name?.trim().toLowerCase() === 'boundary')?.[1]
+        ?.trim()
+        .replace(/^"(.*)"$/s, '$1')
+    : undefined;
+  if (!boundary) return true;
+  const delimiter = Buffer.from(`\r\n--${boundary}`, 'latin1');
+  /** Where a part begins after the next `--boundary` from `from`, or null: no more parts. */
+  const partAfter = (from: number): number | null => {
+    const found = body.indexOf(delimiter.subarray(2), from);
+    if (found < 0) return null;
+    const at = found + delimiter.length - 2;
+    if (body[at] === 0x0a) return at + 1;
+    return body[at] === 0x0d && body[at + 1] === 0x0a ? at + 2 : null;
+  };
+  for (let part = partAfter(0); part !== null;) {
+    const headersEnd = body.indexOf('\r\n\r\n', part);
+    if (headersEnd < 0 || headersEnd + 4 - part > 10_240) return true;
+    const next = body.indexOf(delimiter, headersEnd + 4);
+    if (next < 0) return true;
+    part = partAfter(next + 2);
+  }
+  return false;
+}
+
+/**
  * /upload/tuple/form: the `file` part of a multipart form, its type sniffed
  * as Java sniffs it (tika-sniff), stored under its file name as
  * CommonsMultipartFile gives it (the part after the last `/` or `\`).
  */
 async function formUpload(request: Request): Promise<Answer> {
-  const contentType = request.get?.('content-type') ?? '';
-  const multipart = /^multipart\//i.test(contentType.trim());
-  // The multipart resolver reads the request before anything is mapped.
-  if (multipart && request.tooLarge) return tooLargeForm(request);
-  const problem = consumesProblem(request.get?.('content-type'), [['multipart', 'form-data']]);
-  if (problem) return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem);
-  let form: FormData;
-  try {
+  const contentType = (request.get?.('content-type') ?? '').trim();
+  // The multipart resolver reads any multipart/* request before anything is
+  // mapped (commons-fileupload's isMultipartContent): too large, the 413; a
+  // body it cannot read, the 500; and only then the mapping's 415 for
+  // anything but multipart/form-data.
+  let form: FormData | undefined;
+  if (/^multipart\//i.test(contentType)) {
+    if (request.tooLarge) return tooLargeForm(request);
     const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
-    form = await new Response(new Uint8Array(body), {
-      headers: { 'content-type': contentType },
-    }).formData();
-  } catch {
-    return javaError(
+    const unparsable = javaError(
       request,
       500,
       'INTERNAL_SERVER_ERROR',
       'Failed to parse multipart servlet request'
     );
+    // Not a form: only whether commons-fileupload could read it matters, the 415 next.
+    if (!/^multipart\/form-data(?![^;\s])/i.test(contentType)) {
+      if (multipartUnreadable(body, contentType)) return unparsable;
+    } else
+      try {
+        // A view of the body's bytes, not a copy of them.
+        const view =
+          body.buffer instanceof ArrayBuffer
+            ? new Uint8Array(body.buffer, body.byteOffset, body.length)
+            : new Uint8Array(body);
+        form = await new Response(view, { headers: { 'content-type': contentType } }).formData();
+      } catch {
+        return unparsable;
+      }
+    // Read: the bytes are not held while the upload waits for a worker.
+    request.body = undefined;
   }
+  const problem = consumesProblem(request.get?.('content-type'), [['multipart', 'form-data']]);
+  if (problem || !form) return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem ?? null);
+  // DefaultMultipartHttpServletRequest.getParameterValues: the form's values,
+  // then the query's (MultipartProbe, on the deployed libraries).
   const fields = form.getAll('name').filter((value) => typeof value === 'string');
-  const name = stringParameter([...(queryParameters(request).get('name') ?? []), ...fields]);
+  const name = stringParameter([...fields, ...(queryParameters(request).get('name') ?? [])]);
   if (name === undefined) return javaError(request, 400, 'BAD_REQUEST', requiredString('name'));
   const file = form.getAll('file').find((value) => typeof value !== 'string');
   if (file === undefined)
@@ -806,6 +954,7 @@ async function psicquicUpload(request: Request): Promise<Answer> {
   if (upload.answer) return upload.answer;
   const taken = registration(upload.body);
   if (taken === 'unprocessable') return javaError(request, 422, 'UNPROCESSABLE_ENTITY', null);
+  // An IllegalArgumentException or IndexOutOfBoundsException: GlobalExceptionHandler's 500 of its message.
   if (taken !== 'taken') return javaError(request, 500, 'INTERNAL_SERVER_ERROR', taken.illegal);
   try {
     const service = await storePsicquic(upload.name, upload.body);
@@ -814,12 +963,6 @@ async function psicquicUpload(request: Request): Promise<Answer> {
     return uploadFailure(request, failure);
   }
 }
-
-/** Each upload, counted against its client's rate first. */
-const limited =
-  (handler: (request: Request) => Promise<Answer>) =>
-  (request: Request): Promise<Answer> | Answer =>
-    rateRefusal(request) ?? handler(request);
 
 export const interactorsCustomEndpoints: Endpoint[] = [
   {
@@ -832,6 +975,7 @@ export const interactorsCustomEndpoints: Endpoint[] = [
     sampleBody: 'P04637,Q14204,Q13409',
     // Errors' `url` is the request's own, which differs between node and Java's host.
     differs: [/: \.url: /],
+    admit: admitTokenRead,
     /**
      * The interactors a custom set holds for each accession: the Pathway
      * Browser's overlay of a visitor's own upload or PSICQUIC service.
@@ -861,7 +1005,8 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       return settings.uploadMaxBytes();
     },
     /** A custom interactor file uploaded as a form's `file`, under `name`: its token and summary. */
-    handler: limited(formUpload),
+    admit: admitUpload(),
+    handler: formUpload,
   },
   {
     path: '/ContentService/interactors/upload/tuple/content',
@@ -872,7 +1017,8 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       return settings.uploadMaxBytes();
     },
     /** A custom interactor file sent as the body, under `name`: its token and summary. */
-    handler: limited(contentUpload),
+    admit: admitUpload(),
+    handler: contentUpload,
   },
   {
     path: '/ContentService/interactors/upload/tuple/url',
@@ -883,7 +1029,8 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       return settings.uploadMaxBytes();
     },
     /** A custom interactor file at the address the body gives, under `name`: its token and summary. */
-    handler: limited(urlUpload),
+    admit: admitUpload(true),
+    handler: urlUpload,
   },
   {
     path: '/ContentService/interactors/upload/psicquic/url',
@@ -894,6 +1041,7 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       return settings.uploadMaxBytes();
     },
     /** A custom PSICQUIC service at the address the body gives, under `name`: its token. */
-    handler: limited(psicquicUpload),
+    admit: admitUpload(),
+    handler: psicquicUpload,
   },
 ];

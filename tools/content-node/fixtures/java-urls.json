@@ -3167,4 +3167,369 @@
   "rewritten" : "http://a@b@c\u0001d/x",
   "fetchable" : "http://a@b@c\u0001d/x",
   "registered" : true
+}, {
+  "address" : "file:%/x.txt",
+  "url" : "%/x.txt",
+  "fileName" : "x.txt",
+  "rewritten" : "file:%/x.txt",
+  "fetchable" : "file:%/x.txt",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file:/b.txt/%zz.txt/f",
+  "url" : "/b.txt/%zz.txt/f",
+  "fileName" : "f",
+  "rewritten" : "file:/b.txt/%zz.txt/f",
+  "fetchable" : "file:/b.txt/%zz.txt/f",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file:a@example.org/%",
+  "url" : "a@example.org/%",
+  "fileName" : "%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "file:/%",
+  "url" : "/%",
+  "fileName" : "%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "file:/a%2",
+  "url" : "/a%2",
+  "fileName" : "a%2",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "file:/a%41.txt",
+  "url" : "/a%41.txt",
+  "fileName" : "a%41.txt",
+  "rewritten" : "file:/a%41.txt",
+  "fetchable" : "file:/a%41.txt",
+  "registered" : true
+}, {
+  "address" : "file:/x/%zz",
+  "url" : "/x/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "ftp://example.org/%zz/f.txt",
+  "url" : "/%zz/f.txt",
+  "fileName" : "f.txt",
+  "rewritten" : "ftp://example.org/%zz/f.txt",
+  "fetchable" : "ftp://example.org/%zz/f.txt",
+  "registered" : true
+}, {
+  "address" : "ftp://example.org/%",
+  "url" : "/%",
+  "fileName" : "%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : true
+}, {
+  "address" : "jar:file:/%zz!/x",
+  "url" : "file:/%zz!/x",
+  "fileName" : "x",
+  "rewritten" : "jar:file:/%zz!/x",
+  "fetchable" : "jar:file:/%zz!/x",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file://host/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : true
+}, {
+  "address" : "file:/%e0%a4.txt",
+  "url" : "/%e0%a4.txt",
+  "fileName" : "%e0%a4.txt",
+  "rewritten" : "file:/%e0%a4.txt",
+  "fetchable" : "file:/%e0%a4.txt",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "http://example.org/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : true
+}, {
+  "address" : "file:%41/x.txt",
+  "url" : "%41/x.txt",
+  "fileName" : "x.txt",
+  "rewritten" : "file:%41/x.txt",
+  "fetchable" : "file:%41/x.txt",
+  "registered" : true
+}, {
+  "address" : "file:/a%c3%28.txt",
+  "url" : "/a%c3%28.txt",
+  "fileName" : "a%c3%28.txt",
+  "rewritten" : "file:/a%c3%28.txt",
+  "fetchable" : "file:/a%c3%28.txt",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file://a%zz\\\\b@localhost/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file://LOCALHOST/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file://~/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file://localhost/%zz",
+  "url" : "/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file://a%zz@/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "file://a%zz@/x",
+  "fetchable" : "file://a%zz@/x",
+  "registered" : true
+}, {
+  "address" : "file:/%-1.txt",
+  "url" : "/%-1.txt",
+  "fileName" : "%-1.txt",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - negative value",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file:/%+1.txt",
+  "url" : "/%+1.txt",
+  "fileName" : "%+1.txt",
+  "rewritten" : "file:/%+1.txt",
+  "fetchable" : "file:/%+1.txt",
+  "registered" : true
+}, {
+  "address" : "file:/%1",
+  "url" : "/%1",
+  "fileName" : "%1",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "file:/a?%zz",
+  "url" : "/a?%zz",
+  "fileName" : "a?%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : true
+}, {
+  "address" : "file:/a#%zz",
+  "url" : "/a",
+  "fileName" : "a",
+  "rewritten" : "file:/a#%zz",
+  "fetchable" : "file:/a#%zz",
+  "registered" : true
+}, {
+  "address" : "file:/%ef%bf%bf",
+  "url" : "/%ef%bf%bf",
+  "fileName" : "%ef%bf%bf",
+  "rewritten" : "file:/%ef%bf%bf",
+  "fetchable" : "file:/%ef%bf%bf",
+  "registered" : true
+}, {
+  "address" : "file:/%ed%a0%80",
+  "url" : "/%ed%a0%80",
+  "fileName" : "%ed%a0%80",
+  "rewritten" : "file:/%ed%a0%80",
+  "fetchable" : "file:/%ed%a0%80",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file:/%c0%80",
+  "url" : "/%c0%80",
+  "fileName" : "%c0%80",
+  "rewritten" : "file:/%c0%80",
+  "fetchable" : "file:/%c0%80",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file:/%f4%90%80%80",
+  "url" : "/%f4%90%80%80",
+  "fileName" : "%f4%90%80%80",
+  "rewritten" : "file:/%f4%90%80%80",
+  "fetchable" : "file:/%f4%90%80%80",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file:/%e0%a4%e0%a4%a4",
+  "url" : "/%e0%a4%e0%a4%a4",
+  "fileName" : "%e0%a4%e0%a4%a4",
+  "rewritten" : "file:/%e0%a4%e0%a4%a4",
+  "fetchable" : "file:/%e0%a4%e0%a4%a4",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "ftp://u%zz@example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://u%zz@example.org/x",
+  "fetchable" : "ftp://u%zz@example.org/x",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "ftp://u:%zz@example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://u:%zz@example.org/x",
+  "fetchable" : "ftp://u:%zz@example.org/x",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "ftp://u%@example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://u%@example.org/x",
+  "fetchable" : "ftp://u%@example.org/x",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "ftp://u%e0@example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://u%e0@example.org/x",
+  "fetchable" : "ftp://u%e0@example.org/x",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "ftp://u\\\\%zz@example.org/x",
+  "url" : "/x",
+  "fileName" : "x",
+  "rewritten" : "ftp://u\\\\%zz@example.org/x",
+  "fetchable" : "ftp://u\\\\%zz@example.org/x",
+  "registered" : "java.lang.IllegalArgumentException: Illegal character found in user-info: '\\'"
+}, {
+  "address" : "file:/%٣٣",
+  "url" : "/%٣٣",
+  "fileName" : "%٣٣",
+  "rewritten" : "file:/%٣٣",
+  "fetchable" : "file:/%٣٣",
+  "registered" : true
+}, {
+  "address" : "file:/%ＡＡ",
+  "url" : "/%ＡＡ",
+  "fileName" : "%ＡＡ",
+  "rewritten" : "file:/%ＡＡ",
+  "fetchable" : "file:/%ＡＡ",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "file:/%%41",
+  "url" : "/%%41",
+  "fileName" : "%%41",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"%4\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file:/%4%41",
+  "url" : "/%4%41",
+  "fileName" : "%4%41",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 1 in: \"4%\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "file:/\n%zz",
+  "url" : "/\n%zz",
+  "fileName" : "\n%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "jar:file:/x.jar!/%zz",
+  "url" : "file:/x.jar!/%zz",
+  "fileName" : "%zz",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Illegal hex characters in escape (%) pattern - Error at index 0 in: \"zz\"",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "jar:file:/x.jar!/%",
+  "url" : "file:/x.jar!/%",
+  "fileName" : "%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "jar:file:/%zz!/%",
+  "url" : "file:/%zz!/%",
+  "fileName" : "%",
+  "rewritten" : "java.lang.IllegalArgumentException: URLDecoder: Incomplete trailing escape (%) pattern",
+  "registered" : "java.lang.IndexOutOfBoundsException"
+}, {
+  "address" : "jar:ftp://u%zz@example.org/x.jar!/y",
+  "url" : "ftp://u%zz@example.org/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:ftp://u%zz@example.org/x.jar!/y",
+  "fetchable" : "jar:ftp://u%zz@example.org/x.jar!/y",
+  "registered" : "java.lang.IllegalArgumentException"
+}, {
+  "address" : "jar:ftp://a\\b/x.jar!/y",
+  "url" : "ftp://a\\b/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:ftp://a\\b/x.jar!/y",
+  "fetchable" : "jar:ftp://a\\b/x.jar!/y",
+  "registered" : "java.lang.IllegalArgumentException: Illegal character found in host: '\\'"
+}, {
+  "address" : "jar:http://a\\b/x.jar!/y",
+  "url" : "http://a\\b/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:http://a\\b/x.jar!/y",
+  "fetchable" : "jar:http://a\\b/x.jar!/y",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '\\'"
+}, {
+  "address" : "jar:https://a\\b/x.jar!/y",
+  "url" : "https://a\\b/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:https://a\\b/x.jar!/y",
+  "fetchable" : "jar:https://a\\b/x.jar!/y",
+  "registered" : "java.net.MalformedURLException: Illegal character found in host: '\\'"
+}, {
+  "address" : "jar:file://a\\b/x.jar!/y",
+  "url" : "file://a\\b/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:file://a\\b/x.jar!/y",
+  "fetchable" : "jar:file://a\\b/x.jar!/y",
+  "registered" : "java.lang.IllegalArgumentException: Illegal character found in host: '\\'"
+}, {
+  "address" : "jar:file://example.org/%zz!/y",
+  "url" : "file://example.org/%zz!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:file://example.org/%zz!/y",
+  "fetchable" : "jar:file://example.org/%zz!/y",
+  "registered" : true
+}, {
+  "address" : "jar:http://example.org/%zz!/y",
+  "url" : "http://example.org/%zz!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:http://example.org/%zz!/y",
+  "fetchable" : "jar:http://example.org/%zz!/y",
+  "registered" : true
+}, {
+  "address" : "jar:file:/x.jar!/a%e0.txt",
+  "url" : "file:/x.jar!/a%e0.txt",
+  "fileName" : "a%e0.txt",
+  "rewritten" : "jar:file:/x.jar!/a%e0.txt",
+  "fetchable" : "jar:file:/x.jar!/a%e0.txt",
+  "registered" : "java.lang.IllegalArgumentException: Error decoding percent encoded characters"
+}, {
+  "address" : "jar:file:/x.jar!/%41",
+  "url" : "file:/x.jar!/%41",
+  "fileName" : "%41",
+  "rewritten" : "jar:file:/x.jar!/%41",
+  "fetchable" : "jar:file:/x.jar!/%41",
+  "registered" : true
+}, {
+  "address" : "jar:jar:file:/x!/y!/z",
+  "url" : "java.net.MalformedURLException: Nested JAR URLs are not supported",
+  "fileName" : "",
+  "rewritten" : "jar:jar:file:/x!/y!/z",
+  "fetchable" : "java.net.MalformedURLException: Nested JAR URLs are not supported",
+  "registered" : "java.net.MalformedURLException: Nested JAR URLs are not supported"
+}, {
+  "address" : "jar:file:/x.jar!/y#%zz",
+  "url" : "file:/x.jar!/y",
+  "fileName" : "y",
+  "rewritten" : "jar:file:/x.jar!/y#%zz",
+  "fetchable" : "jar:file:/x.jar!/y#%zz",
+  "registered" : true
+}, {
+  "address" : "jar:file:/x%zz.jar#r!/y",
+  "url" : "java.net.MalformedURLException: no !/ in spec",
+  "fileName" : "",
+  "rewritten" : "jar:file:/x%zz.jar#r!/y",
+  "fetchable" : "java.net.MalformedURLException: no !/ in spec",
+  "registered" : "java.net.MalformedURLException: no !/ in spec"
 } ]

@@ -36,7 +36,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { type FileHandle, link, open, readdir, rm, stat } from 'node:fs/promises';
+import { type FileHandle, link, lstat, open, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import type { ParsedUpload } from './custom-interactors-parse.ts';
@@ -79,6 +79,72 @@ const tooLargeToKeep = () =>
     413,
     `The upload is too large to keep: its interactions take more than ${String(storeLimits.maxStoredBytes)} bytes stored`
   );
+
+/**
+ * Where a token's file is written before it is linked into place (a name
+ * in the store's folder ending `.tmp`; made afresh unless given, so that a
+ * worker's parent can remove what a worker it stopped left), and the most
+ * it may take (storeRoom; past it, the 503).
+ */
+export interface WriteOptions {
+  aside?: string;
+  room?: number;
+  /** Told the bytes of the file this writer put in place. */
+  wrote?: (bytes: number) => void;
+}
+
+const storeFull = () =>
+  new StoreRefusal(503, 'The store of custom interactors is full; try again later');
+
+/**
+ * What the store holds on disk, as this thread knows it: the size the last
+ * pass of the bound measured (checkStore; null before the first), what
+ * this thread has written since, and what writers under way may still
+ * write (storeRoom's reservations).
+ */
+const usage = { dir: '', measured: null as number | null, written: 0, reserved: 0 };
+
+/** The bytes the store holds as last measured, written since and reserved. */
+const used = () => (usage.measured ?? 0) + usage.written + usage.reserved;
+
+/**
+ * The room left in the store under CUSTOM_INTERACTORS_MAX_BYTES, for one
+ * writer, or the 503 when there is none: measured afresh (a pass of the
+ * bound, which removes what is old enough) before the first write and
+ * whenever the store seems full, so a refusal means that nothing could be
+ * removed. Java has no cap but the bound, which removes only files unread
+ * for a week, so a store whose files are all newer grows without end there
+ * (declared).
+ */
+export async function storeRoom(): Promise<number> {
+  const dir = await folder();
+  const cap = settings.customInteractorsMaxBytes();
+  // Another folder (the specs': each its own) is measured afresh.
+  if (usage.dir !== dir || usage.measured === null || used() >= cap) await checkStore(dir);
+  const room = cap - used();
+  if (room <= 0) throw storeFull();
+  return room;
+}
+
+/**
+ * Room for one writer on another thread (a worker, whose own count of the
+ * store starts empty): held from the store's room until `release`, which
+ * is given the bytes the writer wrote.
+ */
+export async function reserveRoom(): Promise<{ room: number; release: (written: number) => void }> {
+  const room = Math.min(await storeRoom(), storeLimits.maxStoredBytes);
+  usage.reserved += room;
+  let released = false;
+  return {
+    room,
+    release: (written: number) => {
+      if (released) return;
+      released = true;
+      usage.reserved -= room;
+      usage.written += written;
+    },
+  };
+}
 
 /** The charsets the Java service's default might be; which one it is, T023 settles (T024's upload). */
 export type JavaCharset = 'UTF-8' | 'ISO-8859-1' | 'US-ASCII';
@@ -329,11 +395,15 @@ function* textOf(stored: Stored): Generator<string> {
   yield '}}';
 }
 
-/** Writes the pieces to a new file, a megabyte at a time; past the store's bound, the 413. */
-async function writePieces(file: string, pieces: Iterable<string>): Promise<void> {
+/**
+ * Writes the pieces to a new file, a megabyte at a time; past the store's
+ * bound, the 413, and past the room left in the store (storeRoom), the 503.
+ * Returns the bytes written.
+ */
+async function writePieces(file: string, pieces: Iterable<string>, room: number): Promise<number> {
   const handle = await open(file, 'wx');
+  let written = 0;
   try {
-    let written = 0;
     let pending: string[] = [];
     let pendingLength = 0;
     const flush = async () => {
@@ -342,6 +412,7 @@ async function writePieces(file: string, pieces: Iterable<string>): Promise<void
       pendingLength = 0;
       written += bytes.length;
       if (written > storeLimits.maxStoredBytes) throw tooLargeToKeep();
+      if (written > room) throw storeFull();
       await handle.write(bytes);
     };
     for (const piece of pieces) {
@@ -353,6 +424,7 @@ async function writePieces(file: string, pieces: Iterable<string>): Promise<void
   } finally {
     await handle.close();
   }
+  return written;
 }
 
 // -------------------------------------------------------- reading, writing
@@ -427,11 +499,18 @@ async function readStored(file: string, asRead: boolean): Promise<Read> {
  * any other failure to write is a failure (500), where Java logs it and
  * answers 200 with a token nothing holds (declared).
  */
-async function writeOnce(dir: string, token: string, stored: Stored): Promise<boolean> {
-  const aside = path.join(dir, `${token}.${randomUUID()}.tmp`);
+async function writeOnce(
+  dir: string,
+  token: string,
+  stored: Stored,
+  { aside: asideName, room, wrote }: WriteOptions
+): Promise<boolean> {
+  const aside = path.join(dir, asideName ?? `${token}.${randomUUID()}.tmp`);
   try {
-    await writePieces(aside, textOf(stored));
+    const written = await writePieces(aside, textOf(stored), room ?? Infinity);
     await link(aside, fileOf(dir, token));
+    usage.written += written;
+    wrote?.(written);
     return true;
   } catch (failure) {
     const code = codeOf(failure);
@@ -455,10 +534,11 @@ async function writeOrRead(
   dir: string,
   token: string,
   stored: Stored,
-  asRead: boolean
+  asRead: boolean,
+  options: WriteOptions = {}
 ): Promise<string | null> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    if (await writeOnce(dir, token, stored)) return null;
+    if (await writeOnce(dir, token, stored, options)) return null;
     const read = await readStored(fileOf(dir, token), asRead);
     if (read.state === 'read') return read.text;
     if (read.state === 'not a file')
@@ -477,6 +557,18 @@ export async function readToken(token: string): Promise<Stored | null> {
   if (!TOKEN.test(token)) return null;
   const read = await readStored(fileOf(dir, token), true);
   return read.state === 'read' ? storedOf(read.text, token) : null;
+}
+
+/**
+ * The size of a token's file, or null where there is no regular file at its
+ * name (a link not followed) or the token is not of a token's form: for the
+ * endpoint to read a large one on a worker.
+ */
+export async function tokenFileSize(token: string): Promise<number | null> {
+  const dir = await folder();
+  if (!TOKEN.test(token)) return null;
+  const stats = await lstat(fileOf(dir, token)).catch(() => null);
+  return stats?.isFile() ? stats.size : null;
 }
 
 function uploadOf(text: string, token: string): StoredPairs {
@@ -523,7 +615,7 @@ export async function storeUpload(
   fileName: string | null,
   content: string,
   parse: (content: string) => ParsedUpload,
-  charset: JavaCharset = 'UTF-8'
+  { charset = 'UTF-8', ...options }: WriteOptions & { charset?: JavaCharset } = {}
 ): Promise<StoredPairs> {
   const dir = await folder();
   const token = uploadToken(name, content, charset);
@@ -549,7 +641,7 @@ export async function storeUpload(
     ),
   };
   // Stored by another request for the same upload meanwhile: its copy.
-  const kept = await writeOrRead(dir, token, stored, true);
+  const kept = await writeOrRead(dir, token, stored, true, options);
   return kept === null ? stored : uploadOf(kept, token);
 }
 
@@ -562,7 +654,7 @@ export async function storePsicquic(name: string, address: string): Promise<Stor
   const dir = await folder();
   const { token, url } = psicquicRegistration(name, address);
   const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
-  const kept = await writeOrRead(dir, token, stored, false);
+  const kept = await writeOrRead(dir, token, stored, false, { room: await storeRoom() });
   if (kept === null) return stored;
   const was = storedOf(kept, token);
   if (was.kind === 'psicquic' && was.url === url) return stored;
@@ -629,7 +721,10 @@ export async function checkStore(dir: string, now = Date.now()): Promise<string[
   }
   let size = files.reduce((sum, file) => sum + file.size, 0);
   const over = () => BOUND.maxSize < size + BOUND.threshold;
-  if (!over()) return removed;
+  if (!over()) {
+    measured(dir, size);
+    return removed;
+  }
   const old = files
     .filter((file) => STORE_FILE.test(file.name) && now > file.read + BOUND.ttlMs)
     .sort((a, b) => a.read - b.read || (a.name < b.name ? -1 : 1));
@@ -637,7 +732,16 @@ export async function checkStore(dir: string, now = Date.now()): Promise<string[
     if (!over()) break;
     if (await remove(file.name)) size -= file.size;
   }
+  measured(dir, size);
   return removed;
+}
+
+/** The store's size, as a pass has just measured it: what was written before is in it. */
+function measured(dir: string, size: number) {
+  if (usage.dir !== dir) usage.reserved = 0;
+  usage.dir = dir;
+  usage.measured = size;
+  usage.written = 0;
 }
 
 /**

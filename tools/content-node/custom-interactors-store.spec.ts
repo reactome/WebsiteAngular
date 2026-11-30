@@ -393,6 +393,25 @@ describe('an upload’s file, written in pieces', () => {
     );
   });
 
+  it('writes a file a megabyte at a time, never the whole as one string (T023 review)', async () => {
+    const lines = ['#ID_A\tID_B'];
+    for (let i = 0; i < 60_000; i += 1) lines.push(`A${String(i % 100)}\tB${String(i)}`);
+    const content = `${lines.join('\n')}\n`;
+    const from = vi.spyOn(Buffer, 'from');
+    try {
+      const kept = await storeUpload('placeholder', null, content, parse);
+      const size = statSync(path.join(store, `${kept.summary.token}.json`)).size;
+      expect(size).toBeGreaterThan(5_000_000);
+      const longest = Math.max(
+        ...from.mock.calls.map(([text]) => (typeof text === 'string' ? text.length : 0))
+      );
+      expect(longest).toBeGreaterThan(1 << 20);
+      expect(longest).toBeLessThan(2 << 20);
+    } finally {
+      from.mockRestore();
+    }
+  });
+
   it('past the bound node reads a file within, is the 413, and nothing is kept', async () => {
     const bound = storeLimits.maxStoredBytes;
     // Large enough to be written in more than one piece.

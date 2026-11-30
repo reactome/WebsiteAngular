@@ -54,7 +54,8 @@ function nodeRow(address: string): JavaRow {
       ? true
       : registered === 'unprocessable'
         ? 'IOException'
-        : `${ILLEGAL}${registered.illegal}`;
+        : // Throwable.toString: the class alone when there is no message.
+          `${registered.exception}${registered.illegal === null ? '' : `: ${registered.illegal}`}`;
   return row;
 }
 
@@ -63,10 +64,13 @@ function javaRow(row: JavaRow): JavaRow {
   const threw = (text: string | undefined) => text?.startsWith(MALFORMED) ?? false;
   const out: JavaRow = { ...row, url: threw(row.url) ? MALFORMED : row.url };
   if (row.fetchable !== undefined) out.fetchable = threw(row.fetchable) ? MALFORMED : 'taken';
+  // Every other exception a registration meets is an IOException, the 422.
   if (
     row.registered !== undefined &&
     row.registered !== true &&
-    !row.registered.startsWith(ILLEGAL)
+    !/^java\.lang\.(?:IllegalArgumentException|IndexOutOfBoundsException)(?::|$)/.test(
+      row.registered
+    )
   )
     out.registered = 'IOException';
   return out;
@@ -81,6 +85,12 @@ describe("JDK 11's reading of an address (UrlProbe)", () => {
     expect(kinds('rewritten')).toContain('java.lang.IllegalArgumentException');
     expect(kinds('fileName')).toContain('java.lang.IllegalArgumentException');
     expect(kinds('registered')).toContain('java.lang.IllegalArgumentException');
+    // ParseUtil.decode's, for a local file's path and an ftp address's user (T023's review).
+    const registered = new Set(rows.map((row) => String(row.registered)));
+    expect(registered).toContain('java.lang.IndexOutOfBoundsException');
+    expect(registered).toContain(
+      'java.lang.IllegalArgumentException: Error decoding percent encoded characters'
+    );
   });
 
   it('is node’s, address by address', () => {

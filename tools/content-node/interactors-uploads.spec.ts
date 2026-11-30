@@ -10,15 +10,23 @@
 // An address is fetched by user-address-fetch, which refuses loopback, where
 // the stub serving the files is: here its fetch is replaced by a plain one
 // that fails as it does (its own spec holds that it does).
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { type Server, createServer, get as httpGet, request as httpRequest } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
-import { workerLimits } from './custom-interactors-worker.ts';
-import { forgetUploadRate } from './interactors-custom-endpoints.ts';
+import { TOKEN_APART, workerLimits, workersNow } from './custom-interactors-worker.ts';
+import type { Admitted, Request } from './endpoint.ts';
+import {
+  clientOf,
+  forgetUploadRate,
+  interactorsCustomEndpoints,
+  rememberedClients,
+  uploadsInFlight,
+  uploadsUnderWay,
+} from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
 import type * as AddressFetch from './user-address-fetch.ts';
@@ -673,5 +681,441 @@ describe('an upload parsed on a worker', () => {
       ['a', 'b', 'c'].map((name) => post(`tuple/content?name=${name}`, pairs(20_000)))
     );
     expect(answers.map((answer) => answer.status).sort()).toEqual([200, 200, 503]);
+  });
+});
+
+/** Waits until `ready` holds, or fails after `ms`. */
+async function until(ready: () => boolean, ms = 10_000) {
+  const ends = Date.now() + ms;
+  while (!ready()) {
+    if (Date.now() > ends) throw new Error('waited too long');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/**
+ * A POST begun but not finished: its headers and the first part of its
+ * body sent, the rest held until `finish`, or `abort` going away. `answer`
+ * is the service's, whenever it comes.
+ */
+function begun(route: string, first: string, length: number, headers: Record<string, string> = {}) {
+  let resolveAnswer: (status: number) => void = () => undefined;
+  const answer = new Promise<number>((resolve) => (resolveAnswer = resolve));
+  const sent = httpRequest(
+    {
+      host: '127.0.0.1',
+      port: servicePort,
+      method: 'POST',
+      path: `/ContentService/interactors/upload/${route}`,
+      headers: {
+        host: '127.0.0.1:8080',
+        'content-type': 'text/plain',
+        'content-length': String(length),
+        ...headers,
+      },
+    },
+    (response) => {
+      response.resume();
+      resolveAnswer(response.statusCode ?? 0);
+    }
+  );
+  sent.on('error', () => resolveAnswer(-1));
+  sent.write(first);
+  return {
+    answer,
+    finish: (rest: string) => sent.end(rest),
+    abort: () => sent.destroy(),
+  };
+}
+
+/** A tuple file of `count` distinct pairs. */
+const manyPairs = (count: number) => {
+  const lines = ['#ID_A\tID_B'];
+  for (let i = 0; i < count; i += 1) lines.push(`A${String(i % 500)}\tB${String(i)}`);
+  return `${lines.join('\n')}\n`;
+};
+
+describe("T023's review: what an upload holds, and for how long", () => {
+  const limits = { ...workerLimits };
+  const largest = uploadsUnderWay.largest;
+  afterEach(() => {
+    Object.assign(workerLimits, limits);
+    uploadsUnderWay.largest = largest;
+    delete process.env['UPLOAD_MAX_BYTES'];
+  });
+
+  it('refuses an upload past the bytes under way before reading its body (the 503)', async () => {
+    process.env['UPLOAD_MAX_BYTES'] = '1000';
+    uploadsUnderWay.largest = 1;
+    // 600 bytes declared and 10 sent: held, under way, its body not yet read.
+    const first = begun('tuple/content?name=x', '#ID_A\tID_B', 600);
+    await until(() => uploadsInFlight().uploads === 1);
+    expect(uploadsInFlight()).toEqual({ uploads: 1, bytes: 600 });
+    // 500 more would pass the 1,000: refused at once, though its body never comes.
+    const second = begun('tuple/content?name=y', '#', 500);
+    expect(await second.answer).toBe(503);
+    second.abort();
+    // 400 fit.
+    const third = begun('tuple/content?name=z', '#', 400);
+    await until(() => uploadsInFlight().uploads === 2);
+    third.abort();
+    first.abort();
+    // Each let go when its visitor went: nothing is held for them.
+    await until(() => uploadsInFlight().uploads === 0);
+    expect(uploadsInFlight()).toEqual({ uploads: 0, bytes: 0 });
+  });
+
+  it('counts an upload by address at UPLOAD_MAX_BYTES, the file it fetches', async () => {
+    process.env['UPLOAD_MAX_BYTES'] = '1000';
+    uploadsUnderWay.largest = 1;
+    const held = begun('tuple/url?name=x', 'http', 30);
+    await until(() => uploadsInFlight().uploads === 1);
+    expect(uploadsInFlight().bytes).toBe(1000);
+    expect(await begun('tuple/content?name=y', '#', 10).answer).toBe(503);
+    held.abort();
+    await until(() => uploadsInFlight().uploads === 0);
+  });
+
+  it('refuses past its client’s rate before reading the body (the 429)', async () => {
+    process.env['UPLOAD_RATE_PER_MINUTE'] = '1';
+    const headers = { 'x-real-ip': '192.0.2.9' };
+    expect(
+      (await post('tuple/content?name=x', TUPLE, { 'content-type': 'text/plain', ...headers }))
+        .status
+    ).toBe(200);
+    // Its body never comes, and the 429 does.
+    const refused = begun('tuple/content?name=x', '#', 1_000_000, headers);
+    expect(await refused.answer).toBe(429);
+    refused.abort();
+  });
+
+  it('is the 413, nothing kept or left aside, when its parse takes longer than the worker may', async () => {
+    workerLimits.ms = 300;
+    expect(await post('tuple/content?name=x', manyPairs(400_000))).toMatchObject({
+      status: 413,
+      body: envelope(
+        'tuple/content',
+        413,
+        'PAYLOAD_TOO_LARGE',
+        'The upload is too large to read: it took more than 0.3 s'
+      ),
+    });
+    await until(() => workersNow().uploadsRunning === 0);
+    expect(readdirSync(store)).toEqual([]);
+  });
+
+  it('gives up its place and stops its worker when its visitor goes', async () => {
+    workerLimits.workers = 1;
+    const content = manyPairs(400_000);
+    const running = begun('tuple/content?name=a', '', Buffer.byteLength(content));
+    running.finish(content);
+    await until(() => workersNow().uploadsRunning === 1);
+    const waiting = begun('tuple/content?name=b', '', Buffer.byteLength(content));
+    waiting.finish(content);
+    await until(() => workersNow().uploadsWaiting === 1);
+    // The one waiting goes: its place in the queue is given up.
+    waiting.abort();
+    await until(() => workersNow().uploadsWaiting === 0);
+    // The one running goes: its worker is stopped long before its parse would end.
+    const went = performance.now();
+    running.abort();
+    await until(() => workersNow().uploadsRunning === 0, 2_000);
+    expect(performance.now() - went).toBeLessThan(2_000);
+    await until(() => uploadsInFlight().uploads === 0);
+    // Stopped, it kept nothing and left nothing aside.
+    expect(readdirSync(store)).toEqual([]);
+  });
+
+  it('removes the file a stopped worker left aside', async () => {
+    // A file large enough to take a while writing: stopped as soon as its file appears aside.
+    const content = manyPairs(600_000);
+    const upload = begun('tuple/content?name=a', '', Buffer.byteLength(content));
+    upload.finish(content);
+    await until(() => readdirSync(store).some((name) => name.endsWith('.tmp')), 60_000);
+    upload.abort();
+    await until(() => workersNow().uploadsRunning === 0);
+    await until(() => readdirSync(store).length === 0);
+  });
+});
+
+describe("T023's review: the store's cap (CUSTOM_INTERACTORS_MAX_BYTES)", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('refuses a new upload or registration when the store is full of files read this week (the 503)', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    writeFileSync(path.join(store, `${'a'.repeat(32)}.json`), 'x'.repeat(1000));
+    const full = envelope(
+      'tuple/content',
+      503,
+      'SERVICE_UNAVAILABLE',
+      'The store of custom interactors is full; try again later'
+    );
+    expect(await post('tuple/content?name=x', TUPLE)).toMatchObject({ status: 503, body: full });
+    expect(await post('psicquic/url?name=x', 'https://example.org/p')).toMatchObject({
+      status: 503,
+    });
+    expect(readdirSync(store)).toEqual([`${'a'.repeat(32)}.json`]);
+  });
+
+  it('refuses one whose file would pass the room left, keeping nothing', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '5000';
+    expect((await post('tuple/content?name=small', TUPLE)).status).toBe(200);
+    expect(await post('tuple/content?name=large', manyPairs(200))).toMatchObject({ status: 503 });
+    expect(readdirSync(store)).toHaveLength(1);
+  });
+});
+
+describe("T023's review: a form's name and type as Spring's multipart resolver reads them", () => {
+  it('takes the form’s `name` values before the query’s (DefaultMultipartHttpServletRequest)', async () => {
+    const sent = await form([
+      ['name', 'field'],
+      ['name', 'field2'],
+      ['file', new Blob([TUPLE]), 'a.txt'],
+    ]);
+    const answer = await post('tuple/form?name=q1&name=q2', sent.body, sent.headers);
+    expect(answer.status).toBe(200);
+    expect(answer.body).toContain(`"name":"field,field2,q1,q2"`);
+    expect(answer.body).toContain(`"token":"${uploadToken('field,field2,q1,q2', TUPLE)}"`);
+  });
+
+  it('cuts the file name at its last \\ as at its last /', async () => {
+    const sent = await form([['file', new Blob([TUPLE]), 'dir/sub\\interactors.txt']]);
+    const answer = await post('tuple/form?name=x', sent.body, sent.headers);
+    expect(answer.body).toContain('"fileName":"interactors.txt"');
+  });
+
+  it('is the 415, not the 413, for a large body that is not multipart', async () => {
+    process.env['UPLOAD_MAX_BYTES'] = '100';
+    const small = app().listen(0, '127.0.0.1');
+    await new Promise<void>((resolve) => small.once('listening', resolve));
+    try {
+      const answer = await post(
+        'tuple/form?name=x',
+        'x'.repeat(500),
+        undefined,
+        (small.address() as AddressInfo).port
+      );
+      expect(answer).toMatchObject({
+        status: 415,
+        body: envelope(
+          'tuple/form',
+          415,
+          'UNSUPPORTED_MEDIA_TYPE',
+          "Content type 'text/plain' not supported"
+        ),
+      });
+    } finally {
+      delete process.env['UPLOAD_MAX_BYTES'];
+      small.close();
+    }
+  });
+
+  // Each body with the verdict fixtures/MultipartProbe.java gave on the deployed
+  // libraries: read (then the mapping's 415, for a type that is not a form) or
+  // refused (the resolver's 500, before any mapping).
+  const PART = 'Content-Type: text/plain\r\n\r\n';
+  const MIXED = 'multipart/mixed; boundary=XB';
+  const cases: [string, string, 'read' | 'refused'][] = [
+    [MIXED, `--XB\r\n${PART}hello\r\n--XB--\r\n`, 'read'],
+    [
+      MIXED,
+      '--XB\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nP1\tP2\n',
+      'refused',
+    ],
+    [MIXED, 'not multipart at all', 'read'],
+    [MIXED, '', 'read'],
+    ['multipart/mixed', `--XB\r\n${PART}hello\r\n--XB--\r\n`, 'refused'],
+    [MIXED, `--XBxx\r\n${PART}hello\r\n--XB--\r\n`, 'read'],
+    [MIXED, '--XB', 'read'],
+    [MIXED, '--XB\r\nContent-Type: text/plain\r\n', 'refused'],
+    [MIXED, `--XB\r\nX-Long: ${'a'.repeat(10_300)}\r\n\r\nhello\r\n--XB--\r\n`, 'refused'],
+    [MIXED, `--XB\r\n${PART}hello\r\n--XB--\r\nepilogue\r\n--XBzz`, 'read'],
+    [MIXED, `preamble\r\n--XB\r\n${PART}hello\r\n--XB--`, 'read'],
+    ['multipart/mixed; boundary="XB"', `--XB\r\n${PART}hello\r\n--XB--`, 'read'],
+    ['Multipart/Mixed; BOUNDARY=XB', `--XB\r\n${PART}hello\r\n--XB--`, 'read'],
+    [MIXED, `--XB\r\n${PART}hello\r\n--XB\r\n${PART}cut`, 'refused'],
+    [MIXED, `x--XB\r\n${PART}hello`, 'refused'],
+    [MIXED, '--XB--', 'read'],
+    [MIXED, '--XB\r\n\r\nhello\r\n--XB--', 'refused'],
+    [MIXED, `--XB \r\n${PART}hello\r\n--XB--`, 'read'],
+    ['multipart/related; boundary=XB', `--XB\r\n${PART}\r\n--XB--`, 'read'],
+    ['multipart/mixed; charset=utf-8, boundary=XB', `--XB\r\n${PART}hi\r\n--XB--`, 'refused'],
+    ['multipart/mixed; boundary=', `--\r\n${PART}hi\r\n----`, 'refused'],
+    [MIXED, `\r\n--XB\r\n${PART}hi\r\n--XB--`, 'read'],
+    [MIXED, `--XB\n${PART}cut`, 'refused'],
+    ['multipart/mixed, boundary=XB', `--XB\r\n${PART}hi\r\n--XB--`, 'read'],
+    [MIXED, `--XB\n${PART}hi\r\n--XB\n${PART}yo\r\n--XB--`, 'read'],
+    [MIXED, `--XB\r\n${PART}hi\r\n--XBzz`, 'read'],
+    [MIXED, `--XB\r\n${PART}hi\r\n--XB`, 'read'],
+    [MIXED, `--XB\r\n${'h'.repeat(10_234)}\r\n\r\nhi\r\n--XB--`, 'read'],
+    [MIXED, `--XB\r\n${'h'.repeat(10_235)}\r\n\r\nhi\r\n--XB--`, 'read'],
+  ];
+  it('reads any multipart body first, as commons-fileupload does: its 500, or the 415', async () => {
+    const answers = [];
+    for (const [type, body] of cases)
+      answers.push(
+        (await post('tuple/form?name=q', Buffer.from(body, 'latin1'), { 'content-type': type }))
+          .status
+      );
+    expect(answers).toEqual(cases.map(([, , java]) => (java === 'read' ? 415 : 500)));
+  });
+});
+
+describe("T023's review: a registration's address as JDK 11 opens it", () => {
+  it('is Java’s 500 for an escape ParseUtil.decode cannot read, with its message or none', async () => {
+    for (const [address, message] of [
+      ['file:%/x.txt', null],
+      ['file:/b.txt/%zz.txt/f', null],
+      ['file:a@example.org/%', null],
+      ['file:/a%e0.txt', 'Error decoding percent encoded characters'],
+      ['ftp://u%zz@example.org/x', null],
+    ] as const)
+      expect(await post('psicquic/url?name=x', address)).toMatchObject({
+        status: 500,
+        body: envelope('psicquic/url', 500, 'INTERNAL_SERVER_ERROR', message),
+      });
+    expect(readdirSync(store)).toEqual([]);
+  });
+});
+
+describe("T023's review: who a client is", () => {
+  /** A request as the rate reads it: its X-Real-IP and X-Forwarded-For, as accept.spec makes one. */
+  const as = (real: string | undefined, forwarded?: string) =>
+    ({
+      get: (name: string) =>
+        name === 'x-real-ip' ? real : name === 'x-forwarded-for' ? forwarded : undefined,
+    }) as unknown as Request;
+
+  it('is nginx’s X-Real-IP, an IPv6 address by its /64, never X-Forwarded-For', () => {
+    expect(clientOf(as('192.0.2.1', '198.51.100.1'))).toBe('192.0.2.1');
+    expect(clientOf(as('2001:db8:1:2:3:4:5:6'))).toBe('2001:db8:1:2::/64');
+    expect(clientOf(as('2001:DB8:1:2::99'))).toBe('2001:db8:1:2::/64');
+    expect(clientOf(as('2001:db8::1'))).toBe('2001:db8:0:0::/64');
+    expect(clientOf(as('fe80::1%eth0'))).toBe('fe80:0:0:0::/64');
+    expect(clientOf(as('::ffff:192.0.2.7'))).toBe('192.0.2.7');
+    expect(clientOf(as('::1.2.3.4'))).toBe('0:0:0:0::/64');
+    // Without X-Real-IP, every such request is one client: X-Forwarded-For is never read.
+    expect(clientOf(as(undefined, '198.51.100.1'))).toBe('');
+    expect(clientOf(as(undefined, '198.51.100.2'))).toBe('');
+  });
+
+  it('counts requests without X-Real-IP together, whatever X-Forwarded-For says', async () => {
+    process.env['UPLOAD_RATE_PER_MINUTE'] = '1';
+    const forwarded = (address: string) => ({
+      'content-type': 'text/plain',
+      'x-forwarded-for': address,
+    });
+    expect((await post('tuple/content?name=x', TUPLE, forwarded('198.51.100.1'))).status).toBe(200);
+    expect((await post('tuple/content?name=x', TUPLE, forwarded('198.51.100.2'))).status).toBe(429);
+  });
+
+  it('counts the addresses of one /64 together', async () => {
+    process.env['UPLOAD_RATE_PER_MINUTE'] = '1';
+    const from = (address: string) => ({ 'content-type': 'text/plain', 'x-real-ip': address });
+    expect((await post('tuple/content?name=x', TUPLE, from('2001:db8:5:6::1'))).status).toBe(200);
+    expect((await post('tuple/content?name=x', TUPLE, from('2001:db8:5:6::2'))).status).toBe(429);
+    expect((await post('tuple/content?name=x', TUPLE, from('2001:db8:5:7::1'))).status).toBe(200);
+  });
+
+  it('forgets a client not counted for a minute, without walking those still counted', () => {
+    const admit = interactorsCustomEndpoints.find((e) => e.path.endsWith('/tuple/content'))?.admit;
+    if (!admit) throw new Error('no admit');
+    const now = vi.spyOn(Date, 'now');
+    try {
+      const release = (admitted: Admitted) => {
+        if (typeof admitted === 'function') admitted();
+      };
+      now.mockReturnValue(1_000_000);
+      for (const address of ['192.0.2.1', '192.0.2.2', '192.0.2.3']) release(admit(as(address)));
+      expect(rememberedClients().uploads).toBe(3);
+      // The first counted again: no longer among the oldest.
+      now.mockReturnValue(1_000_000 + 30_000);
+      release(admit(as('192.0.2.1')));
+      now.mockReturnValue(1_000_000 + 60_000);
+      release(admit(as('192.0.2.4')));
+      expect(rememberedClients().uploads).toBe(2);
+      now.mockReturnValue(1_000_000 + 90_000);
+      release(admit(as('192.0.2.4')));
+      expect(rememberedClients().uploads).toBe(1);
+      // 50,000 clients in a minute, each counted in time independent of the others'.
+      const started = performance.now();
+      for (let i = 0; i < 50_000; i += 1)
+        release(admit(as(`10.${String(i >> 16)}.${String((i >> 8) & 255)}.${String(i & 255)}`)));
+      expect(performance.now() - started).toBeLessThan(3_000);
+      expect(rememberedClients().uploads).toBe(50_001);
+    } finally {
+      now.mockRestore();
+      forgetUploadRate();
+    }
+  });
+});
+
+describe("T023's review: a token read", () => {
+  const apart = TOKEN_APART.bytes;
+  const limits = { ...workerLimits };
+  afterEach(() => {
+    TOKEN_APART.bytes = apart;
+    Object.assign(workerLimits, limits);
+    delete process.env['TOKEN_READ_RATE_PER_MINUTE'];
+  });
+
+  /** A token read of `token` for these accessions, from `client`. */
+  function read(token: string, accessions: string, client = '192.0.2.50') {
+    return new Promise<Sent>((resolve, reject) => {
+      const sent = httpRequest(
+        {
+          host: '127.0.0.1',
+          port: servicePort,
+          method: 'POST',
+          path: `/ContentService/interactors/token/${token}`,
+          headers: { host: '127.0.0.1:8080', 'content-type': 'text/plain', 'x-real-ip': client },
+        },
+        (response) => {
+          const chunks: Buffer[] = [];
+          response.on('data', (chunk: Buffer) => chunks.push(chunk));
+          response.on('end', () =>
+            resolve({
+              status: response.statusCode ?? 0,
+              type: String(response.headers['content-type']),
+              body: Buffer.concat(chunks).toString('utf8'),
+              headers: response.headers,
+            })
+          );
+        }
+      );
+      sent.on('error', reject);
+      sent.end(accessions);
+    });
+  }
+
+  it('reads a large token’s file on a worker, answering as the service’s thread does', async () => {
+    const content = manyPairs(2_000);
+    expect((await post('tuple/content?name=x', content)).status).toBe(200);
+    const token = uploadToken('x', content);
+    const accessions = 'A1,B1,A7,B7,A499,NOPE';
+    const here = await read(token, accessions);
+    expect(here.status).toBe(200);
+    TOKEN_APART.bytes = 1;
+    const apartAnswer = await read(token, accessions);
+    expect(apartAnswer).toMatchObject({ status: 200, body: here.body });
+    // On a worker: its bounds are the worker's.
+    workerLimits.ms = 1;
+    expect((await read(token, accessions)).body).toContain(
+      'The token is too large to read: it took more than 0.001 s'
+    );
+    expect(await read('0'.repeat(32), accessions)).toMatchObject({ status: 404 });
+  });
+
+  it('is counted against its client’s TOKEN_READ_RATE_PER_MINUTE, the 429 past it', async () => {
+    process.env['TOKEN_READ_RATE_PER_MINUTE'] = '2';
+    const token = '0'.repeat(32);
+    expect((await read(token, 'P04637')).status).toBe(404);
+    expect((await read(token, 'P04637')).status).toBe(404);
+    const refused = await read(token, 'P04637');
+    expect(refused.status).toBe(429);
+    expect(refused.body).toContain('More than 2 token reads a minute; try again shortly');
+    expect((await read(token, 'P04637', '192.0.2.51')).status).toBe(404);
   });
 });

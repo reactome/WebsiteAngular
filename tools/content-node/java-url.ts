@@ -203,7 +203,9 @@ export function javaUrl(original: string): JavaUrl | null {
       }
       bang -= 1;
     }
-    if (slash === -1 || javaUrl(spec.slice(0, slash - 1)) === null) return null;
+    // A jar address inside another is refused too: "Nested JAR URLs are not supported".
+    const inner = slash === -1 ? null : javaUrl(spec.slice(0, slash - 1));
+    if (inner === null || inner.protocol === 'jar') return null;
     return { protocol, path: spec, file: spec, userInfo: null, host: null, lineFeed: false };
   }
   const parsed = parseHierarchical(original, start, limit);
@@ -254,22 +256,100 @@ export function connectionRefusal(url: JavaUrl): string | null {
   return null;
 }
 
+/** An exception Java throws opening a connection, a 500: its class and message (none for null). */
+export interface ConnectionFailure {
+  exception: 'java.lang.IllegalArgumentException' | 'java.lang.IndexOutOfBoundsException';
+  illegal: string | null;
+}
+
+const illegalArgument = (message: string | null): ConnectionFailure => ({
+  exception: 'java.lang.IllegalArgumentException',
+  illegal: message,
+});
+
+/**
+ * sun.net.www.ParseUtil.decode, which JDK 11's file handler runs on a local
+ * file's path and its ftp connection on the user and password: each run of
+ * `%XX` read by Integer.parseInt(s, i + 1, i + 3, 16) -- past the end, its
+ * IndexOutOfBoundsException; not hexadecimal, an IllegalArgumentException
+ * with no message -- then decoded as strict UTF-8, or "Error decoding
+ * percent encoded characters". Null where it decodes.
+ */
+function parseUtilDecodeFailure(text: string): ConnectionFailure | null {
+  let i = text.indexOf('%');
+  while (i >= 0 && i < text.length) {
+    const bytes: number[] = [];
+    for (;;) {
+      if (i + 3 > text.length)
+        return { exception: 'java.lang.IndexOutOfBoundsException', illegal: null };
+      const value = parseHex(text.slice(i + 1, i + 3));
+      if (value === null) return illegalArgument(null);
+      bytes.push(value & 0xff);
+      i += 3;
+      if (text[i] !== '%') break;
+    }
+    try {
+      new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(Uint8Array.from(bytes));
+    } catch {
+      return illegalArgument('Error decoding percent encoded characters');
+    }
+    i = text.indexOf('%', i);
+  }
+  return null;
+}
+
+/** The hosts JDK 11's file handler opens as a local file; any other is fetched by ftp. */
+const isLocalFile = (url: JavaUrl) =>
+  url.protocol === 'file' && ['', '~', 'localhost'].includes((url.host ?? '').toLowerCase());
+
 /**
  * What a custom PSICQUIC registration makes of the address: new URL, then,
  * unless its protocol is https, openConnection(). `taken`; `unprocessable`
  * where Java throws an IOException (a malformed address, a jrt one without
  * a path from `/`, an http one openConnection refuses), its 422; or the
- * IllegalArgumentException's message that ftp and file connections throw
- * for an authority they refuse, Java's 500.
+ * exception Java's 500 answers with its message: the IllegalArgumentException
+ * that ftp and file connections throw for an authority they refuse, and
+ * ParseUtil.decode's, for a local file's path or an ftp address's user and
+ * password it cannot decode (parseUtilDecodeFailure).
  */
-export function registration(address: string): 'taken' | 'unprocessable' | { illegal: string } {
+export function registration(address: string): 'taken' | 'unprocessable' | ConnectionFailure {
   const url = javaUrl(address);
   if (!url) return 'unprocessable';
   // An https address is never opened: Java turns its certificate checks off instead.
+  if (url.protocol === 'https') return 'taken';
+  return opened(url);
+}
+
+/** URL.openConnection(), short of connecting: as registration has it. */
+function opened(url: JavaUrl): 'taken' | 'unprocessable' | ConnectionFailure {
   if (url.protocol === 'jrt') return url.path.startsWith('/') ? 'taken' : 'unprocessable';
-  const refused = ['http', 'ftp', 'file'].includes(url.protocol) ? connectionRefusal(url) : null;
-  if (refused === null) return 'taken';
-  return url.protocol === 'http' ? 'unprocessable' : { illegal: refused };
+  if (url.protocol === 'jar') {
+    // JarURLConnection decodes the entry after the first `!/`, then opens the address before it.
+    const separator = url.file.indexOf('!/');
+    const failure = parseUtilDecodeFailure(url.file.slice(separator + 2));
+    if (failure) return failure;
+    const inner = javaUrl(url.file.slice(0, separator));
+    return inner ? opened(inner) : 'unprocessable';
+  }
+  // A local file's path is decoded before anything else is looked at.
+  if (isLocalFile(url)) {
+    const failure = parseUtilDecodeFailure(url.path);
+    if (failure) return failure;
+  }
+  const http = url.protocol === 'http' || url.protocol === 'https';
+  const refused = http || ['ftp', 'file'].includes(url.protocol) ? connectionRefusal(url) : null;
+  if (refused !== null) return http ? 'unprocessable' : illegalArgument(refused);
+  // FtpURLConnection decodes the user and the password, either side of the first `:`.
+  if (url.protocol === 'ftp' && url.userInfo !== null) {
+    const colon = url.userInfo.indexOf(':');
+    const parts =
+      colon < 0 ? [url.userInfo] : [url.userInfo.slice(0, colon), url.userInfo.slice(colon + 1)];
+    for (const part of parts) {
+      const failure = parseUtilDecodeFailure(part);
+      if (failure) return failure;
+    }
+  }
+  return 'taken';
 }
 
 /** commons-io 2.15's message for a file name holding NUL. */

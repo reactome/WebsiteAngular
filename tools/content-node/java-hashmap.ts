@@ -32,6 +32,38 @@ export class JavaHashMap<K = string, V = unknown> {
   #table: (HashNode | null)[] = new Array<HashNode | null>(16).fill(null);
   #keyHash: ((key: K) => number) | undefined;
   size = 0;
+  #orderVersion = 0;
+
+  /**
+   * Changes whenever the order iteration gives the keys already here may
+   * change: the table grows, or a tree bin is made or added to (its root
+   * may move to the front). A key added to a list bin, or one removed,
+   * leaves the others' order as it was.
+   */
+  get orderVersion(): number {
+    return this.#orderVersion;
+  }
+
+  /**
+   * Of these keys, all in the map, the one iteration yields first: the
+   * lowest bucket, and within it the first in its list. In time
+   * proportional to the keys and that bucket's length, not the map's.
+   */
+  firstOf(keys: Iterable<K>): K | undefined {
+    const mask = this.#table.length - 1;
+    let lowest = Infinity;
+    let there: K[] = [];
+    for (const key of keys) {
+      const bucket = mask & this.#hashOf(key);
+      if (bucket < lowest) [lowest, there] = [bucket, [key]];
+      else if (bucket === lowest) there.push(key);
+    }
+    if (there.length <= 1) return there[0];
+    const wanted = new Set<unknown>(there);
+    for (let node = this.#table[lowest] ?? null; node; node = node.next)
+      if (wanted.has(node.key)) return node.key as K;
+    return undefined;
+  }
 
   /**
    * `hash` is the key's hashCode, String.hashCode unless given -- a
@@ -198,6 +230,7 @@ export class JavaHashMap<K = string, V = unknown> {
   }
 
   #resize() {
+    this.#orderVersion += 1;
     const old = this.#table;
     const table = new Array<HashNode | null>(old.length * 2).fill(null);
     this.#table = table;
@@ -226,6 +259,7 @@ export class JavaHashMap<K = string, V = unknown> {
   #treeifyBin(hash: number) {
     const table = this.#table;
     if (table.length < 64) return this.#resize();
+    this.#orderVersion += 1;
     const index = (table.length - 1) & hash;
     let previous: HashNode | null = null;
     for (let node = table[index] ?? null; node; node = node.next) {
@@ -318,6 +352,7 @@ export class JavaHashMap<K = string, V = unknown> {
       // A tree node's children are set, to null at least, when it joins.
       const child = (dir <= 0 ? p.left : p.right) ?? null;
       if (child === null) {
+        this.#orderVersion += 1;
         const xpn = xp.next;
         const x: HashNode = {
           hash,
