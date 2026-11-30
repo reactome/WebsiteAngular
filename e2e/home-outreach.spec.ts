@@ -123,6 +123,8 @@ test("the hero's Voronoi background is shown only when asked for", async ({ page
     await page.goto(`/?bg=${variant}`);
     await expect(band).toHaveClass(new RegExp(`home-hero-band--${variant}`), { timeout: LOAD });
     expect(await image()).toContain('/assets/home/voronoi-hsa.svg');
+    // The search's suggestions hang below the band: it must not clip them.
+    expect(await band.evaluate((b) => getComputedStyle(b).overflow)).toBe('visible');
     const loaded = await page.request.get('/assets/home/voronoi-hsa.svg');
     expect(loaded.status()).toBe(200);
   }
