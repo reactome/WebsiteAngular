@@ -17,6 +17,10 @@ tools/render/fixtures
 tools/content-node/fixtures/interactors-java/*.json
 tools/content-node/fixtures/interactors-java/ontology
 
+# The token conversion's own output and Java's answers (spec 033 T017),
+# compared byte for byte by its test.
+deploy/java-library/convert-tokens/src/test/resources
+
 # Generated, not authored
 # Written by tools/content-node/snapshot-jsoup/JsoupTables.java from Jsoup's jar.
 tools/content-node/jsoup-tables.json
