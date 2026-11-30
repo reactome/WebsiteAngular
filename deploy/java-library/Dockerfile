@@ -119,7 +119,8 @@ RUN set -eu; \
     grep -qx 'read: 14' /check/report; \
     grep -qx 'converted: 4' /check/report; \
     grep -qx 'failed: 10' /check/report; \
-    grep -qx 'largest: 3566 bytes' /check/report; \
+    largest=$(for f in /check/expected/*.json; do wc -c < "$f"; done | sort -n | tail -n 1); \
+    grep -qx "largest: $largest bytes" /check/report; \
     for f in /check/expected/*.json; do cmp "$f" "/check/store/$(basename "$f")"; done
 
 FROM eclipse-temurin:17-jre
