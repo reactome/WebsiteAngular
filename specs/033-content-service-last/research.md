@@ -125,3 +125,26 @@ The step-by-step reading, with file and line citations, is in [research-psicquic
 - **The last step:** once every operation is node's on every deployment (the nine, T068, T100), the catch-all `/ContentService/` is sent to node too. Node answers what Java answers for a path it does not know (its 404 envelope). A new test fails if any location sends a `/ContentService` path to the old service.
 - **Switching off:** after one release with nothing routed to it, the ContentService webapp is removed from the shared application server (spec 010 US4 for the server as a whole). `reactome/content-service` is archived, with a README naming each operation's home: node, the library service for any fallback part, or retired.
 - **Spec 006 T101 and T102,** spec 010's operation homes and Story 2, and the register of declared differences are updated by the pull requests that move each family.
+
+## R8. Parity on beta: the run (T015)
+
+Run against beta's Java service, 29–30 Nov 2026, one pair at a time with a two-second pause, on the 20-pathway sample: 3 small pathways first as a pilot, then 17 more from spec 015's event sample (the reactions and black-box events among them), crossed with the 14 resources the registry listed as live. The ontology snapshot was retaken on the first day and was unchanged.
+
+**What was compared:** 1,983 requests.
+
+| Operation                                                                           |  Compared | Identical | Java's own order | A resource failing |
+| ----------------------------------------------------------------------------------- | --------: | --------: | ---------------: | -----------------: |
+| POST details                                                                        |       280 |       204 |               55 |                 21 |
+| POST summary                                                                        |       126 |       126 |                  |                    |
+| GET details                                                                         |       784 |       784 |                  |                    |
+| GET summary                                                                         |       784 |       783 |                  |                  1 |
+| Errors (unknown and inactive resource, empty body, unknown accession, no accession) |         9 |         9 |                  |                    |
+| **All**                                                                             | **1,983** | **1,906** |           **55** |             **22** |
+
+**Every answer that is not identical is explained, and none is the port's:**
+
+- **Java's own order (55, POST details of 10 or more accessions).** Two entities change places, and every interactor of every entity is the same. In each case the two accessions share a bucket of Java's map, which is where R1 says Java's own order depends on which fetch finishes first. Java's two answers disagreed with each other in most of these; where they happened to agree, the pair swapped is still a pair of one bucket. Node gives the order of submission, as R1 decided.
+- **A resource failing (22, all InnateDB or InnateDB-All).** On a POST details, Java and node both leave out an accession whose fetch failed (R1), and InnateDB failed many fetches during the run: Java's own two answers held 0 and 17, or 5 and 59, entities. Every entity present in both answers is identical, and every one of the 224 single-accession requests to InnateDB was identical but one, a GET that failed at InnateDB for node and succeeded twice for Java; asked again the next day, it was identical.
+- **POST summary** was compared on 9 of the 20 pathways (126 pairs: the 3 pilot pathways and the 6 smallest events). Java took 5 to 60 minutes over each summary of more than ten identifiers (node: 1 to 15 s), and comparing the rest would have taken days of Java's time and the third-party servers'. Node computes a summary from the same fetched and scored interactions as the details, which were compared on all 20.
+
+**Left unmatched: nothing.** No part needs the fallback (R4), so `deploy/java-library` gains nothing for PSICQUIC.
