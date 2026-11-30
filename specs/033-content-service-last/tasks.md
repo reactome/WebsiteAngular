@@ -80,7 +80,7 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
   Send each pair at the same moment, with a second Java-only pair; a difference counts only if Java's own pair does not show it. Retake the ontology snapshot the same day. Record the run in research.md (a new R8): counts compared, equal, explained by Java's own variation, and any left. **Any part left unmatched** gets a fallback task added here (node calls that part alone in `deploy/java-library`, at T001's versions), and this task stays open until it is matched.
 
-  — #NNNN. 1,983 paired requests over the 20 pathways and 14 live resources: 1,906 identical, 55 Java's own order (colliding accessions, R1), 22 InnateDB failing fetches; nothing left, no fallback (research R8). POST summary compared on 9 of the 20 (Java takes up to an hour over each larger one).
+  — #1139. 1,983 paired requests over the 20 pathways and 14 live resources: 1,906 identical, 55 Java's own order (colliding accessions, R1), 22 InnateDB failing fetches; nothing left, no fallback (research R8). POST summary compared on 9 of the 20 (Java takes up to an hour over each larger one).
 
 - [ ] T016 [US1] Route the four: their locations in `deploy/nginx/common/routes-core.conf` (every deployment) and `proxy.conf.js`, removed from `NOT_YET_ROUTED`; `deploy/nginx/test-config.sh` passes for every deployment. In the same PR:
   - rows in `documentation/declared-differences.md` for the per-fetch timeout, the ontology snapshot and the registry reading;
