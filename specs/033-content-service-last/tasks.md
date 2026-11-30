@@ -82,12 +82,16 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
   — #1139. 1,983 paired requests over the 20 pathways and 14 live resources: 1,906 identical, 55 Java's own order (colliding accessions, R1), 22 InnateDB failing fetches; nothing left, no fallback (research R8, with the run's departures from the method). POST summary compared on 9 of the 20 (Java takes up to an hour over each larger one). T026: a register row for InnateDB's larger answers if node's fuller answers are confirmed.
 
-- [ ] T016 [US1] Route the four: their locations in `deploy/nginx/common/routes-core.conf` (every deployment) and `proxy.conf.js`, removed from `NOT_YET_ROUTED`; `deploy/nginx/test-config.sh` passes for every deployment. In the same PR:
+- [x] T016 [US1] Route the four: their locations in `deploy/nginx/common/routes-core.conf` (every deployment) and `proxy.conf.js`, removed from `NOT_YET_ROUTED`; `deploy/nginx/test-config.sh` passes for every deployment. In the same PR:
   - rows in `documentation/declared-differences.md` for the per-fetch timeout, the ontology snapshot and the registry reading;
   - spec 006's T101 rewritten as "moved to node by spec 033";
   - spec 010's operation homes (`specs/010-java-services/contracts/operation-homes.md`) updated.
 
   The host's `PSICQUIC_CACHE_DIR` is set on beta before the route moves. Deploy to beta, then check there that the interactors panel's counts arrive, and arrive at once on a second visit.
+
+  — #1140. Routed on beta (dev.conf), locally and in the dev proxy; the release server and production wait for their cache folder (T016a). Four register rows (the timeout, the snapshot, the registry reading, the per-service limit); spec 006 T101 and spec 010's homes updated. The beta host's cache folder set before the route moved.
+
+- [ ] T016a [US1] [server] Route the four on the release server and production: each sets `PSICQUIC_CACHE_DIR` in its `.env` first (contracts/settings.md), then the two locations move from `dev.conf` (and `local.conf`) to `routes-core.conf`, out of `NOT_YET_ROUTED`. Without a cache every visitor's request goes to the third-party services, four at a time per service for all visitors.
 
 **Checkpoint**: the PSICQUIC overlays and counts are node's on every deployment, cached, and Java's to three decimal places.
 
