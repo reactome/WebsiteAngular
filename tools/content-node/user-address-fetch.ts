@@ -17,21 +17,26 @@
  * - **No address that is not public**: the name is resolved here, refused
  *   if any address it resolves to is loopback, private, link-local, shared
  *   (CGNAT), multicast, reserved or documentation, an IPv4 address mapped or
- *   translated into IPv6 included (`publicAddress`). The connection is then
- *   made to those checked addresses only: the request's own lookup answers
- *   them and nothing else, so a name cannot resolve to a public address for
- *   the check and a private one for the connection. The address actually
- *   connected to is checked again. The host name stays the request's, so the
+ *   translated into IPv6 included (`publicAddress`). The name is resolved by
+ *   c-ares (its A and AAAA records), which holds none of libuv's threads and
+ *   is cancelled at the deadline. The connection is then made to those
+ *   checked addresses only: the request's own lookup answers them and nothing
+ *   else, so a name cannot resolve to a public address for the check and a
+ *   private one for the connection. That lookup checks each address again as
+ *   it hands it over, before any connection, so no byte reaches an address
+ *   that was not checked. The host name stays the request's, so the
  *   Host header, TLS's server name (SNI) and the certificate's check are all
  *   the name's, not the address's. A literal address, in any notation the
  *   URL parser normalises (`http://2130706433/` is 127.0.0.1), is checked
  *   after normalisation.
  * - **Redirects followed here**, at most five, each checked as the first
- *   address is. Java follows up to twenty, never from one scheme to the
- *   other, and not 308; node follows 301, 302, 303, 307 and 308 between
+ *   address is. Java follows up to twenty, of 300, 301, 302, 303 and 307,
+ *   never from one scheme to the other; node follows those and 308, between
  *   `http` and `https` either way.
  * - **One deadline** over the whole fetch (each lookup, connection, header
- *   and body); Java waits without limit.
+ *   and body), which settles it whatever state the request is in; Java waits
+ *   without limit. An answer that switches protocols (101), or a connection
+ *   closed before an answer, is unreadable.
  * - **The size counted while reading**: past the limit the fetch stops (431,
  *   Java's RequestEntityTooLargeException), whatever Content-Length says or
  *   whether it says anything. A declared length past the limit is refused
@@ -43,10 +48,12 @@
  * sent. This module answers no request: it throws an AddressRefusal for the
  * endpoints to answer in Java's envelope.
  */
-import { lookup as dnsLookup } from 'node:dns/promises';
+import type { ResolverOptions } from 'node:dns';
+import { Resolver as CaresResolver } from 'node:dns/promises';
 import { type ClientRequest, type IncomingMessage, request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import { type LookupFunction, isIP, isIPv4, isIPv6 } from 'node:net';
+import type { Duplex } from 'node:stream';
 
 /**
  * Why an address gave no content, for the endpoints to answer in Java's
@@ -58,15 +65,15 @@ export class AddressRefusal extends Error {
   readonly status: 422 | 431;
   readonly reason: 'UNPROCESSABLE_ENTITY' | 'REQUEST_HEADER_FIELDS_TOO_LARGE';
   readonly javaMessage: string | null;
-  constructor(status: 422 | 431, detail: string) {
-    super(detail);
+  constructor(status: 422 | 431, detail: string, cause?: unknown) {
+    super(detail, cause === undefined ? undefined : { cause });
     this.status = status;
     this.reason = status === 422 ? 'UNPROCESSABLE_ENTITY' : 'REQUEST_HEADER_FIELDS_TOO_LARGE';
     this.javaMessage = status === 422 ? null : 'Requested entity is too large';
   }
 }
 
-const unreadable = (detail: string) => new AddressRefusal(422, detail);
+const unreadable = (detail: string, cause?: unknown) => new AddressRefusal(422, detail, cause);
 const tooLarge = (detail: string) => new AddressRefusal(431, detail);
 
 /** One address a name resolves to, as dns.lookup gives it. */
@@ -75,30 +82,112 @@ export interface Resolved {
   family: number;
 }
 
-/** Every address a name resolves to. */
-type Resolver = (name: string) => Promise<Resolved[]>;
+/**
+ * Every address a name resolves to, given the deadline's signal and the
+ * milliseconds left before it.
+ */
+type Resolver = (name: string, signal: AbortSignal, remainingMs: number) => Promise<Resolved[]>;
 
-const systemResolver: Resolver = (name) => dnsLookup(name, { all: true, order: 'verbatim' });
+/** What a lookup needs of c-ares's resolver; dns.promises.Resolver has each. */
+export interface QueryResolver {
+  resolve4(name: string): Promise<string[]>;
+  resolve6(name: string): Promise<string[]>;
+  cancel(): void;
+}
+
+/** The tries c-ares makes of each name server. */
+const TRIES = 2;
+
+/**
+ * c-ares's settings for a lookup with `remainingMs` left: its tries, each
+ * waiting a share of the time left and never backing off past it, end
+ * within the deadline, as the deadline's cancel also ends them.
+ */
+export function resolverSettings(remainingMs: number): ResolverOptions {
+  const timeout = Math.max(1, Math.ceil(remainingMs / TRIES));
+  return { timeout, tries: TRIES, maxTimeout: timeout };
+}
+
+/**
+ * The resolver used unless a spec gives its own: c-ares's A and AAAA
+ * queries, asked together, the IPv4 addresses first. c-ares runs on the
+ * event loop, not on libuv's four threads as getaddrinfo (dns.lookup) does,
+ * so a slow name server holds no thread, and the deadline cancels the
+ * queries. /etc/hosts is not read: `localhost` is whatever the name server
+ * says, refused either way. A family whose query fails gives nothing; both
+ * failing, or both empty, is a name that does not resolve.
+ */
+export function caresResolver(
+  make: (settings: ResolverOptions) => QueryResolver = (settings) => new CaresResolver(settings)
+): Resolver {
+  return async (name, signal, remainingMs) => {
+    const resolver = make(resolverSettings(remainingMs));
+    const cancel = () => resolver.cancel();
+    if (signal.aborted) cancel();
+    else signal.addEventListener('abort', cancel, { once: true });
+    try {
+      const [four, six] = await Promise.allSettled([
+        resolver.resolve4(name),
+        resolver.resolve6(name),
+      ]);
+      const found = [
+        ...(four.status === 'fulfilled'
+          ? four.value.map((address) => ({ address, family: 4 }))
+          : []),
+        ...(six.status === 'fulfilled' ? six.value.map((address) => ({ address, family: 6 })) : []),
+      ];
+      if (found.length === 0) throw new Error(`${name} has no address`);
+      return found;
+    } finally {
+      signal.removeEventListener('abort', cancel);
+    }
+  };
+}
+
+const systemResolver = caresResolver();
 
 export interface FetchOptions {
   /** The longest the whole fetch may take, redirects included. */
   timeoutMs: number;
   /** The most bytes the content may have. */
   maxBytes: number;
-  /** How a name is resolved; the system's, but in the specs. */
+  /** How a name is resolved; c-ares, but in the specs. */
   resolve?: Resolver;
   /**
    * For this module's own spec only, which serves its pages on loopback:
-   * 127.0.0.1 itself allowed (no other refused address), and a CA trusted
-   * in place of the system's. Nothing else may name it, and the spec checks
-   * that nothing does; no setting or request reaches it.
+   * 127.0.0.1 itself allowed (no other refused address), a CA trusted in
+   * place of the system's, and `repin`, the addresses the connection is
+   * pinned to in place of the checked ones, to show that the pinned lookup
+   * checks again. Nothing else may name it, and the spec checks that
+   * nothing does; no setting or request reaches it.
    */
-  testOnly?: { loopback?: boolean; ca?: string };
+  testOnly?: { loopback?: boolean; ca?: string; repin?: (checked: Resolved[]) => Resolved[] };
+}
+
+/** The fetch's one deadline: its signal, and when it ends (Date.now()'s clock). */
+interface Deadline {
+  signal: AbortSignal;
+  ends: number;
+}
+
+/**
+ * The work's own result, or a refusal when the deadline passes first,
+ * whatever state the work is then in.
+ */
+function beforeDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
+  let late: () => void = () => undefined;
+  const deadline = new Promise<never>((_resolved, failed) => {
+    late = () => failed(unreadable('timed out'));
+    if (signal.aborted) late();
+    else signal.addEventListener('abort', late, { once: true });
+  });
+  return Promise.race([work, deadline]).finally(() => signal.removeEventListener('abort', late));
 }
 
 /** The most redirects followed. */
 const MAX_REDIRECTS = 5;
-const REDIRECTS = new Set([301, 302, 303, 307, 308]);
+/** HttpURLConnection follows 300, 301, 302, 303 and 307; node 308 as well. */
+const REDIRECTS = new Set([300, 301, 302, 303, 307, 308]);
 
 /** An IPv4 address's four bytes, or null when the text is not one. */
 function ipv4Bytes(text: string): number[] | null {
@@ -228,26 +317,21 @@ function allowed(address: string, options: FetchOptions): boolean {
 async function checkedAddresses(
   host: string,
   options: FetchOptions,
-  signal: AbortSignal
+  deadline: Deadline
 ): Promise<Resolved[]> {
   const literal = isIP(host);
   if (literal) {
     if (!allowed(host, options)) throw unreadable(`${host} is not a public address`);
     return [{ address: host, family: literal }];
   }
-  // The deadline covers the lookup too, though a lookup cannot be stopped.
-  let late: () => void = () => undefined;
-  const deadline = new Promise<never>((_resolved, failed) => {
-    late = () => failed(unreadable('timed out resolving'));
-    if (signal.aborted) late();
-    else signal.addEventListener('abort', late, { once: true });
+  // The fetch's deadline ends a lookup that does not end itself.
+  const found = await (options.resolve ?? systemResolver)(
+    host,
+    deadline.signal,
+    deadline.ends - Date.now()
+  ).catch((caught: unknown) => {
+    throw unreadable(`${host} does not resolve`, caught);
   });
-  const lookup = (options.resolve ?? systemResolver)(host).catch(() => {
-    throw unreadable(`${host} does not resolve`);
-  });
-  const found = await Promise.race([lookup, deadline]).finally(() =>
-    signal.removeEventListener('abort', late)
-  );
   const refused = found.find((one) => !allowed(one.address, options));
   if (refused) throw unreadable(`${host} resolves to ${refused.address}, not a public address`);
   return found;
@@ -255,22 +339,28 @@ async function checkedAddresses(
 
 /**
  * A lookup that answers only the checked addresses, whatever it is asked:
- * the connection can reach no other.
+ * the connection can reach no other. Each is checked again here, as it is
+ * handed to the socket and before it connects, so that nothing, not even a
+ * TLS greeting, is sent to an address that was not checked.
  */
-function pinned(addresses: Resolved[]): LookupFunction {
+function pinned(addresses: Resolved[], options: FetchOptions): LookupFunction {
   return (_name, lookupOptions, callback) => {
     const [first] = addresses;
-    if (!first) callback(new Error('no address'), '', 0);
+    const refused = addresses.find((one) => !allowed(one.address, options));
+    if (refused) callback(unreadable(`pinned to ${refused.address}, not a public address`), '', 0);
+    else if (!first) callback(unreadable('no address'), '', 0);
     else if (lookupOptions.all) callback(null, addresses);
     else callback(null, first.address, first.family);
   };
 }
 
 /** The answer to one request, its body not yet read. */
-async function ask(url: URL, options: FetchOptions, signal: AbortSignal): Promise<IncomingMessage> {
+async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise<IncomingMessage> {
+  const { signal } = deadline;
   // A literal IPv6 host is written in brackets in a URL, and bare elsewhere.
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
-  const addresses = await checkedAddresses(host, options, signal);
+  const addresses = await checkedAddresses(host, options, deadline);
+  const pinnedTo = options.testOnly?.repin?.(addresses) ?? addresses;
   return new Promise<IncomingMessage>((answered, failed) => {
     const common = {
       method: 'GET',
@@ -280,7 +370,7 @@ async function ask(url: URL, options: FetchOptions, signal: AbortSignal): Promis
       // Only the Host header: no user name or password, as Java sends none,
       // and no Accept-Encoding, so the body comes as it is.
       headers: { host: url.host },
-      lookup: pinned(addresses),
+      lookup: pinned(pinnedTo, options),
       agent: false as const,
       signal,
     };
@@ -293,16 +383,19 @@ async function ask(url: URL, options: FetchOptions, signal: AbortSignal): Promis
             ...(options.testOnly?.ca ? { ca: options.testOnly.ca } : {}),
           })
         : httpRequest(common);
-    request.on('socket', (socket) => {
-      socket.once('connect', () => {
-        // The address actually connected to, checked again.
-        const remote = socket.remoteAddress;
-        if (!remote || !allowed(remote, options))
-          request.destroy(unreadable(`connected to ${remote ?? 'nothing'}, not a public address`));
-      });
+    // A promise settles once: whichever of these comes first decides. An
+    // informational answer (1xx but 101) is skipped by node, and extends
+    // nothing: the deadline is the fetch's, not the request's.
+    request.once('response', answered);
+    request.once('error', failed);
+    // With a listener, node hands over the socket of a 101 rather than
+    // destroying it unreported; it is closed here.
+    request.once('upgrade', (_response: IncomingMessage, socket: Duplex) => {
+      socket.destroy();
+      failed(unreadable('switched protocols'));
     });
-    request.on('response', answered);
-    request.on('error', failed);
+    // Closed with no answer, and no error said why.
+    request.once('close', () => failed(unreadable('closed before answering')));
     request.end();
   });
 }
@@ -329,42 +422,55 @@ function readBody(response: IncomingMessage, maxBytes: number): Promise<Buffer> 
   });
 }
 
+/** The fetch itself, every hop of it, which fetchUserAddress bounds. */
+async function fetchWithin(
+  address: string,
+  options: FetchOptions,
+  deadline: Deadline
+): Promise<Buffer> {
+  let url = URL.canParse(address) ? new URL(address) : null;
+  for (let hop = 0; ; hop += 1) {
+    if (!url) throw unreadable('not an address');
+    if (url.protocol !== 'http:' && url.protocol !== 'https:')
+      throw unreadable(`${url.protocol} is neither http nor https`);
+    const response = await ask(url, options, deadline);
+    const status = response.statusCode ?? 0;
+    const location = response.headers.location;
+    if (REDIRECTS.has(status) && location !== undefined) {
+      response.destroy();
+      if (hop === MAX_REDIRECTS) throw unreadable(`more than ${MAX_REDIRECTS} redirects`);
+      url = URL.canParse(location, url) ? new URL(location, url) : null;
+      continue;
+    }
+    if (status >= 400) {
+      response.destroy();
+      throw unreadable(`answered ${status}`);
+    }
+    const declared = Number(response.headers['content-length']);
+    if (Number.isFinite(declared) && declared > options.maxBytes) {
+      response.destroy();
+      throw tooLarge(`declares ${declared} bytes`);
+    }
+    return await readBody(response, options.maxBytes);
+  }
+}
+
 /**
  * The content at an address a visitor gave, fetched once within the bounds
  * above. Throws an AddressRefusal, a 431 when the content is too large and
  * a 422 for every other failure.
  */
 export async function fetchUserAddress(address: string, options: FetchOptions): Promise<Buffer> {
-  const signal = AbortSignal.timeout(options.timeoutMs);
+  const deadline: Deadline = {
+    signal: AbortSignal.timeout(options.timeoutMs),
+    ends: Date.now() + options.timeoutMs,
+  };
+  const { signal } = deadline;
   try {
-    let url = URL.canParse(address) ? new URL(address) : null;
-    for (let hop = 0; ; hop += 1) {
-      if (!url) throw unreadable('not an address');
-      if (url.protocol !== 'http:' && url.protocol !== 'https:')
-        throw unreadable(`${url.protocol} is neither http nor https`);
-      const response = await ask(url, options, signal);
-      const status = response.statusCode ?? 0;
-      const location = response.headers.location;
-      if (REDIRECTS.has(status) && location !== undefined) {
-        response.destroy();
-        if (hop === MAX_REDIRECTS) throw unreadable(`more than ${MAX_REDIRECTS} redirects`);
-        url = URL.canParse(location, url) ? new URL(location, url) : null;
-        continue;
-      }
-      if (status >= 400) {
-        response.destroy();
-        throw unreadable(`answered ${status}`);
-      }
-      const declared = Number(response.headers['content-length']);
-      if (Number.isFinite(declared) && declared > options.maxBytes) {
-        response.destroy();
-        throw tooLarge(`declares ${declared} bytes`);
-      }
-      return await readBody(response, options.maxBytes);
-    }
+    return await beforeDeadline(fetchWithin(address, options, deadline), signal);
   } catch (caught) {
     if (caught instanceof AddressRefusal) throw caught;
-    if (signal.aborted) throw unreadable('timed out');
-    throw unreadable(caught instanceof Error ? caught.message : 'failed');
+    if (signal.aborted) throw unreadable('timed out', caught);
+    throw unreadable(caught instanceof Error ? caught.message : 'failed', caught);
   }
 }

@@ -14,12 +14,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TLSSocket } from 'node:tls';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import type { ResolverOptions } from 'node:dns';
 import {
   AddressRefusal,
   type FetchOptions,
+  type QueryResolver,
   type Resolved,
+  caresResolver,
   fetchUserAddress,
   publicAddress,
+  resolverSettings,
 } from './user-address-fetch.ts';
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -66,6 +70,35 @@ async function serve(handler: Handler, host = '127.0.0.1') {
 const forbidden = () =>
   serve((_request, response) => response.end('should never be read'), '127.0.0.2');
 
+/**
+ * A bare TCP server on a loopback address, writing what it is told to when
+ * a request arrives, and counting connections and the bytes it received.
+ */
+async function raw(onRequest: (socket: Socket) => void, host = '127.0.0.1') {
+  const sockets = new Set<Socket>();
+  let bytes = 0;
+  const server = createTcp((socket) => {
+    sockets.add(socket);
+    socket.on('error', () => undefined);
+    socket.on('data', (chunk: Buffer) => (bytes += chunk.length));
+    socket.once('data', () => onRequest(socket));
+  });
+  await new Promise<void>((ready) => server.listen(0, host, ready));
+  open.push({
+    close: () => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  });
+  return { port: portOf(server), connections: () => sockets.size, bytes: () => bytes };
+}
+
+/** The code of the error a refusal was caused by, if it has one. */
+function causeCode(refused: AddressRefusal): unknown {
+  const cause = refused.cause;
+  return cause instanceof Error && 'code' in cause ? cause.code : undefined;
+}
+
 /** A resolver answering from a table, and counting what it is asked. */
 function table(names: Record<string, string[]>) {
   const asked: string[] = [];
@@ -100,7 +133,97 @@ async function refusal(address: string, options: FetchOptions = BASE): Promise<A
   return caught;
 }
 
+/**
+ * Every refused range with its first and last address, both refused, and
+ * the public address just below and just above it, both allowed (null where
+ * the neighbour is not public for another reason, or there is none).
+ */
+const RANGES: [string, string, string, string | null, string | null][] = [
+  ['0.0.0.0/8', '0.0.0.0', '0.255.255.255', null, '1.0.0.0'],
+  ['10.0.0.0/8', '10.0.0.0', '10.255.255.255', '9.255.255.255', '11.0.0.0'],
+  ['100.64.0.0/10', '100.64.0.0', '100.127.255.255', '100.63.255.255', '100.128.0.0'],
+  ['127.0.0.0/8', '127.0.0.0', '127.255.255.255', '126.255.255.255', '128.0.0.0'],
+  ['169.254.0.0/16', '169.254.0.0', '169.254.255.255', '169.253.255.255', '169.255.0.0'],
+  ['172.16.0.0/12', '172.16.0.0', '172.31.255.255', '172.15.255.255', '172.32.0.0'],
+  ['192.0.0.0/24', '192.0.0.0', '192.0.0.255', '191.255.255.255', '192.0.1.0'],
+  ['192.0.2.0/24', '192.0.2.0', '192.0.2.255', '192.0.1.255', '192.0.3.0'],
+  ['192.88.99.0/24', '192.88.99.0', '192.88.99.255', '192.88.98.255', '192.88.100.0'],
+  ['192.168.0.0/16', '192.168.0.0', '192.168.255.255', '192.167.255.255', '192.169.0.0'],
+  ['198.18.0.0/15', '198.18.0.0', '198.19.255.255', '198.17.255.255', '198.20.0.0'],
+  ['198.51.100.0/24', '198.51.100.0', '198.51.100.255', '198.51.99.255', '198.51.101.0'],
+  ['203.0.113.0/24', '203.0.113.0', '203.0.113.255', '203.0.112.255', '203.0.114.0'],
+  ['224.0.0.0/4', '224.0.0.0', '239.255.255.255', '223.255.255.255', null],
+  ['240.0.0.0/4', '240.0.0.0', '255.255.255.255', null, null],
+  // IPv6: everything outside 2000::/3, and the special blocks inside it.
+  ['below 2000::/3', '::', '1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', null, '2000::'],
+  ['above 2000::/3', '4000::', 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff', '3fff:1000::', null],
+  [
+    '2001::/23',
+    '2001::',
+    '2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2000:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001:200::',
+  ],
+  [
+    '2001:db8::/32',
+    '2001:db8::',
+    '2001:db8:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001:db7:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001:db9::',
+  ],
+  [
+    '2002::/16',
+    '2002::',
+    '2002:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2001:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '2003::',
+  ],
+  [
+    '3fff::/20',
+    '3fff::',
+    '3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '3ffe:ffff:ffff:ffff:ffff:ffff:ffff:ffff',
+    '3fff:1000::',
+  ],
+  // IPv4 mapped and translated, judged as the IPv4 address they carry.
+  [
+    '::ffff:10.0.0.0/104',
+    '::ffff:10.0.0.0',
+    '::ffff:aff:ffff',
+    '::ffff:9.255.255.255',
+    '::ffff:b00:0',
+  ],
+  [
+    '::ffff:224.0.0.0/99',
+    '::ffff:224.0.0.0',
+    '::ffff:255.255.255.255',
+    '::ffff:223.255.255.255',
+    null,
+  ],
+  [
+    '64:ff9b::10.0.0.0/104',
+    '64:ff9b::10.0.0.0',
+    '64:ff9b::aff:ffff',
+    '64:ff9b::9.255.255.255',
+    '64:ff9b::11.0.0.0',
+  ],
+];
+
 describe('which addresses are public', () => {
+  describe.each(RANGES)('%s', (_range, first, last, below, above) => {
+    it(`refuses ${first} and ${last}`, () => {
+      expect([publicAddress(first), publicAddress(last)]).toEqual([false, false]);
+    });
+    if (below)
+      it(`allows ${below}, just below`, () => {
+        expect(publicAddress(below)).toBe(true);
+      });
+    if (above)
+      it(`allows ${above}, just above`, () => {
+        expect(publicAddress(above)).toBe(true);
+      });
+  });
+
   it.each([
     ['127.0.0.1'],
     ['127.255.0.9'],
@@ -395,6 +518,73 @@ describe('fetching an address a visitor gave', () => {
     expect(Date.now() - started).toBeLessThan(1_500);
   });
 
+  it.each([
+    ['switches protocols and keeps the connection open', 'upgrade-open', /^switched protocols$/],
+    ['switches protocols and closes the connection', 'upgrade-close', /^switched protocols$/],
+    ['closes the connection before answering', 'close', /^socket hang up$/],
+    ['sends informational answers and nothing else', 'informational', /^timed out/],
+  ])('ends a fetch whose server %s, within the deadline', async (_case, behaviour, why) => {
+    const server = await raw((socket) => {
+      const upgrade =
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n';
+      if (behaviour === 'upgrade-open') socket.write(upgrade);
+      else if (behaviour === 'upgrade-close') socket.end(upgrade);
+      else if (behaviour === 'close') socket.destroy();
+      else {
+        // Each is skipped, and none extends the deadline.
+        const drip = setInterval(() => socket.write('HTTP/1.1 102 Processing\r\n\r\n'), 20);
+        socket.on('close', () => clearInterval(drip));
+      }
+    });
+    const started = Date.now();
+    const refused = await refusal(`http://files.test:${server.port}/`, { ...BASE, timeoutMs: 500 });
+    expect(refused.status).toBe(422);
+    expect(refused.message).toMatch(why);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('checks the pinned addresses again before connecting, so no byte reaches one not checked', async () => {
+    // The spec's seam pins the connection to 127.0.0.2 in place of the
+    // checked 127.0.0.1: the pinned lookup itself must refuse it, before a
+    // request or a TLS greeting is written.
+    const other = await raw(
+      (socket) => socket.end('HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok'),
+      '127.0.0.2'
+    );
+    const options: FetchOptions = {
+      ...BASE,
+      testOnly: {
+        loopback: true,
+        repin: (checked) => checked.map((one) => ({ ...one, address: '127.0.0.2' })),
+      },
+    };
+    for (const scheme of ['http', 'https']) {
+      const refused = await refusal(`${scheme}://files.test:${other.port}/`, options);
+      expect(refused.status).toBe(422);
+      expect(refused.message).toBe('pinned to 127.0.0.2, not a public address');
+    }
+    expect(other.connections()).toBe(0);
+    expect(other.bytes()).toBe(0);
+  });
+
+  it('follows 300, 301, 302, 303 and 307 as HttpURLConnection does, and 308', async () => {
+    const server = await serve((request, response) => {
+      const status = Number(request.url?.slice(1));
+      if (status) {
+        response.writeHead(status, { location: '/arrived' });
+        response.end('not followed');
+      } else response.end('arrived');
+    });
+    for (const status of [300, 301, 302, 303, 307, 308])
+      expect(
+        (await fetchUserAddress(`http://files.test:${server.port}/${status}`, BASE)).toString()
+      ).toBe('arrived');
+    // Not a redirect: the answer is the content, as in Java.
+    expect((await fetchUserAddress(`http://files.test:${server.port}/306`, BASE)).toString()).toBe(
+      'not followed'
+    );
+  });
+
   it('takes content up to the limit, counted with no Content-Length', async () => {
     const server = await serve((request, response) => {
       // Written in pieces, so the answer is chunked, with no length.
@@ -454,6 +644,105 @@ describe('fetching an address a visitor gave', () => {
     });
     const body = await fetchUserAddress(`http://files.test:${server.port}/`, BASE);
     expect(body.toString()).toBe('xxxx');
+  });
+});
+
+describe('resolving a name by c-ares', () => {
+  /** A stand-in for c-ares's resolver, answering as told and recording its settings. */
+  function fake(four: string[] | Error | 'never', six: string[] | Error | 'never') {
+    const made: ResolverOptions[] = [];
+    let cancelled = 0;
+    const cancellers: (() => void)[] = [];
+    const answer = (given: string[] | Error | 'never') =>
+      given === 'never'
+        ? new Promise<string[]>((_resolved, failed) =>
+            cancellers.push(() =>
+              failed(Object.assign(new Error('cancelled'), { code: 'ECANCELLED' }))
+            )
+          )
+        : given instanceof Error
+          ? Promise.reject(given)
+          : Promise.resolve(given);
+    const make = (settings: ResolverOptions): QueryResolver => {
+      made.push(settings);
+      return {
+        resolve4: () => answer(four),
+        resolve6: () => answer(six),
+        cancel: () => {
+          cancelled += 1;
+          for (const cancel of cancellers.splice(0)) cancel();
+        },
+      };
+    };
+    return { resolve: caresResolver(make), made, cancelled: () => cancelled };
+  }
+  const noData = () => Object.assign(new Error('queryAaaa ENODATA'), { code: 'ENODATA' });
+  const live = () => new AbortController().signal;
+
+  it('gives c-ares tries that end within the time left', () => {
+    for (const remaining of [1, 7, 300, 15_000]) {
+      const settings = resolverSettings(remaining);
+      expect(settings.tries).toBe(2);
+      expect(settings.timeout).toBeGreaterThanOrEqual(1);
+      expect(settings.maxTimeout).toBe(settings.timeout);
+      expect((settings.timeout ?? 0) * (settings.tries ?? 0)).toBeLessThanOrEqual(
+        Math.max(remaining + 1, 2)
+      );
+    }
+    expect(resolverSettings(15_000)).toEqual({ timeout: 7_500, tries: 2, maxTimeout: 7_500 });
+  });
+
+  it('asks for A and AAAA, the IPv4 addresses first, with the settings for the time left', async () => {
+    const resolver = fake(['8.8.8.8', '1.1.1.1'], ['2606:4700:4700::1111']);
+    expect(await resolver.resolve('files.test', live(), 1_000)).toEqual([
+      { address: '8.8.8.8', family: 4 },
+      { address: '1.1.1.1', family: 4 },
+      { address: '2606:4700:4700::1111', family: 6 },
+    ]);
+    expect(resolver.made).toEqual([resolverSettings(1_000)]);
+  });
+
+  it('takes one family when the other has none, and refuses a name with no address', async () => {
+    expect(await fake(['8.8.8.8'], noData()).resolve('files.test', live(), 1_000)).toEqual([
+      { address: '8.8.8.8', family: 4 },
+    ]);
+    expect(
+      await fake(noData(), ['2606:4700:4700::1111']).resolve('files.test', live(), 1_000)
+    ).toEqual([{ address: '2606:4700:4700::1111', family: 6 }]);
+    await expect(fake(noData(), noData()).resolve('files.test', live(), 1_000)).rejects.toThrow();
+    await expect(fake([], []).resolve('files.test', live(), 1_000)).rejects.toThrow();
+  });
+
+  it('refuses a name when any address of either family is not public', async () => {
+    const server = await serve((_request, response) => response.end('ok'));
+    for (const [four, six] of [
+      [['127.0.0.1'], ['::1']],
+      [['127.0.0.1'], ['fd00::1']],
+      [['127.0.0.1', '10.0.0.1'], []],
+    ] as const) {
+      const { resolve } = fake([...four], [...six]);
+      expect(
+        (await refusal(`http://files.test:${server.port}/`, { ...BASE, resolve })).status
+      ).toBe(422);
+    }
+    expect(server.connections()).toBe(0);
+  });
+
+  it('cancels the queries at the deadline, and the fetch settles then', async () => {
+    const resolver = fake('never', 'never');
+    const started = Date.now();
+    const refused = await refusal('http://slow.test/', {
+      ...BASE,
+      timeoutMs: 300,
+      resolve: resolver.resolve,
+    });
+    expect(refused.status).toBe(422);
+    expect(Date.now() - started).toBeLessThan(1_500);
+    expect(resolver.cancelled()).toBe(1);
+    // Given the time left of the fetch's own deadline.
+    const [settings] = resolver.made;
+    expect(settings?.timeout).toBeGreaterThan(100);
+    expect(settings?.timeout).toBeLessThanOrEqual(150);
   });
 });
 
@@ -543,6 +832,7 @@ describe('fetching an https address', () => {
       resolve: resolver.resolve,
     });
     expect(refused.status).toBe(422);
+    expect(causeCode(refused)).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
   });
 
   it('refuses it even when NODE_TLS_REJECT_UNAUTHORIZED says not to check', async () => {
@@ -555,6 +845,7 @@ describe('fetching an https address', () => {
         resolve: resolver.resolve,
       });
       expect(refused.status).toBe(422);
+      expect(causeCode(refused)).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE');
     } finally {
       if (before === undefined) delete process.env['NODE_TLS_REJECT_UNAUTHORIZED'];
       else process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = before;
@@ -572,9 +863,13 @@ describe('fetching an https address', () => {
     expect(body.toString()).toBe('secure pairs');
     expect(server.names).toEqual(['upload.test']);
     // The same address under a name the certificate does not carry.
-    expect((await refusal(`https://other.test:${server.port}/`, options)).status).toBe(422);
+    const otherName = await refusal(`https://other.test:${server.port}/`, options);
+    expect(otherName.status).toBe(422);
+    expect(causeCode(otherName)).toBe('ERR_TLS_CERT_ALTNAME_INVALID');
     // And the address itself, which no certificate here names.
-    expect((await refusal(`https://127.0.0.1:${server.port}/`, options)).status).toBe(422);
+    const bare = await refusal(`https://127.0.0.1:${server.port}/`, options);
+    expect(bare.status).toBe(422);
+    expect(causeCode(bare)).toBe('ERR_TLS_CERT_ALTNAME_INVALID');
   });
 });
 
