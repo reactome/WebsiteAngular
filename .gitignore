@@ -98,3 +98,6 @@ e2e/har/*.stubs
 
 # A server's own compose settings (deploy/release-server/README.md): never committed.
 docker-compose.override.yml
+
+# Maven output of a local build of the token conversion (spec 033 T017); the image builds its own.
+deploy/java-library/convert-tokens/target/
