@@ -173,13 +173,13 @@ Run against beta's Java service, 29–30 Nov 2026, one pair at a time with a two
 
 ## R10. Beta's token store converted (T018)
 
-**Method.** On 30 Nov 2026, beta's store was copied (names and sizes checked equal to the original's) and T017's `convert-tokens` was run on the copy from the library service's image built from main, with no network, as quickstart §2 says. Nothing was written to the store Java uses. To see what Java makes of the same files, each one was then read by the deployed service's own classes (`TupleManager.readToken`, its `WEB-INF` classes and libraries, on JDK 11), offline, and the tokens the converter refused were asked of beta's Java service, a few at a time.
+**Method.** On 30 Nov 2026, beta's store was copied (names and sizes checked equal to the original's) and T017's `convert-tokens` was run on the copy from the library service's image built from main, with no network, as quickstart §2 says. Nothing was written to the store Java uses. To see what Java makes of the same files, each one was then read by the deployed service's own classes (`TupleManager.readToken`, its `WEB-INF` classes and libraries, on JDK 11), offline, and each token the converter refused was asked of beta's Java service, one every two seconds.
 
 | Read | Converted | Failed | Largest file |
 | ---: | --------: | -----: | -----------: |
 |  336 |        80 |    256 | 12,787 bytes |
 
-- **Every failure is a token Java cannot answer either.** Each of the 256 fails in the converter with Kryo's `KryoException`, and Java's token read answers each a 500. 244 do not read in Java's own classes at all: a reference Kryo cannot resolve (109), a class name it cannot find (104), an unregistered class id (31). They are files whose bytes no longer match the classes as deployed.
+- **Every failure is a token Java cannot answer either.** Each of the 256 fails in the converter with Kryo's `KryoException`, and beta's Java service answered each of the 256 with a 500. 244 do not read in Java's own classes at all: a reference Kryo cannot resolve (109), a class name it cannot find (104), an unregistered class id (31). They are files whose bytes no longer match the classes as deployed.
 - **The other 12** read in Java without an error, but into a broken object: Kryo's unsafe field access sets a radix tree's `root` field to the tree's lock, without checking the field's type, and the first use of the tree fails (`IncompatibleClassChangeError`, answered as a 500). The converter, on JDK 17, sets fields with the type checked, and refuses them. Read through the converter's classes on JDK 11 instead, they crashed the JVM.
-- **The 80 converted** are every token Java's own classes read without a fault. None that Java reads was refused.
-- **For parity and routing:** node answers an unknown token for each of the 256 (no `.json`), where Java answers a 500 with an exception that differs by file. T024 compares the 80, and checks the 256 answer a 500 in Java; T026 adds the row to the register of declared differences (a token that cannot be read: Java's 500, node's 404).
+- **The 80 converted** are exactly the tokens Java's own classes read into a usable object.
+- **For parity and routing:** node answers an unknown token for each of the 256 (no `.json`), where Java answers a 500 with an exception that differs by file. T024 compares the 80; T026 adds the row to the register of declared differences (a token that cannot be read: Java's 500, node's 404).
