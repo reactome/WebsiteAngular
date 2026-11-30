@@ -1,0 +1,603 @@
+// @vitest-environment node
+//
+// Fetching an address a visitor gave (spec 033 T021, research R6): only http
+// and https, certificates checked against the name, no address that is not
+// public (at every redirect, and on the address connected to), one deadline,
+// the size counted while reading, and one fetch. Against servers on loopback
+// only: the names are the spec's own resolver's, never the system's DNS.
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { type IncomingMessage, type ServerResponse, createServer as createHttp } from 'node:http';
+import { createServer as createHttps } from 'node:https';
+import { type Server, type Socket, createServer as createTcp } from 'node:net';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { TLSSocket } from 'node:tls';
+import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import {
+  AddressRefusal,
+  type FetchOptions,
+  type Resolved,
+  fetchUserAddress,
+  publicAddress,
+} from './user-address-fetch.ts';
+
+type Handler = (request: IncomingMessage, response: ServerResponse) => void;
+
+/** The port a listening server was given. */
+function portOf(server: Server): number {
+  const address = server.address();
+  if (address === null || typeof address === 'string') throw new Error('not listening on a port');
+  return address.port;
+}
+
+const open: { close: () => void }[] = [];
+afterEach(() => {
+  for (const server of open.splice(0)) server.close();
+});
+
+/**
+ * A server on a loopback address (127.0.0.1 unless another is named), its
+ * port, every request it was asked, and every connection made to it.
+ */
+async function serve(handler: Handler, host = '127.0.0.1') {
+  const seen: IncomingMessage[] = [];
+  const sockets = new Set<Socket>();
+  const server = createHttp((request, response) => {
+    seen.push(request);
+    handler(request, response);
+  });
+  server.on('connection', (socket) => sockets.add(socket));
+  await new Promise<void>((ready) => server.listen(0, host, ready));
+  open.push({
+    close: () => {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  });
+  return { port: portOf(server), seen, connections: () => sockets.size };
+}
+
+/**
+ * A server on 127.0.0.2: loopback, so refused even with the spec's
+ * allowance, but listening, so a fetch that got past a check would be
+ * answered and seen. Linux answers the whole of 127/8.
+ */
+const forbidden = () =>
+  serve((_request, response) => response.end('should never be read'), '127.0.0.2');
+
+/** A resolver answering from a table, and counting what it is asked. */
+function table(names: Record<string, string[]>) {
+  const asked: string[] = [];
+  const resolve = (name: string): Promise<Resolved[]> => {
+    asked.push(name);
+    const found = names[name];
+    if (!found) return Promise.reject(new Error(`ENOTFOUND ${name}`));
+    return Promise.resolve(
+      found.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
+    );
+  };
+  return { resolve, asked };
+}
+
+const LOCAL = table({ 'files.test': ['127.0.0.1'] });
+/** Loopback allowed, as the spec's own servers need it, and nothing else. */
+const BASE: FetchOptions = {
+  timeoutMs: 2_000,
+  maxBytes: 1_000,
+  resolve: LOCAL.resolve,
+  testOnly: { loopback: true },
+};
+
+/** The refusal a fetch throws, or a failure of the spec when it throws none. */
+async function refusal(address: string, options: FetchOptions = BASE): Promise<AddressRefusal> {
+  const caught: unknown = await fetchUserAddress(address, options).then(
+    () => null,
+    (error: unknown) => error
+  );
+  if (!(caught instanceof AddressRefusal))
+    throw new Error(`expected a refusal, got ${String(caught)}`);
+  return caught;
+}
+
+describe('which addresses are public', () => {
+  it.each([
+    ['127.0.0.1'],
+    ['127.255.0.9'],
+    ['::1'],
+    ['0.0.0.0'],
+    ['0.1.2.3'],
+    ['::'],
+    ['10.0.0.1'],
+    ['172.16.0.1'],
+    ['172.31.255.255'],
+    ['192.168.1.1'],
+    ['fc00::1'],
+    ['fd12:3456::1'],
+    ['169.254.0.1'],
+    ['169.254.169.254'],
+    ['fe80::1'],
+    ['fe80::1%eth0'],
+    ['100.64.0.1'],
+    ['100.127.255.255'],
+    ['224.0.0.1'],
+    ['239.255.255.250'],
+    ['240.0.0.1'],
+    ['255.255.255.255'],
+    ['ff02::1'],
+    ['fec0::1'],
+    ['192.0.0.8'],
+    ['192.0.2.1'],
+    ['198.18.0.1'],
+    ['198.51.100.1'],
+    ['203.0.113.1'],
+    ['2001:db8::1'],
+    ['2001::1'],
+    ['2002:7f00:1::1'],
+    ['::ffff:127.0.0.1'],
+    ['::ffff:7f00:1'],
+    ['::ffff:10.0.0.1'],
+    ['::ffff:a9fe:a9fe'],
+    ['::ffff:0:0'],
+    ['::127.0.0.1'],
+    ['64:ff9b::7f00:1'],
+    ['64:ff9b::10.1.2.3'],
+    ['not an address'],
+  ])('refuses %s', (address) => {
+    expect(publicAddress(address)).toBe(false);
+  });
+
+  it.each([
+    ['8.8.8.8'],
+    ['1.1.1.1'],
+    ['100.63.255.255'],
+    ['100.128.0.0'],
+    ['172.15.255.255'],
+    ['172.32.0.0'],
+    ['169.253.255.255'],
+    ['223.255.255.255'],
+    ['2606:4700:4700::1111'],
+    ['2a00:1450:4009:81f::200e'],
+    ['::ffff:8.8.8.8'],
+    ['64:ff9b::808:808'],
+  ])('allows %s', (address) => {
+    expect(publicAddress(address)).toBe(true);
+  });
+});
+
+describe('fetching an address a visitor gave', () => {
+  it('fetches the content once, connected to the checked address under the name', async () => {
+    const resolver = table({ 'files.test': ['127.0.0.1'] });
+    const server = await serve((_request, response) => response.end('P04637\tQ14204\n'));
+    const body = await fetchUserAddress(`http://files.test:${server.port}/pairs.txt?x=1`, {
+      ...BASE,
+      resolve: resolver.resolve,
+    });
+    expect(body.toString()).toBe('P04637\tQ14204\n');
+    // Once: Java asks twice, once to read and once for the type.
+    expect(server.seen).toHaveLength(1);
+    expect(server.seen[0]?.url).toBe('/pairs.txt?x=1');
+    expect(server.seen[0]?.headers.host).toBe(`files.test:${server.port}`);
+    // The name was resolved once, here: the system's DNS knows no such name,
+    // so the connection went to the address the check passed.
+    expect(resolver.asked).toEqual(['files.test']);
+  });
+
+  it('sends no user name or password, as Java sends none', async () => {
+    const server = await serve((_request, response) => response.end('ok'));
+    await fetchUserAddress(`http://someone:secret@files.test:${server.port}/`, BASE);
+    expect(server.seen[0]?.headers.authorization).toBeUndefined();
+  });
+
+  it('refuses an address that is not http or https, or not an address', async () => {
+    for (const address of [
+      'ftp://files.test/pairs.txt',
+      'file:///etc/hostname',
+      'data:,P04637',
+      'pairs.txt',
+      '',
+    ])
+      expect((await refusal(address)).status).toBe(422);
+  });
+
+  it('refuses a literal address that is not public, in any notation, without connecting', async () => {
+    const server = await serve((_request, response) => response.end('ok'));
+    const other = await forbidden();
+    const strict: FetchOptions = { timeoutMs: BASE.timeoutMs, maxBytes: BASE.maxBytes };
+    for (const host of [
+      '127.0.0.1',
+      '2130706433',
+      '0x7f000001',
+      '0177.0.0.1',
+      '127.1',
+      '[::1]',
+      '[::ffff:127.0.0.1]',
+      '[::ffff:7f00:1]',
+      '0',
+    ]) {
+      const refused = await refusal(`http://${host}:${server.port}/`, strict);
+      expect(refused.status).toBe(422);
+      expect(refused.javaMessage).toBeNull();
+    }
+    for (const host of ['127.0.0.2', '2130706434', '0x7f000002', '[::ffff:127.0.0.2]'])
+      expect((await refusal(`http://${host}:${other.port}/`)).status).toBe(422);
+    // The cloud metadata address, at a port nothing answers on.
+    expect((await refusal(`http://169.254.169.254:${server.port}/latest/`, strict)).status).toBe(
+      422
+    );
+    expect((await refusal(`http://[fd00:ec2::254]:${server.port}/`, strict)).status).toBe(422);
+    expect(server.connections()).toBe(0);
+    expect(other.connections()).toBe(0);
+  });
+
+  it("refuses a loopback name by the system's own resolver", async () => {
+    const server = await serve((_request, response) => response.end('ok'));
+    const strict: FetchOptions = { timeoutMs: 2_000, maxBytes: 1_000 };
+    expect((await refusal(`http://localhost:${server.port}/`, strict)).status).toBe(422);
+    expect(server.connections()).toBe(0);
+  });
+
+  it('allows the spec only 127.0.0.1 itself, no other loopback address', async () => {
+    const other = await forbidden();
+    expect((await refusal(`http://127.0.0.2:${other.port}/`)).status).toBe(422);
+    expect((await refusal(`http://[::1]:${other.port}/`)).status).toBe(422);
+    expect(other.connections()).toBe(0);
+  });
+
+  it('refuses a name that resolves to an address that is not public', async () => {
+    const other = await forbidden();
+    const resolver = table({
+      'private.test': ['10.0.0.5'],
+      'metadata.test': ['169.254.169.254'],
+      'mapped.test': ['::ffff:127.0.0.1'],
+      'loop.test': ['127.0.0.2'],
+      'none.test': [],
+    });
+    for (const name of [
+      'private.test',
+      'metadata.test',
+      'mapped.test',
+      'loop.test',
+      'none.test',
+      'unknown.test',
+    ])
+      expect(
+        (await refusal(`http://${name}:${other.port}/`, { ...BASE, resolve: resolver.resolve }))
+          .status
+      ).toBe(422);
+    expect(other.connections()).toBe(0);
+  });
+
+  it('refuses a name that resolves to one allowed address and one that is not', async () => {
+    // The spec's 127.0.0.1 stands for a public address, with the same port
+    // open on both, so either connection would be answered.
+    const server = await serve((_request, response) => response.end('ok'));
+    const twin = createHttp((_request, response) => response.end('ok'));
+    let twinConnections = 0;
+    twin.on('connection', () => (twinConnections += 1));
+    await new Promise<void>((ready) => twin.listen(server.port, '127.0.0.2', ready));
+    open.push({
+      close: () => {
+        twin.closeAllConnections();
+        twin.close();
+      },
+    });
+    for (const both of [
+      ['127.0.0.1', '127.0.0.2'],
+      ['127.0.0.2', '127.0.0.1'],
+      ['127.0.0.1', '10.0.0.1'],
+    ]) {
+      const resolver = table({ 'both.test': both });
+      expect(
+        (await refusal(`http://both.test:${server.port}/`, { ...BASE, resolve: resolver.resolve }))
+          .status
+      ).toBe(422);
+    }
+    expect(server.connections() + twinConnections).toBe(0);
+  });
+
+  it('checks every redirect as the first address, the relative ones resolved where they were given', async () => {
+    const other = await forbidden();
+    const server = await serve((request, response) => {
+      const to: Record<string, string> = {
+        '/private': `http://127.0.0.2:${other.port}/pairs.txt`,
+        '/private-name': `http://loop.test:${other.port}/pairs.txt`,
+        '/decimal': `http://2130706434:${other.port}/pairs.txt`,
+        '/far': 'http://10.0.0.1/pairs.txt',
+        '/scheme': 'file:///etc/hostname',
+        '/ftp': `ftp://files.test:${server.port}/pairs.txt`,
+        '/relative': '/a/b/hop',
+        '/a/b/hop': 'next/pairs.txt',
+      };
+      const location = to[request.url ?? ''];
+      if (location) {
+        response.writeHead(302, { location });
+        response.end();
+      } else response.end(`at ${request.url}`);
+    });
+    const resolver = table({ 'files.test': ['127.0.0.1'], 'loop.test': ['127.0.0.2'] });
+    const options = { ...BASE, resolve: resolver.resolve };
+    const at = `http://files.test:${server.port}`;
+    for (const path of ['/private', '/private-name', '/decimal', '/far', '/scheme', '/ftp'])
+      expect((await refusal(`${at}${path}`, options)).status).toBe(422);
+    expect(other.connections()).toBe(0);
+    // Each redirect of the six once, and nothing after the refused ones.
+    expect(server.seen.map((request) => request.url)).toEqual([
+      '/private',
+      '/private-name',
+      '/decimal',
+      '/far',
+      '/scheme',
+      '/ftp',
+    ]);
+    const body = await fetchUserAddress(`${at}/relative`, options);
+    expect(body.toString()).toBe('at /a/b/next/pairs.txt');
+  });
+
+  it('follows five redirects and refuses a sixth', async () => {
+    const server = await serve((request, response) => {
+      const step = Number(/^\/(\d+)$/.exec(request.url ?? '')?.[1] ?? 0);
+      if (step > 0) {
+        response.writeHead(307, { location: `/${step - 1}` });
+        response.end();
+      } else response.end('arrived');
+    });
+    const at = `http://files.test:${server.port}`;
+    expect((await fetchUserAddress(`${at}/5`, BASE)).toString()).toBe('arrived');
+    expect((await refusal(`${at}/6`)).status).toBe(422);
+  });
+
+  it('refuses an answer of 400 or more, as HttpURLConnection does', async () => {
+    const server = await serve((request, response) => {
+      response.statusCode = Number(request.url?.slice(1));
+      response.end('not here');
+    });
+    for (const status of [400, 404, 500])
+      expect((await refusal(`http://files.test:${server.port}/${status}`)).status).toBe(422);
+  });
+
+  it('ends a fetch whose server never answers within the deadline', async () => {
+    const server = await serve(() => undefined);
+    const started = Date.now();
+    expect(
+      (await refusal(`http://files.test:${server.port}/`, { ...BASE, timeoutMs: 300 })).status
+    ).toBe(422);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('ends a fetch whose body trickles past the deadline', async () => {
+    const server = await serve((_request, response) => {
+      response.write('P');
+      const drip = setInterval(() => response.write('0'), 20);
+      response.on('close', () => clearInterval(drip));
+    });
+    const started = Date.now();
+    expect(
+      (
+        await refusal(`http://files.test:${server.port}/`, {
+          ...BASE,
+          timeoutMs: 300,
+          maxBytes: 1e6,
+        })
+      ).status
+    ).toBe(422);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('ends a fetch whose name never resolves within the deadline', async () => {
+    const options: FetchOptions = {
+      ...BASE,
+      timeoutMs: 300,
+      resolve: () => new Promise<Resolved[]>(() => undefined),
+    };
+    const started = Date.now();
+    expect((await refusal('http://slow.test/', options)).status).toBe(422);
+    expect(Date.now() - started).toBeLessThan(1_500);
+  });
+
+  it('takes content up to the limit, counted with no Content-Length', async () => {
+    const server = await serve((request, response) => {
+      // Written in pieces, so the answer is chunked, with no length.
+      const size = Number(request.url?.slice(1));
+      for (let at = 0; at < size; at += 100) response.write('x'.repeat(Math.min(100, size - at)));
+      response.end();
+    });
+    const at = `http://files.test:${server.port}`;
+    expect((await fetchUserAddress(`${at}/1000`, BASE)).length).toBe(1_000);
+    const refused = await refusal(`${at}/1001`);
+    expect(refused.status).toBe(431);
+    expect(refused.javaMessage).toBe('Requested entity is too large');
+  });
+
+  it('refuses a declared length past the limit before reading', async () => {
+    const server = await serve((_request, response) => {
+      response.writeHead(200, { 'content-length': '5000' });
+      response.write('x');
+    });
+    expect((await refusal(`http://files.test:${server.port}/`)).status).toBe(431);
+  });
+
+  it('stops reading an endless body that declares no length, at the limit', async () => {
+    // HTTP/1.0 framing: the body ends when the connection closes, which this one never does.
+    const sockets: Socket[] = [];
+    const server = createTcp((socket) => {
+      sockets.push(socket);
+      socket.once('data', () => {
+        socket.write('HTTP/1.0 200 OK\r\ncontent-type: text/plain\r\n\r\n');
+        const flood = setInterval(() => socket.write('x'.repeat(4_096)), 1);
+        socket.on('close', () => clearInterval(flood));
+        socket.on('error', () => clearInterval(flood));
+      });
+    });
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    open.push({
+      close: () => {
+        for (const socket of sockets) socket.destroy();
+        server.close();
+      },
+    });
+    const port = portOf(server);
+    const refused = await refusal(`http://files.test:${port}/`, {
+      ...BASE,
+      timeoutMs: 10_000,
+      maxBytes: 100_000,
+    });
+    expect(refused.status).toBe(431);
+  });
+
+  it('reads only the declared bytes of a body longer than its Content-Length', async () => {
+    const server = await serve((_request, response) => {
+      response.socket?.write(
+        'HTTP/1.1 200 OK\r\ncontent-length: 4\r\nconnection: close\r\n\r\n' + 'x'.repeat(5_000)
+      );
+      response.socket?.end();
+    });
+    const body = await fetchUserAddress(`http://files.test:${server.port}/`, BASE);
+    expect(body.toString()).toBe('xxxx');
+  });
+});
+
+describe('fetching an https address', () => {
+  let folder = '';
+  let ca = '';
+  let key = '';
+  let cert = '';
+  beforeAll(() => {
+    folder = mkdtempSync(path.join(tmpdir(), 'user-address-fetch-'));
+    const at = (name: string) => path.join(folder, name);
+    const openssl = (...args: string[]) => execFileSync('openssl', args, { stdio: 'ignore' });
+    openssl(
+      'req',
+      '-x509',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-days',
+      '1',
+      '-subj',
+      '/CN=spec authority',
+      '-keyout',
+      at('ca.key'),
+      '-out',
+      at('ca.crt')
+    );
+    openssl(
+      'req',
+      '-newkey',
+      'rsa:2048',
+      '-nodes',
+      '-subj',
+      '/CN=upload.test',
+      '-keyout',
+      at('leaf.key'),
+      '-out',
+      at('leaf.csr')
+    );
+    writeFileSync(at('leaf.ext'), 'subjectAltName=DNS:upload.test\n');
+    openssl(
+      'x509',
+      '-req',
+      '-in',
+      at('leaf.csr'),
+      '-CA',
+      at('ca.crt'),
+      '-CAkey',
+      at('ca.key'),
+      '-CAcreateserial',
+      '-days',
+      '1',
+      '-extfile',
+      at('leaf.ext'),
+      '-out',
+      at('leaf.crt')
+    );
+    ca = readFileSync(at('ca.crt'), 'utf8');
+    key = readFileSync(at('leaf.key'), 'utf8');
+    cert = readFileSync(at('leaf.crt'), 'utf8');
+  });
+  afterAll(() => {
+    if (folder) rmSync(folder, { recursive: true, force: true });
+  });
+
+  /** An https server on 127.0.0.1 with the certificate for upload.test, and the server names it was asked by. */
+  async function secure() {
+    const names: (string | false | null)[] = [];
+    const server = createHttps({ key, cert }, (_request, response) => response.end('secure pairs'));
+    server.on('secureConnection', (socket: TLSSocket) => names.push(socket.servername));
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    open.push({
+      close: () => {
+        server.closeAllConnections();
+        server.close();
+      },
+    });
+    return { port: portOf(server), names };
+  }
+
+  const resolver = table({ 'upload.test': ['127.0.0.1'], 'other.test': ['127.0.0.1'] });
+
+  it('refuses a certificate no trusted authority signed', async () => {
+    const server = await secure();
+    const refused = await refusal(`https://upload.test:${server.port}/`, {
+      ...BASE,
+      resolve: resolver.resolve,
+    });
+    expect(refused.status).toBe(422);
+  });
+
+  it('refuses it even when NODE_TLS_REJECT_UNAUTHORIZED says not to check', async () => {
+    const server = await secure();
+    const before = process.env['NODE_TLS_REJECT_UNAUTHORIZED'];
+    process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = '0';
+    try {
+      const refused = await refusal(`https://upload.test:${server.port}/`, {
+        ...BASE,
+        resolve: resolver.resolve,
+      });
+      expect(refused.status).toBe(422);
+    } finally {
+      if (before === undefined) delete process.env['NODE_TLS_REJECT_UNAUTHORIZED'];
+      else process.env['NODE_TLS_REJECT_UNAUTHORIZED'] = before;
+    }
+  });
+
+  it('connects to the checked address, but asks for and checks the certificate by the name', async () => {
+    const server = await secure();
+    const options: FetchOptions = {
+      ...BASE,
+      resolve: resolver.resolve,
+      testOnly: { loopback: true, ca },
+    };
+    const body = await fetchUserAddress(`https://upload.test:${server.port}/`, options);
+    expect(body.toString()).toBe('secure pairs');
+    expect(server.names).toEqual(['upload.test']);
+    // The same address under a name the certificate does not carry.
+    expect((await refusal(`https://other.test:${server.port}/`, options)).status).toBe(422);
+    // And the address itself, which no certificate here names.
+    expect((await refusal(`https://127.0.0.1:${server.port}/`, options)).status).toBe(422);
+  });
+});
+
+describe('the spec-only allowances', () => {
+  it('are named by no module but this one and its spec', () => {
+    const tools = path.join(import.meta.dirname, '..');
+    const naming: string[] = [];
+    const walk = (folder: string) => {
+      for (const entry of readdirSync(folder, { withFileTypes: true })) {
+        const full = path.join(folder, entry.name);
+        if (entry.isDirectory()) {
+          if (entry.name !== 'node_modules' && entry.name !== 'fixtures') walk(full);
+        } else if (
+          /\.[cm]?[jt]s$/.test(entry.name) &&
+          readFileSync(full, 'utf8').includes('testOnly')
+        )
+          naming.push(path.relative(tools, full));
+      }
+    };
+    walk(tools);
+    expect(naming.sort()).toEqual([
+      'content-node/user-address-fetch.spec.ts',
+      'content-node/user-address-fetch.ts',
+    ]);
+  });
+});
