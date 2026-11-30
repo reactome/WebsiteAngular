@@ -150,8 +150,14 @@ export interface Reservation {
    * this writer now holds, or throws the 503 when it cannot be made.
    */
   grow: (total: number) => Promise<number>;
-  /** Gives the room back, the writer having put `written` bytes in place. */
-  release: (written: number) => void;
+  /**
+   * Gives the room back, the writer having put `written` bytes in place,
+   * and removes the file aside: both in one turn of the queue (serially),
+   * so that no measure runs between them, which would find the token's file
+   * no longer the same file as an aside and count it, still reserved, twice
+   * -- or remove it to make room.
+   */
+  release: (written: number) => Promise<void>;
 }
 
 /**
@@ -163,7 +169,7 @@ export interface Reservation {
  * upload that writes nothing (a stored copy, a refusal) removes nothing.
  */
 export async function reserveRoom(aside: string | null): Promise<Reservation> {
-  await folder();
+  const dir = await folder();
   if (aside) writing.add(aside);
   let held = 0;
   let released = false;
@@ -181,12 +187,17 @@ export async function reserveRoom(aside: string | null): Promise<Reservation> {
         held = total;
         return held;
       }),
-    release: (written) => {
+    release: async (written) => {
       if (released) return;
       released = true;
-      if (aside) writing.delete(aside);
-      usage.reserved -= held;
-      usage.written += written;
+      await serially(async () => {
+        if (aside) {
+          await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
+          writing.delete(aside);
+        }
+        usage.reserved -= held;
+        usage.written += written;
+      });
     },
   };
 }
@@ -705,17 +716,24 @@ export async function storeUpload(
   {
     charset = 'UTF-8',
     ready,
+    check,
     ...options
   }: WriteOptions & {
     charset?: JavaCharset;
     /** Told the upload as it will be kept, before its file is written. */
     ready?: (stored: StoredPairs) => void;
+    /**
+     * Asked once no stored copy is found, before the content is parsed:
+     * throws its refusal (the endpoint's quota) when nothing may be stored.
+     */
+    check?: () => Promise<void>;
   } = {}
 ): Promise<StoredPairs> {
   const dir = await folder();
   const token = uploadToken(name, content, charset);
   const read = await readStored(fileOf(dir, token), true);
   if (read.state === 'read') return uploadOf(read.text, token);
+  await check?.();
   const parsed = parse(content);
   const stored: StoredPairs = {
     kind: 'pairs',
@@ -744,9 +762,11 @@ export async function storeUpload(
 /**
  * A custom PSICQUIC service registered as registryCustomPsicquic registers
  * it, answered with the name given. The same address under its token is
- * already registered and is not written again; a different one is the 409.
- * `allow` is asked before its file passes each size, and throws its refusal
- * (the endpoint's quota); `wrote` told the bytes put in place.
+ * already registered and is not written again; a different one is the 409:
+ * each found before anything is asked, reserved or written. `allow` is
+ * asked before its file passes each size (its first piece among them, so
+ * before anything is written), and throws its refusal (the endpoint's
+ * quota); `wrote` told the bytes put in place.
  */
 export async function storePsicquic(
   name: string,
@@ -756,8 +776,10 @@ export async function storePsicquic(
   const dir = await folder();
   const { token, url } = psicquicRegistration(name, address);
   const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
+  const found = await readStored(fileOf(dir, token), false);
+  if (found.state === 'read') return registered(stored, found.text);
   // Its file aside kept once linked, so that the file in place is the
-  // reservation's until it is released (listStore), then removed.
+  // reservation's until it is released (listStore), which removes it.
   const aside = `${token}.${randomUUID()}.tmp`;
   const reservation = await reserveRoom(aside);
   let written = 0;
@@ -777,12 +799,16 @@ export async function storePsicquic(
       },
     });
   } finally {
-    await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
-    reservation.release(written);
+    await reservation.release(written);
   }
-  if (kept === null) return stored;
-  const was = storedOf(kept, token);
-  if (was.kind === 'psicquic' && was.url === url) return stored;
+  return kept === null ? stored : registered(stored, kept);
+}
+
+/** A registration whose token's file `text` was there already: the same address, or the 409. */
+function registered(stored: StoredPsicquic, text: string): StoredPsicquic {
+  const { token } = stored.summary;
+  const was = storedOf(text, token);
+  if (was.kind === 'psicquic' && was.url === stored.url) return stored;
   throw new StoreRefusal(
     409,
     `The token ${token} already names a different PSICQUIC service; register it under another name`
@@ -870,20 +896,21 @@ async function listStore(dir: string, now: number) {
   const asides = new Set<string>();
   for (const name of names) {
     if (!writing.has(name)) continue;
-    const stats = await lstat(path.join(dir, name)).catch(() => null);
+    // As BigInts: an inode past 2^53 is not one Number can tell from its neighbour.
+    const stats = await lstat(path.join(dir, name), { bigint: true }).catch(() => null);
     if (stats) asides.add(`${String(stats.dev)}:${String(stats.ino)}`);
   }
   for (const name of names) {
     if (writing.has(name)) continue;
     // Gone since the listing (a token read's 404, another replica): not there.
-    const stats = await stat(path.join(dir, name)).catch(() => null);
+    const stats = await stat(path.join(dir, name), { bigint: true }).catch(() => null);
     if (!stats?.isFile()) continue;
     if (asides.has(`${String(stats.dev)}:${String(stats.ino)}`)) continue;
-    if (name.endsWith('.tmp') && now - stats.mtimeMs > ASIDE_LIFE_MS) {
+    if (name.endsWith('.tmp') && now - Number(stats.mtimeMs) > ASIDE_LIFE_MS) {
       if (await removeFile(dir, name)) removed.push(name);
       continue;
     }
-    files.push({ name, size: stats.size, read: stats.atimeMs });
+    files.push({ name, size: Number(stats.size), read: Number(stats.atimeMs) });
   }
   return { files, size: files.reduce((sum, file) => sum + file.size, 0), removed };
 }

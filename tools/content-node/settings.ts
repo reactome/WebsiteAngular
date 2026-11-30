@@ -87,13 +87,13 @@ export const settings = {
   uploadsAtOncePerClient: (): number => positiveInteger('UPLOADS_AT_ONCE_PER_CLIENT', 1),
   /**
    * The bytes of new token files one client may have stored in a day: past
-   * it, the 429. A tenth of the store's cap, so that no one client can fill
-   * it and have the least recently read files of everyone else removed:
-   * 256 MiB keeps a 10 MB upload of the shortest pairs (169 MB stored) or
-   * thousands of ordinary ones.
+   * it, the 429 (a stored copy is never refused). 32 MiB, so that no one
+   * client can fill the store and have the least recently read files of
+   * everyone else removed, and at least 32 clients are needed to use up
+   * the day of all clients together (1 GiB): beta's largest real token
+   * file is 13 KB, its whole store 11 MB after years.
    */
-  uploadStoredBytesPerDay: (): number =>
-    positiveInteger('UPLOAD_STORED_BYTES_PER_DAY', 268_435_456),
+  uploadStoredBytesPerDay: (): number => positiveInteger('UPLOAD_STORED_BYTES_PER_DAY', 33_554_432),
   /**
    * The bytes of new token files all clients together may have stored in a
    * day: past it, the 503 with Retry-After. 1 GiB, so that the store's

@@ -29,6 +29,7 @@ import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts
 import { TOKEN_APART, workerLimits, workersNow } from './custom-interactors-worker.ts';
 import type { Admitted, Request } from './endpoint.ts';
 import {
+  DayCount,
   clientOf,
   forgetUploadRate,
   interactorsCustomEndpoints,
@@ -1218,11 +1219,10 @@ describe("T023's second review: the store at its cap, and what one client may ho
         )
       ).status
     ).toBe(429);
-    // Nothing left: refused before the body is read.
+    // Nothing left: refused once no stored copy is found, before the
+    // upload is parsed (content the parser refuses, Java's 500, is the 429).
     process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 * size);
-    const unread = begun('tuple/content?name=d', '#', 1_000_000, { 'x-real-ip': '192.0.2.30' });
-    expect(await unread.answer).toBe(429);
-    unread.abort();
+    expect((await post('tuple/content?name=d', `\n${TUPLE}`, from('192.0.2.30'))).status).toBe(429);
   });
 
   it('lets one upload per client be under way at once, the 429 for a second before its body', async () => {
@@ -1407,11 +1407,9 @@ describe("T023's third review: what is counted, and what is removed", () => {
     );
     expect(registration.status).toBe(503);
     expect(Number(registration.headers['retry-after'])).toBeGreaterThan(86_000);
-    // Nothing left: refused before the body is read.
+    // Nothing left: refused once no stored copy is found, before the upload is parsed.
     process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(2 * size);
-    const unread = begun('tuple/content?name=d', '#', 1_000_000, { 'x-real-ip': '192.0.2.74' });
-    expect(await unread.answer).toBe(503);
-    unread.abort();
+    expect((await post('tuple/content?name=d', `\n${TUPLE}`, from('192.0.2.74'))).status).toBe(503);
   });
 
   it('counts every client’s uploads under way against the day of all clients together', async () => {
@@ -1486,5 +1484,146 @@ describe("T023's third review: what is counted, and what is removed", () => {
     workerLimits.afterAnswerMs = 60_000;
     expect((await post('tuple/content?name=x', TUPLE)).status).toBe(200);
     await until(() => workersNow().alive === 0, 5_000);
+  });
+});
+
+describe("T023's fourth review: a day's count, and what it never refuses", () => {
+  const limits = { ...workerLimits };
+  afterEach(() => {
+    Object.assign(workerLimits, limits);
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+    vi.restoreAllMocks();
+  });
+  const file = (token: string) => path.join(store, `${token}.json`);
+  const from = (address: string) => ({ 'content-type': 'text/plain', 'x-real-ip': address });
+  const DAY = 86_400_000;
+  /** The size of one upload's file of TUPLE (names of one letter), none kept. */
+  const tupleSize = async () => {
+    expect((await post('tuple/content?name=z', TUPLE)).status).toBe(200);
+    const size = statSync(file(uploadToken('z', TUPLE))).size;
+    rmSync(file(uploadToken('z', TUPLE)));
+    forgetUploadRate();
+    return size;
+  };
+
+  it('keeps a day by the minute: at most 1,440 counted however many files are kept', () => {
+    const count = new DayCount();
+    const start = 1_000_000_000_000;
+    // A million files over two days, one every 173 ms.
+    let now = start;
+    for (let i = 0; i < 1_000_000; i += 1) {
+      now = start + i * 173;
+      count.keep(now, 10);
+    }
+    expect(count.minutes).toBeLessThanOrEqual(1_440);
+    // What is counted is the last day's files, to within the minute they began.
+    const lastDay = Math.floor(DAY / 173);
+    expect(count.sum(now)).toBeGreaterThanOrEqual(10 * (lastDay - 60_000 / 173 - 1));
+    expect(count.sum(now)).toBeLessThanOrEqual(10 * (lastDay + 1));
+    expect(count.sum(now + DAY)).toBe(0);
+    expect(count.minutes).toBe(0);
+  });
+
+  it('asks for a second, never 0, the moment before a minute stops being counted', () => {
+    const count = new DayCount();
+    const minute = 1_000_000_020_000 - (1_000_000_020_000 % 60_000);
+    count.keep(minute + 59_999, 100);
+    expect(count.wait(100, 1, minute + DAY - 1)).toBe(1);
+    expect(count.wait(100, 1, minute + DAY - 1_001)).toBe(2);
+    // A day on from its minute's start, it is no longer counted.
+    expect(count.sum(minute + DAY)).toBe(0);
+    // Past any wait: the day.
+    expect(count.wait(100, 101, minute)).toBe(86_400);
+    // The clock set back five minutes: counted with the latest minute, not one before it.
+    const setBack = new DayCount();
+    setBack.keep(minute, 100);
+    setBack.keep(minute - 300_000, 5);
+    expect(setBack.minutes).toBe(1);
+    expect(setBack.sum(minute)).toBe(105);
+  });
+
+  it('forgets clients in the order they last kept a file, not the order they first did', async () => {
+    const now = vi.spyOn(Date, 'now');
+    const start = 1_000_000_000_000;
+    now.mockReturnValue(start);
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.101'))).status).toBe(200);
+    now.mockReturnValue(start + 3_600_000);
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.102'))).status).toBe(200);
+    // The first client keeps another: now the last to have kept one.
+    now.mockReturnValue(start + 2 * 3_600_000);
+    expect((await post('tuple/content?name=c', TUPLE, from('192.0.2.101'))).status).toBe(200);
+    expect(rememberedClients().stored).toBe(2);
+    // A day after the second client's file, before the first client's second is a day old.
+    now.mockReturnValue(start + 3_600_000 + DAY + 60_000);
+    expect((await post('tuple/content?name=d', TUPLE, from('192.0.2.103'))).status).toBe(200);
+    // The second client, counting nothing, is forgotten; the first is still counted.
+    expect(rememberedClients().stored).toBe(2);
+  });
+
+  it('counts nothing for an upload under way when the counts are forgotten (the spec’s reset)', async () => {
+    const size = await tupleSize();
+    process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(2 * size + Math.floor(size / 2));
+    workerLimits.afterLinkMs = 1_000;
+    const held = post('tuple/content?name=a', TUPLE, from('192.0.2.110'));
+    await until(() => existsSync(file(uploadToken('a', TUPLE))));
+    forgetUploadRate();
+    expect((await held).status).toBe(200);
+    workerLimits.afterLinkMs = 0;
+    // Its file not counted: two more files fit the day of all clients, a third does not.
+    const fits = async (names: string[]) => {
+      const statuses = [];
+      for (const [i, name] of names.entries())
+        statuses.push(
+          (await post(`tuple/content?name=${name}`, TUPLE, from(`192.0.2.${String(111 + i)}`)))
+            .status
+        );
+      return statuses;
+    };
+    expect(await fits(['b', 'c', 'd'])).toEqual([200, 200, 503]);
+    // A day on, nothing counted: the same again, nothing it was writing left owed.
+    vi.spyOn(Date, 'now').mockReturnValue(Date.now() + DAY + 120_000);
+    expect(await fits(['e', 'f', 'g'])).toEqual([200, 200, 503]);
+  });
+
+  it('never refuses a stored copy for a day’s count, and refuses a new upload before parsing it', async () => {
+    const size = await tupleSize();
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.120'))).status).toBe(200);
+    // The client's day used to the byte.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size);
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.120'))).status).toBe(200);
+    // A new upload is the 429, before it is parsed: content the parser
+    // refuses (a blank first line, Java's 500) is the 429 too.
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.120'))).status).toBe(429);
+    expect((await post('tuple/content?name=bad', `\n${TUPLE}`, from('192.0.2.120'))).status).toBe(
+      429
+    );
+    // Everyone's day used to the byte: a stored copy from another client still.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 ** 40);
+    process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(size);
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.121'))).status).toBe(200);
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.121'))).status).toBe(503);
+  });
+
+  it('never refuses, counts or makes room for a registration already stored', async () => {
+    const address = `https://example.org/${'p'.repeat(40)}`;
+    expect((await post('psicquic/url?name=p', address, from('192.0.2.130'))).status).toBe(200);
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.131'))).status).toBe(200);
+    const registered = file(psicquicRegistration('p', address).token);
+    const upload = file(uploadToken('a', TUPLE));
+    const size = statSync(registered).size;
+    // The client's day used to the byte, and the store at its cap, the upload read longest ago.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size);
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(size + statSync(upload).size);
+    const minuteAgo = new Date(Date.now() - 60_000);
+    utimesSync(upload, minuteAgo, minuteAgo);
+    expect((await post('psicquic/url?name=p', address, from('192.0.2.130'))).status).toBe(200);
+    expect(existsSync(upload)).toBe(true);
+    // Nothing counted for it: another stored copy is still let through, a new one is not.
+    expect((await post('psicquic/url?name=p', address, from('192.0.2.130'))).status).toBe(200);
+    const another = await post('psicquic/url?name=q', address, from('192.0.2.130'));
+    expect(another.status).toBe(429);
+    expect(readdirSync(store).sort()).toEqual(
+      [registered, upload].map((f) => path.basename(f)).sort()
+    );
   });
 });

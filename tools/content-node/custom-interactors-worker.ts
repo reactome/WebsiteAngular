@@ -60,8 +60,9 @@ import { settings } from './settings.ts';
  * Each kind's bounds: the most heap a worker may take, in MB; the most
  * time, in milliseconds; the workers at once; and those that may wait for
  * one. The heaps are what T023's second review measured each needs, with
- * room to spare: an upload whose file is as large as one client may
- * keep in a day (UPLOAD_STORED_BYTES_PER_DAY's 256 MiB: 2.85 million of the
+ * room to spare: an upload whose file is 256 MiB (what one client could
+ * keep in a day before the fourth review lowered UPLOAD_STORED_BYTES_PER_DAY
+ * to 32 MiB, kept so a deployment may raise it: 2.85 million of the
  * shortest pairs, a 254 MiB file) parsed and stored in 1,153 to 1,280 MB;
  * a token's file near the store's bound (492 MB) read in 1,537 to 1,792 MB
  * (a seventh more). What each holds besides its heap, and so the service's
@@ -122,11 +123,14 @@ type Outcome =
 
 /**
  * What the worker sends before the end: an upload as it will be kept, before
- * its file is written; or a request for room for `total` bytes of its file.
- * The parent answers the request with the room the upload now holds, or
- * with why it may hold no more (`refused`, the store's refusal).
+ * its file is written; a request for room for `total` bytes of its file; or,
+ * no stored copy found, whether anything may be stored at all (`check`,
+ * before the upload is parsed). The parent answers a request with the room
+ * the upload now holds (none for `check`), or with why it may hold no more
+ * (`refused`, the store's refusal).
  */
-type Progress = { ready: UploadKept } | { grow: { id: number; total: number } };
+type Progress =
+  { ready: UploadKept } | { grow: { id: number; total: number } } | { check: { id: number } };
 interface Grown {
   grown:
     { id: number; room: number } | { id: number; refused: { status: 429 | 503; message: string } };
@@ -174,11 +178,14 @@ async function work(job: Job, port: MessagePort): Promise<Outcome> {
     asked.delete(grown.id);
   });
   let next = 0;
-  const more = async (total: number) => {
+  /** The parent asked for room for `total` bytes, or (null) whether anything may be stored. */
+  const ask = async (total: number | null) => {
     const id = (next += 1);
     const grown = await new Promise<Grown['grown']>((resolve) => {
       asked.set(id, resolve);
-      port.postMessage({ grow: { id, total } } satisfies Progress);
+      port.postMessage(
+        (total === null ? { check: { id } } : { grow: { id, total } }) satisfies Progress
+      );
     });
     if ('refused' in grown) throw new StoreRefusal(grown.refused.status, grown.refused.message);
     return grown.room;
@@ -193,7 +200,10 @@ async function work(job: Job, port: MessagePort): Promise<Outcome> {
     {
       aside,
       room: 0,
-      more,
+      more: ask,
+      check: async () => {
+        await ask(null);
+      },
       keepAside: true,
       ready: (kept) =>
         port.postMessage({
@@ -314,15 +324,17 @@ type Ended = { ready: UploadKept | undefined } & (
  * A worker's run, settled by its answer (the worker then stopped, whether or
  * not it would have ended) or, once it has ended, by why it was stopped
  * first: its heap or its time (`stops`), its visitor gone, or its failure.
- * `grow` answers the worker's requests for room. The time limit holds until
- * the answer has come, however the worker spends it.
+ * `grow` answers the worker's requests for room, and `check` whether
+ * anything may be stored (each throwing the store's refusal). The time
+ * limit holds until the answer has come, however the worker spends it.
  */
 function run(
   job: Job,
   gone: AbortSignal,
   stops: Stops,
   heapMb: number,
-  grow: (total: number) => Promise<number> = () => Promise.resolve(0)
+  grow: (total: number) => Promise<number> = () => Promise.resolve(0),
+  check: () => void = () => undefined
 ): Promise<Ended> {
   return new Promise<Ended>((resolve) => {
     const worker = new Worker(new URL(import.meta.url), {
@@ -353,9 +365,16 @@ function run(
         ready = message.ready;
         return;
       }
-      if ('grow' in message) {
-        const { id, total } = message.grow;
-        grow(total).then(
+      if ('grow' in message || 'check' in message) {
+        const { id } = 'grow' in message ? message.grow : message.check;
+        const asked =
+          'grow' in message
+            ? grow(message.grow.total)
+            : Promise.resolve().then(() => {
+                check();
+                return 0;
+              });
+        asked.then(
           (room) => worker.postMessage({ grown: { id, room } } satisfies Grown),
           (failure: unknown) => {
             if (
@@ -411,11 +430,14 @@ const seconds = () => `${String(workerLimits.ms / 1000)} s`;
  * whole; anything else at the token's name another's.
  */
 async function inPlace(dir: string, aside: string, token: string): Promise<number | null> {
+  // As BigInts: an inode past 2^53 is not one Number can tell from its neighbour.
   const [mine, there] = await Promise.all(
-    [aside, `${token}.json`].map((name) => lstat(path.join(dir, name)).catch(() => null))
+    [aside, `${token}.json`].map((name) =>
+      lstat(path.join(dir, name), { bigint: true }).catch(() => null)
+    )
   );
   if (!mine || mine.ino !== there?.ino || mine.dev !== there.dev) return null;
-  return there.size;
+  return Number(there.size);
 }
 
 /**
@@ -424,7 +446,8 @@ async function inPlace(dir: string, aside: string, token: string): Promise<numbe
  * UploadRefusal and the store's StoreRefusal; VisitorGone when `gone`
  * aborts first, its place freed and its worker stopped. Its file takes room
  * in the store as it grows (reserveRoom), `allow` asked first each time and
- * throwing its refusal (the endpoint's quota for the client). A worker
+ * throwing its refusal (the endpoint's quota for the client); `check` is
+ * asked, no stored copy found, before the upload is parsed. A worker
  * stopped once its file was put in place is answered as what it kept.
  * `kept` is told the bytes of the file this upload put in place, however
  * it ends -- its visitor gone after the file was put in place among the
@@ -435,14 +458,17 @@ export async function storeUploadApart(
   fileName: string | null,
   content: string,
   gone: AbortSignal = new AbortController().signal,
-  allow: (total: number) => void = () => undefined,
+  {
+    check = () => undefined,
+    allow = () => undefined,
+  }: { check?: () => void; allow?: (total: number) => void } = {},
   kept: (bytes: number) => void = () => undefined
 ): Promise<UploadKept> {
   const leave = await uploads.enter(gone);
   const aside = `upload-${randomUUID()}.tmp`;
   const dir = settings.customInteractors();
   let written = 0;
-  let release: ((written: number) => void) | undefined;
+  let release: ((written: number) => Promise<void>) | undefined;
   try {
     const reservation = await reserveRoom(aside);
     release = reservation.release;
@@ -466,7 +492,8 @@ export async function storeUploadApart(
       async (total) => {
         allow(total);
         return reservation.grow(total);
-      }
+      },
+      check
     );
     if (!ended.stopped) {
       if (!('kept' in ended.outcome)) throw thrown(ended.outcome);
@@ -483,9 +510,10 @@ export async function storeUploadApart(
     throw thrown(ended.outcome);
   } finally {
     // The worker has ended, or has answered and has nothing more to write:
-    // its file aside, linked into place or left by a stop, is removed.
-    if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
-    release?.(written);
+    // its file aside, linked into place or left by a stop, is removed as its
+    // room is given back (release), or alone when no room was reserved.
+    if (release) await release(written);
+    else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
     if (written > 0) kept(written);
     leave();
   }

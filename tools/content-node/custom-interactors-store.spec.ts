@@ -921,8 +921,8 @@ describe("T023's second review: room reserved in the store", () => {
     expect(grown.find((one) => one.status === 'rejected')).toMatchObject({
       reason: { status: 503 },
     });
-    first.release(0);
-    second.release(0);
+    await first.release(0);
+    await second.release(0);
     expect(reservedNow()).toBe(0);
   });
 
@@ -935,8 +935,8 @@ describe("T023's second review: room reserved in the store", () => {
     await checkStore(store);
     const other = await reserveRoom(null);
     expect(await other.grow(100)).toBe(100);
-    writer.release(0);
-    other.release(0);
+    await writer.release(0);
+    await other.release(0);
   });
 });
 
@@ -951,7 +951,10 @@ describe("T023's third review: room reserved in the store", () => {
     writeFileSync(held, 'x'.repeat(600));
     const writer = await reserveRoom(null);
     // The writer is given up while the store removes a file to make its room.
-    failing.duringRm = () => writer.release(0);
+    failing.duringRm = () => {
+      // Not awaited: the release waits its turn behind this grow.
+      void writer.release(0);
+    };
     await writer.grow(700);
     expect(existsSync(held)).toBe(false);
     expect(reservedNow()).toBe(0);
@@ -977,8 +980,8 @@ describe("T023's third review: room reserved in the store", () => {
     expect(await next.grow(300)).toBe(300);
     expect(existsSync(linked)).toBe(true);
     expect(existsSync(other)).toBe(true);
-    writer.release(0);
-    next.release(0);
+    await writer.release(0);
+    await next.release(0);
   });
 
   it('neither counts twice nor removes a registration’s file until its writer is done', async () => {
@@ -992,19 +995,24 @@ describe("T023's third review: room reserved in the store", () => {
     const minuteAgo = new Date(Date.now() - 60_000);
     utimesSync(other, minuteAgo, minuteAgo);
     process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(850 + size + 10);
-    let grown: number | undefined;
-    // Once its file is in place, before the writer is done: room for 10 more.
-    failing.duringRm = async () => {
-      failing.duringRm = null;
-      await checkStore(store);
-      const next = await reserveRoom(null);
-      grown = await next.grow(10);
-      next.release(0);
-    };
-    await storePsicquic('p', address);
-    expect(grown).toBe(10);
-    expect(existsSync(other)).toBe(true);
+    await checkStore(store);
+    const next = await reserveRoom(null);
+    let grown: Promise<number> | undefined;
+    await storePsicquic('p', address, {
+      // Once its file is in place, before the writer is done: room for 11
+      // more, one byte past what is free, so the store is listed and must
+      // remove something -- never the registration's file, though it is now
+      // the least recently read, and never counted twice.
+      wrote: () => {
+        const twoMinutesAgo = new Date(Date.now() - 120_000);
+        utimesSync(registered, twoMinutesAgo, twoMinutesAgo);
+        grown = next.grow(11);
+      },
+    });
+    expect(await grown).toBe(11);
+    await next.release(0);
     expect(existsSync(registered)).toBe(true);
+    expect(existsSync(other)).toBe(false);
   });
 
   it('removes nothing before a writer asks for room', async () => {
@@ -1013,7 +1021,7 @@ describe("T023's third review: room reserved in the store", () => {
     writeFileSync(held, 'x'.repeat(600));
     // At the cap exactly: a writer that writes nothing takes nothing.
     const writer = await reserveRoom(null);
-    writer.release(0);
+    await writer.release(0);
     expect(existsSync(held)).toBe(true);
   });
 });

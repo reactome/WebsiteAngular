@@ -40,10 +40,11 @@
  *   is read: one client cannot hold the workers and the bytes below;
  * - UPLOAD_STORED_BYTES_PER_DAY of new token files a day from one client,
  *   the 429, and UPLOAD_STORED_BYTES_PER_DAY_TOTAL from all clients
- *   together, the 503 (a stored copy counts nothing; a file kept counts
- *   however the upload ended, its visitor gone among the ways): each with
- *   Retry-After, before the body when nothing is left, else as the file
- *   passes what is left, nothing kept;
+ *   together, the 503 (a stored copy counts nothing and is never refused
+ *   by them; a file kept counts however the upload ended, its visitor gone
+ *   among the ways): each with Retry-After, once no stored copy is found
+ *   (before an upload is parsed or a registration written) when nothing
+ *   is left, else as the file passes what is left, nothing kept;
  * - Retry-After is the seconds until enough of what is counted stops being
  *   counted, or UNDER_WAY_RETRY_SECONDS (5) when only uploads under way
  *   stand in the way;
@@ -541,25 +542,39 @@ const tokenReadRate = new Rate(() => settings.tokenReadRatePerMinute(), 'token r
  */
 const UNDER_WAY_RETRY_SECONDS = 5;
 
-const secondsUntil = (at: number, now: number) => Math.max(1, Math.ceil((at - now) / 1000));
+/**
+ * The whole seconds from `now` until `at`, which is always after it: a
+ * minute counted is dropped once its start is a day old, so the start of
+ * one still counted is less than a day ago, and Retry-After is at least 1.
+ */
+const secondsUntil = (at: number, now: number) => Math.ceil((at - now) / 1000);
 
 /**
- * One day's count of new token files: each kept, when and how many bytes,
- * oldest first; and the bytes uploads under way are writing.
+ * One day's count of new token files, kept by the minute: each minute's
+ * bytes, oldest first, at most a day's 1,440 of them however many files
+ * are kept (a file is counted from the start of its minute, so for up to a
+ * minute less than a day); their running sum; and the bytes uploads under
+ * way are writing.
  */
-class DayCount {
-  readonly #kept: [at: number, bytes: number][] = [];
+export class DayCount {
+  // Each minute's start (ms) and bytes, oldest first: a day's 1,440 at
+  // most, so dropping one from the front is cheap.
+  readonly #minutes: [start: number, bytes: number][] = [];
   #sum = 0;
   writing = 0;
 
-  /** The bytes kept in the last day, older entries dropped. */
+  /** The minutes held: for the spec, which shows they stay within a day's. */
+  get minutes(): number {
+    return this.#minutes.length;
+  }
+
+  /** The bytes kept in the last day, the minutes a day old dropped. */
   sum(now: number): number {
-    let old = 0;
-    while (old < this.#kept.length && now - (this.#kept[old]?.[0] ?? 0) >= DAY_MS) {
-      this.#sum -= this.#kept[old]?.[1] ?? 0;
-      old += 1;
+    for (let oldest = this.#minutes[0]; oldest !== undefined; oldest = this.#minutes[0]) {
+      if (now - oldest[0] < DAY_MS) break;
+      this.#sum -= oldest[1];
+      this.#minutes.shift();
     }
-    if (old > 0) this.#kept.splice(0, old);
     return this.#sum;
   }
 
@@ -568,8 +583,14 @@ class DayCount {
     return this.sum(now) === 0 && this.writing === 0;
   }
 
+  /** Counts `bytes` kept at `at` (now), the minutes a day old dropped first. */
   keep(at: number, bytes: number): void {
-    this.#kept.push([at, bytes]);
+    this.sum(at);
+    const start = at - (at % MINUTE_MS);
+    const last = this.#minutes.at(-1);
+    // The clock set back: counted with the latest minute, so they stay in order.
+    if (last && start <= last[0]) last[1] += bytes;
+    else this.#minutes.push([start, bytes]);
     this.#sum += bytes;
   }
 
@@ -582,11 +603,11 @@ class DayCount {
   wait(cap: number, needed: number, now: number): number {
     let sum = this.sum(now);
     if (sum + needed <= cap) return UNDER_WAY_RETRY_SECONDS;
-    for (const [at, bytes] of this.#kept) {
+    for (const [start, bytes] of this.#minutes) {
       sum -= bytes;
-      if (sum + needed <= cap) return secondsUntil(at + DAY_MS, now);
+      if (sum + needed <= cap) return secondsUntil(start + DAY_MS, now);
     }
-    return secondsUntil((this.#kept.at(-1)?.[0] ?? now) + DAY_MS, now);
+    return secondsUntil((this.#minutes.at(-1)?.[0] ?? now) + DAY_MS, now);
   }
 }
 
@@ -610,10 +631,18 @@ interface DayRefusal {
 class DailyStored {
   readonly #clients = new Map<string, DayCount>();
   #all = new DayCount();
+  /** Counted afresh since the last `forget`: an upload begun before it counts nothing after. */
+  #generation = 0;
+
+  /** How many clients are remembered: for the spec. */
+  get clients(): number {
+    return this.#clients.size;
+  }
 
   forget(): void {
     this.#clients.clear();
     this.#all = new DayCount();
+    this.#generation += 1;
   }
 
   /** The client's count (a new one not yet remembered), those at the front counting nothing forgotten. */
@@ -660,16 +689,21 @@ class DailyStored {
   }
 
   /**
-   * One upload's or registration's count: `allow` throws the store's
-   * refusal before its file passes what is left today, its client's or
-   * everyone's (the first throw is the last call that counts), the refusal
-   * kept in `refused` for its answer; `end` counts the bytes it put in place.
+   * One upload's or registration's count: `check` throws the store's
+   * refusal when nothing is left today, its client's or everyone's (asked
+   * once a stored copy has not been found, before the upload is parsed);
+   * `allow` throws it before its file passes what is left (the first throw
+   * is the last call that counts), the refusal kept in `refused` for its
+   * answer; `end` counts the bytes it put in place. Forgotten meanwhile
+   * (`forget`, the spec's), it counts nothing more.
    */
   begin(client: string) {
     let mine = 0;
     let ended = false;
     let refused: DayRefusal | undefined;
+    const generation = this.#generation;
     const writing = (bytes: number) => {
+      if (generation !== this.#generation) return;
       const now = Date.now();
       const count = this.#client(client, now);
       count.writing += bytes - mine;
@@ -677,18 +711,25 @@ class DailyStored {
       mine = bytes;
       this.#save(client, count, now);
     };
+    const refuse = (needed: number) => {
+      refused = this.limit(client, needed);
+      if (refused) throw new StoreRefusal(refused.status, refused.message);
+    };
     return {
+      check: () => {
+        // Asked before anything is written: room for one byte more.
+        if (!ended) refuse(1);
+      },
       allow: (total: number) => {
         if (ended) return;
-        refused = this.limit(client, total - mine);
-        if (refused) throw new StoreRefusal(refused.status, refused.message);
+        refuse(total - mine);
         writing(total);
       },
       end: (written: number) => {
         if (ended) return;
         ended = true;
         writing(0);
-        if (written <= 0) return;
+        if (written <= 0 || generation !== this.#generation) return;
         const now = Date.now();
         const count = this.#client(client, now);
         count.keep(now, written);
@@ -724,6 +765,7 @@ export function forgetUploadRate(): void {
 export const rememberedClients = () => ({
   uploads: uploadRate.clients,
   tokenReads: tokenReadRate.clients,
+  stored: dailyStored.clients,
 });
 
 /**
@@ -750,12 +792,14 @@ export const uploadsInFlight = () => ({ ...underWay });
 /**
  * An upload let in before its body is read, or refused, its body never
  * read, in this order: with UPLOADS_AT_ONCE_PER_CLIENT of its uploads under
- * way already, the 429; with nothing left of what its client may have
- * stored today, the 429, or all clients together, the 503; past the uploads
- * that may be under way at once (the workers and those waiting for one) or
- * the bytes they may hold, the 503; and last, counted only when nothing
- * else refuses it, past its client's rate, the 429. `fetches`: an upload
- * by address, which holds the file it fetches, not its short body.
+ * way already, the 429; past the uploads that may be under way at once (the
+ * workers and those waiting for one) or the bytes they may hold, the 503;
+ * and last, counted only when nothing else refuses it, past its client's
+ * rate, the 429. `fetches`: an upload by address, which holds the file it
+ * fetches, not its short body. What may be stored today is not asked here:
+ * until the body is read, nobody knows whether it is a stored copy, which
+ * no day's count refuses (it is asked once a copy is not found, before
+ * the upload is parsed or the registration written).
  */
 const admitUpload =
   (fetches = false) =>
@@ -772,9 +816,6 @@ const admitUpload =
         ),
         headers: { 'Retry-After': String(UNDER_WAY_RETRY_SECONDS) },
       };
-    // Nothing left today, the client's or everyone's.
-    const day = dailyStored.limit(client, 1);
-    if (day) return dayRefusal(request, day);
     const max = settings.uploadMaxBytes();
     const declared = Number(request.get?.('content-length'));
     const bytes =
@@ -934,7 +975,7 @@ async function stored(
       fileName,
       content,
       visitorGone(request),
-      count.allow,
+      { check: count.check, allow: count.allow },
       (bytes) => (written = bytes)
     );
     return json(tupleJson(kept));
