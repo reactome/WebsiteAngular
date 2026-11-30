@@ -30,6 +30,9 @@
  *
  * **Declared** (for T026), where Java fetches each accession in turn, live,
  * with no limit:
+ * - a name resolving only inside is told as one that does not resolve
+ *   (Java's UnknownHostException), not as `not a public address`, which
+ *   would map internal names;
  * - a failure only node has is the same 500 told by its kind alone, never
  *   its detail (`not a public address`, `timed out`, `too large`,
  *   `certificate refused`, `too many redirects`, `scheme not allowed`,
@@ -237,6 +240,11 @@ interface Shared {
 }
 const sharing = new Map<string, Shared>();
 
+/** How many shared reads are in flight: for the spec, which shows none is left behind. */
+export function sharedReads(): number {
+  return sharing.size;
+}
+
 /** The most times a visitor still waiting asks again for an answer others' going stopped. */
 const ASK_AGAIN = 3;
 
@@ -253,7 +261,12 @@ async function sharedAnswer(
   gone: AbortSignal,
   make: (stop: AbortSignal) => Promise<Made>
 ): Promise<string> {
+  // Asked afresh at each use: the visitor may go during any wait.
+  const isGone = () => gone.aborted;
   for (let attempt = 1; ; attempt += 1) {
+    // Gone before it could count in (while its token was read): it shares nothing,
+    // since a listener added to a signal already aborted is never called.
+    if (isGone()) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
     const found = sharing.get(key);
     const mine: Shared = found ?? { stop: new AbortController(), waiters: 0 };
     if (!found) sharing.set(key, mine);
@@ -272,13 +285,13 @@ async function sharedAnswer(
       return await cachedAnswer(key, () => make(mine.stop.signal));
     } catch (failure) {
       const stoppedForOthers =
-        !gone.aborted &&
+        !isGone() &&
         failure instanceof CustomPsicquicFailure &&
         failure.message === REFUSAL_REASONS.cancelled;
       if (stoppedForOthers && attempt < ASK_AGAIN) continue;
       throw failure;
     } finally {
-      if (!gone.aborted) {
+      if (!isGone()) {
         gone.removeEventListener('abort', leave);
         mine.waiters -= 1;
         if (mine.waiters === 0) forget();
@@ -395,6 +408,8 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       request.res?.on('close', () => {
         if (!request.res?.writableFinished) gone.abort();
       });
+      // Gone already, before the listener: its close has been and will not come again.
+      if (request.res?.closed === true || request.socket?.destroyed === true) gone.abort();
       try {
         const answer = await tokenAnswer(token, posted.accessions, gone.signal);
         if (answer === null)

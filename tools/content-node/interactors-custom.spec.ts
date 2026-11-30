@@ -22,6 +22,7 @@ import { parseUpload } from './custom-interactors-parse.ts';
 import { storeUpload } from './custom-interactors-store.ts';
 import { forgetIndex } from './psicquic-cache.ts';
 import { ontologyTerms } from './psicquic-score.ts';
+import { interactorsCustomEndpoints, sharedReads } from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import {
   AddressRefusal,
@@ -468,12 +469,42 @@ describe("the bounds on a custom service's fetches", () => {
     });
   });
 
-  it('stops a shared read once every visitor waiting for it has gone', async () => {
+  it('stops a shared read once every visitor waiting for it has gone, and forgets it', async () => {
     leaving('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8', 300);
     leaving('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8', 300);
     await settle(1_200);
     expect(asked.length).toBeLessThanOrEqual(2);
     expect(inFlight).toBe(0);
+    expect(sharedReads()).toBe(0);
+  });
+
+  it('shares nothing with visitors gone before they could count in, and keeps no read for them', async () => {
+    const body = 'A1,A2,A3,A4,A5,A6,A7,A8';
+    // Gone while their token was being read, or before: none can be counted out again.
+    for (let i = 0; i < 20; i += 1) leaving('PSI-401', body, i % 4);
+    await settle(400);
+    expect(sharedReads()).toBe(0);
+    const before = asked.length;
+    expect(before).toBeLessThanOrEqual(1);
+    // A later visitor's read is theirs alone, and stops when they go.
+    leaving('PSI-401', body, 100);
+    await settle(600);
+    expect(asked.length - before).toBeLessThanOrEqual(1);
+    expect(sharedReads()).toBe(0);
+  });
+
+  it('stops at once for a visitor gone before the handler listened', async () => {
+    const [endpoint] = interactorsCustomEndpoints;
+    const answer = await endpoint?.handler({
+      originalUrl: '/ContentService/interactors/token/PSI-401',
+      get: ((name: string) => (name === 'content-type' ? 'text/plain' : undefined)) as never,
+      body: Buffer.from('A1'),
+      // Closed already: its 'close' has been, and will not come again.
+      res: { closed: true, writableFinished: false, on: () => undefined } as never,
+    });
+    expect(answer?.status).toBe(500);
+    expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+    expect(asked).toEqual([]);
   });
   afterEach(() => {
     delete process.env['PSICQUIC_PER_SERVER'];
@@ -564,7 +595,7 @@ describe('the refusals', () => {
     expect(asked).toEqual([]);
   });
 
-  it('tells no address or other detail of a refusal: a name resolving inside is "not a public address"', async () => {
+  it('tells a name resolving inside as one that does not resolve, with no address or detail', async () => {
     vi.mocked(fetchUserAddress).mockImplementation(realFetch);
     const port = stubBase.split(':').at(-1) ?? '';
     writeFileSync(
@@ -576,19 +607,24 @@ describe('the refusals', () => {
         url: `http://localhost:${port}/mint/`,
       })
     );
-    const answer = await ask('PSI-301', 'P04637');
-    expect(answer.body).toBe(
-      error(
-        500,
-        'INTERNAL_SERVER_ERROR',
-        'PSI-301',
-        'Error querying your PSICQUIC Resource: not a public address'
-      )
+    writeFileSync(
+      path.join(store, 'PSI-302.json'),
+      JSON.stringify({
+        format: 1,
+        kind: 'psicquic',
+        summary: { token: 'PSI-302', name: 'nowhere' },
+        url: `http://nowhere.invalid:${port}/mint/`,
+      })
     );
-    // The envelope's own url is the request's; the message names nothing of the fetch.
-    expect(
-      JSON.stringify((JSON.parse(answer.body) as { messages: string[] }).messages)
-    ).not.toMatch(/127\.|::1|localhost|\d/);
+    const inside = await ask('PSI-301', 'P04637');
+    const nowhere = await ask('PSI-302', 'P04637');
+    const message = (body: string) => (JSON.parse(body) as { messages: string[] }).messages;
+    expect([message(inside.body), message(nowhere.body)]).toEqual([
+      ['Error querying your PSICQUIC Resource: java.net.UnknownHostException: localhost'],
+      ['Error querying your PSICQUIC Resource: java.net.UnknownHostException: nowhere.invalid'],
+    ]);
+    // The envelope's own url is the request's; the message names no address of the fetch.
+    expect(JSON.stringify(message(inside.body))).not.toMatch(/127\.|::1|\d/);
     expect(asked).toEqual([]);
   });
 

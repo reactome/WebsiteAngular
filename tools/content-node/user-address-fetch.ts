@@ -440,8 +440,15 @@ async function checkedAddresses(
     );
   });
   const refused = found.find((one) => !allowed(one.address, options));
+  // A name that resolves inside is told as one that does not resolve: telling them
+  // apart would map the service's own network (its private zones, its neighbours' names).
   if (refused)
-    throw unreadable('not public', `${host} resolves to ${refused.address}, not a public address`);
+    throw unreadable(
+      'not public',
+      `${host} resolves to ${refused.address}, not a public address`,
+      undefined,
+      `java.net.UnknownHostException: ${host}`
+    );
   return found;
 }
 
@@ -452,12 +459,17 @@ async function checkedAddresses(
  * TLS greeting, is sent to an address that was not checked.
  */
 function pinned(addresses: Resolved[], options: FetchOptions): LookupFunction {
-  return (_name, lookupOptions, callback) => {
+  return (name, lookupOptions, callback) => {
     const [first] = addresses;
     const refused = addresses.find((one) => !allowed(one.address, options));
     if (refused)
       callback(
-        unreadable('not public', `pinned to ${refused.address}, not a public address`),
+        unreadable(
+          'not public',
+          `pinned to ${refused.address}, not a public address`,
+          undefined,
+          `java.net.UnknownHostException: ${name}`
+        ),
         '',
         0
       );

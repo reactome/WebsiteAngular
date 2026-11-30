@@ -1157,6 +1157,11 @@ describe('what a refusal may tell a visitor', () => {
       ['cancelled', 'cancelled'],
       ['unresolved', 'the name does not resolve'],
     ]);
+    // A name resolving inside is told as Java tells a name that does not resolve.
+    expect((await refusal('http://inside.test/', options)).javaException).toBe(
+      'java.net.UnknownHostException: inside.test'
+    );
+    expect((await refusal('http://127.0.0.2/', options)).javaException).toBeNull();
     // The detail, for the log, may name what a name resolved to; the reason never does.
     expect((await refusal('http://inside.test/', options)).message).toContain('10.1.2.3');
     for (const reason of Object.values(REFUSAL_REASONS))

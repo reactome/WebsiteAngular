@@ -55,6 +55,11 @@ interface Lane {
 }
 const lanes = new Map<string, Lane>();
 
+/** How many servers have a lane: for the specs, which show an idle one is not kept. */
+export function laneCount(): number {
+  return lanes.size;
+}
+
 /**
  * A place in the server's lane, or a failure when its queue is full or the
  * deadline passes while waiting. A custom PSICQUIC service's fetches (T022)
@@ -69,6 +74,9 @@ export async function enterLane(server: string, deadline: AbortSignal): Promise<
     const next = lane.waiting.shift();
     if (next) next();
     else lane.running -= 1;
+    // An idle lane is forgotten, so a lane per origin ever asked does not stay.
+    if (lane.running === 0 && lane.waiting.length === 0 && lanes.get(server) === lane)
+      lanes.delete(server);
   };
   if (lane.running < settings.psicquicPerServer()) {
     lane.running += 1;
