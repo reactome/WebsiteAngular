@@ -69,7 +69,7 @@ const REASONS = {
  * file would be larger is refused (413), and nothing is kept; Java keeps
  * it (declared).
  */
-export const MAX_STORED_BYTES = 500_000_000;
+const MAX_STORED_BYTES = 500_000_000;
 
 /** The bound the store applies, MAX_STORED_BYTES: a smaller one in its spec. */
 export const storeLimits = { maxStoredBytes: MAX_STORED_BYTES };
