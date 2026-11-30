@@ -125,3 +125,32 @@ The step-by-step reading, with file and line citations, is in [research-psicquic
 - **The last step:** once every operation is node's on every deployment (the nine, T068, T100), the catch-all `/ContentService/` is sent to node too. Node answers what Java answers for a path it does not know (its 404 envelope). A new test fails if any location sends a `/ContentService` path to the old service.
 - **Switching off:** after one release with nothing routed to it, the ContentService webapp is removed from the shared application server (spec 010 US4 for the server as a whole). `reactome/content-service` is archived, with a README naming each operation's home: node, the library service for any fallback part, or retired.
 - **Spec 006 T101 and T102,** spec 010's operation homes and Story 2, and the register of declared differences are updated by the pull requests that move each family.
+
+## R8. Parity on beta: the run (T015)
+
+Run against beta's Java service, 29–30 Nov 2026, one pair at a time with a two-second pause, on the 20-pathway sample: 3 pathways first as a pilot (27 to 54 identifiers), then 17 more from spec 015's event sample (the reactions and black-box events among them), crossed with the 14 resources the registry listed as live. The ontology snapshot was retaken on 29 Nov and compared with the deployed one: the same terms, only the key order differed.
+
+**What was compared:** 1,983 requests.
+
+**How it departed from the method (R4):**
+
+- **The pilot** asked Java twice for every request. **The other 17 pathways** asked Java a second time only when node and Java differed, to halve the load on Java and the third-party servers: an identical pair there was not also checked against Java's own pair.
+- **25 pilot summaries** that Java took longer than the client's 300-second limit over were asked again hours later, once each, with no limit and no second Java request; all 25 were identical.
+- **16 differences have Java's own pair agreeing with itself**, so T015's rule ("a difference counts only if Java's own pair does not show it") does not settle them; they are settled below by what they are: 6 orders of one bucket (as the 49 others, where Java's pair did disagree) and 10 InnateDB answers Java gave empty twice while node, asked at the same moment, had entities.
+
+| Operation                                                                           |  Compared | Identical | Java's own order | A resource failing |
+| ----------------------------------------------------------------------------------- | --------: | --------: | ---------------: | -----------------: |
+| POST details                                                                        |       280 |       204 |               55 |                 21 |
+| POST summary                                                                        |       126 |       126 |                  |                    |
+| GET details                                                                         |       784 |       784 |                  |                    |
+| GET summary                                                                         |       784 |       783 |                  |                  1 |
+| Errors (unknown and inactive resource, empty body, unknown accession, no accession) |         9 |         9 |                  |                    |
+| **All**                                                                             | **1,983** | **1,906** |           **55** |             **22** |
+
+**Every answer that is not identical is explained, and none is the port's:**
+
+- **Java's own order (55, POST details of 10 or more accessions).** Entities change places, and every interactor of every entity is the same. In 15 two entities swap; in the other 40 several buckets are reordered at once (up to 34 entities, buckets of up to 5). Every entity moves only within its own bucket of Java's map (JDK 11's HashMap, sized for the entities): node's and Java's bucket sequences agree position by position in all 55. That is where R1 says Java's own order depends on which fetch finishes first. Java's two answers disagreed with each other in 49 of the 55; in the other 6 they happened to agree, and the reordering is still within buckets. Node gives the order of submission, as R1 decided.
+- **A resource failing (22, all InnateDB or InnateDB-All).** On a POST details, Java and node both leave out an accession whose fetch failed (R1). Every InnateDB and InnateDB-All POST details of 39 or more identifiers lost entities in Java's answers, often in both (Java's own two answers held 0 and 17, or 5 and 59, entities); in 10 of them Java answered with no entities twice while node, asked at the same moment, had 4 to 54. Node had more entities than Java in all but one. Every entity present in both answers is identical, and every one of the 224 single-accession requests to InnateDB was identical but one, a GET that failed at InnateDB for node and succeeded twice for Java, and was identical when asked again on 30 Nov. Why Java loses more is not settled: InnateDB refusing many fetches at once is the likeliest reading (node fetches at most four at a time from one server, research R3). If it is that, node's answer is the more complete one, and T026 adds it to the register of declared differences.
+- **POST summary** was compared on 9 of the 20 pathways (126 pairs: the 3 pilot pathways and the 6 smallest events). Java took 2 to 60 minutes over each summary of more than ten identifiers (node: 1 to 15 s), and comparing the rest would have taken days of Java's time and the third-party servers'. Node computes a summary from the same fetched and scored interactions as the details, which were compared on all 20.
+
+**Left unmatched: nothing.** No part needs the fallback (R4), so `deploy/java-library` gains nothing for PSICQUIC.
