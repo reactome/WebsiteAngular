@@ -17,7 +17,7 @@ import {
   IS_CURATOR,
 } from '../../../../pathway-browser/src/environments/environment';
 import { ContentService } from '../../services/content.service';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
 
 @Component({
@@ -60,6 +60,16 @@ export class HomePageComponent {
    * hero is the search alone.
    */
   readonly featured = signal<FeaturedPathway | null>(null);
+
+  /**
+   * A preview of a background for the hero (30 Nov 2026): the human pathways'
+   * Voronoi layout, as the species overview draws it, in faint outlines, as the
+   * old site had Fireworks behind its search. Only with `?bg=blur` or
+   * `?bg=crisp`, to compare the two; none otherwise, until one is chosen. Read
+   * once, as the page opens: the pathway browser's address state, which runs on
+   * every page that is not under /content, rewrites the address without it.
+   */
+  readonly background = heroBackground(inject(ActivatedRoute).snapshot.queryParamMap.get('bg'));
 
   constructor() {
     if (IS_CURATOR) return;
@@ -110,4 +120,9 @@ function featuredIn(markdown: string, release: string): FeaturedPathway | null {
     stId,
     image: `${CONTENT_SERVICE}/exporter/diagram/${stId}.png?quality=3`,
   };
+}
+
+/** The hero's background variant a `bg` query names, or none. */
+function heroBackground(value: string | null): 'blur' | 'crisp' | null {
+  return value === 'blur' || value === 'crisp' ? value : null;
 }
