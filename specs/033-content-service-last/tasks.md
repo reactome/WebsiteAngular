@@ -180,7 +180,8 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
 
 ## Phase 6: Polish & cross-cutting concerns
 
-- [ ] T031 [P] Measure the interactors panel before T016 and after it, on beta, with a scripted browser: the time until every resource's count shows, for three pathways, on a first and a second visit (SC-001). Record it in research.md.
+- [x] T031 [P] Measure the interactors panel before T016 and after it, on beta, with a scripted browser: the time until every resource's count shows, for three pathways, on a first and a second visit (SC-001). Record it in research.md.
+      — #1141. research.md R9: a second visit shows every count within 0.1 s (before: 8.5 to 11.8 s); a first visit 5.3 to 10.1 s (before: 9.0 to 12.9 s); the same counts throughout.
 - [ ] T032 [P] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the counts' speed (reader-visible), and any declared difference a reader could notice (an upload by address refused for a private address; a custom PSICQUIC name refused because its token is taken). Only what a reader sees.
 - [ ] T033 Check every success criterion (SC-001 to SC-007) and record the result here.
 
