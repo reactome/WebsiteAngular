@@ -200,12 +200,6 @@ const NOT_YET_ROUTED: Record<string, string> = {
   // Routed on beta alone (dev.conf) until the release and production run the
   // PDF service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
-  // Answered by node, compared with Java on beta (spec 033 T015) before
-  // nginx sends them there (T016).
-  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016',
-  '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016',
-  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016',
-  '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,

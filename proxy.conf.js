@@ -116,11 +116,15 @@ module.exports = {
     contentNode,
   // An accession's interactors (details, enhanced details, with entities), how
   // many it has, the pathways they are in, and the diagram's POSTs for many.
-  // PSICQUIC queries, uploads and tokens stay with Java.
+  // Uploads and tokens stay with Java for now (spec 033 US2).
   '^/ContentService/interactors/static/(molecule/((enhanced/)?[^/?]+/details|[^/?]+/(withEntities|summary|pathways))|molecules/(details|summary))/?(\\?|$)':
     contentNode,
   // The PSICQUIC services interactors can be drawn from.
   '^/ContentService/interactors/psicquic/resources/?(\\?|$)': contentNode,
+  // One accession's or many accessions' interactors from a PSICQUIC service,
+  // their details and counts, cached a day (spec 033).
+  '^/ContentService/interactors/psicquic/(molecule/[^/?]+/[^/?]+|molecules/[^/?]+)/(details|summary)/?(\\?|$)':
+    contentNode,
   // Interactors written out as a CSV (POST /download/{filename}). The
   // AnalysisService's /download/{token}/... routes are under its own prefix.
   '^/ContentService/download/[^/?]+/?(\\?|$)': contentNode,
