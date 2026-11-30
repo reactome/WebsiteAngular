@@ -46,7 +46,21 @@ beforeAll(async () => {
       }, 100);
       return;
     }
-    const file = new URL(`mitab/${resource}-${decoded}.tsv.gz`, RECORDED);
+    if (resource === 'mentha') {
+      // MINT's first line for P04637 with no source database and no interaction id:
+      // Mentha's evidence is then "#", which Java's Toolbox cannot split.
+      const columns =
+        gunzipSync(readFileSync(new URL('mitab/mint-P04637.tsv.gz', RECORDED)))
+          .toString('utf8')
+          .split('\n')[0]
+          ?.split('\t') ?? [];
+      columns[12] = '-';
+      columns[13] = '-';
+      response.end(`${columns.join('\t')}\n`);
+      return;
+    }
+    // An accession ending in a no-break space has its interactions in the file without it.
+    const file = new URL(`mitab/${resource}-${decoded.replace(/\u00a0$/, '')}.tsv.gz`, RECORDED);
     let body = existsSync(file) ? gunzipSync(readFileSync(file)).toString('utf8') : '';
     // A score column Java cannot read as a number: the 15th, MITAB 2.5's confidence.
     if (numberColumn !== null)
@@ -79,7 +93,7 @@ beforeEach(() => {
     restUrl: `${stubBase}/${name.toLowerCase()}/`,
     active: true,
   });
-  setRegistryReading([service('MINT'), service('BioGrid')]);
+  setRegistryReading([service('MINT'), service('BioGrid'), service('Mentha')]);
 });
 afterEach(() => {
   delete process.env['PSICQUIC_CACHE'];
@@ -316,6 +330,29 @@ describe('a service the registry lists with no address', () => {
   it('leaves every accession out of a POST for details, as its loop catches each failure', async () => {
     const answer = await ask('POST', '/interactors/psicquic/molecules/BARE/details', BODY);
     expect([answer.status, answer.body]).toEqual([200, '{"resource":"BARE"}']);
+  });
+});
+
+describe('what Java writes from what it fetched', () => {
+  it("answers Toolbox's ArrayIndexOutOfBoundsException for an evidence with no database, as Java does", async () => {
+    // Checked on the deployed classes (InteractionManager writing Mentha's
+    // answer for this line): "Index 0 out of bounds for length 0".
+    const path = '/interactors/psicquic/molecule/Mentha/P04637/details';
+    const answer = await ask('GET', path);
+    expect({ status: answer.status, body: answer.body }).toEqual({
+      status: 500,
+      body: error(500, 'INTERNAL_SERVER_ERROR', path, 'Index 0 out of bounds for length 0'),
+    });
+  });
+
+  it('keeps an accession as String.trim leaves it: a no-break space at its end stays', async () => {
+    const details = await ask('GET', '/interactors/psicquic/molecule/MINT/Q14204%C2%A0/details');
+    expect(details.status).toBe(200);
+    expect(details.body).toContain('"entities":[{"acc":"Q14204\u00a0","count":');
+    const summary = await ask('GET', '/interactors/psicquic/molecule/MINT/Q14204%C2%A0/summary');
+    expect(summary.body).toMatch(
+      /^\{"resource":"MINT","entities":\[\{"acc":"Q14204\u00a0","count":\d+\}\]\}$/
+    );
   });
 });
 

@@ -55,34 +55,87 @@ import { request as httpsRequest } from 'node:https';
 import { type LookupFunction, isIP, isIPv4, isIPv6 } from 'node:net';
 import type { Duplex } from 'node:stream';
 
+/** What kind of failure a refusal is, each with a reason fit to show a visitor (REFUSAL_REASONS). */
+export type RefusalKind =
+  | 'not public'
+  | 'unresolved'
+  | 'unreachable'
+  | 'certificate'
+  | 'answered'
+  | 'unreadable'
+  | 'scheme'
+  | 'redirects'
+  | 'too large'
+  | 'timed out'
+  | 'cancelled';
+
+/**
+ * Each kind's reason, which names no address, host or certificate detail: a
+ * visitor gives the address, so a reason that said what a name resolved to,
+ * or why a connection failed, would let anyone probe the service's own
+ * network through it.
+ */
+export const REFUSAL_REASONS: Record<RefusalKind, string> = {
+  'not public': 'not a public address',
+  unresolved: 'the name does not resolve',
+  unreachable: 'unreachable',
+  certificate: 'certificate refused',
+  answered: 'answered with an error',
+  unreadable: 'unreadable',
+  scheme: 'scheme not allowed',
+  redirects: 'too many redirects',
+  'too large': 'too large',
+  'timed out': 'timed out',
+  cancelled: 'cancelled',
+};
+
 /**
  * Why an address gave no content, for the endpoints to answer in Java's
  * envelope: its status, Spring's reason, Java's message (null for the 422,
  * whose UnprocessableEntityException has none), and, as this error's own
- * message, what went wrong, for the log only.
+ * message, what went wrong, for the log only -- it may name what a name
+ * resolved to. `kind` says which failure it is, and `publicReason` says so
+ * without any detail.
  *
  * `javaException` is the exception HttpURLConnection would have thrown for
  * the same failure, as its toString, where Java fails the same way: an
  * answer of 400 or more, a name that does not resolve, a connection refused.
- * A custom PSICQUIC token's read writes it into its 500 (T022); a failure
- * only node has (a refused address, the deadline, the size) has none.
+ * A custom PSICQUIC token's read writes it into its 500 (T022), and a
+ * failure only node has its `publicReason`.
  */
 export class AddressRefusal extends Error {
   readonly status: 422 | 431;
   readonly reason: 'UNPROCESSABLE_ENTITY' | 'REQUEST_HEADER_FIELDS_TOO_LARGE';
+  readonly kind: RefusalKind;
   readonly javaMessage: string | null;
   readonly javaException: string | null;
-  constructor(status: 422 | 431, detail: string, cause?: unknown, javaException?: string) {
+  constructor(
+    status: 422 | 431,
+    kind: RefusalKind,
+    detail: string,
+    cause?: unknown,
+    javaException?: string
+  ) {
     super(detail, cause === undefined ? undefined : { cause });
     this.status = status;
+    this.kind = kind;
     this.reason = status === 422 ? 'UNPROCESSABLE_ENTITY' : 'REQUEST_HEADER_FIELDS_TOO_LARGE';
     this.javaMessage = status === 422 ? null : 'Requested entity is too large';
     this.javaException = javaException ?? null;
   }
+
+  /** The failure as a visitor may be told it: its kind, no detail. */
+  get publicReason(): string {
+    return REFUSAL_REASONS[this.kind];
+  }
 }
 
-const unreadable = (detail: string, cause?: unknown, javaException?: string) =>
-  new AddressRefusal(422, detail, cause, javaException);
+const unreadable = (
+  kind: Exclude<RefusalKind, 'too large'>,
+  detail: string,
+  cause?: unknown,
+  javaException?: string
+) => new AddressRefusal(422, kind, detail, cause, javaException);
 
 /** HttpURLConnection's exception for a connection refused, on JDK 11 and Linux. */
 export const CONNECTION_REFUSED =
@@ -98,7 +151,7 @@ export function answeredException(status: number, address: string): string {
     ? `java.io.FileNotFoundException: ${address}`
     : `java.io.IOException: Server returned HTTP response code: ${String(status)} for URL: ${address}`;
 }
-const tooLarge = (detail: string) => new AddressRefusal(431, detail);
+const tooLarge = (detail: string) => new AddressRefusal(431, 'too large', detail);
 
 /** One address a name resolves to, as dns.lookup gives it. */
 export interface Resolved {
@@ -208,6 +261,8 @@ export interface FetchOptions {
    * nothing does; no setting or request reaches it.
    */
   testOnly?: { loopback?: boolean; ca?: string; repin?: (checked: Resolved[]) => Resolved[] };
+  /** The caller's own end: a visitor gone. The fetch stops at once, `cancelled`. */
+  signal?: AbortSignal;
 }
 
 /** The fetch's one deadline: its signal, and when it ends (Date.now()'s clock). */
@@ -223,7 +278,7 @@ interface Deadline {
 function beforeDeadline<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
   let late: () => void = () => undefined;
   const deadline = new Promise<never>((_resolved, failed) => {
-    late = () => failed(unreadable('timed out'));
+    late = () => failed(unreadable('timed out', 'timed out'));
     if (signal.aborted) late();
     else signal.addEventListener('abort', late, { once: true });
   });
@@ -367,7 +422,7 @@ async function checkedAddresses(
 ): Promise<Resolved[]> {
   const literal = isIP(host);
   if (literal) {
-    if (!allowed(host, options)) throw unreadable(`${host} is not a public address`);
+    if (!allowed(host, options)) throw unreadable('not public', `${host} is not a public address`);
     return [{ address: host, family: literal }];
   }
   // The fetch's deadline ends a lookup that does not end itself.
@@ -377,10 +432,16 @@ async function checkedAddresses(
     deadline.ends - Date.now()
   ).catch((caught: unknown) => {
     // A lookup the deadline ended has lost the race to it already (beforeDeadline).
-    throw unreadable(`${host} does not resolve`, caught, `java.net.UnknownHostException: ${host}`);
+    throw unreadable(
+      'unresolved',
+      `${host} does not resolve`,
+      caught,
+      `java.net.UnknownHostException: ${host}`
+    );
   });
   const refused = found.find((one) => !allowed(one.address, options));
-  if (refused) throw unreadable(`${host} resolves to ${refused.address}, not a public address`);
+  if (refused)
+    throw unreadable('not public', `${host} resolves to ${refused.address}, not a public address`);
   return found;
 }
 
@@ -394,8 +455,13 @@ function pinned(addresses: Resolved[], options: FetchOptions): LookupFunction {
   return (_name, lookupOptions, callback) => {
     const [first] = addresses;
     const refused = addresses.find((one) => !allowed(one.address, options));
-    if (refused) callback(unreadable(`pinned to ${refused.address}, not a public address`), '', 0);
-    else if (!first) callback(unreadable('no address'), '', 0);
+    if (refused)
+      callback(
+        unreadable('not public', `pinned to ${refused.address}, not a public address`),
+        '',
+        0
+      );
+    else if (!first) callback(unreadable('unresolved', 'no address'), '', 0);
     else if (lookupOptions.all) callback(null, addresses);
     else callback(null, first.address, first.family);
   };
@@ -409,7 +475,7 @@ async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise
   const addresses = await checkedAddresses(host, options, deadline);
   // The lookup may have ended after the deadline (a family answered, the
   // other cancelled by it): the fetch is refused already, so no connection.
-  if (signal.aborted) throw unreadable('timed out');
+  if (signal.aborted) throw unreadable('timed out', 'timed out');
   const pinnedTo = options.testOnly?.repin?.(addresses) ?? addresses;
   return new Promise<IncomingMessage>((answered, failed) => {
     const common = {
@@ -442,10 +508,10 @@ async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise
     // destroying it unreported; it is closed here.
     request.once('upgrade', (_response: IncomingMessage, socket: Duplex) => {
       socket.destroy();
-      failed(unreadable('switched protocols'));
+      failed(unreadable('unreadable', 'switched protocols'));
     });
     // Closed with no answer, and no error said why.
-    request.once('close', () => failed(unreadable('closed before answering')));
+    request.once('close', () => failed(unreadable('unreadable', 'closed before answering')));
     request.end();
   });
 }
@@ -480,15 +546,16 @@ async function fetchWithin(
 ): Promise<Buffer> {
   let url = URL.canParse(address) ? new URL(address) : null;
   for (let hop = 0; ; hop += 1) {
-    if (!url) throw unreadable('not an address');
+    if (!url) throw unreadable('unreadable', 'not an address');
     if (url.protocol !== 'http:' && url.protocol !== 'https:')
-      throw unreadable(`${url.protocol} is neither http nor https`);
+      throw unreadable('scheme', `${url.protocol} is neither http nor https`);
     const response = await ask(url, options, deadline);
     const status = response.statusCode ?? 0;
     const location = response.headers.location;
     if (REDIRECTS.has(status) && location !== undefined) {
       response.destroy();
-      if (hop === MAX_REDIRECTS) throw unreadable(`more than ${MAX_REDIRECTS} redirects`);
+      if (hop === MAX_REDIRECTS)
+        throw unreadable('redirects', `more than ${MAX_REDIRECTS} redirects`);
       url = URL.canParse(location, url) ? new URL(location, url) : null;
       continue;
     }
@@ -496,6 +563,7 @@ async function fetchWithin(
       response.destroy();
       // Java names the address as it was given, or as a redirect gave it.
       throw unreadable(
+        'answered',
         `answered ${status}`,
         undefined,
         answeredException(status, hop === 0 ? address : url.href)
@@ -516,20 +584,25 @@ async function fetchWithin(
  * a 422 for every other failure.
  */
 export async function fetchUserAddress(address: string, options: FetchOptions): Promise<Buffer> {
+  const timeout = AbortSignal.timeout(options.timeoutMs);
   const deadline: Deadline = {
-    signal: AbortSignal.timeout(options.timeoutMs),
+    // The caller's end ends it as the deadline does.
+    signal: options.signal ? AbortSignal.any([timeout, options.signal]) : timeout,
     ends: Date.now() + options.timeoutMs,
   };
   const { signal } = deadline;
   try {
     return await beforeDeadline(fetchWithin(address, options, deadline), signal);
   } catch (caught) {
+    if (options.signal?.aborted) throw unreadable('cancelled', 'cancelled', caught);
     if (caught instanceof AddressRefusal) throw caught;
-    if (signal.aborted) throw unreadable('timed out', caught);
-    const refused =
-      caught instanceof Error && 'code' in caught && caught.code === 'ECONNREFUSED'
-        ? CONNECTION_REFUSED
-        : undefined;
-    throw unreadable(caught instanceof Error ? caught.message : 'failed', caught, refused);
+    if (signal.aborted) throw unreadable('timed out', 'timed out', caught);
+    const detail = caught instanceof Error ? caught.message : 'failed';
+    const code = caught instanceof Error && 'code' in caught ? String(caught.code) : '';
+    if (code === 'ECONNREFUSED')
+      throw unreadable('unreachable', detail, caught, CONNECTION_REFUSED);
+    // Node's own TLS codes, and OpenSSL's for a certificate it will not trust.
+    const kind = /^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code) ? 'certificate' : 'unreachable';
+    throw unreadable(kind, detail, caught);
   }
 }

@@ -28,14 +28,27 @@
  * same keys, put in the order that set gives them. An unknown token is the
  * envelope's 404.
  *
- * **Declared** (for T026): a failure only node has -- an address that is not
- * public, the deadline (PSICQUIC_TIMEOUT_MS), an answer over UPLOAD_MAX_BYTES,
- * a scheme other than http or https, a certificate that does not check, more
- * than five redirects -- is the same 500 with node's reason after the
- * prefix, where Java would have fetched it. A name that does not resolve, a
- * connection refused and an answer of 400 or more give Java's own exception.
- * A request's accessions are fetched one after another, as Java fetches
- * them, each within its own deadline.
+ * **Declared** (for T026), where Java fetches each accession in turn, live,
+ * with no limit:
+ * - a failure only node has is the same 500 told by its kind alone, never
+ *   its detail (`not a public address`, `timed out`, `too large`,
+ *   `certificate refused`, `too many redirects`, `scheme not allowed`,
+ *   `unreadable`, `unreachable`, `cancelled`, `too busy`), the detail to the
+ *   log: a reason naming what a name resolved to would let anyone probe the
+ *   service's own network. Other connection failures than a refusal
+ *   (EHOSTUNREACH, ECONNRESET, a connect timeout) are `unreachable`, where
+ *   Java names its NoRouteToHostException or SocketException;
+ * - an UnknownHostException names the host as the URL parser gives it
+ *   (lower case, IDN as punycode), and a redirect's address as normalised;
+ * - each fetch takes a place in the service's lane (PSICQUIC_PER_SERVER at
+ *   once, PSICQUIC_QUEUE waiting, by origin, shared with the registry's
+ *   services; one past the queue is `too busy`) and ends within
+ *   PSICQUIC_TIMEOUT_MS;
+ * - a read stops fetching at CUSTOM_PSICQUIC_REQUEST_MS (`timed out`), and
+ *   as soon as the visitor has gone. Identical reads in flight share one
+ *   (the cache's), so a first visitor's going ends the others' too;
+ * - a complete answer is kept a day in the PSICQUIC cache, by the service's
+ *   address, within the registry answers' cap.
  */
 import { javaError, unexpectedFailure } from './answers.ts';
 import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
@@ -53,12 +66,12 @@ import {
 import { cacheKey, cachedAnswer } from './psicquic-cache.ts';
 import { JavaNumberFormat, clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
-import { javaUrlEncode } from './psicquic-fetch.ts';
+import { PsicquicFailure, enterLane, javaUrlEncode } from './psicquic-fetch.ts';
 import { MitabError, readMitab } from './psicquic-mitab.ts';
 import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
 import { pathId, rawSegment } from './spring.ts';
-import { AddressRefusal, fetchUserAddress } from './user-address-fetch.ts';
+import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-address-fetch.ts';
 
 /** TokenController's CUSTOM_RESOURCE_NAME: the resource a token's URLs are made for. */
 const CUSTOM = 'custom';
@@ -137,21 +150,59 @@ class CustomPsicquicFailure extends Error {}
 /** An IllegalArgumentException that escapes the reader (a blank line): its message is the 500's. */
 class JavaIllegalArgument extends Error {}
 
+/** A place in the service's lane none could be had for: its queue full. */
+const TOO_BUSY = 'too busy';
+
+/**
+ * The bounds on one read's fetches: its own end (the visitor gone), and
+ * when, CUSTOM_PSICQUIC_REQUEST_MS after it began, it stops fetching.
+ */
+interface Bounds {
+  readonly gone: AbortSignal;
+  readonly ends: number;
+}
+
+/** Whether the visitor has gone: asked afresh after each wait. */
+const cancelled = (bounds: Bounds) => bounds.gone.aborted;
+
 /**
  * The MITAB a custom service answers for one accession, read, or the
- * failure Java's would be.
+ * failure Java's would be. The fetch takes a place in the service's lane
+ * (psicquic-fetch's, by origin, shared with the registry's services), ends
+ * at PSICQUIC_TIMEOUT_MS or the read's own end, whichever is first, and
+ * stops when the visitor has gone. A failure only node has is told by its
+ * kind alone (AddressRefusal.publicReason); its detail is for the log.
  */
-async function customMitab(address: string) {
+async function customMitab(address: string, bounds: Bounds) {
+  const started = Date.now();
+  const timeoutMs = Math.min(settings.psicquicTimeoutMs(), bounds.ends - started);
+  if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
+  if (timeoutMs <= 0) throw new CustomPsicquicFailure(REFUSAL_REASONS['timed out']);
+  const waiting = AbortSignal.any([AbortSignal.timeout(timeoutMs), bounds.gone]);
+  // One deadline for the wait for a place and the fetch together, as a registry fetch has.
+  let leave: () => void = () => undefined;
+  if (URL.canParse(address))
+    try {
+      leave = await enterLane(new URL(address).origin, waiting);
+    } catch (caught) {
+      if (!(caught instanceof PsicquicFailure)) throw caught;
+      if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
+      throw new CustomPsicquicFailure(waiting.aborted ? REFUSAL_REASONS['timed out'] : TOO_BUSY);
+    }
   let content: Buffer;
   try {
     content = await fetchUserAddress(address, {
-      timeoutMs: settings.psicquicTimeoutMs(),
+      timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)),
       maxBytes: settings.uploadMaxBytes(),
+      signal: bounds.gone,
     });
   } catch (caught) {
-    if (caught instanceof AddressRefusal)
-      throw new CustomPsicquicFailure(caught.javaException ?? caught.message, { cause: caught });
-    throw caught;
+    if (!(caught instanceof AddressRefusal)) throw caught;
+    if (!caught.javaException)
+      console.warn(`[content-node] a custom PSICQUIC service's fetch refused: ${caught.message}`);
+    throw new CustomPsicquicFailure(caught.javaException ?? caught.publicReason, { cause: caught });
+  } finally {
+    leave();
   }
   try {
     return readMitab(content.toString('utf8'));
@@ -166,11 +217,11 @@ async function customMitab(address: string) {
  * InteractionClusterImpl.getInteractionFromCustomPsicquic: each accession in
  * turn, its details as a registry resource's, with the generic client.
  */
-async function customPsicquic(url: string, accessions: string[]) {
+async function customPsicquic(url: string, accessions: string[], bounds: Bounds) {
   const { databases } = clientFor(GENERIC);
   const answered: [string, AnswerInteraction[]][] = [];
   for (const accession of accessions) {
-    const lines = await customMitab(`${url}${javaUrlEncode(accession)}`);
+    const lines = await customMitab(`${url}${javaUrlEncode(accession)}`, bounds);
     const clusters = clusterInteractions(lines, databases);
     answered.push([accession, detailsOf(accession, GENERIC, clusters, ontologyTerms())]);
   }
@@ -181,7 +232,11 @@ async function customPsicquic(url: string, accessions: string[]) {
 const NO_RESOURCE = '{"resource":""';
 
 /** The answer for a token's accessions, or null for an unknown token. */
-async function tokenAnswer(token: string, accessions: string[]): Promise<string | null> {
+async function tokenAnswer(
+  token: string,
+  accessions: string[],
+  gone: AbortSignal
+): Promise<string | null> {
   const stored = await readToken(token);
   if (stored === null) return null;
   if (stored.kind === 'pairs')
@@ -191,8 +246,9 @@ async function tokenAnswer(token: string, accessions: string[]): Promise<string 
       CUSTOM
     );
   // Kept for the address, whichever token names it: written for none, then this one's.
+  const bounds = { gone, ends: Date.now() + settings.customPsicquicRequestMs() };
   const body = await cachedAnswer(cacheKey('custom', stored.url, accessions), async () => ({
-    body: detailsJson('', await customPsicquic(stored.url, accessions), CUSTOM),
+    body: detailsJson('', await customPsicquic(stored.url, accessions, bounds), CUSTOM),
     complete: true,
   }));
   return detailsJson(token, []).slice(0, -1) + body.slice(NO_RESOURCE.length);
@@ -269,8 +325,13 @@ export const interactorsCustomEndpoints: Endpoint[] = [
       const posted = postedAccessions(request);
       if (posted.answer) return posted.answer;
       const token = pathId(rawSegment(request, 4));
+      // The visitor gone (nginx's own timeout among the ways): no more fetches for them.
+      const gone = new AbortController();
+      request.res?.on('close', () => {
+        if (!request.res?.writableFinished) gone.abort();
+      });
       try {
-        const answer = await tokenAnswer(token, posted.accessions);
+        const answer = await tokenAnswer(token, posted.accessions, gone.signal);
         if (answer === null)
           return javaError(request, 404, 'NOT_FOUND', `Token [${token}] not found`);
         return { status: 200, serialised: answer, type: 'application/json' };

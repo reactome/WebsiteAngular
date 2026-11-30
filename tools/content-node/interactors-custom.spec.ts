@@ -80,6 +80,9 @@ const MINT = new Set(['P04637', 'Q14204', 'Q13409']);
 
 /** What the stub was asked, as raw paths. */
 const asked: string[] = [];
+/** The slow service's fetches in flight, and the most at once. */
+let inFlight = 0;
+let mostInFlight = 0;
 let stub: Server;
 let service: Server;
 let servicePort = 0;
@@ -115,7 +118,16 @@ beforeAll(async () => {
           'intact:EBI-372128|uniprotkb:Q5TC72|uniprotkb:Q96IV3|uniprotkb:Q9NQM2|uniprotkb:B1AKR5|ensembl:ENSP00000349679.2',
           'intact:EBI-372128'
         );
-    else if (name === 'refseq') {
+    else if (name === 'slow') {
+      // Slow to answer, so reads overlap: how many are in flight at once is counted.
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      setTimeout(() => {
+        inFlight -= 1;
+        response.end('');
+      }, 200);
+      return;
+    } else if (name === 'refseq') {
       const [line = ''] = mitab('P04637').split('\n');
       const rest = line.split('\t').slice(4).join('\t');
       body = `refseq:NP_000537\trefseq:NP_001119584\t-\t-\t${rest}\n`;
@@ -151,7 +163,7 @@ const fetched: { address: string; options: FetchOptions }[] = [];
 function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> {
   fetched.push({ address, options });
   return new Promise<Buffer>((resolve, reject) => {
-    httpGet(address, (response) => {
+    httpGet(address, { signal: options.signal }, (response) => {
       const status = response.statusCode ?? 0;
       const chunks: Buffer[] = [];
       response.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -160,6 +172,7 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
           reject(
             new AddressRefusal(
               422,
+              'answered',
               `answered ${status}`,
               undefined,
               answeredException(status, address)
@@ -171,6 +184,7 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
       reject(
         new AddressRefusal(
           422,
+          options.signal?.aborted ? 'cancelled' : 'unreachable',
           error.message,
           error,
           error.code === 'ECONNREFUSED' ? CONNECTION_REFUSED : undefined
@@ -288,9 +302,15 @@ describe("Java's own answers to a token read, byte for byte (TokenAnswerProbe)",
 
   it('asks a custom service through user-address-fetch, within its bounds', async () => {
     await ask('PSI-101', 'P04637');
-    expect(fetched).toEqual([
-      { address: `${stubBase}/mint/P04637`, options: { timeoutMs: 30_000, maxBytes: 52_428_800 } },
+    expect(fetched.map((f) => [f.address, f.options.maxBytes])).toEqual([
+      [`${stubBase}/mint/P04637`, 52_428_800],
     ]);
+    const [first] = fetched;
+    const options: FetchOptions = first?.options ?? { timeoutMs: 0, maxBytes: 0 };
+    // PSICQUIC_TIMEOUT_MS, less the wait for a place in the service's lane.
+    expect(options.timeoutMs).toBeGreaterThan(29_000);
+    expect(options.timeoutMs).toBeLessThanOrEqual(30_000);
+    expect(options.signal).toBeInstanceOf(AbortSignal);
   });
 });
 
@@ -366,6 +386,94 @@ describe("a custom service's answers in the PSICQUIC cache", () => {
   });
 });
 
+describe("the bounds on a custom service's fetches", () => {
+  const slow = (token: string) =>
+    writeFileSync(
+      path.join(store, `${token}.json`),
+      JSON.stringify({
+        format: 1,
+        kind: 'psicquic',
+        summary: { token, name: 'slow' },
+        url: `${stubBase}/slow/`,
+      })
+    );
+  beforeEach(() => {
+    inFlight = 0;
+    mostInFlight = 0;
+    for (const token of ['PSI-401', 'PSI-402', 'PSI-403']) slow(token);
+  });
+  afterEach(() => {
+    delete process.env['PSICQUIC_PER_SERVER'];
+    delete process.env['PSICQUIC_QUEUE'];
+    delete process.env['CUSTOM_PSICQUIC_REQUEST_MS'];
+  });
+
+  it("takes its places in the service's lane, PSICQUIC_PER_SERVER at once for every read", async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    const answers = await Promise.all([
+      ask('PSI-401', 'A1,A2'),
+      ask('PSI-402', 'B1,B2'),
+      ask('PSI-403', 'C1,C2'),
+    ]);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 200]);
+    expect(asked).toHaveLength(6);
+    expect(mostInFlight).toBe(1);
+  });
+
+  it('fails a fetch at once when its lane\'s queue is full: "too busy"', async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    process.env['PSICQUIC_QUEUE'] = '1';
+    const answers = await Promise.all([
+      ask('PSI-401', 'A1'),
+      ask('PSI-402', 'B1'),
+      ask('PSI-403', 'C1'),
+    ]);
+    expect(answers.map((a) => a.status)).toEqual([200, 200, 500]);
+    expect(answers[2].body).toBe(
+      error(
+        500,
+        'INTERNAL_SERVER_ERROR',
+        'PSI-403',
+        'Error querying your PSICQUIC Resource: too busy'
+      )
+    );
+    expect(asked).toHaveLength(2);
+  });
+
+  it('stops fetching at CUSTOM_PSICQUIC_REQUEST_MS: "timed out"', async () => {
+    process.env['CUSTOM_PSICQUIC_REQUEST_MS'] = '500';
+    const answer = await ask('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8');
+    expect(answer.body).toBe(
+      error(
+        500,
+        'INTERNAL_SERVER_ERROR',
+        'PSI-401',
+        'Error querying your PSICQUIC Resource: timed out'
+      )
+    );
+    // 200 ms each, one after another: the third is cut short, and no more are asked.
+    expect(asked.length).toBeLessThanOrEqual(3);
+  });
+
+  it('stops fetching when the visitor has gone', async () => {
+    const sent = httpRequest({
+      host: '127.0.0.1',
+      port: servicePort,
+      method: 'POST',
+      path: '/ContentService/interactors/token/PSI-401',
+      headers: { 'content-type': 'text/plain' },
+    });
+    sent.on('error', () => undefined);
+    sent.end('A1,A2,A3,A4,A5,A6,A7,A8');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    sent.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+    // Two asked before it went (at 0 and 200 ms), and none after.
+    expect(asked.length).toBeLessThanOrEqual(2);
+    expect(inFlight).toBe(0);
+  });
+});
+
 describe('the refusals', () => {
   it("fetches a custom service only through user-address-fetch's checks: loopback is refused", async () => {
     vi.mocked(fetchUserAddress).mockImplementation(realFetch);
@@ -376,9 +484,37 @@ describe('the refusals', () => {
         500,
         'INTERNAL_SERVER_ERROR',
         'PSI-101',
-        'Error querying your PSICQUIC Resource: 127.0.0.1 is not a public address'
+        'Error querying your PSICQUIC Resource: not a public address'
       )
     );
+    expect(asked).toEqual([]);
+  });
+
+  it('tells no address or other detail of a refusal: a name resolving inside is "not a public address"', async () => {
+    vi.mocked(fetchUserAddress).mockImplementation(realFetch);
+    const port = stubBase.split(':').at(-1) ?? '';
+    writeFileSync(
+      path.join(store, 'PSI-301.json'),
+      JSON.stringify({
+        format: 1,
+        kind: 'psicquic',
+        summary: { token: 'PSI-301', name: 'inside' },
+        url: `http://localhost:${port}/mint/`,
+      })
+    );
+    const answer = await ask('PSI-301', 'P04637');
+    expect(answer.body).toBe(
+      error(
+        500,
+        'INTERNAL_SERVER_ERROR',
+        'PSI-301',
+        'Error querying your PSICQUIC Resource: not a public address'
+      )
+    );
+    // The envelope's own url is the request's; the message names nothing of the fetch.
+    expect(
+      JSON.stringify((JSON.parse(answer.body) as { messages: string[] }).messages)
+    ).not.toMatch(/127\.|::1|localhost|\d/);
     expect(asked).toEqual([]);
   });
 

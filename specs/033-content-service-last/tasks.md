@@ -146,7 +146,22 @@ Each part is a pure module with its own spec, driven by T002's fixtures and rese
   - A custom service's failure is `HttpURLConnection`'s exception text (now on `AddressRefusal.javaException`), or psimitab's `Exception parsing line N: [columns]`.
   - A blank line and an unreadable score are answered unwrapped.
 
-  51 mutants, 46 caught. Five survived: two equivalent (code removed), one unreachable branch (removed), a null score no parser stores, and MINT's client in place of the generic one (identical on every input tried). **Declared** (T026): a fetch failure only node has (non-public address, deadline, size, scheme, certificate, more than five redirects) is the same 500 with node's reason.
+  Review fixes:
+  - a refusal's detail (what a name resolved to, TLS detail) is logged, never answered: the 500 gives the failure's kind alone (`AddressRefusal.publicReason`);
+  - a custom service's fetches take places in psicquic-fetch's per-server lanes and stop when the visitor goes. A read stops fetching at `CUSTOM_PSICQUIC_REQUEST_MS` (300 s, nginx's read timeout, contracts/settings.md);
+  - the registry path answers Toolbox's `ArrayIndexOutOfBoundsException` for evidence with no database as Java does (Mentha's `#`, checked on the deployed classes);
+  - entity accessions keep a no-break space, as `String.trim` does.
+
+  51 mutants, 46 caught. Five survived: two equivalent (code removed), one unreachable branch (removed), a null score no parser stores, and MINT's client in place of the generic one (identical on every input tried). The review fixes added 15 mutants, all caught.
+
+  **Declared** (T026), where Java fetches each accession in turn, live and with no limit:
+  - a failure only node has is the same 500 with a fixed reason: `not a public address`, `timed out`, `too large`, `certificate refused`, `too many redirects`, `scheme not allowed`, `unreadable`, `unreachable`, `cancelled` or `too busy`;
+  - connection failures other than a refusal (EHOSTUNREACH, ECONNRESET, a connect timeout) are `unreachable`, where Java names `NoRouteToHostException` or `SocketException`;
+  - `UnknownHostException` names the host as the URL parser gives it: lower case, IDN as punycode;
+  - a redirect's address is written normalised (`url.href`);
+  - each fetch takes a place in the service's per-server lane (`too busy` past the queue) and ends within `PSICQUIC_TIMEOUT_MS`;
+  - a read stops at `CUSTOM_PSICQUIC_REQUEST_MS` and when the visitor goes. Identical reads in flight share one, so a first visitor's going ends the others';
+  - a complete answer is kept a day in the PSICQUIC cache, by address, within the registry answers' cap.
 
 - [ ] T023 [US2] The four uploads, in `tools/content-node/interactors-custom-endpoints.ts`:
   - content, form (the types Java's sniffing accepts; 415 otherwise), and by address (Java's file-name encoding of the address; through T021; too large 431, unreadable or refused 422);

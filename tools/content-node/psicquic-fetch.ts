@@ -57,11 +57,12 @@ const lanes = new Map<string, Lane>();
 
 /**
  * A place in the server's lane, or a failure when its queue is full or the
- * deadline passes while waiting. A place given up passes straight to the
+ * deadline passes while waiting. A custom PSICQUIC service's fetches (T022)
+ * take their places in the same lanes, keyed by the address's origin. A place given up passes straight to the
  * next in line, never counted free between, so one arriving meanwhile
  * cannot take it out of turn.
  */
-async function enter(server: string, deadline: AbortSignal): Promise<() => void> {
+export async function enterLane(server: string, deadline: AbortSignal): Promise<() => void> {
   const lane = lanes.get(server) ?? { running: 0, waiting: [] };
   lanes.set(server, lane);
   const leave = () => {
@@ -115,7 +116,7 @@ export async function fetchInteractions(restUrl: string, acc: string): Promise<M
   // An address java.net.URL refuses is its MalformedURLException, an IOException.
   const origin = URL.canParse(url) ? new URL(url).origin : null;
   if (origin === null) throw new PsicquicFailure(NOT_RESPONDING);
-  const leave = await enter(origin, deadline);
+  const leave = await enterLane(origin, deadline);
   let text: string;
   try {
     const response = await fetch(url, { signal: deadline });

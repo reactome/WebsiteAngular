@@ -22,7 +22,14 @@ import { javaError, unexpectedFailure } from './answers.ts';
 import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
 import type { Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
-import { countOf, detailsJson, detailsOf, postOrder, summaryJson } from './psicquic-answer.ts';
+import {
+  JavaAnswerFailure,
+  countOf,
+  detailsJson,
+  detailsOf,
+  postOrder,
+  summaryJson,
+} from './psicquic-answer.ts';
 import { cacheKey, cachedAnswer, type Made } from './psicquic-cache.ts';
 import { JavaNumberFormat, clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
@@ -122,6 +129,11 @@ async function answered(request: Request, answer: () => Promise<string>) {
     if (failure instanceof PsicquicFailure || failure instanceof JavaNumberFormat)
       return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
     if (failure instanceof NoAddress) return unexpectedFailure(request);
+    // Toolbox's own exceptions writing the answer (an evidence with no database).
+    if (failure instanceof JavaAnswerFailure)
+      return failure.nullPointer
+        ? unexpectedFailure(request)
+        : javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
     throw failure;
   }
 }

@@ -69,6 +69,12 @@ export const settings = {
   psicquicPerServer: (): number => positiveInteger('PSICQUIC_PER_SERVER', 4),
   /** Fetches that may wait for one server; past it a fetch fails as a timed-out one does. */
   psicquicQueue: (): number => positiveInteger('PSICQUIC_QUEUE', 200),
+  /**
+   * The longest a read of a custom PSICQUIC token may spend fetching, all its
+   * accessions together: nginx's read timeout for the content service, past
+   * which nobody is waiting for the answer.
+   */
+  customPsicquicRequestMs: (): number => positiveInteger('CUSTOM_PSICQUIC_REQUEST_MS', 300_000),
   /** The custom interactors' token store; none set, uploads and token reads answer 503. */
   customInteractors: (): string => process.env['CUSTOM_INTERACTORS'] || '',
   /** The longest an upload by address may take. */

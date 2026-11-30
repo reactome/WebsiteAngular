@@ -70,7 +70,11 @@ export class JavaAnswerFailure extends Error {
   }
 }
 
-/** String.trim: up to U+0020 off both ends, and nothing above it. */
+/**
+ * String.trim: up to U+0020 off both ends, and nothing above it. java-text's
+ * own, which this leaf may not import (boundaries.spec: a leaf imports only
+ * leaves), as custom-interactors-parse and jsoup-text keep theirs.
+ */
 function javaTrim(text: string): string {
   let start = 0;
   let end = text.length;

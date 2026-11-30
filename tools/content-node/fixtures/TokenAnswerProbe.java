@@ -254,6 +254,10 @@ public class TokenAnswerProbe {
             answers.add(row);
         }
         stub.stop(0);
+        // The services' store was this run's own.
+        try (java.util.stream.Stream<Path> files = Files.walk(services)) {
+            files.sorted(Comparator.reverseOrder()).forEach(file -> file.toFile().delete());
+        }
 
         String text = new ObjectMapper().writerWithDefaultPrettyPrinter().with(JsonWriteFeature.ESCAPE_NON_ASCII)
                 .writeValueAsString(answers) + "\n";
