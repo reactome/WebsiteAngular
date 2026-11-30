@@ -101,7 +101,8 @@ export interface WriteOptions {
    * When given, the file written aside is left there once linked into
    * place, for the caller to remove: a worker's parent, which tells by it
    * whether a worker it stopped had put its file in place (the aside and
-   * the token's file one file).
+   * the token's file one file); a registration, whose file in place is its
+   * reservation's, never listed or removed, until it is released.
    */
   keepAside?: boolean;
 }
@@ -113,8 +114,10 @@ const storeFull = () =>
  * What the store holds on disk, as the service's thread knows it: the size
  * the last listing measured (checkStore, makeRoom; null before the first),
  * what writers have put in place since, and what writers under way hold
- * (their Reservations). The files writers under way are writing aside are
- * left out of a listing's measure, being in their reservations.
+ * (their Reservations). The files writers under way are writing aside, and
+ * a token's file one of them has linked into place (the same file, until
+ * the writer is done), are left out of a listing's measure, being in their
+ * reservations, and are never removed to make room.
  */
 const usage = { dir: '', measured: null as number | null, written: 0, reserved: 0 };
 const writing = new Set<string>();
@@ -155,26 +158,25 @@ export interface Reservation {
  * Room for one writer, held from the store's room as it grows (a worker,
  * whose own count of the store starts empty, asks its parent for it), until
  * `release`. `aside` is the file it writes before linking it into place,
- * left out of the store's measure meanwhile. The 503 at once when the store
- * is full and nothing in it can be removed.
+ * left out of the store's measure meanwhile, as is the token's file it
+ * links. Nothing is removed for it until it asks for room (`grow`), so an
+ * upload that writes nothing (a stored copy, a refusal) removes nothing.
  */
 export async function reserveRoom(aside: string | null): Promise<Reservation> {
-  const dir = await folder();
+  await folder();
   if (aside) writing.add(aside);
   let held = 0;
   let released = false;
-  try {
-    await serially(() => makeRoom(dir, 1));
-  } catch (failure) {
-    if (aside) writing.delete(aside);
-    throw failure;
-  }
+  // Asked afresh after a wait: `release` may have been called meanwhile.
+  const givenUp = (): boolean => released;
   return {
     grow: (total) =>
       serially(async () => {
         if (released || total <= held) return held;
         // Room made, or the 503 thrown.
         await makeRoom(await folder(), total - held);
+        // Given up while the room was made: nothing is held for it.
+        if (givenUp()) return held;
         usage.reserved += total - held;
         held = total;
         return held;
@@ -193,8 +195,9 @@ export async function reserveRoom(aside: string | null): Promise<Reservation> {
  * Room for `needed` bytes more in the store, made by removing what must go:
  * first as Java's bound removes (checkStore: unread for a week), then, still
  * short, the least recently read of the store's own files, however recently
- * read, until there is room -- never a file being written aside, never a
- * file the store did not write, never more than are needed. Throws the 503
+ * read, until there is room -- never a file being written aside or one a
+ * writer under way has just linked into place, never a file the store did
+ * not write, never more than are needed. Throws the 503
  * when that cannot make the room. Java removes only files unread for a week,
  * so there a store filled within the week refuses nothing and grows without
  * end (declared: node's cap, CUSTOM_INTERACTORS_MAX_BYTES, then removing
@@ -753,11 +756,16 @@ export async function storePsicquic(
   const dir = await folder();
   const { token, url } = psicquicRegistration(name, address);
   const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
-  const reservation = await reserveRoom(null);
+  // Its file aside kept once linked, so that the file in place is the
+  // reservation's until it is released (listStore), then removed.
+  const aside = `${token}.${randomUUID()}.tmp`;
+  const reservation = await reserveRoom(aside);
   let written = 0;
   let kept: string | null;
   try {
     kept = await writeOrRead(dir, token, stored, false, {
+      aside,
+      keepAside: true,
       room: 0,
       more: (total) => {
         allow?.(total);
@@ -769,6 +777,7 @@ export async function storePsicquic(
       },
     });
   } finally {
+    await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
     reservation.release(written);
   }
   if (kept === null) return stored;
@@ -851,16 +860,25 @@ async function removeFile(dir: string, name: string): Promise<boolean> {
  * The store's regular files, each with its size and last read, and their
  * total: a writer's file left an hour removed (and named in `removed`), and
  * the files writers under way are writing aside left out, being counted in
- * their reservations.
+ * their reservations -- and with them a token's file one has linked into
+ * place, the same file as its aside (its inode), until the writer is done.
  */
 async function listStore(dir: string, now: number) {
   const files: { name: string; size: number; read: number }[] = [];
   const removed: string[] = [];
-  for (const name of await readdir(dir)) {
+  const names = await readdir(dir);
+  const asides = new Set<string>();
+  for (const name of names) {
+    if (!writing.has(name)) continue;
+    const stats = await lstat(path.join(dir, name)).catch(() => null);
+    if (stats) asides.add(`${String(stats.dev)}:${String(stats.ino)}`);
+  }
+  for (const name of names) {
     if (writing.has(name)) continue;
     // Gone since the listing (a token read's 404, another replica): not there.
     const stats = await stat(path.join(dir, name)).catch(() => null);
     if (!stats?.isFile()) continue;
+    if (asides.has(`${String(stats.dev)}:${String(stats.ino)}`)) continue;
     if (name.endsWith('.tmp') && now - stats.mtimeMs > ASIDE_LIFE_MS) {
       if (await removeFile(dir, name)) removed.push(name);
       continue;

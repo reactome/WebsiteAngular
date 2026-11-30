@@ -49,13 +49,15 @@ import type { Ontology } from './psicquic-score.ts';
  * own calls: `open` and `rm` fail with `code` for a path ending in `name`
  * (`open` only when asked with O_NOATIME, if `noAtime`); an opened file's
  * `utimes` fails with `utimes`; a file written (opened to be made, `wx`)
- * fails with `writeFile`.
+ * fails with `writeFile`. `duringRm` is called, and awaited, as `rm`
+ * begins, for a spec to act while the store is about to remove a file.
  */
 const failing = vi.hoisted(() => ({
   open: null as { name: string; code: string; noAtime?: boolean } | null,
   rm: null as { name: string; code: string } | null,
   utimes: null as string | null,
   writeFile: null as string | null,
+  duringRm: null as (() => unknown) | null,
 }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
@@ -78,6 +80,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
     },
     rm: async (...args: Parameters<typeof real.rm>) => {
       const [file] = args;
+      await failing.duringRm?.();
       if (failing.rm && String(file).endsWith(failing.rm.name)) throw fault(failing.rm.code);
       return real.rm(...args);
     },
@@ -106,6 +109,7 @@ afterEach(() => {
   failing.rm = null;
   failing.utimes = null;
   failing.writeFile = null;
+  failing.duringRm = null;
   vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
   chmodSync(scratch, 0o700);
@@ -933,5 +937,83 @@ describe("T023's second review: room reserved in the store", () => {
     expect(await other.grow(100)).toBe(100);
     writer.release(0);
     other.release(0);
+  });
+});
+
+describe("T023's third review: room reserved in the store", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('gives back room a writer was given up while it was being made', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    const writer = await reserveRoom(null);
+    // The writer is given up while the store removes a file to make its room.
+    failing.duringRm = () => writer.release(0);
+    await writer.grow(700);
+    expect(existsSync(held)).toBe(false);
+    expect(reservedNow()).toBe(0);
+  });
+
+  it('neither counts twice nor removes a file a writer under way has put in place', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const writer = await reserveRoom('w.tmp');
+    expect(await writer.grow(400)).toBe(400);
+    // The writer's file, written aside and linked into place, read longest ago.
+    const aside = path.join(store, 'w.tmp');
+    const linked = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(aside, 'x'.repeat(400));
+    execFileSync('ln', [aside, linked]);
+    const twoMinutesAgo = new Date(Date.now() - 120_000);
+    utimesSync(linked, twoMinutesAgo, twoMinutesAgo);
+    const other = path.join(store, `${'b'.repeat(32)}.json`);
+    writeFileSync(other, 'x'.repeat(300));
+    // The store's check passes meanwhile, measuring what is on disk.
+    await checkStore(store);
+    // 400 reserved and 300 besides: room for 300 more, nothing removed for it.
+    const next = await reserveRoom(null);
+    expect(await next.grow(300)).toBe(300);
+    expect(existsSync(linked)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+    writer.release(0);
+    next.release(0);
+  });
+
+  it('neither counts twice nor removes a registration’s file until its writer is done', async () => {
+    const address = 'https://example.org/p';
+    await storePsicquic('p', address);
+    const registered = path.join(store, `${psicquicRegistration('p', address).token}.json`);
+    const size = statSync(registered).size;
+    rmSync(registered);
+    const other = path.join(store, `${'b'.repeat(32)}.json`);
+    writeFileSync(other, 'x'.repeat(850));
+    const minuteAgo = new Date(Date.now() - 60_000);
+    utimesSync(other, minuteAgo, minuteAgo);
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(850 + size + 10);
+    let grown: number | undefined;
+    // Once its file is in place, before the writer is done: room for 10 more.
+    failing.duringRm = async () => {
+      failing.duringRm = null;
+      await checkStore(store);
+      const next = await reserveRoom(null);
+      grown = await next.grow(10);
+      next.release(0);
+    };
+    await storePsicquic('p', address);
+    expect(grown).toBe(10);
+    expect(existsSync(other)).toBe(true);
+    expect(existsSync(registered)).toBe(true);
+  });
+
+  it('removes nothing before a writer asks for room', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '600';
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    // At the cap exactly: a writer that writes nothing takes nothing.
+    const writer = await reserveRoom(null);
+    writer.release(0);
+    expect(existsSync(held)).toBe(true);
   });
 });

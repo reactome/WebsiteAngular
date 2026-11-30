@@ -33,14 +33,20 @@
  * - UPLOAD_RATE_PER_MINUTE uploads a minute from one client, nginx's
  *   X-Real-IP (never X-Forwarded-For, which a request sets itself), an IPv6
  *   address by its /64 (clientOf), then the 429 with Retry-After, before
- *   the body is read;
+ *   the body is read; an upload is counted only once nothing below refuses
+ *   it, so a client retrying on their Retry-After spends none of its rate;
  * - UPLOADS_AT_ONCE_PER_CLIENT uploads (registrations among them) under way
  *   at once from one client, then the 429 with Retry-After, before the body
  *   is read: one client cannot hold the workers and the bytes below;
- * - UPLOAD_STORED_BYTES_PER_DAY of new token files a day from one client
- *   (a stored copy counts nothing): the 429 with Retry-After, before the
- *   body when nothing is left, else as the file passes what is left,
- *   nothing kept;
+ * - UPLOAD_STORED_BYTES_PER_DAY of new token files a day from one client,
+ *   the 429, and UPLOAD_STORED_BYTES_PER_DAY_TOTAL from all clients
+ *   together, the 503 (a stored copy counts nothing; a file kept counts
+ *   however the upload ended, its visitor gone among the ways): each with
+ *   Retry-After, before the body when nothing is left, else as the file
+ *   passes what is left, nothing kept;
+ * - Retry-After is the seconds until enough of what is counted stops being
+ *   counted, or UNDER_WAY_RETRY_SECONDS (5) when only uploads under way
+ *   stand in the way;
  * - uploads under way at once are bounded before their body is read: the
  *   workers and those waiting for one, and four times UPLOAD_MAX_BYTES of
  *   bodies (an upload by address at UPLOAD_MAX_BYTES), past either the 503
@@ -528,64 +534,154 @@ const uploadRate = new Rate(() => settings.uploadRatePerMinute(), 'uploads');
 const tokenReadRate = new Rate(() => settings.tokenReadRatePerMinute(), 'token reads');
 
 /**
- * What each client has had stored in the last day (UPLOAD_STORED_BYTES_PER_DAY),
- * and what its uploads under way are writing: so that no one client can
- * fill the store, which removes the least recently read files to make room
- * (custom-interactors-store's makeRoom). Clients not counted for a day are
- * forgotten from the front, as the rate forgets them.
+ * The seconds a refusal asks a client to wait when only uploads under way
+ * stand in its way (its own at once, the bytes under way, or what uploads
+ * under way are writing against a day's count): they end within their
+ * worker's time, most within seconds, so a few seconds, not a day.
  */
-class DailyStored {
-  readonly #kept = new Map<string, [at: number, bytes: number][]>();
-  readonly #writing = new Map<string, number>();
+const UNDER_WAY_RETRY_SECONDS = 5;
 
-  forget(): void {
-    this.#kept.clear();
-    this.#writing.clear();
-  }
+const secondsUntil = (at: number, now: number) => Math.max(1, Math.ceil((at - now) / 1000));
 
-  /** The client's last day, older entries and clients dropped. */
-  #day(client: string, now: number): [number, number][] {
-    for (const [key, kept] of this.#kept) {
-      if (now - (kept.at(-1)?.[0] ?? 0) < DAY_MS) break;
-      this.#kept.delete(key);
+/**
+ * One day's count of new token files: each kept, when and how many bytes,
+ * oldest first; and the bytes uploads under way are writing.
+ */
+class DayCount {
+  readonly #kept: [at: number, bytes: number][] = [];
+  #sum = 0;
+  writing = 0;
+
+  /** The bytes kept in the last day, older entries dropped. */
+  sum(now: number): number {
+    let old = 0;
+    while (old < this.#kept.length && now - (this.#kept[old]?.[0] ?? 0) >= DAY_MS) {
+      this.#sum -= this.#kept[old]?.[1] ?? 0;
+      old += 1;
     }
-    const kept = (this.#kept.get(client) ?? []).filter(([at]) => now - at < DAY_MS);
-    if (kept.length > 0) this.#kept.set(client, kept);
-    else this.#kept.delete(client);
-    return kept;
+    if (old > 0) this.#kept.splice(0, old);
+    return this.#sum;
   }
 
-  /** The bytes the client may still have stored today, its uploads under way's taken. */
-  left(client: string): number {
-    const kept = this.#day(client, Date.now()).reduce((sum, [, bytes]) => sum + bytes, 0);
-    return settings.uploadStoredBytesPerDay() - kept - (this.#writing.get(client) ?? 0);
+  /** Whether nothing is counted: nothing kept in the last day, nothing being written. */
+  empty(now: number): boolean {
+    return this.sum(now) === 0 && this.writing === 0;
   }
 
-  /** The seconds until the client's oldest file today is no longer counted. */
-  retryAfter(client: string): number {
-    const now = Date.now();
-    const oldest = this.#day(client, now)[0]?.[0] ?? now;
-    return Math.max(1, Math.ceil((oldest + DAY_MS - now) / 1000));
+  keep(at: number, bytes: number): void {
+    this.#kept.push([at, bytes]);
+    this.#sum += bytes;
   }
 
   /**
-   * One upload's or registration's count: `allow` throws the 429 before its
-   * file passes what is left to its client today (the first throw is the
-   * last call that counts); `end` counts the bytes it put in place.
+   * The seconds until `needed` bytes more fit under `cap`: a few
+   * (UNDER_WAY_RETRY_SECONDS) when only what uploads under way are writing
+   * is in the way, else until enough of what was kept is a day old (the
+   * whole day, when no wait would make it fit).
+   */
+  wait(cap: number, needed: number, now: number): number {
+    let sum = this.sum(now);
+    if (sum + needed <= cap) return UNDER_WAY_RETRY_SECONDS;
+    for (const [at, bytes] of this.#kept) {
+      sum -= bytes;
+      if (sum + needed <= cap) return secondsUntil(at + DAY_MS, now);
+    }
+    return secondsUntil((this.#kept.at(-1)?.[0] ?? now) + DAY_MS, now);
+  }
+}
+
+/** A day's count refusing more: its status, message and Retry-After. */
+interface DayRefusal {
+  status: 429 | 503;
+  message: string;
+  retryAfter: number;
+}
+
+/**
+ * What has been stored in the last day, and what uploads under way are
+ * writing: by each client (UPLOAD_STORED_BYTES_PER_DAY, the 429), so that
+ * no one client can fill the store; and by all clients together
+ * (UPLOAD_STORED_BYTES_PER_DAY_TOTAL, the 503), so that many clients
+ * cannot have the store remove everyone else's least recently read files
+ * (custom-interactors-store's makeRoom) faster than that a day. Clients
+ * not counted for a day are forgotten from the front, as the rate forgets
+ * them.
+ */
+class DailyStored {
+  readonly #clients = new Map<string, DayCount>();
+  #all = new DayCount();
+
+  forget(): void {
+    this.#clients.clear();
+    this.#all = new DayCount();
+  }
+
+  /** The client's count (a new one not yet remembered), those at the front counting nothing forgotten. */
+  #client(client: string, now: number): DayCount {
+    for (const [key, count] of this.#clients) {
+      if (!count.empty(now)) break;
+      this.#clients.delete(key);
+    }
+    return this.#clients.get(client) ?? new DayCount();
+  }
+
+  /** Remembers the client's count while it counts anything, at the end when `last`. */
+  #save(client: string, count: DayCount, now: number, last = false): void {
+    if (count.empty(now)) this.#clients.delete(client);
+    else if (last || !this.#clients.has(client)) {
+      this.#clients.delete(client);
+      this.#clients.set(client, count);
+    }
+  }
+
+  /**
+   * The refusal of `needed` bytes more from the client, or undefined: past
+   * its own day, the 429; past every client's together, the 503; each with
+   * the seconds until it would fit (DayCount.wait).
+   */
+  limit(client: string, needed: number): DayRefusal | undefined {
+    const now = Date.now();
+    const mine = this.#client(client, now);
+    const perClient = settings.uploadStoredBytesPerDay();
+    if (mine.sum(now) + mine.writing + needed > perClient)
+      return {
+        status: 429,
+        message: `More than ${String(perClient)} bytes of uploads stored a day from one client; try again later`,
+        retryAfter: mine.wait(perClient, needed, now),
+      };
+    const total = settings.uploadStoredBytesPerDayTotal();
+    if (this.#all.sum(now) + this.#all.writing + needed > total)
+      return {
+        status: 503,
+        message: `More than ${String(total)} bytes of uploads stored a day from all clients together; try again later`,
+        retryAfter: this.#all.wait(total, needed, now),
+      };
+    return undefined;
+  }
+
+  /**
+   * One upload's or registration's count: `allow` throws the store's
+   * refusal before its file passes what is left today, its client's or
+   * everyone's (the first throw is the last call that counts), the refusal
+   * kept in `refused` for its answer; `end` counts the bytes it put in place.
    */
   begin(client: string) {
     let mine = 0;
     let ended = false;
+    let refused: DayRefusal | undefined;
     const writing = (bytes: number) => {
-      const others = (this.#writing.get(client) ?? 0) - mine;
+      const now = Date.now();
+      const count = this.#client(client, now);
+      count.writing += bytes - mine;
+      this.#all.writing += bytes - mine;
       mine = bytes;
-      if (others + mine > 0) this.#writing.set(client, others + mine);
-      else this.#writing.delete(client);
+      this.#save(client, count, now);
     };
     return {
       allow: (total: number) => {
         if (ended) return;
-        if (total - mine > this.left(client)) throw new StoreRefusal(429, this.message());
+        refused = this.limit(client, total - mine);
+        if (refused) throw new StoreRefusal(refused.status, refused.message);
         writing(total);
       },
       end: (written: number) => {
@@ -594,26 +690,24 @@ class DailyStored {
         writing(0);
         if (written <= 0) return;
         const now = Date.now();
-        const kept = this.#day(client, now);
-        kept.push([now, written]);
-        this.#kept.delete(client);
-        this.#kept.set(client, kept);
+        const count = this.#client(client, now);
+        count.keep(now, written);
+        this.#all.keep(now, written);
+        // Moved to the end: counted last.
+        this.#save(client, count, now, true);
       },
-    };
-  }
-
-  message(): string {
-    return `More than ${String(settings.uploadStoredBytesPerDay())} bytes of uploads stored a day from one client; try again later`;
-  }
-
-  /** The 429 for a client with nothing left today, with Retry-After. */
-  refusal(request: Request, client: string): Answer {
-    return {
-      ...javaError(request, 429, 'TOO_MANY_REQUESTS', this.message()),
-      headers: { 'Retry-After': String(this.retryAfter(client)) },
+      refused: () => refused,
     };
   }
 }
+
+/** A day's refusal in the envelope, with Retry-After. */
+const dayRefusal = (request: Request, refused: DayRefusal): Answer => ({
+  ...javaError(request, refused.status, REASONS[refused.status], refused.message),
+  headers: { 'Retry-After': String(refused.retryAfter) },
+});
+const REASONS = { 429: 'TOO_MANY_REQUESTS', 503: 'SERVICE_UNAVAILABLE' } as const;
+
 const dailyStored = new DailyStored();
 
 /** Each client's uploads under way (UPLOADS_AT_ONCE_PER_CLIENT). */
@@ -654,18 +748,18 @@ export const uploadsUnderWay = { largest: 4 };
 export const uploadsInFlight = () => ({ ...underWay });
 
 /**
- * An upload let in before its body is read, or refused: past its client's
- * rate, with UPLOADS_AT_ONCE_PER_CLIENT of its uploads under way already,
- * or with nothing left of what it may have stored today, the 429; past the
- * uploads that may be under way at once (the workers and those waiting for
- * one) or the bytes they may hold, the 503; its body never read. `fetches`:
- * an upload by address, which holds the file it fetches, not its short body.
+ * An upload let in before its body is read, or refused, its body never
+ * read, in this order: with UPLOADS_AT_ONCE_PER_CLIENT of its uploads under
+ * way already, the 429; with nothing left of what its client may have
+ * stored today, the 429, or all clients together, the 503; past the uploads
+ * that may be under way at once (the workers and those waiting for one) or
+ * the bytes they may hold, the 503; and last, counted only when nothing
+ * else refuses it, past its client's rate, the 429. `fetches`: an upload
+ * by address, which holds the file it fetches, not its short body.
  */
 const admitUpload =
   (fetches = false) =>
   (request: Request): Admitted => {
-    const refused = uploadRate.refusal(request);
-    if (refused) return refused;
     const client = clientOf(request);
     const clientNow = clientsUnderWay.get(client) ?? 0;
     if (clientNow >= settings.uploadsAtOncePerClient())
@@ -676,9 +770,11 @@ const admitUpload =
           'TOO_MANY_REQUESTS',
           `More than ${String(settings.uploadsAtOncePerClient())} upload at once from one client; try again when it has ended`
         ),
-        headers: { 'Retry-After': '5' },
+        headers: { 'Retry-After': String(UNDER_WAY_RETRY_SECONDS) },
       };
-    if (dailyStored.left(client) <= 0) return dailyStored.refusal(request, client);
+    // Nothing left today, the client's or everyone's.
+    const day = dailyStored.limit(client, 1);
+    if (day) return dayRefusal(request, day);
     const max = settings.uploadMaxBytes();
     const declared = Number(request.get?.('content-length'));
     const bytes =
@@ -694,8 +790,12 @@ const admitUpload =
           'SERVICE_UNAVAILABLE',
           'Too many uploads are being read; try again shortly'
         ),
-        headers: { 'Retry-After': '5' },
+        headers: { 'Retry-After': String(UNDER_WAY_RETRY_SECONDS) },
       };
+    // Counted against the rate only once nothing else refuses it, so that a
+    // client retrying on a Retry-After above spends none of its rate.
+    const refused = uploadRate.refusal(request);
+    if (refused) return refused;
     underWay.uploads += 1;
     underWay.bytes += bytes;
     clientsUnderWay.set(client, clientNow + 1);
@@ -803,13 +903,17 @@ function uploadFailure(request: Request, failure: unknown): Answer {
   }
   if (failure instanceof AddressIllegalArgument)
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
-  if (failure instanceof StoreRefusal && failure.status === 429)
-    return dailyStored.refusal(request, clientOf(request));
   if (failure instanceof StoreRefusal)
     return javaError(request, failure.status, failure.reason, failure.message);
   if (failure instanceof VisitorGone) return goneAnswer(request);
   throw failure;
 }
+
+/** A day's refusal, answered with its Retry-After, when that is what refused the upload. */
+const quotaFailure = (request: Request, failure: unknown, refused: DayRefusal | undefined) =>
+  refused && failure instanceof StoreRefusal && failure.status === refused.status
+    ? dayRefusal(request, refused)
+    : undefined;
 
 /**
  * An upload's content stored (or found stored) and answered as Java's
@@ -825,12 +929,19 @@ async function stored(
   const count = dailyStored.begin(clientOf(request));
   let written = 0;
   try {
-    const kept = await storeUploadApart(name, fileName, content, visitorGone(request), count.allow);
-    written = kept.written;
+    const kept = await storeUploadApart(
+      name,
+      fileName,
+      content,
+      visitorGone(request),
+      count.allow,
+      (bytes) => (written = bytes)
+    );
     return json(tupleJson(kept));
   } catch (failure) {
-    return uploadFailure(request, failure);
+    return quotaFailure(request, failure, count.refused()) ?? uploadFailure(request, failure);
   } finally {
+    // Counted however it ended: its visitor gone after its file was put in place too.
     count.end(written);
   }
 }
@@ -1099,7 +1210,7 @@ async function psicquicUpload(request: Request): Promise<Answer> {
     });
     return json(psicquicJson(service.summary.token, service.summary.name));
   } catch (failure) {
-    return uploadFailure(request, failure);
+    return quotaFailure(request, failure, count.refused()) ?? uploadFailure(request, failure);
   } finally {
     count.end(written);
   }

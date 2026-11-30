@@ -283,12 +283,16 @@ const reads = new Lane(
   () => workerLimits.readers
 );
 
-/** Uploads and large token reads waiting for a place, and running: for the spec. */
+/** Workers started and not yet ended, whether or not they have answered. */
+let alive = 0;
+
+/** Uploads and large token reads waiting for a place, and running, and the workers alive: for the spec. */
 export const workersNow = () => ({
   uploadsWaiting: uploads.waiting,
   uploadsRunning: uploads.running,
   readsWaiting: reads.waiting,
   readsRunning: reads.running,
+  alive,
 });
 
 /** Why a worker is stopped before it answered: its heap or its time, as a job of its kind is answered. */
@@ -325,6 +329,8 @@ function run(
       workerData: job,
       resourceLimits: { maxOldGenerationSizeMb: heapMb },
     });
+    alive += 1;
+    worker.once('exit', () => (alive -= 1));
     let settled = false;
     let ready: UploadKept | undefined;
     let stopped: Outcome | Error | undefined;
@@ -412,11 +418,6 @@ async function inPlace(dir: string, aside: string, token: string): Promise<numbe
   return there.size;
 }
 
-/** An upload kept, and the bytes of the file this upload put in place (0 for a stored copy). */
-export interface UploadStored extends UploadKept {
-  written: number;
-}
-
 /**
  * The upload kept, as storeUpload keeps it (a stored copy, or the content
  * parsed and stored), on a worker; its refusals thrown as the parser's
@@ -425,14 +426,18 @@ export interface UploadStored extends UploadKept {
  * in the store as it grows (reserveRoom), `allow` asked first each time and
  * throwing its refusal (the endpoint's quota for the client). A worker
  * stopped once its file was put in place is answered as what it kept.
+ * `kept` is told the bytes of the file this upload put in place, however
+ * it ends -- its visitor gone after the file was put in place among the
+ * ways -- and is not told of a stored copy, which puts nothing in place.
  */
 export async function storeUploadApart(
   name: string,
   fileName: string | null,
   content: string,
   gone: AbortSignal = new AbortController().signal,
-  allow: (total: number) => void = () => undefined
-): Promise<UploadStored> {
+  allow: (total: number) => void = () => undefined,
+  kept: (bytes: number) => void = () => undefined
+): Promise<UploadKept> {
   const leave = await uploads.enter(gone);
   const aside = `upload-${randomUUID()}.tmp`;
   const dir = settings.customInteractors();
@@ -466,13 +471,14 @@ export async function storeUploadApart(
     if (!ended.stopped) {
       if (!('kept' in ended.outcome)) throw thrown(ended.outcome);
       written = ended.outcome.written;
-      return { ...ended.outcome.kept, written };
+      return ended.outcome.kept;
     }
-    // Stopped after its file was put in place: the upload is kept, and answered so.
-    const kept = ended.ready && dir ? await inPlace(dir, aside, ended.ready.summary.token) : null;
-    if (kept !== null && ended.ready) {
-      written = kept;
-      if (!(ended.outcome instanceof VisitorGone)) return { ...ended.ready, written };
+    // Stopped after its file was put in place: the upload is kept, and
+    // answered so, or, its visitor gone, counted as kept all the same.
+    const bytes = ended.ready && dir ? await inPlace(dir, aside, ended.ready.summary.token) : null;
+    if (bytes !== null && ended.ready) {
+      written = bytes;
+      if (!(ended.outcome instanceof VisitorGone)) return ended.ready;
     }
     throw thrown(ended.outcome);
   } finally {
@@ -480,6 +486,7 @@ export async function storeUploadApart(
     // its file aside, linked into place or left by a stop, is removed.
     if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
     release?.(written);
+    if (written > 0) kept(written);
     leave();
   }
 }

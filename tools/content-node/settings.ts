@@ -94,6 +94,15 @@ export const settings = {
    */
   uploadStoredBytesPerDay: (): number =>
     positiveInteger('UPLOAD_STORED_BYTES_PER_DAY', 268_435_456),
+  /**
+   * The bytes of new token files all clients together may have stored in a
+   * day: past it, the 503 with Retry-After. 1 GiB, so that the store's
+   * 2.5 GiB of everyone's files takes at least two and a half days of
+   * sustained uploads to be removed to make room, however many clients
+   * send them; real use is a few megabytes a year.
+   */
+  uploadStoredBytesPerDayTotal: (): number =>
+    positiveInteger('UPLOAD_STORED_BYTES_PER_DAY_TOTAL', 1_073_741_824),
   /** Reads of a custom interactors token a minute from one client. */
   tokenReadRatePerMinute: (): number => positiveInteger('TOKEN_READ_RATE_PER_MINUTE', 120),
   /**

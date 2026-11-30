@@ -115,6 +115,7 @@ beforeEach(() => {
   // The specs send many uploads at once, from no X-Real-IP: one client.
   process.env['UPLOADS_AT_ONCE_PER_CLIENT'] = '1000';
   process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 ** 40);
+  process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(2 ** 40);
   forgetUploadRate();
 });
 afterEach(() => {
@@ -122,6 +123,7 @@ afterEach(() => {
   delete process.env['UPLOAD_RATE_PER_MINUTE'];
   delete process.env['UPLOADS_AT_ONCE_PER_CLIENT'];
   delete process.env['UPLOAD_STORED_BYTES_PER_DAY'];
+  delete process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'];
   rmSync(store, { recursive: true, force: true });
 });
 
@@ -1270,6 +1272,8 @@ describe("T023's second review: the store at its cap, and what one client may ho
       ['b', 'c'].map((name) => post(`tuple/content?name=${name}`, TUPLE, from('192.0.2.32')))
     );
     expect(answers.map((answer) => answer.status).sort()).toEqual([200, 429]);
+    // Refused for what is under way, not for what was kept: a few seconds, not a day.
+    expect(answers.find((answer) => answer.status === 429)?.headers['retry-after']).toBe('5');
   });
 
   it('frees a worker’s place as soon as it has answered, whether or not it ends', async () => {
@@ -1337,5 +1341,150 @@ describe("T023's second review: the store at its cap, and what one client may ho
         sent.end('A1,B1');
       });
     expect((await Promise.all([read(), read()])).sort()).toEqual([200, 503]);
+  });
+});
+
+describe("T023's third review: what is counted, and what is removed", () => {
+  const limits = { ...workerLimits };
+  afterEach(() => {
+    Object.assign(workerLimits, limits);
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+  const file = (token: string) => path.join(store, `${token}.json`);
+  const from = (address: string) => ({ 'content-type': 'text/plain', 'x-real-ip': address });
+  /** The size of one upload's file of TUPLE (names of one letter), none kept. */
+  const tupleSize = async () => {
+    expect((await post('tuple/content?name=z', TUPLE)).status).toBe(200);
+    const size = statSync(file(uploadToken('z', TUPLE))).size;
+    rmSync(file(uploadToken('z', TUPLE)));
+    forgetUploadRate();
+    return size;
+  };
+
+  it('counts a file kept against the day though its client went after it was put in place', async () => {
+    const size = await tupleSize();
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size + Math.floor(size / 2));
+    workerLimits.afterLinkMs = 5_000;
+    const going = begun('tuple/content?name=b', '', Buffer.byteLength(TUPLE), {
+      'x-real-ip': '192.0.2.60',
+    });
+    going.finish(TUPLE);
+    await until(() => existsSync(file(uploadToken('b', TUPLE))));
+    going.abort();
+    await until(() => uploadsInFlight().uploads === 0);
+    workerLimits.afterLinkMs = 0;
+    // Kept, and counted: a second file would pass the client's day.
+    expect(existsSync(file(uploadToken('b', TUPLE)))).toBe(true);
+    expect((await post('tuple/content?name=c', TUPLE, from('192.0.2.60'))).status).toBe(429);
+  });
+
+  it('holds every client together to UPLOAD_STORED_BYTES_PER_DAY_TOTAL, the 503 past it', async () => {
+    const size = await tupleSize();
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.70'))).status).toBe(200);
+    const total = 2 * size + Math.floor(size / 2);
+    process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(total);
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.71'))).status).toBe(200);
+    // A third file, from a third client, would pass it: refused, nothing kept.
+    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.72'));
+    expect(refused).toMatchObject({
+      status: 503,
+      body: envelope(
+        'tuple/content',
+        503,
+        'SERVICE_UNAVAILABLE',
+        `More than ${String(total)} bytes of uploads stored a day from all clients together; try again later`
+      ),
+    });
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(86_000);
+    expect(existsSync(file(uploadToken('c', TUPLE)))).toBe(false);
+    // A stored copy takes nothing.
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.72'))).status).toBe(200);
+    // A registration counts too.
+    const registration = await post(
+      'psicquic/url?name=p',
+      `https://example.org/${'p'.repeat(size)}`,
+      from('192.0.2.73')
+    );
+    expect(registration.status).toBe(503);
+    expect(Number(registration.headers['retry-after'])).toBeGreaterThan(86_000);
+    // Nothing left: refused before the body is read.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(2 * size);
+    const unread = begun('tuple/content?name=d', '#', 1_000_000, { 'x-real-ip': '192.0.2.74' });
+    expect(await unread.answer).toBe(503);
+    unread.abort();
+  });
+
+  it('counts every client’s uploads under way against the day of all clients together', async () => {
+    const size = await tupleSize();
+    process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(size + Math.floor(size / 2));
+    // Each held under way a while once its file is written.
+    workerLimits.afterLinkMs = 2_000;
+    const answers = await Promise.all(
+      [
+        ['b', '192.0.2.75'],
+        ['c', '192.0.2.76'],
+      ].map(([name = '', address = '']) => post(`tuple/content?name=${name}`, TUPLE, from(address)))
+    );
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 503]);
+    // Refused for what is under way: a few seconds, not a day.
+    expect(answers.find((answer) => answer.status === 503)?.headers['retry-after']).toBe('5');
+  });
+
+  it('asks a client past its day to wait until enough of it is no longer counted', async () => {
+    const size = await tupleSize();
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 * size + Math.floor(size / 2));
+    // a kept ten hours ago, b now: c fits once a is a day old, in fourteen hours.
+    const tenHoursAgo = Date.now() - 10 * 3_600_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(tenHoursAgo);
+    try {
+      expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.90'))).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.90'))).status).toBe(200);
+    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.90'));
+    expect(refused.status).toBe(429);
+    const wait = Number(refused.headers['retry-after']);
+    expect(wait).toBeGreaterThan(14 * 3600 - 60);
+    expect(wait).toBeLessThanOrEqual(14 * 3600);
+  });
+
+  it('refuses a second upload under way before counting it against the rate', async () => {
+    process.env['UPLOAD_RATE_PER_MINUTE'] = '2';
+    delete process.env['UPLOADS_AT_ONCE_PER_CLIENT'];
+    const headers = { 'x-real-ip': '192.0.2.80' };
+    const held = begun('tuple/content?name=x', '#', 100, headers);
+    await until(() => uploadsInFlight().uploads === 1);
+    // Retried on its Retry-After while the first is under way: never counted.
+    for (let tries = 0; tries < 3; tries += 1) {
+      const again = begun('tuple/content?name=y', '#', 100, headers);
+      expect(await again.answer).toBe(429);
+      again.abort();
+    }
+    held.abort();
+    await until(() => uploadsInFlight().uploads === 0);
+    expect((await post('tuple/content?name=y', TUPLE, from('192.0.2.80'))).status).toBe(200);
+  });
+
+  it('removes nothing at the cap for an upload that writes nothing: a stored copy, a refusal', async () => {
+    for (const name of ['a', 'b'])
+      expect((await post(`tuple/content?name=${name}`, TUPLE)).status).toBe(200);
+    const kept = ['a', 'b'].map((name) => file(uploadToken(name, TUPLE)));
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(
+      kept.reduce((sum, one) => sum + statSync(one).size, 0)
+    );
+    // b read longest ago: the first to go, were anything to go.
+    const at = new Date(Date.now() - 20_000);
+    utimesSync(kept[1] ?? '', at, at);
+    expect((await post('tuple/content?name=a', TUPLE)).status).toBe(200);
+    // A blank first line: psimitab's IllegalArgumentException, Java's 500.
+    expect((await post('tuple/content?name=bad', `\n${TUPLE}`)).status).toBe(500);
+    expect(kept.map((one) => existsSync(one))).toEqual([true, true]);
+  });
+
+  it('stops a worker that would go on once it has answered', async () => {
+    workerLimits.afterAnswerMs = 60_000;
+    expect((await post('tuple/content?name=x', TUPLE)).status).toBe(200);
+    await until(() => workersNow().alive === 0, 5_000);
   });
 });
