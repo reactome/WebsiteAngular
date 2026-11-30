@@ -4,12 +4,15 @@
 // and https, certificates checked against the name, no address that is not
 // public (at every redirect, and on the address connected to), one deadline,
 // the size counted while reading, and one fetch. Against servers on loopback
-// only: the names are the spec's own resolver's, never the system's DNS.
+// only: the names are the spec's own resolver's or the spec's own name
+// server's, never the system's DNS.
 import { execFileSync } from 'node:child_process';
+import { createSocket } from 'node:dgram';
+import { Resolver as CaresResolver } from 'node:dns/promises';
 import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { type IncomingMessage, type ServerResponse, createServer as createHttp } from 'node:http';
 import { createServer as createHttps } from 'node:https';
-import { type Server, type Socket, createServer as createTcp } from 'node:net';
+import { type Server, type Socket, createServer as createTcp, isIPv4 } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { TLSSocket } from 'node:tls';
@@ -17,6 +20,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import type { ResolverOptions } from 'node:dns';
 import {
   AddressRefusal,
+  FAMILY_GRACE_MS,
   type FetchOptions,
   type QueryResolver,
   type Resolved,
@@ -77,9 +81,11 @@ const forbidden = () =>
 async function raw(onRequest: (socket: Socket) => void, host = '127.0.0.1') {
   const sockets = new Set<Socket>();
   let bytes = 0;
+  let closed = 0;
   const server = createTcp((socket) => {
     sockets.add(socket);
     socket.on('error', () => undefined);
+    socket.on('close', () => (closed += 1));
     socket.on('data', (chunk: Buffer) => (bytes += chunk.length));
     socket.once('data', () => onRequest(socket));
   });
@@ -90,7 +96,94 @@ async function raw(onRequest: (socket: Socket) => void, host = '127.0.0.1') {
       server.close();
     },
   });
-  return { port: portOf(server), connections: () => sockets.size, bytes: () => bytes };
+  return {
+    port: portOf(server),
+    connections: () => sockets.size,
+    closed: () => closed,
+    bytes: () => bytes,
+  };
+}
+
+/** Whether a condition holds within some milliseconds, looked at every 10. */
+async function within(holds: () => boolean, ms: number): Promise<boolean> {
+  const ends = Date.now() + ms;
+  while (!holds() && Date.now() < ends) await new Promise((later) => setTimeout(later, 10));
+  return holds();
+}
+
+/** An address's bytes, as a name server writes it in an A or AAAA record. */
+function addressBytes(address: string): Buffer {
+  if (isIPv4(address)) return Buffer.from(address.split('.').map(Number));
+  const [head = '', tail = ''] = address.split('::');
+  const front = head ? head.split(':') : [];
+  const back = tail ? tail.split(':') : [];
+  const groups = [...front, ...Array<string>(8 - front.length - back.length).fill('0'), ...back];
+  const bytes = Buffer.alloc(16);
+  groups.forEach((group, at) => bytes.writeUInt16BE(parseInt(group, 16), at * 2));
+  return bytes;
+}
+
+/** What the spec's name server answers a query with: addresses, or nothing at all. */
+type Answer = string[] | 'drop';
+
+/**
+ * A name server on 127.0.0.1 (UDP), answering A and AAAA queries from a
+ * table: a name it lacks is NXDOMAIN, a family it lacks has no data, and
+ * 'drop' is never answered. It records each query, a retry included.
+ */
+async function nameServer(records: Record<string, { a?: Answer; aaaa?: Answer }>) {
+  const asked: string[] = [];
+  const socket = createSocket('udp4');
+  socket.on('message', (query, from) => {
+    // The question: its labels from byte 12 to a zero length, then its type and class.
+    let at = 12;
+    const labels: string[] = [];
+    while (at < query.length && query[at] !== 0) {
+      const length = query[at] ?? 0;
+      labels.push(query.subarray(at + 1, at + 1 + length).toString('latin1'));
+      at += 1 + length;
+    }
+    const type = query.readUInt16BE(at + 1);
+    const name = labels.join('.').toLowerCase();
+    asked.push(`${type === 1 ? 'A' : type === 28 ? 'AAAA' : type} ${name}`);
+    const entry = records[name];
+    const answer = entry === undefined ? null : ((type === 1 ? entry.a : entry.aaaa) ?? []);
+    if (answer === 'drop') return;
+    const header = Buffer.alloc(12);
+    query.copy(header, 0, 0, 2);
+    // A response, recursion asked and available; NOERROR or NXDOMAIN.
+    header.writeUInt16BE(answer === null ? 0x8183 : 0x8180, 2);
+    header.writeUInt16BE(1, 4);
+    header.writeUInt16BE(answer?.length ?? 0, 6);
+    const answers = (answer ?? []).map((address) => {
+      const data = addressBytes(address);
+      const fixed = Buffer.alloc(12);
+      fixed.writeUInt16BE(0xc00c, 0); // the name: a pointer to the question's
+      fixed.writeUInt16BE(type, 2);
+      fixed.writeUInt16BE(1, 4); // IN
+      fixed.writeUInt32BE(60, 6); // TTL
+      fixed.writeUInt16BE(data.length, 10);
+      return Buffer.concat([fixed, data]);
+    });
+    socket.send(
+      Buffer.concat([header, query.subarray(12, at + 5), ...answers]),
+      from.port,
+      from.address
+    );
+  });
+  await new Promise<void>((ready) => socket.bind(0, '127.0.0.1', ready));
+  open.push({ close: () => socket.close() });
+  const { port } = socket.address();
+  return {
+    asked,
+    /** c-ares's resolver, as the fetch uses it, asking this server only. */
+    resolver: (graceMs?: number) =>
+      caresResolver((settings) => {
+        const resolver = new CaresResolver(settings);
+        resolver.setServers([`127.0.0.1:${port}`]);
+        return resolver;
+      }, graceMs),
+  };
 }
 
 /** The code of the error a refusal was caused by, if it has one. */
@@ -353,10 +446,14 @@ describe('fetching an address a visitor gave', () => {
     expect(other.connections()).toBe(0);
   });
 
-  it("refuses a loopback name by the system's own resolver", async () => {
+  it('refuses localhost as c-ares resolves it, to loopback', async () => {
     const server = await serve((_request, response) => response.end('ok'));
-    const strict: FetchOptions = { timeoutMs: 2_000, maxBytes: 1_000 };
-    expect((await refusal(`http://localhost:${server.port}/`, strict)).status).toBe(422);
+    const dns = await nameServer({ localhost: { a: ['127.0.0.1'], aaaa: ['::1'] } });
+    const strict: FetchOptions = { timeoutMs: 2_000, maxBytes: 1_000, resolve: dns.resolver() };
+    const refused = await refusal(`http://localhost:${server.port}/`, strict);
+    expect(refused.status).toBe(422);
+    expect(refused.message).toBe('localhost resolves to 127.0.0.1, not a public address');
+    expect(new Set(dns.asked)).toEqual(new Set(['A localhost', 'AAAA localhost']));
     expect(server.connections()).toBe(0);
   });
 
@@ -523,24 +620,53 @@ describe('fetching an address a visitor gave', () => {
     ['switches protocols and closes the connection', 'upgrade-close', /^switched protocols$/],
     ['closes the connection before answering', 'close', /^socket hang up$/],
     ['sends informational answers and nothing else', 'informational', /^timed out/],
-  ])('ends a fetch whose server %s, within the deadline', async (_case, behaviour, why) => {
-    const server = await raw((socket) => {
-      const upgrade =
-        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n';
-      if (behaviour === 'upgrade-open') socket.write(upgrade);
-      else if (behaviour === 'upgrade-close') socket.end(upgrade);
-      else if (behaviour === 'close') socket.destroy();
-      else {
-        // Each is skipped, and none extends the deadline.
-        const drip = setInterval(() => socket.write('HTTP/1.1 102 Processing\r\n\r\n'), 20);
-        socket.on('close', () => clearInterval(drip));
-      }
+  ])(
+    'ends a fetch whose server %s, within the deadline, and closes the connection',
+    async (_case, behaviour, why) => {
+      const server = await raw((socket) => {
+        const upgrade =
+          'HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n';
+        if (behaviour === 'upgrade-open') socket.write(upgrade);
+        else if (behaviour === 'upgrade-close') socket.end(upgrade);
+        else if (behaviour === 'close') socket.destroy();
+        else {
+          // Each is skipped, and none extends the deadline.
+          const drip = setInterval(() => socket.write('HTTP/1.1 102 Processing\r\n\r\n'), 20);
+          socket.on('close', () => clearInterval(drip));
+        }
+      });
+      // Only the informational case waits for the deadline: in the others the
+      // deadline is far off, so it cannot be what closes the connection.
+      const timeoutMs = behaviour === 'informational' ? 500 : 5_000;
+      const started = Date.now();
+      const refused = await refusal(`http://files.test:${server.port}/`, { ...BASE, timeoutMs });
+      expect(refused.status).toBe(422);
+      expect(refused.message).toMatch(why);
+      expect(Date.now() - started).toBeLessThan(1_500);
+      // The server sees the connection closed: a socket handed over with a 101
+      // is not left open.
+      expect(server.connections()).toBe(1);
+      expect(await within(() => server.closed() === 1, 500)).toBe(true);
+    }
+  );
+
+  it('opens no connection when the name resolves only after the deadline', async () => {
+    // A answers at once; AAAA is dropped, and its grace outlasts the deadline,
+    // which cancels it: the lookup then ends, with A's address, after the
+    // fetch was refused.
+    const server = await raw((socket) =>
+      socket.end('HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok')
+    );
+    const dns = await nameServer({ 'files.test': { a: ['127.0.0.1'], aaaa: 'drop' } });
+    const refused = await refusal(`http://files.test:${server.port}/`, {
+      ...BASE,
+      timeoutMs: 300,
+      resolve: dns.resolver(10_000),
     });
-    const started = Date.now();
-    const refused = await refusal(`http://files.test:${server.port}/`, { ...BASE, timeoutMs: 500 });
-    expect(refused.status).toBe(422);
-    expect(refused.message).toMatch(why);
-    expect(Date.now() - started).toBeLessThan(1_500);
+    expect(refused.message).toBe('timed out');
+    expect(new Set(dns.asked)).toEqual(new Set(['A files.test', 'AAAA files.test']));
+    await new Promise((later) => setTimeout(later, 200));
+    expect(server.connections()).toBe(0);
   });
 
   it('checks the pinned addresses again before connecting, so no byte reaches one not checked', async () => {
@@ -713,6 +839,27 @@ describe('resolving a name by c-ares', () => {
     await expect(fake([], []).resolve('files.test', live(), 1_000)).rejects.toThrow();
   });
 
+  it('asks nothing when the lookup begins after the deadline', async () => {
+    const resolver = fake(['8.8.8.8'], ['2606:4700:4700::1111']);
+    await expect(resolver.resolve('files.test', AbortSignal.abort(), 1_000)).rejects.toThrow(
+      'files.test not looked up: the deadline has passed'
+    );
+    expect(resolver.made).toEqual([]);
+  });
+
+  it("keeps each family's reason when neither gives an address", async () => {
+    const failed = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+    const caught: unknown = await fake(failed('ENOTFOUND'), failed('ESERVFAIL'))
+      .resolve('files.test', live(), 1_000)
+      .catch((error: unknown) => error);
+    expect(caught).toBeInstanceOf(AggregateError);
+    const errors: unknown[] = caught instanceof AggregateError ? caught.errors : [];
+    expect(errors.map((one) => (one instanceof Error && 'code' in one ? one.code : one))).toEqual([
+      'ENOTFOUND',
+      'ESERVFAIL',
+    ]);
+  });
+
   it('refuses a name when any address of either family is not public', async () => {
     const server = await serve((_request, response) => response.end('ok'));
     for (const [four, six] of [
@@ -743,6 +890,58 @@ describe('resolving a name by c-ares', () => {
     const [settings] = resolver.made;
     expect(settings?.timeout).toBeGreaterThan(100);
     expect(settings?.timeout).toBeLessThanOrEqual(150);
+  });
+});
+
+describe("resolving a name by c-ares, against the spec's own name server", () => {
+  it('fetches at once when the name server drops AAAA, rather than at the deadline', async () => {
+    const server = await serve((_request, response) => response.end('ok'));
+    const dns = await nameServer({ 'files.test': { a: ['127.0.0.1'], aaaa: 'drop' } });
+    const started = Date.now();
+    const body = await fetchUserAddress(`http://files.test:${server.port}/`, {
+      ...BASE,
+      timeoutMs: 5_000,
+      resolve: dns.resolver(),
+    });
+    expect(body.toString()).toBe('ok');
+    expect(Date.now() - started).toBeLessThan(FAMILY_GRACE_MS + 1_000);
+    expect(new Set(dns.asked)).toEqual(new Set(['A files.test', 'AAAA files.test']));
+  });
+
+  it('takes AAAA at once when the name server drops A, and checks it', async () => {
+    const dns = await nameServer({
+      'six.test': { a: 'drop', aaaa: ['2606:4700:4700::1111'] },
+      'loop6.test': { a: 'drop', aaaa: ['::1'] },
+    });
+    let started = Date.now();
+    // Resolved only: nothing connects to a public address from a spec.
+    expect(await dns.resolver()('six.test', new AbortController().signal, 5_000)).toEqual([
+      { address: '2606:4700:4700::1111', family: 6 },
+    ]);
+    expect(Date.now() - started).toBeLessThan(FAMILY_GRACE_MS + 1_000);
+    const server = await serve((_request, response) => response.end('ok'));
+    started = Date.now();
+    const refused = await refusal(`http://loop6.test:${server.port}/`, {
+      ...BASE,
+      timeoutMs: 5_000,
+      resolve: dns.resolver(),
+    });
+    expect(refused.message).toBe('loop6.test resolves to ::1, not a public address');
+    expect(Date.now() - started).toBeLessThan(FAMILY_GRACE_MS + 1_000);
+    expect(server.connections()).toBe(0);
+  });
+
+  it("keeps the name server's reason when the name does not exist", async () => {
+    const dns = await nameServer({});
+    const refused = await refusal('http://unknown.test/', { ...BASE, resolve: dns.resolver() });
+    expect(refused.message).toBe('unknown.test does not resolve');
+    const cause = refused.cause;
+    expect(cause).toBeInstanceOf(AggregateError);
+    const errors: unknown[] = cause instanceof AggregateError ? cause.errors : [];
+    expect(errors.map((one) => (one instanceof Error && 'code' in one ? one.code : one))).toEqual([
+      'ENOTFOUND',
+      'ENOTFOUND',
+    ]);
   });
 });
 

@@ -109,36 +109,58 @@ export function resolverSettings(remainingMs: number): ResolverOptions {
 }
 
 /**
+ * How long a lookup waits for the other family once one has answered with
+ * addresses. A name server that drops AAAA queries (or A) would otherwise
+ * hold every fetch of the name until the deadline, where getaddrinfo would
+ * have connected. The deadline cancels the wait too, if it comes first.
+ */
+export const FAMILY_GRACE_MS = 300;
+
+/**
  * The resolver used unless a spec gives its own: c-ares's A and AAAA
  * queries, asked together, the IPv4 addresses first. c-ares runs on the
  * event loop, not on libuv's four threads as getaddrinfo (dns.lookup) does,
  * so a slow name server holds no thread, and the deadline cancels the
- * queries. /etc/hosts is not read: `localhost` is whatever the name server
- * says, refused either way. A family whose query fails gives nothing; both
- * failing, or both empty, is a name that does not resolve.
+ * queries. Once one family has answered with addresses, the other has
+ * `graceMs` more, and is then cancelled: what answered is used, every
+ * address of it checked, and a family that answers later is never used.
+ * /etc/hosts is not read: `localhost` is whatever the name server says,
+ * refused either way. A family whose query fails gives nothing; both
+ * failing, or both empty, is a name that does not resolve, and the error
+ * (an AggregateError) keeps each family's reason (ENOTFOUND, ESERVFAIL,
+ * ETIMEOUT, ECONNREFUSED and the like) for the log.
  */
 export function caresResolver(
-  make: (settings: ResolverOptions) => QueryResolver = (settings) => new CaresResolver(settings)
+  make: (settings: ResolverOptions) => QueryResolver = (settings) => new CaresResolver(settings),
+  graceMs = FAMILY_GRACE_MS
 ): Resolver {
   return async (name, signal, remainingMs) => {
+    // A lookup begun after the deadline (at a later hop) asks nothing.
+    if (signal.aborted) throw new Error(`${name} not looked up: the deadline has passed`);
     const resolver = make(resolverSettings(remainingMs));
     const cancel = () => resolver.cancel();
-    if (signal.aborted) cancel();
-    else signal.addEventListener('abort', cancel, { once: true });
+    signal.addEventListener('abort', cancel, { once: true });
+    let grace: ReturnType<typeof setTimeout> | undefined;
+    const family = async (query: Promise<string[]>, family: 4 | 6): Promise<Resolved[]> => {
+      const addresses = await query;
+      if (addresses.length > 0) grace ??= setTimeout(cancel, graceMs);
+      return addresses.map((address) => ({ address, family }));
+    };
     try {
-      const [four, six] = await Promise.allSettled([
-        resolver.resolve4(name),
-        resolver.resolve6(name),
+      const settled = await Promise.allSettled([
+        family(resolver.resolve4(name), 4),
+        family(resolver.resolve6(name), 6),
       ]);
-      const found = [
-        ...(four.status === 'fulfilled'
-          ? four.value.map((address) => ({ address, family: 4 }))
-          : []),
-        ...(six.status === 'fulfilled' ? six.value.map((address) => ({ address, family: 6 })) : []),
-      ];
-      if (found.length === 0) throw new Error(`${name} has no address`);
+      const found: Resolved[] = [];
+      const reasons: unknown[] = [];
+      for (const one of settled) {
+        if (one.status === 'fulfilled') found.push(...one.value);
+        else reasons.push(one.reason);
+      }
+      if (found.length === 0) throw new AggregateError(reasons, `${name} has no address`);
       return found;
     } finally {
+      clearTimeout(grace);
       signal.removeEventListener('abort', cancel);
     }
   };
@@ -360,6 +382,9 @@ async function ask(url: URL, options: FetchOptions, deadline: Deadline): Promise
   // A literal IPv6 host is written in brackets in a URL, and bare elsewhere.
   const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
   const addresses = await checkedAddresses(host, options, deadline);
+  // The lookup may have ended after the deadline (a family answered, the
+  // other cancelled by it): the fetch is refused already, so no connection.
+  if (signal.aborted) throw unreadable('timed out');
   const pinnedTo = options.testOnly?.repin?.(addresses) ?? addresses;
   return new Promise<IncomingMessage>((answered, failed) => {
     const common = {
