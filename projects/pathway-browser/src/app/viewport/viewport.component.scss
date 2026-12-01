@@ -6,6 +6,8 @@
   height: 100%;
 
   --top-bar-height: 60px;
+  // The hierarchy's species and overlay row, under its search row.
+  --species-row-height: 56px;
 }
 
 .left-panel {
@@ -267,27 +269,51 @@
 }
 
 // The two dividers (curator request: the edge that resizes the panels was hard
-// to grab). The line stays the library's 4px, so nothing moves; around it a
-// transparent ::before takes the pointer over 12px, a grip marks the middle,
-// and the line and grip take the accent on hover (after a moment, so passing
-// over them does not flash), on keyboard focus, and while dragging.
+// to grab). The line stays the library's 4px, so nothing moves; either side of
+// it a transparent strip takes the pointer too, a grip marks the middle, and
+// the line and grip take the accent on hover (after a moment, so passing over
+// them does not flash), on keyboard focus, and while dragging.
+//
+// The strips keep off the controls beside the line, which is why they are
+// uneven. Beside the hierarchy: 4px over the diagram the whole height, and 3px
+// over the tree's rows, but not beside the search and the Overlay control
+// above them (8px there, 11px beside the tree). Above the details panel: 5px
+// over the diagram, but not over the zoom slider in its corner, and only 2px
+// over the tab labels below (11px, and 6px beside the slider).
 .divider {
   position: relative;
   --divider-accent: var(--tertiary);
 
-  // The hit area. A little less of it lies over the hierarchy, whose
-  // scrollbar runs beside the line, than over the diagram.
-  &::before {
+  &::before,
+  .reach {
     content: '';
     position: absolute;
   }
 
+  // Over the diagram.
   &.vertical::before {
-    inset: 0 -5px 0 -3px;
+    inset: 0 auto 0 100%;
+    width: 4px;
   }
 
+  // Over the tree.
+  &.vertical .reach {
+    top: calc(var(--top-bar-height) + var(--species-row-height));
+    bottom: 0;
+    right: 100%;
+    width: 3px;
+  }
+
+  // Over the diagram, clear of the zoom slider at its left.
   &.horizontal::before {
-    inset: -4px 0;
+    inset: auto 0 100% 48px;
+    height: 5px;
+  }
+
+  // Over the tabs.
+  &.horizontal .reach {
+    inset: 100% 0 auto 0;
+    height: 2px;
   }
 
   // The accent, laid over the line rather than replacing its colour: the line
@@ -361,11 +387,14 @@
 }
 
 // The library's gutter, which holds the divider: above the panels on either
-// side, so the hit area and grip that reach over them are not covered by the
-// hierarchy's sticky header (z-index 10), and ringed when it has the focus.
+// side, so the strips and grip that reach over them are not covered by what
+// is drawn there -- the tree's rows (their right-hand ends are at z-index 99)
+// -- and ringed when it has the focus. Under the tree's sticky breadcrumb
+// (999), the diagram's dropdowns and controls (998, 999) and the page's
+// menus and dialogs, all of which should stay on top.
 :host ::ng-deep .as-split-gutter {
   position: relative;
-  z-index: 11;
+  z-index: 100;
 
   &:focus-visible {
     outline: 2px solid var(--tertiary);
@@ -388,7 +417,7 @@
   width: 100%;
   //width: calc(100% - 2px); __<<ngThemingMigrationEscapedComment1>>__
   gap: 2px;
-  height: 56px;
+  height: var(--species-row-height);
 
   /* sticky div */
   position: sticky;

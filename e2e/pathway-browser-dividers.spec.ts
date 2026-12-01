@@ -12,6 +12,11 @@ const BOOT = 90_000;
 // The library's own transition when a size is set, and a little more.
 const SETTLE = 500;
 
+// A 20-gene analysis, recorded for analysis-results-layout.spec.ts, and a
+// pathway it covers.
+const ANALYSIS_TOKEN = 'MjAyNjExMjQwMzQzMDRfMTM%3D';
+const ANALYSED_PATHWAY = 'R-HSA-3700989';
+
 const HIERARCHY = 'Resize the hierarchy panel';
 const DETAILS = 'Resize the details panel';
 
@@ -31,22 +36,35 @@ const height = (page: Page, selector: string) =>
   page.locator(selector).evaluate((el) => el.getBoundingClientRect().height);
 
 /**
- * How many pixels across the divider takes the pointer: the points, on a line
- * crossing it a quarter of the way along (clear of the grip), where the element
- * under the pointer is the divider or inside it.
+ * How far either side of its line the divider takes the pointer, on a line
+ * crossing it at `along` (a y beside the hierarchy, an x above the details):
+ * the pixels in a row, outward from each edge of the line, where the element
+ * under the pointer is the divider or inside it -- and what lies just past
+ * them, so a test can say what the strip was over.
  */
-async function hitWidth(gutter: Locator, across: 'x' | 'y') {
-  return gutter.evaluate((el, axis) => {
+async function reach(gutter: Locator, along: number) {
+  return gutter.evaluate((el, at) => {
     const box = el.getBoundingClientRect();
-    let hits = 0;
-    for (let offset = -12; offset <= 12; offset++) {
-      const x = axis === 'x' ? box.left + box.width / 2 + offset : box.left + box.width / 4;
-      const y = axis === 'y' ? box.top + box.height / 2 + offset : box.top + box.height / 4;
-      const under = document.elementFromPoint(x, y);
-      if (under && el.contains(under)) hits++;
-    }
-    return hits;
-  }, across);
+    const across = box.height > box.width ? 'x' : 'y';
+    const point = (offset: number): [number, number] =>
+      across === 'x' ? [offset, at] : [at, offset];
+    const hit = (offset: number) => {
+      const under = document.elementFromPoint(...point(offset));
+      return !!under && el.contains(under);
+    };
+    const [start, end] = across === 'x' ? [box.left, box.right] : [box.top, box.bottom];
+    let before = 0;
+    while (before < 20 && hit(start - before - 0.5)) before++;
+    let after = 0;
+    while (after < 20 && hit(end + after + 0.5)) after++;
+    const past = document.elementFromPoint(...point(start - before - 1.5));
+    return {
+      before,
+      after,
+      line: Math.round(end - start),
+      pastIsTree: !!past?.closest('cr-event-hierarchy [role="treeitem"]'),
+    };
+  }, along);
 }
 
 test.describe('The panel dividers', () => {
@@ -58,8 +76,28 @@ test.describe('The panel dividers', () => {
     expect((await sideGutter(page).boundingBox())?.width).toBe(4);
     expect((await bottomGutter(page).boundingBox())?.height).toBe(4);
 
-    expect(await hitWidth(sideGutter(page), 'x'), 'beside the hierarchy').toBeGreaterThanOrEqual(8);
-    expect(await hitWidth(bottomGutter(page), 'y'), 'above the details').toBeGreaterThanOrEqual(8);
+    // Beside the hierarchy, over the tree's rows, whose right-hand ends sit
+    // high in the page (z-index 99): both sides of the line, all the way down.
+    for (const y of [225, 450, 700, 850]) {
+      const side = await reach(sideGutter(page), y);
+      expect(side.pastIsTree, `a tree row beside the divider at y=${y}`).toBe(true);
+      expect(side.before, `over the tree at y=${y}`).toBeGreaterThanOrEqual(2);
+      expect(side.after, `over the diagram at y=${y}`).toBeGreaterThanOrEqual(2);
+      expect(side.before + side.line + side.after, `across at y=${y}`).toBeGreaterThanOrEqual(8);
+    }
+    // Beside the search, at the top, only over the diagram -- but still 8px.
+    const top = await reach(sideGutter(page), 30);
+    expect(top.before + top.line + top.after, 'across beside the search').toBeGreaterThanOrEqual(8);
+
+    // Above the details panel, clear of the zoom slider in its corner.
+    for (const x of [400, 760, 1100, 1400]) {
+      const bottom = await reach(bottomGutter(page), x);
+      expect(bottom.before, `over the diagram at x=${x}`).toBeGreaterThanOrEqual(2);
+      expect(bottom.after, `over the tabs at x=${x}`).toBeGreaterThanOrEqual(1);
+      expect(bottom.before + bottom.line + bottom.after, `across at x=${x}`).toBeGreaterThanOrEqual(
+        8
+      );
+    }
   });
 
   test('each divider is a separator a screen reader can read', async ({ page }) => {
@@ -168,5 +206,31 @@ test.describe('The panel dividers', () => {
     await page.mouse.dblclick(raised.x + raised.width / 4, raised.y + raised.height / 2);
     await page.waitForTimeout(SETTLE);
     expect(Math.abs((await height(page, 'cr-details-panel')) - details)).toBeLessThan(5);
+  });
+
+  test('a details panel sized from the keyboard keeps its size when analysis results come in', async ({
+    page,
+  }) => {
+    // Undragged, results open the panel to nearly half the height
+    // (analysis-results-layout.spec.ts); a size the reader chose stands.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/PathwayBrowser/${ANALYSED_PATHWAY}`);
+    await expect(page.locator('cr-details-panel')).toBeVisible({ timeout: BOOT });
+    const bottom = page.getByRole('separator', { name: DETAILS });
+    await bottom.focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(bottom).toHaveAttribute('aria-valuenow', '16');
+
+    // The results come in without a reload, which would forget the size: the
+    // router follows the address the way it does Back and Forward.
+    await page.evaluate((search) => {
+      history.pushState(null, '', `${location.pathname}?${search}`);
+      dispatchEvent(new PopStateEvent('popstate'));
+    }, `analysis=${ANALYSIS_TOKEN}`);
+    await expect(page.getByRole('tab', { name: /Results/ }).first()).toBeVisible({ timeout: BOOT });
+    await page.waitForTimeout(1500);
+    await expect(bottom).toHaveAttribute('aria-valuenow', '16');
+    expect(await height(page, '#bottom-panel'), 'still about 16% of the height').toBeLessThan(200);
   });
 });
