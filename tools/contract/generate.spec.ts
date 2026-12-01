@@ -87,12 +87,11 @@ describe('the API description', { timeout: 60_000 }, () => {
   });
 
   it("adds the statuses node answers where Java answers 500: a PSICQUIC service's and Europe PMC's failures", () => {
+    // One description, generated once: each generation reads every route.
+    const { paths } = generate();
     const statuses = (path: string, method: string) =>
       Object.keys(
-        generate().paths[`/ContentService${path}`]?.[method]?.['responses'] as Record<
-          string,
-          unknown
-        >
+        paths[`/ContentService${path}`]?.[method]?.['responses'] as Record<string, unknown>
       ).sort();
     const answered = ['200', '406', '500'];
     expect([
