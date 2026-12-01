@@ -87,9 +87,9 @@
  *   (no `interactor/`), fetched by user-address-fetch (the bounds node adds
  *   to an address a visitor gave), read, clustered and scored with the
  *   generic client, as a registry resource's details are; the first failure
- *   fails the answer, the 500 "Error querying your PSICQUIC Resource: "
- *   followed by Java's exception. A complete answer is kept by the PSICQUIC
- *   cache, keyed by the service's address.
+ *   fails the answer, "Error querying your PSICQUIC Resource: " followed by
+ *   Java's exception. A complete answer is kept by the PSICQUIC cache, keyed
+ *   by the service's address.
  *
  * Both are written by psicquic-answer, as InteractionManager writes them:
  * `resource` the token, the URLs `custom`'s, and the entities in the order
@@ -102,7 +102,15 @@
  * - a name resolving only inside is told as one that does not resolve
  *   (Java's UnknownHostException), not as `not a public address`, which
  *   would map internal names;
- * - a failure only node has is the same 500 told by its kind alone, never
+ * - a failure of the service itself is a 504 when it timed out and a 502
+ *   otherwise (a connection refused or unreachable, a name that does not
+ *   resolve, an address that is not public, an answer too large, of 400 or
+ *   more, or one that cannot be read: not MITAB, a blank line, a score that
+ *   is no number), with Java's message, where Java answers 500: a
+ *   third-party service's failure is not the content service's, whose 500s
+ *   are watched as its own faults. Node's own stopping (the visitor gone,
+ *   the lane's queue full) and its own faults stay 500;
+ * - a failure only node has is the same answer told by its kind alone, never
  *   its detail (`not a public address`, `timed out`, `too large`,
  *   `certificate refused`, `too many redirects`, `scheme not allowed`,
  *   `unreadable`, `unreachable`, `cancelled`, `too busy`), the detail to the
@@ -188,10 +196,39 @@ import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-addres
 /** InteractorConstant.GENERIC_CLIENT_FACTORY: no client has the name, so the generic one. */
 const GENERIC = 'GENERIC';
 
-/** A custom PSICQUIC service's failure, Java's exception as its message (the 500's after the prefix). */
-class CustomPsicquicFailure extends Error {}
-/** An IllegalArgumentException that escapes the reader (a blank line): its message is the 500's. */
-class JavaIllegalArgument extends Error {}
+/**
+ * Spring's HttpStatus names for a custom service's own failure: a 504 when
+ * it timed out, a 502 for any other (declared: Java's 500). A failure of the
+ * service's own is not the content service's, whose 500s are watched as its
+ * own faults.
+ */
+const SERVICE_FAILED = { 502: 'BAD_GATEWAY', 504: 'GATEWAY_TIMEOUT' } as const;
+type ServiceFailed = keyof typeof SERVICE_FAILED;
+
+/**
+ * A custom PSICQUIC service's failure, Java's exception as its message
+ * (after the prefix). `status` is 502 or 504 when the service failed; null
+ * when node stopped the read itself (the visitor gone, its lane's queue
+ * full), Java's 500.
+ */
+class CustomPsicquicFailure extends Error {
+  readonly status: ServiceFailed | null;
+  constructor(message: string, status: ServiceFailed | null, options?: ErrorOptions) {
+    super(message, options);
+    this.status = status;
+  }
+}
+/**
+ * An exception Java throws on a custom service's MITAB that is not a
+ * PSICQUIC one (an IllegalArgumentException for a blank line, a
+ * NumberFormatException for a score that is no number): its message is
+ * the answer's, with no prefix, and the answer a 502 (Java's 500).
+ */
+class MalformedAnswer extends Error {}
+
+/** The status of a fetch's refusal: the service's timing out a 504, the visitor's going node's 500, any other a 502. */
+const refusalStatus = (refusal: AddressRefusal): ServiceFailed | null =>
+  refusal.kind === 'timed out' ? 504 : refusal.kind === 'cancelled' ? null : 502;
 
 /** A place in the service's lane none could be had for: its queue full. */
 const TOO_BUSY = 'too busy';
@@ -220,8 +257,8 @@ const cancelled = (bounds: Bounds) => bounds.gone.aborted;
 async function customMitab(address: string, bounds: Bounds) {
   const started = Date.now();
   const timeoutMs = Math.min(settings.psicquicTimeoutMs(), bounds.ends - started);
-  if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
-  if (timeoutMs <= 0) throw new CustomPsicquicFailure(REFUSAL_REASONS['timed out']);
+  if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled, null);
+  if (timeoutMs <= 0) throw new CustomPsicquicFailure(REFUSAL_REASONS['timed out'], 504);
   const waiting = AbortSignal.any([AbortSignal.timeout(timeoutMs), bounds.gone]);
   // One deadline for the wait for a place and the fetch together, as a registry fetch has.
   let leave: () => void = () => undefined;
@@ -230,8 +267,10 @@ async function customMitab(address: string, bounds: Bounds) {
       leave = await enterLane(new URL(address).origin, waiting);
     } catch (caught) {
       if (!(caught instanceof PsicquicFailure)) throw caught;
-      if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
-      throw new CustomPsicquicFailure(waiting.aborted ? REFUSAL_REASONS['timed out'] : TOO_BUSY);
+      if (cancelled(bounds)) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled, null);
+      // A wait past the deadline is the service's slowness; a full queue, node's own limit.
+      if (waiting.aborted) throw new CustomPsicquicFailure(REFUSAL_REASONS['timed out'], 504);
+      throw new CustomPsicquicFailure(TOO_BUSY, null);
     }
   let content: Buffer;
   try {
@@ -244,7 +283,11 @@ async function customMitab(address: string, bounds: Bounds) {
     if (!(caught instanceof AddressRefusal)) throw caught;
     if (!caught.javaException)
       console.warn(`[content-node] a custom PSICQUIC service's fetch refused: ${caught.message}`);
-    throw new CustomPsicquicFailure(caught.javaException ?? caught.publicReason, { cause: caught });
+    throw new CustomPsicquicFailure(
+      caught.javaException ?? caught.publicReason,
+      refusalStatus(caught),
+      { cause: caught }
+    );
   } finally {
     leave();
   }
@@ -252,8 +295,11 @@ async function customMitab(address: string, bounds: Bounds) {
     return readMitab(content.toString('utf8'));
   } catch (caught) {
     if (!(caught instanceof MitabError)) throw caught;
-    if (caught.kind === 'blank') throw new JavaIllegalArgument(caught.message);
-    throw new CustomPsicquicFailure(`psidev.psi.mi.tab.PsimiTabException: ${caught.javaMessage}`);
+    if (caught.kind === 'blank') throw new MalformedAnswer(caught.message);
+    throw new CustomPsicquicFailure(
+      `psidev.psi.mi.tab.PsimiTabException: ${caught.javaMessage}`,
+      502
+    );
   }
 }
 
@@ -266,8 +312,14 @@ async function customPsicquic(url: string, accessions: string[], bounds: Bounds)
   const answered: [string, AnswerInteraction[]][] = [];
   for (const accession of accessions) {
     const lines = await customMitab(`${url}${javaUrlEncode(accession)}`, bounds);
-    const clusters = clusterInteractions(lines, databases);
-    answered.push([accession, detailsOf(accession, GENERIC, clusters, ontologyTerms())]);
+    try {
+      const clusters = clusterInteractions(lines, databases);
+      answered.push([accession, detailsOf(accession, GENERIC, clusters, ontologyTerms())]);
+    } catch (caught) {
+      // A score the service gave that is no number: its answer is malformed.
+      if (caught instanceof JavaNumberFormat) throw new MalformedAnswer(caught.message);
+      throw caught;
+    }
   }
   return answered;
 }
@@ -305,7 +357,7 @@ async function sharedAnswer(
   for (let attempt = 1; ; attempt += 1) {
     // Gone before it could count in (while its token was read): it shares nothing,
     // since a listener added to a signal already aborted is never called.
-    if (isGone()) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled);
+    if (isGone()) throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled, null);
     const found = sharing.get(key);
     const mine: Shared = found ?? { stop: new AbortController(), waiters: 0 };
     if (!found) sharing.set(key, mine);
@@ -403,22 +455,23 @@ function postedAccessions(request: Request) {
   return { accessions: [...hashSetOf(plainIds(text)).keys()] };
 }
 
-/** A failure as GlobalExceptionHandler answers it, or thrown on as unexpected. */
+/**
+ * A failure as GlobalExceptionHandler answers it, or thrown on as
+ * unexpected; but a custom service's own failure as a 502 or 504, with
+ * Java's message.
+ */
 function failureAnswer(request: Request, failure: unknown) {
-  if (failure instanceof CustomPsicquicFailure)
-    return javaError(
-      request,
-      500,
-      'INTERNAL_SERVER_ERROR',
-      `Error querying your PSICQUIC Resource: ${failure.message}`
-    );
+  if (failure instanceof CustomPsicquicFailure) {
+    const message = `Error querying your PSICQUIC Resource: ${failure.message}`;
+    return failure.status === null
+      ? javaError(request, 500, 'INTERNAL_SERVER_ERROR', message)
+      : javaError(request, failure.status, SERVICE_FAILED[failure.status], message);
+  }
+  if (failure instanceof MalformedAnswer)
+    return javaError(request, 502, SERVICE_FAILED[502], failure.message);
   if (failure instanceof JavaAnswerFailure && failure.nullPointer)
     return unexpectedFailure(request);
-  if (
-    failure instanceof JavaAnswerFailure ||
-    failure instanceof JavaIllegalArgument ||
-    failure instanceof JavaNumberFormat
-  )
+  if (failure instanceof JavaAnswerFailure || failure instanceof JavaNumberFormat)
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
   if (failure instanceof StoreRefusal)
     return javaError(request, failure.status, failure.reason, failure.message);

@@ -8919,6 +8919,18 @@
             "content": {
               "application/json": {}
             }
+          },
+          "502": {
+            "description": "The token's custom PSICQUIC service failed: refused, unreachable, not a public address, too large, an error, or an answer that cannot be read.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "504": {
+            "description": "The token's custom PSICQUIC service timed out.",
+            "content": {
+              "application/json": {}
+            }
           }
         }
       }
