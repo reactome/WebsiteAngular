@@ -7,6 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { javaParseDouble, javaTrim, javaUtf8, unitsText } from './java-text.ts';
 import { JavaHashMap } from './java-hashmap.ts';
+import { multibyteText } from './java-multibyte.ts';
 
 /**
  * A text/plain body of ids as the controllers split it: String.split on , ;
@@ -299,12 +300,14 @@ export function javaCharsetName(name: string): string | undefined {
  * single-byte charset by its table, exactly, and a shifting EBCDIC one the
  * same way while no shift-out byte comes; and in any other charset, a body
  * of printable ASCII, tab, CR and LF by what each of those bytes reads as
- * (no escape or shift in it to change a stateful charset's state).
- * Otherwise undefined, which the callers answer with node's own 415: a
- * multi-byte charset's decoder in Node (TextDecoder) splits from the JDK's
- * on bytes past ASCII (T024's fourth review: GBK, Big5, EUC-KR, Shift_JIS
- * and the like, 244 splits in 1,500 random bodies), so none is used.
- * Each reading is linear, and builds its text as units (unitsText).
+ * (no escape or shift in it to change a stateful charset's state); and
+ * past those, in a multi-byte charset TextDecoder also reads (GBK, Big5,
+ * EUC-KR, Shift_JIS and the like, but stateful ISO-2022-JP), a body made
+ * only of the units the JDK and TextDecoder were found to read alike, by
+ * TextDecoder (java-multibyte.ts; the two differ elsewhere: a mapping, a
+ * replacement, how far a malformed sequence reaches). Otherwise undefined,
+ * which the callers answer with node's own 415. Each reading is linear,
+ * and builds its text as units (unitsText).
  * `stream`: as an InputStreamReader reads the body (Spring's text/plain),
  * not as `new String` (a form field); they differ only in UTF-16 (utf16).
  */
@@ -329,7 +332,8 @@ function readerFor(charset: JavaCharset, body: Buffer, stream = false): Decoder 
         bytes,
         codesOf(charset, 'low', (byte) => low.charCodeAt(LOW.get(byte) ?? 0))
       );
-  return undefined;
+  const text = multibyteText(charset.name, body);
+  return text === undefined ? undefined : () => text;
 }
 
 /** Each charset's unit for every byte, by its table or its `low`, made once. */

@@ -7,12 +7,20 @@
 // runs the differential fuzz): as `new String` reads it (a form field,
 // javaDecode) and as an InputStreamReader does (a text/plain body,
 // plainText; an uploaded file, javaUtf8).
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { javaDecode, plainText } from './body.ts';
 import { javaUtf8 } from './java-text.ts';
+import {
+  type Kind,
+  kindBytes,
+  multibyteSamples,
+  samplesHash,
+  unitBytes,
+} from './multibyte-samples.ts';
 
 type JavaText = { string: string; stream?: string } | null;
 interface Case {
@@ -102,12 +110,177 @@ describe('bytes decoded as JDK 11 decodes them (DecodeProbe)', () => {
       ]);
   });
 
-  it('refuses past ASCII in a multi-byte charset Node cannot read as the JDK does, and reads ASCII', () => {
-    expect(javaDecode(Buffer.from([0xd6, 0xd0]), 'GBK')).toBeUndefined();
+  it('reads a multi-byte charset where TextDecoder reads as the JDK does, and refuses the rest', () => {
+    // The fifth review's body: Java reads it, so node must.
+    expect(
+      plainText(
+        Buffer.concat([Buffer.from('R-HSA-69620,'), Buffer.from('c4e3bac3', 'hex')]),
+        'text/plain;charset=GBK'
+      )
+    ).toBe('R-HSA-69620,\u4f60\u597d');
+    expect(javaDecode(Buffer.from([0xd6, 0xd0]), 'GBK')).toBe('\u4e2d');
+    expect(plainText(Buffer.from([0x82, 0xa0]), 'text/plain;charset=Shift_JIS')).toBe('\u3042');
+    // 80: U+FFFD to the JDK, U+20AC to TextDecoder.
+    expect(javaDecode(Buffer.from([0x41, 0x80]), 'GBK')).toBeUndefined();
+    // A lead at the end, which TextDecoder reads as UHC's.
     expect(javaDecode(Buffer.from([0x6b, 0x94]), 'EUC-KR')).toBeUndefined();
-    expect(plainText(Buffer.from([0x82, 0xa0]), 'text/plain;charset=Shift_JIS')).toBeUndefined();
     expect(javaDecode(Buffer.from('name x', 'latin1'), 'Big5')).toBe('name x');
+    // Stateful: ASCII only, as before.
+    expect(javaDecode(Buffer.from('1b2442242a1b2842', 'hex'), 'ISO-2022-JP')).toBeUndefined();
   });
+});
+
+/** A text's units' SHA-256, its first 12 digits, as record-decoding.ts keeps the JDK's. */
+const hashOf = (text: string) =>
+  createHash('sha256')
+    .update(units(text) ?? '')
+    .digest('hex')
+    .slice(0, 12);
+
+describe('the multi-byte charsets TextDecoder also reads (java-multibyte.ts)', () => {
+  const data = (
+    JSON.parse(readFileSync(new URL('charset-multibyte.json', import.meta.url), 'utf8')) as {
+      charsets: Record<string, { singles: string; units: Record<string, number[]> }>;
+    }
+  ).charsets;
+  const recorded = JSON.parse(
+    readFileSync(new URL('fixtures/java-multibyte.json', import.meta.url), 'utf8')
+  ) as {
+    samples: number;
+    charsets: Record<string, { every: string; seed: number; inputs: string; java: string }>;
+  };
+  const differences = (
+    JSON.parse(
+      gunzipSync(
+        readFileSync(new URL('fixtures/java-multibyte-differences.json.gz', import.meta.url))
+      ).toString('utf8')
+    ) as {
+      charsets: Record<
+        string,
+        {
+          kinds: Record<string, Record<string, number[]>>;
+          java: Record<string, string | [string, string]>;
+        }
+      >;
+    }
+  ).charsets;
+  const NAMES = [
+    'Big5',
+    'Big5-HKSCS',
+    'EUC-JP',
+    'EUC-KR',
+    'GB18030',
+    'GB2312',
+    'GBK',
+    'Shift_JIS',
+    'windows-31j',
+    'x-windows-949',
+  ];
+  /** The keys a list of runs holds. */
+  const keysOf = (list: number[]) => {
+    const keys: number[] = [];
+    let key = 0;
+    for (let at = 0; at + 1 < list.length; at += 2) {
+      key += list[at] as number;
+      for (const end = key + (list[at + 1] as number); key < end; key += 1) keys.push(key);
+    }
+    return keys;
+  };
+  /** Node's two readings: `new String`'s (javaDecode) and a stream's (plainText). */
+  const read = (bytes: Buffer, charset: string) => ({
+    string: javaDecode(bytes, charset),
+    stream: plainText(bytes, `text/plain;charset=${charset}`),
+  });
+
+  it('holds every charset the JDK and TextDecoder both read but the UTF family and ISO-2022-JP', () => {
+    expect(Object.keys(data).sort()).toEqual(NAMES);
+    expect(Object.keys(recorded.charsets).sort()).toEqual(NAMES);
+    expect(Object.keys(differences).sort()).toEqual(NAMES);
+  });
+
+  it.each(NAMES)(
+    'reads a body of every byte and unit %s reads alike as the JDK does',
+    (charset) => {
+      const { singles, units } = data[charset] as {
+        singles: string;
+        units: Record<string, number[]>;
+      };
+      const every: number[] = [];
+      for (let byte = 0; byte < 256; byte += 1)
+        if (
+          (Number.parseInt(singles.slice(2 * (byte >> 3), 2 * (byte >> 3) + 2), 16) >> (byte & 7)) &
+          1
+        )
+          every.push(byte);
+      for (const [length, list] of Object.entries(units))
+        for (const key of keysOf(list)) every.push(...unitBytes(Number(length) as 2 | 3 | 4, key));
+      const { string, stream } = read(Buffer.from(every), charset);
+      const [java, javaStream = java] = recorded.charsets[charset]?.every.split('/') ?? [];
+      expect(string).toBeDefined();
+      expect([hashOf(string ?? ''), hashOf(stream ?? '')]).toEqual([java, javaStream]);
+    }
+  );
+
+  it.each(NAMES)(
+    'refuses, or reads as the JDK does, every sequence %s and TextDecoder read otherwise',
+    (charset) => {
+      const { kinds, java } = differences[charset] ?? { kinds: {}, java: {} };
+      let walked = 0;
+      for (const [kind, hows] of Object.entries(kinds))
+        for (const list of Object.values(hows))
+          for (const at of keysOf(list)) {
+            const bytes = Buffer.from(kindBytes(kind as Kind, at));
+            const text = java[bytes.toString('hex')];
+            const [string, stream = string] = typeof text === 'string' ? [text] : (text ?? []);
+            const node = read(bytes, charset);
+            walked += 1;
+            // Node's text would be TextDecoder's, which is not the JDK's: refused.
+            if (node.string !== undefined || node.stream !== undefined)
+              expect([bytes.toString('hex'), units(node.string), units(node.stream)]).toEqual([
+                bytes.toString('hex'),
+                string,
+                stream,
+              ]);
+          }
+      expect(walked).toBeGreaterThan(1000);
+    }
+  );
+
+  it.each(NAMES)(
+    'reads %s random bodies, long ones past the stream buffer too, as the JDK does or refuses them',
+    (charset) => {
+      const {
+        seed,
+        inputs,
+        java: answers,
+      } = recorded.charsets[charset] ?? {
+        seed: 0,
+        inputs: '',
+        java: '',
+      };
+      const samples = answers.split(' ').map((answer) => answer.split('/'));
+      const drawn = multibyteSamples(charset, recorded.samples, seed);
+      // The same bodies the JDK read.
+      expect(samplesHash(drawn)).toBe(inputs);
+      expect(drawn).toHaveLength(samples.length);
+      let read = 0;
+      let long = 0;
+      drawn.forEach(({ bytes, clean }, at) => {
+        const [java, javaStream = java] = samples[at] ?? [];
+        const string = javaDecode(bytes, charset);
+        const stream = plainText(bytes, `text/plain;charset=${charset}`);
+        // Both readings or neither.
+        expect(string === undefined).toBe(stream === undefined);
+        if (clean) expect(string).toBeDefined();
+        if (string == null || stream === undefined) return;
+        read += 1;
+        if (bytes.length > 8192) long += 1;
+        expect([at, hashOf(string), hashOf(stream)]).toEqual([at, java, javaStream]);
+      });
+      expect(read).toBeGreaterThan(samples.length / 2);
+      expect(long).toBeGreaterThan(5);
+    }
+  );
 });
 
 describe('a 50 MB text, the most an upload may hold', () => {
@@ -184,6 +357,14 @@ describe('a 50 MB text, the most an upload may hold', () => {
       `javaDecode(Buffer.alloc(MB50 - (MB50 % 3), Buffer.from('41c3a9', 'hex')), 'CESU-8').length`,
     ],
     ['a shifting charset of ASCII', `javaDecode(Buffer.alloc(MB50, 'a'), 'GBK').length`],
+    [
+      'GBK past ASCII, walked then read by TextDecoder',
+      `plainText(Buffer.alloc(MB50, Buffer.from('d6d041', 'hex')), 'text/plain;charset=GBK').length`,
+    ],
+    [
+      "GB18030's four-byte characters",
+      `javaDecode(Buffer.alloc(MB50, Buffer.from('81308130', 'hex')), 'GB18030').length`,
+    ],
   ])(
     'decodes 50 MB of %s within the budget',
     async (_, code) => {

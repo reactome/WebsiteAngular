@@ -607,7 +607,7 @@ const CASES: Case[] = [
     ),
   ],
   [
-    'node refuses: a name field in GBK, past ASCII',
+    'a name field in GBK, past ASCII',
     FORM,
     parts(
       [
@@ -618,9 +618,44 @@ const CASES: Case[] = [
     ),
   ],
   [
+    'node refuses: a name field in GBK, a byte the JDK reads otherwise',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=GBK`,
+        'a\x80',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
     'node refuses: an EUC-KR file name, past ASCII',
     FORM,
     fileWith(`name="file"; filename="=?euc-kr?Q?=6B=94?="`),
+  ],
+  [
+    'an EUC-KR file name, a character',
+    FORM,
+    fileWith(`name="file"; filename="=?euc-kr?Q?=B0=A1?="`),
+  ],
+  [
+    'node refuses: file names in two charsets it cannot read',
+    FORM,
+    parts(
+      [`Content-Disposition: form-data; name="x"; filename="=?x-Johab?Q?=88=61?="`, 'x'],
+      [`Content-Disposition: form-data; name="file"; filename="=?euc-kr?Q?=6B=94?="`, CONTENT]
+    ),
+  ],
+  [
+    'node refuses: a name field in GBK and a file name in EUC-KR it cannot read',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=GBK`,
+        'a\x80',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="=?euc-kr?Q?=6B=94?="`, CONTENT]
+    ),
   ],
   [
     'an EUC-KR file name, past ASCII, its part never ended: Java’s 500 all the same',

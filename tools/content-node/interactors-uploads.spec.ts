@@ -2107,8 +2107,8 @@ describe("T024's fourth review: text decoded as the JDK decodes it, and the Cont
     });
   });
 
-  it('refuses past ASCII in a multi-byte charset it cannot read as the JDK does: node’s own 415', async () => {
-    // Java: the file name "k\ufffd", the name "t024-\u4e2d", and a stored upload each.
+  it('refuses in a multi-byte charset what it cannot read as the JDK does: node’s own 415', async () => {
+    // Java: the file name "k\ufffd", the name "t024-\ufffd", and a stored upload each.
     const fileName = await post(
       'tuple/form?name=t024-m2-euckr',
       multipart(filePart('filename="=?euc-kr?Q?=6B=94?="')),
@@ -2121,7 +2121,7 @@ describe("T024's fourth review: text decoded as the JDK decodes it, and the Cont
     const field = await post(
       'tuple/form',
       multipart(
-        namePart('text/plain; charset=GBK', Buffer.from('t024-\xd6\xd0', 'latin1')),
+        namePart('text/plain; charset=GBK', Buffer.from('t024-\x80', 'latin1')),
         filePart('filename="a.txt"')
       ),
       FORM
@@ -2132,10 +2132,26 @@ describe("T024's fourth review: text decoded as the JDK decodes it, and the Cont
     });
     const body = await post(
       'tuple/content?name=t024-m2-gbk',
-      Buffer.from('P04637\tQ14204\nP04637\t\xd6\xd0\n', 'latin1'),
+      Buffer.from('P04637\tQ14204\nP04637\t\x80\n', 'latin1'),
       { 'content-type': 'text/plain; charset=GBK' }
     );
     expect(body).toMatchObject({ status: 415, body: unreadable('tuple/content', 'body', 'GBK') });
+  });
+
+  it('reads a multi-byte charset where TextDecoder reads as the JDK does', async () => {
+    // The token is the MD5 of the name and the content, both in UTF-8 (research R11).
+    const field = await post(
+      'tuple/form',
+      multipart(
+        namePart('text/plain; charset=GBK', Buffer.from('t024-\xd6\xd0', 'latin1')),
+        filePart('filename="a.txt"')
+      ),
+      FORM
+    );
+    expect(field).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"7d29c375b8a7d1e37caea8def03c62c1","interactors":3,"interactions":3,"fileName":"a.txt","name":"t024-\u4e2d"}}',
+    });
   });
 
   it('reads ASCII in such a charset as Java does', async () => {

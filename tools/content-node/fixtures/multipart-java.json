@@ -1892,7 +1892,7 @@
    }
   },
   {
-   "label": "node refuses: a name field in GBK, past ASCII",
+   "label": "a name field in GBK, past ASCII",
    "type": "multipart/form-data; boundary=XB",
    "query": null,
    "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQrW0A0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
@@ -1900,6 +1900,23 @@
     "multipart": true,
     "resolved": "ok",
     "name": "中",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "node refuses: a name field in GBK, a byte the JDK reads otherwise",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQphgA0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "a�",
     "file": {
      "name": "a.txt",
      "size": 5,
@@ -1917,6 +1934,57 @@
     "multipart": true,
     "resolved": "ok",
     "name": null,
+    "file": {
+     "name": "k�",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "an EUC-KR file name, a character",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ij0/ZXVjLWtyP1E/PUIwPUExPz0iDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "가",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "node refuses: file names in two charsets it cannot read",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJ4IjsgZmlsZW5hbWU9Ij0/eC1Kb2hhYj9RPz04OD02MT89Ig0KDQp4DQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iPT9ldWMta3I/UT89NkI9OTQ/PSINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "k�",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "node refuses: a name field in GBK and a file name in EUC-KR it cannot read",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQphgA0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ij0/ZXVjLWtyP1E/PTZCPTk0Pz0iDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "a�",
     "file": {
      "name": "k�",
      "size": 5,

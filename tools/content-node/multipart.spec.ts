@@ -48,6 +48,23 @@ describe('a multipart body, as the Java service’s multipart resolver reads it'
     else expect(node).toEqual(c.java);
   });
 
+  it('names the first charset it cannot read, an encoded name before a name field', () => {
+    const named = (label: string) => {
+      const found = recorded.cases.find((c) => c.label === label);
+      if (!found) throw new Error(`no case ${label}`);
+      return readForm(Buffer.from(found.body, 'base64'), found.type);
+    };
+    expect(named('node refuses: file names in two charsets it cannot read')).toEqual({
+      unreadable: 'x-Johab',
+    });
+    expect(
+      named('node refuses: a name field in GBK and a file name in EUC-KR it cannot read')
+    ).toEqual({ unreadable: 'EUC-KR' });
+    expect(named('node refuses: a name field in GBK, a byte the JDK reads otherwise')).toEqual({
+      unreadable: 'GBK',
+    });
+  });
+
   it('takes the last boundary, as ISO-8859-1 bytes, `?` past them', () => {
     expect(multipartBoundary('multipart/form-data; boundary=a; boundary=b')).toEqual(
       Buffer.from('b')

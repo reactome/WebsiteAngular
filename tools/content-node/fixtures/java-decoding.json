@@ -154,6 +154,14 @@
       }
     },
     {
+      "label": "UTF-8: a four-byte sequence, then a malformed byte",
+      "charset": "UTF-8",
+      "hex": "f09f9880ff",
+      "java": {
+        "string": "d83dde00fffd"
+      }
+    },
+    {
       "label": "UTF-8: a lone continuation byte",
       "charset": "UTF-8",
       "hex": "418042",
@@ -578,6 +586,22 @@
       }
     },
     {
+      "label": "UTF-32: U+FFFF, the last of the first plane",
+      "charset": "UTF-32",
+      "hex": "0000ffff",
+      "java": {
+        "string": "ffff"
+      }
+    },
+    {
+      "label": "UTF-32: U+10000, the first past it",
+      "charset": "UTF-32",
+      "hex": "00010000",
+      "java": {
+        "string": "d800dc00"
+      }
+    },
+    {
       "label": "UTF-32LE: a big-endian mark first",
       "charset": "UTF-32LE",
       "hex": "0000feff41000000",
@@ -703,6 +727,142 @@
       "hex": "8081e9",
       "java": {
         "string": "20acfffd00e9"
+      }
+    },
+    {
+      "label": "GBK: the fifth review's ids",
+      "charset": "GBK",
+      "hex": "522d4853412d36393632302cc4e3bac3",
+      "java": {
+        "string": "0052002d004800530041002d00360039003600320030002c4f60597d"
+      }
+    },
+    {
+      "label": "GBK: 80: the JDK replaces it, TextDecoder reads U+20AC",
+      "charset": "GBK",
+      "hex": "418042",
+      "java": {
+        "string": "0041fffd0042"
+      }
+    },
+    {
+      "label": "GBK: a lead before a byte no trail",
+      "charset": "GBK",
+      "hex": "817f41",
+      "java": {
+        "string": "fffd007f0041"
+      }
+    },
+    {
+      "label": "GBK: a lead at the end",
+      "charset": "GBK",
+      "hex": "41d6",
+      "java": {
+        "string": "0041fffd"
+      }
+    },
+    {
+      "label": "GB18030: a 2005 mapping, U+E81E to the JDK, U+9FB4 to TextDecoder",
+      "charset": "GB18030",
+      "hex": "82359037",
+      "java": {
+        "string": "e81e"
+      }
+    },
+    {
+      "label": "GB18030: a two-byte and a four-byte character",
+      "charset": "GB18030",
+      "hex": "d6d081308130",
+      "java": {
+        "string": "4e2d0080"
+      }
+    },
+    {
+      "label": "GB18030: a supplementary character",
+      "charset": "GB18030",
+      "hex": "95328236",
+      "java": {
+        "string": "d840dc00"
+      }
+    },
+    {
+      "label": "Shift_JIS: 7F: DEL to the JDK, U+001A to TextDecoder",
+      "charset": "Shift_JIS",
+      "hex": "417f",
+      "java": {
+        "string": "0041007f"
+      }
+    },
+    {
+      "label": "Shift_JIS: a half-width katakana",
+      "charset": "Shift_JIS",
+      "hex": "b1",
+      "java": {
+        "string": "ff71"
+      }
+    },
+    {
+      "label": "EUC-KR: UHC's extension: TextDecoder reads it, the JDK does not",
+      "charset": "EUC-KR",
+      "hex": "8141",
+      "java": {
+        "string": "fffd0041"
+      }
+    },
+    {
+      "label": "EUC-KR: a character",
+      "charset": "EUC-KR",
+      "hex": "b0a1",
+      "java": {
+        "string": "ac00"
+      }
+    },
+    {
+      "label": "x-windows-949: UHC's extension",
+      "charset": "x-windows-949",
+      "hex": "8141",
+      "java": {
+        "string": "ac02"
+      }
+    },
+    {
+      "label": "Big5: HKSCS's extension: TextDecoder reads it, the JDK's Big5 does not",
+      "charset": "Big5",
+      "hex": "8740",
+      "java": {
+        "string": "fffd0040"
+      }
+    },
+    {
+      "label": "Big5-HKSCS: a character",
+      "charset": "Big5-HKSCS",
+      "hex": "8840",
+      "java": {
+        "string": "31c0"
+      }
+    },
+    {
+      "label": "EUC-JP: JIS X 0212, three bytes",
+      "charset": "EUC-JP",
+      "hex": "8fb0a1",
+      "java": {
+        "string": "4e02"
+      }
+    },
+    {
+      "label": "EUC-JP: 8F before two malformed bytes: the JDK takes all three, TextDecoder one",
+      "charset": "EUC-JP",
+      "hex": "8f0000",
+      "java": {
+        "string": "fffd"
+      }
+    },
+    {
+      "label": "EUC-JP: half-width katakana, two bytes",
+      "charset": "EUC-JP",
+      "hex": "8eb1",
+      "java": {
+        "string": "ff71"
       }
     }
   ]

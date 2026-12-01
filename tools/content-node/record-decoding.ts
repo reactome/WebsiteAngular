@@ -9,6 +9,7 @@
  *   JAVA=<a JDK 11 java> JAVAC=<javac> LIB=<the service's WEB-INF/lib> \
  *     node tools/content-node/record-decoding.ts record
  *     node tools/content-node/record-decoding.ts fuzz <count> [seed]
+ *     node tools/content-node/record-decoding.ts multibyte
  *
  * `record` writes fixtures/java-decoding.json (the cases below, labelled)
  * and fixtures/java-decoding-short.jsonl.gz (every short sequence of the
@@ -17,22 +18,46 @@
  * java-decoding.spec.ts holds node to. `fuzz` decodes
  * `count` random inputs in random charsets of the JVM's through both and
  * prints each that splits them; node refusing a charset it cannot read as
- * Java does (undefined: its own 415) is counted, not a split.
+ * Java does (undefined: its own 415) is counted, not a split. Its inputs
+ * are short, 0 to 13 bytes; long bodies are `multibyte`'s.
+ *
+ * `multibyte` (T024's fifth review) reads every byte, every two bytes and
+ * every longer form of the multi-byte charsets TextDecoder also reads
+ * through both, and writes what java-multibyte.ts may read
+ * (charset-multibyte.json), every sequence where the two differ
+ * (fixtures/java-multibyte-differences.json.gz), and the JDK's text for a
+ * body of every unit and for 300 random bodies per charset, up to 24 KB
+ * (multibyte-samples.ts), as hashes (fixtures/java-multibyte.json).
  *
  * WHEN TO RUN IT: `record` after a case is added; `fuzz` after any change
- * to a decoder. Neither sends a request to any service.
+ * to a decoder; `multibyte` after a JDK or Node upgrade, which
+ * java-decoding.spec.ts then fails on if TextDecoder reads otherwise.
+ * None sends a request to any service.
  */
 import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import { javaDecode, plainText } from './body.ts';
+import {
+  KINDS,
+  type Kind,
+  kindBytes,
+  multibyteSamples,
+  random,
+  samplesHash,
+  unitBytes,
+} from './multibyte-samples.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const OUT = path.join(HERE, 'fixtures/java-decoding.json');
 const SHORT = path.join(HERE, 'fixtures/java-decoding-short.jsonl.gz');
+const MULTIBYTE_DATA = path.join(HERE, 'charset-multibyte.json');
+const MULTIBYTE_DIFFERENCES = path.join(HERE, 'fixtures/java-multibyte-differences.json.gz');
+const MULTIBYTE_FIXTURE = path.join(HERE, 'fixtures/java-multibyte.json');
 
 /** An input: the charset Java is asked for, and the bytes in hexadecimal. */
 interface Input {
@@ -70,6 +95,7 @@ const UTF8: [string, string][] = [
   ['F8, a five-byte form', h(0xf8, 0x88, 0x80, 0x80, 0x80)],
   ['FC, a six-byte form', h(0xfc, 0x84, 0x80, 0x80, 0x80, 0x80)],
   ['FE and FF', h(0xfe, 0xff, 0x41)],
+  ['a four-byte sequence, then a malformed byte', h(0xf0, 0x9f, 0x98, 0x80, 0xff)],
   ['a lone continuation byte', h(0x41, 0x80, 0x42)],
   ['continuation bytes in a run', h(0x80, 0xbf, 0x80)],
   ['a two-byte lead at the end', h(0x41, 0xc3)],
@@ -133,10 +159,16 @@ const UTF16: [string, string, string][] = [
   ['UTF-32', 'a surrogate', h(0, 0, 0xd8, 0)],
   ['UTF-32', 'a short last group', h(0, 0, 0, 0x41, 0, 0)],
   ['UTF-32', 'a pair', h(0, 1, 0xf6, 0)],
+  ['UTF-32', 'U+FFFF, the last of the first plane', h(0, 0, 0xff, 0xff)],
+  ['UTF-32', 'U+10000, the first past it', h(0, 1, 0, 0)],
   ['UTF-32LE', 'a big-endian mark first', h(0, 0, 0xfe, 0xff, 0x41, 0, 0, 0)],
 ];
 
-/** Multi-byte charsets node does not read past ASCII (readerFor), and what Java makes of them. */
+/**
+ * Multi-byte charsets outside the UTF family, and what Java makes of them:
+ * node reads the units it and TextDecoder read alike (java-multibyte.ts)
+ * and refuses the rest; ISO-2022-JP past ASCII.
+ */
 const MULTI: [string, string, string][] = [
   ['EUC-KR', "the review's file name", h(0x6b, 0x94)],
   ['EUC-KR', 'ASCII', ascii('P04637 x')],
@@ -153,6 +185,31 @@ const MULTI: [string, string, string][] = [
   ['x-windows-949', 'a character', h(0xb0, 0xa1)],
   ['ISO-2022-JP', 'an escape', h(0x1b, 0x24, 0x42, 0x24, 0x22, 0x1b, 0x28, 0x42)],
   ['windows-1252', 'a single-byte charset, read by its table', h(0x80, 0x81, 0xe9)],
+  ['GBK', "the fifth review's ids", ascii('R-HSA-69620,') + h(0xc4, 0xe3, 0xba, 0xc3)],
+  ['GBK', '80: the JDK replaces it, TextDecoder reads U+20AC', h(0x41, 0x80, 0x42)],
+  ['GBK', 'a lead before a byte no trail', h(0x81, 0x7f, 0x41)],
+  ['GBK', 'a lead at the end', h(0x41, 0xd6)],
+  [
+    'GB18030',
+    'a 2005 mapping, U+E81E to the JDK, U+9FB4 to TextDecoder',
+    h(0x82, 0x35, 0x90, 0x37),
+  ],
+  ['GB18030', 'a two-byte and a four-byte character', h(0xd6, 0xd0, 0x81, 0x30, 0x81, 0x30)],
+  ['GB18030', 'a supplementary character', h(0x95, 0x32, 0x82, 0x36)],
+  ['Shift_JIS', '7F: DEL to the JDK, U+001A to TextDecoder', h(0x41, 0x7f)],
+  ['Shift_JIS', 'a half-width katakana', h(0xb1)],
+  ['EUC-KR', "UHC's extension: TextDecoder reads it, the JDK does not", h(0x81, 0x41)],
+  ['EUC-KR', 'a character', h(0xb0, 0xa1)],
+  ['x-windows-949', "UHC's extension", h(0x81, 0x41)],
+  ['Big5', "HKSCS's extension: TextDecoder reads it, the JDK's Big5 does not", h(0x87, 0x40)],
+  ['Big5-HKSCS', 'a character', h(0x88, 0x40)],
+  ['EUC-JP', 'JIS X 0212, three bytes', h(0x8f, 0xb0, 0xa1)],
+  [
+    'EUC-JP',
+    '8F before two malformed bytes: the JDK takes all three, TextDecoder one',
+    h(0x8f, 0x00, 0x00),
+  ],
+  ['EUC-JP', 'half-width katakana, two bytes', h(0x8e, 0xb1)],
 ];
 
 const LABELLED: Labelled[] = [
@@ -212,53 +269,59 @@ function shortInputs(): Input[] {
  */
 type JavaText = { string: string; stream?: string } | null;
 
-/** Java's text for each input (DecodeProbe). */
-function java(inputs: Input[]): JavaText[] {
+/** The probe, compiled once a run into a folder removed at exit: its java and classpath. */
+let probe: { java: string; classpath: string; dir: string } | undefined;
+function compiled() {
+  if (probe) return probe;
   const { JAVA, JAVAC, LIB } = process.env;
   if (!JAVA || !JAVAC || !LIB) {
     console.error('JAVA (a JDK 11 java), JAVAC and LIB (the service WEB-INF/lib) are needed');
     process.exit(2);
   }
   const dir = mkdtempSync(path.join(tmpdir(), 'record-decoding-'));
-  try {
-    const classpath = [path.join(LIB, '*'), dir].join(path.delimiter);
-    execFileSync(JAVAC, [
-      '--release',
-      '11',
-      '-cp',
-      classpath,
-      '-d',
-      dir,
-      path.join(HERE, 'fixtures/DecodeProbe.java'),
-    ]);
-    const input = path.join(dir, 'cases.txt');
-    writeFileSync(input, inputs.map((c) => `${c.charset}\t${c.hex}\n`).join(''));
-    const out = execFileSync(JAVA, ['-cp', classpath, 'DecodeProbe', input], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'inherit'],
-      maxBuffer: 1 << 28,
-    });
-    const lines = out.split('\n').filter((line) => line.startsWith('{'));
-    if (lines.length !== inputs.length)
-      throw new Error(`the probe answered ${String(lines.length)} of ${String(inputs.length)}`);
-    return lines.map((line, at) => {
-      const view = JSON.parse(line) as {
-        unsupported?: true;
-        string: string;
-        stream: string;
-        spring: string;
-      };
-      if (view.unsupported) return null;
-      // Both streams are InputStreamReaders, which node takes as one.
-      if (view.spring !== view.stream)
-        throw new Error(`IOUtils and StreamUtils differ on ${JSON.stringify(inputs[at])}`);
-      return view.string === view.stream
-        ? { string: view.string }
-        : { string: view.string, stream: view.stream };
-    });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  process.on('exit', () => rmSync(dir, { recursive: true, force: true }));
+  const classpath = [path.join(LIB, '*'), dir].join(path.delimiter);
+  execFileSync(JAVAC, [
+    '--release',
+    '11',
+    '-cp',
+    classpath,
+    '-d',
+    dir,
+    path.join(HERE, 'fixtures/DecodeProbe.java'),
+  ]);
+  probe = { java: JAVA, classpath, dir };
+  return probe;
+}
+
+/** Java's text for each input (DecodeProbe). */
+function java(inputs: Input[]): JavaText[] {
+  const { java: JAVA, classpath, dir } = compiled();
+  const input = path.join(dir, 'cases.txt');
+  writeFileSync(input, inputs.map((c) => `${c.charset}\t${c.hex}\n`).join(''));
+  const out = execFileSync(JAVA, ['-cp', classpath, 'DecodeProbe', input], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    maxBuffer: 1 << 30,
+  });
+  const lines = out.split('\n').filter((line) => line.startsWith('{'));
+  if (lines.length !== inputs.length)
+    throw new Error(`the probe answered ${String(lines.length)} of ${String(inputs.length)}`);
+  return lines.map((line, at) => {
+    const view = JSON.parse(line) as {
+      unsupported?: true;
+      string: string;
+      stream: string;
+      spring: string;
+    };
+    if (view.unsupported) return null;
+    // Both streams are InputStreamReaders, which node takes as one.
+    if (view.spring !== view.stream)
+      throw new Error(`IOUtils and StreamUtils differ on ${JSON.stringify(inputs[at])}`);
+    return view.string === view.stream
+      ? { string: view.string }
+      : { string: view.string, stream: view.stream };
+  });
 }
 
 const unitsOf = (text: string) => {
@@ -284,16 +347,297 @@ function nodeText(input: Input): JavaText | 'unreadable' {
 const same = (node: JavaText | 'unreadable', java: JavaText | undefined) =>
   node === 'unreadable' || JSON.stringify(node) === JSON.stringify(java);
 
-/** A small seeded generator (mulberry32), so a run can be repeated. */
-function random(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+/**
+ * The JDK's text for every input of a kind (DecodeProbe --enumerate), in
+ * order: as `new String` reads it, and as a stream does.
+ */
+function enumerate(charset: string, kind: string): { string: string; stream: string }[] {
+  const { java: JAVA, classpath } = compiled();
+  const out = execFileSync(JAVA, ['-cp', classpath, 'DecodeProbe', '--enumerate', charset, kind], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'inherit'],
+    maxBuffer: 1 << 30,
+  });
+  return out
+    .split('\n')
+    .slice(0, -1)
+    .map((line) => {
+      const [string = '', stream = string] = line.split('\t');
+      return { string, stream };
+    });
+}
+
+/** Whether units in hexadecimal hold U+FFFD. */
+const replaced = (units: string) => {
+  for (let at = 0; at < units.length; at += 4) if (units.startsWith('fffd', at)) return true;
+  return false;
+};
+
+/** The multi-byte charsets TextDecoder reads as well as the JDK (by a name or alias), and its name. */
+function multibyteCharsets(): { name: string; decoder: string }[] {
+  const { charsets } = JSON.parse(
+    readFileSync(path.join(HERE, 'charset-snapshot.json'), 'utf8')
+  ) as { charsets: { name: string; aliases: string[]; table?: string }[] };
+  return charsets.flatMap((charset) => {
+    if (charset.table) return [];
+    for (const name of [charset.name, ...charset.aliases]) {
+      let encoding: string;
+      try {
+        encoding = new TextDecoder(name).encoding;
+      } catch {
+        continue;
+      }
+      // The UTF family node reads by the JDK's rules; ISO-2022-JP keeps a
+      // state from escape to escape, so is read only as ASCII (readerFor).
+      if (encoding.startsWith('utf-') || encoding === 'replacement' || encoding === 'iso-2022-jp')
+        return [];
+      return [{ name: charset.name, decoder: name }];
+    }
+    return [];
+  });
+}
+
+/** The longer kinds of sequence each decoder has, by TextDecoder's encoding: EUC-JP's 8F, GB18030's four bytes. */
+const LONGER: Record<string, Kind[]> = { 'euc-jp': ['3-8f'], gb18030: ['3-gb', '4-gb'] };
+
+/** Runs over sorted keys: the gap from the last run's end, then the run's length. */
+function runs(keys: number[]): number[] {
+  const out: number[] = [];
+  let end = 0;
+  for (let at = 0; at < keys.length;) {
+    const start = keys[at] as number;
+    let length = 1;
+    while (keys[at + length] === start + length) length += 1;
+    out.push(start - end, length);
+    end = start + length;
+    at += length;
+  }
+  return out;
+}
+
+/** A text's units' SHA-256, its first 12 digits: what the fixture keeps of the JDK's longer answers. */
+const sha = (units: string) => createHash('sha256').update(units).digest('hex').slice(0, 12);
+
+/** A sequence's three readings: the JDK's `new String` and stream, and TextDecoder's (`node`). */
+interface Readings {
+  string: string;
+  stream: string;
+  node: string;
+}
+const alike = (r: Readings) => r.string === r.stream && r.stream === r.node;
+const allReplaced = (r: Readings) => replaced(r.string) && replaced(r.stream) && replaced(r.node);
+
+/** How the readings of a sequence differ, or undefined where they agree. */
+function howDiffer(r: Readings): string | undefined {
+  if (alike(r)) return undefined;
+  if (r.string !== r.stream) return 'string and stream';
+  if (!replaced(r.string) && !replaced(r.node)) return 'mapped otherwise';
+  if (!replaced(r.string)) return 'the JDK only';
+  if (!replaced(r.node)) return 'TextDecoder only';
+  return 'malformed, replaced otherwise';
+}
+
+/** The keys a unit list's runs hold (java-multibyte.ts). */
+function keysOf(list: number[]): number[] {
+  const keys: number[] = [];
+  let key = 0;
+  for (let at = 0; at + 1 < list.length; at += 2) {
+    key += list[at] as number;
+    for (const end = key + (list[at + 1] as number); key < end; key += 1) keys.push(key);
+  }
+  return keys;
+}
+
+/** Random bodies per charset, and their seed: a few thousand in all. */
+const SAMPLES = 300;
+
+/**
+ * `multibyte`: every byte, every two bytes, and each charset's longer forms
+ * (EUC-JP's 8F and any two bytes, 65,536; GB18030's three- and four-byte
+ * ranges, 158,760 and 1,587,600), each read by the JDK (`new String` and a
+ * stream) and by TextDecoder. Writes the singles and units both read alike
+ * (charset-multibyte.json, for java-multibyte.ts), every sequence where the
+ * readings differ with the JDK's text (fixtures/java-multibyte-differences.json.gz),
+ * and the JDK's text, as a SHA-256, for one body of every single and unit
+ * and for random bodies (multibyte-samples.ts; fixtures/java-multibyte.json).
+ */
+function recordMultibyte() {
+  const data: Record<
+    string,
+    { decoder: string; singles: string; units: Record<string, number[]> }
+  > = {};
+  const differences: Record<string, unknown> = {};
+  const report: string[] = [];
+  for (const { name, decoder } of multibyteCharsets()) {
+    const td = new TextDecoder(decoder);
+    const kinds: Kind[] = ['1', '2', ...(LONGER[td.encoding] ?? [])];
+    const read = new Map<string, Readings[]>();
+    for (const kind of kinds) {
+      const jdk = enumerate(name, kind);
+      if (jdk.length !== KINDS[kind])
+        throw new Error(`${name} ${kind}: the probe answered ${String(jdk.length)}`);
+      read.set(
+        kind,
+        jdk.map((java, at) => ({
+          ...java,
+          node: unitsOf(td.decode(Uint8Array.from(kindBytes(kind, at)))),
+        }))
+      );
+    }
+    const reading = (kind: string, at: number) => {
+      const found = read.get(kind)?.[at];
+      if (!found) throw new Error(`${name}: no reading ${kind} ${String(at)}`);
+      return found;
+    };
+    // A single: read alone alike, and whatever byte follows, its text then that byte's.
+    const singles: number[] = [];
+    for (let b1 = 0; b1 < 256; b1 += 1) {
+      const alone = reading('1', b1);
+      let free = alike(alone);
+      for (let b2 = 0; free && b2 < 256; b2 += 1) {
+        const pair = reading('2', (b1 << 8) | b2);
+        const after = reading('1', b2);
+        free =
+          pair.string === alone.string + after.string &&
+          pair.stream === alone.stream + after.stream &&
+          pair.node === alone.node + after.node;
+      }
+      if (free) singles.push(b1);
+    }
+    // A unit: read alike, with no U+FFFD, and every shorter start of it
+    // replaced by every reader, so no reader takes a part of it for a character.
+    const unit = (r: Readings, starts: Readings[]) =>
+      alike(r) && !replaced(r.string) && starts.every(allReplaced);
+    const units: Record<string, number[]> = {};
+    const twos: number[] = [];
+    for (let key = 0; key < 0x10000; key += 1)
+      if (!singles.includes(key >> 8) && unit(reading('2', key), [reading('1', key >> 8)]))
+        twos.push(key);
+    units['2'] = runs(twos);
+    if (read.has('3-8f')) {
+      const keys: number[] = [];
+      for (let key = 0; key < 0x10000; key += 1)
+        if (unit(reading('3-8f', key), [reading('1', 0x8f), reading('2', 0x8f00 | (key >> 8))]))
+          keys.push(key);
+      units['3'] = runs(keys);
+    }
+    if (read.has('4-gb')) {
+      const keys: number[] = [];
+      for (let key = 0; key < 126 * 10 * 126 * 10; key += 1) {
+        const [b1, b2] = unitBytes(4, key) as [number, number];
+        if (
+          unit(reading('4-gb', key), [
+            reading('1', b1),
+            reading('2', (b1 << 8) | b2),
+            reading('3-gb', Math.floor(key / 10)),
+          ])
+        )
+          keys.push(key);
+      }
+      units['4'] = runs(keys);
+    }
+    let bits = '';
+    for (let at = 0; at < 32; at += 1) {
+      let byte = 0;
+      for (let bit = 0; bit < 8; bit += 1) if (singles.includes(at * 8 + bit)) byte |= 1 << bit;
+      bits += byte.toString(16).padStart(2, '0');
+    }
+    data[name] = { decoder, singles: bits, units };
+
+    // Every sequence the readings differ on, by kind and how, as runs over
+    // its place in the kind; the JDK's text where it has no U+FFFD.
+    const tally: Record<string, number> = {};
+    let total = 0;
+    const byKind: Record<string, Record<string, number[]>> = {};
+    const texts: Record<string, string | [string, string]> = {};
+    for (const kind of kinds) {
+      const found: Record<string, number[]> = {};
+      for (let at = 0; at < KINDS[kind]; at += 1) {
+        const bytes = kindBytes(kind, at);
+        const r = reading(kind, at);
+        const how = howDiffer(r);
+        if (how) {
+          total += 1;
+          tally[how] = (tally[how] ?? 0) + 1;
+          (found[how] ??= []).push(at);
+          if (!replaced(r.string) || !replaced(r.stream))
+            texts[h(...bytes)] = r.stream === r.string ? r.string : [r.string, r.stream];
+        }
+      }
+      byKind[kind] = Object.fromEntries(
+        Object.entries(found).map(([how, list]) => [how, runs(list)])
+      );
+    }
+    differences[name] = { kinds: byKind, java: texts };
+    const kept = Object.entries(units).reduce((sum, [, list]) => sum + keysOf(list).length, 0);
+    report.push(
+      `${name} (${td.encoding}): ${String(singles.length)} singles, ${String(kept)} units read; ${String(total)} sequences differ ${JSON.stringify(tally)}`
+    );
+  }
+  writeFileSync(
+    MULTIBYTE_DATA,
+    `${JSON.stringify(
+      {
+        about:
+          'record-decoding.ts multibyte: the bytes (singles) and units each JDK 11 charset and TextDecoder read alike (java-multibyte.ts)',
+        icu: process.versions['icu'],
+        charsets: data,
+      },
+      null,
+      1
+    )}\n`
+  );
+  writeFileSync(
+    MULTIBYTE_DIFFERENCES,
+    gzipSync(`${JSON.stringify({ probe: 'fixtures/DecodeProbe.java', charsets: differences })}\n`, {
+      level: 9,
+    })
+  );
+
+  // One body of every single and unit per charset, and random bodies: the JDK's text, as hashes.
+  const bodies: { charset: string; bytes: Buffer }[] = [];
+  const samples: Record<string, { seed: number; inputs: string }> = {};
+  Object.entries(data).forEach(([name, { singles, units }], index) => {
+    const every: number[] = [];
+    for (let byte = 0; byte < 256; byte += 1)
+      if (
+        (Number.parseInt(singles.slice(2 * (byte >> 3), 2 * (byte >> 3) + 2), 16) >> (byte & 7)) &
+        1
+      )
+        every.push(byte);
+    for (const [length, list] of Object.entries(units))
+      for (const key of keysOf(list)) every.push(...unitBytes(Number(length) as 2 | 3 | 4, key));
+    bodies.push({ charset: name, bytes: Buffer.from(every) });
+    const seed = 1000 + index;
+    const drawn = multibyteSamples(name, SAMPLES, seed);
+    samples[name] = { seed, inputs: samplesHash(drawn) };
+    for (const sample of drawn) bodies.push({ charset: name, bytes: sample.bytes });
+  });
+  const answers = java(bodies.map((b) => ({ charset: b.charset, hex: b.bytes.toString('hex') })));
+  // Each answer as its hash, and the stream's after a `/` where it differs.
+  const hashes = new Map<string, string[]>();
+  bodies.forEach((body, at) => {
+    const answer = answers[at];
+    if (!answer) throw new Error(`no answer for ${body.charset}`);
+    const list = hashes.get(body.charset) ?? [];
+    list.push(
+      answer.stream === undefined
+        ? sha(answer.string)
+        : `${sha(answer.string)}/${sha(answer.stream)}`
+    );
+    hashes.set(body.charset, list);
+  });
+  const charsets = Object.fromEntries(
+    Object.entries(samples).map(([name, { seed, inputs }]) => {
+      const [every, ...drawn] = hashes.get(name) ?? [];
+      return [name, { every, seed, inputs, java: drawn.join(' ') }];
+    })
+  );
+  writeFileSync(
+    MULTIBYTE_FIXTURE,
+    `${JSON.stringify({ probe: 'fixtures/DecodeProbe.java', samples: SAMPLES, charsets })}\n`
+  );
+  for (const line of report) console.log(line);
 }
 
 const [mode, countText = '5000', seedText = '1'] = process.argv.slice(2);
@@ -354,7 +698,9 @@ if (mode === 'record') {
   console.log(
     `${String(inputs.length)} inputs (seed ${seedText}): ${String(split)} split, ${String(unreadable)} node refused as unreadable`
   );
+} else if (mode === 'multibyte') {
+  recordMultibyte();
 } else {
-  console.error('record, or fuzz <count> [seed]');
+  console.error('record, multibyte, or fuzz <count> [seed]');
   process.exit(2);
 }
