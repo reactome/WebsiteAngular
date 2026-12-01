@@ -33,6 +33,11 @@ const SHARED: Record<string, string[]> = {
   'reference-entities': ['java-text', 'body', 'spring', 'answers', 'objects'],
   'search-params': ['java-text', 'body', 'spring', 'answers', 'objects'],
   release: ['java-text', 'body', 'spring', 'answers', 'objects'],
+  // A multipart body as Spring's resolver reads it, in Java's charsets
+  // (spec 033 T024), and the custom interactors' worker, which reads a
+  // form's body with it off the service's thread.
+  multipart: ['java-text', 'body'],
+  'custom-interactors-worker': ['java-text', 'body', 'multipart'],
   // Above layer 6: what both search families share (T024-T025).
   'search-core': [
     'java-text',
@@ -47,11 +52,17 @@ const SHARED: Record<string, string[]> = {
 };
 /**
  * The tools beside the service that read its endpoint list or its
- * libraries -- the parity harness, the invalid-input corpus and the reaction
- * layout comparison: they may import anything, and nothing in the service
+ * libraries -- the parity harness, the invalid-input corpus, the reaction
+ * layout comparison and the multipart reader's Java probe (and its view): they may import anything, and nothing in the service
  * may import them.
  */
-const TOOLS = new Set(['diff', 'invalid-inputs', 'reaction-layout-check']);
+const TOOLS = new Set([
+  'diff',
+  'invalid-inputs',
+  'reaction-layout-check',
+  'record-multipart',
+  'multipart-java-view',
+]);
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
 /**

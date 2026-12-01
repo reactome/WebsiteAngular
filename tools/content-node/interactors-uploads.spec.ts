@@ -25,8 +25,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { consumesProblem } from './body.ts';
 import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
-import { TOKEN_APART, workerLimits, workersNow } from './custom-interactors-worker.ts';
+import { TOKEN_APART, handedOver, workerLimits, workersNow } from './custom-interactors-worker.ts';
 import type { Admitted, Request } from './endpoint.ts';
 import {
   DayCount,
@@ -36,7 +37,6 @@ import {
   rememberedClients,
   uploadsInFlight,
   uploadsUnderWay,
-  withoutExtendedFileNames,
 } from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
@@ -1736,68 +1736,6 @@ describe("T024: a form's file name as beta's Java service read it", () => {
   });
 });
 
-describe("T024's review: where a `filename*` is renamed", () => {
-  const boundary = 't024boundaryXyZ';
-  const type = `multipart/form-data; boundary=${boundary}`;
-  const part = (disposition: string, content: string) =>
-    `--${boundary}\r\nContent-Disposition: form-data; ${disposition}\r\nContent-Type: text/plain\r\n\r\n${content}\r\n--${boundary}--\r\n`;
-  const renamed = (text: string) =>
-    withoutExtendedFileNames(Buffer.from(text, 'latin1'), type).toString('latin1');
-
-  it('renames one in a part’s Content-Disposition, its value with it', () => {
-    expect(renamed(part(`name="file"; filename*=UTF-8''a.txt`, 'x'))).toBe(
-      part(`name="file"; x-ignored=${'x'.repeat(12)}`, 'x')
-    );
-  });
-
-  it('renames one in a Content-Disposition that is not the part’s first header', () => {
-    const header = (disposition: string) =>
-      `--${boundary}\r\nContent-Type: text/plain\r\nX-Other: 1\r\nContent-Disposition: form-data; ${disposition}\r\n\r\nx\r\n--${boundary}--\r\n`;
-    expect(renamed(header(`name="file"; filename*=UTF-8''a.txt`))).toBe(
-      header(`name="file"; x-ignored=${'x'.repeat(12)}`)
-    );
-  });
-
-  it('renames every attribute undici reads as `filename*`, with no `;` before it', () => {
-    for (const before of ['x=1 ', 'x="1" ', 'x=1;', ''])
-      expect(
-        renamed(part(`name="file"; filename="a.txt"; ${before}filename*=UTF-8''b.txt`, 'x'))
-      ).toBe(part(`name="file"; filename="a.txt"; ${before}x-ignored=${'x'.repeat(12)}`, 'x'));
-    // Its value ends at a blank, and what follows is read on.
-    expect(renamed(part(`name="file"; filename*=UTF-8''b.txt x="1"; filename="a.txt"`, 'x'))).toBe(
-      part(`name="file"; x-ignored=${'x'.repeat(12)} x="1"; filename="a.txt"`, 'x')
-    );
-  });
-
-  it('leaves one inside a quoted value, which undici reads to the next quote', () => {
-    const text = part(`name="file"; filename="a; filename*=b"`, 'x');
-    expect(renamed(text)).toBe(text);
-  });
-
-  it('renames one after a quote undici closes, a backslash before it or not', () => {
-    // undici has no escapes: `"a\"` is the value `a\`, and what follows is read as attributes.
-    expect(renamed(part(`name="file"; filename="a\\"; filename*=UTF-8''e.txt; z="q"`, 'x'))).toBe(
-      part(`name="file"; filename="a\\"; x-ignored=${'x'.repeat(12)}; z="q"`, 'x')
-    );
-  });
-
-  it('leaves a part’s content alone, a `--boundary` within a line among it', () => {
-    const text = part(
-      `name="file"; filename="a.txt"`,
-      `A\tB --${boundary}\r\nContent-Disposition: form-data; filename*=x\r\n\r\nC\tD`
-    );
-    expect(renamed(text)).toBe(text);
-  });
-
-  it('reads a body of many delimiters in time linear in its size', () => {
-    // `--B` over and over (a megabyte), then one header end: each was a part's start, read to the end.
-    const body = Buffer.from(`${'--B'.repeat(350_000)}\r\n\r\n`, 'latin1');
-    const started = performance.now();
-    withoutExtendedFileNames(body, 'multipart/form-data; boundary=B');
-    expect(performance.now() - started).toBeLessThan(500);
-  });
-});
-
 describe("T024's review: a quoted file name holding `filename*`", () => {
   it('is the file name, as Java reads it', async () => {
     const boundary = 't024boundaryXyZ';
@@ -1850,8 +1788,189 @@ describe("T024's second review: a file name `filename*` never chooses", () => {
     expect(await named(`filename="a.txt"; filename*=ISO-8859-1''b.txt`)).toBe('a.txt');
   });
 
-  it('never takes the sender’s `filename*` after an escaped quote (declared: Java reads the quote as escaped)', async () => {
-    // Java: `"; filename*=UTF-8''e.txt; z="q`; undici reads `a\`, which CommonsMultipartFile's cut leaves empty.
-    expect(await named(`filename="a\\"; filename*=UTF-8''e.txt; z="q"`)).toBeUndefined();
+  it('reads a quote escaped by a backslash as Java does, the file name running on past it', async () => {
+    // ParameterParser: the escaped quote does not close the value, and the
+    // outer quotes go (MultipartProbe; it was undici's `a\` before T024's third review).
+    expect(await named(`filename="a\\"; filename*=UTF-8''e.txt; z="q"`)).toBe(
+      `"; filename*=UTF-8''e.txt; z="q`
+    );
   });
+});
+
+describe("T024's third review: a form read as commons-fileupload 1.4 reads it, on a worker", () => {
+  const content = readFileSync(new URL('tuple-header.txt', CORPUS));
+  const FORM = { 'content-type': 'multipart/form-data; boundary=XB' };
+  const MIXED_PART =
+    '--XB\r\nContent-Disposition: form-data; name="f"\r\nContent-Type: multipart/mixed';
+  /** Java's 500 of `message`, as beta's Java service answered each body below. */
+  const java500 = (message: string) =>
+    `{"code":500,"reason":"INTERNAL_SERVER_ERROR","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":[${JSON.stringify(message)}],"targets":null}`;
+  const nested = (exception: string) =>
+    java500(`Failed to parse multipart servlet request; nested exception is ${exception}`);
+  const answers: [label: string, type: Record<string, string>, body: Buffer, answer: string][] = [
+    [
+      'a file part not ended',
+      FORM,
+      Buffer.from(
+        '--XB\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nP1\tP2\n'
+      ),
+      nested(
+        'org.apache.commons.fileupload.FileUploadBase$IOFileUploadException: Processing of multipart/form-data request failed. Stream ended unexpectedly'
+      ),
+    ],
+    [
+      'no boundary',
+      { 'content-type': 'multipart/form-data' },
+      Buffer.from(
+        '--XB\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nP1\tP2\n'
+      ),
+      nested(
+        'org.apache.commons.fileupload.FileUploadException: the request was rejected because no multipart boundary was found'
+      ),
+    ],
+    [
+      'a boundary of 4,092 bytes',
+      { 'content-type': `multipart/form-data; boundary=${'b'.repeat(4092)}` },
+      Buffer.from('--XB--'),
+      nested(
+        'org.apache.commons.fileupload.FileUploadBase$InvalidContentTypeException: The boundary specified in the Content-type header is too long'
+      ),
+    ],
+    [
+      'a mixed part with a boundary of another length',
+      FORM,
+      Buffer.from(`${MIXED_PART}; boundary=YYY\r\n\r\nx\r\n--XB--\r\n`),
+      nested(
+        'org.apache.commons.fileupload.FileUploadException: The length of a boundary token cannot be changed'
+      ),
+    ],
+    [
+      'a mixed part with no boundary (a NullPointerException)',
+      FORM,
+      Buffer.from(`${MIXED_PART}\r\n\r\nx\r\n--XB--\r\n`),
+      java500('Something unexpected happened and the error has been reported.'),
+    ],
+    [
+      'a mixed part whose delimiter ends the body',
+      FORM,
+      Buffer.from(`${MIXED_PART}; boundary=YB\r\n\r\n--YB`),
+      java500('arraycopy: length -1 is negative'),
+    ],
+    [
+      'a name field in a charset Java does not have',
+      FORM,
+      Buffer.from(
+        '--XB\r\nContent-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=bogus\r\n\r\nx\r\n--XB--\r\n'
+      ),
+      java500(`Invalid mime type "text/plain; charset=bogus": unsupported charset 'bogus'`),
+    ],
+    [
+      'another multipart type, a field of a type MediaType refuses',
+      { 'content-type': 'multipart/mixed; boundary=XB' },
+      Buffer.from(
+        '--XB\r\nContent-Disposition: form-data; name="a"\r\nContent-Type: nope\r\n\r\nhello\r\n--XB--\r\n'
+      ),
+      java500(`Invalid mime type "nope": does not contain '/'`),
+    ],
+    [
+      'a NUL in the file name',
+      FORM,
+      Buffer.concat([
+        Buffer.from(
+          '--XB\r\nContent-Disposition: form-data; name="file"; filename="a\0b.txt"\r\n\r\n',
+          'latin1'
+        ),
+        content,
+        Buffer.from('\r\n--XB--\r\n'),
+      ]),
+      java500('Invalid file name: a\\0b.txt'),
+    ],
+  ];
+
+  it.each(answers)('answers %s as beta’s Java service did', async (_, type, body, answer) => {
+    const sent = await post('tuple/form?name=t024-exc', body, type);
+    expect(sent).toMatchObject({ status: 500, body: answer });
+  });
+
+  it('hands a large body’s own bytes to the worker, and only a copy of a small one', () => {
+    // A small body may share Node's pool with other buffers: handing its
+    // buffer over would empty theirs.
+    const small = Buffer.from('--XB--');
+    const neighbour = Buffer.from('kept');
+    expect(small.buffer).toBe(neighbour.buffer);
+    const copied = handedOver(small);
+    expect(copied.buffer).not.toBe(small.buffer);
+    expect(Buffer.from(copied).toString()).toBe('--XB--');
+    // Past half the pool's size, Buffer.concat allocates apart.
+    const large = Buffer.concat([Buffer.alloc(Buffer.poolSize, 'a'), Buffer.from('b')]);
+    expect(handedOver(large).buffer).toBe(large.buffer);
+  });
+
+  it('leaves the service’s thread free while it reads a crafted form of 50 MB', async () => {
+    // 4.7 million empty parts: seconds of reading, on the worker.
+    const unit = Buffer.from('\r\n--B\r\n\r\n\r\n');
+    const count = Math.floor((50 * 1024 * 1024 - 8) / unit.length);
+    const body = Buffer.concat([Buffer.alloc(unit.length * count, unit), Buffer.from('\r\n--B--')]);
+    let last = performance.now();
+    let longest = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 20);
+    try {
+      // Read whole, with no `name`: Spring's 400.
+      const sent = await post('tuple/form', body, {
+        'content-type': 'multipart/form-data; boundary=B',
+      });
+      expect(sent.status).toBe(400);
+    } finally {
+      clearInterval(timer);
+    }
+    expect(longest).toBeLessThan(1_000);
+  }, 120_000);
+});
+
+describe("T024's third review: every recorded multipart case, through the service", () => {
+  const recorded = JSON.parse(
+    readFileSync(new URL('fixtures/multipart-java.json', import.meta.url), 'utf8')
+  ) as {
+    cases: {
+      label: string;
+      type: string;
+      query: string | null;
+      body: string;
+      java: {
+        resolved: 'ok' | { class: string };
+        name?: string | null;
+        file?: { size: number } | null;
+      };
+    }[];
+  };
+  /**
+   * Spring's status for the probe's verdict: the resolver's exception the
+   * 500; then the mapping's 415 for a type it does not take (as
+   * consumesProblem reads it: another multipart type, or one MediaType cannot parse); no `name` the
+   * 400; no `file` the 500; and every recorded file Tika refuses (none is a
+   * tuple file), the 415.
+   */
+  const status = (c: (typeof recorded.cases)[number]) => {
+    if (c.java.resolved !== 'ok') return 500;
+    if (consumesProblem(c.type, [['multipart', 'form-data']]) !== undefined) return 415;
+    if (c.java.name == null) return 400;
+    return c.java.file ? 415 : 500;
+  };
+
+  it('answers each with the status Java’s verdict gives', async () => {
+    const statuses: [string, number][] = [];
+    for (const c of recorded.cases) {
+      const sent = await post(
+        `tuple/form${c.query === null ? '' : `?${c.query}`}`,
+        Buffer.from(c.body, 'base64'),
+        { 'content-type': c.type }
+      );
+      statuses.push([c.label, sent.status]);
+    }
+    expect(statuses).toEqual(recorded.cases.map((c) => [c.label, status(c)]));
+  }, 120_000);
 });

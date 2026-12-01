@@ -1,0 +1,135 @@
+// @vitest-environment node
+//
+// The multipart reader (multipart.ts) against the Java ContentService's own
+// multipart resolver (spec 033 T024): every case in
+// fixtures/multipart-java.json, each with the verdict
+// fixtures/MultipartProbe.java gave on the deployed libraries, recorded by
+// record-multipart.ts, which also runs the differential fuzz.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { multipartBoundary, readForm, readMultipart } from './multipart.ts';
+import { type ProbeView, nodeView } from './multipart-java-view.ts';
+
+const recorded = JSON.parse(
+  readFileSync(new URL('fixtures/multipart-java.json', import.meta.url), 'utf8')
+) as {
+  cases: { label: string; type: string; query: string | null; body: string; java: ProbeView }[];
+};
+
+describe('a multipart body, as the Java service’s multipart resolver reads it', () => {
+  it('holds the cases a review has raised', () => {
+    const labels = recorded.cases.map((c) => c.label);
+    for (const label of [
+      'a tab in a filename* value',
+      'a header name among blanks and tabs',
+      'a quoted boundary holding =',
+      'a non-ASCII boundary, one byte',
+      'a part whose headers pass 10,240 bytes',
+      'LF alone after the first delimiter',
+      'name* alone',
+      'an escaped quote',
+      'an unescaped quote inside a value',
+      'text after a closing quote',
+      'blanks inside an unquoted value',
+      'no ; between parameters',
+      'a folded Content-Disposition',
+      'the boundary given twice, the last taken',
+    ])
+      expect(labels).toContain(label);
+    expect(recorded.cases.length).toBeGreaterThan(100);
+  });
+
+  it.each(recorded.cases.map((c) => [c.label, c] as const))('%s', (_, c) => {
+    const node = nodeView(c.type, c.query, Buffer.from(c.body, 'base64'));
+    // A type that is not multipart never reaches the resolver.
+    if (!c.java.multipart) expect(node).toMatchObject({ multipart: false });
+    else expect(node).toEqual(c.java);
+  });
+
+  it('takes the last boundary, as ISO-8859-1 bytes, `?` past them', () => {
+    expect(multipartBoundary('multipart/form-data; boundary=a; boundary=b')).toEqual(
+      Buffer.from('b')
+    );
+    expect(multipartBoundary('multipart/form-data; boundary=a; boundary')).toBeNull();
+    expect(multipartBoundary('multipart/form-data; boundary="=?UTF-8?B?4oKs?="')).toEqual(
+      Buffer.from('?')
+    );
+    expect(multipartBoundary('multipart/form-data; boundary=é')).toEqual(Buffer.from([0xe9]));
+  });
+});
+
+describe('a crafted body of 50 MB, the most an upload may be', () => {
+  const MB50 = 50 * 1024 * 1024;
+  /** `unit` repeated to 50 MB, then `tail`. */
+  const fill = (unit: string, tail: string) => {
+    const bytes = Buffer.from(unit, 'latin1');
+    const count = Math.floor((MB50 - tail.length) / bytes.length);
+    return Buffer.concat([Buffer.alloc(bytes.length * count, bytes), Buffer.from(tail, 'latin1')]);
+  };
+  const FORM = 'multipart/form-data; boundary=B';
+  const part = (headers: string) => `--B\r\n${headers}\r\n\r\n\r\n`;
+  const bodies: [label: string, type: string, body: () => Buffer][] = [
+    ['empty parts, 4.7 million of them', FORM, () => fill('\r\n--B\r\n\r\n\r\n', '\r\n--B--')],
+    // The second review's quadratic trim: blanks around header names.
+    [
+      'header names among 10 KB of blanks',
+      FORM,
+      () =>
+        fill(part(`${' '.repeat(5050)}Content-Disposition${' '.repeat(5050)}: form-data`), '--B--'),
+    ],
+    [
+      '10 KB of parameters in each part',
+      FORM,
+      () => fill(part(`Content-Disposition: form-data${'; x=1'.repeat(2030)}`), '--B--'),
+    ],
+    [
+      '10 KB of RFC 2047 words in each file name',
+      FORM,
+      () =>
+        fill(
+          part(
+            `Content-Disposition: form-data; name="n"; filename="${'=?UTF-8?Q?a?= '.repeat(700)}"`
+          ),
+          '--B--'
+        ),
+    ],
+    [
+      '10 KB of escaped quotes in each value',
+      FORM,
+      () => fill(part(`Content-Disposition: form-data; name="${'\\"'.repeat(5050)}"`), '--B--'),
+    ],
+    [
+      'folded lines in each part',
+      FORM,
+      () => fill(part(`Content-Disposition: form-data;${'\r\n x=1;'.repeat(1400)}`), '--B--'),
+    ],
+    [
+      'a delimiter almost matched over and over, a boundary of 4,001 bytes',
+      `multipart/form-data; boundary=${'a'.repeat(4000)}b`,
+      () =>
+        Buffer.concat([
+          Buffer.from(`--${'a'.repeat(4000)}b\r\nContent-Disposition: form-data; name="f"\r\n\r\n`),
+          Buffer.alloc(MB50, `\r\n--${'a'.repeat(3990)}`),
+        ]),
+    ],
+  ];
+
+  it.each(bodies)('reads %s in time linear in its size', (_, type, make) => {
+    const body = make();
+    const started = performance.now();
+    const read = readForm(body, type);
+    const took = performance.now() - started;
+    expect(read).toBeDefined();
+    // Measured at 0.2 to 8 s on the development host; a reading quadratic in
+    // the body (the second review's trim took 24 s for 2 MB) takes hours.
+    expect(took).toBeLessThan(30_000);
+  });
+
+  it('reads each part’s headers once, however many delimiters precede them', () => {
+    // `--B` over and over: each a delimiter with no line end, so no part.
+    const body = Buffer.alloc(MB50, '--B');
+    const started = performance.now();
+    expect(readMultipart(body, FORM)).toEqual({ read: true });
+    expect(performance.now() - started).toBeLessThan(2_000);
+  });
+}, 300_000);

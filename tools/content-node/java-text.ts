@@ -247,23 +247,27 @@ export class JavaNumberFormat extends Error {}
  * line and paragraph separators but the no-break ones, and the ASCII controls
  * \t-\r and \u001C-\u001F.
  */
+const JAVA_WHITESPACE_RANGES: [number, number][] = [
+  [0x09, 0x0d],
+  [0x1c, 0x20],
+  [0x1680, 0x1680],
+  [0x2000, 0x2006],
+  [0x2008, 0x200a],
+  [0x2028, 0x2029],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+];
 const JAVA_WHITESPACE = new RegExp(
-  `[${(
-    [
-      [0x09, 0x0d],
-      [0x1c, 0x20],
-      [0x1680, 0x1680],
-      [0x2000, 0x2006],
-      [0x2008, 0x200a],
-      [0x2028, 0x2029],
-      [0x205f, 0x205f],
-      [0x3000, 0x3000],
-    ] satisfies [number, number][]
-  )
-    .map(([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`)
-    .join('')}]`,
+  `[${JAVA_WHITESPACE_RANGES.map(
+    ([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`
+  ).join('')}]`,
   'g'
 );
+
+/** Character.isWhitespace(char) for one UTF-16 code unit, as JAVA_WHITESPACE. */
+export function isJavaWhitespace(code: number): boolean {
+  return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
+}
 
 /**
  * An element a loop's bound says is there, which noUncheckedIndexedAccess

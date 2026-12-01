@@ -5,7 +5,7 @@
  * service.ts.
  */
 import { readFileSync } from 'node:fs';
-import { javaParseDouble, javaTrim, present } from './java-text.ts';
+import { javaParseDouble, javaTrim, javaUtf8, present } from './java-text.ts';
 import { JavaHashMap } from './java-hashmap.ts';
 
 /**
@@ -285,6 +285,25 @@ const EXACT: Record<string, Decoder> = {
  * undefined: a pure double-byte code page, or bytes past ASCII in a
  * charset TextDecoder does not know.
  */
+/**
+ * Bytes as `new String(bytes, name)` reads them on the service's JVM, a
+ * malformed sequence U+FFFD: null where Java has no charset of that name
+ * (its UnsupportedEncodingException), undefined where this cannot read
+ * these bytes as Java would (readerFor). UTF-8 by the JDK's own decoder
+ * (javaUtf8), whose replacements differ from TextDecoder's.
+ */
+export function javaDecode(bytes: Buffer, name: string): string | null | undefined {
+  const charset = javaCharset(name);
+  if (!charset) return null;
+  if (charset.name === 'UTF-8') return javaUtf8(bytes);
+  return readerFor(charset, bytes)?.(bytes);
+}
+
+/** The canonical name of the charset Charset.forName finds for `name`, or undefined. */
+export function javaCharsetName(name: string): string | undefined {
+  return javaCharset(name)?.name;
+}
+
 function readerFor(charset: JavaCharset, body: Buffer): Decoder | undefined {
   const exact = EXACT[charset.name];
   if (exact) return exact;
