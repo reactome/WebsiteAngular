@@ -44,7 +44,10 @@
  *   by them; a file kept counts however the upload ended, its visitor gone
  *   among the ways): each with Retry-After, once no stored copy is found
  *   (before an upload is parsed or a registration written) when nothing
- *   is left, else as the file passes what is left, nothing kept;
+ *   is left, else as the file passes what is left, nothing kept; so with
+ *   nothing left, an upload the parser would refuse (Java's 400 or 500) is
+ *   that 429 or 503, and any refused upload has had its body read (or its
+ *   address fetched) and a worker's place first, to know its token;
  * - Retry-After is the seconds until enough of what is counted stops being
  *   counted, or UNDER_WAY_RETRY_SECONDS (5) when only uploads under way
  *   stand in the way;
@@ -60,9 +63,11 @@
  * - a store at CUSTOM_INTERACTORS_MAX_BYTES makes room by removing the
  *   least recently read of its files, however recent (Java: only those
  *   unread for a week); the 503 only when nothing can be removed;
- * - a multipart body node cannot parse is the 500 without Java's nested
- *   detail (any multipart/* body is read first, as commons-fileupload does,
- *   so a broken one is the 500 before the 415);
+ * - a form's field or file name, or its `name` field, in a multi-byte
+ *   charset other than the UTF family (GBK, Shift_JIS, EUC-KR and the like)
+ *   with bytes past ASCII, which node cannot read as Java does, is node's
+ *   own 415 naming the charset; a text/plain body in one likewise
+ *   (body.ts's readerFor);
  * - an address is fetched once, within user-address-fetch's bounds (T021).
  *
  * **The read by token**, /interactors/token/{token}: the interactors a
@@ -141,15 +146,20 @@ import {
   tokenFileSize,
 } from './custom-interactors-store.ts';
 import {
+  type FormRefused,
+  FormRefusal,
+  type FormUpload,
   TOKEN_APART,
+  type TextUpload,
   type UploadKept,
   VisitorGone,
+  handedOver,
   readTokenApart,
   storeUploadApart,
   workerLimits,
 } from './custom-interactors-worker.ts';
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
-import { hashSetOf } from './java-text.ts';
+import { hashSetOf, javaUtf8 } from './java-text.ts';
 import {
   type AnswerInteraction,
   JavaAnswerFailure,
@@ -957,29 +967,55 @@ const quotaFailure = (request: Request, failure: unknown, refused: DayRefusal | 
     : undefined;
 
 /**
+ * A form refused once read, as Spring answers it: the mapping's 415 (its
+ * message `problem`, as consumesProblem gives it), the 400 for no `name`,
+ * Java's own 500 for no `file` part, the 415 with no message for a file
+ * Tika does not take; or node's own 415 for a charset it cannot read.
+ */
+function formRefusal(request: Request, refused: FormRefused, problem: string | undefined): Answer {
+  if (refused === 'consumes')
+    return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem ?? null);
+  if (refused === 'name') return javaError(request, 400, 'BAD_REQUEST', requiredString('name'));
+  if (refused === 'file')
+    return javaError(
+      request,
+      500,
+      'INTERNAL_SERVER_ERROR',
+      "Required request part 'file' is not present"
+    );
+  if (refused === 'unsupported') return unsupported(request);
+  return javaError(
+    request,
+    415,
+    'UNSUPPORTED_MEDIA_TYPE',
+    `This service cannot read a form field in ${refused.unreadable}`
+  );
+}
+
+/**
  * An upload's content stored (or found stored) and answered as Java's
  * TupleResult: parsed, scored with T009's ontology, and written on a worker
- * (custom-interactors-worker), never on the service's thread.
+ * (custom-interactors-worker), never on the service's thread. A form's
+ * body is read there first, and refused as Spring refuses it (formRefusal,
+ * with `problem` the mapping's 415).
  */
 async function stored(
   request: Request,
-  name: string,
-  fileName: string | null,
-  content: string
+  upload: TextUpload | { form: FormUpload },
+  problem?: string
 ): Promise<Answer> {
   const count = dailyStored.begin(clientOf(request));
   let written = 0;
   try {
     const kept = await storeUploadApart(
-      name,
-      fileName,
-      content,
+      upload,
       visitorGone(request),
       { check: count.check, allow: count.allow },
       (bytes) => (written = bytes)
     );
     return json(tupleJson(kept));
   } catch (failure) {
+    if (failure instanceof FormRefusal) return formRefusal(request, failure.refused, problem);
     return quotaFailure(request, failure, count.refused()) ?? uploadFailure(request, failure);
   } finally {
     // Counted however it ended: its visitor gone after its file was put in place too.
@@ -1054,8 +1090,11 @@ function textUpload(request: Request, method: string) {
   return { name, body };
 }
 
-/** Bytes read as IOUtils.toString(stream, UTF_8) reads them: Java's decoder, malformed input U+FFFD. */
-const utf8Text = (bytes: Buffer) => plainText(bytes, 'text/plain;charset=UTF-8') ?? '';
+/**
+ * Bytes read as IOUtils.toString(stream, UTF_8) reads them: the JDK's
+ * decoder (javaUtf8), each malformed sequence one U+FFFD by its rules.
+ */
+const utf8Text = (bytes: Buffer) => javaUtf8(bytes);
 
 /** isAcceptedContentType's 415: UnsupportedMediaTypeException, which has no message. */
 const unsupported = (request: Request) => javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', null);
@@ -1064,7 +1103,7 @@ const unsupported = (request: Request) => javaError(request, 415, 'UNSUPPORTED_M
 async function contentUpload(request: Request): Promise<Answer> {
   const upload = textUpload(request, CONTENT_METHOD);
   if (upload.answer) return upload.answer;
-  return stored(request, upload.name, null, upload.body);
+  return stored(request, { name: upload.name, fileName: null, content: upload.body });
 }
 
 /**
@@ -1099,7 +1138,7 @@ async function urlUpload(request: Request): Promise<Answer> {
       return javaError(request, caught.status, caught.reason, caught.javaMessage);
     }
     if (!acceptedUpload(content)) return unsupported(request);
-    return await stored(request, upload.name, fileName, utf8Text(content));
+    return await stored(request, { name: upload.name, fileName, content: utf8Text(content) });
   } catch (failure) {
     return uploadFailure(request, failure);
   }
@@ -1121,113 +1160,34 @@ function tooLargeForm(request: Request): Answer {
 }
 
 /**
- * Whether commons-fileupload 1.4 fails to read a multipart body, where
- * Spring answers the 500 before any mapping. Its ParameterParser splits the
- * type's parameters on whichever of `;` and `,` comes first, names in lower
- * case; without a `boundary`, it fails ("no multipart boundary was
- * found"). It then reads each delimiter by skipPreamble, which 1.4 never
- * stops using (FileItemIteratorImpl sets skipPreamble only to true): the
- * next `--boundary` anywhere, then a line end (CRLF, or LF alone) for a
- * part to follow; anything else is taken as the end, with no fault. Only a
- * part fails it: its headers not ended (CRLFCRLF) within 10,240 bytes, or
- * its content not ended by a delimiter (CRLF `--boundary`): "Stream ended
- * unexpectedly". A part that is itself multipart (a form field of type
- * multipart/mixed) is not walked into. Each verdict as
- * fixtures/MultipartProbe.java gives it on the deployed libraries.
- */
-function multipartUnreadable(body: Buffer, contentType: string): boolean {
-  const separator = [';', ',']
-    .filter((c) => contentType.includes(c))
-    .sort((a, b) => contentType.indexOf(a) - contentType.indexOf(b))[0];
-  const boundary = separator
-    ? contentType
-        .split(separator)
-        .slice(1)
-        .map((parameter) => parameter.split('='))
-        .find(([name]) => name?.trim().toLowerCase() === 'boundary')?.[1]
-        ?.trim()
-        .replace(/^"(.*)"$/s, '$1')
-    : undefined;
-  if (!boundary) return true;
-  const delimiter = Buffer.from(`\r\n--${boundary}`, 'latin1');
-  /** Where a part begins after the next `--boundary` from `from`, or null: no more parts. */
-  const partAfter = (from: number): number | null => {
-    const found = body.indexOf(delimiter.subarray(2), from);
-    if (found < 0) return null;
-    const at = found + delimiter.length - 2;
-    if (body[at] === 0x0a) return at + 1;
-    return body[at] === 0x0d && body[at + 1] === 0x0a ? at + 2 : null;
-  };
-  for (let part = partAfter(0); part !== null;) {
-    const headersEnd = body.indexOf('\r\n\r\n', part);
-    if (headersEnd < 0 || headersEnd + 4 - part > 10_240) return true;
-    const next = body.indexOf(delimiter, headersEnd + 4);
-    if (next < 0) return true;
-    part = partAfter(next + 2);
-  }
-  return false;
-}
-
-/**
  * /upload/tuple/form: the `file` part of a multipart form, its type sniffed
  * as Java sniffs it (tika-sniff), stored under its file name as
- * CommonsMultipartFile gives it (the part after the last `/` or `\`).
+ * CommonsMultipartFile gives it (the part after the last `/` or `\\`).
+ * Spring's multipart resolver reads any multipart/* request before anything
+ * is mapped (commons-fileupload's isMultipartContent): too large, the 413;
+ * then the body as it reads it (multipart.ts), its 500 for one it cannot
+ * read; and only then the mapping's 415 for anything but multipart/form-data,
+ * the `name`, the `file`. That reading is the worker's (formText), on the
+ * body handed over to it: this thread looks at nothing but the headers.
  */
 async function formUpload(request: Request): Promise<Answer> {
-  const contentType = (request.get?.('content-type') ?? '').trim();
-  // The multipart resolver reads any multipart/* request before anything is
-  // mapped (commons-fileupload's isMultipartContent): too large, the 413; a
-  // body it cannot read, the 500; and only then the mapping's 415 for
-  // anything but multipart/form-data.
-  let form: FormData | undefined;
-  if (/^multipart\//i.test(contentType)) {
-    if (request.tooLarge) return tooLargeForm(request);
-    const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
-    const unparsable = javaError(
-      request,
-      500,
-      'INTERNAL_SERVER_ERROR',
-      'Failed to parse multipart servlet request'
-    );
-    // Not a form: only whether commons-fileupload could read it matters, the 415 next.
-    if (!/^multipart\/form-data(?![^;\s])/i.test(contentType)) {
-      if (multipartUnreadable(body, contentType)) return unparsable;
-    } else
-      try {
-        // A view of the body's bytes, not a copy of them.
-        const view =
-          body.buffer instanceof ArrayBuffer
-            ? new Uint8Array(body.buffer, body.byteOffset, body.length)
-            : new Uint8Array(body);
-        form = await new Response(view, { headers: { 'content-type': contentType } }).formData();
-      } catch {
-        return unparsable;
-      }
-    // Read: the bytes are not held while the upload waits for a worker.
-    request.body = undefined;
-  }
+  // Only blanks and tabs, as Tomcat strips a header's value: U+00A0 stays,
+  // and neither commons-fileupload nor Spring takes it for a blank.
+  const contentType = (request.get?.('content-type') ?? '').replace(/^[ \t]+|[ \t]+$/g, '');
   const problem = consumesProblem(request.get?.('content-type'), [['multipart', 'form-data']]);
-  if (problem || !form) return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem ?? null);
-  // DefaultMultipartHttpServletRequest.getParameterValues: the form's values,
-  // then the query's (MultipartProbe, on the deployed libraries).
-  const fields = form.getAll('name').filter((value) => typeof value === 'string');
-  const name = stringParameter([...fields, ...(queryParameters(request).get('name') ?? [])]);
-  if (name === undefined) return javaError(request, 400, 'BAD_REQUEST', requiredString('name'));
-  const file = form.getAll('file').find((value) => typeof value !== 'string');
-  if (file === undefined)
-    return javaError(
-      request,
-      500,
-      'INTERNAL_SERVER_ERROR',
-      "Required request part 'file' is not present"
-    );
-  const bytes = Buffer.from(await file.arrayBuffer());
-  // Java's isEmpty() is its 415 too, and Tika takes no empty file as text.
-  if (!acceptedUpload(bytes)) return unsupported(request);
-  const fileName = file.name.slice(
-    Math.max(file.name.lastIndexOf('/'), file.name.lastIndexOf('\\')) + 1
-  );
-  return stored(request, name, fileName, utf8Text(bytes));
+  if (!/^multipart\//i.test(contentType))
+    return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem ?? null);
+  if (request.tooLarge) return tooLargeForm(request);
+  const body = Buffer.isBuffer(request.body) ? request.body : Buffer.alloc(0);
+  const form: FormUpload = {
+    body: handedOver(body),
+    contentType,
+    consumes: !problem && /^multipart\/form-data(?![^;\s])/i.test(contentType),
+    queryNames: queryParameters(request).get('name') ?? [],
+  };
+  // Handed over: the bytes are not held here while the upload waits for a worker.
+  request.body = undefined;
+  return stored(request, { form }, problem);
 }
 
 /**

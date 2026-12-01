@@ -30,6 +30,9 @@ tools/content-node/upper-case-jdk11.json
 tools/content-node/tika-magic.json
 tools/content-node/fixtures/java-urls.json
 tools/content-node/fixtures/custom-interactors-read-back/*.json
+# The multipart resolver's verdicts (MultipartProbe.java, spec 033 T024), as
+# record-multipart.ts writes them.
+tools/content-node/fixtures/multipart-java.json
 
 # Generated, not authored
 # Written by tools/content-node/snapshot-jsoup/JsoupTables.java from Jsoup's jar.

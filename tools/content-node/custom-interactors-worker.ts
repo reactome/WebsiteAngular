@@ -9,6 +9,10 @@
  * - **A large upload's token read** (TOKEN_APART and more): a file of
  *   hundreds of megabytes takes seconds to read and parse (4.5 s for
  *   339 MB), which on the service's thread would hold every other request.
+ * - **A multipart body read** (T024): a form upload's, or another
+ *   multipart type's, read as the Java service's multipart resolver reads
+ *   it (multipart.ts), which for 50 MB of crafted parts takes seconds; the
+ *   service's thread only hands the body over.
  *
  * On a worker it stops nothing else, and it is bounded:
  * - its heap (workerLimits.heapMb, readHeapMb): past it the worker alone
@@ -51,10 +55,13 @@ import {
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import { pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
+import { javaUtf8 } from './java-text.ts';
 import { StoreRefusal, readToken, reserveRoom, storeUpload } from './custom-interactors-store.ts';
+import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
 import { JavaAnswerFailure } from './psicquic-answer.ts';
 import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
+import { acceptedUpload } from './tika-sniff.ts';
 
 /**
  * Each kind's bounds: the most heap a worker may take, in MB; the most
@@ -91,12 +98,47 @@ export interface UploadKept {
   warnings: string[];
 }
 
-/** An upload as the worker is given it: `aside` its file's name until whole. */
-interface UploadJob {
-  kind: 'custom-interactors-upload';
+/**
+ * A form upload's request as the worker reads it: the body (handed over,
+ * not copied, where it is the request's own), its Content-Type, whether
+ * the mapping takes that type (multipart/form-data; else, once the body is
+ * read, the 415), and the query's `name` values, which Spring gives after
+ * the form's.
+ */
+export interface FormUpload {
+  body: Uint8Array;
+  contentType: string;
+  consumes: boolean;
+  queryNames: string[];
+}
+
+/** An upload's text, its name and its file's name, as storeUpload takes them. */
+export interface TextUpload {
   name: string;
   fileName: string | null;
   content: string;
+}
+
+/**
+ * Why a form is refused once read, for the endpoint to answer as Spring
+ * does: its type not the mapping's (the 415), no `name` (the 400), no
+ * `file` (the 500), a file Tika does not take (the 415); or a `name` or a
+ * header's encoded word in a charset node cannot read as Java does (node's
+ * own 415).
+ */
+export type FormRefused = 'consumes' | 'name' | 'file' | 'unsupported' | { unreadable: string };
+export class FormRefusal extends Error {
+  readonly refused: FormRefused;
+  constructor(refused: FormRefused) {
+    super(typeof refused === 'string' ? refused : `unreadable in ${refused.unreadable}`);
+    this.refused = refused;
+  }
+}
+
+/** An upload as the worker is given it: `aside` its file's name until whole. */
+interface UploadJob {
+  kind: 'custom-interactors-upload';
+  upload: TextUpload | { form: FormUpload };
   aside: string;
   afterLinkMs: number;
   afterAnswerMs: number;
@@ -119,6 +161,7 @@ type Outcome =
   | { upload: { exception: string; javaMessage: string | null; messages: string[] | null } }
   | { store: { status: 409 | 413 | 429 | 503; message: string } }
   | { javaAnswer: { message: string; nullPointer: boolean } }
+  | { formRefused: FormRefused }
   | { failed: string };
 
 /**
@@ -157,10 +200,50 @@ function outcomeOf(failure: unknown): Outcome {
     return { store: { status: failure.status, message: failure.message } };
   if (failure instanceof JavaAnswerFailure)
     return { javaAnswer: { message: failure.message, nullPointer: failure.nullPointer } };
+  if (failure instanceof FormRefusal) return { formRefused: failure.refused };
   return { failed: failure instanceof Error ? failure.message : String(failure) };
 }
 
 const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * A form's upload as the Java service takes it, in Spring's order: the body
+ * read by the multipart resolver (its MultipartException, or another
+ * exception thrown through, as UploadRefusal), then the mapping's type (the
+ * 415), the `name` (the form's values, then the query's), the `file`
+ * part (getFile: the first), its type as Tika sniffs it, its original file
+ * name (CommonsMultipartFile: after the last `/` or `\\`, an
+ * InvalidFileNameException for a NUL, after Tika), and its bytes read as
+ * IOUtils.toString(stream, UTF_8) reads them: the JDK's decoder (javaUtf8),
+ * each malformed sequence one U+FFFD by its rules. A name in a charset node
+ * cannot read as Java does is node's own 415, after the mapping's.
+ */
+function formText(form: FormUpload): TextUpload {
+  const body = Buffer.from(form.body.buffer, form.body.byteOffset, form.body.length);
+  const read = readForm(body, form.contentType);
+  if ('failure' in read)
+    throw new UploadRefusal(
+      'org.springframework.web.multipart.MultipartException',
+      multipartFailureMessage(read.failure)
+    );
+  if ('thrown' in read) throw new UploadRefusal(read.thrown.exception, read.thrown.message);
+  if (!form.consumes) throw new FormRefusal('consumes');
+  if ('unreadable' in read) throw new FormRefusal({ unreadable: read.unreadable });
+  const names = [...read.form.names, ...form.queryNames];
+  if (names.length === 0) throw new FormRefusal('name');
+  const { file } = read.form;
+  if (file === null) throw new FormRefusal('file');
+  const bytes = body.subarray(file.start, file.end);
+  // Java's isEmpty() is its 415 too, and Tika takes no empty file as text.
+  if (!acceptedUpload(bytes)) throw new FormRefusal('unsupported');
+  const fileName = originalFilename(file.fileName);
+  if (typeof fileName !== 'string') throw new UploadRefusal(fileName.exception, fileName.message);
+  return {
+    name: names.join(','),
+    fileName,
+    content: javaUtf8(bytes),
+  };
+}
 
 /** On the worker: the job, then its outcome. `port` its parent, asked for room as the file grows. */
 async function work(job: Job, port: MessagePort): Promise<Outcome> {
@@ -190,7 +273,8 @@ async function work(job: Job, port: MessagePort): Promise<Outcome> {
     if ('refused' in grown) throw new StoreRefusal(grown.refused.status, grown.refused.message);
     return grown.room;
   };
-  const { name, fileName, content, aside, afterLinkMs } = job;
+  const { aside, afterLinkMs } = job;
+  const { name, fileName, content } = 'form' in job.upload ? formText(job.upload.form) : job.upload;
   let written = 0;
   const stored = await storeUpload(
     name,
@@ -337,9 +421,15 @@ function run(
   check: () => void = () => undefined
 ): Promise<Ended> {
   return new Promise<Ended>((resolve) => {
+    const form =
+      job.kind === 'custom-interactors-upload' && 'form' in job.upload ? job.upload.form : null;
     const worker = new Worker(new URL(import.meta.url), {
       workerData: job,
       resourceLimits: { maxOldGenerationSizeMb: heapMb },
+      // A form's body is handed over, not copied (handedOver).
+      ...(form && form.body.buffer instanceof ArrayBuffer
+        ? { transferList: [form.body.buffer] }
+        : {}),
     });
     alive += 1;
     worker.once('exit', () => (alive -= 1));
@@ -416,6 +506,7 @@ function thrown(outcome: Outcome | Error): Error {
   if ('store' in outcome) return new StoreRefusal(outcome.store.status, outcome.store.message);
   if ('javaAnswer' in outcome)
     return new JavaAnswerFailure(outcome.javaAnswer.message, outcome.javaAnswer.nullPointer);
+  if ('formRefused' in outcome) return new FormRefusal(outcome.formRefused);
   if ('failed' in outcome)
     return new Error(`a custom interactors worker failed: ${outcome.failed}`);
   return new Error('a custom interactors worker answered another job');
@@ -441,9 +532,25 @@ async function inPlace(dir: string, aside: string, token: string): Promise<numbe
 }
 
 /**
+ * A form's body as a worker may be handed it: the request's own bytes when
+ * they are a whole buffer of their own (a large body, which Buffer.concat
+ * allocates apart), else a copy (a small one, which may share Node's pool,
+ * whose buffer must never be handed over).
+ */
+export function handedOver(body: Buffer): Uint8Array {
+  return body.byteOffset === 0 &&
+    body.buffer instanceof ArrayBuffer &&
+    body.buffer.byteLength === body.length
+    ? new Uint8Array(body.buffer)
+    : new Uint8Array(body);
+}
+
+/**
  * The upload kept, as storeUpload keeps it (a stored copy, or the content
- * parsed and stored), on a worker; its refusals thrown as the parser's
- * UploadRefusal and the store's StoreRefusal; VisitorGone when `gone`
+ * parsed and stored), on a worker: its text, or a form's body, which the
+ * worker reads first (formText); its refusals thrown as the parser's
+ * UploadRefusal (Java's exceptions reading a form among them), a form's
+ * FormRefusal and the store's StoreRefusal; VisitorGone when `gone`
  * aborts first, its place freed and its worker stopped. Its file takes room
  * in the store as it grows (reserveRoom), `allow` asked first each time and
  * throwing its refusal (the endpoint's quota for the client); `check` is
@@ -454,9 +561,7 @@ async function inPlace(dir: string, aside: string, token: string): Promise<numbe
  * ways -- and is not told of a stored copy, which puts nothing in place.
  */
 export async function storeUploadApart(
-  name: string,
-  fileName: string | null,
-  content: string,
+  upload: TextUpload | { form: FormUpload },
   gone: AbortSignal = new AbortController().signal,
   {
     check = () => undefined,
@@ -474,9 +579,7 @@ export async function storeUploadApart(
     release = reservation.release;
     const job: UploadJob = {
       kind: 'custom-interactors-upload',
-      name,
-      fileName,
-      content,
+      upload,
       aside,
       afterLinkMs: workerLimits.afterLinkMs,
       afterAnswerMs: workerLimits.afterAnswerMs,
@@ -512,10 +615,20 @@ export async function storeUploadApart(
     // The worker has ended, or has answered and has nothing more to write:
     // its file aside, linked into place or left by a stop, is removed as its
     // room is given back (release), or alone when no room was reserved.
-    if (release) await release(written);
-    else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
-    if (written > 0) kept(written);
-    leave();
+    // Whatever that does, the file kept is counted and the place given up,
+    // and a failure to give the room back is logged, never the answer.
+    try {
+      if (release)
+        await release(written).catch((failure: unknown) => {
+          console.error(
+            `[content-node] an upload's room was not given back: ${failure instanceof Error ? failure.message : String(failure)}`
+          );
+        });
+      else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
+    } finally {
+      if (written > 0) kept(written);
+      leave();
+    }
   }
 }
 
