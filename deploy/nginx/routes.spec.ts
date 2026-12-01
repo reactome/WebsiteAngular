@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,17 +55,51 @@ const upstreamName = (body: string): string =>
   (body.match(/proxy_pass\s+https?:\/\/(\$?[\w-]+)/)?.[1] ?? '').replace(/^\$(.*)_upstream$/, '$1');
 
 type Location = { kind: string; path: string; target: string; body: string };
-/** A file's locations, in file order: indented ones too (local.conf's are). */
-const parse = (text: string): Location[] =>
-  [...text.matchAll(/^\s*location\s+(=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*\{([^}]*)\}/gm)].map((m) => ({
-    kind: m[1] ?? '',
-    // A quoted path is nginx's way to write one holding ';' or '{'.
-    path: m[2].replace(/^"(.*)"$/, '$1'),
-    target: m[3].includes('content-node-proxy.conf')
-      ? 'node'
-      : (UPSTREAMS[upstreamName(m[3])] ?? (/proxy_pass/.test(m[3]) ? 'unclassified' : 'none')),
-    body: m[3],
-  }));
+/**
+ * The text with what is not structure blanked, at the same offsets: a
+ * comment's text, and what a quoted string holds (a quoted regex may hold a
+ * brace or a '#'). Braces are counted on this, and the text taken from the
+ * original.
+ */
+const masked = (text: string) =>
+  text
+    .replace(/"[^"\n]*"/g, (q) => `"${'x'.repeat(q.length - 2)}"`)
+    .replace(
+      /(^|\s)#.*$/gm,
+      (comment, before: string) => before + ' '.repeat(comment.length - before.length)
+    );
+/** The offset of the brace that closes the block opened at `open`, in masked text. */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let at = open; at < text.length; at++) {
+    if (text[at] === '{') depth++;
+    else if (text[at] === '}' && --depth === 0) return at;
+  }
+  return text.length;
+}
+/**
+ * A file's locations, in file order: indented ones too (local.conf's are),
+ * each body to its own closing brace, a block nested in it (an `if`) included.
+ */
+const parse = (text: string): Location[] => {
+  const plainText = masked(text);
+  return [...plainText.matchAll(/^\s*location\s+(=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*\{/gm)].map((m) => {
+    const open = m.index + m[0].length - 1;
+    const body = text.slice(open + 1, closing(plainText, open));
+    // The path from the original: masking blanked a quoted one.
+    const header = text.slice(m.index, open);
+    const path = /location\s+(?:=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*$/.exec(header)?.[1] ?? m[2];
+    return {
+      kind: m[1] ?? '',
+      // A quoted path is nginx's way to write one holding ';' or '{'.
+      path: path.replace(/^"(.*)"$/, '$1'),
+      target: body.includes('content-node-proxy.conf')
+        ? 'node'
+        : (UPSTREAMS[upstreamName(body)] ?? (/proxy_pass/.test(body) ? 'unclassified' : 'none')),
+      body,
+    };
+  });
+};
 const locations = parse(conf);
 
 /**
@@ -209,11 +243,11 @@ const NOT_YET_ROUTED: Record<string, string> = {
   '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
   // Routed on beta alone (dev.conf) until each other server's token store is
   // converted and compared: see "the custom interactors, on beta alone" below.
-  '/ContentService/interactors/token/{token}': 'spec 033 T025',
-  '/ContentService/interactors/upload/tuple/form': 'spec 033 T025',
-  '/ContentService/interactors/upload/tuple/content': 'spec 033 T025',
-  '/ContentService/interactors/upload/tuple/url': 'spec 033 T025',
-  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T025',
+  '/ContentService/interactors/token/{token}': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/form': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/content': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/url': 'spec 033 T025a',
+  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T025a',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,
@@ -441,15 +475,14 @@ describe('the PSICQUIC queries, on beta alone', () => {
  * reads them, and a nested block's directives are not its parent's.
  */
 const COMMON = join(__dirname, 'common');
+/** Every `include` of a shared file, wherever on its line, replaced by that file. */
 const withIncludes = (text: string): string =>
-  text.replace(/^\s*include\s+\/etc\/nginx\/common\/([\w.-]+);/gm, (_line, name: string) =>
-    withIncludes(readFileSync(join(COMMON, name), 'utf8'))
+  text.replace(
+    /(^|[\s;{}])include\s+\/etc\/nginx\/common\/([\w.-]+);/g,
+    (_line, before: string, name: string) =>
+      `${before}${withIncludes(readFileSync(join(COMMON, name), 'utf8'))}`
   );
-// A quoted regex may hold a brace or a '#'; neither is structure.
-const unquoted = (text: string) =>
-  text.replace(/"[^"\n]*"/g, (q) => `"${'x'.repeat(q.length - 2)}"`);
-const uncommented = (text: string) => text.replace(/(^|\s)#.*$/gm, '$1');
-const plain = (text: string) => uncommented(unquoted(withIncludes(text)));
+const plain = (text: string) => masked(withIncludes(text));
 /** A level's own directives: every block nested in it taken out. */
 const ownLevel = (text: string) => {
   let flat = plain(text);
@@ -468,18 +501,12 @@ const valueAt = (level: string, name: string) =>
  * included there).
  */
 function serverOf(file: string): { server: string; http: string } {
-  const text = uncommented(unquoted(readFileSync(join(__dirname, file), 'utf8')));
-  const at = text.search(/^\s*include\s+\/etc\/nginx\/common\/routes(-core)?\.conf;/m);
+  const text = masked(readFileSync(join(__dirname, file), 'utf8'));
+  const at = text.search(/(?:^|[\s;{}])include\s+\/etc\/nginx\/common\/routes(-core)?\.conf;/);
   if (at === -1) throw new Error(`${file} includes no ContentService routes`);
   const servers = [...text.matchAll(/(?:^|\s)server\s*\{/g)].map((m) => {
     const open = m.index + m[0].length - 1;
-    let depth = 0;
-    let close = open;
-    for (; close < text.length; close++) {
-      if (text[close] === '{') depth++;
-      else if (text[close] === '}' && --depth === 0) break;
-    }
-    return { start: m.index, open, close };
+    return { start: m.index, open, close: closing(text, open) };
   });
   const around = servers.find((s) => s.open < at && at < s.close);
   if (!around) throw new Error(`${file}'s routes are in no server block`);
@@ -503,7 +530,7 @@ function applied(file: string, within: Location[], url: string, name: string, fa
   if (!location) throw new Error(`no location for ${url} in ${file}`);
   const { server, http } = serverOf(file);
   return (
-    [plain(location.body), server, http].map((level) => valueAt(level, name)).find(Boolean) ??
+    [ownLevel(location.body), server, http].map((level) => valueAt(level, name)).find(Boolean) ??
     fallback
   );
 }
@@ -511,7 +538,7 @@ function applied(file: string, within: Location[], url: string, name: string, fa
 /**
  * The custom interactors' uploads and token reads are node's on beta alone
  * (spec 033 T026): each other server's token store is converted and compared
- * first (T025). Locally and through the dev proxy too, as on beta. An upload
+ * first (T025), then the route moves there (T025a). Locally and through the dev proxy too, as on beta. An upload
  * reaches node whole wherever it is answered: request buffering on, and no
  * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
  * (research R6), never nginx's, and never one cut off on the way.
@@ -568,6 +595,30 @@ describe('the custom interactors, on beta alone', () => {
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
       ]).toEqual([url, 'tomcat', 'tomcat', false]);
+    });
+
+  // The release server's own locations (site-local/release/*.conf, inside its
+  // server block, after the routes) are written as ^~ prefixes, which nginx
+  // tries before any regex: one that took these paths would send them past
+  // node, and past the body check below. None of the examples may. (The
+  // http-level site-local/*.conf holds other hosts' server blocks, which
+  // this host's requests never reach.)
+  const SITE_LOCAL = join(__dirname, 'site-local-examples/release');
+  for (const name of readdirSync(SITE_LOCAL).filter((f) => f.endsWith('.conf')))
+    it(`takes none of these paths in the release server's ${name} example`, () => {
+      const own = parse(readFileSync(join(SITE_LOCAL, name), 'utf8'));
+      expect(own.length, 'no location read').toBeGreaterThan(0);
+      for (const url of [...UPLOADS, ...TOKENS]) {
+        const path = url.split('?')[0];
+        const takes = own.filter((l) =>
+          l.kind === '='
+            ? l.path === path
+            : l.kind.startsWith('~')
+              ? new RegExp(l.path, l.kind === '~*' ? 'i' : '').test(path)
+              : path.startsWith(l.path)
+        );
+        expect([url, takes.map((l) => l.path)]).toEqual([url, []]);
+      }
     });
 
   // Wherever an upload is answered, node now or Java until the route moves

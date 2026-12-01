@@ -325,6 +325,23 @@ async function folder(): Promise<string> {
   return named;
 }
 
+/**
+ * The store as the service finds it, for its start-up lines: unset, missing,
+ * or present with how many tokens it holds. A store that is not there makes
+ * every upload and token read the 503, which nothing else would announce.
+ */
+export async function storeState(): Promise<string> {
+  const named = settings.customInteractors();
+  if (!named) return 'UNSET (set CUSTOM_INTERACTORS_DIR): uploads and token reads answer 503';
+  const found = await stat(named).catch(() => null);
+  if (!found?.isDirectory())
+    return `MISSING (${named} is not a folder): uploads and token reads answer 503`;
+  const names = await readdir(named).catch(() => null);
+  if (names === null) return `UNREADABLE (${named}): uploads and token reads answer 503`;
+  const tokens = names.filter((name) => /^(?:[0-9a-f]{32}|PSI--?[0-9]+)\.json$/.test(name));
+  return `present, ${String(tokens.length)} tokens`;
+}
+
 const codeOf = (failure: unknown): string =>
   failure instanceof Error && 'code' in failure && typeof failure.code === 'string'
     ? failure.code

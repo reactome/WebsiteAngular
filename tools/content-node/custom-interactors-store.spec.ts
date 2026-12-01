@@ -38,6 +38,7 @@ import {
   reservedNow,
   storePsicquic,
   storeLimits,
+  storeState,
   storeUpload,
   uploadToken,
   watchStore,
@@ -200,6 +201,40 @@ describe('the tokens, as Java makes them', () => {
       checked += 1;
     }
     expect(checked).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe("the store's state, as the service logs it at start-up", () => {
+  it('says the store is unset, so every upload and token read is the 503', async () => {
+    delete process.env['CUSTOM_INTERACTORS'];
+    expect(await storeState()).toBe(
+      'UNSET (set CUSTOM_INTERACTORS_DIR): uploads and token reads answer 503'
+    );
+  });
+
+  it('says a store that is not a folder is missing', async () => {
+    rmSync(store, { recursive: true });
+    expect(await storeState()).toBe(
+      `MISSING (${store} is not a folder): uploads and token reads answer 503`
+    );
+    writeFileSync(store, '');
+    expect(await storeState()).toMatch(/^MISSING /);
+  });
+
+  it('counts the tokens a present store holds, and nothing else in it', async () => {
+    expect(await storeState()).toBe('present, 0 tokens');
+    writeFileSync(path.join(store, '0123456789abcdef0123456789abcdef.json'), '{}');
+    writeFileSync(path.join(store, 'PSI--2033818852.json'), '{}');
+    writeFileSync(path.join(store, '0123456789abcdef0123456789abcdef.bin'), '');
+    writeFileSync(path.join(store, 'x.json.tmp'), '');
+    writeFileSync(path.join(store, 'notes.json'), '');
+    expect(await storeState()).toBe('present, 2 tokens');
+  });
+
+  it('says a folder it cannot list is unreadable', async () => {
+    if (process.getuid?.() === 0) return; // root lists any folder
+    chmodSync(store, 0o300);
+    expect(await storeState()).toMatch(/^UNREADABLE /);
   });
 });
 
