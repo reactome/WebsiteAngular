@@ -155,7 +155,8 @@ export interface Reservation {
    * and removes the file aside: both in one turn of the queue (serially),
    * so that no measure runs between them, which would find the token's file
    * no longer the same file as an aside and count it, still reserved, twice
-   * -- or remove it to make room.
+   * -- or remove it to make room. A writer that holds no room is released
+   * at once, never behind a check of the store.
    */
   release: (written: number) => Promise<void>;
 }
@@ -190,14 +191,18 @@ export async function reserveRoom(aside: string | null): Promise<Reservation> {
     release: async (written) => {
       if (released) return;
       released = true;
-      await serially(async () => {
+      const done = async () => {
         if (aside) {
           await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
           writing.delete(aside);
         }
         usage.reserved -= held;
         usage.written += written;
-      });
+      };
+      // No room held (a stored copy, a refusal): nothing a measure could
+      // count twice, so no wait behind the store's check.
+      if (held === 0) await done();
+      else await serially(done);
     },
   };
 }

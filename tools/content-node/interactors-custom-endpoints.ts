@@ -44,7 +44,10 @@
  *   by them; a file kept counts however the upload ended, its visitor gone
  *   among the ways): each with Retry-After, once no stored copy is found
  *   (before an upload is parsed or a registration written) when nothing
- *   is left, else as the file passes what is left, nothing kept;
+ *   is left, else as the file passes what is left, nothing kept; so with
+ *   nothing left, an upload the parser would refuse (Java's 400 or 500) is
+ *   that 429 or 503, and any refused upload has had its body read (or its
+ *   address fetched) and a worker's place first, to know its token;
  * - Retry-After is the seconds until enough of what is counted stops being
  *   counted, or UNDER_WAY_RETRY_SECONDS (5) when only uploads under way
  *   stand in the way;

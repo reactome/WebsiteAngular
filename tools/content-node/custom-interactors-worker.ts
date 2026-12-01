@@ -512,10 +512,14 @@ export async function storeUploadApart(
     // The worker has ended, or has answered and has nothing more to write:
     // its file aside, linked into place or left by a stop, is removed as its
     // room is given back (release), or alone when no room was reserved.
-    if (release) await release(written);
-    else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
-    if (written > 0) kept(written);
-    leave();
+    // Whatever that does, the file kept is counted and the place given up.
+    try {
+      if (release) await release(written);
+      else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
+    } finally {
+      if (written > 0) kept(written);
+      leave();
+    }
   }
 }
 

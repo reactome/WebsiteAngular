@@ -40,10 +40,30 @@ import {
 import { app } from './server.ts';
 import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
 import type * as AddressFetch from './user-address-fetch.ts';
+import type * as Store from './custom-interactors-store.ts';
 
 vi.mock('./user-address-fetch.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof AddressFetch>();
   return { ...actual, fetchUserAddress: vi.fn(actual.fetchUserAddress) };
+});
+
+/** A writer's release made to fail after it has done its work: for the fifth review's case. */
+const storeFaults = vi.hoisted(() => ({ release: null as Error | null }));
+vi.mock('./custom-interactors-store.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Store>();
+  return {
+    ...actual,
+    reserveRoom: async (aside: string | null) => {
+      const reservation = await actual.reserveRoom(aside);
+      return {
+        ...reservation,
+        release: async (written: number) => {
+          await reservation.release(written);
+          if (storeFaults.release) throw storeFaults.release;
+        },
+      };
+    },
+  };
 });
 
 const FIXTURES = new URL('fixtures/', import.meta.url);
@@ -1625,5 +1645,28 @@ describe("T023's fourth review: a day's count, and what it never refuses", () =>
     expect(readdirSync(store).sort()).toEqual(
       [registered, upload].map((f) => path.basename(f)).sort()
     );
+  });
+});
+
+describe("T023's fifth review: an upload whose room fails to be given back", () => {
+  const file = (token: string) => path.join(store, `${token}.json`);
+  const from = (address: string) => ({ 'content-type': 'text/plain', 'x-real-ip': address });
+  afterEach(() => {
+    storeFaults.release = null;
+  });
+
+  it('still gives up its place and counts the file it kept', async () => {
+    storeFaults.release = new Error('the release failed');
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.140'))).status).toBe(500);
+    errors.mockRestore();
+    storeFaults.release = null;
+    // Its place among the workers' is given up.
+    await until(() => workersNow().uploadsRunning === 0, 2_000);
+    // And its file, kept, is counted: the client's day is now used to the byte.
+    process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(
+      statSync(file(uploadToken('a', TUPLE))).size
+    );
+    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.140'))).status).toBe(429);
   });
 });

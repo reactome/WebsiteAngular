@@ -1025,3 +1025,41 @@ describe("T023's third review: room reserved in the store", () => {
     expect(existsSync(held)).toBe(true);
   });
 });
+
+describe("T023's fifth review: a writer that holds no room", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('is released without waiting behind the store’s queue', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    // Another writer holds the queue while a file is removed to make its room.
+    let reached: () => void = () => undefined;
+    const removing = new Promise<void>((resolve) => (reached = resolve));
+    let unblock: () => void = () => undefined;
+    const blocked = new Promise<void>((resolve) => (unblock = resolve));
+    failing.duringRm = () => {
+      failing.duringRm = null;
+      reached();
+      return blocked;
+    };
+    const busy = await reserveRoom(null);
+    const growing = busy.grow(700);
+    await removing;
+    // A writer that asked for no room (a stored copy, a refusal) is done meanwhile.
+    const idle = await reserveRoom('idle.tmp');
+    writeFileSync(path.join(store, 'idle.tmp'), '');
+    const released = await Promise.race([
+      idle.release(0).then(() => 'released'),
+      new Promise((resolve) => setTimeout(() => resolve('waiting'), 1_000)),
+    ]);
+    unblock();
+    expect(released).toBe('released');
+    expect(existsSync(path.join(store, 'idle.tmp'))).toBe(false);
+    expect(await growing).toBe(700);
+    await busy.release(0);
+    expect(reservedNow()).toBe(0);
+  });
+});
