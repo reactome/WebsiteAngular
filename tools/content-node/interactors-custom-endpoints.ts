@@ -1124,6 +1124,63 @@ function tooLargeForm(request: Request): Answer {
 }
 
 /**
+ * A multipart type's boundary as commons-fileupload 1.4's ParameterParser
+ * reads it: the parameters split on whichever of `;` and `,` comes first,
+ * names in lower case, quotes removed; undefined without one.
+ */
+function boundaryOf(contentType: string): string | undefined {
+  const separator = [';', ',']
+    .filter((c) => contentType.includes(c))
+    .sort((a, b) => contentType.indexOf(a) - contentType.indexOf(b))[0];
+  return separator
+    ? contentType
+        .split(separator)
+        .slice(1)
+        .map((parameter) => parameter.split('='))
+        .find(([name]) => name?.trim().toLowerCase() === 'boundary')?.[1]
+        ?.trim()
+        .replace(/^"(.*)"$/s, '$1')
+    : undefined;
+}
+
+/** A part's `filename*` parameter (RFC 5987), its name in any case. */
+const EXTENDED_FILE_NAME = /(?<=[;\s])filename\*(?=\s*=)/gi;
+/** What it is renamed to: as long, and a name no form parser reads. */
+const IGNORED_NAME = 'x-ignored';
+
+/**
+ * The body with each part's `filename*` parameter renamed to one nothing
+ * reads, as commons-fileupload 1.4 ignores it: its ParameterParser keeps it
+ * under its own name and getFileName asks only for `filename`, so Java
+ * takes a part with only `filename*` for a field (no file: "Required
+ * request part 'file' is not present") and one with both by its
+ * `filename`, where undici's form parser takes `filename*` first (beta's
+ * Java service, T024). Renamed in a copy, made only when there is one.
+ */
+function withoutExtendedFileNames(body: Buffer, contentType: string): Buffer {
+  const boundary = boundaryOf(contentType);
+  if (!boundary) return body;
+  const delimiter = Buffer.from(`--${boundary}`, 'latin1');
+  let copy: Buffer | null = null;
+  for (
+    let at = body.indexOf(delimiter);
+    at >= 0;
+    at = body.indexOf(delimiter, at + delimiter.length)
+  ) {
+    const start = at + delimiter.length;
+    const end = body.indexOf('\r\n\r\n', start);
+    if (end < 0) break;
+    // A part's headers, as far as commons-fileupload reads them.
+    const headers = body.toString('latin1', start, Math.min(end, start + 10_240));
+    for (const found of headers.matchAll(EXTENDED_FILE_NAME)) {
+      copy ??= Buffer.from(body);
+      copy.write(IGNORED_NAME, start + found.index, 'latin1');
+    }
+  }
+  return copy ?? body;
+}
+
+/**
  * Whether commons-fileupload 1.4 fails to read a multipart body, where
  * Spring answers the 500 before any mapping. Its ParameterParser splits the
  * type's parameters on whichever of `;` and `,` comes first, names in lower
@@ -1139,18 +1196,7 @@ function tooLargeForm(request: Request): Answer {
  * fixtures/MultipartProbe.java gives it on the deployed libraries.
  */
 function multipartUnreadable(body: Buffer, contentType: string): boolean {
-  const separator = [';', ',']
-    .filter((c) => contentType.includes(c))
-    .sort((a, b) => contentType.indexOf(a) - contentType.indexOf(b))[0];
-  const boundary = separator
-    ? contentType
-        .split(separator)
-        .slice(1)
-        .map((parameter) => parameter.split('='))
-        .find(([name]) => name?.trim().toLowerCase() === 'boundary')?.[1]
-        ?.trim()
-        .replace(/^"(.*)"$/s, '$1')
-    : undefined;
+  const boundary = boundaryOf(contentType);
   if (!boundary) return true;
   const delimiter = Buffer.from(`\r\n--${boundary}`, 'latin1');
   /** Where a part begins after the next `--boundary` from `from`, or null: no more parts. */
@@ -1197,11 +1243,13 @@ async function formUpload(request: Request): Promise<Answer> {
       if (multipartUnreadable(body, contentType)) return unparsable;
     } else
       try {
-        // A view of the body's bytes, not a copy of them.
+        // A view of the body's bytes, not a copy of them (but where a
+        // `filename*` is renamed).
+        const read = withoutExtendedFileNames(body, contentType);
         const view =
-          body.buffer instanceof ArrayBuffer
-            ? new Uint8Array(body.buffer, body.byteOffset, body.length)
-            : new Uint8Array(body);
+          read.buffer instanceof ArrayBuffer
+            ? new Uint8Array(read.buffer, read.byteOffset, read.length)
+            : new Uint8Array(read);
         form = await new Response(view, { headers: { 'content-type': contentType } }).formData();
       } catch {
         return unparsable;

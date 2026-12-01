@@ -1670,3 +1670,55 @@ describe("T023's fifth review: an upload whose room fails to be given back", () 
     expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.140'))).status).toBe(429);
   });
 });
+
+describe("T024: a form's file name as beta's Java service read it", () => {
+  const content = readFileSync(new URL('tuple-header.txt', CORPUS));
+  const fileName = 't024-é中.txt';
+  /** A form of one `file` part with the given Content-Disposition parameters, sent as its bytes. */
+  const formOf = (parameters: Buffer) => {
+    const boundary = 't024boundaryXyZ';
+    return {
+      body: Buffer.concat([
+        Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; `),
+        parameters,
+        Buffer.from('\r\nContent-Type: text/plain\r\n\r\n'),
+        content,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+      headers: { 'content-type': `multipart/form-data; boundary=${boundary}` },
+    };
+  };
+  const extended = `filename*=UTF-8''${encodeURIComponent(fileName)}`;
+  const answer = (name: string, file: string) =>
+    `{"summary":{"token":"${uploadToken(name, content.toString('utf8'))}","interactors":3,"interactions":3,"fileName":"${file}","name":"${name}"}}`;
+
+  it('takes a file name in UTF-8 as it is sent', async () => {
+    const { body, headers } = formOf(Buffer.from(`filename="${fileName}"`));
+    const sent = await post('tuple/form?name=t024-form-filename-utf8-raw', body, headers);
+    expect(sent).toMatchObject({
+      status: 200,
+      body: answer('t024-form-filename-utf8-raw', fileName),
+    });
+  });
+
+  it('ignores an RFC 5987 file name (filename*), taking the plain one', async () => {
+    const { body, headers } = formOf(Buffer.from(`filename="t024-plain.txt"; ${extended}`));
+    const sent = await post('tuple/form?name=t024-form-filename-both', body, headers);
+    // Beta's answer, byte for byte.
+    expect(sent).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"82c9a2a6ac18148947573c8cb7f0cafb","interactors":3,"interactions":3,"fileName":"t024-plain.txt","name":"t024-form-filename-both"}}',
+    });
+  });
+
+  it('takes a part with only an RFC 5987 file name, in any case, for no file', async () => {
+    for (const parameter of [extended, extended.replace('filename', 'FileName')]) {
+      const { body, headers } = formOf(Buffer.from(parameter));
+      const sent = await post('tuple/form?name=t024-form-filename-rfc5987', body, headers);
+      expect(sent).toMatchObject({
+        status: 500,
+        body: '{"code":500,"reason":"INTERNAL_SERVER_ERROR","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Required request part \'file\' is not present"],"targets":null}',
+      });
+    }
+  });
+});

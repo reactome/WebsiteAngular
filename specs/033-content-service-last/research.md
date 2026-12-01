@@ -184,3 +184,39 @@ Run against beta's Java service, 29–30 Nov 2026, one pair at a time with a two
 - **The other 12** read in Java without an error, but into a broken object: Kryo's unsafe field access sets a radix tree's `root` field to the tree's lock, without checking the field's type, and the first use of the tree fails (`IncompatibleClassChangeError`, answered as a 500). The converter, on JDK 17, sets fields with the type checked, and refuses them. Read through the converter's classes on JDK 11 instead, they crashed the JVM.
 - **The 80 converted** are exactly the tokens Java's own classes read into a usable object.
 - **For parity and routing:** node answers an unknown token for each of the 256 (no `.json`), where Java answers a 500 with an exception that differs by file. T024 compares the 80; T026 adds the row to the register of declared differences (a token that cannot be read: Java's 500, node's 404).
+
+## R11. Parity on beta: tokens and uploads (T024, SC-004, SC-005)
+
+**Method.** On 1 Dec 2026, two node services were started from main on spare loopback ports, beside beta's own (whose settings were not touched), each on its own scratch copy of the 80 tokens T018 converted (R10), with no PSICQUIC cache. Each request went to beta's Java service and then to node, one at a time, at least half a second apart, with Java's own `Host`, so an error's `url` is the same. Status, `Content-Type` and the body's SHA-256 were compared; bodies were looked at only where they differed.
+
+**Tokens.** Every one of the 80, asked over the identifiers its pairs name (every key of `byIdentifier` and every partner) plus three it does not hold; a registration, which holds none, over the same three (one a real UniProt accession, so its service answers interactions).
+
+| Token                     |  Asked | Identical | Differ |
+| ------------------------- | -----: | --------: | -----: |
+| Upload (stored pairs)     |     31 |        31 |        |
+| Custom PSICQUIC: answered |     14 |        14 |        |
+| Custom PSICQUIC: failing  |     35 |        20 |     15 |
+| **All**                   | **80** |    **65** | **15** |
+
+- **The 20 identical failures** are Java's own 500s, the service at the registered address answering an error (an address with an accession already in it, among them), and node's are the same bytes.
+- **12 differ by a timeout:** one registered service no longer answers at all (its connection is never accepted). Java waits for the system's connection timeout, about 134 s, and answers `java.net.ConnectException: Connection timed out`; node stops at `PSICQUIC_TIMEOUT_MS` (30 s) with `timed out`. The same 500 envelope; the declared difference of a failure only node has (T022), with its fixed reason.
+- **3 differ by address:** three registrations name a loopback address (no longer listening). Java tries it (`Connection refused`); node refuses it, `not a public address`, as declared (R6). Asked of a node whose address fetch allows 127.0.0.1 (below), all three are identical to Java's, `Connection refused` included.
+- Java was asked each of the 15 a second time, and gave the same answer both times.
+
+**Uploads.** Every file of T019's corpus (55), and one with non-ASCII content under a non-ASCII name, sent as content, as a form and by address, each under its own test-like name per way (so each is parsed, not found stored), with what is particular to each way; the registration; then each upload just stored read back by token from both.
+
+| Way                       | Sent | Identical | What it adds to the corpus                                                                                                    |
+| ------------------------- | ---: | --------: | ----------------------------------------------------------------------------------------------------------------------------- |
+| `tuple/content`           |   56 |        56 |                                                                                                                               |
+| `tuple/form`              |   62 |        62 | a file name in raw UTF-8; an RFC 5987 `filename*`, alone and beside `filename`; an image (the 415); no `file` part; no `name` |
+| `tuple/url`               |   61 |        61 | an address not found (422); a redirect; a declared length past 50 MB (431); a space in the file name; no address at all (422) |
+| `psicquic/url`            |    3 |         3 | a registration, the same again, a malformed address                                                                           |
+| `token/{token}` read back |   28 |        28 | each accepted content upload, over the identifiers it names and one it does not                                               |
+
+Java answered 200 to 88 uploads and to the registration (twice), a 400 to 61 (60 the parser's, one with no `name`), a 500 to 26, and the 415, the 431 and three 422s.
+
+- **Found and fixed: `filename*`.** A form part with only an RFC 5987 `filename*` was a file to node and no file to Java (the 500 "Required request part 'file' is not present"); one with both was named by `filename*` in node and by `filename` in Java. commons-fileupload keeps `filename*` under its own name and asks only for `filename`; undici's form parser takes `filename*` first. Node now renames any `filename*` in a part's headers before the form is read (`withoutExtendedFileNames`, shown failing first, in any case); the 62 forms were then sent again, and all are identical. A file name in raw UTF-8 was identical from the start (T023 left it open): Java reads the part's headers as UTF-8, as node does.
+- **The MD5's charset is UTF-8.** The non-ASCII upload's token from Java is the MD5 of its name and content in UTF-8, as content, as a form and by address (in ISO-8859-1 it would differ); node's is the same. Beta's Java service runs with a UTF-8 default charset; the other servers are T025's.
+- **How the address path was compared.** Node refuses a loopback address by design, and the files were served from a scratch folder by a temporary server on 127.0.0.1, which Java fetches. The node that took the uploads was started with a test-only module hook, kept outside the repository, that passes the address fetch's own `testOnly.loopback` (user-address-fetch: 127.0.0.1 itself allowed, no other refused address); everything else is node's own fetch (its redirects, size, deadline and answers) and the endpoint unchanged. So the 61 compare the whole path but the address check. The check was then made against node alone, without the hook: an upload from 127.0.0.1 or a private address (10.0.0.1) is the 422 at once, and from a server that never answers (loopback allowed) the 422 after `UPLOAD_FETCH_TIMEOUT_MS`, 15.0 s.
+
+**Left unmatched: nothing** but the declared differences above. Java's store gained 89 test tokens from this run.
