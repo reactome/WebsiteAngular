@@ -116,6 +116,10 @@ describe("each route's produced type", () => {
       '/ContentService/interactors/psicquic/molecules/{resource}/details': ['text/plain'],
       '/ContentService/interactors/psicquic/molecules/{resource}/summary': ['text/plain'],
       '/ContentService/interactors/token/{token}': ['text/plain'],
+      '/ContentService/interactors/upload/tuple/form': ['multipart/form-data'],
+      '/ContentService/interactors/upload/tuple/content': ['text/plain'],
+      '/ContentService/interactors/upload/tuple/url': ['text/plain'],
+      '/ContentService/interactors/upload/psicquic/url': ['text/plain'],
       '/ContentService/contact': null,
     });
   });

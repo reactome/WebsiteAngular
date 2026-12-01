@@ -239,6 +239,25 @@ function javaDoubleCompare(a: number, b: number): number {
 const MINIMUM_SCORE = 0.45;
 
 /**
+ * How checkForDuplicates finds a pair: `walkSets` walks each set as Java
+ * does, for the spec, which holds that the lookup below gives the same
+ * pair on every file.
+ */
+export const duplicateChecks = { walkSets: false };
+
+/**
+ * The pairs of one identifier's set that name another identifier as A or B,
+ * by key, in the order they joined the set; and the first of them in the
+ * set's order, as last found: at the set's `version`, among its first `seen`.
+ */
+interface Naming {
+  readonly keys: string[];
+  first: string | undefined;
+  version: number;
+  seen: number;
+}
+
+/**
  * CustomResource: a radix tree from identifier to a HashSet of the pairs
  * stored under it. Only exact keys are ever looked up, so a map stands in for
  * the tree; each set is a Java HashSet, by TreeInteraction's hash and equality.
@@ -252,6 +271,27 @@ class Resource {
   }
   /** Each pair key's TreeInteraction.hashCode, 31 × hA × hB, kept as the key is made. */
   readonly #hashes = new Map<string, number>();
+  /** The identifiers whose sets hold a pair under an alias: a pair naming neither side by it. */
+  readonly #aliasHeld = new Set<string>();
+  /** For an alias-held identifier once looked in: each identifier its set's pairs name, and those pairs. */
+  readonly #named = new Map<string, Map<string, Naming>>();
+
+  /** `named`'s entry for `id`, made empty if there is none. */
+  static #naming(named: Map<string, Naming>, id: string): Naming {
+    let naming = named.get(id);
+    if (!naming) {
+      naming = { keys: [], first: undefined, version: -1, seen: 0 };
+      named.set(id, naming);
+    }
+    return naming;
+  }
+
+  /** A pair newly in `identifier`'s set, among what it names, if that is kept. */
+  #noteNamed(identifier: string, key: string, pair: StoredPair) {
+    const named = this.#named.get(identifier);
+    if (!named) return;
+    for (const id of new Set([pair.idA, pair.idB])) Resource.#naming(named, id).keys.push(key);
+  }
 
   #set(identifier: string): JavaHashMap<string, number> {
     let set = this.sets.get(identifier);
@@ -291,7 +331,10 @@ class Resource {
       if (identifier === null) continue;
       const set = this.#set(identifier);
       // HashSet.add keeps the pair already there.
-      if (!set.has(key)) set.set(key, index);
+      if (set.has(key)) continue;
+      set.set(key, index);
+      if (identifier !== pair.idA && identifier !== pair.idB) this.#aliasHeld.add(identifier);
+      this.#noteNamed(identifier, key, pair);
     }
   }
 
@@ -305,24 +348,69 @@ class Resource {
     if (c.idA === null || c.idB === null) throw npe();
     /** The first pair under `identifier` naming `other`, updated: 'duplicate', 'evidence' added, or 'none' found. */
     const visit = (identifier: string, other: string): 'duplicate' | 'evidence' | 'none' => {
-      for (const index of this.sets.get(identifier)?.values() ?? []) {
-        const stored = this.pairs[index];
-        if (!stored || (other !== stored.idA && other !== stored.idB)) continue;
-        if (c.confidence === null) throw npe();
-        if (javaDoubleCompare(stored.confidence, c.confidence) < 0)
-          stored.confidence = c.confidence;
-        if (isBlank(c.csvEvidence) || c.csvEvidence === null) return 'duplicate';
-        if (stored.evidence.length === 0) throw npe();
-        if (stored.evidence.includes(c.csvEvidence)) return 'duplicate';
-        stored.evidence.push(c.csvEvidence);
-        return 'evidence';
-      }
-      return 'none';
+      const stored = this.pairs[this.#first(identifier, other) ?? -1];
+      if (!stored) return 'none';
+      if (c.confidence === null) throw npe();
+      if (javaDoubleCompare(stored.confidence, c.confidence) < 0) stored.confidence = c.confidence;
+      if (isBlank(c.csvEvidence) || c.csvEvidence === null) return 'duplicate';
+      if (stored.evidence.length === 0) throw npe();
+      if (stored.evidence.includes(c.csvEvidence)) return 'duplicate';
+      stored.evidence.push(c.csvEvidence);
+      return 'evidence';
     };
     const onA = visit(c.idA, c.idB);
     if (onA !== 'none') return onA === 'duplicate';
     // Evidence added on B's side is not counted as Java counts A's: the pair is then added again.
     return visit(c.idB, c.idA) === 'duplicate';
+  }
+
+  /**
+   * The first pair in `identifier`'s set, in the set's order, naming `other`
+   * as its A or B: the one Java's walk of the set stops at. Found without
+   * walking the set, so a file of many pairs on one identifier is not read
+   * in time proportional to their square:
+   * - where no alias holds a pair in the set, every pair there names the
+   *   identifier itself, so the pair of the two is the one, by its key (or,
+   *   for the identifier itself, the set's first);
+   * - otherwise, among the pairs of the set that name `other` (kept for the
+   *   set once it is first looked in), the first in the set's order
+   *   (JavaHashMap.firstOf), remembered until the set's order changes, and
+   *   compared only with those that have joined since.
+   */
+  #first(identifier: string, other: string): number | undefined {
+    const set = this.sets.get(identifier);
+    if (!set) return undefined;
+    if (duplicateChecks.walkSets) {
+      for (const index of set.values()) {
+        const pair = this.pairs[index];
+        if (pair && (other === pair.idA || other === pair.idB)) return index;
+      }
+      return undefined;
+    }
+    if (!this.#aliasHeld.has(identifier)) {
+      if (other !== identifier) return set.get(Resource.#key(identifier, other));
+      for (const index of set.values()) return index;
+      return undefined;
+    }
+    let named = this.#named.get(identifier);
+    if (!named) {
+      named = new Map<string, Naming>();
+      for (const [key, index] of set.entries()) {
+        const pair = this.pairs[index];
+        if (!pair) continue;
+        for (const id of new Set([pair.idA, pair.idB])) Resource.#naming(named, id).keys.push(key);
+      }
+      this.#named.set(identifier, named);
+    }
+    const naming = named.get(other);
+    if (!naming) return undefined;
+    if (naming.version !== set.orderVersion || naming.first === undefined)
+      naming.first = set.firstOf(naming.keys);
+    else if (naming.seen < naming.keys.length)
+      naming.first = set.firstOf([naming.first, ...naming.keys.slice(naming.seen)]);
+    naming.version = set.orderVersion;
+    naming.seen = naming.keys.length;
+    return naming.first === undefined ? undefined : set.get(naming.first);
   }
 
   /** The summary's counts: distinct pairs (either way round), and distinct identifiers among their A and B. */

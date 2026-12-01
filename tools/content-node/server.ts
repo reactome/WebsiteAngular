@@ -345,8 +345,21 @@ const readBodyUpTo =
     request.on('error', next);
   };
 
-/** The reader for an endpoint's POST body, at its limit. */
-const readBody = (endpoint: Endpoint) => readBodyUpTo(endpoint.bodyLimit ?? 10 * 1024 * 1024);
+/**
+ * The reader for an endpoint's POST body, at its limit: first, the
+ * endpoint's `admit`, whose refusal is answered with the body unread (Node
+ * discards it as it comes), and whose release is called when the response
+ * closes -- answered, or the visitor gone.
+ */
+const readBody =
+  (endpoint: Endpoint): BodyReader =>
+  (request, response, next) => {
+    const admitted = endpoint.admit?.(request);
+    if (admitted !== undefined && typeof admitted !== 'function')
+      return void writeResult(response, admitted);
+    if (admitted) response.once('close', admitted);
+    readBodyUpTo(endpoint.bodyLimit ?? 10 * 1024 * 1024)(request, response, next);
+  };
 
 /** The /data/query/{id}/{attribute} names node answers, by their lower case. */
 const QUERY_ATTRIBUTES = new Map([

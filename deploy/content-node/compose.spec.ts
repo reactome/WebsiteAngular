@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { workerLimits } from '../../tools/content-node/custom-interactors-worker.ts';
 
 /**
  * content-node as compose runs it: the folders it writes (spec 033 T006,
@@ -45,5 +46,37 @@ describe('content-node in compose: the interactor operations’ folders', () => 
   it('mounts no folder of this checkout read-write', () => {
     const local = mounts.filter((m) => !m.readOnly && /(^|[:-])\.\//.test(m.source));
     expect(local).toEqual([]);
+  });
+});
+
+/**
+ * What each custom interactors worker holds at most besides its heap, in
+ * MiB, as spec 033 T023's second review measured it: an upload's worker up
+ * to 800 more (2,461 MB at a 1,664 MB heap: 50 MB of one pair repeated,
+ * the largest content with a file under the day's quota); a token read the
+ * file's bytes as read, up to the store's 500 MB bound, before they are
+ * text.
+ */
+const BESIDES = { upload: 800, read: 500 };
+
+/**
+ * The room the service's own thread has above every worker at its worst,
+ * in MiB: its heap is not bounded, and holds its caches and up to four
+ * uploads' bodies waiting for a worker. T023's third review measured its
+ * peak, four 50 MB forms waiting at once, at 0.94 to 1.03 GiB resident
+ * (the measuring client's own copy of the form among it): half a GiB more
+ * for what it holds besides.
+ */
+const MAIN_HEADROOM = 1536;
+
+describe('content-node in compose: its memory', () => {
+  it('is bounded above every custom interactors worker at its heap, with room for the service besides', () => {
+    const limit = /^ {4}mem_limit: \$\{CONTENT_NODE_MEM_LIMIT:-(\d+)([mg])\}$/m.exec(service);
+    expect(limit, 'no mem_limit with a CONTENT_NODE_MEM_LIMIT default').not.toBeNull();
+    const mib = Number(limit?.[1]) * (limit?.[2] === 'g' ? 1024 : 1);
+    const workers =
+      workerLimits.workers * (workerLimits.heapMb + BESIDES.upload) +
+      workerLimits.readers * (workerLimits.readHeapMb + BESIDES.read);
+    expect(mib - workers).toBeGreaterThanOrEqual(MAIN_HEADROOM);
   });
 });

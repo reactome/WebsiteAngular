@@ -20,7 +20,9 @@
  *   writer put there first. A custom PSICQUIC token that already names a
  *   different address is refused (409); Java overwrites it, so anyone could
  *   repoint someone else's overlay (a declared difference).
- * - **Bounded as Java's checker bounds it** (checkStore).
+ * - **Bounded as Java's checker bounds it** (checkStore), and held to
+ *   CUSTOM_INTERACTORS_MAX_BYTES by removing the least recently read at
+ *   need, however recent (makeRoom; declared).
  * - **No folder, no store**: CUSTOM_INTERACTORS unset, or naming no folder,
  *   is a 503. The store never makes its folder: a missing mount is a
  *   deployment's fault to be seen, not a folder inside the container that
@@ -36,7 +38,7 @@
  */
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { type FileHandle, link, open, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { type FileHandle, link, lstat, open, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import type { ParsedUpload } from './custom-interactors-parse.ts';
@@ -48,13 +50,190 @@ import { settings } from './settings.ts';
  * Java's envelope (javaError): its status, Spring's reason and the message.
  */
 export class StoreRefusal extends Error {
-  readonly status: 409 | 503;
-  readonly reason: 'CONFLICT' | 'SERVICE_UNAVAILABLE';
-  constructor(status: 409 | 503, message: string) {
+  readonly status: 409 | 413 | 429 | 503;
+  readonly reason: 'CONFLICT' | 'PAYLOAD_TOO_LARGE' | 'TOO_MANY_REQUESTS' | 'SERVICE_UNAVAILABLE';
+  constructor(status: 409 | 413 | 429 | 503, message: string) {
     super(message);
     this.status = status;
-    this.reason = status === 409 ? 'CONFLICT' : 'SERVICE_UNAVAILABLE';
+    this.reason = REASONS[status];
   }
+}
+const REASONS = {
+  409: 'CONFLICT',
+  413: 'PAYLOAD_TOO_LARGE',
+  429: 'TOO_MANY_REQUESTS',
+  503: 'SERVICE_UNAVAILABLE',
+} as const;
+
+/**
+ * The largest file the store writes: what node can read back whole, as one
+ * string, every time the token is read -- the conversion's own bound
+ * (ConvertTokens.MAX_JSON_BYTES, contracts/token-store.md). An upload whose
+ * file would be larger is refused (413), and nothing is kept; Java keeps
+ * it (declared).
+ */
+const MAX_STORED_BYTES = 500_000_000;
+
+/** The bound the store applies, MAX_STORED_BYTES: a smaller one in its spec. */
+export const storeLimits = { maxStoredBytes: MAX_STORED_BYTES };
+
+const tooLargeToKeep = () =>
+  new StoreRefusal(
+    413,
+    `The upload is too large to keep: its interactions take more than ${String(storeLimits.maxStoredBytes)} bytes stored`
+  );
+
+/**
+ * Where a token's file is written before it is linked into place (a name
+ * in the store's folder ending `.tmp`; made afresh unless given, so that a
+ * worker's parent can remove what a worker it stopped left), and the room
+ * it has in the store: `room` bytes, and `more`, asked for room for `total`
+ * bytes once the file passes it, which answers the room it now has (a
+ * Reservation's grow), or throws its refusal. Past the room, the 503.
+ */
+export interface WriteOptions {
+  aside?: string;
+  room?: number;
+  more?: (total: number) => Promise<number>;
+  /** Told the bytes of the file this writer put in place. */
+  wrote?: (bytes: number) => void;
+  /**
+   * When given, the file written aside is left there once linked into
+   * place, for the caller to remove: a worker's parent, which tells by it
+   * whether a worker it stopped had put its file in place (the aside and
+   * the token's file one file); a registration, whose file in place is its
+   * reservation's, never listed or removed, until it is released.
+   */
+  keepAside?: boolean;
+}
+
+const storeFull = () =>
+  new StoreRefusal(503, 'The store of custom interactors is full; try again later');
+
+/**
+ * What the store holds on disk, as the service's thread knows it: the size
+ * the last listing measured (checkStore, makeRoom; null before the first),
+ * what writers have put in place since, and what writers under way hold
+ * (their Reservations). The files writers under way are writing aside, and
+ * a token's file one of them has linked into place (the same file, until
+ * the writer is done), are left out of a listing's measure, being in their
+ * reservations, and are never removed to make room.
+ */
+const usage = { dir: '', measured: null as number | null, written: 0, reserved: 0 };
+const writing = new Set<string>();
+
+/** The bytes the store holds as last measured, written since and reserved. */
+const used = () => (usage.measured ?? 0) + usage.written + usage.reserved;
+
+/** The room left under CUSTOM_INTERACTORS_MAX_BYTES, as now known. */
+const free = () => settings.customInteractorsMaxBytes() - used();
+
+/** What the store has reserved for writers under way: for the spec, which shows none is left held. */
+export const reservedNow = () => usage.reserved;
+
+/**
+ * Runs `task` once every task before it has ended, so that no two
+ * reservations (or a reservation and a measure) interleave across their
+ * awaits and take the same room.
+ */
+let queue: Promise<unknown> = Promise.resolve();
+function serially<T>(task: () => Promise<T>): Promise<T> {
+  const run = queue.then(task, task);
+  queue = run.catch(() => undefined);
+  return run;
+}
+
+/** Room the service's thread holds for one writer, and what it wrote once done. */
+export interface Reservation {
+  /**
+   * Room for `total` bytes, made if need be (makeRoom): answers the room
+   * this writer now holds, or throws the 503 when it cannot be made.
+   */
+  grow: (total: number) => Promise<number>;
+  /**
+   * Gives the room back, the writer having put `written` bytes in place,
+   * and removes the file aside: both in one turn of the queue (serially),
+   * so that no measure runs between them, which would find the token's file
+   * no longer the same file as an aside and count it, still reserved, twice
+   * -- or remove it to make room.
+   */
+  release: (written: number) => Promise<void>;
+}
+
+/**
+ * Room for one writer, held from the store's room as it grows (a worker,
+ * whose own count of the store starts empty, asks its parent for it), until
+ * `release`. `aside` is the file it writes before linking it into place,
+ * left out of the store's measure meanwhile, as is the token's file it
+ * links. Nothing is removed for it until it asks for room (`grow`), so an
+ * upload that writes nothing (a stored copy, a refusal) removes nothing.
+ */
+export async function reserveRoom(aside: string | null): Promise<Reservation> {
+  const dir = await folder();
+  if (aside) writing.add(aside);
+  let held = 0;
+  let released = false;
+  // Asked afresh after a wait: `release` may have been called meanwhile.
+  const givenUp = (): boolean => released;
+  return {
+    grow: (total) =>
+      serially(async () => {
+        if (released || total <= held) return held;
+        // Room made, or the 503 thrown.
+        await makeRoom(await folder(), total - held);
+        // Given up while the room was made: nothing is held for it.
+        if (givenUp()) return held;
+        usage.reserved += total - held;
+        held = total;
+        return held;
+      }),
+    release: async (written) => {
+      if (released) return;
+      released = true;
+      await serially(async () => {
+        if (aside) {
+          await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
+          writing.delete(aside);
+        }
+        usage.reserved -= held;
+        usage.written += written;
+      });
+    },
+  };
+}
+
+/**
+ * Room for `needed` bytes more in the store, made by removing what must go:
+ * first as Java's bound removes (checkStore: unread for a week), then, still
+ * short, the least recently read of the store's own files, however recently
+ * read, until there is room -- never a file being written aside or one a
+ * writer under way has just linked into place, never a file the store did
+ * not write, never more than are needed. Throws the 503
+ * when that cannot make the room. Java removes only files unread for a week,
+ * so there a store filled within the week refuses nothing and grows without
+ * end (declared: node's cap, CUSTOM_INTERACTORS_MAX_BYTES, then removing
+ * regardless of age, so that nobody can fill the store and hold it full).
+ */
+async function makeRoom(dir: string, needed: number): Promise<void> {
+  // Another folder (the specs': each its own) is measured afresh.
+  if (usage.dir !== dir || usage.measured === null || free() < needed) await checkStore(dir);
+  if (free() >= needed) return;
+  const { files, size } = await listStore(dir, Date.now());
+  measured(dir, size);
+  const candidates = files
+    .filter((file) => TOKEN_FILE.test(file.name))
+    .sort((a, b) => a.read - b.read || (a.name < b.name ? -1 : 1));
+  // Nothing is removed when removing all that may be removed would not do.
+  if (free() + candidates.reduce((sum, file) => sum + file.size, 0) < needed) throw storeFull();
+  let left = size;
+  for (const file of candidates) {
+    if (free() >= needed) break;
+    if (await removeFile(dir, file.name)) {
+      left -= file.size;
+      measured(dir, left);
+    }
+  }
+  if (free() < needed) throw storeFull();
 }
 
 /** The charsets the Java service's default might be; which one it is, T023 settles (T024's upload). */
@@ -271,24 +450,78 @@ function storedOf(text: string, token: string): Stored {
   };
 }
 
-function textOf(stored: Stored): string {
-  if (stored.kind === 'psicquic')
-    return JSON.stringify({
+/**
+ * A token's file, in pieces, as contracts/token-store.md has it: an
+ * upload's pair by pair and identifier by identifier, so no one string
+ * holds the whole of a large one (V8's limit on a string is 2^29 - 24
+ * units; T023 measured the largest upload's file past it). The pieces
+ * joined are the file's JSON.
+ */
+function* textOf(stored: Stored): Generator<string> {
+  if (stored.kind === 'psicquic') {
+    yield JSON.stringify({
       format: 1,
       kind: 'psicquic',
       summary: stored.summary,
       url: stored.url,
     });
+    return;
+  }
   const { token, interactors, interactions, fileName, name } = stored.summary;
-  return JSON.stringify({
-    format: 1,
-    kind: 'pairs',
-    summary: { token, interactors, interactions, fileName: fileName ?? null, name },
-    warnings: stored.warnings,
-    pairs: stored.pairs.map((pair) => ({ ...pair, confidence: fileScore(pair.confidence) })),
-    // fromEntries, so an identifier such as `__proto__` is a key like any other.
-    byIdentifier: Object.fromEntries(stored.byIdentifier),
-  });
+  const summary = { token, interactors, interactions, fileName: fileName ?? null, name };
+  yield `{"format":1,"kind":"pairs","summary":${JSON.stringify(summary)},"warnings":${JSON.stringify(stored.warnings)},"pairs":[`;
+  let first = true;
+  for (const pair of stored.pairs) {
+    yield `${first ? '' : ','}${JSON.stringify({ ...pair, confidence: fileScore(pair.confidence) })}`;
+    first = false;
+  }
+  yield '],"byIdentifier":{';
+  first = true;
+  // Each identifier a key like any other, `__proto__` included: JSON.parse makes it an own key.
+  for (const [identifier, indices] of stored.byIdentifier) {
+    yield `${first ? '' : ','}${JSON.stringify(identifier)}:${JSON.stringify(indices)}`;
+    first = false;
+  }
+  yield '}}';
+}
+
+/**
+ * Writes the pieces to a new file, a megabyte at a time; past the store's
+ * bound, the 413, and past the room it has in the store (asking `more` for
+ * more first), the 503 or `more`'s own refusal. Returns the bytes written.
+ */
+async function writePieces(
+  file: string,
+  pieces: Iterable<string>,
+  given: number,
+  more?: (total: number) => Promise<number>
+): Promise<number> {
+  let room = given;
+  const handle = await open(file, 'wx');
+  let written = 0;
+  try {
+    let pending: string[] = [];
+    let pendingLength = 0;
+    const flush = async () => {
+      const bytes = Buffer.from(pending.join(''), 'utf8');
+      pending = [];
+      pendingLength = 0;
+      written += bytes.length;
+      if (written > storeLimits.maxStoredBytes) throw tooLargeToKeep();
+      if (written > room && more) room = await more(written);
+      if (written > room) throw storeFull();
+      await handle.write(bytes);
+    };
+    for (const piece of pieces) {
+      pending.push(piece);
+      pendingLength += piece.length;
+      if (pendingLength >= 1 << 20) await flush();
+    }
+    await flush();
+  } finally {
+    await handle.close();
+  }
+  return written;
 }
 
 // -------------------------------------------------------- reading, writing
@@ -363,11 +596,19 @@ async function readStored(file: string, asRead: boolean): Promise<Read> {
  * any other failure to write is a failure (500), where Java logs it and
  * answers 200 with a token nothing holds (declared).
  */
-async function writeOnce(dir: string, token: string, stored: Stored): Promise<boolean> {
-  const aside = path.join(dir, `${token}.${randomUUID()}.tmp`);
+async function writeOnce(
+  dir: string,
+  token: string,
+  stored: Stored,
+  { aside: asideName, room, more, wrote, keepAside = false }: WriteOptions
+): Promise<boolean> {
+  const aside = path.join(dir, asideName ?? `${token}.${randomUUID()}.tmp`);
+  let inPlace = false;
   try {
-    await writeFile(aside, textOf(stored), { flag: 'wx' });
+    const written = await writePieces(aside, textOf(stored), room ?? Infinity, more);
     await link(aside, fileOf(dir, token));
+    inPlace = true;
+    wrote?.(written);
     return true;
   } catch (failure) {
     const code = codeOf(failure);
@@ -375,7 +616,7 @@ async function writeOnce(dir: string, token: string, stored: Stored): Promise<bo
     if (code === 'ENOENT' || code === 'ENOTDIR') throw unavailable();
     throw failure;
   } finally {
-    await rm(aside, { force: true });
+    if (!(inPlace && keepAside)) await rm(aside, { force: true });
   }
 }
 
@@ -391,10 +632,11 @@ async function writeOrRead(
   dir: string,
   token: string,
   stored: Stored,
-  asRead: boolean
+  asRead: boolean,
+  options: WriteOptions = {}
 ): Promise<string | null> {
   for (let attempt = 0; attempt < ATTEMPTS; attempt += 1) {
-    if (await writeOnce(dir, token, stored)) return null;
+    if (await writeOnce(dir, token, stored, options)) return null;
     const read = await readStored(fileOf(dir, token), asRead);
     if (read.state === 'read') return read.text;
     if (read.state === 'not a file')
@@ -415,10 +657,48 @@ export async function readToken(token: string): Promise<Stored | null> {
   return read.state === 'read' ? storedOf(read.text, token) : null;
 }
 
+/**
+ * The size of a token's file, or null where there is no regular file at its
+ * name (a link not followed) or the token is not of a token's form: for the
+ * endpoint to read a large one on a worker.
+ */
+export async function tokenFileSize(token: string): Promise<number | null> {
+  const dir = await folder();
+  if (!TOKEN.test(token)) return null;
+  const stats = await lstat(fileOf(dir, token)).catch(() => null);
+  return stats?.isFile() ? stats.size : null;
+}
+
 function uploadOf(text: string, token: string): StoredPairs {
   const kept = storedOf(text, token);
   if (kept.kind !== 'pairs') throw new Error(`${token} is not an upload`);
   return kept;
+}
+
+/**
+ * One identifier's pairs in the order a token read sees them: as Kryo reads
+ * the stored set back, into `new HashSet<>(Math.max((int) (n / .75f) + 1,
+ * 16))`, each pair added in the order the set as written yields it
+ * (contracts/token-store.md, "Read back is not as written"). A set of 12,
+ * 24, 48… pairs has twice the buckets it was written with, so its order can
+ * differ; at other sizes it is the order as written. A pair's hash is
+ * TreeInteraction's, 31 × hA × hB.
+ */
+function readBackOrder(pairs: readonly { idA: string; idB: string }[], indices: number[]) {
+  const hash = (index: number) => {
+    const pair = pairs[index];
+    if (!pair) throw new Error(`a set names pair ${String(index)}, which the upload does not hold`);
+    return Math.imul(
+      Math.imul(31, JavaHashMap.stringHash(pair.idA)),
+      JavaHashMap.stringHash(pair.idB)
+    );
+  };
+  const set = new JavaHashMap<number, number>({
+    hash,
+    capacity: JavaHashMap.capacityFor(indices.length),
+  });
+  for (const index of indices) set.set(index, index);
+  return [...set.values()];
 }
 
 /**
@@ -433,12 +713,27 @@ export async function storeUpload(
   fileName: string | null,
   content: string,
   parse: (content: string) => ParsedUpload,
-  charset: JavaCharset = 'UTF-8'
+  {
+    charset = 'UTF-8',
+    ready,
+    check,
+    ...options
+  }: WriteOptions & {
+    charset?: JavaCharset;
+    /** Told the upload as it will be kept, before its file is written. */
+    ready?: (stored: StoredPairs) => void;
+    /**
+     * Asked once no stored copy is found, before the content is parsed:
+     * throws its refusal (the endpoint's quota) when nothing may be stored.
+     */
+    check?: () => Promise<void>;
+  } = {}
 ): Promise<StoredPairs> {
   const dir = await folder();
   const token = uploadToken(name, content, charset);
   const read = await readStored(fileOf(dir, token), true);
   if (read.state === 'read') return uploadOf(read.text, token);
+  await check?.();
   const parsed = parse(content);
   const stored: StoredPairs = {
     kind: 'pairs',
@@ -451,26 +746,69 @@ export async function storeUpload(
     },
     warnings: parsed.warnings,
     pairs: parsed.pairs.map((pair) => ({ ...pair, evidence: [...pair.evidence] })),
-    byIdentifier: new Map(parsed.byIdentifier),
+    byIdentifier: new Map(
+      [...parsed.byIdentifier].map(([identifier, indices]) => [
+        identifier,
+        readBackOrder(parsed.pairs, indices),
+      ])
+    ),
   };
+  ready?.(stored);
   // Stored by another request for the same upload meanwhile: its copy.
-  const kept = await writeOrRead(dir, token, stored, true);
+  const kept = await writeOrRead(dir, token, stored, true, options);
   return kept === null ? stored : uploadOf(kept, token);
 }
 
 /**
  * A custom PSICQUIC service registered as registryCustomPsicquic registers
  * it, answered with the name given. The same address under its token is
- * already registered and is not written again; a different one is the 409.
+ * already registered and is not written again; a different one is the 409:
+ * each found before anything is asked, reserved or written. `allow` is
+ * asked before its file passes each size (its first piece among them, so
+ * before anything is written), and throws its refusal (the endpoint's
+ * quota); `wrote` told the bytes put in place.
  */
-export async function storePsicquic(name: string, address: string): Promise<StoredPsicquic> {
+export async function storePsicquic(
+  name: string,
+  address: string,
+  { allow, wrote }: { allow?: (total: number) => void; wrote?: (bytes: number) => void } = {}
+): Promise<StoredPsicquic> {
   const dir = await folder();
   const { token, url } = psicquicRegistration(name, address);
   const stored: StoredPsicquic = { kind: 'psicquic', summary: { token, name }, url };
-  const kept = await writeOrRead(dir, token, stored, false);
-  if (kept === null) return stored;
-  const was = storedOf(kept, token);
-  if (was.kind === 'psicquic' && was.url === url) return stored;
+  const found = await readStored(fileOf(dir, token), false);
+  if (found.state === 'read') return registered(stored, found.text);
+  // Its file aside kept once linked, so that the file in place is the
+  // reservation's until it is released (listStore), which removes it.
+  const aside = `${token}.${randomUUID()}.tmp`;
+  const reservation = await reserveRoom(aside);
+  let written = 0;
+  let kept: string | null;
+  try {
+    kept = await writeOrRead(dir, token, stored, false, {
+      aside,
+      keepAside: true,
+      room: 0,
+      more: (total) => {
+        allow?.(total);
+        return reservation.grow(total);
+      },
+      wrote: (bytes) => {
+        written = bytes;
+        wrote?.(bytes);
+      },
+    });
+  } finally {
+    await reservation.release(written);
+  }
+  return kept === null ? stored : registered(stored, kept);
+}
+
+/** A registration whose token's file `text` was there already: the same address, or the 409. */
+function registered(stored: StoredPsicquic, text: string): StoredPsicquic {
+  const { token } = stored.summary;
+  const was = storedOf(text, token);
+  if (was.kind === 'psicquic' && was.url === stored.url) return stored;
   throw new StoreRefusal(
     409,
     `The token ${token} already names a different PSICQUIC service; register it under another name`
@@ -491,6 +829,8 @@ const BOUND = {
 };
 /** What the store writes: a token's file, Java's `.bin` beside a converted one, a writer's file. */
 const STORE_FILE = /^(?:(?:[0-9a-f]{32}|PSI--?[0-9]+)\.(?:json|bin)|.+\.tmp)$/;
+/** A token's file, or Java's `.bin` beside it: what makeRoom may remove. */
+const TOKEN_FILE = /^(?:[0-9a-f]{32}|PSI--?[0-9]+)\.(?:json|bin)$/;
 /** A writer's file, linked into place when whole; one left behind is an hour old at most. */
 const ASIDE_LIFE_MS = 60 * 60 * 1000;
 
@@ -510,39 +850,77 @@ const ASIDE_LIFE_MS = 60 * 60 * 1000;
  * store is never bounded again until a restart.
  */
 export async function checkStore(dir: string, now = Date.now()): Promise<string[]> {
-  const files: { name: string; size: number; read: number }[] = [];
-  const removed: string[] = [];
-  const remove = async (name: string) => {
-    try {
-      await rm(path.join(dir, name), { force: true });
-    } catch (failure) {
-      note(`${name} could not be removed (${codeOf(failure) || String(failure)})`);
-      return false;
-    }
-    removed.push(name);
-    return true;
-  };
-  for (const name of await readdir(dir)) {
-    // Gone since the listing (a token read's 404, another replica): not there.
-    const stats = await stat(path.join(dir, name)).catch(() => null);
-    if (!stats?.isFile()) continue;
-    if (name.endsWith('.tmp') && now - stats.mtimeMs > ASIDE_LIFE_MS) {
-      await remove(name);
-      continue;
-    }
-    files.push({ name, size: stats.size, read: stats.atimeMs });
-  }
-  let size = files.reduce((sum, file) => sum + file.size, 0);
+  const { files, size: listed, removed } = await listStore(dir, now);
+  let size = listed;
   const over = () => BOUND.maxSize < size + BOUND.threshold;
-  if (!over()) return removed;
+  if (!over()) {
+    measured(dir, size);
+    return removed;
+  }
   const old = files
     .filter((file) => STORE_FILE.test(file.name) && now > file.read + BOUND.ttlMs)
     .sort((a, b) => a.read - b.read || (a.name < b.name ? -1 : 1));
   for (const file of old) {
     if (!over()) break;
-    if (await remove(file.name)) size -= file.size;
+    if (await removeFile(dir, file.name)) {
+      size -= file.size;
+      removed.push(file.name);
+    }
   }
+  measured(dir, size);
   return removed;
+}
+
+/** Removes a file of the store; false, noted in the log, when it cannot be. */
+async function removeFile(dir: string, name: string): Promise<boolean> {
+  try {
+    await rm(path.join(dir, name), { force: true });
+  } catch (failure) {
+    note(`${name} could not be removed (${codeOf(failure) || String(failure)})`);
+    return false;
+  }
+  return true;
+}
+
+/**
+ * The store's regular files, each with its size and last read, and their
+ * total: a writer's file left an hour removed (and named in `removed`), and
+ * the files writers under way are writing aside left out, being counted in
+ * their reservations -- and with them a token's file one has linked into
+ * place, the same file as its aside (its inode), until the writer is done.
+ */
+async function listStore(dir: string, now: number) {
+  const files: { name: string; size: number; read: number }[] = [];
+  const removed: string[] = [];
+  const names = await readdir(dir);
+  const asides = new Set<string>();
+  for (const name of names) {
+    if (!writing.has(name)) continue;
+    // As BigInts: an inode past 2^53 is not one Number can tell from its neighbour.
+    const stats = await lstat(path.join(dir, name), { bigint: true }).catch(() => null);
+    if (stats) asides.add(`${String(stats.dev)}:${String(stats.ino)}`);
+  }
+  for (const name of names) {
+    if (writing.has(name)) continue;
+    // Gone since the listing (a token read's 404, another replica): not there.
+    const stats = await stat(path.join(dir, name), { bigint: true }).catch(() => null);
+    if (!stats?.isFile()) continue;
+    if (asides.has(`${String(stats.dev)}:${String(stats.ino)}`)) continue;
+    if (name.endsWith('.tmp') && now - Number(stats.mtimeMs) > ASIDE_LIFE_MS) {
+      if (await removeFile(dir, name)) removed.push(name);
+      continue;
+    }
+    files.push({ name, size: Number(stats.size), read: Number(stats.atimeMs) });
+  }
+  return { files, size: files.reduce((sum, file) => sum + file.size, 0), removed };
+}
+
+/** The store's size, as a pass has just measured it: what was written before is in it. */
+function measured(dir: string, size: number) {
+  if (usage.dir !== dir) usage.reserved = 0;
+  usage.dir = dir;
+  usage.measured = size;
+  usage.written = 0;
 }
 
 /**
@@ -554,7 +932,7 @@ export async function checkStore(dir: string, now = Date.now()): Promise<string[
  */
 export function watchStore(
   every = BOUND.everyMs,
-  pass: (dir: string) => Promise<unknown> = checkStore
+  pass: (dir: string) => Promise<unknown> = (dir) => serially(() => checkStore(dir))
 ): () => void {
   let running = false;
   const check = () => {

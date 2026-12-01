@@ -83,6 +83,35 @@ export const settings = {
   uploadMaxBytes: (): number => positiveInteger('UPLOAD_MAX_BYTES', 52_428_800),
   /** Uploads a minute from one client. */
   uploadRatePerMinute: (): number => positiveInteger('UPLOAD_RATE_PER_MINUTE', 10),
+  /** Uploads (and registrations) under way at once from one client: past it, the 429 before the body. */
+  uploadsAtOncePerClient: (): number => positiveInteger('UPLOADS_AT_ONCE_PER_CLIENT', 1),
+  /**
+   * The bytes of new token files one client may have stored in a day: past
+   * it, the 429 (a stored copy is never refused). 32 MiB, so that no one
+   * client can fill the store and have the least recently read files of
+   * everyone else removed, and at least 32 clients are needed to use up
+   * the day of all clients together (1 GiB): beta's largest real token
+   * file is 13 KB, its whole store 11 MB after years.
+   */
+  uploadStoredBytesPerDay: (): number => positiveInteger('UPLOAD_STORED_BYTES_PER_DAY', 33_554_432),
+  /**
+   * The bytes of new token files all clients together may have stored in a
+   * day: past it, the 503 with Retry-After. 1 GiB, so that the store's
+   * 2.5 GiB of everyone's files takes at least two and a half days of
+   * sustained uploads to be removed to make room, however many clients
+   * send them; real use is a few megabytes a year.
+   */
+  uploadStoredBytesPerDayTotal: (): number =>
+    positiveInteger('UPLOAD_STORED_BYTES_PER_DAY_TOTAL', 1_073_741_824),
+  /** Reads of a custom interactors token a minute from one client. */
+  tokenReadRatePerMinute: (): number => positiveInteger('TOKEN_READ_RATE_PER_MINUTE', 120),
+  /**
+   * The token store's cap on disk (Java's checker's own, 2.5 GB): past it,
+   * a new upload or registration makes room by removing the least recently
+   * read files, however recent; the 503 only when nothing can be removed.
+   */
+  customInteractorsMaxBytes: (): number =>
+    positiveInteger('CUSTOM_INTERACTORS_MAX_BYTES', 2_684_354_560),
 
   /** The Solr core's URL, without credentials (solr.ts refuses one with them). */
   solrUrl: (): string => envSetting('SOLR_URL'),

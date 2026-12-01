@@ -34,7 +34,10 @@ import {
   checkStore,
   psicquicRegistration,
   readToken,
+  reserveRoom,
+  reservedNow,
   storePsicquic,
+  storeLimits,
   storeUpload,
   uploadToken,
   watchStore,
@@ -45,13 +48,16 @@ import type { Ontology } from './psicquic-score.ts';
  * Failures the file system will not give on demand, given by the store's
  * own calls: `open` and `rm` fail with `code` for a path ending in `name`
  * (`open` only when asked with O_NOATIME, if `noAtime`); an opened file's
- * `utimes` fails with `utimes`; `writeFile` fails with `writeFile`.
+ * `utimes` fails with `utimes`; a file written (opened to be made, `wx`)
+ * fails with `writeFile`. `duringRm` is called, and awaited, as `rm`
+ * begins, for a spec to act while the store is about to remove a file.
  */
 const failing = vi.hoisted(() => ({
   open: null as { name: string; code: string; noAtime?: boolean } | null,
   rm: null as { name: string; code: string } | null,
   utimes: null as string | null,
   writeFile: null as string | null,
+  duringRm: null as (() => unknown) | null,
 }));
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
@@ -65,17 +71,16 @@ vi.mock('node:fs/promises', async (importOriginal) => {
         (typeof flags === 'number' && (flags & constants.O_NOATIME) !== 0);
       if (failing.open && asked && String(file).endsWith(failing.open.name))
         throw fault(failing.open.code);
+      // A token's file is written aside, opened to be made.
+      if (failing.writeFile && flags === 'wx') throw fault(failing.writeFile);
       const handle = await real.open(...args);
       const code = failing.utimes;
       if (code) handle.utimes = () => Promise.reject(fault(code));
       return handle;
     },
-    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
-      if (failing.writeFile) throw fault(failing.writeFile);
-      return real.writeFile(...args);
-    },
     rm: async (...args: Parameters<typeof real.rm>) => {
       const [file] = args;
+      await failing.duringRm?.();
       if (failing.rm && String(file).endsWith(failing.rm.name)) throw fault(failing.rm.code);
       return real.rm(...args);
     },
@@ -104,6 +109,7 @@ afterEach(() => {
   failing.rm = null;
   failing.utimes = null;
   failing.writeFile = null;
+  failing.duringRm = null;
   vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
   chmodSync(scratch, 0o700);
@@ -369,6 +375,68 @@ describe('an upload', () => {
     await storeUpload('placeholder', null, 'odd', () => parsed);
     const read = await readToken(uploadToken('placeholder', 'odd'));
     expect(read?.kind === 'pairs' ? read.byIdentifier : null).toEqual(parsed.byIdentifier);
+  });
+});
+
+describe('an upload’s file, written in pieces', () => {
+  it('is the JSON the format has, as one string would have written it', async () => {
+    const content = readFileSync(
+      new URL('custom-interactors/extended-alias-collision.txt', FIXTURES),
+      'utf8'
+    );
+    const stored = await storeUpload('placeholder', 'données.txt', content, parse);
+    const text = readFileSync(path.join(store, `${stored.summary.token}.json`), 'utf8');
+    const { token, interactors, interactions, fileName, name } = stored.summary;
+    expect(text).toBe(
+      JSON.stringify({
+        format: 1,
+        kind: 'pairs',
+        summary: { token, interactors, interactions, fileName, name },
+        warnings: stored.warnings,
+        pairs: stored.pairs,
+        byIdentifier: Object.fromEntries(stored.byIdentifier),
+      })
+    );
+  });
+
+  it('writes a file a megabyte at a time, never the whole as one string (T023 review)', async () => {
+    const lines = ['#ID_A\tID_B'];
+    for (let i = 0; i < 60_000; i += 1) lines.push(`A${String(i % 100)}\tB${String(i)}`);
+    const content = `${lines.join('\n')}\n`;
+    const from = vi.spyOn(Buffer, 'from');
+    try {
+      const kept = await storeUpload('placeholder', null, content, parse);
+      const size = statSync(path.join(store, `${kept.summary.token}.json`)).size;
+      expect(size).toBeGreaterThan(5_000_000);
+      const longest = Math.max(
+        ...from.mock.calls.map(([text]) => (typeof text === 'string' ? text.length : 0))
+      );
+      expect(longest).toBeGreaterThan(1 << 20);
+      expect(longest).toBeLessThan(2 << 20);
+    } finally {
+      from.mockRestore();
+    }
+  });
+
+  it('past the bound node reads a file within, is the 413, and nothing is kept', async () => {
+    const bound = storeLimits.maxStoredBytes;
+    // Large enough to be written in more than one piece.
+    const lines = ['#ID_A\tID_B'];
+    for (let i = 0; i < 20_000; i += 1) lines.push(`A${String(i % 100)}\tB${String(i)}`);
+    const content = `${lines.join('\n')}\n`;
+    try {
+      storeLimits.maxStoredBytes = 1_500_000;
+      const refused = await refusal(storeUpload('placeholder', null, content, parse));
+      expect(refused).toMatchObject({ status: 413, reason: 'PAYLOAD_TOO_LARGE' });
+      expect(readdirSync(store)).toEqual([]);
+      storeLimits.maxStoredBytes = 3_000_000;
+      const kept = await storeUpload('placeholder', null, content, parse);
+      expect(statSync(path.join(store, `${kept.summary.token}.json`)).size).toBeGreaterThan(
+        1_500_000
+      );
+    } finally {
+      storeLimits.maxStoredBytes = bound;
+    }
   });
 });
 
@@ -829,5 +897,131 @@ describe('the bound, as Java’s checker applies it', () => {
     } finally {
       stop();
     }
+  });
+});
+
+describe("T023's second review: room reserved in the store", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('is reserved one writer at a time, so two never take the same room', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    // 600 of the 1,000 held by a file read a minute ago: each writer's 700 needs it removed.
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    const minuteAgo = new Date(Date.now() - 60_000);
+    utimesSync(held, minuteAgo, minuteAgo);
+    const [first, second] = await Promise.all([reserveRoom(null), reserveRoom(null)]);
+    // Both look at the store at once: one removes the file and takes its room, the other finds none.
+    const grown = await Promise.allSettled([first.grow(700), second.grow(700)]);
+    expect(existsSync(held)).toBe(false);
+    expect(grown.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(grown.find((one) => one.status === 'fulfilled')).toMatchObject({ value: 700 });
+    expect(grown.find((one) => one.status === 'rejected')).toMatchObject({
+      reason: { status: 503 },
+    });
+    await first.release(0);
+    await second.release(0);
+    expect(reservedNow()).toBe(0);
+  });
+
+  it('leaves a writer’s file aside out of the measure, being in its reservation', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const writer = await reserveRoom('w.tmp');
+    expect(await writer.grow(900)).toBe(900);
+    writeFileSync(path.join(store, 'w.tmp'), 'x'.repeat(900));
+    // Measured afresh: the 900 on disk are the 900 reserved, not 900 more.
+    await checkStore(store);
+    const other = await reserveRoom(null);
+    expect(await other.grow(100)).toBe(100);
+    await writer.release(0);
+    await other.release(0);
+  });
+});
+
+describe("T023's third review: room reserved in the store", () => {
+  afterEach(() => {
+    delete process.env['CUSTOM_INTERACTORS_MAX_BYTES'];
+  });
+
+  it('gives back room a writer was given up while it was being made', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    const writer = await reserveRoom(null);
+    // The writer is given up while the store removes a file to make its room.
+    failing.duringRm = () => {
+      // Not awaited: the release waits its turn behind this grow.
+      void writer.release(0);
+    };
+    await writer.grow(700);
+    expect(existsSync(held)).toBe(false);
+    expect(reservedNow()).toBe(0);
+  });
+
+  it('neither counts twice nor removes a file a writer under way has put in place', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '1000';
+    const writer = await reserveRoom('w.tmp');
+    expect(await writer.grow(400)).toBe(400);
+    // The writer's file, written aside and linked into place, read longest ago.
+    const aside = path.join(store, 'w.tmp');
+    const linked = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(aside, 'x'.repeat(400));
+    execFileSync('ln', [aside, linked]);
+    const twoMinutesAgo = new Date(Date.now() - 120_000);
+    utimesSync(linked, twoMinutesAgo, twoMinutesAgo);
+    const other = path.join(store, `${'b'.repeat(32)}.json`);
+    writeFileSync(other, 'x'.repeat(300));
+    // The store's check passes meanwhile, measuring what is on disk.
+    await checkStore(store);
+    // 400 reserved and 300 besides: room for 300 more, nothing removed for it.
+    const next = await reserveRoom(null);
+    expect(await next.grow(300)).toBe(300);
+    expect(existsSync(linked)).toBe(true);
+    expect(existsSync(other)).toBe(true);
+    await writer.release(0);
+    await next.release(0);
+  });
+
+  it('neither counts twice nor removes a registration’s file until its writer is done', async () => {
+    const address = 'https://example.org/p';
+    await storePsicquic('p', address);
+    const registered = path.join(store, `${psicquicRegistration('p', address).token}.json`);
+    const size = statSync(registered).size;
+    rmSync(registered);
+    const other = path.join(store, `${'b'.repeat(32)}.json`);
+    writeFileSync(other, 'x'.repeat(850));
+    const minuteAgo = new Date(Date.now() - 60_000);
+    utimesSync(other, minuteAgo, minuteAgo);
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(850 + size + 10);
+    await checkStore(store);
+    const next = await reserveRoom(null);
+    let grown: Promise<number> | undefined;
+    await storePsicquic('p', address, {
+      // Once its file is in place, before the writer is done: room for 11
+      // more, one byte past what is free, so the store is listed and must
+      // remove something -- never the registration's file, though it is now
+      // the least recently read, and never counted twice.
+      wrote: () => {
+        const twoMinutesAgo = new Date(Date.now() - 120_000);
+        utimesSync(registered, twoMinutesAgo, twoMinutesAgo);
+        grown = next.grow(11);
+      },
+    });
+    expect(await grown).toBe(11);
+    await next.release(0);
+    expect(existsSync(registered)).toBe(true);
+    expect(existsSync(other)).toBe(false);
+  });
+
+  it('removes nothing before a writer asks for room', async () => {
+    process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = '600';
+    const held = path.join(store, `${'a'.repeat(32)}.json`);
+    writeFileSync(held, 'x'.repeat(600));
+    // At the cap exactly: a writer that writes nothing takes nothing.
+    const writer = await reserveRoom(null);
+    await writer.release(0);
+    expect(existsSync(held)).toBe(true);
   });
 });

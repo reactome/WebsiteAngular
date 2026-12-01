@@ -332,6 +332,18 @@ services:
     # contents page goes blank the first time this box reboots, with nothing to
     # connect the outage to a restart hours earlier.
     restart: unless-stopped
+    # Its memory, bounded on a host shared with the graph and the other
+    # services. The custom interactors' workers are the most it holds (spec
+    # 033 T023, custom-interactors-worker.ts): two uploads and one large token
+    # read at once, each within its heap. Measured: an upload at its heap
+    # (1,664 MB) took up to 2.5 GB, a 492 MB token's read 1.8 GB, and two
+    # uploads and a read at once, with the service itself, 4.3 GB at their
+    # peak. The service's own thread, whose heap is not bounded, peaked at
+    # 1.0 GB holding four 50 MB forms waiting for a worker. The limit is
+    # every worker at its heap with what it holds besides, and 1.5 GiB for
+    # the service's thread (deploy/content-node/compose.spec.ts checks it),
+    # so a busy moment ends one upload at its heap, never the whole service.
+    mem_limit: ${CONTENT_NODE_MEM_LIMIT:-10g}
     # Host networking, for as long as the graph is on the host.
     #
     # Neo4j listens on 127.0.0.1:7687 and should keep doing so. A bridged
