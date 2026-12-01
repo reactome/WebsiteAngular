@@ -1352,7 +1352,7 @@ swaggerDownload="attachment"; filename="{species}.json"`.
 
 ## D26. The PSICQUIC interactors stay in Java (T101)
 
-> **Superseded by [spec 033](../033-content-service-last/spec.md) (28 Nov 2026):** the PSICQUIC queries were ported to node byte-identical after all, with a cache, because the panel's counts were too slow (spec 033 research R8; routed on beta by T016, #1140).
+> **Superseded by [spec 033](../033-content-service-last/spec.md) (28 Nov 2026):** the PSICQUIC queries were ported to node byte-identical after all, with a cache, because the panel's counts were too slow (spec 033 research R8; routed on beta by T016, #1140). The uploads and tokens (T102) followed: ported, with the token store converted (spec 033 US2; routed on beta by T026, #1156).
 
 Measured 12 Nov 2026. `POST /interactors/psicquic/molecules/{resource}/details`,
 the Pathway Browser's third-party interactor overlay, and its three siblings are

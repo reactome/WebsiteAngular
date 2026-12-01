@@ -7,7 +7,7 @@
 // file that does not exist, closed ports for everything it calls, and a spy
 // that fails the test on any request leaving this machine.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -88,13 +88,19 @@ const NOWHERE = {
 };
 
 it('starts the content service under another file name', async () => {
+  const store = path.join(dir, 'custom-interactors');
+  mkdirSync(store);
   const said = await start('tools/content-node/server.ts', {
     ...NOWHERE,
     CONTENT_NODE_HOST: '127.0.0.1',
     CONTENT_NODE_PORT: await freePort(),
+    CUSTOM_INTERACTORS: store,
   });
   expect(said).toMatch(/^content-node listening on/);
   expect(said).not.toMatch(/OUTSIDE/);
+  // And says what it found of the custom interactors' store (spec 033 T026):
+  // unset or missing, every upload and token read would be a silent 503.
+  expect(said).toMatch(/^ {2}custom interactors' store: present, 0 tokens$/m);
 }, 30_000);
 
 it('starts the render service under another file name', async () => {

@@ -31,6 +31,7 @@ import { configured, close } from './graph.ts';
 import { settings } from './settings.ts';
 import { defaultLabel, emptyAnswer, label, redirectLabel, setLabel } from './cache-label.ts';
 import { solrConfigured } from './solr.ts';
+import { storeState } from './custom-interactors-store.ts';
 import { asciiDigits, javaNumeric, javaTrim, javaTrimAll, present } from './java-text.ts';
 import { negotiate, pathId, rawSegment } from './spring.ts';
 import { consumesProblem } from './body.ts';
@@ -822,6 +823,8 @@ if (startedDirectly()) {
       `  solr: ${solrConfigured() ? 'configured' : 'MISSING (set SOLR_URL/USER/PASSWORD)'}`
     );
     console.log(`  endpoints: ${endpoints.length}`);
+    // Unset or missing, every upload and token read is the 503: say so here.
+    void storeState().then((state) => console.log(`  custom interactors' store: ${state}`));
   });
   const stop = async () => {
     server.close();
