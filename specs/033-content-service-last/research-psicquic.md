@@ -448,6 +448,14 @@ from details.
 | Non-numeric `intact-miscore`               | `NumberFormatException` (an IllegalArgumentException) → 500 with Java's message                                                                             | same                                                                                                                                     |
 | NPE anywhere                               | 500 `"Something unexpected happened and the error has been reported."`                                                                                      | same                                                                                                                                     |
 
+This table is Java's. Node answers the same messages and envelopes, but since
+spec 033 T026b (1 Dec 2026) not Java's 500 for a failure of the PSICQUIC server
+itself: a 504 when it timed out, a 502 when it was unreachable, answered 400 or
+more, or sent MITAB, scores or evidence Java cannot read or write from (the
+unparseable and blank lines, the non-numeric score, Toolbox's exceptions), and a
+503 when node's own lane to the server is full. An unknown resource, the
+registry down, a service listed with no address and node's own faults stay 500.
+
 - `POST` with an empty body: Spring refuses it with a missing-body error. The
   existing node handling of that envelope applies (**UNVERIFIED** for these routes).
 - `POST` with an inner empty token (`a,,b`): the acc `""` is requested as

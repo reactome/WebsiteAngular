@@ -86,6 +86,29 @@ describe('the API description', { timeout: 60_000 }, () => {
     expect(responses['504']?.description).toContain('timed out');
   });
 
+  it("adds the statuses node answers where Java answers 500: a PSICQUIC service's and Europe PMC's failures", () => {
+    // One description, generated once: each generation reads every route.
+    const { paths } = generate();
+    const statuses = (path: string, method: string) =>
+      Object.keys(
+        paths[`/ContentService${path}`]?.[method]?.['responses'] as Record<string, unknown>
+      ).sort();
+    const answered = ['200', '406', '500'];
+    expect([
+      statuses('/interactors/psicquic/molecule/{resource}/{acc}/details', 'get'),
+      statuses('/interactors/psicquic/molecule/{resource}/{acc}/summary', 'get'),
+      statuses('/interactors/psicquic/molecules/{resource}/summary', 'post'),
+      statuses('/interactors/psicquic/molecules/{resource}/details', 'post'),
+      statuses('/citation/static/{id}', 'get'),
+    ]).toEqual([
+      [...answered, '502', '503', '504'],
+      [...answered, '502', '503', '504'],
+      [...answered, '502', '503', '504'],
+      [...answered, '502'],
+      ['200', '404', '502', '504'],
+    ]);
+  });
+
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {
     expect(readFileSync(DESCRIPTION, 'utf8')).toBe(written());
   });

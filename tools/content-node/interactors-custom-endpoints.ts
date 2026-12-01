@@ -139,7 +139,15 @@
  */
 import { isIPv6 } from 'node:net';
 import type { CustomPsicquicResource, TupleResult } from '../../projects/contract/interactors.ts';
-import { type JsonMember, RawJson, javaError, nonEmptyJson, unexpectedFailure } from './answers.ts';
+import {
+  type JsonMember,
+  RawJson,
+  SERVICE_FAILED,
+  UNEXPECTED,
+  javaError,
+  nonEmptyJson,
+  unexpectedFailure,
+} from './answers.ts';
 import {
   consumesProblem,
   plainIds,
@@ -199,17 +207,10 @@ import { AddressRefusal, REFUSAL_REASONS, fetchUserAddress } from './user-addres
 const GENERIC = 'GENERIC';
 
 /**
- * Spring's HttpStatus names for the statuses node answers where Java
- * answers 500 (declared): a custom service's own failure, a 504 when it
- * timed out and a 502 for any other, and the 503 for node's own lane to it
- * full. Neither is the content service's fault, whose 500s are watched as
- * its own.
+ * The statuses node answers where Java answers 500 (declared, answers.ts's
+ * SERVICE_FAILED): a custom service's own failure, a 504 when it timed out
+ * and a 502 for any other, and the 503 for node's own lane to it full.
  */
-const SERVICE_FAILED = {
-  502: 'BAD_GATEWAY',
-  503: 'SERVICE_UNAVAILABLE',
-  504: 'GATEWAY_TIMEOUT',
-} as const;
 type ServiceFailed = keyof typeof SERVICE_FAILED;
 
 /**
@@ -235,9 +236,6 @@ class CustomPsicquicFailure extends Error {
  * 502 (Java's 500).
  */
 class MalformedAnswer extends Error {}
-
-/** Java's message for its own NullPointerException (GlobalExceptionHandler). */
-const UNEXPECTED = 'Something unexpected happened and the error has been reported.';
 
 /**
  * `work` on a custom service's data, Java's exceptions on that data

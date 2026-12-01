@@ -7,20 +7,44 @@
  *   only letters, digits and `.-*_` are kept), not as encodeURIComponent does.
  * - **A fetch ends within `PSICQUIC_TIMEOUT_MS`**, where Java waits without
  *   limit, its wait for a place in the server's line included. A fetch that times out, cannot connect, or is answered 400 or more
- *   fails as Java's does: "PSICQUIC resource is not responding". Whether that
+ *   fails with Java's message: "PSICQUIC resource is not responding". Whether that
  *   leaves one accession out (a POST for details) or fails the request (the
  *   rest) is the caller's, as it is Java's.
  * - **At most `PSICQUIC_PER_SERVER` fetches at once to one server**, the rest
  *   waiting in arrival order, at most `PSICQUIC_QUEUE` of them; one past that
  *   fails at once, as a timed-out one does. Java's thread pool is per request,
  *   so a burst of visitors multiplies it; this is per server, for all of them.
+ * - **The status of a failure** (decided 1 Dec 2026: the service's 500s are
+ *   watched as its own faults, and a third-party server's failure is not
+ *   one): Java answers each 500; node answers a server that timed out (the
+ *   deadline, waiting for a place or fetching) 504, any other failure of the
+ *   server (refused, unreachable, a name that does not exist, a certificate,
+ *   an answer of 400 or more, one cut short or not HTTP, MITAB psimitab
+ *   cannot read) 502, and its own lane to the server full 503, each with
+ *   Java's message. The registry's failures (never read, a resource it does
+ *   not have) and node's own faults (fetchFailure's null: a bug, too many
+ *   open files, its own resolver failing) stay Java's 500.
  */
 import { MitabError, type MitabInteraction, readMitab } from './psicquic-mitab.ts';
 import { registryService } from './psicquic.ts';
 import { settings } from './settings.ts';
+import { fetchFailure } from './user-address-fetch.ts';
 
-/** Why a PSICQUIC query failed, with the message Java's 500 gives. */
-export class PsicquicFailure extends Error {}
+/** The statuses a PSICQUIC failure is answered with: Java's 500, or the server's 502, 503 or 504. */
+export type FailureStatus = 500 | 502 | 503 | 504;
+
+/**
+ * Why a PSICQUIC query failed, with the message Java's 500 gives, and the
+ * status node answers it with (the module's comment): 500 for the
+ * registry's failures and node's own.
+ */
+export class PsicquicFailure extends Error {
+  readonly status: FailureStatus;
+  constructor(message: string, status: FailureStatus = 500, options?: ErrorOptions) {
+    super(message, options);
+    this.status = status;
+  }
+}
 
 /** The messages Java's GlobalExceptionHandler writes for each failure (§11). */
 export const NOT_RESPONDING = 'PSICQUIC resource is not responding';
@@ -82,7 +106,9 @@ export async function enterLane(server: string, deadline: AbortSignal): Promise<
     lane.running += 1;
     return leave;
   }
-  if (lane.waiting.length >= settings.psicquicQueue()) throw new PsicquicFailure(NOT_RESPONDING);
+  // Node's own lane full: the 503.
+  if (lane.waiting.length >= settings.psicquicQueue())
+    throw new PsicquicFailure(NOT_RESPONDING, 503);
   await new Promise<void>((go, fail) => {
     const turn = () => {
       deadline.removeEventListener('abort', late);
@@ -91,7 +117,8 @@ export async function enterLane(server: string, deadline: AbortSignal): Promise<
     const late = () => {
       const at = lane.waiting.indexOf(turn);
       if (at !== -1) lane.waiting.splice(at, 1);
-      fail(new PsicquicFailure(NOT_RESPONDING));
+      // The server too slow to give a place back before the deadline: the 504.
+      fail(new PsicquicFailure(NOT_RESPONDING, 504));
     };
     if (deadline.aborted) {
       late();
@@ -115,15 +142,17 @@ export function serviceAddress(resource: string): string | null {
 
 /**
  * The MITAB a resource serves for one accession, read as psimitab reads it.
- * Throws a PsicquicFailure with Java's message for any failure.
+ * Throws a PsicquicFailure with Java's message for any failure, and its
+ * status (the module's comment).
  */
 export async function fetchInteractions(restUrl: string, acc: string): Promise<MitabInteraction[]> {
   const url = `${restUrl}interactor/${javaUrlEncode(acc)}`;
   // One deadline for the wait for a place and the fetch together.
   const deadline = AbortSignal.timeout(settings.psicquicTimeoutMs());
-  // An address java.net.URL refuses is its MalformedURLException, an IOException.
+  // An address java.net.URL refuses is its MalformedURLException, an
+  // IOException: the registry listed an address that is none, the 502.
   const origin = URL.canParse(url) ? new URL(url).origin : null;
-  if (origin === null) throw new PsicquicFailure(NOT_RESPONDING);
+  if (origin === null) throw new PsicquicFailure(NOT_RESPONDING, 502);
   const leave = await enterLane(origin, deadline);
   let text: string;
   try {
@@ -131,20 +160,30 @@ export async function fetchInteractions(restUrl: string, acc: string): Promise<M
     // HttpURLConnection's stream refuses 400 and above.
     if (response.status >= 400) {
       await response.body?.cancel();
-      throw new PsicquicFailure(NOT_RESPONDING);
+      throw new PsicquicFailure(NOT_RESPONDING, 502);
     }
     text = await response.text();
   } catch (caught) {
     if (caught instanceof PsicquicFailure) throw caught;
-    throw new PsicquicFailure(NOT_RESPONDING);
+    if (deadline.aborted) throw new PsicquicFailure(NOT_RESPONDING, 504, { cause: caught });
+    const failure = fetchFailure(caught);
+    if (failure === null) {
+      // Node's own fault: Java's 500, its cause logged, never told as the server's.
+      console.warn("[content-node] a PSICQUIC fetch failed by node's own fault:", caught);
+      throw new PsicquicFailure(NOT_RESPONDING, 500, { cause: caught });
+    }
+    throw new PsicquicFailure(NOT_RESPONDING, failure === 'timed out' ? 504 : 502, {
+      cause: caught,
+    });
   } finally {
     leave();
   }
   try {
     return readMitab(text);
   } catch (caught) {
+    // MITAB the server wrote that psimitab cannot read: the server's, the 502.
     if (caught instanceof MitabError)
-      throw new PsicquicFailure(caught.kind === 'blank' ? caught.message : UNPARSEABLE);
+      throw new PsicquicFailure(caught.kind === 'blank' ? caught.message : UNPARSEABLE, 502);
     throw caught;
   }
 }

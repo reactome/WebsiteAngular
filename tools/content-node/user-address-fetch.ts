@@ -622,7 +622,10 @@ async function fetchWithin(
  * unreachable, timed out connecting, closed while written to, or a protocol
  * error (a refusal, ECONNREFUSED, is named apart); and an HTTP parser's
  * (`HPE_`) or OpenSSL's (`ERR_SSL_`), for an answer that is not HTTP or a
- * greeting that is not TLS.
+ * greeting that is not TLS. `UND_ERR_SOCKET` is undici's (the global
+ * fetch's) for a connection the server closed before or while answering,
+ * `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` its body shorter or longer than
+ * declared, and `UND_ERR_HEADERS_OVERFLOW` its headers past undici's limit.
  */
 const REMOTE_FAILURES = new Set([
   'ECONNRESET',
@@ -634,7 +637,81 @@ const REMOTE_FAILURES = new Set([
   'ETIMEDOUT',
   'EPIPE',
   'EPROTO',
+  'UND_ERR_SOCKET',
+  'UND_ERR_RES_CONTENT_LENGTH_MISMATCH',
+  'UND_ERR_HEADERS_OVERFLOW',
 ]);
+
+/**
+ * undici's own timeouts: connecting (10 s, inside the callers' deadlines),
+ * waiting for the headers, and between the body's chunks. The server's
+ * slowness, as a deadline passing is.
+ */
+const UNDICI_TIMEOUTS = new Set([
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_HEADERS_TIMEOUT',
+  'UND_ERR_BODY_TIMEOUT',
+]);
+
+/**
+ * Whose fault a failure met while fetching from a third-party server is: the
+ * server's -- its connection refused, a certificate not trusted, unreachable
+ * or not answering HTTP, or timed out -- or, null, node's own (a bug, too
+ * many open files), which is never told as the server's. The one reading of
+ * a fetch's failure, for an address a visitor gave (fetchUserAddress) and
+ * for the global fetch's to a PSICQUIC service or Europe PMC (fetchFailure).
+ */
+export type ServerFailure = 'refused' | 'certificate' | 'unreachable' | 'timed out';
+
+export function serverFailure(caught: unknown): ServerFailure | null {
+  if (!(caught instanceof Error)) return null;
+  // undici's parser names its failure, a code or none (an answer not HTTP at all).
+  if (caught.name === 'HTTPParserError') return 'unreachable';
+  const code = 'code' in caught ? String(caught.code) : '';
+  if (code === 'ECONNREFUSED') return 'refused';
+  // Node's own TLS codes, and OpenSSL's for a certificate it will not trust.
+  if (/^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code)) return 'certificate';
+  // zlib's (`Z_`) and brotli's (`ERR__ERROR_FORMAT_`) for a body that says it is
+  // compressed and is not: undici decompresses what the server sends.
+  if (REMOTE_FAILURES.has(code) || /^(HPE_|ERR_SSL_|Z_|ERR__ERROR_FORMAT_)/.test(code))
+    return 'unreachable';
+  if (UNDICI_TIMEOUTS.has(code)) return 'timed out';
+  return null;
+}
+
+/**
+ * Whose fault the global fetch's failure is, as serverFailure tells it, and
+ * a name that does not exist (noSuchName: NXDOMAIN, no record) the server's
+ * too, `unresolved`. undici wraps the failure in a TypeError (`fetch
+ * failed`, or `terminated` while the body was read) whose cause is the
+ * socket's, the parser's or the lookup's. The caller tells its own
+ * deadline's passing apart first: that is the server's timing out.
+ *
+ * Under `fetch failed`, which undici gives only once it has a request to
+ * send, what it fails on is what the server sent: a redirect loop or one to
+ * another scheme (no code), a `Location` that is no URL (`ERR_INVALID_URL`),
+ * a status line below 100 (`ERR_ASSERTION`). Our own URL that does not parse
+ * fails before, as `Failed to parse URL from …`, and stays ours.
+ *
+ * A lookup's `EAI_AGAIN` is null, node's: getaddrinfo answers it both for our
+ * own resolver failing and for a name server answering SERVFAIL, and cannot
+ * tell them apart. The custom PSICQUIC path's c-ares can, and counts
+ * ESERVFAIL as the address's.
+ */
+export function fetchFailure(caught: unknown): ServerFailure | 'unresolved' | null {
+  const wrapped = caught instanceof TypeError && caught.cause !== undefined ? caught : null;
+  const cause = wrapped ? wrapped.cause : caught;
+  if (cause instanceof Error && !(cause instanceof AggregateError) && noSuchName(cause))
+    return 'unresolved';
+  const failure = serverFailure(cause);
+  if (failure !== null || wrapped?.message !== 'fetch failed') return failure;
+  if (!(cause instanceof Error)) return null;
+  const code = 'code' in cause && cause.code !== undefined ? String(cause.code) : '';
+  return code === '' || ANSWER_REFUSED.has(code) ? 'unreachable' : null;
+}
+
+/** undici's codes under `fetch failed` for what a server sent (fetchFailure). */
+const ANSWER_REFUSED = new Set(['ERR_INVALID_URL', 'ERR_ASSERTION']);
 
 /**
  * The content at an address a visitor gave, fetched once within the bounds
@@ -657,14 +734,12 @@ export async function fetchUserAddress(address: string, options: FetchOptions): 
     if (caught instanceof AddressRefusal) throw caught;
     if (signal.aborted) throw unreadable('timed out', 'timed out', caught);
     const detail = caught instanceof Error ? caught.message : 'failed';
-    const code = caught instanceof Error && 'code' in caught ? String(caught.code) : '';
-    if (code === 'ECONNREFUSED')
-      throw unreadable('unreachable', detail, caught, CONNECTION_REFUSED);
-    // Node's own TLS codes, and OpenSSL's for a certificate it will not trust.
-    if (/^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code))
-      throw unreadable('certificate', detail, caught);
-    if (REMOTE_FAILURES.has(code) || /^(HPE_|ERR_SSL_)/.test(code))
-      throw unreadable('unreachable', detail, caught);
+    const failure = serverFailure(caught);
+    if (failure === 'refused') throw unreadable('unreachable', detail, caught, CONNECTION_REFUSED);
+    if (failure === 'certificate') throw unreadable('certificate', detail, caught);
+    if (failure === 'unreachable') throw unreadable('unreachable', detail, caught);
+    // undici's timeouts, which node:http's fetch here never gives.
+    if (failure === 'timed out') throw unreadable('timed out', detail, caught);
     // Anything else is node's own fault (a bug, too many open files, its
     // name server): thrown on as it is, never told as the address's failure.
     throw caught;

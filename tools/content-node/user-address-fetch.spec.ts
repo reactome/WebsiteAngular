@@ -30,6 +30,8 @@ import {
   fetchUserAddress,
   publicAddress,
   resolverSettings,
+  fetchFailure,
+  serverFailure,
 } from './user-address-fetch.ts';
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -1272,5 +1274,70 @@ describe('the spec-only allowances', () => {
       'content-node/user-address-fetch.spec.ts',
       'content-node/user-address-fetch.ts',
     ]);
+  });
+});
+
+describe("fetchFailure: whose fault the global fetch's failure is", () => {
+  const coded = (code: string, name = 'Error') =>
+    Object.assign(new Error(code), { code, ...(name === 'Error' ? {} : { name }) });
+  /** undici's wrapping: a TypeError whose cause is the failure. */
+  const wrapped = (cause: unknown) => new TypeError('fetch failed', { cause });
+
+  it.each([
+    ['ECONNREFUSED', 'refused'],
+    ['ECONNRESET', 'unreachable'],
+    ['UND_ERR_SOCKET', 'unreachable'],
+    ['UND_ERR_RES_CONTENT_LENGTH_MISMATCH', 'unreachable'],
+    ['ERR_SSL_WRONG_VERSION_NUMBER', 'unreachable'],
+    ['DEPTH_ZERO_SELF_SIGNED_CERT', 'certificate'],
+    ['UND_ERR_CONNECT_TIMEOUT', 'timed out'],
+    ['UND_ERR_HEADERS_TIMEOUT', 'timed out'],
+    ['UND_ERR_BODY_TIMEOUT', 'timed out'],
+    ['UND_ERR_HEADERS_OVERFLOW', 'unreachable'],
+    ['Z_DATA_ERROR', 'unreachable'],
+    ['Z_BUF_ERROR', 'unreachable'],
+    ['ERR__ERROR_FORMAT_PADDING_2', 'unreachable'],
+    ['ERR_ASSERTION', 'unreachable'],
+    ['ENOTFOUND', 'unresolved'],
+    ['ENODATA', 'unresolved'],
+    ['EAI_AGAIN', null],
+    ['EMFILE', null],
+  ])('reads a cause of %s as %j', (code, kind) => {
+    expect(fetchFailure(wrapped(coded(code)))).toBe(kind);
+  });
+
+  it("reads undici's parser failure, which may have no code, as the server's", () => {
+    const parser = Object.assign(new Error('Response does not match the HTTP/1.1 protocol'), {
+      name: 'HTTPParserError',
+      code: undefined,
+    });
+    expect(fetchFailure(wrapped(parser))).toBe('unreachable');
+  });
+
+  it("reads a bug, or no Error at all, as node's own", () => {
+    expect(fetchFailure(new TypeError('x is not a function'))).toBe(null);
+    expect(fetchFailure(wrapped('not an error'))).toBe(null);
+    // Code-less, but not under undici's "fetch failed": not known to be the server's.
+    expect(fetchFailure(new TypeError('terminated', { cause: new Error('x') }))).toBe(null);
+  });
+
+  it("reads a code-less failure under undici's fetch failed as the server's", () => {
+    expect(fetchFailure(wrapped(new Error('redirect count exceeded')))).toBe('unreachable');
+  });
+
+  it('reads our own URL that does not parse as our own, though its cause is ERR_INVALID_URL', async () => {
+    const own = await fetch('not a url').then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(own).toBeInstanceOf(TypeError);
+    expect(fetchFailure(own)).toBe(null);
+    // The same code under "fetch failed" is a redirect's Location: the server's.
+    expect(fetchFailure(wrapped(coded('ERR_INVALID_URL')))).toBe('unreachable');
+  });
+
+  it('is serverFailure for what node:http gives, unwrapped', () => {
+    expect(serverFailure(coded('ECONNREFUSED'))).toBe('refused');
+    expect(serverFailure(coded('ENOTFOUND'))).toBe(null);
   });
 });

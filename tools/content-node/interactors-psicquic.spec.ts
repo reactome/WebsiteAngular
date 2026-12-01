@@ -5,12 +5,13 @@
 // each of Java's recorded answers byte for byte, its errors, what a failed
 // fetch does to each operation, and the cache in front of them.
 import { readFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
+import dns from 'node:dns';
 import { request as httpRequest, createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { forgetIndex } from './psicquic-cache.ts';
 import { setRegistryReading } from './psicquic.ts';
 import { app } from './server.ts';
@@ -27,6 +28,8 @@ const asked: string[] = [];
 /** Accessions the stub answers 500 for, and a score column it writes into the first line. */
 let failing = new Set<string>();
 let numberColumn: string | null = null;
+/** Mentha's interaction id column: none, or one a test sets. */
+let menthaInteractionId = '-';
 
 let psicquic: Server;
 let service: Server;
@@ -55,7 +58,7 @@ beforeAll(async () => {
           .split('\n')[0]
           ?.split('\t') ?? [];
       columns[12] = '-';
-      columns[13] = '-';
+      columns[13] = menthaInteractionId;
       response.end(`${columns.join('\t')}\n`);
       return;
     }
@@ -84,6 +87,7 @@ beforeEach(() => {
   asked.length = 0;
   failing = new Set();
   numberColumn = null;
+  menthaInteractionId = '-';
   cacheFolder = mkdtempSync(path.join(tmpdir(), 'psicquic-endpoints-'));
   process.env['PSICQUIC_CACHE'] = cacheFolder;
   forgetIndex();
@@ -134,6 +138,13 @@ function ask(method: 'GET' | 'POST', path: string, body?: string, contentType = 
 }
 
 const BODY = 'P04637,Q14204,Q13409';
+/** Spring's reason for each status a failure is answered with. */
+const REASONS: Record<number, string> = {
+  500: 'INTERNAL_SERVER_ERROR',
+  502: 'BAD_GATEWAY',
+  503: 'SERVICE_UNAVAILABLE',
+  504: 'GATEWAY_TIMEOUT',
+};
 const error = (status: number, reason: string, path: string, message: string) =>
   JSON.stringify({
     code: status,
@@ -239,17 +250,17 @@ describe('the resource and accessions, as Java reads them', () => {
   });
 });
 
-describe('a failed fetch, per operation as Java handles it', () => {
+describe('a failed fetch, per operation as Java handles it, with the status of whose failure it is', () => {
   const NOT_RESPONDING = 'PSICQUIC resource is not responding';
 
-  it('fails a GET with the 500 Java gives', async () => {
+  it("fails a GET with Java's message, the server's failure a 502 where Java's is 500", async () => {
     failing = new Set(['Q14204']);
     for (const operation of ['details', 'summary']) {
       const path = `/interactors/psicquic/molecule/MINT/Q14204/${operation}`;
       const answer = await ask('GET', path);
       expect([answer.status, answer.body]).toEqual([
-        500,
-        error(500, 'INTERNAL_SERVER_ERROR', path, NOT_RESPONDING),
+        502,
+        error(502, 'BAD_GATEWAY', path, NOT_RESPONDING),
       ]);
     }
   });
@@ -259,9 +270,108 @@ describe('a failed fetch, per operation as Java handles it', () => {
     const path = '/interactors/psicquic/molecules/MINT/summary';
     const answer = await ask('POST', path, BODY);
     expect([answer.status, answer.body]).toEqual([
-      500,
-      error(500, 'INTERNAL_SERVER_ERROR', path, NOT_RESPONDING),
+      502,
+      error(502, 'BAD_GATEWAY', path, NOT_RESPONDING),
     ]);
+  });
+
+  it('answers a server that timed out 504, and one nothing listens on 502', async () => {
+    const quiet = createServer(() => undefined);
+    await new Promise<void>((resolve) => quiet.listen(0, '127.0.0.1', resolve));
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const closedPort = (closed.address() as AddressInfo).port;
+    await new Promise((resolve) => closed.close(resolve));
+    const at = (port: number) => `http://127.0.0.1:${String(port)}/`;
+    setRegistryReading([
+      {
+        name: 'Quiet',
+        soapUrl: null,
+        restUrl: at((quiet.address() as AddressInfo).port),
+        active: true,
+      },
+      { name: 'Closed', soapUrl: null, restUrl: at(closedPort), active: true },
+    ]);
+    process.env['PSICQUIC_TIMEOUT_MS'] = '300';
+    try {
+      const answers = [];
+      for (const [resource, method] of [
+        ['Quiet', 'GET'],
+        ['Quiet', 'POST'],
+        ['Closed', 'GET'],
+        ['Closed', 'POST'],
+      ] as const) {
+        const path =
+          method === 'GET'
+            ? `/interactors/psicquic/molecule/${resource}/Q14204/summary`
+            : `/interactors/psicquic/molecules/${resource}/summary`;
+        const answer = await ask(method, path, method === 'POST' ? BODY : undefined);
+        answers.push([
+          answer.status,
+          answer.body === error(answer.status, REASONS[answer.status] ?? '', path, NOT_RESPONDING),
+        ]);
+      }
+      expect(answers).toEqual([
+        [504, true],
+        [504, true],
+        [502, true],
+        [502, true],
+      ]);
+    } finally {
+      delete process.env['PSICQUIC_TIMEOUT_MS'];
+      quiet.closeAllConnections();
+      quiet.close();
+    }
+  });
+
+  it("answers 503 when node's own lane to the server is full", async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    process.env['PSICQUIC_QUEUE'] = '1';
+    // Each slow, so whichever arrives first holds the lane, the next waits,
+    // and the last finds the line full.
+    const accs = ['Q14204', 'P04637', 'Q13409'];
+    failing = new Set(accs);
+    try {
+      const path = (acc: string) => `/interactors/psicquic/molecule/MINT/${acc}/summary`;
+      const answers = await Promise.all(accs.map((acc) => ask('GET', path(acc))));
+      expect(answers.map((answer) => answer.status).sort()).toEqual([502, 502, 503]);
+      const full = answers.findIndex((answer) => answer.status === 503);
+      expect(answers[full]?.body).toBe(
+        error(503, 'SERVICE_UNAVAILABLE', path(accs[full] ?? ''), NOT_RESPONDING)
+      );
+    } finally {
+      delete process.env['PSICQUIC_PER_SERVER'];
+      delete process.env['PSICQUIC_QUEUE'];
+    }
+  });
+
+  it("keeps node's own fault Java's 500: its own resolver failing", async () => {
+    setRegistryReading([
+      { name: 'Named', soapUrl: null, restUrl: 'http://psicquic.test/named/', active: true },
+    ]);
+    const lookup = vi.spyOn(dns, 'lookup').mockImplementation(((
+      name: string,
+      options: unknown,
+      callback?: (error: Error) => void
+    ) => {
+      const done = typeof options === 'function' ? (options as typeof callback) : callback;
+      const failed = Object.assign(new Error(`getaddrinfo EAI_AGAIN ${name}`), {
+        code: 'EAI_AGAIN',
+      });
+      process.nextTick(() => done?.(failed));
+    }) as unknown as typeof dns.lookup);
+    const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const path = '/interactors/psicquic/molecule/Named/Q14204/details';
+      const answer = await ask('GET', path);
+      expect([answer.status, answer.body]).toEqual([
+        500,
+        error(500, 'INTERNAL_SERVER_ERROR', path, NOT_RESPONDING),
+      ]);
+    } finally {
+      lookup.mockRestore();
+      warned.mockRestore();
+    }
   });
 
   it('leaves the accession out of a POST for details, and answers the rest', async () => {
@@ -290,15 +400,12 @@ describe('a failed fetch, per operation as Java handles it', () => {
     ['x\u00a0', 'For input string: "x\u00a0"'],
     ['0x1A', 'For input string: "0x1A"'],
   ])(
-    "fails on a score column Java cannot read (%j), with NumberFormatException's message",
+    "fails on a score column Java cannot read (%j), with NumberFormatException's message: the server's 502",
     async (column, message) => {
       numberColumn = column;
       const path = '/interactors/psicquic/molecule/MINT/Q14204/summary';
       const answer = await ask('GET', path);
-      expect([answer.status, answer.body]).toEqual([
-        500,
-        error(500, 'INTERNAL_SERVER_ERROR', path, message),
-      ]);
+      expect([answer.status, answer.body]).toEqual([502, error(502, 'BAD_GATEWAY', path, message)]);
     }
   );
 });
@@ -334,14 +441,30 @@ describe('a service the registry lists with no address', () => {
 });
 
 describe('what Java writes from what it fetched', () => {
-  it("answers Toolbox's ArrayIndexOutOfBoundsException for an evidence with no database, as Java does", async () => {
+  it("answers Toolbox's ArrayIndexOutOfBoundsException for an evidence with no database with Java's message, the server's 502", async () => {
     // Checked on the deployed classes (InteractionManager writing Mentha's
     // answer for this line): "Index 0 out of bounds for length 0".
     const path = '/interactors/psicquic/molecule/Mentha/P04637/details';
     const answer = await ask('GET', path);
     expect({ status: answer.status, body: answer.body }).toEqual({
-      status: 500,
-      body: error(500, 'INTERNAL_SERVER_ERROR', path, 'Index 0 out of bounds for length 0'),
+      status: 502,
+      body: error(502, 'BAD_GATEWAY', path, 'Index 0 out of bounds for length 0'),
+    });
+  });
+
+  it("answers Toolbox's NullPointerException for an empty database (a##b) with Java's message, the server's 502", async () => {
+    // ResourceURL.getByName("") is null, as the custom service's T026a case.
+    menthaInteractionId = 'intact:EBI-1##x';
+    const path = '/interactors/psicquic/molecule/Mentha/P04637/details';
+    const answer = await ask('GET', path);
+    expect({ status: answer.status, body: answer.body }).toEqual({
+      status: 502,
+      body: error(
+        502,
+        'BAD_GATEWAY',
+        path,
+        'Something unexpected happened and the error has been reported.'
+      ),
     });
   });
 
@@ -364,7 +487,7 @@ describe('the cache in front of them', () => {
       ask('GET', '/interactors/psicquic/molecule/MINT/Q14204/details'),
     ]);
     expect([posted.status, posted.body]).toEqual([200, '{"resource":"MINT"}']);
-    expect(got.status).toBe(500);
+    expect(got.status).toBe(502);
     expect(asked).toEqual(['mint/Q14204', 'mint/Q14204']);
   });
 
