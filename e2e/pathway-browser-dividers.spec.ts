@@ -17,6 +17,11 @@ const SETTLE = 500;
 const ANALYSIS_TOKEN = 'MjAyNjExMjQwMzQzMDRfMTM%3D';
 const ANALYSED_PATHWAY = 'R-HSA-3700989';
 
+// A pathway and a term whose search results fill the hierarchy's top
+// (in-diagram-search.spec.ts).
+const SEARCHED_PATHWAY = 'R-HSA-73893';
+const SEARCH_TERM = 'USP10';
+
 const HIERARCHY = 'Resize the hierarchy panel';
 const DETAILS = 'Resize the details panel';
 
@@ -38,9 +43,12 @@ const height = (page: Page, selector: string) =>
 /**
  * How far either side of its line the divider takes the pointer, on a line
  * crossing it at `along` (a y beside the hierarchy, an x above the details):
- * the pixels in a row, outward from each edge of the line, where the element
- * under the pointer is the divider or inside it -- and what lies just past
- * them, so a test can say what the strip was over.
+ * walking out from the line's middle, past the line itself, the whole pixels
+ * in a row that land on one of the divider's strips (`.reach`) -- and whether
+ * the pixel past those, on the near side, is a row of the tree, so a test can
+ * say what the strip was over. Counting strip pixels rather than distances
+ * from the line's edge keeps a strip that is not there at exactly 0, however
+ * the line falls on the pixel grid.
  */
 async function reach(gutter: Locator, along: number) {
   return gutter.evaluate((el, at) => {
@@ -48,23 +56,40 @@ async function reach(gutter: Locator, along: number) {
     const across = box.height > box.width ? 'x' : 'y';
     const point = (offset: number): [number, number] =>
       across === 'x' ? [offset, at] : [at, offset];
-    const hit = (offset: number) => {
-      const under = document.elementFromPoint(...point(offset));
-      return !!under && el.contains(under);
+    const under = (offset: number) => document.elementFromPoint(...point(offset));
+    const isStrip = (found: Element | null) =>
+      !!found && el.contains(found) && found.classList.contains('reach');
+    const isLine = (found: Element | null) => !!found && el.contains(found) && !isStrip(found);
+    const middle = Math.round(across === 'x' ? box.left + box.width / 2 : box.top + box.height / 2);
+    const count = (direction: -1 | 1) => {
+      let offset = middle;
+      while (Math.abs(offset - middle) < 10 && isLine(under(offset))) offset += direction;
+      let strip = 0;
+      while (strip < 20 && isStrip(under(offset))) {
+        strip++;
+        offset += direction;
+      }
+      return { strip, past: under(offset) };
     };
-    const [start, end] = across === 'x' ? [box.left, box.right] : [box.top, box.bottom];
-    let before = 0;
-    while (before < 20 && hit(start - before - 0.5)) before++;
-    let after = 0;
-    while (after < 20 && hit(end + after + 0.5)) after++;
-    const past = document.elementFromPoint(...point(start - before - 1.5));
+    const before = count(-1);
+    const after = count(1);
     return {
-      before,
-      after,
-      line: Math.round(end - start),
-      pastIsTree: !!past?.closest('cr-event-hierarchy [role="treeitem"]'),
+      before: before.strip,
+      after: after.strip,
+      pastIsTree: !!before.past?.closest('cr-event-hierarchy [role="treeitem"]'),
     };
   }, along);
+}
+
+/**
+ * A strip `width` pixels wide, as `reach` counts it: at least its width, and
+ * one more where the pixel on its outer edge counts as inside it (Chrome
+ * rounds the point it is asked about and counts a point on a box's edge as
+ * inside the box).
+ */
+function expectStrip(measured: number, width: number, message: string) {
+  expect(measured, message).toBeGreaterThanOrEqual(width);
+  expect(measured, message).toBeLessThanOrEqual(width + 1);
 }
 
 test.describe('The panel dividers', () => {
@@ -77,27 +102,81 @@ test.describe('The panel dividers', () => {
     expect((await bottomGutter(page).boundingBox())?.height).toBe(4);
 
     // Beside the hierarchy, over the tree's rows, whose right-hand ends sit
-    // high in the page (z-index 99): both sides of the line, all the way down.
-    for (const y of [225, 450, 700, 850]) {
+    // high in the page (z-index 99), and over the diagram: 4px either side.
+    for (const y of [225, 450, 700]) {
       const side = await reach(sideGutter(page), y);
       expect(side.pastIsTree, `a tree row beside the divider at y=${y}`).toBe(true);
-      expect(side.before, `over the tree at y=${y}`).toBeGreaterThanOrEqual(2);
-      expect(side.after, `over the diagram at y=${y}`).toBeGreaterThanOrEqual(2);
-      expect(side.before + side.line + side.after, `across at y=${y}`).toBeGreaterThanOrEqual(8);
+      expectStrip(side.before, 4, `over the tree at y=${y}`);
+      expectStrip(side.after, 4, `over the diagram at y=${y}`);
     }
-    // Beside the search, at the top, only over the diagram -- but still 8px.
-    const top = await reach(sideGutter(page), 30);
-    expect(top.before + top.line + top.after, 'across beside the search').toBeGreaterThanOrEqual(8);
+    // Beside the details panel, whose sticky headers run to the line: only
+    // over the tree.
+    const beside = await reach(sideGutter(page), 850);
+    expectStrip(beside.before, 4, 'over the tree beside the details');
+    expect(beside.after, 'over the details panel').toBe(0);
+    // Beside the search (y=30) and the species and Overlay row (y=90): only
+    // over the diagram.
+    for (const y of [30, 90]) {
+      const top = await reach(sideGutter(page), y);
+      expect(top.before, `over the hierarchy's controls at y=${y}`).toBe(0);
+      expectStrip(top.after, 4, `over the diagram at y=${y}`);
+    }
 
-    // Above the details panel, clear of the zoom slider in its corner.
+    // Above the details panel: 5px over the diagram and 2px over the tabs.
+    const box = await bottomGutter(page).boundingBox();
+    if (!box) throw new Error('the divider above the details is not on screen');
     for (const x of [400, 760, 1100, 1400]) {
       const bottom = await reach(bottomGutter(page), x);
-      expect(bottom.before, `over the diagram at x=${x}`).toBeGreaterThanOrEqual(2);
-      expect(bottom.after, `over the tabs at x=${x}`).toBeGreaterThanOrEqual(1);
-      expect(bottom.before + bottom.line + bottom.after, `across at x=${x}`).toBeGreaterThanOrEqual(
-        8
-      );
+      expectStrip(bottom.before, 5, `over the diagram at x=${x}`);
+      expectStrip(bottom.after, 2, `over the tabs at x=${x}`);
     }
+    // Not over the zoom slider in the diagram's corner.
+    const corner = await reach(bottomGutter(page), box.x + 20);
+    expect(corner.before, 'over the zoom slider').toBe(0);
+    expectStrip(corner.after, 2, 'over the tabs beside the slider');
+  });
+
+  test('beside the hierarchy, the divider keeps off the search and its results', async ({
+    page,
+  }) => {
+    // The results open in the panel, above the tree, and push the species and
+    // Overlay row down: the strip over the tree moves down with it.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`/PathwayBrowser/${SEARCHED_PATHWAY}`);
+    await expect(page.locator('cr-event-hierarchy [role="treeitem"]').first()).toBeVisible({
+      timeout: BOOT,
+    });
+    await page.locator('cr-search input').first().fill(SEARCH_TERM);
+    await page.locator('cr-search .search-icon').first().click();
+    await expect(page.locator('cr-search .result-row').first()).toBeVisible({ timeout: BOOT });
+
+    // The results' first row shows before the rest of them have filled the
+    // panel's top: measured once they have pushed the species row down.
+    await expect
+      .poll(async () => (await page.locator('.species-interactor-container').boundingBox())?.y, {
+        message: 'the results pushed the species row down',
+      })
+      .toBeGreaterThan(150);
+    const results = await page.locator('.left-top').boundingBox();
+    const row = await page.locator('.species-interactor-container').boundingBox();
+    if (!results || !row) throw new Error('the search or the species row is not on screen');
+
+    const side = sideGutter(page);
+    for (const y of [
+      results.y + 80,
+      results.y + results.height / 2,
+      results.y + results.height - 10,
+      row.y + row.height / 2,
+    ]) {
+      await expect
+        .poll(async () => (await reach(side, y)).before, {
+          message: `over the search or the species row at y=${Math.round(y)}`,
+        })
+        .toBe(0);
+    }
+    const tree = await reach(side, 750);
+    expect(tree.pastIsTree, 'a tree row beside the divider below them').toBe(true);
+    expectStrip(tree.before, 4, 'over the tree below them');
   });
 
   test('each divider is a separator a screen reader can read', async ({ page }) => {
@@ -228,8 +307,10 @@ test.describe('The panel dividers', () => {
       history.pushState(null, '', `${location.pathname}?${search}`);
       dispatchEvent(new PopStateEvent('popstate'));
     }, `analysis=${ANALYSIS_TOKEN}`);
-    await expect(page.getByRole('tab', { name: /Results/ }).first()).toBeVisible({ timeout: BOOT });
-    await page.waitForTimeout(1500);
+    // Something only an analysis draws: the tree's rows take its colours.
+    await expect(page.locator('cr-event-hierarchy .analysis').first()).toBeVisible({
+      timeout: BOOT,
+    });
     await expect(bottom).toHaveAttribute('aria-valuenow', '16');
     expect(await height(page, '#bottom-panel'), 'still about 16% of the height').toBeLessThan(200);
   });

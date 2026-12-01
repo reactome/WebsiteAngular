@@ -162,6 +162,19 @@ export class ViewportComponent {
     this.hierarchyShare.set($event.sizes[0] as number);
   }
 
+  /**
+   * Puts the bottom of the hierarchy's species row, and of the diagram, where
+   * the dividers' stylesheet reads them, measured from the top of the page.
+   */
+  private placeDividerStrips() {
+    const container = this.container().nativeElement;
+    const top = container.getBoundingClientRect().top;
+    const bottom = (element: ElementRef<HTMLElement>) =>
+      `${element.nativeElement.getBoundingClientRect().bottom - top}px`;
+    container.style.setProperty('--hierarchy-head', bottom(this.speciesRow()));
+    container.style.setProperty('--view-bottom', bottom(this.viewArea()));
+  }
+
   /** A double-click on the divider beside the hierarchy: its first width again. */
   resetHierarchy() {
     this.hierarchyShare.set(defaultHierarchyShare(this.narrow));
@@ -294,6 +307,12 @@ export class ViewportComponent {
 
   readonly diagram = viewChild(DiagramComponent);
   readonly content = viewChild.required<ElementRef<HTMLDivElement>>('content');
+  private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
+  private readonly leftTop = viewChild.required<ElementRef<HTMLDivElement>>('leftTop');
+  private readonly speciesRow = viewChild.required<ElementRef<HTMLDivElement>>('speciesRow');
+  private readonly viewArea = viewChild.required<unknown, ElementRef<HTMLElement>>('view', {
+    read: ElementRef,
+  });
   readonly interactors = viewChild.required(InteractorsComponent);
   readonly darkToggle = viewChild.required<MatSlideToggle>('darkToggle');
 
@@ -389,6 +408,16 @@ export class ViewportComponent {
       if (pathway) this.eventService.setDiagramPathway(pathway);
     });
     effect(() => this.sizeObserver.observe(this.content().nativeElement));
+    // Where the dividers' strips may reach (see .divider in the stylesheet):
+    // the tree starts below the search and the species row, which the search's
+    // results push down, and the diagram ends where the details panel starts.
+    const placeStrips = new ResizeObserver(() => this.placeDividerStrips());
+    afterNextRender(() => {
+      for (const element of [this.leftTop(), this.speciesRow(), this.viewArea()]) {
+        placeStrips.observe(element.nativeElement);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => placeStrips.disconnect());
     effect(() => {
       if (this.exampleAnalysis.value()) this.state.example.set(null);
     });

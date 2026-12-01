@@ -1,4 +1,4 @@
-<div id="container" class="variables">
+<div id="container" class="variables" #container>
   <!--A third party library Angular split helps to build resize layout, more details are : https://angular-split.github.io/-->
   <as-split
     direction="horizontal"
@@ -22,7 +22,8 @@
       panel="before"
       [(value)]="hierarchyShare"
     >
-      <span class="reach"></span>
+      <span class="reach start"></span>
+      <span class="reach end"></span>
       <span class="grip"></span>
     </div>
     <!-- Hidden by the library as a zero-width column, which leaves its controls
@@ -34,7 +35,7 @@
       [attr.inert]="panels().hierarchy ? null : ''"
     >
       <div class="left-panel">
-        <div class="left-top" [class.with-home]="homeInPanel()">
+        <div class="left-top" [class.with-home]="homeInPanel()" #leftTop>
           @if (homeInPanel()) {
             <ng-container [ngTemplateOutlet]="homeLink" />
           }
@@ -49,7 +50,7 @@
         </div>
         <!--        <div class="sidebar">-->
 
-        <div class="species-interactor-container">
+        <div class="species-interactor-container" #speciesRow>
           <!--
             A div with a click handler was unreachable without a mouse: no role,
             no tabindex, nothing announced. Given the two attributes and the key
@@ -464,7 +465,8 @@
               [min]="detailMinSize()"
               (valueChange)="onDetailMoved($event)"
             >
-              <span class="reach"></span>
+              <span class="reach start"></span>
+              <span class="reach end"></span>
               <span class="grip"></span>
             </div>
 

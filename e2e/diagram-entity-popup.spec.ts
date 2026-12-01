@@ -333,7 +333,7 @@ test.describe('Diagram entity popup', () => {
     await page
       .locator('#cytoscape')
       .first()
-      .click({ position: { x: 5, y: 5 } });
+      .click({ position: { x: 20, y: 5 } });
 
     await expect(page.locator('.entity-popup')).toHaveCount(1);
   });
