@@ -11,8 +11,9 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { javaDecode, plainText } from './body.ts';
+import type * as Body from './body.ts';
 import { javaUtf8 } from './java-text.ts';
 import {
   type Kind,
@@ -125,6 +126,9 @@ describe('bytes decoded as JDK 11 decodes them (DecodeProbe)', () => {
     // A lead at the end, which TextDecoder reads as UHC's.
     expect(javaDecode(Buffer.from([0x6b, 0x94]), 'EUC-KR')).toBeUndefined();
     expect(javaDecode(Buffer.from('name x', 'latin1'), 'Big5')).toBe('name x');
+    // A lead other than 8F before a three-byte unit's last two: not a unit (the JDK: two U+FFFD).
+    expect(javaDecode(Buffer.from('adb0a1', 'hex'), 'EUC-JP')).toBeUndefined();
+    expect(javaDecode(Buffer.from('8fb0a1', 'hex'), 'EUC-JP')).toBe('\u4e02');
     // Stateful: ASCII only, as before.
     expect(javaDecode(Buffer.from('1b2442242a1b2842', 'hex'), 'ISO-2022-JP')).toBeUndefined();
   });
@@ -138,6 +142,24 @@ const hashOf = (text: string) =>
     .slice(0, 12);
 
 describe('the multi-byte charsets TextDecoder also reads (java-multibyte.ts)', () => {
+  it('refuses past ASCII, and still reads ASCII, under another ICU than the one recorded', async () => {
+    const icu = Object.getOwnPropertyDescriptor(process.versions, 'icu');
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    Object.defineProperty(process.versions, 'icu', { ...icu, value: '0.0' });
+    try {
+      vi.resetModules();
+      const fresh: typeof Body = await import('./body.ts');
+      expect(fresh.javaDecode(Buffer.from([0xd6, 0xd0]), 'GBK')).toBeUndefined();
+      expect(fresh.plainText(Buffer.from('c4e3', 'hex'), 'text/plain;charset=GBK')).toBeUndefined();
+      expect(fresh.javaDecode(Buffer.from('R-HSA-1'), 'GBK')).toBe('R-HSA-1');
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      if (icu) Object.defineProperty(process.versions, 'icu', icu);
+      warn.mockRestore();
+      vi.resetModules();
+    }
+  });
+
   const data = (
     JSON.parse(readFileSync(new URL('charset-multibyte.json', import.meta.url), 'utf8')) as {
       charsets: Record<string, { singles: string; units: Record<string, number[]> }>;

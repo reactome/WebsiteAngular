@@ -72,13 +72,26 @@ function bitmap(size: number, runs: number[] = []): Uint8Array {
 const has = (bits: Uint8Array, key: number) =>
   (((bits[key >> 3] as number) >> (key & 7)) & 1) === 1;
 
+/**
+ * What was recorded, or nothing under another ICU than the one it was
+ * recorded with (TextDecoder is ICU's): its mappings may have moved, so
+ * past ASCII these charsets are node's 415 until `record-decoding.ts
+ * multibyte` is run again, never other text. Said once, on first use.
+ */
+function recordedFor(icu: string | undefined): Record<string, Recorded> {
+  const file = JSON.parse(
+    readFileSync(new URL('./charset-multibyte.json', import.meta.url), 'utf8')
+  ) as { icu: string; charsets: Record<string, Recorded> };
+  if (file.icu === icu) return file.charsets;
+  console.warn(
+    `charset-multibyte.json was recorded with ICU ${file.icu}, not ${String(icu)}: GBK, Big5, Shift_JIS and the like are read as ASCII only until record-decoding.ts multibyte is run again`
+  );
+  return {};
+}
+
 /** The reader for a charset by its canonical Java name, or undefined where none was recorded. */
 function readerFor(name: string): Reader | undefined {
-  recorded ??= (
-    JSON.parse(readFileSync(new URL('./charset-multibyte.json', import.meta.url), 'utf8')) as {
-      charsets: Record<string, Recorded>;
-    }
-  ).charsets;
+  recorded ??= recordedFor(process.versions['icu']);
   const charset = recorded[name];
   if (!charset) return undefined;
   let reader = readers.get(name);

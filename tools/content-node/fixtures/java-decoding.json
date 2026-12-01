@@ -864,6 +864,14 @@
       "java": {
         "string": "ff71"
       }
+    },
+    {
+      "label": "EUC-JP: a lead other than 8F before a JIS X 0212 pair",
+      "charset": "EUC-JP",
+      "hex": "adb0a1",
+      "java": {
+        "string": "fffdfffd"
+      }
     }
   ]
 }

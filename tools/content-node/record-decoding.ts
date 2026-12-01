@@ -210,6 +210,7 @@ const MULTI: [string, string, string][] = [
     h(0x8f, 0x00, 0x00),
   ],
   ['EUC-JP', 'half-width katakana, two bytes', h(0x8e, 0xb1)],
+  ['EUC-JP', 'a lead other than 8F before a JIS X 0212 pair', h(0xad, 0xb0, 0xa1)],
 ];
 
 const LABELLED: Labelled[] = [
