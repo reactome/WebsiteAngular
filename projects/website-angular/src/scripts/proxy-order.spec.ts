@@ -340,7 +340,8 @@ describe('the dev server proxy', () => {
     '/ContentService/interactors/psicquic/resources',
     // Their interactors (spec 033) are node's on beta alone, which the nginx
     // spec's "the PSICQUIC queries, on beta alone" checks, the dev proxy's
-    // routing included.
+    // routing included. So are the custom interactors' uploads and token
+    // reads (spec 033 T026): its "the custom interactors, on beta alone".
     // The API description generated from the shared contract (spec 016, T028).
     '/ContentService/openapi.json',
     // A batch of objects by id (POST), and as a map.
@@ -390,10 +391,14 @@ describe('the dev server proxy', () => {
     '/ContentService/interactors/psicquic/molecules/IntAct/details/x',
     '/ContentService/interactors/psicquic/molecule/MINT/details',
     '/ContentService/interactors/psicquic/resources/x',
+    '/ContentService/interactors/upload/tuple/contentx',
+    '/ContentService/interactors/upload/tuple/form/x',
+    '/ContentService/interactors/upload/psicquic',
+    '/ContentService/interactors/token',
+    '/ContentService/interactors/token/T1/x',
     // Java's own description, and a near miss of node's.
     '/ContentService/v3/api-docs',
     '/ContentService/openapi.jsonx',
-    '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/static/molecule/P04637/details.pdf',
     // Spring's own 404s: no species, or more after it.
     '/ContentService/data/orthology/R-HSA-69620/species/',

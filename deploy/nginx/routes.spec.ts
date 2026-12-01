@@ -207,18 +207,20 @@ const NOT_YET_ROUTED: Record<string, string> = {
   '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
-  // Not routed until every server's token store is converted and compared
-  // (spec 033 T024, T025): T026 routes the token read with the four uploads.
-  '/ContentService/interactors/token/{token}': 'spec 033 T026',
-  '/ContentService/interactors/upload/tuple/form': 'spec 033 T026',
-  '/ContentService/interactors/upload/tuple/content': 'spec 033 T026',
-  '/ContentService/interactors/upload/tuple/url': 'spec 033 T026',
-  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T026',
+  // Routed on beta alone (dev.conf) until each other server's token store is
+  // converted and compared: see "the custom interactors, on beta alone" below.
+  '/ContentService/interactors/token/{token}': 'spec 033 T025',
+  '/ContentService/interactors/upload/tuple/form': 'spec 033 T025',
+  '/ContentService/interactors/upload/tuple/content': 'spec 033 T025',
+  '/ContentService/interactors/upload/tuple/url': 'spec 033 T025',
+  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T025',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,
 // the species lists, in-depth, suggest and spellcheck).
 const { endpoints } = await import('../../tools/content-node/registry.ts');
+// The largest upload node takes, as deployed (the service's default).
+const { settings } = await import('../../tools/content-node/settings.ts');
 const nodeEndpoints = endpoints.map((e) => e.path);
 /** An endpoint as a URL: its own sample id where it has one. */
 const sample = (path: string) => {
@@ -400,8 +402,6 @@ describe('the PSICQUIC queries, on beta alone', () => {
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/pathways',
     '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
     '/ContentService/interactors/psicquic/molecules/details',
-    '/ContentService/interactors/upload/psicquic/url',
-    '/ContentService/interactors/token/0123456789abcdef0123456789abcdef',
   ];
   const deployment = (name: string) => {
     const text = readFileSync(join(__dirname, name), 'utf8');
@@ -432,6 +432,161 @@ describe('the PSICQUIC queries, on beta alone', () => {
         await proxySendsToNode(url),
       ]).toEqual([url, 'tomcat', 'tomcat', false]);
     });
+});
+
+/**
+ * A directive as nginx applies it at a location: the location's own value,
+ * else its server block's, else the file's own (the http context), else
+ * nginx's default. The shared files a level includes are read in, as nginx
+ * reads them, and a nested block's directives are not its parent's.
+ */
+const COMMON = join(__dirname, 'common');
+const withIncludes = (text: string): string =>
+  text.replace(/^\s*include\s+\/etc\/nginx\/common\/([\w.-]+);/gm, (_line, name: string) =>
+    withIncludes(readFileSync(join(COMMON, name), 'utf8'))
+  );
+// A quoted regex may hold a brace or a '#'; neither is structure.
+const unquoted = (text: string) =>
+  text.replace(/"[^"\n]*"/g, (q) => `"${'x'.repeat(q.length - 2)}"`);
+const uncommented = (text: string) => text.replace(/(^|\s)#.*$/gm, '$1');
+const plain = (text: string) => uncommented(unquoted(withIncludes(text)));
+/** A level's own directives: every block nested in it taken out. */
+const ownLevel = (text: string) => {
+  let flat = plain(text);
+  for (let before = ''; before !== flat;) {
+    before = flat;
+    flat = flat.replace(/\{[^{}]*\}/g, ';');
+  }
+  return flat;
+};
+const valueAt = (level: string, name: string) =>
+  [...level.matchAll(new RegExp(`(?:^|[\\s;{}])${name}\\s+([^;]+);`, 'g'))].at(-1)?.[1].trim();
+
+/**
+ * The server block a deployment's ContentService routes are included in, and
+ * what lies outside every server block (the http context, as each file is
+ * included there).
+ */
+function serverOf(file: string): { server: string; http: string } {
+  const text = uncommented(unquoted(readFileSync(join(__dirname, file), 'utf8')));
+  const at = text.search(/^\s*include\s+\/etc\/nginx\/common\/routes(-core)?\.conf;/m);
+  if (at === -1) throw new Error(`${file} includes no ContentService routes`);
+  const servers = [...text.matchAll(/(?:^|\s)server\s*\{/g)].map((m) => {
+    const open = m.index + m[0].length - 1;
+    let depth = 0;
+    let close = open;
+    for (; close < text.length; close++) {
+      if (text[close] === '{') depth++;
+      else if (text[close] === '}' && --depth === 0) break;
+    }
+    return { start: m.index, open, close };
+  });
+  const around = servers.find((s) => s.open < at && at < s.close);
+  if (!around) throw new Error(`${file}'s routes are in no server block`);
+  let http = text;
+  for (const s of [...servers].reverse()) http = http.slice(0, s.start) + http.slice(s.close + 1);
+  return { server: ownLevel(text.slice(around.open + 1, around.close)), http: ownLevel(http) };
+}
+
+/** The bytes a `client_max_body_size` value allows; 0 is no limit. */
+function bodyBytes(value: string): number {
+  const parsed = /^(\d+)([kKmMgG]?)$/.exec(value);
+  if (!parsed) return NaN;
+  const unit: Record<string, number> = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
+  const bytes = Number(parsed[1]) * unit[parsed[2].toLowerCase()];
+  return bytes === 0 ? Infinity : bytes;
+}
+
+/** A directive's value at the location nginx chooses for a URL, in a deployment's file. */
+function applied(file: string, within: Location[], url: string, name: string, fallback: string) {
+  const location = nginxLocation(url, within);
+  if (!location) throw new Error(`no location for ${url} in ${file}`);
+  const { server, http } = serverOf(file);
+  return (
+    [plain(location.body), server, http].map((level) => valueAt(level, name)).find(Boolean) ??
+    fallback
+  );
+}
+
+/**
+ * The custom interactors' uploads and token reads are node's on beta alone
+ * (spec 033 T026): each other server's token store is converted and compared
+ * first (T025). Locally and through the dev proxy too, as on beta. An upload
+ * reaches node whole wherever it is answered: request buffering on, and no
+ * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
+ * (research R6), never nginx's, and never one cut off on the way.
+ */
+describe('the custom interactors, on beta alone', () => {
+  const UPLOADS = [
+    '/ContentService/interactors/upload/tuple/content',
+    '/ContentService/interactors/upload/tuple/form/',
+    '/ContentService/interactors/upload/tuple/url?name=x&url=https%3A%2F%2Fexample.org%2Fa.txt',
+    '/ContentService/interactors/upload/psicquic/url',
+  ];
+  const TOKENS = [
+    '/ContentService/interactors/token/0123456789abcdef0123456789abcdef',
+    '/ContentService/interactors/token/PSI--2033818852/',
+    '/ContentService/interactors/token/PSI-0',
+  ];
+  const NEIGHBOURS = [
+    '/ContentService/interactors/upload/tuple',
+    '/ContentService/interactors/upload/tuple/contents',
+    '/ContentService/interactors/upload/tuple/form/x',
+    '/ContentService/interactors/upload/psicquic/url/x',
+    '/ContentService/interactors/upload/psicquic',
+    '/ContentService/interactors/token',
+    '/ContentService/interactors/token/',
+    '/ContentService/interactors/token/T1/x',
+    '/ContentService/interactors/tokens/T1',
+  ];
+  const deployment = (name: string) => {
+    if (name === 'local.conf') return localLocations;
+    const text = readFileSync(join(__dirname, name), 'utf8');
+    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+    if (at === -1) throw new Error(`${name} does not include routes.conf`);
+    return [...parse(text.slice(0, at)), ...locations];
+  };
+  for (const url of [...UPLOADS, ...TOKENS]) {
+    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'node', 'node', true]);
+    });
+    for (const name of ['release.conf', 'production.conf'])
+      it(`leaves ${url} to Java in ${name}`, () => {
+        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
+      });
+  }
+  for (const url of NEIGHBOURS)
+    it(`leaves ${url} to Java everywhere`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+    });
+
+  // Wherever an upload is answered, node now or Java until the route moves
+  // there: a body one byte past UPLOAD_MAX_BYTES must reach the service, so
+  // that the 413 is the service's own, and whole, as buffering sends it.
+  const max = settings.uploadMaxBytes();
+  for (const name of ['dev.conf', 'local.conf', 'release.conf', 'production.conf'])
+    for (const url of UPLOADS)
+      it(`lets an upload past UPLOAD_MAX_BYTES reach ${url} whole in ${name}`, () => {
+        const size = applied(name, deployment(name), url, 'client_max_body_size', '1m');
+        const buffering = applied(name, deployment(name), url, 'proxy_request_buffering', 'on');
+        expect([name, url, size, bodyBytes(size) > max, buffering]).toEqual([
+          name,
+          url,
+          size,
+          true,
+          'on',
+        ]);
+      });
 });
 
 /**
