@@ -512,9 +512,15 @@ export async function storeUploadApart(
     // The worker has ended, or has answered and has nothing more to write:
     // its file aside, linked into place or left by a stop, is removed as its
     // room is given back (release), or alone when no room was reserved.
-    // Whatever that does, the file kept is counted and the place given up.
+    // Whatever that does, the file kept is counted and the place given up,
+    // and a failure to give the room back is logged, never the answer.
     try {
-      if (release) await release(written);
+      if (release)
+        await release(written).catch((failure: unknown) => {
+          console.error(
+            `[content-node] an upload's room was not given back: ${failure instanceof Error ? failure.message : String(failure)}`
+          );
+        });
       else if (dir) await rm(path.join(dir, aside), { force: true }).catch(() => undefined);
     } finally {
       if (written > 0) kept(written);

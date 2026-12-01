@@ -36,6 +36,7 @@ import {
   rememberedClients,
   uploadsInFlight,
   uploadsUnderWay,
+  withoutExtendedFileNames,
 } from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import { AddressRefusal, type FetchOptions, fetchUserAddress } from './user-address-fetch.ts';
@@ -1655,12 +1656,16 @@ describe("T023's fifth review: an upload whose room fails to be given back", () 
     storeFaults.release = null;
   });
 
-  it('still gives up its place and counts the file it kept', async () => {
+  it('still answers what it kept, gives up its place and counts its file', async () => {
     storeFaults.release = new Error('the release failed');
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.140'))).status).toBe(500);
-    errors.mockRestore();
+    const sent = await post('tuple/content?name=a', TUPLE, from('192.0.2.140'));
     storeFaults.release = null;
+    // The upload's own answer, not the release's failure, which is logged.
+    expect(sent.status).toBe(200);
+    expect(JSON.parse(sent.body)).toMatchObject({ summary: { token: uploadToken('a', TUPLE) } });
+    expect(errors).toHaveBeenCalledWith(expect.stringContaining('the release failed'));
+    errors.mockRestore();
     // Its place among the workers' is given up.
     await until(() => workersNow().uploadsRunning === 0, 2_000);
     // And its file, kept, is counted: the client's day is now used to the byte.
@@ -1720,5 +1725,68 @@ describe("T024: a form's file name as beta's Java service read it", () => {
         body: '{"code":500,"reason":"INTERNAL_SERVER_ERROR","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Required request part \'file\' is not present"],"targets":null}',
       });
     }
+  });
+});
+
+describe("T024's review: where a `filename*` is renamed", () => {
+  const boundary = 't024boundaryXyZ';
+  const type = `multipart/form-data; boundary=${boundary}`;
+  const part = (disposition: string, content: string) =>
+    `--${boundary}\r\nContent-Disposition: form-data; ${disposition}\r\nContent-Type: text/plain\r\n\r\n${content}\r\n--${boundary}--\r\n`;
+  const renamed = (text: string) =>
+    withoutExtendedFileNames(Buffer.from(text, 'latin1'), type).toString('latin1');
+
+  it('renames one in a part’s Content-Disposition', () => {
+    expect(renamed(part(`name="file"; filename*=UTF-8''a.txt`, 'x'))).toBe(
+      part(`name="file"; x-ignored=UTF-8''a.txt`, 'x')
+    );
+  });
+
+  it('leaves one inside a quoted value, as commons-fileupload’s ParameterParser does', () => {
+    for (const quoted of [`"a; filename*=b"`, `"a\\"; filename*=b"`]) {
+      const text = part(`name="file"; filename=${quoted}`, 'x');
+      expect(renamed(text)).toBe(text);
+    }
+    // After an escaped backslash, the quote closes the value.
+    expect(renamed(part(`name="file"; filename="a\\\\"; filename*=b`, 'x'))).toBe(
+      part(`name="file"; filename="a\\\\"; x-ignored=b`, 'x')
+    );
+  });
+
+  it('leaves a part’s content alone, a `--boundary` within a line among it', () => {
+    const text = part(
+      `name="file"; filename="a.txt"`,
+      `A\tB --${boundary}\r\nContent-Disposition: form-data; filename*=x\r\n\r\nC\tD`
+    );
+    expect(renamed(text)).toBe(text);
+  });
+
+  it('reads a body of many delimiters in time linear in its size', () => {
+    // `--B` over and over (a megabyte), then one header end: each was a part's start, read to the end.
+    const body = Buffer.from(`${'--B'.repeat(350_000)}\r\n\r\n`, 'latin1');
+    const started = performance.now();
+    withoutExtendedFileNames(body, 'multipart/form-data; boundary=B');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+});
+
+describe("T024's review: a quoted file name holding `filename*`", () => {
+  it('is the file name, as Java reads it', async () => {
+    const boundary = 't024boundaryXyZ';
+    const content = readFileSync(new URL('tuple-header.txt', CORPUS));
+    const body = Buffer.concat([
+      Buffer.from(
+        `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="a; filename*=b"\r\nContent-Type: text/plain\r\n\r\n`
+      ),
+      content,
+      Buffer.from(`\r\n--${boundary}--\r\n`),
+    ]);
+    const sent = await post('tuple/form?name=t024-quoted', body, {
+      'content-type': `multipart/form-data; boundary=${boundary}`,
+    });
+    expect(sent).toMatchObject({
+      status: 200,
+      body: `{"summary":{"token":"${uploadToken('t024-quoted', content.toString('utf8'))}","interactors":3,"interactions":3,"fileName":"a; filename*=b","name":"t024-quoted"}}`,
+    });
   });
 });
