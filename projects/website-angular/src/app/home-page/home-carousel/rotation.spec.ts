@@ -66,6 +66,16 @@ describe('the homepage carousel', () => {
     expect(r.index()).toBe(1);
   });
 
+  it('holds while nobody can see it: out of view, or the tab hidden', () => {
+    const r = rotation();
+    r.see(false);
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(r.index()).toBe(0);
+    r.see(true);
+    vi.advanceTimersByTime(SLIDE_MS);
+    expect(r.index()).toBe(1);
+  });
+
   it('pauses and plays from its button; Play turns though the pointer is on the button', () => {
     const r = rotation();
     r.toggle();

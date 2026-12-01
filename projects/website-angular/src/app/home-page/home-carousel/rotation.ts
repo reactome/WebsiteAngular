@@ -11,7 +11,9 @@ export const SLIDE_MS = 7_000;
  *  - only while playing: not under `prefers-reduced-motion`, and not once the
  *    visitor has used any control, for the rest of the visit, unless they ask
  *    for it again with Play;
- *  - never while the pointer is over it or focus is inside it;
+ *  - never while the pointer is over it or focus is inside it, nor while
+ *    nobody can see it (scrolled away, or its tab hidden), when each turn
+ *    would only fetch a picture nobody looks at;
  *  - and its turns are never announced: only a visitor's own moves are.
  */
 export class Rotation {
@@ -24,11 +26,13 @@ export class Rotation {
   /** The pointer over it, or focus inside it. */
   readonly hovered = signal(false);
   readonly focused = signal(false);
+  /** Out of view, or its tab hidden: nobody would see it turn. */
+  readonly unseen = signal(false);
   /** What a screen reader is told: set by a visitor's move, never by a turn. */
   readonly announcement = signal('');
 
   readonly turning = computed(
-    () => this.playing() && this.count() > 1 && !this.hovered() && !this.focused()
+    () => this.playing() && this.count() > 1 && !this.hovered() && !this.focused() && !this.unseen()
   );
   /** The slide after this one, which loads before it is shown. */
   readonly next = computed(() => (this.count() ? (this.index() + 1) % this.count() : 0));
@@ -87,6 +91,11 @@ export class Rotation {
 
   focus(on: boolean) {
     this.focused.set(on);
+    this.sync();
+  }
+
+  see(visible: boolean) {
+    this.unseen.set(!visible);
     this.sync();
   }
 

@@ -11,6 +11,8 @@
 }
 
 .home-carousel-stage {
+  // First row, though last in the page's order: the controls come first there.
+  grid-row: 1;
   display: grid;
   width: 100%;
   max-width: 640px;
@@ -78,6 +80,7 @@
 }
 
 .home-carousel-bar {
+  grid-row: 2;
   display: grid;
   justify-items: center;
   align-content: start;
@@ -88,6 +91,9 @@
 }
 
 .home-carousel-caption {
+  // Read under the picture, before the controls, though after them in the
+  // page's order.
+  grid-row: 1;
   margin: 0;
 
   a {
@@ -97,7 +103,10 @@
 }
 
 .home-carousel-controls {
+  grid-row: 2;
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
   gap: 4px;
 }
@@ -133,6 +142,7 @@
 .home-carousel-dots {
   display: flex;
   align-items: center;
+  margin-left: 8px;
 }
 
 // 24 px to aim at (WCAG 2.5.8), a 10 px dot inside it.
@@ -171,6 +181,42 @@
   &:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
+  }
+}
+
+// A finger needs more room than a pointer (WCAG 2.5.5): 44 px to aim at, and
+// space between. The dots take a line of their own, which they fill, and still
+// fit on the narrowest phone.
+@media (max-width: 600px), (pointer: coarse) {
+  .home-carousel-controls {
+    gap: 8px;
+  }
+
+  .home-carousel-button {
+    width: 44px;
+    height: 44px;
+
+    mat-icon {
+      width: 24px;
+      height: 24px;
+      font-size: 24px;
+    }
+  }
+
+  .home-carousel-toggle {
+    margin-right: 8px;
+  }
+
+  .home-carousel-dots {
+    flex-basis: 100%;
+    justify-content: center;
+    margin-left: 0;
+  }
+
+  .home-carousel-dot {
+    flex: 0 1 44px;
+    min-width: 32px;
+    height: 44px;
   }
 }
 

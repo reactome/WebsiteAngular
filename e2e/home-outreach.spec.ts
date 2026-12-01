@@ -24,6 +24,21 @@ async function home(page: Page, width = 1440, height = 900) {
     .toBe(true);
 }
 
+/**
+ * The pathways' pictures as a 16 x 10 stub: the carousel's tests are about the
+ * carousel, and its eight pictures recorded were 2 MB. A later route wins, so a
+ * test can still refuse one picture after this.
+ */
+const STUB_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGOYf+MZSYhhVMPQ1AAAy1F6MMAAfK4AAAAASUVORK5CYII=',
+  'base64'
+);
+async function stubPictures(page: Page) {
+  await page.route('**/ContentService/exporter/diagram/*.png*', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG })
+  );
+}
+
 test('the search examples are what readers search for', async ({ page }) => {
   // TP53, Apoptosis and a Reactome id: a newcomer has no Reactome id yet.
   await home(page);
@@ -139,6 +154,7 @@ test('the Voronoi layout runs behind the whole homepage, to the foot of the foot
 }) => {
   // 1 Dec 2026: from the hero down, between the cards and under the footer, at
   // one faint strength; the cards keep their own backgrounds.
+  await stubPictures(page);
   await home(page);
   const body = page.locator('body');
   await expect(body).toHaveClass(/\bhome-voronoi\b/);
@@ -189,6 +205,26 @@ test('the Voronoi layout runs behind the whole homepage, to the foot of the foot
   expect(lightness(layer.ink)).toBeLessThan(300);
   expect(lightness(dark)).toBeGreaterThan(450);
 
+  // The hero moves down (a taller navigation, say) and the page's drawing
+  // follows it, measured again.
+  const heroTop = () =>
+    page.evaluate(() =>
+      Math.round(
+        (document.querySelector('.home-hero-band')?.getBoundingClientRect().top ?? 0) -
+          document.body.getBoundingClientRect().top
+      )
+    );
+  const startOf = () =>
+    page.evaluate(() =>
+      getComputedStyle(document.body).getPropertyValue('--home-voronoi-top').trim()
+    );
+  const was = await heroTop();
+  await page.addStyleTag({
+    content: 'app-navigation-bar { display: block; padding-bottom: 37px; }',
+  });
+  await expect.poll(heroTop).toBeGreaterThan(was + 30);
+  await expect.poll(startOf).toBe(`${await heroTop()}px`);
+
   // The homepage's alone: another page has none of it.
   await page.locator('.home-hero-example', { hasText: 'BRCA1' }).click();
   await expect(page).toHaveURL(/\/content\/query/);
@@ -202,6 +238,7 @@ test('the search card is as tall as the picture beside it', async ({ page }) => 
   // 1 Dec 2026: the two stand side by side, top and bottom level, the card's
   // contents in its middle. At 1440px the picture is the taller; at 1000px the
   // card is, and the picture's panel grows to it.
+  await stubPictures(page);
   await home(page);
   for (const width of [1440, 1000]) {
     await page.setViewportSize({ width, height: 900 });
@@ -224,6 +261,7 @@ test('the search card is as tall as the picture beside it', async ({ page }) => 
 const current = (page: Page) => page.locator('.home-carousel-slide--current');
 
 test("the carousel's first slide is the release's featured pathway", async ({ page }) => {
+  await stubPictures(page);
   await home(page);
   const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
   await expect(carousel).toHaveAttribute('aria-roledescription', 'carousel');
@@ -245,8 +283,22 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
     await expect(other).toHaveAttribute('inert', '');
     await expect(other).toHaveAttribute('aria-hidden', 'true');
   }
-  // Only the first two have pictures yet: the one on show and the next.
-  await expect(page.locator('.home-carousel-slide img')).toHaveCount(2);
+  // Only the first two have pictures yet: the one on show and the next. The
+  // first is the page's largest picture, so it is asked for first; the next is
+  // not.
+  const pictures = page.locator('.home-carousel-slide img');
+  await expect(pictures).toHaveCount(2);
+  await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
+  await expect(pictures.first()).toHaveAttribute('loading', 'eager');
+  await expect(pictures.nth(1)).toHaveAttribute('loading', 'lazy');
+  // Pause first in the carousel's order, as the APG has it, then the rest.
+  const order = await carousel.evaluate((region) =>
+    [...region.querySelectorAll<HTMLElement>('a, button')]
+      .filter((e) => !e.closest('[inert]'))
+      .map((e) => e.getAttribute('aria-label') ?? e.textContent.trim())
+  );
+  expect(order[0]).toBe('Pause slides');
+  expect(order.slice(1, 3)).toEqual(['Previous illustration', 'Next illustration']);
 });
 
 /** The number of the slide on show, from its label. */
@@ -261,12 +313,45 @@ async function expectSlide(page: Page, n: number, count: number) {
   await expect(current(page)).toHaveAttribute('aria-label', new RegExp(`^${k} of ${count}: `));
 }
 
+/**
+ * It turns on from slide n within one interval of the page's clock, hurried a
+ * second at a time: what lets it go (a scroll, say) may reach the page a frame
+ * after the test acts, and a single jump of seven seconds would come too soon.
+ */
+async function turnsFrom(page: Page, n: number) {
+  let hurried = 0;
+  await expect
+    .poll(async () => {
+      if (hurried < 8_000) {
+        hurried += 1_000;
+        await page.clock.runFor(1_000);
+      }
+      return shown(page);
+    })
+    .not.toBe(n);
+}
+
+/** Focus is on the link of the slide on show. */
+function focusIsOnTheSlide(page: Page) {
+  return page.evaluate(() => {
+    const active = document.activeElement;
+    return active?.tagName === 'A' && !!active.closest('.home-carousel-slide--current');
+  });
+}
+
+/** Wherever focus and the pointer are, away from the carousel. */
+async function leave(page: Page) {
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+}
+
 test('the carousel moves with its buttons, its dots, the arrow keys and a swipe, and Pause stops it', async ({
   page,
 }) => {
   // The page's clock runs as it does, and runFor hurries it: where the slides
   // stand is read, never assumed.
   await page.clock.install();
+  await stubPictures(page);
   await home(page);
   const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
   const live = carousel.locator('.home-carousel-live');
@@ -275,8 +360,7 @@ test('the carousel moves with its buttons, its dots, the arrow keys and a swipe,
 
   // By itself, every seven seconds, and not announced.
   const before = await shown(page);
-  await page.clock.runFor(7_100);
-  await expect.poll(() => shown(page)).not.toBe(before);
+  await turnsFrom(page, before);
   await expect(live).toHaveText('');
 
   // Paused, it stays, though nothing else holds it.
@@ -298,6 +382,16 @@ test('the carousel moves with its buttons, its dots, the arrow keys and a swipe,
   await expectSlide(page, paused + 1, count);
   await page.keyboard.press('ArrowLeft');
   await expectSlide(page, paused, count);
+
+  // From the picture's own link, focus goes with the slide: the one it leaves
+  // turns inert, and focus must not fall out to the page.
+  await current(page).locator('a').focus();
+  await page.keyboard.press('ArrowRight');
+  await expectSlide(page, paused + 1, count);
+  expect(await focusIsOnTheSlide(page)).toBe(true);
+  await page.keyboard.press('ArrowLeft');
+  await expectSlide(page, paused, count);
+  expect(await focusIsOnTheSlide(page)).toBe(true);
 
   // The dots, and round from the first to the last.
   await carousel.getByRole('button', { name: /^Show 1 of / }).click();
@@ -340,11 +434,124 @@ test('under reduced motion the carousel does not turn by itself, and its control
 }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.clock.install();
+  await stubPictures(page);
   await home(page);
   const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
   await page.clock.runFor(30_000);
   await expect(current(page)).toHaveAttribute('aria-label', /^1 of \d+: /);
   await expect(carousel.getByRole('button', { name: 'Play slides' })).toBeVisible();
+
+  // A finger drawn up the page scrolls it, and leaves the slide alone, though
+  // it also moved sideways.
+  const stage = carousel.locator('.home-carousel-stage');
+  const box = await stage.boundingBox();
+  if (!box) throw new Error('no stage');
+  const x = box.x + box.width / 2;
+  await stage.dispatchEvent('pointerdown', {
+    pointerType: 'touch',
+    clientX: x,
+    clientY: box.y + 200,
+  });
+  await stage.dispatchEvent('pointerup', {
+    pointerType: 'touch',
+    clientX: x - 60,
+    clientY: box.y + 20,
+  });
+  await expect(current(page)).toHaveAttribute('aria-label', /^1 of \d+: /);
   await carousel.getByRole('button', { name: 'Next illustration' }).click();
   await expect(current(page)).toHaveAttribute('aria-label', /^2 of \d+: /);
+});
+
+test('the carousel holds while the pointer is over it or focus is in it', async ({ page }) => {
+  await page.clock.install();
+  await stubPictures(page);
+  await home(page);
+  const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
+  const count = await page.locator('.home-carousel-slide').count();
+
+  await carousel.locator('.home-carousel-stage').hover();
+  const hovered = await shown(page);
+  await page.clock.runFor(21_000);
+  await expectSlide(page, hovered, count);
+  await leave(page);
+  await turnsFrom(page, hovered);
+
+  // Focus, without pressing anything: a keyboard reader reading the controls.
+  await carousel.getByRole('button', { name: 'Next illustration' }).focus();
+  const focused = await shown(page);
+  await page.clock.runFor(21_000);
+  await expectSlide(page, focused, count);
+  await leave(page);
+  await turnsFrom(page, focused);
+});
+
+test('the carousel does not turn while it is out of view or the tab is hidden', async ({
+  page,
+}) => {
+  // Nobody sees it turn, and each turn would fetch the next picture.
+  await page.clock.install();
+  await stubPictures(page);
+  await home(page);
+  const count = await page.locator('.home-carousel-slide').count();
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.waitForFunction(() => window.scrollY > 1000);
+  const scrolled = await shown(page);
+  const pictures = await page.locator('.home-carousel-slide img').count();
+  await page.clock.runFor(21_000);
+  await expectSlide(page, scrolled, count);
+  await expect(page.locator('.home-carousel-slide img')).toHaveCount(pictures);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await turnsFrom(page, scrolled);
+
+  const hide = (hidden: boolean) =>
+    page.evaluate((hidden) => {
+      Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+      document.dispatchEvent(new Event('visibilitychange'));
+    }, hidden);
+  await hide(true);
+  const hidden = await shown(page);
+  await page.clock.runFor(21_000);
+  await expectSlide(page, hidden, count);
+  await hide(false);
+  await turnsFrom(page, hidden);
+});
+
+test("a picture that does not load leaves its slide out, and focus stays on the carousel's picture", async ({
+  page,
+}) => {
+  await stubPictures(page);
+  // Signal Transduction's picture, the second slide's, fails when the test says.
+  let refuse!: () => void;
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  await page.route('**/exporter/diagram/R-HSA-162582.png*', async (route) => {
+    await refused;
+    await route.abort();
+  });
+  await home(page);
+  const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
+  const count = await page.locator('.home-carousel-slide').count();
+  await carousel.getByRole('button', { name: 'Next illustration' }).click();
+  await expect(current(page)).toHaveAttribute('aria-label', /: Signal Transduction$/);
+  await current(page).locator('a').focus();
+  refuse();
+  await expect(page.locator('.home-carousel-slide')).toHaveCount(count - 1);
+  await expect(page.locator('.home-carousel-slide[aria-label$="Signal Transduction"]')).toHaveCount(
+    0
+  );
+  await expect(current(page)).toHaveAttribute('aria-label', new RegExp(`^2 of ${count - 1}: `));
+  expect(await focusIsOnTheSlide(page)).toBe(true);
+});
+
+test('a featured picture that does not load is left out like the rest', async ({ page }) => {
+  await stubPictures(page);
+  await page.route('**/exporter/diagram/R-HSA-9820460.png*', (route) => route.abort());
+  await page.goto('/');
+  const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
+  await expect(current(page)).toHaveAttribute('aria-label', /^1 of \d+: Signal Transduction$/, {
+    timeout: LOAD,
+  });
+  await expect(carousel.locator('.home-carousel-caption')).toHaveText(
+    /^\s*Explore\s+Signal Transduction\s*$/
+  );
 });

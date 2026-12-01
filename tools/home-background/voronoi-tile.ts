@@ -2,8 +2,9 @@
  * The homepage's background: the human pathways' Voronoi layout, made into a
  * tile that repeats down a page of any height without a seam.
  *
- * voronoi-hsa.svg is the species overview's layout of the human pathways, a
- * 1600 x 1000 rectangle, three levels of cells drawn as rounded outlines. A
+ * voronoi-hsa.svg, beside this file, is the species overview's layout of the
+ * human pathways, a 1600 x 1000 rectangle, three levels of cells drawn as
+ * rounded outlines. A
  * page is much taller than that rectangle: stretched to cover it, the cells
  * grow several times over; repeated as it is, every repeat ends in a straight
  * line across the page, where each cell is closed off by the rectangle's edge.
@@ -18,8 +19,9 @@
  * lower right corner, is left out: upside down in the mirror image it is a
  * mistake, and repeated it is noise.
  *
- * Run as a script, it writes voronoi-hsa-tile.svg beside the layout;
- * voronoi-tile.spec.ts checks the committed tile is what this makes.
+ * Run as a script, it writes the tile into the site's assets, which ship the
+ * tile alone; voronoi-tile.spec.ts checks the committed tile is what this
+ * makes.
  *
  *   node tools/home-background/voronoi-tile.ts
  */
@@ -29,7 +31,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const ASSETS = path.join(ROOT, 'projects/website-angular/src/assets/home');
-export const LAYOUT = path.join(ASSETS, 'voronoi-hsa.svg');
+export const LAYOUT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'voronoi-hsa.svg');
 export const TILE = path.join(ASSETS, 'voronoi-hsa-tile.svg');
 
 /** The layout's rectangle, and its cells' edges inside it, by level. */
