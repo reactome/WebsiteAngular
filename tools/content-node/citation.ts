@@ -342,7 +342,7 @@ export function formatStaticCitation(citation: Citation, ext: string, date: stri
  * toString() on it is.
  */
 function javaString(value: unknown): string {
-  if (value === null || value === undefined) throw new Error('toString of null');
+  if (value === null || value === undefined) throw new UnreadableRecord('toString of null');
   const inner = (item: unknown) => (item === null ? 'null' : javaString(item));
   if (Array.isArray(value)) return `[${value.map(inner).join(', ')}]`;
   if (typeof value === 'object')
@@ -352,10 +352,17 @@ function javaString(value: unknown): string {
   return String(value);
 }
 
+/**
+ * What Java's reading of Europe PMC's record fails on, inside its try (a
+ * cast, a null, no result): the record's, not node's. citationMonth's
+ * NumberFormatException (a javaFailure) is the other.
+ */
+export class UnreadableRecord extends Error {}
+
 /** Java's cast to Map: null passes, anything but an object is its ClassCastException. */
 function asMap(value: unknown) {
   if (value !== null && (typeof value !== 'object' || Array.isArray(value)))
-    throw new Error('not a map');
+    throw new UnreadableRecord('not a map');
   return value as Record<string, unknown> | null;
 }
 
@@ -371,7 +378,7 @@ export function staticCitationFrom(answer: unknown) {
   const map = (answer as { resultList?: { result?: Record<string, unknown>[] } } | null | undefined)
     ?.resultList?.result?.[0];
   if (map?.['id'] == null || map['title'] == null)
-    throw new Error('no citation in Europe PMC answer');
+    throw new UnreadableRecord('no citation in Europe PMC answer');
   const journalInfo = 'journalInfo' in map ? asMap(map['journalInfo']) : null;
   const journal = journalInfo && 'journal' in journalInfo ? asMap(journalInfo['journal']) : null;
   const citation: Citation = { id: javaString(map['id']), title: javaString(map['title']) };
@@ -392,10 +399,11 @@ export function staticCitationFrom(answer: unknown) {
   }
   if ('authorList' in map) {
     const authorList = asMap(map['authorList']);
-    if (authorList === null) throw new Error('authorList is null');
+    if (authorList === null) throw new UnreadableRecord('authorList is null');
     if ('author' in authorList) {
       const authors: unknown = authorList['author'];
-      if (authors !== null && !Array.isArray(authors)) throw new Error('author is not a list');
+      if (authors !== null && !Array.isArray(authors))
+        throw new UnreadableRecord('author is not a list');
       // Unchecked: formatStaticCitation casts each as Java does
       // (checkStaticAuthors) before any is read.
       citation.authors = authors as Author[] | null;

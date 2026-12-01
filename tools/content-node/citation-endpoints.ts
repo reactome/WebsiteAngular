@@ -17,6 +17,7 @@ import {
   formatStaticCitation,
   imageText,
   staticCitationFrom,
+  UnreadableRecord,
 } from './citation.ts';
 import type { Citation } from './citation.ts';
 import { SERVICE_FAILED, UNEXPECTED, javaError, unexpectedFailure } from './answers.ts';
@@ -122,10 +123,11 @@ export function pathwayCitations(citation: Citation, date: string): PathwayCitat
  */
 type NoCitation = 404 | 500 | 502 | 504;
 
-/** Whether Europe PMC's answer is a search that found nothing: an empty result list. */
+/** Whether Europe PMC's answer is a search that found nothing: no hits, an empty result list. */
 function nothingFound(answer: unknown): boolean {
-  const list = (answer as { resultList?: { result?: unknown } } | null)?.resultList?.result;
-  return Array.isArray(list) && list.length === 0;
+  const search = answer as { hitCount?: unknown; resultList?: { result?: unknown } } | null;
+  const list = search?.resultList?.result;
+  return search?.hitCount === 0 && Array.isArray(list) && list.length === 0;
 }
 
 /**
@@ -168,7 +170,12 @@ async function staticCitationFor(
     return { citation: staticCitationFrom(answer) };
   } catch (failure) {
     if (failure instanceof ReferenceError) throw failure;
-    return { failed: nothingFound(answer) ? 404 : 502 };
+    // What Java's reading fails on is the record's; anything else is node's
+    // own fault, Java's text 500 still (Java's catch takes every failure).
+    if (failure instanceof UnreadableRecord || (failure as Failure).javaMessage !== undefined)
+      return { failed: nothingFound(answer) ? 404 : 502 };
+    console.warn("[content-node] reading Europe PMC's record failed by node's own fault:", failure);
+    return { failed: 500 };
   }
 }
 

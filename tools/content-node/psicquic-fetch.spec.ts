@@ -87,6 +87,52 @@ const failure = async (promise: Promise<unknown>) => {
   return null;
 };
 
+/**
+ * A loopback server that answers every request with `reply`'s bytes as they
+ * are, and its address; undici's failures on what a server sends (spec 033
+ * T026b's review).
+ */
+async function rawServer(reply: string) {
+  const server = createTcpServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.on('data', () => socket.end(reply));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+    close: () => server.close(),
+  };
+}
+
+/** What a server sends that undici fails on, each the server's failure. */
+const UNDICI_REFUSES: [string, string][] = [
+  [
+    "headers past undici's limit",
+    `HTTP/1.1 200 OK\r\nX: ${'a'.repeat(70_000)}\r\nContent-Length: 0\r\n\r\n`,
+  ],
+  [
+    'gzip that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\nnotgzip!!!',
+  ],
+  [
+    'brotli that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 10\r\n\r\nnotbrotli!',
+  ],
+  [
+    "a redirect to itself, past undici's count",
+    'HTTP/1.1 302 Found\r\nLocation: /again\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to another scheme',
+    'HTTP/1.1 302 Found\r\nLocation: ftp://example.invalid/x\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to no URL',
+    'HTTP/1.1 302 Found\r\nLocation: http://[::1\r\nContent-Length: 0\r\n\r\n',
+  ],
+  ['a status line of 000', 'HTTP/1.1 000 Bad\r\nContent-Length: 0\r\n\r\n'],
+];
+
 /** A failure's message and the status it is answered with. */
 const told = (error: unknown) =>
   error instanceof PsicquicFailure ? [error.message, error.status] : [String(error)];
@@ -182,6 +228,18 @@ describe('fetchInteractions', () => {
     }
   });
 
+  it.each(UNDICI_REFUSES)('fails %s as the server’s 502', async (_case, reply) => {
+    const server = await rawServer(reply);
+    try {
+      expect(told(await failure(fetchInteractions(`${server.base}/`, 'A1')))).toEqual([
+        NOT_RESPONDING,
+        502,
+      ]);
+    } finally {
+      server.close();
+    }
+  });
+
   describe('by what the name lookup answers', () => {
     afterEach(() => vi.restoreAllMocks());
     /** dns.lookup, which the global fetch asks, failing with `code`. */
@@ -212,11 +270,13 @@ describe('fetchInteractions', () => {
     });
 
     it('fails a name that does not exist as the server’s 502', async () => {
-      lookupFails('ENOTFOUND');
+      const lookup = lookupFails('ENOTFOUND');
       expect(told(await failure(fetchInteractions('http://psicquic.test/', 'A1')))).toEqual([
         NOT_RESPONDING,
         502,
       ]);
+      // The answer is the stub's: the name was looked up through it.
+      expect(lookup).toHaveBeenCalledWith('psicquic.test', expect.anything(), expect.any(Function));
     });
 
     it.each(['EAI_AGAIN', 'EMFILE'])(

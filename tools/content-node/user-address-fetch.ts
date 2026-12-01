@@ -624,8 +624,8 @@ async function fetchWithin(
  * (`HPE_`) or OpenSSL's (`ERR_SSL_`), for an answer that is not HTTP or a
  * greeting that is not TLS. `UND_ERR_SOCKET` is undici's (the global
  * fetch's) for a connection the server closed before or while answering,
- * and `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` its body shorter or longer than
- * declared.
+ * `UND_ERR_RES_CONTENT_LENGTH_MISMATCH` its body shorter or longer than
+ * declared, and `UND_ERR_HEADERS_OVERFLOW` its headers past undici's limit.
  */
 const REMOTE_FAILURES = new Set([
   'ECONNRESET',
@@ -639,6 +639,7 @@ const REMOTE_FAILURES = new Set([
   'EPROTO',
   'UND_ERR_SOCKET',
   'UND_ERR_RES_CONTENT_LENGTH_MISMATCH',
+  'UND_ERR_HEADERS_OVERFLOW',
 ]);
 
 /**
@@ -670,7 +671,10 @@ export function serverFailure(caught: unknown): ServerFailure | null {
   if (code === 'ECONNREFUSED') return 'refused';
   // Node's own TLS codes, and OpenSSL's for a certificate it will not trust.
   if (/^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code)) return 'certificate';
-  if (REMOTE_FAILURES.has(code) || /^(HPE_|ERR_SSL_)/.test(code)) return 'unreachable';
+  // zlib's (`Z_`) and brotli's (`ERR__ERROR_FORMAT_`) for a body that says it is
+  // compressed and is not: undici decompresses what the server sends.
+  if (REMOTE_FAILURES.has(code) || /^(HPE_|ERR_SSL_|Z_|ERR__ERROR_FORMAT_)/.test(code))
+    return 'unreachable';
   if (UNDICI_TIMEOUTS.has(code)) return 'timed out';
   return null;
 }
@@ -681,15 +685,33 @@ export function serverFailure(caught: unknown): ServerFailure | null {
  * too, `unresolved`. undici wraps the failure in a TypeError (`fetch
  * failed`, or `terminated` while the body was read) whose cause is the
  * socket's, the parser's or the lookup's. The caller tells its own
- * deadline's passing apart first: that is the server's timing out. Our own
- * resolver failing (`EAI_AGAIN`) is node's, null.
+ * deadline's passing apart first: that is the server's timing out.
+ *
+ * Under `fetch failed`, which undici gives only once it has a request to
+ * send, what it fails on is what the server sent: a redirect loop or one to
+ * another scheme (no code), a `Location` that is no URL (`ERR_INVALID_URL`),
+ * a status line below 100 (`ERR_ASSERTION`). Our own URL that does not parse
+ * fails before, as `Failed to parse URL from …`, and stays ours.
+ *
+ * A lookup's `EAI_AGAIN` is null, node's: getaddrinfo answers it both for our
+ * own resolver failing and for a name server answering SERVFAIL, and cannot
+ * tell them apart. The custom PSICQUIC path's c-ares can, and counts
+ * ESERVFAIL as the address's.
  */
 export function fetchFailure(caught: unknown): ServerFailure | 'unresolved' | null {
-  const cause = caught instanceof TypeError && caught.cause !== undefined ? caught.cause : caught;
+  const wrapped = caught instanceof TypeError && caught.cause !== undefined ? caught : null;
+  const cause = wrapped ? wrapped.cause : caught;
   if (cause instanceof Error && !(cause instanceof AggregateError) && noSuchName(cause))
     return 'unresolved';
-  return serverFailure(cause);
+  const failure = serverFailure(cause);
+  if (failure !== null || wrapped?.message !== 'fetch failed') return failure;
+  if (!(cause instanceof Error)) return null;
+  const code = 'code' in cause && cause.code !== undefined ? String(cause.code) : '';
+  return code === '' || ANSWER_REFUSED.has(code) ? 'unreachable' : null;
 }
+
+/** undici's codes under `fetch failed` for what a server sent (fetchFailure). */
+const ANSWER_REFUSED = new Set(['ERR_INVALID_URL', 'ERR_ASSERTION']);
 
 /**
  * The content at an address a visitor gave, fetched once within the bounds

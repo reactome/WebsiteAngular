@@ -1293,6 +1293,11 @@ describe("fetchFailure: whose fault the global fetch's failure is", () => {
     ['UND_ERR_CONNECT_TIMEOUT', 'timed out'],
     ['UND_ERR_HEADERS_TIMEOUT', 'timed out'],
     ['UND_ERR_BODY_TIMEOUT', 'timed out'],
+    ['UND_ERR_HEADERS_OVERFLOW', 'unreachable'],
+    ['Z_DATA_ERROR', 'unreachable'],
+    ['Z_BUF_ERROR', 'unreachable'],
+    ['ERR__ERROR_FORMAT_PADDING_2', 'unreachable'],
+    ['ERR_ASSERTION', 'unreachable'],
     ['ENOTFOUND', 'unresolved'],
     ['ENODATA', 'unresolved'],
     ['EAI_AGAIN', null],
@@ -1312,7 +1317,23 @@ describe("fetchFailure: whose fault the global fetch's failure is", () => {
   it("reads a bug, or no Error at all, as node's own", () => {
     expect(fetchFailure(new TypeError('x is not a function'))).toBe(null);
     expect(fetchFailure(wrapped('not an error'))).toBe(null);
-    expect(fetchFailure(wrapped(new AggregateError([])))).toBe(null);
+    // Code-less, but not under undici's "fetch failed": not known to be the server's.
+    expect(fetchFailure(new TypeError('terminated', { cause: new Error('x') }))).toBe(null);
+  });
+
+  it("reads a code-less failure under undici's fetch failed as the server's", () => {
+    expect(fetchFailure(wrapped(new Error('redirect count exceeded')))).toBe('unreachable');
+  });
+
+  it('reads our own URL that does not parse as our own, though its cause is ERR_INVALID_URL', async () => {
+    const own = await fetch('not a url').then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(own).toBeInstanceOf(TypeError);
+    expect(fetchFailure(own)).toBe(null);
+    // The same code under "fetch failed" is a redirect's Location: the server's.
+    expect(fetchFailure(wrapped(coded('ERR_INVALID_URL')))).toBe('unreachable');
   });
 
   it('is serverFailure for what node:http gives, unwrapped', () => {

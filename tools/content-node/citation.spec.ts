@@ -6,7 +6,7 @@
 // them. Java's answers measured 17 Oct 2026. Names here are invented.
 import dns from 'node:dns';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, createServer as createTcpServer } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import {
   citationOfEvent,
@@ -310,6 +310,52 @@ const europePmcStub = globalThis as {
   pmcReply?: (response: ServerResponse) => void;
 };
 
+/**
+ * A loopback server that answers every request with `reply`'s bytes as they
+ * are, and its address; undici's failures on what a server sends (spec 033
+ * T026b's review).
+ */
+async function rawServer(reply: string) {
+  const server = createTcpServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.on('data', () => socket.end(reply));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+    close: () => server.close(),
+  };
+}
+
+/** What a server sends that undici fails on, each the server's failure. */
+const UNDICI_REFUSES: [string, string][] = [
+  [
+    "headers past undici's limit",
+    `HTTP/1.1 200 OK\r\nX: ${'a'.repeat(70_000)}\r\nContent-Length: 0\r\n\r\n`,
+  ],
+  [
+    'gzip that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\nnotgzip!!!',
+  ],
+  [
+    'brotli that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 10\r\n\r\nnotbrotli!',
+  ],
+  [
+    "a redirect to itself, past undici's count",
+    'HTTP/1.1 302 Found\r\nLocation: /again\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to another scheme',
+    'HTTP/1.1 302 Found\r\nLocation: ftp://example.invalid/x\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to no URL',
+    'HTTP/1.1 302 Found\r\nLocation: http://[::1\r\nContent-Length: 0\r\n\r\n',
+  ],
+  ['a status line of 000', 'HTTP/1.1 000 Bad\r\nContent-Length: 0\r\n\r\n'],
+];
+
 /** dns.lookup, which the global fetch asks, failing with `code`. */
 const lookupFails = (code: string) =>
   vi.spyOn(dns, 'lookup').mockImplementation(((
@@ -567,6 +613,53 @@ describe('the citation endpoints', () => {
       }
     });
 
+    it.each(UNDICI_REFUSES)('%s from Europe PMC is its failure, the 502', async (_case, reply) => {
+      const server = await rawServer(reply);
+      const before = process.env['EUROPE_PMC_URL'];
+      process.env['EUROPE_PMC_URL'] = `${server.base}/search`;
+      try {
+        expect(await staticCitation()).toEqual(failed(502));
+      } finally {
+        process.env['EUROPE_PMC_URL'] = before;
+        server.close();
+      }
+    });
+
+    it('an answer that is JSON but no search, or an empty list with no hitCount of 0, is its failure, the 502', async () => {
+      for (const answer of [
+        {},
+        { hitCount: 0 },
+        { resultList: { result: [] } },
+        { hitCount: 3, resultList: { result: [] } },
+        // A month Java's Integer.parseInt refuses: its NumberFormatException, in its try.
+        { resultList: { result: [{ ...europePmc, journalInfo: { monthOfPublication: 'x' } }] } },
+      ]) {
+        europePmcStub.pmcAnswer = answer;
+        try {
+          expect([answer, await staticCitation()]).toEqual([answer, failed(502)]);
+        } finally {
+          delete europePmcStub.pmcAnswer;
+        }
+      }
+    });
+
+    it("a fault of node's own reading the record stays Java's 500, with Java's text", async () => {
+      // A record whose reading throws what Java's reading never does: node's bug.
+      const json = vi.spyOn(Response.prototype, 'json').mockResolvedValue({
+        get resultList(): never {
+          throw new TypeError('a bug of ours');
+        },
+      });
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        expect(await staticCitation()).toEqual(failed(500));
+        expect(warned).toHaveBeenCalledOnce();
+      } finally {
+        json.mockRestore();
+        warned.mockRestore();
+      }
+    });
+
     it('Europe PMC refusing the connection, or a name that does not exist, is the 502', async () => {
       const closed = await import('node:http').then(({ createServer }) => createServer());
       await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
@@ -580,6 +673,7 @@ describe('the citation endpoints', () => {
         const lookup = lookupFails('ENOTFOUND');
         try {
           expect(await staticCitation()).toEqual(failed(502));
+          expect(lookup).toHaveBeenCalled();
         } finally {
           lookup.mockRestore();
         }
