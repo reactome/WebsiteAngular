@@ -28,6 +28,8 @@ import {
   AddressRefusal,
   CONNECTION_REFUSED,
   type FetchOptions,
+  REFUSAL_REASONS,
+  type RefusalKind,
   answeredException,
   fetchUserAddress,
 } from './user-address-fetch.ts';
@@ -137,7 +139,34 @@ beforeAll(async () => {
       const [line = ''] = mitab('P04637').split('\n');
       const rest = line.split('\t').slice(4).join('\t');
       body = `refseq:NP_000537\trefseq:NP_001119584\t-\t-\t${rest}\n`;
-    } else if (name === 'score')
+    } else if (name === 'hashid')
+      // An interaction id ending in `#`: Java's ArrayIndexOutOfBoundsException writing the answer.
+      body = mitab('Q13409')
+        .split('\n')
+        .map((line) =>
+          line === ''
+            ? line
+            : line
+                .split('\t')
+                .map((field, i) => (i === 13 ? 'intact:EBI-1#' : field))
+                .join('\t')
+        )
+        .join('\n');
+    else if (name === 'emptydb')
+      // An interaction id with an empty database (`a##b`): Java's NullPointerException
+      // (ResourceURL.getByName("") is null) writing the answer.
+      body = mitab('Q13409')
+        .split('\n')
+        .map((line) =>
+          line === ''
+            ? line
+            : line
+                .split('\t')
+                .map((field, i) => (i === 13 ? 'intact:EBI-1##x' : field))
+                .join('\t')
+        )
+        .join('\n');
+    else if (name === 'score')
       body = mitab('Q13409').replace('intact-miscore:0.35', 'intact-miscore:0.5x');
     else status = 404;
     response.statusCode = status;
@@ -268,6 +297,35 @@ function ask(token: string, body?: string, contentType = 'text/plain;charset=UTF
   });
 }
 
+/**
+ * The tokens of TokenAnswerProbe's services that fail themselves (an answer
+ * of 500 or 404, part of the answers failing, MITAB that is not, a blank
+ * line, a score that is no number, a connection refused): Java's 500, which
+ * node answers as a 502 with Java's message (declared: a third-party
+ * service's failure is not the content service's).
+ */
+const SERVICE_FAILED = new Set([
+  'PSI-102',
+  'PSI-103',
+  'PSI-104',
+  'PSI-105',
+  'PSI-106',
+  'PSI-107',
+  'PSI-108',
+]);
+const JAVA_500 = '{"code":500,"reason":"INTERNAL_SERVER_ERROR",';
+
+/** Java's answer as node gives it: the same, but a failing service's 500 a 502. */
+function nodeAnswer(java: JavaAnswer) {
+  const body = placed(java.answer);
+  if (!SERVICE_FAILED.has(java.token)) return { status: java.status, body };
+  expect(body.startsWith(JAVA_500)).toBe(true);
+  return {
+    status: 502,
+    body: body.replace(JAVA_500, '{"code":502,"reason":"BAD_GATEWAY",'),
+  };
+}
+
 const error = (status: number, reason: string, token: string, message: string) =>
   JSON.stringify({
     code: status,
@@ -304,10 +362,7 @@ describe("Java's own answers to a token read, byte for byte (TokenAnswerProbe)",
   for (const java of javaAnswers)
     it(`${java.what} (${java.token})`, async () => {
       const answer = await ask(java.token, java.body);
-      expect({ status: answer.status, body: answer.body }).toEqual({
-        status: java.status,
-        body: placed(java.answer),
-      });
+      expect({ status: answer.status, body: answer.body }).toEqual(nodeAnswer(java));
       expect(answer.type).toBe('application/json;charset=UTF-8');
       // The custom service asked for each accession in Java's order, encoded as Java encodes it.
       expect(asked).toEqual(java.fetched ?? []);
@@ -392,7 +447,7 @@ describe("a custom service's answers in the PSICQUIC cache", () => {
 
   it('keeps no failure', async () => {
     const failed = await ask('PSI-107', 'P04637,Q14204,Q13409');
-    expect(failed.status).toBe(500);
+    expect(failed.status).toBe(502);
     const count = asked.length;
     expect(await ask('PSI-107', 'P04637,Q14204,Q13409')).toEqual(failed);
     expect(asked).toHaveLength(count * 2);
@@ -529,32 +584,24 @@ describe("the bounds on a custom service's fetches", () => {
     process.env['PSICQUIC_QUEUE'] = '1';
     const tokens = ['PSI-401', 'PSI-402', 'PSI-403'];
     const answers = await Promise.all(tokens.map((token) => ask(token, token)));
-    // Whichever arrived last finds the one place taken and the one queued.
-    const refused = tokens.filter((_token, i) => answers[i]?.status === 500);
-    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 500]);
+    // Whichever arrived last finds the one place taken and the one queued:
+    // node's own limit, not the service's failure: the 503.
+    const refused = tokens.filter((_token, i) => answers[i]?.status === 503);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 503]);
     expect(refused.map((token) => answers[tokens.indexOf(token)]?.body)).toEqual(
       refused.map((token) =>
-        error(
-          500,
-          'INTERNAL_SERVER_ERROR',
-          token,
-          'Error querying your PSICQUIC Resource: too busy'
-        )
+        error(503, 'SERVICE_UNAVAILABLE', token, 'Error querying your PSICQUIC Resource: too busy')
       )
     );
     expect(asked).toHaveLength(2);
   });
 
-  it('stops fetching at CUSTOM_PSICQUIC_REQUEST_MS: "timed out"', async () => {
+  it('stops fetching at CUSTOM_PSICQUIC_REQUEST_MS: "timed out", a 504', async () => {
     process.env['CUSTOM_PSICQUIC_REQUEST_MS'] = '500';
     const answer = await ask('PSI-401', 'A1,A2,A3,A4,A5,A6,A7,A8');
+    expect(answer.status).toBe(504);
     expect(answer.body).toBe(
-      error(
-        500,
-        'INTERNAL_SERVER_ERROR',
-        'PSI-401',
-        'Error querying your PSICQUIC Resource: timed out'
-      )
+      error(504, 'GATEWAY_TIMEOUT', 'PSI-401', 'Error querying your PSICQUIC Resource: timed out')
     );
     // 200 ms each, one after another: the third is cut short, and no more are asked.
     expect(asked.length).toBeLessThanOrEqual(3);
@@ -583,11 +630,11 @@ describe('the refusals', () => {
   it("fetches a custom service only through user-address-fetch's checks: loopback is refused", async () => {
     vi.mocked(fetchUserAddress).mockImplementation(realFetch);
     const answer = await ask('PSI-101', 'P04637');
-    expect(answer.status).toBe(500);
+    expect(answer.status).toBe(502);
     expect(answer.body).toBe(
       error(
-        500,
-        'INTERNAL_SERVER_ERROR',
+        502,
+        'BAD_GATEWAY',
         'PSI-101',
         'Error querying your PSICQUIC Resource: not a public address'
       )
@@ -619,12 +666,236 @@ describe('the refusals', () => {
     const inside = await ask('PSI-301', 'P04637');
     const nowhere = await ask('PSI-302', 'P04637');
     const message = (body: string) => (JSON.parse(body) as { messages: string[] }).messages;
+    expect([inside.status, nowhere.status]).toEqual([502, 502]);
     expect([message(inside.body), message(nowhere.body)]).toEqual([
       ['Error querying your PSICQUIC Resource: java.net.UnknownHostException: localhost'],
       ['Error querying your PSICQUIC Resource: java.net.UnknownHostException: nowhere.invalid'],
     ]);
     // The envelope's own url is the request's; the message names no address of the fetch.
     expect(JSON.stringify(message(inside.body))).not.toMatch(/127\.|::1|\d/);
+    expect(asked).toEqual([]);
+  });
+
+  it("answers a custom service's own failure as a bad gateway, its timing out as a gateway timeout", async () => {
+    // 'cancelled' is the visitor's going, a 500 ("stops at once for a visitor gone"):
+    // one still there is asked again, so it is not here.
+    const kinds = (Object.keys(REFUSAL_REASONS) as RefusalKind[]).filter(
+      (kind) => kind !== 'cancelled'
+    );
+    const statuses: Record<string, number> = {};
+    for (const kind of kinds) {
+      vi.mocked(fetchUserAddress).mockRejectedValueOnce(
+        new AddressRefusal(kind === 'too large' ? 431 : 422, kind, `detail of ${kind}`)
+      );
+      const answer = await ask('PSI-101', 'P04637');
+      statuses[kind] = answer.status;
+      const { code, reason, messages } = JSON.parse(answer.body) as {
+        code: number;
+        reason: string;
+        messages: string[];
+      };
+      expect([code, messages], kind).toEqual([
+        answer.status,
+        [`Error querying your PSICQUIC Resource: ${REFUSAL_REASONS[kind]}`],
+      ]);
+      expect(reason, kind).toBe(
+        { 500: 'INTERNAL_SERVER_ERROR', 502: 'BAD_GATEWAY', 504: 'GATEWAY_TIMEOUT' }[answer.status]
+      );
+    }
+    expect(statuses).toEqual({
+      'not public': 502,
+      unresolved: 502,
+      unreachable: 502,
+      certificate: 502,
+      answered: 502,
+      unreadable: 502,
+      scheme: 502,
+      redirects: 502,
+      'too large': 502,
+      'timed out': 504,
+    });
+  });
+
+  it("answers a wait for a place in the service's lane that times out as a gateway timeout", async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    process.env['PSICQUIC_TIMEOUT_MS'] = '100';
+    try {
+      // The stub takes 200 ms (the replaced fetch keeps no deadline): the second waits past 100.
+      const slowService = (token: string) =>
+        writeFileSync(
+          path.join(store, `${token}.json`),
+          JSON.stringify({
+            format: 1,
+            kind: 'psicquic',
+            summary: { token, name: 'slow' },
+            url: `${stubBase}/slow/`,
+          })
+        );
+      slowService('PSI-411');
+      slowService('PSI-412');
+      const answers = await Promise.all([ask('PSI-411', 'A1'), ask('PSI-412', 'B1')]);
+      expect(answers.map((a) => a.status).sort()).toEqual([200, 504]);
+      const late = answers.find((a) => a.status === 504);
+      expect(late?.body).toContain(
+        '"messages":["Error querying your PSICQUIC Resource: timed out"]'
+      );
+    } finally {
+      delete process.env['PSICQUIC_PER_SERVER'];
+      delete process.env['PSICQUIC_TIMEOUT_MS'];
+    }
+  });
+
+  const registered = (token: string, url: string) =>
+    writeFileSync(
+      path.join(store, `${token}.json`),
+      JSON.stringify({ format: 1, kind: 'psicquic', summary: { token, name: 'placeholder' }, url })
+    );
+
+  it("answers data from the service that Java's answer writer fails on as a bad gateway", async () => {
+    registered('PSI-601', `${stubBase}/hashid/`);
+    registered('PSI-602', `${stubBase}/emptydb/`);
+    expect((await ask('PSI-601', 'Q13409')).body).toBe(
+      error(502, 'BAD_GATEWAY', 'PSI-601', 'Index 1 out of bounds for length 1')
+    );
+    expect((await ask('PSI-602', 'Q13409')).body).toBe(
+      error(
+        502,
+        'BAD_GATEWAY',
+        'PSI-602',
+        'Something unexpected happened and the error has been reported.'
+      )
+    );
+  });
+
+  it("keeps node's own faults in the real fetch a 500, and a name that does not exist a 502", async () => {
+    const failed = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+    const resolvers: Record<string, NonNullable<FetchOptions['resolve']>> = {
+      // A fault of node's own, thrown as the fetch begins.
+      fault: () => {
+        throw new TypeError('a fault of our own');
+      },
+      emfile: () => {
+        throw Object.assign(new Error('open files'), { code: 'EMFILE' });
+      },
+      // The service's own name server failing.
+      ours: () =>
+        Promise.reject(new AggregateError([failed('ECONNREFUSED'), failed('ECONNREFUSED')])),
+      // The name the visitor gave does not exist.
+      nxdomain: () =>
+        Promise.reject(new AggregateError([failed('ENOTFOUND'), failed('ENOTFOUND')])),
+    };
+    registered('PSI-603', 'http://somewhere.test/');
+    const answers: Record<string, [number, string]> = {};
+    for (const [name, resolve] of Object.entries(resolvers)) {
+      vi.mocked(fetchUserAddress).mockImplementationOnce((address, options) =>
+        realFetch(address, { ...options, resolve })
+      );
+      const answer = await ask('PSI-603', 'P04637');
+      answers[name] = [answer.status, answer.body];
+    }
+    expect(answers).toEqual({
+      fault: [500, 'content service error'],
+      emfile: [500, 'content service error'],
+      ours: [500, 'content service error'],
+      nxdomain: [
+        502,
+        error(
+          502,
+          'BAD_GATEWAY',
+          'PSI-603',
+          'Error querying your PSICQUIC Resource: java.net.UnknownHostException: somewhere.test'
+        ),
+      ],
+    });
+  });
+
+  /** A token read straight through the handler, whose visitor goes when `leave` is called. */
+  function leavingRead(token: string, body: string) {
+    let close: () => void = () => undefined;
+    const [endpoint] = interactorsCustomEndpoints;
+    const answer = endpoint?.handler({
+      originalUrl: `/ContentService/interactors/token/${token}`,
+      get: ((name: string) => (name === 'content-type' ? 'text/plain' : undefined)) as never,
+      body: Buffer.from(body),
+      res: {
+        closed: false,
+        writableFinished: false,
+        on: (event: string, listener: () => void) => {
+          if (event === 'close') close = listener;
+        },
+      } as never,
+    });
+    return { answer, leave: () => close() };
+  }
+
+  it("keeps a read stopped between its fetches by the visitor's going a 500", async () => {
+    let leave: () => void = () => undefined;
+    // The first accession answered as the visitor goes: the second is never asked.
+    vi.mocked(fetchUserAddress).mockImplementationOnce(() => {
+      leave();
+      return Promise.resolve(Buffer.from(''));
+    });
+    const before = vi.mocked(fetchUserAddress).mock.calls.length;
+    const read = leavingRead('PSI-101', 'P04637,Q14204');
+    leave = read.leave;
+    const answer = await read.answer;
+    expect(answer?.status).toBe(500);
+    expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+    expect(vi.mocked(fetchUserAddress).mock.calls.length - before).toBe(1);
+  });
+
+  it("keeps a wait for a place in the lane ended by the visitor's going a 500", async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    try {
+      registered('PSI-604', `${stubBase}/slow/`);
+      registered('PSI-605', `${stubBase}/slow/`);
+      // One read holds the lane's one place for 200 ms; the other waits, and its visitor goes.
+      const holding = ask('PSI-604', 'A1');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const read = leavingRead('PSI-605', 'B1');
+      setTimeout(read.leave, 50);
+      const answer = await read.answer;
+      expect(answer?.status).toBe(500);
+      expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+      expect((await holding).status).toBe(200);
+      expect(asked).toEqual(['/slow/A1']);
+    } finally {
+      delete process.env['PSICQUIC_PER_SERVER'];
+    }
+  });
+
+  it("keeps a fetch stopped by the visitor's going a 500, not the service's failure", async () => {
+    let close: () => void = () => undefined;
+    vi.mocked(fetchUserAddress).mockImplementationOnce(() => {
+      // The visitor goes mid-fetch, and the fetch is stopped for them.
+      close();
+      return Promise.reject(new AddressRefusal(422, 'cancelled', 'stopped'));
+    });
+    const [endpoint] = interactorsCustomEndpoints;
+    const answer = await endpoint?.handler({
+      originalUrl: '/ContentService/interactors/token/PSI-101',
+      get: ((name: string) => (name === 'content-type' ? 'text/plain' : undefined)) as never,
+      body: Buffer.from('P04637'),
+      res: {
+        closed: false,
+        writableFinished: false,
+        on: (event: string, listener: () => void) => {
+          if (event === 'close') close = listener;
+        },
+      } as never,
+    });
+    expect(answer?.status).toBe(500);
+    expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+  });
+
+  it("keeps node's own failures a 500: a fault in the fetch, a token file it cannot read", async () => {
+    vi.mocked(fetchUserAddress).mockRejectedValueOnce(new TypeError('a fault of our own'));
+    const fault = await ask('PSI-101', 'P04637');
+    // The service's own 500, its message only in the log.
+    expect([fault.status, fault.body]).toEqual([500, 'content service error']);
+    writeFileSync(path.join(store, 'PSI-501.json'), '{"format":1,"kind":"psicquic"');
+    const unreadable = await ask('PSI-501', 'P04637');
+    expect([unreadable.status, unreadable.body]).toEqual([500, 'content service error']);
     expect(asked).toEqual([]);
   });
 

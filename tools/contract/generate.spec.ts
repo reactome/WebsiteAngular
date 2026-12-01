@@ -68,6 +68,24 @@ describe('the API description', { timeout: 60_000 }, () => {
     expect(JSON.stringify(others)).not.toContain('$ref');
   });
 
+  it("adds the statuses node answers where Java answers 500: a custom service's failures", () => {
+    const responses = generate().paths['/ContentService/interactors/token/{token}']?.['post']?.[
+      'responses'
+    ] as Record<string, { description: string; content?: unknown }>;
+    expect(Object.keys(responses).sort()).toEqual([
+      '200',
+      '404',
+      '406',
+      '500',
+      '502',
+      '503',
+      '504',
+    ]);
+    expect(responses['503']?.description).toContain('too busy');
+    expect(responses['502']?.content).toEqual({ 'application/json': {} });
+    expect(responses['504']?.description).toContain('timed out');
+  });
+
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {
     expect(readFileSync(DESCRIPTION, 'utf8')).toBe(written());
   });

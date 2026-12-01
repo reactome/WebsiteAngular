@@ -230,6 +230,29 @@ const NODE_OPERATIONS: Record<string, DocumentedOperation> = {
   },
 };
 
+/**
+ * The statuses node answers besides those Java documents, by route: where
+ * it answers otherwise than Java (documentation/declared-differences.md).
+ */
+const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
+  'POST /ContentService/interactors/token/{token}': {
+    '502': {
+      description:
+        "The token's custom PSICQUIC service failed: refused, unreachable, not a public address, too large, an error, or an answer that cannot be read or answered from.",
+      content: { 'application/json': {} },
+    },
+    '503': {
+      description:
+        "The service holds no custom interactors here, or the token's custom PSICQUIC service has too many requests waiting for it (too busy).",
+      content: { 'application/json': {} },
+    },
+    '504': {
+      description: "The token's custom PSICQUIC service timed out.",
+      content: { 'application/json': {} },
+    },
+  },
+};
+
 /** The OpenAPI document, as an object. */
 export function generate() {
   const { table, definitions } = contractSchemas();
@@ -280,6 +303,7 @@ export function generate() {
               content: { 'application/json': { schema: rewriteRefs(answer) } },
             },
             ...documentedResponses(javaOperation, true),
+            ...NODE_RESPONSES[route],
           },
         }
       : {
@@ -288,6 +312,7 @@ export function generate() {
           responses: {
             '200': { description: 'Not yet described by the contract.' },
             ...documentedResponses(javaOperation, false),
+            ...NODE_RESPONSES[route],
           },
         };
   }

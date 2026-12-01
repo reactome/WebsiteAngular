@@ -411,6 +411,30 @@ function allowed(address: string, options: FetchOptions): boolean {
 }
 
 /**
+ * c-ares's answers that a name has no address: it does not exist
+ * (NXDOMAIN), has no record of the family (NODATA), is no name at all, or
+ * its own servers fail (SERVFAIL, which is how a broken domain is usually
+ * answered). Any other failure (the name server refusing, unreachable,
+ * timing out, answering what cannot be read) is the service's own name
+ * server's.
+ */
+const NO_SUCH_NAME = new Set(['ENOTFOUND', 'ENODATA', 'ESERVFAIL', 'EBADNAME']);
+
+/** Whether a lookup's failure says the name has no address: every family's reason one of NO_SUCH_NAME. */
+function noSuchName(caught: unknown): boolean {
+  const reasons: unknown[] = caught instanceof AggregateError ? caught.errors : [caught];
+  return reasons.every(
+    (reason) => reason instanceof Error && 'code' in reason && NO_SUCH_NAME.has(String(reason.code))
+  );
+}
+
+/**
+ * A failure of the service's own (its name server failing) met while
+ * fetching: thrown on as it is, never told as the address's failure.
+ */
+class OwnFailure extends Error {}
+
+/**
  * The addresses a URL's host may be connected to, each checked: the literal
  * address itself, or every address its name resolves to, refused if any one
  * is not allowed.
@@ -432,6 +456,9 @@ async function checkedAddresses(
     deadline.ends - Date.now()
   ).catch((caught: unknown) => {
     // A lookup the deadline ended has lost the race to it already (beforeDeadline).
+    // The service's own name server failing is node's fault, not the address's.
+    if (!noSuchName(caught))
+      throw new OwnFailure(`${host} not looked up: the name server failed`, { cause: caught });
     throw unreadable(
       'unresolved',
       `${host} does not resolve`,
@@ -591,9 +618,29 @@ async function fetchWithin(
 }
 
 /**
+ * The connection's failures that are the address's: reset, aborted,
+ * unreachable, timed out connecting, closed while written to, or a protocol
+ * error (a refusal, ECONNREFUSED, is named apart); and an HTTP parser's
+ * (`HPE_`) or OpenSSL's (`ERR_SSL_`), for an answer that is not HTTP or a
+ * greeting that is not TLS.
+ */
+const REMOTE_FAILURES = new Set([
+  'ECONNRESET',
+  'ECONNABORTED',
+  'EHOSTUNREACH',
+  'EHOSTDOWN',
+  'ENETUNREACH',
+  'ENETDOWN',
+  'ETIMEDOUT',
+  'EPIPE',
+  'EPROTO',
+]);
+
+/**
  * The content at an address a visitor gave, fetched once within the bounds
  * above. Throws an AddressRefusal, a 431 when the content is too large and
- * a 422 for every other failure.
+ * a 422 for every other failure of the address; a fault of node's own is
+ * thrown on as it is.
  */
 export async function fetchUserAddress(address: string, options: FetchOptions): Promise<Buffer> {
   const timeout = AbortSignal.timeout(options.timeoutMs);
@@ -614,7 +661,12 @@ export async function fetchUserAddress(address: string, options: FetchOptions): 
     if (code === 'ECONNREFUSED')
       throw unreadable('unreachable', detail, caught, CONNECTION_REFUSED);
     // Node's own TLS codes, and OpenSSL's for a certificate it will not trust.
-    const kind = /^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code) ? 'certificate' : 'unreachable';
-    throw unreadable(kind, detail, caught);
+    if (/^ERR_TLS_|CERT|SELF_SIGNED|UNABLE_TO_/.test(code))
+      throw unreadable('certificate', detail, caught);
+    if (REMOTE_FAILURES.has(code) || /^(HPE_|ERR_SSL_)/.test(code))
+      throw unreadable('unreachable', detail, caught);
+    // Anything else is node's own fault (a bug, too many open files, its
+    // name server): thrown on as it is, never told as the address's failure.
+    throw caught;
   }
 }
