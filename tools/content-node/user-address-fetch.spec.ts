@@ -30,6 +30,8 @@ import {
   fetchUserAddress,
   publicAddress,
   resolverSettings,
+  fetchFailure,
+  serverFailure,
 } from './user-address-fetch.ts';
 
 type Handler = (request: IncomingMessage, response: ServerResponse) => void;
@@ -1272,5 +1274,49 @@ describe('the spec-only allowances', () => {
       'content-node/user-address-fetch.spec.ts',
       'content-node/user-address-fetch.ts',
     ]);
+  });
+});
+
+describe("fetchFailure: whose fault the global fetch's failure is", () => {
+  const coded = (code: string, name = 'Error') =>
+    Object.assign(new Error(code), { code, ...(name === 'Error' ? {} : { name }) });
+  /** undici's wrapping: a TypeError whose cause is the failure. */
+  const wrapped = (cause: unknown) => new TypeError('fetch failed', { cause });
+
+  it.each([
+    ['ECONNREFUSED', 'refused'],
+    ['ECONNRESET', 'unreachable'],
+    ['UND_ERR_SOCKET', 'unreachable'],
+    ['UND_ERR_RES_CONTENT_LENGTH_MISMATCH', 'unreachable'],
+    ['ERR_SSL_WRONG_VERSION_NUMBER', 'unreachable'],
+    ['DEPTH_ZERO_SELF_SIGNED_CERT', 'certificate'],
+    ['UND_ERR_CONNECT_TIMEOUT', 'timed out'],
+    ['UND_ERR_HEADERS_TIMEOUT', 'timed out'],
+    ['UND_ERR_BODY_TIMEOUT', 'timed out'],
+    ['ENOTFOUND', 'unresolved'],
+    ['ENODATA', 'unresolved'],
+    ['EAI_AGAIN', null],
+    ['EMFILE', null],
+  ])('reads a cause of %s as %j', (code, kind) => {
+    expect(fetchFailure(wrapped(coded(code)))).toBe(kind);
+  });
+
+  it("reads undici's parser failure, which may have no code, as the server's", () => {
+    const parser = Object.assign(new Error('Response does not match the HTTP/1.1 protocol'), {
+      name: 'HTTPParserError',
+      code: undefined,
+    });
+    expect(fetchFailure(wrapped(parser))).toBe('unreachable');
+  });
+
+  it("reads a bug, or no Error at all, as node's own", () => {
+    expect(fetchFailure(new TypeError('x is not a function'))).toBe(null);
+    expect(fetchFailure(wrapped('not an error'))).toBe(null);
+    expect(fetchFailure(wrapped(new AggregateError([])))).toBe(null);
+  });
+
+  it('is serverFailure for what node:http gives, unwrapped', () => {
+    expect(serverFailure(coded('ECONNREFUSED'))).toBe('refused');
+    expect(serverFailure(coded('ENOTFOUND'))).toBe(null);
   });
 });

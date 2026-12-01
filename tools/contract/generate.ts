@@ -230,11 +230,53 @@ const NODE_OPERATIONS: Record<string, DocumentedOperation> = {
   },
 };
 
+/** A registry PSICQUIC service's failures (spec 033 T026b), where Java answers 500. */
+const PSICQUIC_FAILED: Record<string, Schema> = {
+  '502': {
+    description:
+      'The PSICQUIC service failed: refused, unreachable, an error, or an answer that cannot be read or answered from.',
+    content: { 'application/json': {} },
+  },
+  '503': {
+    description: 'The PSICQUIC service has too many requests waiting for it.',
+    content: { 'application/json': {} },
+  },
+  '504': {
+    description: 'The PSICQUIC service timed out.',
+    content: { 'application/json': {} },
+  },
+};
+
 /**
  * The statuses node answers besides those Java documents, by route: where
  * it answers otherwise than Java (documentation/declared-differences.md).
  */
 const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': PSICQUIC_FAILED,
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': PSICQUIC_FAILED,
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': PSICQUIC_FAILED,
+  // A failed fetch leaves its accession out: only the service's data can fail the answer.
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/details': {
+    '502': {
+      description: "The PSICQUIC service's answer cannot be scored or answered from.",
+      content: { 'application/json': {} },
+    },
+  },
+  'GET /ContentService/citation/static/{id}': {
+    '404': {
+      description: 'Europe PMC has no record of the PubMed id.',
+      content: { 'text/plain': {} },
+    },
+    '502': {
+      description:
+        'Europe PMC failed: refused, unreachable, an error, or an answer that cannot be read.',
+      content: { 'text/plain': {} },
+    },
+    '504': {
+      description: 'Europe PMC timed out.',
+      content: { 'text/plain': {} },
+    },
+  },
   'POST /ContentService/interactors/token/{token}': {
     '502': {
       description:

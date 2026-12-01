@@ -14,7 +14,7 @@ Each check runs against beta, through its own nginx, with the host mapped to the
 
 1. Ask node for one resource and one pathway. Note the time (several seconds, as Java's).
 2. Ask again. **Expected:** the same bytes, in under a second, and no request to the third-party server (node's log says it was served from the cache).
-3. Point one resource's address at a server that never answers (a test setting). **Expected:** after `PSICQUIC_TIMEOUT_MS`, a POST for details answers 200 without that server's accessions; a POST for the summary and a GET answer the "PSICQUIC resource is not responding" 500, as Java answers a failed fetch. Nothing is kept: the next request asks again.
+3. Point one resource's address at a server that never answers (a test setting). **Expected:** after `PSICQUIC_TIMEOUT_MS`, a POST for details answers 200 without that server's accessions; a POST for the summary and a GET answer "PSICQUIC resource is not responding", Java's message for a failed fetch, as a 504 (Java answers 500; T026b). Nothing is kept: the next request asks again.
 4. Send the same request ten times at once on an empty cache. **Expected:** one request to the third-party server, and ten identical answers.
 
 ## 3. Custom interactors: every token still opens (Story 2, SC-004)

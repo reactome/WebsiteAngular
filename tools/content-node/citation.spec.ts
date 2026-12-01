@@ -4,7 +4,8 @@
 // Pathway Browser's "cite this" -- and /citation/download, with stand-ins for the graph and Europe
 // PMC: content-service's EventCitation and StaticCitation, as Java writes
 // them. Java's answers measured 17 Oct 2026. Names here are invented.
-import type { IncomingMessage, Server } from 'node:http';
+import dns from 'node:dns';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
 import {
@@ -303,8 +304,23 @@ vi.mock('./graph.ts', async () => ({
   envSetting: (key: string, fallback = '') => process.env[key] || fallback,
 }));
 
-/** What the stand-in Europe PMC answers, when a test sets it. */
-const europePmcStub = globalThis as { pmcAnswer?: unknown };
+/** What the stand-in Europe PMC answers, when a test sets it: its JSON, or its whole reply. */
+const europePmcStub = globalThis as {
+  pmcAnswer?: unknown;
+  pmcReply?: (response: ServerResponse) => void;
+};
+
+/** dns.lookup, which the global fetch asks, failing with `code`. */
+const lookupFails = (code: string) =>
+  vi.spyOn(dns, 'lookup').mockImplementation(((
+    name: string,
+    options: unknown,
+    callback?: (error: Error) => void
+  ) => {
+    const done = typeof options === 'function' ? (options as typeof callback) : callback;
+    const error = Object.assign(new Error(`getaddrinfo ${code} ${name}`), { code });
+    process.nextTick(() => done?.(error));
+  }) as unknown as typeof dns.lookup);
 
 /** What the stand-in graph answers, and what it was last asked. */
 const graph = globalThis as { graphAsked?: unknown; graphRows?: unknown[] };
@@ -319,6 +335,10 @@ describe('the citation endpoints', () => {
     const { createServer } = await import('node:http');
     pmc = createServer((request, response) => {
       pmcAsked.push(request.url);
+      if (europePmcStub.pmcReply) {
+        europePmcStub.pmcReply(response);
+        return;
+      }
       response.setHeader('Content-Type', 'application/json');
       response.end(
         JSON.stringify(
@@ -441,17 +461,165 @@ describe('the citation endpoints', () => {
     }
   });
 
-  it('/static/{id} is "unable to fetch" for an answer Java cannot read', async () => {
+  it('/static/{id} is "unable to fetch" for an answer Java cannot read: Europe PMC\'s 502', async () => {
     europePmcStub.pmcAnswer = { resultList: { result: [{ ...europePmc, journalInfo: [] }] } };
     try {
       const response = await fetch(`${base}/ContentService/citation/static/12345`);
-      expect([response.status, await response.text()]).toEqual([
-        500,
-        'Unable to fetch static citation',
-      ]);
+      expect([
+        response.status,
+        response.headers.get('content-type'),
+        await response.text(),
+      ]).toEqual([502, 'text/plain;charset=UTF-8', 'Unable to fetch static citation']);
     } finally {
       delete europePmcStub.pmcAnswer;
     }
+  });
+
+  describe("/static/{id}: Europe PMC's failures are not the service's 500", () => {
+    const UNABLE = 'Unable to fetch static citation';
+    const staticCitation = async () => {
+      const response = await fetch(`${base}/ContentService/citation/static/12345`);
+      return [
+        response.status,
+        response.headers.get('content-type'),
+        response.headers.get('cache-control'),
+        await response.text(),
+      ];
+    };
+    /** The answer, as /static/{id} answers when Europe PMC replies so. */
+    const whenEuropePmc = async (reply: (response: ServerResponse) => void) => {
+      europePmcStub.pmcReply = reply;
+      try {
+        return await staticCitation();
+      } finally {
+        delete europePmcStub.pmcReply;
+      }
+    };
+    const failed = (status: number) => [status, 'text/plain;charset=UTF-8', 'no-store', UNABLE];
+
+    it.each([404, 500, 503, 301])(
+      'a %i from Europe PMC is its failure, the 502',
+      async (status) => {
+        expect(
+          await whenEuropePmc((response) => {
+            response.statusCode = status;
+            response.end('{}');
+          })
+        ).toEqual(failed(502));
+      }
+    );
+
+    it('an answer that is not JSON, or cut short, is its failure, the 502', async () => {
+      expect(await whenEuropePmc((response) => response.end('<html>'))).toEqual(failed(502));
+      expect(
+        await whenEuropePmc((response) => {
+          response.writeHead(200, { 'content-length': '100' });
+          response.write('{"resultList"');
+          setTimeout(() => response.destroy(), 20);
+        })
+      ).toEqual(failed(502));
+    });
+
+    it("an answer that finds nothing is the asker's unknown id: the 404", async () => {
+      europePmcStub.pmcAnswer = { hitCount: 0, resultList: { result: [] } };
+      try {
+        expect(await staticCitation()).toEqual(failed(404));
+      } finally {
+        delete europePmcStub.pmcAnswer;
+      }
+    });
+
+    it('Europe PMC timing out is the 504, after EUROPE_PMC_TIMEOUT_MS', async () => {
+      process.env['EUROPE_PMC_TIMEOUT_MS'] = '200';
+      let held: ServerResponse | undefined;
+      const started = Date.now();
+      try {
+        expect(
+          await whenEuropePmc((response) => {
+            held = response;
+          })
+        ).toEqual(failed(504));
+        // The setting's 200 ms, not the default 30 s.
+        expect(Date.now() - started).toBeLessThan(5_000);
+      } finally {
+        delete process.env['EUROPE_PMC_TIMEOUT_MS'];
+        held?.destroy();
+      }
+    });
+
+    it("undici's own timeout (connecting, inside the deadline) is the 504", async () => {
+      const timedOut = Object.assign(new Error('Connect Timeout Error'), {
+        code: 'UND_ERR_CONNECT_TIMEOUT',
+      });
+      const real = globalThis.fetch;
+      // Only Europe PMC's request fails; the test's own reaches the service.
+      const mocked = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((input, init) =>
+          String(input).includes('/ContentService/')
+            ? real(input, init)
+            : Promise.reject(new TypeError('fetch failed', { cause: timedOut }))
+        );
+      try {
+        expect(await staticCitation()).toEqual(failed(504));
+      } finally {
+        mocked.mockRestore();
+      }
+    });
+
+    it('Europe PMC refusing the connection, or a name that does not exist, is the 502', async () => {
+      const closed = await import('node:http').then(({ createServer }) => createServer());
+      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+      const port = (closed.address() as AddressInfo).port;
+      await new Promise((resolve) => closed.close(resolve));
+      const before = process.env['EUROPE_PMC_URL'];
+      process.env['EUROPE_PMC_URL'] = `http://127.0.0.1:${String(port)}/search`;
+      try {
+        expect(await staticCitation()).toEqual(failed(502));
+        process.env['EUROPE_PMC_URL'] = 'http://europepmc.test/search';
+        const lookup = lookupFails('ENOTFOUND');
+        try {
+          expect(await staticCitation()).toEqual(failed(502));
+        } finally {
+          lookup.mockRestore();
+        }
+      } finally {
+        process.env['EUROPE_PMC_URL'] = before;
+      }
+    });
+
+    it.each(['EAI_AGAIN', 'EMFILE'])(
+      "keeps node's own fault (%s: its own resolver, too many open files) Java's 500",
+      async (code) => {
+        const before = process.env['EUROPE_PMC_URL'];
+        process.env['EUROPE_PMC_URL'] = 'http://europepmc.test/search';
+        const lookup = lookupFails(code);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          expect(await staticCitation()).toEqual(failed(500));
+          expect(warned).toHaveBeenCalledOnce();
+        } finally {
+          lookup.mockRestore();
+          warned.mockRestore();
+          process.env['EUROPE_PMC_URL'] = before;
+        }
+      }
+    );
+
+    it("export of a paper Europe PMC fails on is still Java's empty 200", async () => {
+      europePmcStub.pmcReply = (response) => {
+        response.statusCode = 503;
+        response.end();
+      };
+      try {
+        const exported = await fetch(
+          `${base}/ContentService/citation/export?isPathway=false&id=12345&ext=bib&dateAccessed=d`
+        );
+        expect([exported.status, await exported.text()]).toEqual([200, '']);
+      } finally {
+        delete europePmcStub.pmcReply;
+      }
+    });
   });
 
   it('export writes the file name as Tomcat writes a header, é as its Latin-1 byte', async () => {
@@ -530,17 +698,17 @@ describe('the citation endpoints', () => {
     }
   });
 
-  it("/static/{id} is GlobalExceptionHandler's 500 for an author Java cannot cast", async () => {
+  it("/static/{id} is GlobalExceptionHandler's message for an author Java cannot cast, Europe PMC's 502", async () => {
     europePmcStub.pmcAnswer = {
       resultList: { result: [{ ...europePmc, authorList: { author: ['x'] } }] },
     };
     try {
       const response = await fetch(`${base}/ContentService/citation/static/12345`);
-      expect([
-        response.status,
-        ((await response.json()) as { messages: string[] }).messages,
-      ]).toEqual([
-        500,
+      const body = (await response.json()) as { code: number; reason: string; messages: string[] };
+      expect([response.status, body.code, body.reason, body.messages]).toEqual([
+        502,
+        502,
+        'BAD_GATEWAY',
         [
           "class java.lang.String cannot be cast to class java.util.Map (java.lang.String and java.util.Map are in module java.base of loader 'bootstrap')",
         ],

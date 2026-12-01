@@ -152,6 +152,8 @@ export const settings = {
   /** Europe PMC's search, for citations of PubMed ids. */
   europePmcUrl: (): string =>
     envSetting('EUROPE_PMC_URL', 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'),
+  /** The longest a request to Europe PMC may take, past which a citation is the 504. */
+  europePmcTimeoutMs: (): number => positiveInteger('EUROPE_PMC_TIMEOUT_MS', 30_000),
   /** The PSICQUIC registry, read at start and every five minutes. */
   psicquicRegistryUrl: (): string =>
     envSetting(

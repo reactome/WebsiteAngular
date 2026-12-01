@@ -19,7 +19,7 @@ import {
   staticCitationFrom,
 } from './citation.ts';
 import type { Citation } from './citation.ts';
-import { javaError, unexpectedFailure } from './answers.ts';
+import { SERVICE_FAILED, UNEXPECTED, javaError, unexpectedFailure } from './answers.ts';
 import type { Failure } from './answers.ts';
 import type { PathwayCitation } from '../../projects/contract/citation.ts';
 import { hashSetOf, tomcatHeader } from './java-text.ts';
@@ -35,6 +35,7 @@ import {
   stringContentType,
 } from './spring.ts';
 import { encodeText } from './body.ts';
+import { fetchFailure } from './user-address-fetch.ts';
 
 /**
  * CitationController.getEventCitationObject: an event's citation from its
@@ -73,13 +74,19 @@ async function eventCitationOrFailure(request: Request, raw: string) {
   }
 }
 
-/** GlobalExceptionHandler's 500 for what citation.ts throws as Java does; anything else is ours. */
-function citationFailure(request: Request, caught: unknown) {
+/**
+ * GlobalExceptionHandler's 500 for what citation.ts throws as Java does;
+ * anything else is ours. `fromEuropePmc`: the failure is on Europe PMC's
+ * record (an author Java cannot cast), so it is that server's, the 502 with
+ * Java's message, where Java answers 500 (NoCitation's decision).
+ */
+function citationFailure(request: Request, caught: unknown, fromEuropePmc = false) {
   const failure = caught as Failure;
-  if (failure.unexpected) return unexpectedFailure(request);
-  if (failure.javaMessage)
-    return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.javaMessage);
-  throw failure;
+  const message = failure.unexpected ? UNEXPECTED : failure.javaMessage;
+  if (!message) throw failure;
+  return fromEuropePmc
+    ? javaError(request, 502, SERVICE_FAILED[502], message)
+    : javaError(request, 500, 'INTERNAL_SERVER_ERROR', message);
 }
 
 /**
@@ -100,28 +107,68 @@ export function pathwayCitations(citation: Citation, date: string): PathwayCitat
     : { pathwayCitation, imageCitation };
 }
 
-/** CitationController.getStaticCitationObject: Europe PMC's record of a PubMed id, or undefined. */
-async function staticCitationFor(id: string) {
+/**
+ * Why Europe PMC gave no citation, as the status /citation/static/{id}
+ * answers with Java's "unable to fetch" text, where Java answers 500 for
+ * each (decided 1 Dec 2026: the service's 500s are watched as its own
+ * faults, and Europe PMC's failure is not one): 504 when it did not answer
+ * within `EUROPE_PMC_TIMEOUT_MS` (30 s, Java's wait unbounded); 502 for any
+ * other failure of it (refused, unreachable, a name that does not exist, a
+ * certificate, an answer that is not 200, cut short, not JSON, or a record
+ * Java cannot read); 404 when it answered that it has no record of the id,
+ * which is the asker's id and no one's failure; 500, Java's, only for
+ * node's own fault (fetchFailure's null: a bug, too many open files, its
+ * own resolver failing).
+ */
+type NoCitation = 404 | 500 | 502 | 504;
+
+/** Whether Europe PMC's answer is a search that found nothing: an empty result list. */
+function nothingFound(answer: unknown): boolean {
+  const list = (answer as { resultList?: { result?: unknown } } | null)?.resultList?.result;
+  return Array.isArray(list) && list.length === 0;
+}
+
+/**
+ * CitationController.getStaticCitationObject: Europe PMC's record of a
+ * PubMed id, or why there is none (NoCitation), where Java gives null.
+ */
+async function staticCitationFor(
+  id: string
+): Promise<{ citation: Citation } | { failed: NoCitation }> {
   const query = new URLSearchParams();
   query.set('query', `src:med ext_id:${id}`);
   query.set('format', 'json');
   query.set('resultType', 'core');
   const base = settings.europePmcUrl();
+  const deadline = AbortSignal.timeout(settings.europePmcTimeoutMs());
   // Java's try covers the request and every read of the answer, so anything
   // Europe PMC sends that Java cannot read is "unable to fetch". Only a name
   // we got wrong is a mistake of ours.
+  let answer: unknown;
   try {
-    const response = await fetch(`${base}?${query.toString()}`, {
-      signal: AbortSignal.timeout(30_000),
-    });
+    const response = await fetch(`${base}?${query.toString()}`, { signal: deadline });
     if (response.status !== 200) {
       await response.body?.cancel();
-      return undefined;
+      return { failed: 502 };
     }
-    return staticCitationFrom(await response.json());
+    answer = await response.json();
   } catch (failure) {
     if (failure instanceof ReferenceError) throw failure;
-    return undefined;
+    if (deadline.aborted) return { failed: 504 };
+    // JSON that does not parse is Europe PMC's.
+    if (failure instanceof SyntaxError) return { failed: 502 };
+    const kind = fetchFailure(failure);
+    if (kind === null) {
+      console.warn("[content-node] a Europe PMC fetch failed by node's own fault:", failure);
+      return { failed: 500 };
+    }
+    return { failed: kind === 'timed out' ? 504 : 502 };
+  }
+  try {
+    return { citation: staticCitationFrom(answer) };
+  } catch (failure) {
+    if (failure instanceof ReferenceError) throw failure;
+    return { failed: nothingFound(answer) ? 404 : 502 };
   }
 }
 
@@ -149,20 +196,22 @@ export const citationEndpoints: Endpoint[] = [
     path: '/ContentService/citation/static/{id}',
     produces: ['text', 'plain'],
     // CitationController.staticCitation: a paper's citation, by PubMed id,
-    // from Europe PMC; Java's 500 text when it cannot be had.
+    // from Europe PMC; Java's text when it cannot be had, with the status of
+    // why (NoCitation) where Java's is 500.
     handler: async (request) => {
-      const citation = await staticCitationFor(pathId(rawSegment(request, 4)));
-      if (!citation)
+      const found = await staticCitationFor(pathId(rawSegment(request, 4)));
+      if ('failed' in found)
         return {
-          status: 500,
+          status: found.failed,
           type: 'text/plain;charset=UTF-8',
           body: 'Unable to fetch static citation',
         };
+      const { citation } = found;
       let body;
       try {
         body = formatStaticCitation(citation, 'txt', null);
       } catch (failure) {
-        return citationFailure(request, failure);
+        return citationFailure(request, failure, true);
       }
       return { status: 200, type: 'text/plain;charset=UTF-8', body };
     },
@@ -203,7 +252,11 @@ export const citationEndpoints: Endpoint[] = [
         const found = await eventCitationOrFailure(request, values.id as string);
         if (found.failure) return found.failure;
         citation = found.citation;
-      } else citation = await staticCitationFor(values.id as string);
+      } else {
+        // Nothing to cite, whyever: Java's empty 200.
+        const found = await staticCitationFor(values.id as string);
+        citation = 'citation' in found ? found.citation : undefined;
+      }
       if (!citation) return { status: 200 };
       const format = isPathway.value ? formatEventCitation : formatStaticCitation;
       let body;

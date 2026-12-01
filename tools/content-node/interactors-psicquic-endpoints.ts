@@ -13,12 +13,14 @@
  *
  * What a failure does is Java's, per operation (§11): a GET, or a POST
  * summary, fails with the failure's message; a POST for details leaves out
- * an accession whose fetch failed and answers the rest. Where node differs
+ * an accession whose fetch failed and answers the rest. A failure of the
+ * server is answered 502, 503 or 504 where Java answers 500 (`answered`).
+ * Where node differs
  * -- the registry's reading every five minutes, not a lookup per request;
  * a timeout on each fetch; at most a few fetches at once per server -- is
  * research R3, declared.
  */
-import { javaError, unexpectedFailure } from './answers.ts';
+import { SERVICE_FAILED, UNEXPECTED, javaError, unexpectedFailure } from './answers.ts';
 import { plainIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
 import type { Endpoint, Request } from './endpoint.ts';
 import { hashSetOf } from './java-text.ts';
@@ -121,19 +123,34 @@ async function summary(resource: string, accs: string[]): Promise<Made> {
   return { body: summaryJson(resource, counts), complete: true };
 }
 
-/** A failure as GlobalExceptionHandler answers it: its message and a 500, or thrown on as unexpected. */
+/**
+ * A failure as GlobalExceptionHandler answers it, its message, or thrown on
+ * as unexpected; but with the status of a third-party server's failure
+ * where Java answers 500 (decided 1 Dec 2026, psicquic-fetch's comment):
+ * the fetch's own status (502, 503 or 504), and 502 for the server's data
+ * that Java fails on, a score that is no number or what Toolbox cannot
+ * write. The registry's failures stay Java's 500.
+ */
 async function answered(request: Request, answer: () => Promise<string>) {
   try {
     return { status: 200, serialised: await answer(), type: 'application/json' };
   } catch (failure) {
-    if (failure instanceof PsicquicFailure || failure instanceof JavaNumberFormat)
-      return javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
+    if (failure instanceof PsicquicFailure)
+      return failure.status === 500
+        ? javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message)
+        : javaError(request, failure.status, SERVICE_FAILED[failure.status], failure.message);
+    if (failure instanceof JavaNumberFormat)
+      return javaError(request, 502, SERVICE_FAILED[502], failure.message);
     if (failure instanceof NoAddress) return unexpectedFailure(request);
-    // Toolbox's own exceptions writing the answer (an evidence with no database).
+    // Toolbox's own exceptions writing the answer (an evidence with no
+    // database), on the server's data: the 502, with Java's message.
     if (failure instanceof JavaAnswerFailure)
-      return failure.nullPointer
-        ? unexpectedFailure(request)
-        : javaError(request, 500, 'INTERNAL_SERVER_ERROR', failure.message);
+      return javaError(
+        request,
+        502,
+        SERVICE_FAILED[502],
+        failure.nullPointer ? UNEXPECTED : failure.message
+      );
     throw failure;
   }
 }

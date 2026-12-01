@@ -10,12 +10,7 @@ import { errorPage } from './spring.ts';
 
 /** Java's answer to an exception its handler has no mapping for: a NullPointerException. */
 export function unexpected(request: Request) {
-  return javaError(
-    request,
-    500,
-    'INTERNAL_SERVER_ERROR',
-    'Something unexpected happened and the error has been reported.'
-  );
+  return javaError(request, 500, 'INTERNAL_SERVER_ERROR', UNEXPECTED);
 }
 
 /**
@@ -315,14 +310,25 @@ export type Failure = Error & {
   code?: string;
 };
 
+/**
+ * Spring's HttpStatus names for the statuses node answers where Java
+ * answers 500 for a third-party server's failure (decided 1 Dec 2026: the
+ * service's 500s are watched as its own faults): 504 when the server timed
+ * out, 502 for any other failure of it, and 503 when node's own lane to it
+ * is full.
+ */
+export const SERVICE_FAILED = {
+  502: 'BAD_GATEWAY',
+  503: 'SERVICE_UNAVAILABLE',
+  504: 'GATEWAY_TIMEOUT',
+} as const;
+
+/** Java's message for its own NullPointerException (GlobalExceptionHandler). */
+export const UNEXPECTED = 'Something unexpected happened and the error has been reported.';
+
 /** Java's GlobalExceptionHandler answer to its own NullPointerException. */
 export function unexpectedFailure(request: Request) {
-  return javaError(
-    request,
-    500,
-    'INTERNAL_SERVER_ERROR',
-    'Something unexpected happened and the error has been reported.'
-  );
+  return javaError(request, 500, 'INTERNAL_SERVER_ERROR', UNEXPECTED);
 }
 
 /**
