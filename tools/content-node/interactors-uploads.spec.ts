@@ -973,6 +973,14 @@ describe("T023's review: a form's name and type as Spring's multipart resolver r
     [MIXED, `--XB\r\n${PART}hi\r\n--XB`, 'read'],
     [MIXED, `--XB\r\n${'h'.repeat(10_234)}\r\n\r\nhi\r\n--XB--`, 'read'],
     [MIXED, `--XB\r\n${'h'.repeat(10_235)}\r\n\r\nhi\r\n--XB--`, 'read'],
+    // MultipartStream.readHeaders matches CRLFCRLF byte by byte, back to its
+    // start on any other byte without trying that byte again: a CR before
+    // the end hides it (T024's second review, on commons-fileupload 1.4's source).
+    [MIXED, '--XB\r\nh: v\r\r\n\r\nc\r\n--XB--', 'refused'],
+    [MIXED, '--XB\r\nh: v\r\n\r\r\n\r\nc\r\n--XB--', 'refused'],
+    [MIXED, '--XB\r\n\r\r\n\r\nc\r\n--XB--', 'refused'],
+    // ... and goes on into the content for one.
+    [MIXED, '--XB\r\nh: v\r\r\n\r\nc\r\n\r\nd\r\n--XB--', 'read'],
   ];
   it('reads any multipart body first, as commons-fileupload does: its 500, or the 415', async () => {
     const answers = [];
@@ -1736,20 +1744,40 @@ describe("T024's review: where a `filename*` is renamed", () => {
   const renamed = (text: string) =>
     withoutExtendedFileNames(Buffer.from(text, 'latin1'), type).toString('latin1');
 
-  it('renames one in a part’s Content-Disposition', () => {
+  it('renames one in a part’s Content-Disposition, its value with it', () => {
     expect(renamed(part(`name="file"; filename*=UTF-8''a.txt`, 'x'))).toBe(
-      part(`name="file"; x-ignored=UTF-8''a.txt`, 'x')
+      part(`name="file"; x-ignored=${'x'.repeat(12)}`, 'x')
     );
   });
 
-  it('leaves one inside a quoted value, as commons-fileupload’s ParameterParser does', () => {
-    for (const quoted of [`"a; filename*=b"`, `"a\\"; filename*=b"`]) {
-      const text = part(`name="file"; filename=${quoted}`, 'x');
-      expect(renamed(text)).toBe(text);
-    }
-    // After an escaped backslash, the quote closes the value.
-    expect(renamed(part(`name="file"; filename="a\\\\"; filename*=b`, 'x'))).toBe(
-      part(`name="file"; filename="a\\\\"; x-ignored=b`, 'x')
+  it('renames one in a Content-Disposition that is not the part’s first header', () => {
+    const header = (disposition: string) =>
+      `--${boundary}\r\nContent-Type: text/plain\r\nX-Other: 1\r\nContent-Disposition: form-data; ${disposition}\r\n\r\nx\r\n--${boundary}--\r\n`;
+    expect(renamed(header(`name="file"; filename*=UTF-8''a.txt`))).toBe(
+      header(`name="file"; x-ignored=${'x'.repeat(12)}`)
+    );
+  });
+
+  it('renames every attribute undici reads as `filename*`, with no `;` before it', () => {
+    for (const before of ['x=1 ', 'x="1" ', 'x=1;', ''])
+      expect(
+        renamed(part(`name="file"; filename="a.txt"; ${before}filename*=UTF-8''b.txt`, 'x'))
+      ).toBe(part(`name="file"; filename="a.txt"; ${before}x-ignored=${'x'.repeat(12)}`, 'x'));
+    // Its value ends at a blank, and what follows is read on.
+    expect(renamed(part(`name="file"; filename*=UTF-8''b.txt x="1"; filename="a.txt"`, 'x'))).toBe(
+      part(`name="file"; x-ignored=${'x'.repeat(12)} x="1"; filename="a.txt"`, 'x')
+    );
+  });
+
+  it('leaves one inside a quoted value, which undici reads to the next quote', () => {
+    const text = part(`name="file"; filename="a; filename*=b"`, 'x');
+    expect(renamed(text)).toBe(text);
+  });
+
+  it('renames one after a quote undici closes, a backslash before it or not', () => {
+    // undici has no escapes: `"a\"` is the value `a\`, and what follows is read as attributes.
+    expect(renamed(part(`name="file"; filename="a\\"; filename*=UTF-8''e.txt; z="q"`, 'x'))).toBe(
+      part(`name="file"; filename="a\\"; x-ignored=${'x'.repeat(12)}; z="q"`, 'x')
     );
   });
 
@@ -1788,5 +1816,42 @@ describe("T024's review: a quoted file name holding `filename*`", () => {
       status: 200,
       body: `{"summary":{"token":"${uploadToken('t024-quoted', content.toString('utf8'))}","interactors":3,"interactions":3,"fileName":"a; filename*=b","name":"t024-quoted"}}`,
     });
+  });
+});
+
+describe("T024's second review: a file name `filename*` never chooses", () => {
+  const boundary = 't024boundaryXyZ';
+  const content = readFileSync(new URL('tuple-header.txt', CORPUS));
+  const upload = (disposition: string) =>
+    post(
+      'tuple/form?name=t024-cd',
+      Buffer.concat([
+        Buffer.from(
+          `--${boundary}\r\nContent-Disposition: form-data; name="file"; ${disposition}\r\nContent-Type: text/plain\r\n\r\n`,
+          'latin1'
+        ),
+        content,
+        Buffer.from(`\r\n--${boundary}--\r\n`),
+      ]),
+      { 'content-type': `multipart/form-data; boundary=${boundary}` }
+    );
+  const named = async (disposition: string) => {
+    const sent = await upload(disposition);
+    expect(sent.status).toBe(200);
+    return (JSON.parse(sent.body) as { summary: { fileName?: string } }).summary.fileName;
+  };
+
+  it('takes `filename`, as Java does, whatever stands between them', async () => {
+    for (const between of ['x=1 ', 'x="1" '])
+      expect(await named(`filename="a.txt"; ${between}filename*=UTF-8''b.txt`)).toBe('a.txt');
+  });
+
+  it('takes `filename` beside a `filename*` in another charset, which Java ignores too', async () => {
+    expect(await named(`filename="a.txt"; filename*=ISO-8859-1''b.txt`)).toBe('a.txt');
+  });
+
+  it('never takes the sender’s `filename*` after an escaped quote (declared: Java reads the quote as escaped)', async () => {
+    // Java: `"; filename*=UTF-8''e.txt; z="q`; undici reads `a\`, which CommonsMultipartFile's cut leaves empty.
+    expect(await named(`filename="a\\"; filename*=UTF-8''e.txt; z="q"`)).toBeUndefined();
   });
 });

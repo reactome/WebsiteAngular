@@ -1145,25 +1145,47 @@ function boundaryOf(contentType: string): string | undefined {
 
 /** The most bytes of a part's headers commons-fileupload 1.4 reads (its 10,240). */
 const PART_HEADERS_MAX = 10_240;
+/** What ends a part's headers: CRLFCRLF. */
+const HEADERS_END = [0x0d, 0x0a, 0x0d, 0x0a];
 
 /**
- * A multipart body walked as commons-fileupload 1.4 walks it: each part's
- * headers (from the byte after its delimiter's line end to their CRLFCRLF,
- * exclusive), and whether the walk fails. It reads each delimiter by
- * skipPreamble, which 1.4 never stops using (FileItemIteratorImpl sets
- * skipPreamble only to true): the next `--boundary` anywhere, then a line
- * end (CRLF, or LF alone) for a part to follow; anything else is taken as
- * the end, with no fault. Only a part fails it: its headers not ended
- * (CRLFCRLF) within 10,240 bytes, or its content not ended by a delimiter
- * (CRLF `--boundary`): "Stream ended unexpectedly". A part that is itself
- * multipart (a form field of type multipart/mixed) is not walked into.
- * Each search starts past the last, and a part's headers are looked for
- * only within their 10,240 bytes, so the walk is linear in the body.
+ * Where the headers of the part starting at `part` end (their CRLFCRLF's
+ * first byte), as commons-fileupload 1.4's MultipartStream.readHeaders finds
+ * it, or -1 when it does not within PART_HEADERS_MAX bytes (the body's end
+ * among them). It matches byte by byte, and on any byte that does not
+ * continue the match it starts again without trying that byte, so a CR
+ * before the end hides it (`\r\r\n\r\n`); it reads on into the content.
  */
-function multipartParts(
+function partHeadersEnd(body: Buffer, part: number): number {
+  let matched = 0;
+  const last = Math.min(body.length, part + PART_HEADERS_MAX);
+  for (let at = part; at < last; at += 1) {
+    matched = body[at] === HEADERS_END[matched] ? matched + 1 : 0;
+    if (matched === HEADERS_END.length) return at - matched + 1;
+  }
+  return -1;
+}
+
+/**
+ * Walks a multipart body as commons-fileupload 1.4 walks it, telling
+ * `onHeaders` each part's headers (from the byte after its delimiter's line
+ * end to their CRLFCRLF, exclusive); true when it reads to the end, false
+ * where it fails. It reads each delimiter by skipPreamble, which 1.4 never
+ * stops using (FileItemIteratorImpl sets skipPreamble only to true): the
+ * next `--boundary` anywhere, then a line end (CRLF, or LF alone) for a
+ * part to follow; anything else is taken as the end, with no fault. Only a
+ * part fails it: its headers not ended within 10,240 bytes (partHeadersEnd),
+ * or its content not ended by a delimiter (CRLF `--boundary`): "Stream
+ * ended unexpectedly". A part that is itself multipart (a form field of
+ * type multipart/mixed) is not walked into. Each search starts past the
+ * last, and a part's headers are looked for only within their 10,240
+ * bytes, so the walk is linear in the body; nothing is kept.
+ */
+function walkMultipart(
   body: Buffer,
-  boundary: string
-): { headers: [number, number][]; unreadable: boolean } {
+  boundary: string,
+  onHeaders: (start: number, end: number) => void = () => undefined
+): boolean {
   const delimiter = Buffer.from(`\r\n--${boundary}`, 'latin1');
   /** Where a part begins after the next `--boundary` from `from`, or null: no more parts. */
   const partAfter = (from: number): number | null => {
@@ -1173,74 +1195,116 @@ function multipartParts(
     if (body[at] === 0x0a) return at + 1;
     return body[at] === 0x0d && body[at + 1] === 0x0a ? at + 2 : null;
   };
-  const headers: [number, number][] = [];
   for (let part = partAfter(0); part !== null;) {
-    const end = body.subarray(part, part + PART_HEADERS_MAX).indexOf('\r\n\r\n');
-    if (end < 0) return { headers, unreadable: true };
-    headers.push([part, part + end]);
-    const next = body.indexOf(delimiter, part + end + 4);
-    if (next < 0) return { headers, unreadable: true };
+    const end = partHeadersEnd(body, part);
+    if (end < 0) return false;
+    onHeaders(part, end);
+    const next = body.indexOf(delimiter, end + HEADERS_END.length);
+    if (next < 0) return false;
     part = partAfter(next + 2);
   }
-  return { headers, unreadable: false };
+  return true;
 }
 
+/** A byte undici's form parser takes as a token's (formdata-parser's isToken). */
+function isToken(c: number): boolean {
+  return c > 0x20 && c < 0x7f && !'()<>@,;:\\"/[]?={}'.includes(String.fromCharCode(c));
+}
+const isBlank = (c: number) => c === 0x20 || c === 0x09;
+
 /**
- * Where each parameter named `filename*` (RFC 5987), in any case, begins in
- * a Content-Disposition header's value, as commons-fileupload 1.4's
- * ParameterParser reads the names: each up to `=` or `;`, trimmed; a value
- * up to a `;` outside quotes, a quote escaped by a backslash.
+ * The attributes undici 7.30.1 (Node 24's) reads as `filename*` in one header
+ * line, each [from, to) from its name to its value's end, read as its
+ * parseMultipartFormDataHeaders and parseContentDispositionAttribute read
+ * them: the header's name trimmed of blanks, in any case; the disposition
+ * type a token; then attributes, each after an optional `;` and blanks, a
+ * name of token bytes but `=` and `*`, an optional `*` (the extended form),
+ * `=`, blanks, and a value: an extended one up to a blank, CR, LF or `;`; a
+ * quoted one up to the next quote, with no escapes; else token bytes but
+ * `;`. No `;` is needed between attributes, and an attribute it cannot read
+ * ends the reading.
  */
-function extendedFileNames(value: string): number[] {
-  const found: number[] = [];
-  for (let at = 0; at < value.length; at += 1) {
+function extendedFileNames(line: string): [number, number][] {
+  const found: [number, number][] = [];
+  const colon = line.indexOf(':');
+  if (
+    colon < 0 ||
+    line
+      .slice(0, colon)
+      .replace(/^[ \t]+|[ \t]+$/g, '')
+      .toLowerCase() !== 'content-disposition'
+  )
+    return found;
+  let at = colon + 1;
+  const skip = (taken: (c: number) => boolean) => {
+    while (at < line.length && taken(line.charCodeAt(at))) at += 1;
+  };
+  skip(isBlank);
+  skip(isToken);
+  while (at < line.length) {
+    if (line[at] === ';') at += 1;
+    skip(isBlank);
     const name = at;
-    while (at < value.length && value[at] !== '=' && value[at] !== ';') at += 1;
-    const raw = value.slice(name, at);
-    if (raw.trim().toLowerCase() === 'filename*')
-      found.push(name + raw.length - raw.trimStart().length);
-    if (value[at] !== '=') continue;
-    let quoted = false;
-    let escaped = false;
-    for (at += 1; at < value.length && (quoted || value[at] !== ';'); at += 1) {
-      if (value[at] === '"' && !escaped) quoted = !quoted;
-      escaped = !escaped && value[at] === '\\';
-    }
+    skip((c) => isToken(c) && c !== 0x3d && c !== 0x2a);
+    if (at === name) break;
+    const attribute = line.slice(name, at).toLowerCase();
+    const extended = line[at] === '*';
+    if (extended) at += 1;
+    if (line[at] !== '=') break;
+    at += 1;
+    skip(isBlank);
+    if (extended) skip((c) => !isBlank(c) && c !== 0x0d && c !== 0x0a && c !== 0x3b);
+    else if (line[at] === '"') {
+      const close = line.indexOf('"', at + 1);
+      if (close < 0) break;
+      at = close + 1;
+    } else skip((c) => isToken(c) && c !== 0x3b);
+    if (extended && attribute === 'filename') found.push([name, at]);
   }
   return found;
 }
 
-/** What `filename*` is renamed to: as long, and a name no form parser reads. */
-const IGNORED_NAME = 'x-ignored';
+/**
+ * What an attribute undici reads as `filename*` becomes: a name nothing
+ * reads, and a token value of the same length, so undici reads on from the
+ * same place, takes `filename` as the file's name, and refuses no charset.
+ */
+const ignored = (length: number) => `x-ignored=${'x'.repeat(length - 'x-ignored='.length)}`;
 
 /**
- * The body with each part's `filename*` parameter renamed to one nothing
- * reads, as commons-fileupload 1.4 ignores it: its ParameterParser keeps it
- * under its own name and getFileName asks only for `filename`, so Java
- * takes a part with only `filename*` for a field (no file: "Required
- * request part 'file' is not present") and one with both by its
- * `filename`, where undici's form parser takes `filename*` first (beta's
- * Java service, T024). Only a parameter's name in a part's
- * Content-Disposition header (multipartParts), never a quoted value or the
- * content. Renamed in a copy, made only when there is one. For the spec.
+ * The body with each attribute undici would read as `filename*` (RFC 5987)
+ * made one nothing reads, as commons-fileupload 1.4 ignores it: its
+ * ParameterParser keeps it under its own name and getFileName asks only for
+ * `filename`, so Java takes a part with only `filename*` for a field (no
+ * file: "Required request part 'file' is not present") and one with both by
+ * its `filename`, where undici takes `filename*` first (beta's Java service,
+ * T024). Read by undici's own grammar (extendedFileNames), since undici is
+ * what reads the body next, in each part's header lines (walkMultipart),
+ * never its content; so `filename*` never chooses the file's name. Where
+ * Java's ParameterParser splits the attributes otherwise (a quote escaped
+ * by a backslash, which undici does not escape), the name is undici's
+ * `filename` (declared), as it is for a folded header line, which Java
+ * unfolds and undici reads as a header of its own (or refuses). Made in a
+ * copy, only when there is one. For the spec.
  */
 export function withoutExtendedFileNames(body: Buffer, contentType: string): Buffer {
   const boundary = boundaryOf(contentType);
   if (!boundary) return body;
-  let copy: Buffer | null = null;
-  for (const [start, end] of multipartParts(body, boundary).headers) {
+  // Made at the first rename, in the walk's callback.
+  const made: { copy: Buffer | null } = { copy: null };
+  walkMultipart(body, boundary, (start, end) => {
+    // No `*` in these headers, nothing to read.
+    if (!body.subarray(start, end).includes(0x2a)) return;
     let line = start;
     for (const text of body.toString('latin1', start, end).split('\r\n')) {
-      const header = /^content-disposition\s*:/i.exec(text);
-      if (header)
-        for (const at of extendedFileNames(text.slice(header[0].length))) {
-          copy ??= Buffer.from(body);
-          copy.write(IGNORED_NAME, line + header[0].length + at, 'latin1');
-        }
+      for (const [from, to] of extendedFileNames(text)) {
+        made.copy ??= Buffer.from(body);
+        made.copy.write(ignored(to - from), line + from, 'latin1');
+      }
       line += text.length + 2;
     }
-  }
-  return copy ?? body;
+  });
+  return made.copy ?? body;
 }
 
 /**
@@ -1248,12 +1312,12 @@ export function withoutExtendedFileNames(body: Buffer, contentType: string): Buf
  * Spring answers the 500 before any mapping. Its ParameterParser splits the
  * type's parameters on whichever of `;` and `,` comes first, names in lower
  * case; without a `boundary`, it fails ("no multipart boundary was
- * found"). Then the walk (multipartParts) decides. Each verdict as
+ * found"). Then the walk (walkMultipart) decides. Each verdict as
  * fixtures/MultipartProbe.java gives it on the deployed libraries.
  */
 function multipartUnreadable(body: Buffer, contentType: string): boolean {
   const boundary = boundaryOf(contentType);
-  return !boundary || multipartParts(body, boundary).unreadable;
+  return !boundary || !walkMultipart(body, boundary);
 }
 
 /**
