@@ -26,6 +26,7 @@ const SERVICES = [
   'java-parity',
   'library-update',
   'contract',
+  'home-background',
 ];
 
 /**

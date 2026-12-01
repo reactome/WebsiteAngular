@@ -14,6 +14,7 @@ test('the home page search has no query syntax help', async ({ page }) => {
       () =>
         page
           .locator('.home-hero-picture img')
+          .first()
           .evaluate((image) => (image as HTMLImageElement).complete)
           .catch(() => true),
       { timeout: LOAD }

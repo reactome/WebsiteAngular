@@ -22,7 +22,10 @@
 } @else {
   <!-- Proposal (homepage review): one hero saying what Reactome is, search first,
        the two main ways in; the release's numbers straight under it; every tool
-       visible at once, no carousels; the spotlight a card beside the news. -->
+       visible at once; the spotlight a card beside the news. The review chose
+       no carousels; the hero's picture became one later, on request (1 Dec
+       2026): the release's featured pathway first, then pathway
+       illustrations, still, under reduced motion, and paused by any control. -->
   <!-- Version 2: the hero is the page's one teal band, the newest release's
        featured illustration beside the search. -->
   <section class="home-hero-band">
@@ -45,17 +48,7 @@
         </a>
       </div>
     </app-tile>
-    @if (featured(); as pathway) {
-      <figure class="home-hero-figure">
-        <a class="home-hero-picture" [href]="'/PathwayBrowser/' + pathway.stId">
-          <img [ngSrc]="pathway.image" [alt]="'Illustration of ' + pathway.name" fill priority />
-        </a>
-        <figcaption>
-          New in {{ pathway.release }}:
-          <a [href]="'/PathwayBrowser/' + pathway.stId">{{ pathway.name }}</a>
-        </figcaption>
-      </figure>
-    }
+    <app-home-carousel [slides]="slides()" />
   </section>
   <!-- The tools before the release's numbers: the numbers are not links, and
        above the tools they outweighed them (outreach, 24 Nov 2026). -->

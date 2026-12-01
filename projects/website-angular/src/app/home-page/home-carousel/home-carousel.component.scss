@@ -1,0 +1,186 @@
+// Two rows of the hero's grid (a subgrid): the pictures in the first, beside the
+// search card, which is then as tall as they are; the caption and controls in
+// the second, under the pictures only.
+:host {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: 8px;
+  justify-items: center;
+  min-width: 0;
+}
+
+.home-carousel-stage {
+  display: grid;
+  width: 100%;
+  max-width: 640px;
+  // As tall as the search card when that is the taller: the pictures are
+  // fitted inside, so a taller panel only adds white around them.
+  align-self: stretch;
+  // Swipes sideways are the carousel's; up and down still scroll the page.
+  touch-action: pan-y;
+}
+
+// The slides on top of each other, in one cell: a crossfade, and the panel
+// never changes size between them.
+.home-carousel-slide {
+  grid-area: 1 / 1;
+  display: grid;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 600ms ease,
+    visibility 0s linear 600ms;
+
+  &--current {
+    opacity: 1;
+    visibility: visible;
+    transition:
+      opacity 600ms ease,
+      visibility 0s;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &,
+    &--current {
+      transition: none;
+    }
+  }
+}
+
+// A box of one shape, the illustration fitted inside it: pathways' illustrations
+// differ in shape, and ngSrc's fill wants a box to fill. Never shorter than its
+// shape, so nothing moves when a picture arrives.
+.home-hero-picture {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-height: 100%;
+  aspect-ratio: 16 / 10;
+  // The illustrations are drawn on white: on the teal their colours and
+  // labels read wrongly (outreach, 24 Nov 2026). A white panel, the band
+  // around it.
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 22%);
+  // The image fills the panel's inside, not its edge.
+  padding: 14px;
+  box-sizing: border-box;
+  background-clip: padding-box;
+
+  img {
+    object-fit: contain;
+    // ngSrc's fill places the image at the box's edges; inset by the padding.
+    inset: 14px !important;
+    width: calc(100% - 28px) !important;
+    height: calc(100% - 28px) !important;
+  }
+}
+
+.home-carousel-bar {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 6px;
+  color: #e6f4f7;
+  font-size: 14px;
+  text-align: center;
+}
+
+.home-carousel-caption {
+  margin: 0;
+
+  a {
+    color: #fff;
+    font-weight: 600;
+  }
+}
+
+.home-carousel-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+// On the teal band: white, round, with a ring for the keyboard.
+.home-carousel-button {
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 12%);
+  color: #fff;
+  cursor: pointer;
+
+  mat-icon {
+    width: 20px;
+    height: 20px;
+    font-size: 20px;
+  }
+
+  &:hover {
+    background: rgb(255 255 255 / 25%);
+  }
+}
+
+.home-carousel-toggle {
+  margin-right: 8px;
+}
+
+.home-carousel-dots {
+  display: flex;
+  align-items: center;
+}
+
+// 24 px to aim at (WCAG 2.5.8), a 10 px dot inside it.
+.home-carousel-dot {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+
+  &::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border: 1px solid #fff;
+    border-radius: 50%;
+    transition: background-color 200ms;
+  }
+
+  &[aria-current='true']::before {
+    width: 10px;
+    height: 10px;
+    background: #fff;
+  }
+
+  &:hover::before {
+    background: rgb(255 255 255 / 60%);
+  }
+}
+
+.home-carousel-button,
+.home-carousel-dot {
+  &:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+}
+
+// For a screen reader only.
+.home-carousel-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
