@@ -289,40 +289,56 @@ $transition: all 0.3s ease;
 // :host-context(.dark) with :host(:not(.curator)) matched nothing, and the light
 // page showed between the dark cards.
 :host {
-  --home-page-bg: #eef4f6;
   --home-card-edge: #d5e1e4;
 }
 
 :host-context(.dark) {
-  --home-page-bg: #0b1c22;
   --home-card-edge: #24404a;
 }
 
 :host(:not(.curator)) {
   background-image: none;
-  background-color: var(--home-page-bg);
+  // The page's colour is the body's (src/styles.scss, `home-voronoi`), so the
+  // background drawn on the body shows between the cards and under the footer.
+  background-color: transparent;
 }
 
 .home-hero-band {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
+  // The search card and the picture beside it the same height (1 Dec 2026):
+  // the card in the first row, the carousel's pictures in the first row and
+  // its caption and controls in the second, under the pictures only.
+  align-items: stretch;
+  column-gap: 24px;
+  row-gap: 8px;
   margin: (-$spacing-unit) (-$spacing-unit) $spacing-unit;
   padding: 32px max(16px, 3vw);
   background-image: linear-gradient(160deg, #00798f 0%, #006781 55%, #00485c 100%);
 
   .home-hero {
     display: block;
+    grid-row: 1;
   }
 
+  // Its content in the middle of the card, however tall the picture makes it.
   ::ng-deep .home-hero .tile {
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    box-sizing: border-box;
     margin-bottom: 0;
     border-radius: 12px;
   }
 
   @media (max-width: 900px) {
     grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+
+    // Stacked, the picture under the card: its rows are the second and third.
+    .home-hero {
+      grid-row: auto;
+    }
   }
 }
 
@@ -335,6 +351,14 @@ $transition: all 0.3s ease;
 // site had Fireworks behind its search. Fainter behind the search, where the
 // mask's ellipse sits, than at the edges. Still; it fades in once, and not at
 // all for a reader who asks for less motion.
+//
+// Since 1 Dec 2026 the layout runs on down the whole page to the foot of the
+// footer, at one strength (src/styles.scss, `home-voronoi`). It is drawn there
+// from the band's top, as here, at the same size, so the white outlines on the
+// band and the page's below it are one drawing: the layout's tile
+// (tools/home-background/voronoi-tile.ts), the page's width across, never less
+// than 1100px, so a cell is the same size from the hero to the footer and a
+// phone shows the middle of the layout, not all of it shrunk.
 //
 // The layer is clipped to the band itself, never the band: the search's
 // suggestions hang below the band and must not be cut off. The hero's contents
@@ -353,7 +377,8 @@ $transition: all 0.3s ease;
     inset: 0;
     z-index: 0;
     pointer-events: none;
-    background: url('/assets/home/voronoi-hsa.svg') center / cover no-repeat;
+    background: url('/assets/home/voronoi-hsa-tile.svg') top center / max(100%, 1100px) auto
+      repeat-y;
     mask-image: radial-gradient(ellipse 55% 70% at 28% 50%, rgb(0 0 0 / 45%), #000 85%);
     opacity: 0.11;
     animation: home-voronoi-in 0.6s ease-out;
@@ -371,52 +396,6 @@ $transition: all 0.3s ease;
 @keyframes home-voronoi-in {
   from {
     opacity: 0;
-  }
-}
-
-.home-hero-figure {
-  margin: 0;
-  display: grid;
-  gap: 8px;
-  justify-items: center;
-
-  // A box of one shape, the illustration fitted inside it: pathways' illustrations
-  // differ in shape, and ngSrc's fill wants a box to fill.
-  .home-hero-picture {
-    position: relative;
-    display: block;
-    width: 100%;
-    max-width: 640px;
-    aspect-ratio: 16 / 10;
-    // The illustrations are drawn on white: on the teal their colours and
-    // labels read wrongly (outreach, 24 Nov 2026). A white panel, the band
-    // around it.
-    background: #fff;
-    border-radius: 12px;
-    box-shadow: 0 6px 24px rgb(0 0 0 / 22%);
-    // The image fills the panel's inside, not its edge.
-    padding: 14px;
-    box-sizing: border-box;
-    background-clip: padding-box;
-  }
-
-  img {
-    object-fit: contain;
-    // ngSrc's fill places the image at the box's edges; inset by the padding.
-    inset: 14px !important;
-    width: calc(100% - 28px) !important;
-    height: calc(100% - 28px) !important;
-  }
-
-  figcaption {
-    color: #e6f4f7;
-    font-size: 14px;
-    text-align: center;
-
-    a {
-      color: #fff;
-      font-weight: 600;
-    }
   }
 }
 

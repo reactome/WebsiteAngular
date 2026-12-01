@@ -1,0 +1,99 @@
+<!--
+  Under the pictures, on the band: what the picture is, and the controls. First
+  in the page's order, Pause first of all, as the APG has it, so a keyboard
+  reader can stop it before reaching anything that moves; drawn under the
+  pictures, by the grid's rows.
+-->
+<div class="home-carousel-bar">
+  @if (shown().length > 1) {
+    <div class="home-carousel-controls">
+      <button
+        type="button"
+        class="home-carousel-button home-carousel-toggle"
+        [attr.aria-label]="rotation.playing() ? 'Pause slides' : 'Play slides'"
+        [attr.title]="rotation.playing() ? 'Pause slides' : 'Play slides'"
+        (click)="rotation.toggle()"
+      >
+        <mat-icon aria-hidden="true">{{ rotation.playing() ? 'pause' : 'play_arrow' }}</mat-icon>
+      </button>
+      <button
+        type="button"
+        class="home-carousel-button home-carousel-previous"
+        aria-label="Previous illustration"
+        title="Previous"
+        (click)="back()"
+      >
+        <mat-icon aria-hidden="true">chevron_left</mat-icon>
+      </button>
+      <button
+        type="button"
+        class="home-carousel-button home-carousel-next"
+        aria-label="Next illustration"
+        title="Next"
+        (click)="forward()"
+      >
+        <mat-icon aria-hidden="true">chevron_right</mat-icon>
+      </button>
+      <div class="home-carousel-dots">
+        @for (slide of shown(); track slide.stId; let i = $index) {
+          <button
+            type="button"
+            class="home-carousel-dot"
+            [attr.aria-label]="'Show ' + labelOf(i)"
+            [attr.aria-current]="i === rotation.index() ? 'true' : null"
+            (click)="go(i)"
+          ></button>
+        }
+      </div>
+    </div>
+  }
+  @if (shown()[rotation.index()]; as slide) {
+    <p class="home-carousel-caption">
+      @if (slide.release) {
+        New in {{ slide.release }}:
+      } @else {
+        Explore
+      }
+      <a [href]="'/PathwayBrowser/' + slide.stId">{{ slide.name }}</a>
+    </p>
+  }
+  <p class="home-carousel-live" aria-live="polite" aria-atomic="true">{{ rotation.announcement() }}</p>
+</div>
+
+<!-- The pictures: one panel of one shape, the slides on top of each other in it. -->
+<div
+  #stage
+  class="home-carousel-stage"
+  (pointerdown)="swipeStart($event)"
+  (pointerup)="swipeEnd($event)"
+  (pointercancel)="swipeCancel()"
+>
+  @for (slide of shown(); track slide.stId; let i = $index) {
+    @let current = i === rotation.index();
+    <div
+      class="home-carousel-slide"
+      [class.home-carousel-slide--current]="current"
+      role="group"
+      aria-roledescription="slide"
+      [attr.aria-label]="labelOf(i)"
+      [attr.aria-hidden]="current ? null : 'true'"
+      [inert]="!current"
+    >
+      <a class="home-hero-picture" [href]="'/PathwayBrowser/' + slide.stId">
+        @if (loads(slide, i)) {
+          <img
+            [ngSrc]="slide.image"
+            [alt]="'Illustration of ' + slide.name"
+            fill
+            [priority]="slide.stId === first()"
+            (error)="failedToLoad(slide)"
+          />
+        }
+      </a>
+    </div>
+  } @empty {
+    <div class="home-carousel-slide home-carousel-slide--current">
+      <span class="home-hero-picture"></span>
+    </div>
+  }
+</div>
