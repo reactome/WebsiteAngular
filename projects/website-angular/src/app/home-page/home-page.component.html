@@ -25,12 +25,7 @@
        visible at once, no carousels; the spotlight a card beside the news. -->
   <!-- Version 2: the hero is the page's one teal band, the newest release's
        featured illustration beside the search. -->
-  <section
-    class="home-hero-band"
-    [class.home-hero-band--voronoi]="background"
-    [class.home-hero-band--blur]="background === 'blur'"
-    [class.home-hero-band--crisp]="background === 'crisp'"
-  >
+  <section class="home-hero-band">
     <app-tile variant="light" class="home-hero" style="flex-direction: column !important; gap: 0px">
       <h1 class="home-search-title">Find Reactions, Proteins, and Pathways</h1>
       <p class="home-hero-lead">Reactome is a free, open-source, curated and peer-reviewed pathway database.</p>
