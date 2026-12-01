@@ -6,12 +6,28 @@
     #sideSplit
     useTransition="true"
     [class.hierarchy-hidden]="!panels().hierarchy"
+    gutterDblClickDuration="400"
     (dragEnd)="onSideDragEnd($event)"
+    (gutterDblClick)="resetHierarchy()"
   >
-    <div *asSplitGutter="let isDragged = isDragged" class="custom-left-gutter" [class.dragged]="isDragged"></div>
+    <!-- The divider, its grip and its wider hit area: see .divider in the
+         stylesheet and DividerDirective for what it tells a screen reader. -->
+    <div
+      *asSplitGutter="let isDragged = isDragged"
+      class="custom-left-gutter divider vertical"
+      [class.dragged]="isDragged"
+      crDivider="Resize the hierarchy panel"
+      controls="hierarchy-panel"
+      orientation="vertical"
+      panel="before"
+      [(value)]="hierarchyShare"
+    >
+      <span class="grip"></span>
+    </div>
     <!-- Hidden by the library as a zero-width column, which leaves its controls
          focusable and read out; inert takes them out of reach while hidden. -->
     <as-split-area
+      id="hierarchy-panel"
       [size]="hierarchyShare()"
       [visible]="panels().hierarchy"
       [attr.inert]="panels().hierarchy ? null : ''"
@@ -374,7 +390,14 @@
           </div>
         </div>
         <div class="content" #content>
-          <as-split direction="vertical" gutterSize="4" useTransition="true" (dragEnd)="onViewDetailDragEnd($event)">
+          <as-split
+            direction="vertical"
+            gutterSize="4"
+            useTransition="true"
+            gutterDblClickDuration="400"
+            (dragEnd)="onViewDetailDragEnd($event)"
+            (gutterDblClick)="resetDetails()"
+          >
             <as-split-area [size]="viewShare()" id="view" class="hide-overflow" #view>
               @if (pathwayId()) {
                 @if (loadingPathwayData()) {
@@ -429,10 +452,19 @@
 
             <div
               *asSplitGutter="let isDragged = isDragged"
-              class="custom-gutter"
+              class="custom-gutter divider horizontal"
               [class.dragged]="isDragged"
               [class.hidden]="detailShare() === 0"
-            ></div>
+              crDivider="Resize the details panel"
+              controls="bottom-panel"
+              orientation="horizontal"
+              panel="after"
+              [value]="detailShare()"
+              [min]="detailMinSize()"
+              (valueChange)="onDetailMoved($event)"
+            >
+              <span class="grip"></span>
+            </div>
 
             <!-- angular-split 20 lays areas out with CSS grid but still allocates a
                  grid row for areas hidden via [visible]=false (the collapsing rule

@@ -63,12 +63,20 @@ import { FormsModule } from '@angular/forms';
 import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { DeltaSignalPanelComponent } from '../deltasignal/deltasignal-panel.component';
 import { MatDialog } from '@angular/material/dialog';
-import { ALL_PANELS, type LayoutControl, togglePanels, TOUR_VIDEO_URL } from './layout';
+import {
+  ALL_PANELS,
+  ANALYSIS_DETAIL_SHARE,
+  DEFAULT_DETAIL_SHARE,
+  defaultDetailShare,
+  defaultHierarchyShare,
+  type LayoutControl,
+  togglePanels,
+  TOUR_VIDEO_URL,
+} from './layout';
+import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
 
 const DETAIL_MIN_HEIGHT = 0;
-/** The details panel's share of the height when an analysis's results come in. */
-const ANALYSIS_DETAIL_SHARE = 45;
 
 const DROPDOWN_DURATION = 500;
 
@@ -105,6 +113,7 @@ const DROPDOWN_DURATION = 500;
     AnalysisFormComponent,
     InteractorThresholdComponent,
     DeltaSignalPanelComponent,
+    DividerDirective,
   ],
 })
 @UntilDestroy()
@@ -139,7 +148,7 @@ export class ViewportComponent {
    * to the library, which re-derives both areas' sizes whenever one is hidden
    * and would put a dragged width back to the default.
    */
-  readonly hierarchyShare = signal(this.narrow ? 85 : 20);
+  readonly hierarchyShare = signal(defaultHierarchyShare(this.narrow));
   /**
    * Whether the way home is drawn in the hierarchy panel, over its search row.
    * Not when the panel is closed, and not when it has been dragged narrow: the
@@ -151,6 +160,11 @@ export class ViewportComponent {
 
   onSideDragEnd($event: SplitGutterInteractionEvent) {
     this.hierarchyShare.set($event.sizes[0] as number);
+  }
+
+  /** A double-click on the divider beside the hierarchy: its first width again. */
+  resetHierarchy() {
+    this.hierarchyShare.set(defaultHierarchyShare(this.narrow));
   }
 
   toggleLayout(control: LayoutControl) {
@@ -268,8 +282,8 @@ export class ViewportComponent {
 
   readonly detailMinSize = computed(() => (DETAIL_MIN_HEIGHT * 100) / this.contentHeight());
   // Use bellow when fixed layout solution found
-  readonly detailDraggedSize = signal(20);
-  readonly detailShare = signal(20);
+  readonly detailDraggedSize = signal(DEFAULT_DETAIL_SHARE);
+  readonly detailShare = signal(DEFAULT_DETAIL_SHARE);
   readonly detailVisible = signal(true);
   // detailShare = computed(() => 20)
   // All of it when the details panel is not there, so the view is not left
@@ -512,8 +526,22 @@ export class ViewportComponent {
   }
 
   onViewDetailDragEnd($event: SplitGutterInteractionEvent) {
+    this.onDetailMoved($event.sizes[1] as number);
+  }
+
+  /** The details panel sized from the keyboard, kept as a drag is. */
+  onDetailMoved(share: number) {
     this.detailDragged = true;
-    this.detailDraggedSize.set($event.sizes[1] as number);
+    this.detailDraggedSize.set(share);
+  }
+
+  /**
+   * A double-click on the divider above the details panel: the height it would
+   * have had undragged, which then follows an analysis's results again.
+   */
+  resetDetails() {
+    this.detailDragged = false;
+    this.detailDraggedSize.set(defaultDetailShare(this.analysis.result() !== undefined));
   }
 
   /** Whether the reader has sized the details panel themselves, which then stands. */

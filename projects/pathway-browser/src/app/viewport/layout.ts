@@ -34,3 +34,68 @@ export function togglePanels(layout: PanelLayout, control: LayoutControl): Panel
  * address here, from www.youtube-nocookie.com, to bring the button back.
  */
 export const TOUR_VIDEO_URL: string | undefined = undefined;
+
+/**
+ * The two dividers that size the panels, as the keyboard moves them (the
+ * WAI-ARIA window splitter pattern). A divider's value is the share, in
+ * percent, of the panel it resizes: the hierarchy's of the width, beside it,
+ * and the details panel's of the height, below.
+ */
+export interface DividerRange {
+  min: number;
+  max: number;
+}
+
+/** How far one press of an arrow key moves a divider, and with Shift held. */
+export const DIVIDER_STEP = 2;
+export const DIVIDER_SHIFT_STEP = 10;
+
+/**
+ * Where a key moves a divider to, or undefined for a key it ignores.
+ *
+ * `orientation` is the divider's own, as aria-orientation has it: the one
+ * beside the hierarchy is a vertical line moved by Left and Right, the one
+ * above the details panel a horizontal line moved by Up and Down. `panel` says
+ * which side of the line the resized panel lies on, so the arrow pointing away
+ * from it grows it: Right widens the hierarchy, on the left; Up heightens the
+ * details panel, below. Home and End take it to its smallest and largest.
+ */
+export function dividerKeyTarget(
+  key: string,
+  shift: boolean,
+  value: number,
+  range: DividerRange,
+  orientation: 'vertical' | 'horizontal',
+  panel: 'before' | 'after'
+): number | undefined {
+  const [back, forward] =
+    orientation === 'vertical' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+  const step = shift ? DIVIDER_SHIFT_STEP : DIVIDER_STEP;
+  const grow = panel === 'before' ? forward : back;
+  const shrink = panel === 'before' ? back : forward;
+  let target: number;
+  if (key === grow) target = value + step;
+  else if (key === shrink) target = value - step;
+  else if (key === 'Home') target = range.min;
+  else if (key === 'End') target = range.max;
+  else return undefined;
+  return Math.min(range.max, Math.max(range.min, target));
+}
+
+/** The hierarchy's share of the width before any drag: most of a phone's. */
+export function defaultHierarchyShare(narrow: boolean): number {
+  return narrow ? 85 : 20;
+}
+
+/** The details panel's share of the height before any drag. */
+export const DEFAULT_DETAIL_SHARE = 20;
+/** The details panel's share of the height when an analysis's results come in. */
+export const ANALYSIS_DETAIL_SHARE = 45;
+
+/**
+ * The details panel's share a reset puts it back to: what it would have had
+ * undragged, which is more once there are analysis results to read.
+ */
+export function defaultDetailShare(hasAnalysisResult: boolean): number {
+  return hasAnalysisResult ? ANALYSIS_DETAIL_SHARE : DEFAULT_DETAIL_SHARE;
+}

@@ -266,6 +266,121 @@
   height: 100%;
 }
 
+// The two dividers (curator request: the edge that resizes the panels was hard
+// to grab). The line stays the library's 4px, so nothing moves; around it a
+// transparent ::before takes the pointer over 12px, a grip marks the middle,
+// and the line and grip take the accent on hover (after a moment, so passing
+// over them does not flash), on keyboard focus, and while dragging.
+.divider {
+  position: relative;
+  --divider-accent: var(--tertiary);
+
+  // The hit area. A little less of it lies over the hierarchy, whose
+  // scrollbar runs beside the line, than over the diagram.
+  &::before {
+    content: '';
+    position: absolute;
+  }
+
+  &.vertical::before {
+    inset: 0 -5px 0 -3px;
+  }
+
+  &.horizontal::before {
+    inset: -4px 0;
+  }
+
+  // The accent, laid over the line rather than replacing its colour: the line
+  // beside the hierarchy is a gradient, which cannot be faded.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--divider-accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .grip {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    z-index: 1;
+    box-sizing: border-box;
+    border-radius: 999px;
+    // A pill in the line's colour with a notch down its middle, ringed in the
+    // page's background so it stands clear of the line and of either panel.
+    background: linear-gradient(var(--on-primary), var(--on-primary)) center / var(--notch)
+      no-repeat var(--primary);
+    box-shadow: 0 0 0 1.5px var(--surface);
+    pointer-events: none;
+  }
+
+  &.vertical .grip {
+    width: 8px;
+    height: 36px;
+    --notch: 2px 16px;
+  }
+
+  &.horizontal .grip {
+    width: 36px;
+    height: 8px;
+    --notch: 16px 2px;
+  }
+
+  &::after,
+  .grip {
+    transition:
+      opacity 120ms ease-out,
+      background-color 120ms ease-out;
+  }
+
+  &:hover::after,
+  &:hover .grip {
+    transition-delay: 150ms;
+  }
+
+  &:hover,
+  &.dragged {
+    &::after {
+      opacity: 1;
+    }
+
+    .grip {
+      background-color: var(--divider-accent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after,
+    .grip {
+      transition: none;
+    }
+  }
+}
+
+// The library's gutter, which holds the divider: above the panels on either
+// side, so the hit area and grip that reach over them are not covered by the
+// hierarchy's sticky header (z-index 10), and ringed when it has the focus.
+:host ::ng-deep .as-split-gutter {
+  position: relative;
+  z-index: 11;
+
+  &:focus-visible {
+    outline: 2px solid var(--tertiary);
+    outline-offset: 2px;
+
+    > .divider::after {
+      opacity: 1;
+    }
+
+    > .divider .grip {
+      background-color: var(--tertiary);
+    }
+  }
+}
+
 .species-interactor-container {
   display: flex;
   flex-direction: row;
