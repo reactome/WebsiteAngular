@@ -6,6 +6,8 @@
   height: 100%;
 
   --top-bar-height: 60px;
+  // The hierarchy's species and overlay row, under its search row.
+  --species-row-height: 56px;
 }
 
 .left-panel {
@@ -266,6 +268,155 @@
   height: 100%;
 }
 
+// The two dividers (curator request: the edge that resizes the panels was hard
+// to grab). The line stays the library's 4px, so nothing moves; either side of
+// it a transparent strip takes the pointer too, a grip marks the middle, and
+// the line and grip take the accent on hover (after a moment, so passing over
+// them does not flash), on keyboard focus, and while dragging.
+//
+// The strips keep off the controls beside the line, which is why they are
+// uneven. Beside the hierarchy: 4px over the tree's rows, but not beside the
+// search, its results or the species and Overlay row above them; and 4px over
+// the diagram, but not beside the details panel, whose sticky table headers
+// run to the line. So 12px beside the tree and the diagram, and 8px above the
+// tree or beside the details. Above the details panel: 5px over the diagram,
+// but not over the zoom slider in its corner, and only 2px over the tab labels
+// below (11px, and 6px beside the slider). Where the tree starts and the
+// diagram ends move -- the search's results push the tree down, and the
+// details panel is resized -- so the component measures them into
+// --hierarchy-head and --view-bottom.
+.divider {
+  position: relative;
+  --divider-accent: var(--tertiary);
+
+  // The strips: one each side of the line, .start on the left or above,
+  // .end on the right or below.
+  .reach {
+    position: absolute;
+  }
+
+  // Over the tree.
+  &.vertical .reach.start {
+    top: var(--hierarchy-head, calc(var(--top-bar-height) + var(--species-row-height)));
+    bottom: 0;
+    right: 100%;
+    width: 4px;
+  }
+
+  // Over the diagram.
+  &.vertical .reach.end {
+    top: 0;
+    left: 100%;
+    height: var(--view-bottom, 100%);
+    width: 4px;
+  }
+
+  // Over the diagram, clear of the zoom slider at its left.
+  &.horizontal .reach.start {
+    inset: auto 0 100% 48px;
+    height: 5px;
+  }
+
+  // Over the tabs.
+  &.horizontal .reach.end {
+    inset: 100% 0 auto 0;
+    height: 2px;
+  }
+
+  // The accent, laid over the line rather than replacing its colour: the line
+  // beside the hierarchy is a gradient, which cannot be faded.
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--divider-accent);
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .grip {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    translate: -50% -50%;
+    z-index: 1;
+    box-sizing: border-box;
+    border-radius: 999px;
+    // A pill in the line's colour with a notch down its middle, ringed in the
+    // page's background so it stands clear of the line and of either panel.
+    background: linear-gradient(var(--on-primary), var(--on-primary)) center / var(--notch)
+      no-repeat var(--primary);
+    box-shadow: 0 0 0 1.5px var(--surface);
+    pointer-events: none;
+  }
+
+  &.vertical .grip {
+    width: 8px;
+    height: 36px;
+    --notch: 2px 16px;
+  }
+
+  &.horizontal .grip {
+    width: 36px;
+    height: 8px;
+    --notch: 16px 2px;
+  }
+
+  &::after,
+  .grip {
+    transition:
+      opacity 120ms ease-out,
+      background-color 120ms ease-out;
+  }
+
+  &:hover::after,
+  &:hover .grip {
+    transition-delay: 150ms;
+  }
+
+  &:hover,
+  &.dragged {
+    &::after {
+      opacity: 1;
+    }
+
+    .grip {
+      background-color: var(--divider-accent);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after,
+    .grip {
+      transition: none;
+    }
+  }
+}
+
+// The library's gutter, which holds the divider: above the panels on either
+// side, so the strips and grip that reach over them are not covered by what
+// is drawn there -- the tree's rows (their right-hand ends are at z-index 99)
+// -- and ringed when it has the focus. Under the tree's sticky breadcrumb
+// (999), the diagram's dropdowns and controls (998, 999) and the page's
+// menus and dialogs, all of which should stay on top.
+:host ::ng-deep .as-split-gutter {
+  position: relative;
+  z-index: 100;
+
+  &:focus-visible {
+    outline: 2px solid var(--tertiary);
+    outline-offset: 2px;
+
+    > .divider::after {
+      opacity: 1;
+    }
+
+    > .divider .grip {
+      background-color: var(--tertiary);
+    }
+  }
+}
+
 .species-interactor-container {
   display: flex;
   flex-direction: row;
@@ -273,7 +424,7 @@
   width: 100%;
   //width: calc(100% - 2px); __<<ngThemingMigrationEscapedComment1>>__
   gap: 2px;
-  height: 56px;
+  height: var(--species-row-height);
 
   /* sticky div */
   position: sticky;
