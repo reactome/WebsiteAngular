@@ -139,7 +139,34 @@ beforeAll(async () => {
       const [line = ''] = mitab('P04637').split('\n');
       const rest = line.split('\t').slice(4).join('\t');
       body = `refseq:NP_000537\trefseq:NP_001119584\t-\t-\t${rest}\n`;
-    } else if (name === 'score')
+    } else if (name === 'hashid')
+      // An interaction id ending in `#`: Java's ArrayIndexOutOfBoundsException writing the answer.
+      body = mitab('Q13409')
+        .split('\n')
+        .map((line) =>
+          line === ''
+            ? line
+            : line
+                .split('\t')
+                .map((field, i) => (i === 13 ? 'intact:EBI-1#' : field))
+                .join('\t')
+        )
+        .join('\n');
+    else if (name === 'emptydb')
+      // An interaction id with an empty database (`a##b`): Java's NullPointerException
+      // (ResourceURL.getByName("") is null) writing the answer.
+      body = mitab('Q13409')
+        .split('\n')
+        .map((line) =>
+          line === ''
+            ? line
+            : line
+                .split('\t')
+                .map((field, i) => (i === 13 ? 'intact:EBI-1##x' : field))
+                .join('\t')
+        )
+        .join('\n');
+    else if (name === 'score')
       body = mitab('Q13409').replace('intact-miscore:0.35', 'intact-miscore:0.5x');
     else status = 404;
     response.statusCode = status;
@@ -558,17 +585,12 @@ describe("the bounds on a custom service's fetches", () => {
     const tokens = ['PSI-401', 'PSI-402', 'PSI-403'];
     const answers = await Promise.all(tokens.map((token) => ask(token, token)));
     // Whichever arrived last finds the one place taken and the one queued:
-    // node's own limit, not the service's failure, so still a 500.
-    const refused = tokens.filter((_token, i) => answers[i]?.status === 500);
-    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 500]);
+    // node's own limit, not the service's failure: the 503.
+    const refused = tokens.filter((_token, i) => answers[i]?.status === 503);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 503]);
     expect(refused.map((token) => answers[tokens.indexOf(token)]?.body)).toEqual(
       refused.map((token) =>
-        error(
-          500,
-          'INTERNAL_SERVER_ERROR',
-          token,
-          'Error querying your PSICQUIC Resource: too busy'
-        )
+        error(503, 'SERVICE_UNAVAILABLE', token, 'Error querying your PSICQUIC Resource: too busy')
       )
     );
     expect(asked).toHaveLength(2);
@@ -720,6 +742,125 @@ describe('the refusals', () => {
     } finally {
       delete process.env['PSICQUIC_PER_SERVER'];
       delete process.env['PSICQUIC_TIMEOUT_MS'];
+    }
+  });
+
+  const registered = (token: string, url: string) =>
+    writeFileSync(
+      path.join(store, `${token}.json`),
+      JSON.stringify({ format: 1, kind: 'psicquic', summary: { token, name: 'placeholder' }, url })
+    );
+
+  it("answers data from the service that Java's answer writer fails on as a bad gateway", async () => {
+    registered('PSI-601', `${stubBase}/hashid/`);
+    registered('PSI-602', `${stubBase}/emptydb/`);
+    expect((await ask('PSI-601', 'Q13409')).body).toBe(
+      error(502, 'BAD_GATEWAY', 'PSI-601', 'Index 1 out of bounds for length 1')
+    );
+    expect((await ask('PSI-602', 'Q13409')).body).toBe(
+      error(
+        502,
+        'BAD_GATEWAY',
+        'PSI-602',
+        'Something unexpected happened and the error has been reported.'
+      )
+    );
+  });
+
+  it("keeps node's own faults in the real fetch a 500, and a name that does not exist a 502", async () => {
+    const failed = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+    const resolvers: Record<string, NonNullable<FetchOptions['resolve']>> = {
+      // A fault of node's own, thrown as the fetch begins.
+      fault: () => {
+        throw new TypeError('a fault of our own');
+      },
+      emfile: () => {
+        throw Object.assign(new Error('open files'), { code: 'EMFILE' });
+      },
+      // The service's own name server failing.
+      ours: () =>
+        Promise.reject(new AggregateError([failed('ECONNREFUSED'), failed('ECONNREFUSED')])),
+      // The name the visitor gave does not exist.
+      nxdomain: () =>
+        Promise.reject(new AggregateError([failed('ENOTFOUND'), failed('ENOTFOUND')])),
+    };
+    registered('PSI-603', 'http://somewhere.test/');
+    const answers: Record<string, [number, string]> = {};
+    for (const [name, resolve] of Object.entries(resolvers)) {
+      vi.mocked(fetchUserAddress).mockImplementationOnce((address, options) =>
+        realFetch(address, { ...options, resolve })
+      );
+      const answer = await ask('PSI-603', 'P04637');
+      answers[name] = [answer.status, answer.body];
+    }
+    expect(answers).toEqual({
+      fault: [500, 'content service error'],
+      emfile: [500, 'content service error'],
+      ours: [500, 'content service error'],
+      nxdomain: [
+        502,
+        error(
+          502,
+          'BAD_GATEWAY',
+          'PSI-603',
+          'Error querying your PSICQUIC Resource: java.net.UnknownHostException: somewhere.test'
+        ),
+      ],
+    });
+  });
+
+  /** A token read straight through the handler, whose visitor goes when `leave` is called. */
+  function leavingRead(token: string, body: string) {
+    let close: () => void = () => undefined;
+    const [endpoint] = interactorsCustomEndpoints;
+    const answer = endpoint?.handler({
+      originalUrl: `/ContentService/interactors/token/${token}`,
+      get: ((name: string) => (name === 'content-type' ? 'text/plain' : undefined)) as never,
+      body: Buffer.from(body),
+      res: {
+        closed: false,
+        writableFinished: false,
+        on: (event: string, listener: () => void) => {
+          if (event === 'close') close = listener;
+        },
+      } as never,
+    });
+    return { answer, leave: () => close() };
+  }
+
+  it("keeps a read stopped between its fetches by the visitor's going a 500", async () => {
+    let leave: () => void = () => undefined;
+    // The first accession answered as the visitor goes: the second is never asked.
+    vi.mocked(fetchUserAddress).mockImplementationOnce(() => {
+      leave();
+      return Promise.resolve(Buffer.from(''));
+    });
+    const before = vi.mocked(fetchUserAddress).mock.calls.length;
+    const read = leavingRead('PSI-101', 'P04637,Q14204');
+    leave = read.leave;
+    const answer = await read.answer;
+    expect(answer?.status).toBe(500);
+    expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+    expect(vi.mocked(fetchUserAddress).mock.calls.length - before).toBe(1);
+  });
+
+  it("keeps a wait for a place in the lane ended by the visitor's going a 500", async () => {
+    process.env['PSICQUIC_PER_SERVER'] = '1';
+    try {
+      registered('PSI-604', `${stubBase}/slow/`);
+      registered('PSI-605', `${stubBase}/slow/`);
+      // One read holds the lane's one place for 200 ms; the other waits, and its visitor goes.
+      const holding = ask('PSI-604', 'A1');
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      const read = leavingRead('PSI-605', 'B1');
+      setTimeout(read.leave, 50);
+      const answer = await read.answer;
+      expect(answer?.status).toBe(500);
+      expect(JSON.stringify(answer)).toContain('Error querying your PSICQUIC Resource: cancelled');
+      expect((await holding).status).toBe(200);
+      expect(asked).toEqual(['/slow/A1']);
+    } finally {
+      delete process.env['PSICQUIC_PER_SERVER'];
     }
   });
 

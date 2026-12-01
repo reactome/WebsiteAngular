@@ -238,7 +238,12 @@ const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
   'POST /ContentService/interactors/token/{token}': {
     '502': {
       description:
-        "The token's custom PSICQUIC service failed: refused, unreachable, not a public address, too large, an error, or an answer that cannot be read.",
+        "The token's custom PSICQUIC service failed: refused, unreachable, not a public address, too large, an error, or an answer that cannot be read or answered from.",
+      content: { 'application/json': {} },
+    },
+    '503': {
+      description:
+        "The service holds no custom interactors here, or the token's custom PSICQUIC service has too many requests waiting for it (too busy).",
       content: { 'application/json': {} },
     },
     '504': {

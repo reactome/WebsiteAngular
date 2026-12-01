@@ -200,7 +200,8 @@ function table(names: Record<string, string[]>) {
   const resolve = (name: string): Promise<Resolved[]> => {
     asked.push(name);
     const found = names[name];
-    if (!found) return Promise.reject(new Error(`ENOTFOUND ${name}`));
+    if (!found)
+      return Promise.reject(Object.assign(new Error(`ENOTFOUND ${name}`), { code: 'ENOTFOUND' }));
     return Promise.resolve(
       found.map((address) => ({ address, family: address.includes(':') ? 6 : 4 }))
     );
@@ -733,6 +734,30 @@ describe('fetching an address a visitor gave', () => {
     expect(other.bytes()).toBe(0);
   });
 
+  it("throws node's own fault on as it is, not as the address's failure", async () => {
+    // A fault of node's own in the request path (here the spec's seam
+    // throwing): the fetch must not dress it as the address being unreachable.
+    const server = await serve((_request, response) => response.end('ok'));
+    const own = new TypeError('a fault of our own');
+    const tooManyFiles = Object.assign(new Error('open files'), { code: 'EMFILE' });
+    for (const fault of [own, tooManyFiles]) {
+      const caught: unknown = await fetchUserAddress(`http://files.test:${server.port}/`, {
+        ...BASE,
+        testOnly: {
+          loopback: true,
+          repin: () => {
+            throw fault;
+          },
+        },
+      }).then(
+        () => null,
+        (error: unknown) => error
+      );
+      expect(caught).toBe(fault);
+    }
+    expect(server.connections()).toBe(0);
+  });
+
   it('follows 300, 301, 302, 303 and 307 as HttpURLConnection does, and 308', async () => {
     const server = await serve((request, response) => {
       const status = Number(request.url?.slice(1));
@@ -898,6 +923,47 @@ describe('resolving a name by c-ares', () => {
       'ENOTFOUND',
       'ESERVFAIL',
     ]);
+  });
+
+  it('tells a name that does not exist, or has no address, as one that does not resolve', async () => {
+    const failed = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+    for (const [four, six] of [
+      [failed('ENOTFOUND'), failed('ENOTFOUND')],
+      [failed('ENODATA'), failed('ESERVFAIL')],
+      [[], []],
+    ] as const) {
+      const { resolve } = fake(
+        four instanceof Error ? four : [...four],
+        six instanceof Error ? six : [...six]
+      );
+      const refused = await refusal('http://nowhere.test/', { ...BASE, resolve });
+      expect([refused.kind, refused.javaException]).toEqual([
+        'unresolved',
+        'java.net.UnknownHostException: nowhere.test',
+      ]);
+    }
+  });
+
+  it("throws its own name server's failure on as node's fault, not the address's", async () => {
+    const failed = (code: string) => Object.assign(new Error(`query ${code}`), { code });
+    for (const code of ['ECONNREFUSED', 'EREFUSED', 'ETIMEOUT', 'EBADRESP']) {
+      const { resolve } = fake(failed(code), failed(code));
+      const caught: unknown = await fetchUserAddress('http://somewhere.test/', {
+        ...BASE,
+        resolve,
+      }).then(
+        () => null,
+        (error: unknown) => error
+      );
+      expect(caught, code).not.toBeInstanceOf(AddressRefusal);
+      expect(caught, code).toBeInstanceOf(Error);
+      // The name server's own reasons kept, for the log.
+      const cause = caught instanceof Error ? caught.cause : undefined;
+      const errors: unknown[] = cause instanceof AggregateError ? cause.errors : [];
+      expect(errors.map((one) => (one instanceof Error && 'code' in one ? one.code : one))).toEqual(
+        [code, code]
+      );
+    }
   });
 
   it('refuses a name when any address of either family is not public', async () => {

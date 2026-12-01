@@ -72,7 +72,16 @@ describe('the API description', { timeout: 60_000 }, () => {
     const responses = generate().paths['/ContentService/interactors/token/{token}']?.['post']?.[
       'responses'
     ] as Record<string, { description: string; content?: unknown }>;
-    expect(Object.keys(responses).sort()).toEqual(['200', '404', '406', '500', '502', '504']);
+    expect(Object.keys(responses).sort()).toEqual([
+      '200',
+      '404',
+      '406',
+      '500',
+      '502',
+      '503',
+      '504',
+    ]);
+    expect(responses['503']?.description).toContain('too busy');
     expect(responses['502']?.content).toEqual({ 'application/json': {} });
     expect(responses['504']?.description).toContain('timed out');
   });
