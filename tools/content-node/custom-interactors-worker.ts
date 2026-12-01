@@ -54,8 +54,8 @@ import {
 } from 'node:worker_threads';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import { pairsAnswer } from './custom-interactors-pairs.ts';
-import { plainText } from './body.ts';
 import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
+import { javaUtf8 } from './java-text.ts';
 import { StoreRefusal, readToken, reserveRoom, storeUpload } from './custom-interactors-store.ts';
 import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
 import { JavaAnswerFailure } from './psicquic-answer.ts';
@@ -213,8 +213,10 @@ const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
  * 415), the `name` (the form's values, then the query's), the `file`
  * part (getFile: the first), its type as Tika sniffs it, its original file
  * name (CommonsMultipartFile: after the last `/` or `\\`, an
- * InvalidFileNameException for a NUL), and its bytes read as UTF-8
- * (IOUtils.toString), as an upload by content is read.
+ * InvalidFileNameException for a NUL, after Tika), and its bytes read as
+ * IOUtils.toString(stream, UTF_8) reads them: the JDK's decoder (javaUtf8),
+ * each malformed sequence one U+FFFD by its rules. A name in a charset node
+ * cannot read as Java does is node's own 415, after the mapping's.
  */
 function formText(form: FormUpload): TextUpload {
   const body = Buffer.from(form.body.buffer, form.body.byteOffset, form.body.length);
@@ -239,7 +241,7 @@ function formText(form: FormUpload): TextUpload {
   return {
     name: names.join(','),
     fileName,
-    content: plainText(bytes, 'text/plain;charset=UTF-8') ?? '',
+    content: javaUtf8(bytes),
   };
 }
 

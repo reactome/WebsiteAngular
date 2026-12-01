@@ -63,9 +63,11 @@
  * - a store at CUSTOM_INTERACTORS_MAX_BYTES makes room by removing the
  *   least recently read of its files, however recent (Java: only those
  *   unread for a week); the 503 only when nothing can be removed;
- * - a multipart body node cannot parse is the 500 without Java's nested
- *   detail (any multipart/* body is read first, as commons-fileupload does,
- *   so a broken one is the 500 before the 415);
+ * - a form's field or file name, or its `name` field, in a multi-byte
+ *   charset other than the UTF family (GBK, Shift_JIS, EUC-KR and the like)
+ *   with bytes past ASCII, which node cannot read as Java does, is node's
+ *   own 415 naming the charset; a text/plain body in one likewise
+ *   (body.ts's readerFor);
  * - an address is fetched once, within user-address-fetch's bounds (T021).
  *
  * **The read by token**, /interactors/token/{token}: the interactors a
@@ -157,7 +159,7 @@ import {
   workerLimits,
 } from './custom-interactors-worker.ts';
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
-import { hashSetOf } from './java-text.ts';
+import { hashSetOf, javaUtf8 } from './java-text.ts';
 import {
   type AnswerInteraction,
   JavaAnswerFailure,
@@ -1088,8 +1090,11 @@ function textUpload(request: Request, method: string) {
   return { name, body };
 }
 
-/** Bytes read as IOUtils.toString(stream, UTF_8) reads them: Java's decoder, malformed input U+FFFD. */
-const utf8Text = (bytes: Buffer) => plainText(bytes, 'text/plain;charset=UTF-8') ?? '';
+/**
+ * Bytes read as IOUtils.toString(stream, UTF_8) reads them: the JDK's
+ * decoder (javaUtf8), each malformed sequence one U+FFFD by its rules.
+ */
+const utf8Text = (bytes: Buffer) => javaUtf8(bytes);
 
 /** isAcceptedContentType's 415: UnsupportedMediaTypeException, which has no message. */
 const unsupported = (request: Request) => javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', null);
@@ -1166,7 +1171,9 @@ function tooLargeForm(request: Request): Answer {
  * body handed over to it: this thread looks at nothing but the headers.
  */
 async function formUpload(request: Request): Promise<Answer> {
-  const contentType = (request.get?.('content-type') ?? '').trim();
+  // Only blanks and tabs, as Tomcat strips a header's value: U+00A0 stays,
+  // and neither commons-fileupload nor Spring takes it for a blank.
+  const contentType = (request.get?.('content-type') ?? '').replace(/^[ \t]+|[ \t]+$/g, '');
   const problem = consumesProblem(request.get?.('content-type'), [['multipart', 'form-data']]);
   if (!/^multipart\//i.test(contentType))
     return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem ?? null);

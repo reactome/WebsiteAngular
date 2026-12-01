@@ -7,6 +7,7 @@ import java.util.*;
 import javax.servlet.ReadListener;
 import javax.servlet.ServletInputStream;
 import javax.servlet.http.HttpServletRequest;
+import org.apache.commons.io.IOUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.commons.CommonsMultipartResolver;
@@ -37,8 +38,9 @@ import org.springframework.web.multipart.commons.CommonsMultipartResolver;
  * prints one JSON object per request: `multipart`; `resolved` ("ok", or the
  * exception's `class` and `message`, the message Spring's handlers answer);
  * `name` (the values as above, or null); and `file`: null, or its original
- * file name (or the exception getOriginalFilename throws), its size and the
- * SHA-256 of its bytes (record-multipart.ts).
+ * file name (or the exception getOriginalFilename throws), its size, the
+ * SHA-256 of its bytes, and the SHA-256 of its text as the controller reads
+ * it (IOUtils.toString(stream, UTF_8)), as UTF-16BE (record-multipart.ts).
  */
 public class MultipartProbe {
   public static void main(String[] a) throws Exception {
@@ -107,7 +109,12 @@ public class MultipartProbe {
           byte[] bytes = got.getBytes();
           StringBuilder sha = new StringBuilder();
           for (byte b : MessageDigest.getInstance("SHA-256").digest(bytes)) sha.append(String.format("%02x", b));
-          json.append(",\"size\":").append(bytes.length).append(",\"sha256\":\"").append(sha).append("\"}");
+          String text = IOUtils.toString(got.getInputStream(), StandardCharsets.UTF_8);
+          StringBuilder textSha = new StringBuilder();
+          for (byte b : MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_16BE)))
+            textSha.append(String.format("%02x", b));
+          json.append(",\"size\":").append(bytes.length).append(",\"sha256\":\"").append(sha);
+          json.append("\",\"text\":\"").append(textSha).append("\"}");
         }
         resolver.cleanupMultipart(resolved);
       }

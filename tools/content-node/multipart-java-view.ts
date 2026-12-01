@@ -4,6 +4,7 @@
  * multipart.spec.ts to hold against Java's.
  */
 import { createHash } from 'node:crypto';
+import { javaUtf8 } from './java-text.ts';
 import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
 
 /** What the probe prints for one request (MultipartProbe's batch mode). */
@@ -15,6 +16,8 @@ export interface ProbeView {
     name: string | { class: string; message: string | null };
     size: number;
     sha256: string;
+    /** The SHA-256 of the file's text as IOUtils.toString(stream, UTF_8) reads it, as UTF-16BE. */
+    text: string;
   };
 }
 
@@ -64,6 +67,9 @@ export function nodeView(
       name: original,
       size: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'),
+      text: createHash('sha256')
+        .update(Buffer.from(javaUtf8(bytes), 'utf16le').swap16())
+        .digest('hex'),
     };
   }
   return {

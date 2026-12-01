@@ -41,8 +41,10 @@ describe('a multipart body, as the Java service’s multipart resolver reads it'
 
   it.each(recorded.cases.map((c) => [c.label, c] as const))('%s', (_, c) => {
     const node = nodeView(c.type, c.query, Buffer.from(c.body, 'base64'));
+    // A charset node cannot read as Java does: node's own 415, declared.
+    if (c.label.startsWith('node refuses: ')) expect(node).toBe('unreadable');
     // A type that is not multipart never reaches the resolver.
-    if (!c.java.multipart) expect(node).toMatchObject({ multipart: false });
+    else if (!c.java.multipart) expect(node).toMatchObject({ multipart: false });
     else expect(node).toEqual(c.java);
   });
 

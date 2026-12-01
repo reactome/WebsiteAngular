@@ -543,6 +543,117 @@ const CASES: Case[] = [
     'multipart/related; boundary=XB',
     `--XB\r\nContent-Type: text/plain\r\n\r\n\r\n--XB--`,
   ],
+  // The fourth review's: charsets, and file contents decoded as IOUtils does.
+  ['a lone quote as the file name', FORM, fileWith(`name="file"; filename="`)],
+  ['an encoded word in lower-case q', FORM, fileWith(`name="file"; filename="=?UTF-8?q?ab?=.txt"`)],
+  [
+    'a name field in a quoted charset, "utf-16"',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset="utf-16"`,
+        '\0q',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'a name field in UTF-16, a high surrogate then another unit',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=UTF-16`,
+        '\0q\xd8\xe0\x99\xd3',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'a name field in UTF-16LE, a lone low surrogate and an odd byte',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=UTF-16LE`,
+        'q\0\x00\xdcr',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'a file of malformed UTF-8: encoded surrogates',
+    FORM,
+    fileWith(`name="file"; filename="m.txt"`).replace(
+      CONTENT,
+      'P04637\tQ14204\nP04637\tX\xed\xa0\xbd\xed\xb8\x80\n'
+    ),
+  ],
+  [
+    'a file of malformed UTF-8: overlongs, past F4, cut at the end',
+    FORM,
+    fileWith(`name="file"; filename="m.txt"`).replace(
+      CONTENT,
+      'P1\tP2\xc0\x80\xf4\x90\x80\x80\xf5\xf0\x9f\x98'
+    ),
+  ],
+  [
+    'a name field in GBK, ASCII',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=GBK`,
+        'ascii',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'node refuses: a name field in GBK, past ASCII',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=GBK`,
+        '\xd6\xd0',
+      ],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'node refuses: an EUC-KR file name, past ASCII',
+    FORM,
+    fileWith(`name="file"; filename="=?euc-kr?Q?=6B=94?="`),
+  ],
+  [
+    'an EUC-KR file name, past ASCII, its part never ended: Java’s 500 all the same',
+    FORM,
+    `--${B}\r\nContent-Disposition: form-data; name="file"; filename="=?euc-kr?Q?=6B=94?="\r\n\r\n${CONTENT}`,
+  ],
+  [
+    'a GBK name field, past ASCII, then a field of a type MediaType refuses',
+    FORM,
+    parts(
+      [
+        `Content-Disposition: form-data; name="name"\r\nContent-Type: text/plain; charset=GBK`,
+        '\xd6\xd0',
+      ],
+      [`Content-Disposition: form-data; name="other"\r\nContent-Type: textplain`, 'x'],
+      [`Content-Disposition: form-data; name="file"; filename="a.txt"`, CONTENT]
+    ),
+  ],
+  [
+    'a boundary ending in U+00A0',
+    'multipart/form-data; boundary=XB\xa0',
+    fileWith(`name="file"; filename="n.txt"`).replaceAll(`--${B}`, `--${B}\xa0`),
+  ],
+  [
+    'a boundary ending in U+00A0, the body delimited without it',
+    'multipart/form-data; boundary=XB\xa0',
+    fileWith(`name="file"; filename="n.txt"`),
+  ],
+  [
+    'a type starting with U+00A0',
+    '\xa0multipart/form-data; boundary=XB',
+    fileWith(`name="file"; filename="n.txt"`),
+  ],
 ].map(([label = '', type = '', body = '', query = null]) => ({ label, type, query, body }));
 
 /** A small seeded generator (mulberry32), so a run can be repeated. */
@@ -605,6 +716,17 @@ const VALUES = [
   ';',
   '=',
   '"=?UTF-8?Q?=E9?="',
+  // The fourth review's: encoded words in charsets node reads, and in some it does not.
+  '"=?euc-kr?Q?=6B=94?="',
+  '"=?GBK?B?1tA=?="',
+  '"=?shift_jis?Q?=82=A0?="',
+  '"=?big5?Q?=A4=A4a?="',
+  '"=?UTF-16?Q?=D8=00=00A?="',
+  '"=?utf-16le?B?AADcQQ==?="',
+  '"=?UTF-8?Q?=ED=A0=80=C0=80?="',
+  '"=?windows-1252?Q?=80=81?="',
+  '=?utf-8?q?ab?=',
+  '"=?gbk?Q?ascii?="',
 ];
 const SEPARATORS = ['; ', ';', ' ', '', ';\t', ' ;', ';;', ',', '\r\n ', '\r\n\t', '\t'];
 const DISPOSITIONS = [
@@ -628,6 +750,17 @@ const HEADER_NAMES = [
 const TYPES = [
   'text/plain',
   'text/plain; charset=ISO-8859-1',
+  'text/plain; charset=UTF-16',
+  'text/plain; charset="utf-16"',
+  'text/plain; charset=UTF-16LE',
+  'text/plain; charset=UTF-16BE',
+  'text/plain; charset=x-UTF-16LE-BOM',
+  'text/plain; charset=UTF-32',
+  'text/plain; charset=GBK',
+  'text/plain; charset=Shift_JIS',
+  'text/plain; charset=EUC-KR',
+  'text/plain; charset=windows-1252',
+  'text/plain; charset=CESU-8',
   'text/plain; charset=bogus',
   'textplain',
   'multipart/mixed; boundary=YB',
@@ -656,11 +789,30 @@ const MUTATIONS = [
   '\0',
   '\xc3',
   '\xe9',
+  '\xed\xa0\x80',
+  '\xd8',
+  '\xf4\x90',
   'X',
   'B',
   ':',
   '*',
 ];
+
+/** Raw bytes in a fuzz body's text: each byte a character of U+F700 to U+F7FF, which no piece holds otherwise. */
+const raw = (hex: string) =>
+  String.fromCharCode(...Array.from(Buffer.from(hex, 'hex'), (byte) => 0xf700 + byte));
+
+/** A fuzz body as bytes in a latin1 string: its text in UTF-8, its raw bytes (raw) as themselves. */
+function rawBytes(text: string): string {
+  return text
+    .split(/([\uf700-\uf7ff]+)/)
+    .map((piece, at) =>
+      at % 2
+        ? String.fromCharCode(...Array.from(piece, (char) => char.charCodeAt(0) - 0xf700))
+        : Buffer.from(piece, 'utf8').toString('latin1')
+    )
+    .join('');
+}
 
 /** A recorded case with a few bytes of its type or body replaced, inserted or removed. */
 function mutated(r: ReturnType<typeof random>, index: number): Case {
@@ -725,6 +877,18 @@ function fuzzCase(r: ReturnType<typeof random>, index: number): Case {
       'P1\tP2',
       '',
       'name',
+      // Raw bytes (rawBytes): malformed UTF-8, surrogates in UTF-16 either way round, a multi-byte character.
+      `P1\tX${raw('eda0bdedb880')}\n`,
+      `P1\t${raw('c080f4908080f5')}`,
+      `P1\tP2${raw('f09f98')}`,
+      `${raw('80bf')}P1\tP2`,
+      raw('d8e099d3'),
+      raw('fffe00d8'),
+      raw('feffd800dc00'),
+      raw('00dc4100'),
+      raw('d6d0a4a4'),
+      raw('8140e9'),
+      `P1\tP2${raw('c3a9e4b8ad')}`,
       '--YB\r\nContent-Disposition: attachment; filename="n.txt"\r\n\r\nP5\tP6\r\n--YB--',
       `x\r\n--${plain}y`,
     ]);
@@ -734,12 +898,12 @@ function fuzzCase(r: ReturnType<typeof random>, index: number): Case {
   const count = 1 + Math.floor(r.next() * 3);
   for (let i = 0; i < count; i += 1) body += part();
   body += r.pick([`--${plain}--\r\n`, `--${plain}--`, '', `--${plain}`, `--${plain}\n`]);
-  // Characters past latin1 go as UTF-8, as a browser sends them.
+  // Characters past latin1 go as UTF-8, as a browser sends them; raw bytes as themselves.
   return {
     label: `fuzz ${String(index)}`,
     type: Buffer.from(type, 'utf8').toString('latin1'),
     query: r.next() < 0.2 ? 'name=q' : null,
-    body: Buffer.from(body, 'utf8').toString('latin1'),
+    body: rawBytes(body),
   };
 }
 

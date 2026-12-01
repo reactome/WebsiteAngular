@@ -13,7 +13,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -41,7 +42,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -57,7 +59,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -97,7 +100,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -113,7 +117,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -129,7 +134,8 @@
     "file": {
      "name": "t.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -145,7 +151,8 @@
     "file": {
      "name": "u.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -161,7 +168,8 @@
     "file": {
      "name": "1.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -177,7 +185,8 @@
     "file": {
      "name": "c.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -205,7 +214,8 @@
     "file": {
      "name": "c\rr.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -221,7 +231,8 @@
     "file": {
      "name": "q.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -237,7 +248,8 @@
     "file": {
      "name": "d.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -253,7 +265,8 @@
     "file": {
      "name": "d.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -282,7 +295,8 @@
     "file": {
      "name": "e.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -298,7 +312,8 @@
     "file": {
      "name": "e.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -314,7 +329,8 @@
     "file": {
      "name": "w.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -330,7 +346,8 @@
     "file": {
      "name": "k.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -359,7 +376,8 @@
     "file": {
      "name": "l.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -440,7 +458,8 @@
     "file": {
      "name": "h.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -469,7 +488,8 @@
     "file": {
      "name": "lf.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -485,7 +505,8 @@
     "file": {
      "name": "lf.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -577,7 +598,8 @@
     "file": {
      "name": "p.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -593,7 +615,8 @@
     "file": {
      "name": "\"b.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -609,7 +632,8 @@
     "file": {
      "name": "\"; filename*=UTF-8''e.txt; z=\"q",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -625,7 +649,8 @@
     "file": {
      "name": "a\"b\".txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -641,7 +666,8 @@
     "file": {
      "name": "a\"b;c\".txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -657,7 +683,8 @@
     "file": {
      "name": "\"a.txt\"junk",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -673,7 +700,8 @@
     "file": {
      "name": "a b.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -701,7 +729,8 @@
     "file": {
      "name": "\"a.txt\" filename*=UTF-8''b.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -717,7 +746,8 @@
     "file": {
      "name": "a; filename*=b",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -733,7 +763,8 @@
     "file": {
      "name": "fold.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -749,7 +780,8 @@
     "file": {
      "name": "tab.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -765,7 +797,8 @@
     "file": {
      "name": "s.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -781,7 +814,8 @@
     "file": {
      "name": "up.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -797,7 +831,8 @@
     "file": {
      "name": "x.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -825,7 +860,8 @@
     "file": {
      "name": "",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -841,7 +877,8 @@
     "file": {
      "name": "",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -857,7 +894,8 @@
     "file": {
      "name": "pad.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -873,7 +911,8 @@
     "file": {
      "name": "a.txt ",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -889,7 +928,8 @@
     "file": {
      "name": "f.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -905,7 +945,8 @@
     "file": {
      "name": "w.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -921,7 +962,8 @@
     "file": {
      "name": "u.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -940,7 +982,8 @@
       "message": "Invalid file name: a\\0b.txt"
      },
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -956,7 +999,8 @@
     "file": {
      "name": "t024-é中.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -972,7 +1016,8 @@
     "file": {
      "name": "a�(�.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -988,7 +1033,8 @@
     "file": {
      "name": "é.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1004,7 +1050,8 @@
     "file": {
      "name": "café b.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1020,7 +1067,8 @@
     "file": {
      "name": "q.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1036,7 +1084,8 @@
     "file": {
      "name": "ab c.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1052,7 +1101,8 @@
     "file": {
      "name": "=?UTF-8?b?w6kudHh0?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1068,7 +1118,8 @@
     "file": {
      "name": "étxt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1084,7 +1135,8 @@
     "file": {
      "name": "=?UTF-8?B?w6kud?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1100,7 +1152,8 @@
     "file": {
      "name": "=?bogus?B?w6kudHh0?= x",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1116,7 +1169,8 @@
     "file": {
      "name": "=??B?QQ==?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1132,7 +1186,8 @@
     "file": {
      "name": "=?-x?B?QQ==?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1148,7 +1203,8 @@
     "file": {
      "name": "ab",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1164,7 +1220,8 @@
     "file": {
      "name": "é.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1180,7 +1237,8 @@
     "file": {
      "name": "�.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1196,7 +1254,8 @@
     "file": {
      "name": "=?UTF-8?B?=QQQ?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1212,7 +1271,8 @@
     "file": {
      "name": "=?UTF-8?B?QQ=Q?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1228,7 +1288,8 @@
     "file": {
      "name": "AA",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1244,7 +1305,8 @@
     "file": {
      "name": "=?UTF-8?Q?=G1.txt?=",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1260,7 +1322,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1276,7 +1339,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1292,7 +1356,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1334,7 +1399,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1350,7 +1416,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1366,7 +1433,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1382,7 +1450,8 @@
     "file": {
      "name": "a.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1398,7 +1467,8 @@
     "file": {
      "name": "1.txt",
      "size": 5,
-     "sha256": "a68092bfc9816d86141cadab15285014edff9c6aed076a99b256e8050d5d9ce9"
+     "sha256": "a68092bfc9816d86141cadab15285014edff9c6aed076a99b256e8050d5d9ce9",
+     "text": "091344afb1c9bf8c0be05707805cea46c4ba4a7693fa553bb98e5c761827e05b"
     }
    }
   },
@@ -1414,7 +1484,8 @@
     "file": {
      "name": "2.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1430,7 +1501,8 @@
     "file": {
      "name": "e.txt",
      "size": 0,
-     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+     "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "text": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
    }
   },
@@ -1446,7 +1518,8 @@
     "file": {
      "name": "in.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1488,7 +1561,8 @@
     "file": {
      "name": "after.txt",
      "size": 5,
-     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88"
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
     }
    }
   },
@@ -1679,6 +1753,244 @@
     "resolved": "ok",
     "name": null,
     "file": null
+   }
+  },
+  {
+   "label": "a lone quote as the file name",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "\"",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "an encoded word in lower-case q",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ij0/VVRGLTg/cT9hYj89LnR4dCINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "=?UTF-8?q?ab?=.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in a quoted charset, \"utf-16\"",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PSJ1dGYtMTYiDQoNCgBxDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "q",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in UTF-16, a high surrogate then another unit",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PVVURi0xNg0KDQoAcdjgmdMNCi0tWEINCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0iZmlsZSI7IGZpbGVuYW1lPSJhLnR4dCINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "q�",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a name field in UTF-16LE, a lone low surrogate and an odd byte",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PVVURi0xNkxFDQoNCnEAANxyDQotLVhCDQpDb250ZW50LURpc3Bvc2l0aW9uOiBmb3JtLWRhdGE7IG5hbWU9ImZpbGUiOyBmaWxlbmFtZT0iYS50eHQiDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "q��",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a file of malformed UTF-8: encoded surrogates",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Im0udHh0Ig0KDQpQMDQ2MzcJUTE0MjA0ClAwNDYzNwlY7aC97biACg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "m.txt",
+     "size": 29,
+     "sha256": "5386ae7f7717bb827e618c9cfc1316d111c569d8c9133a55a9c37cbbd2ea3664",
+     "text": "4351055d812151c826b87761e2c0b62600bf732d133b68acd4fc6b4a3f73c241"
+    }
+   }
+  },
+  {
+   "label": "a file of malformed UTF-8: overlongs, past F4, cut at the end",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Im0udHh0Ig0KDQpQMQlQMsCA9JCAgPXwn5gNCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "m.txt",
+     "size": 15,
+     "sha256": "154bfe39cb62b67cf2a878183c6a5f7c108ee5d0388511c8d497117831081005",
+     "text": "ef3a9333662b1ecdd98b52cce573231ae4b40e6b46bf7b6aeb979cd4ee65c419"
+    }
+   }
+  },
+  {
+   "label": "a name field in GBK, ASCII",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQphc2NpaQ0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "ascii",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "node refuses: a name field in GBK, past ASCII",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQrW0A0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9ImEudHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": "中",
+    "file": {
+     "name": "a.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "node refuses: an EUC-KR file name, past ASCII",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ij0/ZXVjLWtyP1E/PTZCPTk0Pz0iDQoNClAxCVAyDQotLVhCLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "k�",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "an EUC-KR file name, past ASCII, its part never ended: Java’s 500 all the same",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Ij0/ZXVjLWtyP1E/PTZCPTk0Pz0iDQoNClAxCVAy",
+   "java": {
+    "multipart": true,
+    "resolved": {
+     "class": "org.springframework.web.multipart.MultipartException",
+     "message": "Failed to parse multipart servlet request; nested exception is org.apache.commons.fileupload.FileUploadBase$IOFileUploadException: Processing of multipart/form-data request failed. Stream ended unexpectedly"
+    }
+   }
+  },
+  {
+   "label": "a GBK name field, past ASCII, then a field of a type MediaType refuses",
+   "type": "multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJuYW1lIg0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluOyBjaGFyc2V0PUdCSw0KDQrW0A0KLS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJvdGhlciINCkNvbnRlbnQtVHlwZTogdGV4dHBsYWluDQoNCngNCi0tWEINCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0iZmlsZSI7IGZpbGVuYW1lPSJhLnR4dCINCg0KUDEJUDINCi0tWEItLQ0K",
+   "java": {
+    "multipart": true,
+    "resolved": {
+     "class": "org.springframework.http.InvalidMediaTypeException",
+     "message": "Invalid mime type \"textplain\": does not contain '/'"
+    }
+   }
+  },
+  {
+   "label": "a boundary ending in U+00A0",
+   "type": "multipart/form-data; boundary=XB ",
+   "query": null,
+   "body": "LS1YQqANCkNvbnRlbnQtRGlzcG9zaXRpb246IGZvcm0tZGF0YTsgbmFtZT0iZmlsZSI7IGZpbGVuYW1lPSJuLnR4dCINCg0KUDEJUDINCi0tWEKgLS0NCg==",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": {
+     "name": "n.txt",
+     "size": 5,
+     "sha256": "24febe012068a9341af1239abbe91ea8b76fa0e193192ff9a6211e5c3df7ac88",
+     "text": "82f142fbe87667eaf31676420d494d73246cab7903a4659a7fa0f0bcbe49b5bc"
+    }
+   }
+  },
+  {
+   "label": "a boundary ending in U+00A0, the body delimited without it",
+   "type": "multipart/form-data; boundary=XB ",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Im4udHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": true,
+    "resolved": "ok",
+    "name": null,
+    "file": null
+   }
+  },
+  {
+   "label": "a type starting with U+00A0",
+   "type": " multipart/form-data; boundary=XB",
+   "query": null,
+   "body": "LS1YQg0KQ29udGVudC1EaXNwb3NpdGlvbjogZm9ybS1kYXRhOyBuYW1lPSJmaWxlIjsgZmlsZW5hbWU9Im4udHh0Ig0KDQpQMQlQMg0KLS1YQi0tDQo=",
+   "java": {
+    "multipart": false,
+    "resolved": {
+     "class": "org.springframework.web.multipart.MultipartException",
+     "message": "Failed to parse multipart servlet request; nested exception is org.apache.commons.fileupload.FileUploadBase$InvalidContentTypeException: the request doesn't contain a multipart/form-data or multipart/mixed stream, content type header is  multipart/form-data; boundary=XB"
+    }
    }
   }
  ]

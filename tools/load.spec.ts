@@ -35,6 +35,7 @@ const SERVICES = [
 const RUN_ON_LOAD = new Set([
   'tools/analysis-types/record',
   'tools/content-node/diff',
+  'tools/content-node/record-decoding',
   'tools/content-node/record-multipart',
   'tools/content-node/analysis-sizes-check',
   'tools/content-node/people-name-check',

@@ -287,12 +287,27 @@ function token(text: string, from: number, to: number, quoted: boolean): string 
 }
 
 /**
+ * Where a part's encoded word was in a charset this cannot read as Java
+ * does: its name, the first such. The walk goes on regardless, as nothing
+ * in it turns on a decoded value (only on whether there is one, which
+ * Java's decoding never changes), so Java's own failure, if any, is known.
+ */
+interface Unreadable {
+  charset?: string;
+}
+
+/**
  * ParameterParser.parse(text, separator) with lower-case names: each
  * name's last value (null for none), names as Java lower-cases them. A
  * value is decoded as MimeUtility.decodeText decodes it, or kept as it is
- * where that fails.
+ * where that fails. A value in a charset this cannot read is kept as it is
+ * and told to `unreadable`; without one, it throws UnreadableCharset.
  */
-function parameters(text: string, separator: string): Map<string, string | null> {
+function parameters(
+  text: string,
+  separator: string,
+  unreadable?: Unreadable
+): Map<string, string | null> {
   const found = new Map<string, string | null>();
   const end = text.length;
   let at = 0;
@@ -318,7 +333,9 @@ function parameters(text: string, separator: string): Map<string, string | null>
         try {
           value = decodeText(value);
         } catch (failure) {
-          if (!(failure instanceof Undecodable)) throw failure;
+          if (failure instanceof UnreadableCharset && unreadable)
+            unreadable.charset ??= failure.charset;
+          else if (!(failure instanceof Undecodable)) throw failure;
         }
     }
     if (at < end && text.charAt(at) === separator) at += 1;
@@ -410,20 +427,20 @@ function parsedHeaders(text: string): Map<string, string> | undefined {
 const startsLower = (value: string, prefix: string) => value.toLowerCase().startsWith(prefix);
 
 /** FileUploadBase.getFieldName: a form-data part's `name`, trimmed, or null. */
-function fieldName(disposition: string | undefined): string | null {
+function fieldName(disposition: string | undefined, unreadable?: Unreadable): string | null {
   if (disposition === undefined || !startsLower(disposition, 'form-data')) return null;
-  const name = parameters(disposition, ';').get('name');
+  const name = parameters(disposition, ';', unreadable).get('name');
   return name == null ? null : javaTrim(name);
 }
 
 /** FileUploadBase.getFileName: a form-data or attachment part's `filename`, trimmed, "" for one with no value, or null. */
-function fileName(disposition: string | undefined): string | null {
+function fileName(disposition: string | undefined, unreadable?: Unreadable): string | null {
   if (
     disposition === undefined ||
     !(startsLower(disposition, 'form-data') || startsLower(disposition, 'attachment'))
   )
     return null;
-  const found = parameters(disposition, ';');
+  const found = parameters(disposition, ';', unreadable);
   if (!found.has('filename')) return null;
   const name = found.get('filename');
   return name == null ? '' : javaTrim(name);
@@ -432,12 +449,16 @@ function fileName(disposition: string | undefined): string | null {
 /**
  * The body read as FileUploadBase.parseRequest reads it, each item told to
  * `onPart` in order, as described above; its verdict. An encoded word in a
- * charset this cannot read as Java does throws UnreadableCharset.
+ * charset this cannot read as Java does throws UnreadableCharset: in a
+ * boundary always, as the walk turns on it; in a part's field or file name
+ * only without `unreadable`, else it is told there, the name kept as sent,
+ * and the walk goes on to Java's verdict.
  */
 export function readMultipart(
   body: Buffer,
   contentType: string,
-  onPart: (part: MultipartPart) => void = () => undefined
+  onPart: (part: MultipartPart) => void = () => undefined,
+  unreadable?: Unreadable
 ): MultipartVerdict {
   const failed = (exception: string, message: string) => ({ failure: `${exception}: ${message}` });
   const outer = multipartBoundary(contentType);
@@ -508,7 +529,7 @@ export function readMultipart(
     const type = headers.get('content-type') ?? null;
     let item: { field: string; fileName: string | null } | null = null;
     if (mixedField === null) {
-      const field = fieldName(disposition);
+      const field = fieldName(disposition, unreadable);
       if (field !== null) {
         if (type !== null && startsLower(type, 'multipart/mixed')) {
           const inner = multipartBoundary(type);
@@ -521,10 +542,10 @@ export function readMultipart(
           delimiter = delimiterOf(boundary);
           continue;
         }
-        item = { field, fileName: fileName(disposition) };
+        item = { field, fileName: fileName(disposition, unreadable) };
       }
     } else {
-      const name = fileName(disposition);
+      const name = fileName(disposition, unreadable);
       if (name !== null) item = { field: mixedField, fileName: name };
     }
     // The item's content, or a part discarded, up to the next delimiter.
@@ -556,48 +577,57 @@ export type FormRead =
  * parseFileItems takes it, in order, from the part's Content-Type when it
  * has text (MediaType's, so a type MediaType refuses throws its
  * InvalidMediaTypeException, an IllegalArgumentException), else UTF-8.
- * `unreadable` (node's own) where a header's encoded word or a `name` is
- * in a charset this cannot read as Java does, once Java's verdict is known
- * to be none of the others.
+ * `unreadable` (node's own) where a part's encoded field or file name, or
+ * a `name` field, is in a charset this cannot read as Java does (readerFor:
+ * a multi-byte charset with bytes past ASCII), once Java's verdict is known
+ * to be none of the others; or where the boundary's encoded word is, which
+ * the walk cannot go on without.
  */
 export function readForm(body: Buffer, contentType: string): FormRead {
   const form: MultipartForm = { names: [], file: null };
   let refused: JavaThrown | undefined;
+  const inNames: Unreadable = {};
   let unreadable: string | undefined;
   let verdict: MultipartVerdict;
   try {
-    verdict = readMultipart(body, contentType, (part) => {
-      if (part.fileName !== null) {
-        if (part.field === 'file' && form.file === null)
-          form.file = { fileName: part.fileName, start: part.start, end: part.end };
-        return;
-      }
-      if (refused) return;
-      let charset = 'UTF-8';
-      const type = part.contentType;
-      if (type !== null && [...type].some((c) => !isJavaWhitespace(c.charCodeAt(0)))) {
-        const media: MediaType | string = mediaType(type);
-        if (typeof media === 'string') {
-          refused = {
-            exception: 'org.springframework.http.InvalidMediaTypeException',
-            message: media,
-          };
+    verdict = readMultipart(
+      body,
+      contentType,
+      (part) => {
+        if (part.fileName !== null) {
+          if (part.field === 'file' && form.file === null)
+            form.file = { fileName: part.fileName, start: part.start, end: part.end };
           return;
         }
-        const named = media.parameters.find(([name]) => name === 'charset')?.[1];
-        if (named !== undefined) charset = javaCharsetName(unquoted(named)) ?? charset;
-      }
-      if (part.field !== 'name') return;
-      const value = javaDecode(body.subarray(part.start, part.end), charset);
-      if (value == null) unreadable ??= charset;
-      else form.names.push(value);
-    });
+        if (refused) return;
+        let charset = 'UTF-8';
+        const type = part.contentType;
+        if (type !== null && [...type].some((c) => !isJavaWhitespace(c.charCodeAt(0)))) {
+          const media: MediaType | string = mediaType(type);
+          if (typeof media === 'string') {
+            refused = {
+              exception: 'org.springframework.http.InvalidMediaTypeException',
+              message: media,
+            };
+            return;
+          }
+          const named = media.parameters.find(([name]) => name === 'charset')?.[1];
+          if (named !== undefined) charset = javaCharsetName(unquoted(named)) ?? charset;
+        }
+        if (part.field !== 'name') return;
+        const value = javaDecode(body.subarray(part.start, part.end), charset);
+        if (value == null) unreadable ??= charset;
+        else form.names.push(value);
+      },
+      inNames
+    );
   } catch (failure) {
     if (!(failure instanceof UnreadableCharset)) throw failure;
     return { unreadable: failure.charset };
   }
   if (!('read' in verdict)) return verdict;
   if (refused) return { thrown: refused };
+  unreadable = inNames.charset ?? unreadable;
   return unreadable === undefined ? { form } : { unreadable };
 }
 

@@ -27,7 +27,13 @@ import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumesProblem } from './body.ts';
 import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
-import { TOKEN_APART, handedOver, workerLimits, workersNow } from './custom-interactors-worker.ts';
+import {
+  TOKEN_APART,
+  handedOver,
+  storeUploadApart,
+  workerLimits,
+  workersNow,
+} from './custom-interactors-worker.ts';
 import type { Admitted, Request } from './endpoint.ts';
 import {
   DayCount,
@@ -1941,6 +1947,7 @@ describe("T024's third review: every recorded multipart case, through the servic
       query: string | null;
       body: string;
       java: {
+        multipart: boolean;
         resolved: 'ok' | { class: string };
         name?: string | null;
         file?: { size: number } | null;
@@ -1949,14 +1956,17 @@ describe("T024's third review: every recorded multipart case, through the servic
   };
   /**
    * Spring's status for the probe's verdict: the resolver's exception the
-   * 500; then the mapping's 415 for a type it does not take (as
+   * 500 (for a type DispatcherServlet takes as multipart: another is never
+   * read); then the mapping's 415 for a type it does not take (as
    * consumesProblem reads it: another multipart type, or one MediaType cannot parse); no `name` the
    * 400; no `file` the 500; and every recorded file Tika refuses (none is a
-   * tuple file), the 415.
+   * tuple file), the 415. A charset node cannot read as Java does is node's
+   * own 415, after the mapping's.
    */
   const status = (c: (typeof recorded.cases)[number]) => {
-    if (c.java.resolved !== 'ok') return 500;
+    if (c.java.multipart && c.java.resolved !== 'ok') return 500;
     if (consumesProblem(c.type, [['multipart', 'form-data']]) !== undefined) return 415;
+    if (c.label.startsWith('node refuses: ')) return 415;
     if (c.java.name == null) return 400;
     return c.java.file ? 415 : 500;
   };
@@ -1973,4 +1983,275 @@ describe("T024's third review: every recorded multipart case, through the servic
     }
     expect(statuses).toEqual(recorded.cases.map((c) => [c.label, status(c)]));
   }, 120_000);
+});
+
+describe("T024's fourth review: text decoded as the JDK decodes it, and the Content-Type as sent", () => {
+  const FORM = { 'content-type': 'multipart/form-data; boundary=XB' };
+  const tuple = readFileSync(new URL('tuple-header.txt', CORPUS));
+  /** A body of these parts (each its raw header lines and content, as bytes), then the end delimiter. */
+  const multipart = (...parts: [headers: string, content: Buffer | string][]) =>
+    Buffer.concat([
+      ...parts.flatMap(([headers, content]) => [
+        Buffer.from(`--XB\r\n${headers}\r\n\r\n`, 'latin1'),
+        Buffer.isBuffer(content) ? content : Buffer.from(content, 'latin1'),
+        Buffer.from('\r\n'),
+      ]),
+      Buffer.from('--XB--\r\n'),
+    ]);
+  const filePart = (disposition: string, content: Buffer = tuple): [string, Buffer] => [
+    `Content-Disposition: form-data; name="file"; ${disposition}`,
+    content,
+  ];
+  const namePart = (type: string, content: Buffer | string): [string, Buffer | string] => [
+    `Content-Disposition: form-data; name="name"\r\nContent-Type: ${type}`,
+    content,
+  ];
+  /** The review's file: an encoded surrogate pair in its last line, one U+FFFD each in Java. */
+  const SURROGATES = Buffer.concat([
+    Buffer.from('P04637\tQ14204\nP04637\tX'),
+    Buffer.from('eda0bdedb880', 'hex'),
+    Buffer.from('\n'),
+  ]);
+  /** Node's own 415 for a charset it cannot read as Java does. */
+  const unreadable = (route: string, what: string, charset: string) =>
+    envelope(
+      route,
+      415,
+      'UNSUPPORTED_MEDIA_TYPE',
+      `This service cannot read a ${what} in ${charset}`
+    );
+
+  it('reads a file of malformed UTF-8 as the JDK does: a form, the body, an address', async () => {
+    const form = await post(
+      'tuple/form?name=t024-m1-form-surrogates',
+      multipart(filePart('filename="m1.txt"', SURROGATES)),
+      FORM
+    );
+    expect(form).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"b1d86cc6c566a12cc58987e1cc3683ed","interactors":3,"interactions":2,"fileName":"m1.txt","name":"t024-m1-form-surrogates"},"warningMessages":["Missing header. Using a default one."]}',
+    });
+    const content = await post('tuple/content?name=t024-m1-content-surrogates', SURROGATES);
+    expect(content).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"b9bc15fa08eafb07f4d0729d78767678","interactors":3,"interactions":2,"name":"t024-m1-content-surrogates"},"warningMessages":["Missing header. Using a default one."]}',
+    });
+    served.set('/m1-surrogates.txt', SURROGATES);
+    const address = await post(
+      'tuple/url?name=t024-m1-url-surrogates',
+      `${stubBase}/m1-surrogates.txt`
+    );
+    expect(address).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"c252011cf7af1904dc352cb7083adc9b","interactors":3,"interactions":2,"fileName":"m1-surrogates.txt","name":"t024-m1-url-surrogates"},"warningMessages":["Missing header. Using a default one."]}',
+    });
+  });
+
+  it('reads UTF-16 as the JDK does: a high surrogate and the unit after it are one U+FFFD', async () => {
+    const field = await post(
+      'tuple/form',
+      multipart(
+        namePart('text/plain; charset=UTF-16', Buffer.from('0074003000320034d8e099d3', 'hex')),
+        filePart('filename="a.txt"')
+      ),
+      FORM
+    );
+    expect(field).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"6d57e5c0f80dabf67b69b93a9fefa702","interactors":3,"interactions":3,"fileName":"a.txt","name":"t024\ufffd"}}',
+    });
+    const body = await post(
+      'tuple/content?name=t024-m2-utf16',
+      Buffer.concat([
+        Buffer.from('#ID_A\tID_B\nP04637\tQ14204\nP04637\t', 'utf16le').swap16(),
+        Buffer.from('d8e099d3000a', 'hex'),
+      ]),
+      { 'content-type': 'text/plain; charset=UTF-16' }
+    );
+    expect(body).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"c094398012c9b25c7128b99842b0e248","interactors":3,"interactions":2,"name":"t024-m2-utf16"}}',
+    });
+  });
+
+  it('reads a UTF-16 body as a stream does: what is left at the end read afresh, big-endian', async () => {
+    // FF FE (little-endian), then 00 D8 left at the end: U+00D8 (as `new
+    // String` would not: U+FFFD), in the last line, so in the token's MD5.
+    const sent = await post(
+      'tuple/content?name=t024-m2-utf16-tail2',
+      Buffer.concat([
+        Buffer.from('fffe', 'hex'),
+        Buffer.from('#ID_A\tID_B\nP04637\tQ14204\nP04637\tQ13409', 'utf16le'),
+        Buffer.from('00d8', 'hex'),
+      ]),
+      { 'content-type': 'text/plain; charset=UTF-16' }
+    );
+    expect(sent).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"f1b53f134281c5a269e44012a7a5926b","interactors":3,"interactions":2,"name":"t024-m2-utf16-tail2"}}',
+    });
+  });
+
+  it('reads a field in a quoted charset, as MediaType unquotes it', async () => {
+    const sent = await post(
+      'tuple/form',
+      multipart(
+        namePart('text/plain; charset="utf-16"', Buffer.from('t024-quoted', 'utf16le').swap16()),
+        filePart('filename="a.txt"')
+      ),
+      FORM
+    );
+    expect(sent).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"35100d8ab1cbba807e36237f7e8c3058","interactors":3,"interactions":3,"fileName":"a.txt","name":"t024-quoted"}}',
+    });
+  });
+
+  it('refuses past ASCII in a multi-byte charset it cannot read as the JDK does: node’s own 415', async () => {
+    // Java: the file name "k\ufffd", the name "t024-\u4e2d", and a stored upload each.
+    const fileName = await post(
+      'tuple/form?name=t024-m2-euckr',
+      multipart(filePart('filename="=?euc-kr?Q?=6B=94?="')),
+      FORM
+    );
+    expect(fileName).toMatchObject({
+      status: 415,
+      body: unreadable('tuple/form', 'form field', 'EUC-KR'),
+    });
+    const field = await post(
+      'tuple/form',
+      multipart(
+        namePart('text/plain; charset=GBK', Buffer.from('t024-\xd6\xd0', 'latin1')),
+        filePart('filename="a.txt"')
+      ),
+      FORM
+    );
+    expect(field).toMatchObject({
+      status: 415,
+      body: unreadable('tuple/form', 'form field', 'GBK'),
+    });
+    const body = await post(
+      'tuple/content?name=t024-m2-gbk',
+      Buffer.from('P04637\tQ14204\nP04637\t\xd6\xd0\n', 'latin1'),
+      { 'content-type': 'text/plain; charset=GBK' }
+    );
+    expect(body).toMatchObject({ status: 415, body: unreadable('tuple/content', 'body', 'GBK') });
+  });
+
+  it('reads ASCII in such a charset as Java does', async () => {
+    const sent = await post(
+      'tuple/form',
+      multipart(
+        namePart('text/plain; charset=GBK', 't024-gbk-ascii'),
+        filePart('filename="a.txt"')
+      ),
+      FORM
+    );
+    expect(sent).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"89b975dd9272449d03bbe151ef85f7e6","interactors":3,"interactions":3,"fileName":"a.txt","name":"t024-gbk-ascii"}}',
+    });
+  });
+
+  it.each([
+    [
+      'a type starting with U+00A0, no boundary',
+      '\xa0multipart/form-data',
+      '--B\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nP1\tP2\r\n--B--\r\n',
+      '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Invalid mime type \\"\u00a0multipart/form-data\\": Invalid token character \'\u00a0\' in token \\"\u00a0multipart\\""],"targets":null}',
+    ],
+    [
+      'a boundary ending in U+00A0, a part of B never ended',
+      'multipart/form-data; boundary=B\xa0',
+      '--B\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\nP1\tP2',
+      '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Invalid mime type \\"multipart/form-data; boundary=B\u00a0\\": Invalid token character \'\u00a0\' in token \\"B\u00a0\\""],"targets":null}',
+    ],
+    [
+      'a type starting with U+00A0',
+      '\xa0multipart/form-data; boundary=B',
+      `--B\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n${tuple.toString('latin1')}\r\n--B--\r\n`,
+      '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Invalid mime type \\"\u00a0multipart/form-data; boundary=B\\": Invalid token character \'\u00a0\' in token \\"\u00a0multipart\\""],"targets":null}',
+    ],
+    [
+      'a boundary ending in U+00A0',
+      'multipart/form-data; boundary=B\xa0',
+      `--B\xa0\r\nContent-Disposition: form-data; name="file"; filename="a.txt"\r\n\r\n${tuple.toString('latin1')}\r\n--B\xa0--\r\n`,
+      '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Invalid mime type \\"multipart/form-data; boundary=B\u00a0\\": Invalid token character \'\u00a0\' in token \\"B\u00a0\\""],"targets":null}',
+    ],
+  ])('keeps U+00A0 in the Content-Type, as Tomcat does: %s', async (_, type, body, answer) => {
+    const sent = await post('tuple/form?name=t024-m4', Buffer.from(body, 'latin1'), {
+      'content-type': type,
+    });
+    expect(sent).toMatchObject({ status: 415, body: answer });
+  });
+
+  it('takes a lone quote as the file name, and a lower-case q encoding as sent', async () => {
+    const quote = await post(
+      'tuple/form?name=t024-l4-quote',
+      multipart(filePart('filename="')),
+      FORM
+    );
+    expect(quote).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"3a6c1073d057c95ae363fa8cd97a5e21","interactors":3,"interactions":3,"fileName":"\\"","name":"t024-l4-quote"}}',
+    });
+    const q = await post(
+      'tuple/form?name=t024-l4-q',
+      multipart(filePart('filename="=?UTF-8?q?ab?=.txt"')),
+      FORM
+    );
+    expect(q).toMatchObject({
+      status: 200,
+      body: '{"summary":{"token":"74f75bfaaca87a3f5212a2a2d76d45b0","interactors":3,"interactions":3,"fileName":"=?UTF-8?q?ab?=.txt","name":"t024-l4-q"}}',
+    });
+  });
+
+  it('answers the mapping’s 415 before its own for a charset it cannot read', async () => {
+    const sent = await post(
+      'tuple/form?name=t024-l4-order',
+      multipart(
+        namePart('text/plain; charset=GBK', Buffer.from('\xd6\xd0', 'latin1')),
+        filePart('filename="a.txt"')
+      ),
+      { 'content-type': 'multipart/mixed; boundary=XB' }
+    );
+    expect(sent).toMatchObject({
+      status: 415,
+      body: '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":["Content type \'multipart/mixed;boundary=XB\' not supported"],"targets":null}',
+    });
+  });
+
+  it('sniffs the file before it checks its name: a NUL in the name of a file Tika refuses is the 415', async () => {
+    const sent = await post(
+      'tuple/form?name=t024-l4-nul',
+      multipart(
+        filePart('filename="a\0b.png"', Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex'))
+      ),
+      FORM
+    );
+    expect(sent).toMatchObject({
+      status: 415,
+      body: '{"code":415,"reason":"UNSUPPORTED_MEDIA_TYPE","url":"http://127.0.0.1:8080/ContentService/interactors/upload/tuple/form","messages":[null],"targets":null}',
+    });
+  });
+
+  it('transfers a large form’s bytes to its worker, leaving none behind', async () => {
+    const body = handedOver(Buffer.concat([Buffer.alloc(Buffer.poolSize, 'a'), Buffer.from('b')]));
+    const { buffer } = body;
+    const length = buffer.byteLength;
+    expect(length).toBeGreaterThan(Buffer.poolSize);
+    // Read whole, with no `name`: the form's 400, after the worker has the bytes.
+    await expect(
+      storeUploadApart({
+        form: {
+          body,
+          contentType: 'multipart/form-data; boundary=B',
+          consumes: true,
+          queryNames: [],
+        },
+      })
+    ).rejects.toThrow('name');
+    // Transferred: detached here. A copy would leave all of it.
+    expect(buffer.byteLength).toBe(0);
+  });
 });
