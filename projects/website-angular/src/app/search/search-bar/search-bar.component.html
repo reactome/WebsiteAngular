@@ -26,6 +26,20 @@
       <span class="material-symbols-rounded">help_outline</span>
     </button>
   }
+  <!-- Ask AI: an answer about the text, or the chat when there is none. Only
+       where the deployment offers answers. A button of its own, after the
+       box, so Enter in the box still searches and Tab reaches this. -->
+  @if (askAi) {
+    <button
+      type="button"
+      class="ask-ai-button"
+      (click)="onAskAi()"
+      [attr.aria-label]="askAiLabel()"
+      [matTooltip]="askAiLabel()"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+    </button>
+  }
   <button type="submit" class="search-button">Go!</button>
 </form>
 @if (text() && suggestions.length > 0 && showSuggestions()) {

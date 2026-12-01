@@ -7,6 +7,7 @@ import {
   OnChanges,
   SimpleChanges,
   signal,
+  computed,
   linkedSignal,
   ChangeDetectorRef,
   OnInit,
@@ -16,7 +17,16 @@ import {
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { SearchService } from 'projects/website-angular/src/services/search.service';
+import { MatTooltip } from '@angular/material/tooltip';
 import { DropdownToggleComponent } from '../../reactome-components/dropdown-toggle/dropdown-toggle.component';
+import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments';
+import {
+  ASK_AI_LABEL,
+  askAiAction,
+  AskAiRequest,
+  offersAskAi,
+  OPEN_CHAT_LABEL,
+} from '../answer/ask-ai';
 
 /**
  * Every filter the search page understands.
@@ -34,7 +44,7 @@ const FILTER_KEYS = ['species', 'types', 'compartments', 'keywords', 'pageCatego
     '(window:keydown.arrowup)': 'onKeyDownArrowUp($event)',
   },
   standalone: true,
-  imports: [DropdownToggleComponent, RouterLink],
+  imports: [DropdownToggleComponent, RouterLink, MatTooltip],
   templateUrl: './search-bar.component.html',
   styleUrl: './search-bar.component.scss',
 })
@@ -42,6 +52,7 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
   private router = inject(Router);
   private searchService = inject(SearchService);
   private cdr = inject(ChangeDetectorRef);
+  private askAiRequest = inject(AskAiRequest);
   /** The query the page is showing; it seeds, and resets, what the bar holds. */
   readonly query = input<string | null | undefined>('');
   /** What the bar holds: the page's query until the reader types or picks one. */
@@ -65,6 +76,11 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
   readonly activeFilters = input<SearchFilters>({});
   readonly queryChange = output<string>();
 
+  /** The "Ask AI" sparkle: only on deployments that offer the answer. */
+  readonly askAi = offersAskAi(getProfile(SELECTED_PROFILE_NAME));
+  /** What it says it will do, which depends on whether there is text to ask about. */
+  readonly askAiLabel = computed(() => (this.text().trim() ? ASK_AI_LABEL : OPEN_CHAT_LABEL));
+
   readonly queryInput = viewChild<ElementRef<HTMLTextAreaElement>>('queryInput');
 
   suggestions: string[] = [];
@@ -87,6 +103,12 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
   ngAfterViewInit(): void {
     // Initial size sync in case the bar mounted with a pre-filled query.
     this.autoGrow();
+    // And again once the fonts are in. Until the icon font loads, each icon in
+    // the bar is its ligature's literal name, wide enough on a phone to wrap a
+    // one-word query onto a second line just as it is measured -- and the box
+    // kept that height after the icons shrank back. (`document.fonts` is
+    // missing in some environments, jsdom among them.)
+    if ('fonts' in document) void document.fonts.ready.then(() => this.autoGrow());
   }
 
   onInput(event: Event): void {
@@ -144,20 +166,49 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
       return;
     }
 
-    const params: Record<string, string | string[] | null> = {
-      q: q,
-      page: null,
-    };
+    // A plain search, so no answer: not even one the sparkle asked for and
+    // the page has not yet started.
+    this.askAiRequest.clear();
+    void this.router.navigate(['/content/query'], { queryParams: this.searchParams(q) });
+    this.highlightedIndex = -1;
 
+    this.queryChange.emit(q);
+  }
+
+  /**
+   * The sparkle: search for the text and start the answer at once, or, with no
+   * text, open the guest chat. See `answer/ask-ai.ts`.
+   *
+   * `queryChange` is not emitted, unlike a plain search. The search page
+   * answers it by closing the answer panel until the new query's results
+   * arrive, and asking about the query already on show navigates nowhere, so
+   * nothing would arrive to open it again -- the request would be left with no
+   * panel to take it.
+   */
+  onAskAi(): void {
+    this.showSuggestions.set(false);
+    const action = askAiAction(this.text(), window.location.origin);
+    if (!action) return;
+    if (action.kind === 'chat') {
+      // Another application, so a page load rather than a route.
+      window.location.assign(action.url);
+      return;
+    }
+    this.askAiRequest.request(action.query);
+    this.highlightedIndex = -1;
+    void this.router.navigate(['/content/query'], {
+      queryParams: this.searchParams(action.query),
+    });
+  }
+
+  /** The search page's address for `q`, keeping the filters applied. */
+  private searchParams(q: string): Record<string, string | string[] | null> {
+    const params: Record<string, string | string[] | null> = { q, page: null };
     for (const key of FILTER_KEYS) {
       const values = this.advancedFilters[key];
       params[key] = values?.length ? values : null;
     }
-
-    void this.router.navigate(['/content/query'], { queryParams: params });
-    this.highlightedIndex = -1;
-
-    this.queryChange.emit(q);
+    return params;
   }
 
   hideTimeout?: number;
@@ -180,20 +231,11 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
       return;
     }
 
-    const params: Record<string, string | string[] | null> = {
-      q: s,
-      page: null,
-    };
-
-    for (const key of FILTER_KEYS) {
-      const values = this.advancedFilters[key];
-      params[key] = values?.length ? values : null;
-    }
-
     this.highlightedIndex = -1;
     this.text.set(s);
 
-    void this.router.navigate(['/content/query'], { queryParams: params });
+    this.askAiRequest.clear();
+    void this.router.navigate(['/content/query'], { queryParams: this.searchParams(s) });
     this.queryChange.emit(s);
   }
 

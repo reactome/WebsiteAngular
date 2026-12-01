@@ -42,6 +42,7 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 /** Our own route: ContentService's /contact takes only an hCaptcha token. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
+import { AskAiRequest } from './answer/ask-ai';
 
 @Component({
   selector: 'app-search',
@@ -76,6 +77,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   // ~20 fields to signals would be the idiomatic fix, but that is a rewrite of
   // this component rather than a refactor.
   private cdr = inject(ChangeDetectorRef);
+  private askAiRequest = inject(AskAiRequest);
 
   // Optional: the container is drawn only on the no-results form, inside an
   // @if. It was declared `!`, which the query migration read as "required",
@@ -219,6 +221,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.paramsSub?.unsubscribe();
     this.cancelSearchRequests();
+    // A sparkle's request this page never answered is not for a later visit.
+    this.askAiRequest.clear();
     this.prepareChallenge(undefined);
   }
 

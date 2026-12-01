@@ -9,6 +9,11 @@
  * search URL costs no model call. `specs/005-search-page-answers/research.md`,
  * D5.
  *
+ * The click can also come before the page: the search bar's "Ask AI" sparkle
+ * opens this page and starts the answer at once (`ask-ai.ts`). That is still a
+ * reader's click, and it is held in memory rather than in the URL, so an
+ * address alone never starts an answer.
+ *
  * No spinner implying an imminent answer -- the contract is explicit that ten
  * seconds is the wrong latency for one. What it shows instead is progress that
  * is actually true: an elapsed count, and a source count once retrieval has
@@ -23,6 +28,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { marked } from 'marked';
@@ -31,7 +37,8 @@ import { renderChallenge } from './turnstile';
 import { citationHref, citationKey } from './answer-stream';
 
 import { ANSWER_ID_LIFETIME_MS, AnswerService } from './answer.service';
-import { continueInChat, describeHandoffFailure } from './chat-handoff';
+import { continueInChat, describeHandoffFailure, GUEST_CHAT_PATH } from './chat-handoff';
+import { AskAiRequest, startsAnswer } from './ask-ai';
 import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments';
 
 @Component({
@@ -47,6 +54,7 @@ import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments'
 })
 export class SearchAnswerComponent {
   private readonly answers = inject(AnswerService);
+  private readonly askAiRequest = inject(AskAiRequest);
 
   /** The query the results on screen are for. */
   readonly query = input.required<string>();
@@ -268,7 +276,7 @@ export class SearchAnswerComponent {
    * not. Raised with the chatbot team; if they add a way to accept one, this
    * becomes the place to pass it.
    */
-  readonly chatUrl = '/chat/guest/';
+  readonly chatUrl = GUEST_CHAT_PATH;
 
   private readonly handoffEndpoint = getProfile(SELECTED_PROFILE_NAME).chatHandoffEndpoint;
 
@@ -343,6 +351,26 @@ export class SearchAnswerComponent {
         this._expanded.set(false);
         this._allSources.set(false);
       }
+    });
+
+    // Starts the answer when the reader asked for it with the search bar's
+    // sparkle, which is their opt-in just as a click on the button here is.
+    // After the effect above, so a new query is cleared before it is asked.
+    //
+    // Watching the query as well as the request, because either can arrive
+    // first: from another query the panel sees the request before the page has
+    // moved on, and asking about the query already shown changes no address,
+    // so only the request changes. Taken once, so a reload or Back does not
+    // ask again: see `ask-ai.ts`.
+    effect(() => {
+      const query = this.query();
+      if (this.askAiRequest.pending() === null) return;
+      untracked(() => {
+        const askingFor = this.asking() ? this.answers.question() : null;
+        if (startsAnswer(this.askAiRequest, { available: this.available, query, askingFor })) {
+          this.ask();
+        }
+      });
     });
   }
 
