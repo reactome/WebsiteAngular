@@ -128,25 +128,68 @@ test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) =>
 });
 
 test("the hero has the human pathways' Voronoi layout behind it", async ({ page }) => {
-  // Chosen 30 Nov 2026, as the old site had Fireworks behind its search.
+  // Chosen 30 Nov 2026, as the old site had Fireworks behind its search. Since
+  // 1 Dec 2026 the hero's teal and white outlines are the whole homepage's,
+  // down to the top of the footer: drawn by the page, not the band.
   const band = page.locator('.home-hero-band');
   await page.goto('/');
   await expect(band).toBeVisible({ timeout: LOAD });
-  const layer = await band.evaluate((b) => {
-    const before = getComputedStyle(b, '::before');
+  const layer = await page.evaluate(() => {
+    const host = document.querySelector('app-home-page') as HTMLElement;
+    const before = getComputedStyle(host, '::before');
+    const hero = document.querySelector('.home-hero-band') as HTMLElement;
     return {
       image: before.backgroundImage,
       opacity: before.opacity,
-      overflow: getComputedStyle(b).overflow,
+      bandImage: getComputedStyle(hero).backgroundImage,
+      bandLayer: getComputedStyle(hero, '::before').content,
+      overflow: getComputedStyle(hero).overflow,
     };
   });
   // The layout's tile, which repeats down the page without a seam.
   expect(layer.image).toContain('/assets/home/voronoi-hsa-tile.svg');
   // Faint: it is a background, not a picture.
+  expect(Number(layer.opacity)).toBeGreaterThan(0);
   expect(Number(layer.opacity)).toBeLessThanOrEqual(0.15);
+  // One surface: the band draws nothing of its own, so no edge where it ends.
+  expect(layer.bandImage).toBe('none');
+  expect(layer.bandLayer).toBe('none');
   // The search's suggestions hang below the band: it must not clip them.
   expect(layer.overflow).toBe('visible');
   expect((await page.request.get('/assets/home/voronoi-hsa-tile.svg')).status()).toBe(200);
+});
+
+test('the teal and its outlines reach the top of the footer, the footer keeps its own', async ({
+  page,
+}) => {
+  // 1 Dec 2026: the hero's teal and white outlines run down behind every card
+  // to the top of the footer; the footer keeps the light page and its faint
+  // outlines, so its words stay easy to read.
+  await stubPictures(page);
+  await home(page);
+  const teal = await page.evaluate(() => {
+    const host = document.querySelector('app-home-page') as HTMLElement;
+    const box = host.getBoundingClientRect();
+    const footer = document.querySelector('app-info-footer')?.getBoundingClientRect();
+    return {
+      colour: getComputedStyle(host).backgroundColor,
+      top: box.top,
+      bottom: box.bottom,
+      heroTop: document.querySelector('.home-hero-band')?.getBoundingClientRect().top ?? -1,
+      footerTop: footer?.top ?? -1,
+      footerBackground: getComputedStyle(document.querySelector('app-info-footer') as Element)
+        .backgroundColor,
+    };
+  });
+  const lightness = (rgb: string) =>
+    (rgb.match(/\d+/g) ?? []).slice(0, 3).reduce((sum, n) => sum + Number(n), 0);
+  // Teal, from the hero's top down to the footer's top.
+  expect(lightness(teal.colour)).toBeGreaterThan(0);
+  expect(lightness(teal.colour)).toBeLessThan(300);
+  expect(Math.round(teal.top)).toBe(Math.round(teal.heroTop));
+  expect(Math.round(teal.bottom)).toBe(Math.round(teal.footerTop));
+  // The footer draws no colour of its own: the light page shows through it.
+  expect(teal.footerBackground).toBe('rgba(0, 0, 0, 0)');
 });
 
 test('the Voronoi layout runs behind the whole homepage, to the foot of the footer', async ({

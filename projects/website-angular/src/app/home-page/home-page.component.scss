@@ -297,10 +297,39 @@ $transition: all 0.3s ease;
 }
 
 :host(:not(.curator)) {
+  // The hero's teal and its white outlines behind the whole homepage, down to
+  // the top of the footer (1 Dec 2026). The footer is not the homepage's: it
+  // keeps the light page and its faint outlines (src/styles.scss,
+  // `home-voronoi`), so its words stay easy to read. One surface, drawn here
+  // from the hero's top, so the hero has no edge of its own.
+  position: relative;
+  isolation: isolate;
   background-image: none;
-  // The page's colour is the body's (src/styles.scss, `home-voronoi`), so the
-  // background drawn on the body shows between the cards and under the footer.
-  background-color: transparent;
+  background-color: #006781;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url('/assets/home/voronoi-hsa-tile.svg') top center / max(100%, 1100px) auto
+      repeat-y;
+    opacity: 0.11;
+    animation: home-voronoi-in 0.6s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+:host-context(.dark):host(:not(.curator)) {
+  background-color: #002b36;
+
+  &::before {
+    opacity: 0.08;
+  }
 }
 
 .home-hero-band {
@@ -314,7 +343,6 @@ $transition: all 0.3s ease;
   row-gap: 8px;
   margin: (-$spacing-unit) (-$spacing-unit) $spacing-unit;
   padding: 32px max(16px, 3vw);
-  background-image: linear-gradient(160deg, #00798f 0%, #006781 55%, #00485c 100%);
 
   .home-hero {
     display: block;
@@ -342,54 +370,24 @@ $transition: all 0.3s ease;
   }
 }
 
-:host-context(.dark) .home-hero-band {
-  background-image: linear-gradient(160deg, #003643 0%, #002b36 55%, #001a22 100%);
-}
-
 // The hero's background (chosen 30 Nov 2026): the human pathways' Voronoi
-// layout, as the species overview draws it, in faint white outlines, as the old
-// site had Fireworks behind its search. Fainter behind the search, where the
-// mask's ellipse sits, than at the edges. Still; it fades in once, and not at
-// all for a reader who asks for less motion.
+// layout, as the species overview draws it, in faint white outlines on teal, as
+// the old site had Fireworks behind its search. Since 1 Dec 2026 the teal and
+// its outlines are the whole homepage's, drawn by the host above, down to the
+// top of the footer; the band draws nothing of its own, so it has no edge. The
+// layout's tile (tools/home-background/voronoi-tile.ts) is the page's width
+// across, never less than 1100px, so a cell is the same size from the hero to
+// the footer and a phone shows the middle of the layout, not all of it shrunk.
+// It fades in once, and not at all for a reader who asks for less motion.
 //
-// Since 1 Dec 2026 the layout runs on down the whole page to the foot of the
-// footer, at one strength (src/styles.scss, `home-voronoi`). It is drawn there
-// from the band's top, as here, at the same size, so the white outlines on the
-// band and the page's below it are one drawing: the layout's tile
-// (tools/home-background/voronoi-tile.ts), the page's width across, never less
-// than 1100px, so a cell is the same size from the hero to the footer and a
-// phone shows the middle of the layout, not all of it shrunk.
-//
-// The layer is clipped to the band itself, never the band: the search's
-// suggestions hang below the band and must not be cut off. The hero's contents
-// sit a layer above it, which also keeps the suggestions over the page below.
+// The hero's contents sit a layer above it, which also keeps the search's
+// suggestions, hanging below the band, over the cards below.
 .home-hero-band {
   position: relative;
 
   > * {
     position: relative;
     z-index: 1;
-  }
-
-  &::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: 0;
-    pointer-events: none;
-    background: url('/assets/home/voronoi-hsa-tile.svg') top center / max(100%, 1100px) auto
-      repeat-y;
-    mask-image: radial-gradient(ellipse 55% 70% at 28% 50%, rgb(0 0 0 / 45%), #000 85%);
-    opacity: 0.11;
-    animation: home-voronoi-in 0.6s ease-out;
-
-    @media (prefers-reduced-motion: reduce) {
-      animation: none;
-    }
-
-    @media (max-width: 900px) {
-      mask-image: radial-gradient(ellipse 80% 45% at 50% 35%, rgb(0 0 0 / 45%), #000 90%);
-    }
   }
 }
 
