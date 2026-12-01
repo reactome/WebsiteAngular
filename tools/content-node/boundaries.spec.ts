@@ -53,7 +53,8 @@ const SHARED: Record<string, string[]> = {
 /**
  * The tools beside the service that read its endpoint list or its
  * libraries -- the parity harness, the invalid-input corpus, the reaction
- * layout comparison and the multipart reader's Java probe (and its view): they may import anything, and nothing in the service
+ * layout comparison, the multipart reader's Java probe (and its view) and
+ * the decoders' Java probe: they may import anything, and nothing in the service
  * may import them.
  */
 const TOOLS = new Set([
@@ -62,6 +63,7 @@ const TOOLS = new Set([
   'reaction-layout-check',
   'record-multipart',
   'multipart-java-view',
+  'record-decoding',
 ]);
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
