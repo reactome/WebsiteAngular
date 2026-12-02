@@ -341,5 +341,11 @@ test.describe('Ask AI sparkle', () => {
 
     await expect(page.locator('.ask-ai-button')).toHaveCount(0);
     await expect(page.locator('.search-button')).toBeVisible();
+    // The search button is the magnifying glass, named for what it does
+    // (2 Dec 2026), not the old "Go!".
+    const search = page.getByRole('button', { name: 'Search', exact: true });
+    await expect(search).toBeVisible();
+    await expect(search.locator('.material-symbols-rounded')).toHaveText('search');
+    await expect(search).not.toContainText('Go');
   });
 });

@@ -129,17 +129,36 @@ $border-radius: 8px;
 }
 
 .search-button {
-  padding: 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 4px 12px;
   border: 2px solid var(--primary);
   border-radius: 0 4px 4px 0;
   background-color: var(--primary);
   color: var(--on-primary);
-  font-size: 20px;
   cursor: pointer;
   align-self: stretch;
+
+  // One glyph wide even before the icon font loads (see `.ask-ai-button`).
+  .material-symbols-rounded {
+    width: 26px;
+    overflow: hidden;
+    font-size: 26px;
+  }
+
+  &:hover {
+    filter: brightness(1.12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--on-primary);
+    outline-offset: -5px;
+  }
 }
 
-// A phone: the box, the help, the sparkle and Go share as little as 290px. At
+// A phone: the box, the help, the sparkle and the search button share as little as 290px. At
 // 320px the box had 120px, and a one-word query wrapped. Padding gives way
 // rather than the buttons, whose 44px stays a comfortable target for a thumb.
 @media (max-width: 480px) {
@@ -157,7 +176,8 @@ $border-radius: 8px;
   }
 
   .search-button {
-    padding: 4px 10px;
+    min-width: 44px;
+    padding: 4px 9px;
   }
 }
 
