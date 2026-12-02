@@ -40,7 +40,11 @@
       <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
     </button>
   }
-  <button type="submit" class="search-button">Go!</button>
+  <!-- Search: the magnifying glass every search box has (2 Dec 2026), the
+       filled main action beside the lighter sparkle. -->
+  <button type="submit" class="search-button" aria-label="Search" matTooltip="Search">
+    <span class="material-symbols-rounded" aria-hidden="true">search</span>
+  </button>
 </form>
 @if (text() && suggestions.length > 0 && showSuggestions()) {
   <div class="suggestions-container">
