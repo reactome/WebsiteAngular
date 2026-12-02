@@ -12,7 +12,7 @@ import {
 } from '@angular/core';
 import { DiagramComponent } from '../diagram/diagram.component';
 import { EhldComponent } from '../ehld/ehld.component';
-import { ReacfoamComponent } from '../reacfoam/reacfoam.component';
+import { LABEL_FONT, ReacfoamComponent } from '../reacfoam/reacfoam.component';
 import { ReactionDiagramComponent } from '../details/common/reaction-diagram/reaction-diagram.component';
 import { UrlStateService } from '../services/url-state.service';
 import { DataStateService } from '../services/data-state.service';
@@ -21,6 +21,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { SvgExporterService } from '../reacfoam/svg-exporter.service';
 import { AnalysisService, isNotFound } from '../services/analysis.service';
 import { failureMessage } from './failure-message';
+import { pathwayFailure } from './pathway-failure';
 import { EhldService } from '../services/ehld.service';
 import { DarkService } from '../services/dark.service';
 import { SpeciesService } from '../services/species.service';
@@ -31,6 +32,7 @@ import type {
   Published,
   RenderEdgeShape,
   RenderExport,
+  RenderFailure,
   RenderGrouping,
   RenderNodeShape,
   RenderShapes,
@@ -42,6 +44,9 @@ import { gatherGroups } from './gather-groups';
 import { installRenderNavigate, pageBuild } from './render-navigation';
 import { currentRenderNav } from './render-reuse-strategy';
 import { startAsFresh } from './start-as-fresh';
+import { settleViewport } from './settle-viewport';
+import { backgroundImages, whenLoaded } from './background-images';
+import { loadFamily } from './label-font';
 import type * as Analysis from '../model/analysis.model';
 
 /**
@@ -168,6 +173,15 @@ export class RenderComponent {
   );
 
   /**
+   * Whether the overview's label font is loaded, every subset of it. Not
+   * before: FoamTree measures each word once a page, so a word measured
+   * while its letters' subset was still on its way kept a fallback font's
+   * width, and a held page that had brought the subset in for an earlier
+   * figure wrapped the label otherwise (spec 018 T012; render/label-font.ts).
+   */
+  readonly labelFontReady = signal(false);
+
+  /**
    * ?select=<stId> frames the figure on one event rather than the whole diagram.
    *
    * This is what a reaction page needs. Reactome's own reaction exporter draws a
@@ -218,6 +232,8 @@ export class RenderComponent {
 
   readonly ready = signal(false);
   readonly error = signal<string | null>(null);
+  /** What kind of failure `error` is, where the page can tell. */
+  private readonly failure = signal<RenderFailure | null>(null);
 
   /** What was drawn and how much of it, for the caller to sanity-check. */
   private readonly stateForCaller = signal<Published | Record<string, never>>({});
@@ -226,6 +242,12 @@ export class RenderComponent {
     installRenderNavigate(this.router);
     startAsFresh(this.analysis, this.speciesService, this.route.snapshot.paramMap.get('pathwayId'));
     this.dark.isDark.set(this.wantsDark);
+    // Only the overview draws with FoamTree; a pathway's figure has no use
+    // for the wait.
+    if (!this.route.snapshot.paramMap.get('pathwayId'))
+      void loadFamily(document.fonts, LABEL_FONT.family, LABEL_FONT.weight).then(() =>
+        this.labelFontReady.set(true)
+      );
 
     // The diagram waits on EventService.diagramPathway$ before it will load,
     // and the only thing that ever fed that stream was the viewport. Without
@@ -294,6 +316,7 @@ export class RenderComponent {
   private async watchUntilDrawn(pathway: string | undefined) {
     this.ready.set(false);
     this.error.set(null);
+    this.failure.set(null);
 
     const started = Date.now();
     const deadline = started + 60_000;
@@ -327,11 +350,43 @@ export class RenderComponent {
         // seconds while its own fetch was still in flight.
         !this.reactionView
       ) {
-        this.error.set(`no pathway found for ${pathway}`);
+        // A read that failed is not a pathway that is not there.
+        const failed = pathwayFailure(pathway, this.dataState._currentPathway.error());
+        this.error.set(failed.error);
+        this.failure.set(failed.failure);
         this.publish();
         return;
       }
       if (drawn) {
+        // The highlight, marked now so the wait below lets it settle. Marked
+        // only at export, its lines were taken before the diagram had redrawn
+        // them selected: every highlighted line ended where an unselected one
+        // ends, and on a held page, where drawing is quicker, sometimes 4 px
+        // further on (spec 018 T012). The export marks it again, which
+        // changes nothing once it is there.
+        if (drawn.view === 'diagram' && this.highlighted.length) this.exportableInstances();
+        // The diagram's fit, ended now rather than mid-way: the bands' opacity
+        // follows the zoom, and a figure taken during the fit had them fainter
+        // than a fresh page's (spec 018 T009). The two frames below paint it.
+        if (drawn.view === 'diagram') {
+          const settled = await settleViewport(this.diagram()?.cys.filter(Boolean) ?? []);
+          if (this.destroyed()) return;
+          if (!settled) {
+            this.error.set(`the diagram's view of ${pathway ?? 'the pathway'} did not settle`);
+            this.publish();
+            return;
+          }
+        }
+        // The nodes' background images (an analysis's colouring among them)
+        // load after the nodes are drawn, and the export leaves out any still
+        // loading (spec 018 T009).
+        if (!(await this.imagesLoaded())) {
+          if (this.destroyed()) return;
+          this.error.set(`the images of ${pathway ?? 'the figure'} did not load`);
+          this.publish();
+          return;
+        }
+        if (this.destroyed()) return;
         // Fonts change text metrics, so a diagram drawn before they load is
         // not the diagram the site shows.
         await document.fonts.ready;
@@ -492,6 +547,14 @@ export class RenderComponent {
       // the tree holds its groups before it has laid them out -- exporting in
       // that window produces a valid SVG with zero width and nothing in it.
       // Geometry only appears once FoamTree's relaxation has run.
+      //
+      // And not before the tree it lays out is the species' own. FoamTree
+      // lays out an empty list as readily as a full one, so while the
+      // pathways were still on their way the empty tree had geometry and was
+      // taken as drawn: the genome-wide view came out as a background with
+      // nothing on it, or with the pathways, by which arrived first (spec 018
+      // T012).
+      if (!reacfoam.showsCurrentData()) return null;
       const tree = untracked(reacfoam.foamTree);
       const dataObject = tree.get('dataObject');
       const geometry = dataObject ? tree.get('geometry', dataObject) : undefined;
@@ -513,9 +576,11 @@ export class RenderComponent {
   private publish() {
     // A destroyed figure's state would be read as the next one's.
     if (this.destroyed()) return;
+    const failure = this.failure();
     const state: RenderState = {
       ready: this.ready(),
       error: this.error(),
+      ...(failure === null ? {} : { failure }),
       ...(this.nav === null ? {} : { nav: this.nav }),
       build: pageBuild(),
       ...this.stateForCaller(),
@@ -653,7 +718,18 @@ export class RenderComponent {
    */
   private async showSample(name: string) {
     this.state.sample.set(name);
+    // One frame for the effect to set the sample's colouring, then its images,
+    // which load as any background image does, then the paint.
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    if (!(await this.imagesLoaded())) throw new Error(`the images of sample ${name} did not load`);
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  }
+
+  /** Whether every background image of the figure's graphs has loaded (or failed). */
+  private imagesLoaded(): Promise<boolean> {
+    const reaction = this.reaction()?.core();
+    const graphs = reaction ? [reaction] : (this.diagram()?.cys.filter(Boolean) ?? []);
+    return whenLoaded(graphs.flatMap((cy) => backgroundImages(cy)));
   }
 
   /**

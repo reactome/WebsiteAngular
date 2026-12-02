@@ -56,6 +56,44 @@ const {
 } = require('./search-answer-proxy');
 const { mountContactRoute } = require('./contact-route');
 
+/**
+ * Which deployment the page is, where it is not the build's own (specs/032 R2).
+ *
+ * The release server and reactome.org run beta's build and must not behave as
+ * beta: beta's row sends ReactomeGSA's results to beta's Analysis Service and
+ * turns DeltaSignal on. SITE_PROFILE names the row instead (`release`, or
+ * `production` for reactome.org, T034); the page gets one line,
+ * `window.__APP_ENV`, which the site reads before the build's own name
+ * (environments.ts, runtimeProfileName). Unset -- beta, every development
+ * server -- the page is sent exactly as built.
+ *
+ * Only the deployments environments.ts chooses at run time are accepted
+ * (RUNTIME_PROFILES there; serve-prod.spec.ts holds the two lists equal). Any
+ * other name stops the server before it listens: a typo here served as beta
+ * would look right and report to the wrong places, which is the failure the
+ * profile table was written to make unsayable.
+ */
+const RUNTIME_PROFILES = ['release', 'production'];
+const SITE_PROFILE = process.env.SITE_PROFILE || '';
+if (SITE_PROFILE && !RUNTIME_PROFILES.includes(SITE_PROFILE)) {
+  console.error(
+    `SITE_PROFILE "${SITE_PROFILE}" is not a deployment chosen when the site is served. ` +
+      `Known: ${RUNTIME_PROFILES.join(', ')}.`
+  );
+  process.exit(1);
+}
+const PROFILE_LINE = SITE_PROFILE
+  ? `<script>window.__APP_ENV=${JSON.stringify(SITE_PROFILE)};</script>`
+  : '';
+
+/** The page with the profile's line first in its head, before any of the app's scripts. */
+function withProfile(html) {
+  const head = /<head(\s[^>]*)?>/i.exec(html) || /<!doctype html>/i.exec(html);
+  if (!head) return PROFILE_LINE + html;
+  const at = head.index + head[0].length;
+  return html.slice(0, at) + PROFILE_LINE + html.slice(at);
+}
+
 const app = express();
 app.disable('x-powered-by');
 
@@ -68,6 +106,36 @@ mountChatHandoffProxy(app);
 // The help-desk message from a search that found nothing: our own route, as
 // ContentService's only takes an hCaptcha token.
 mountContactRoute(app);
+
+/**
+ * How long a backend may stay silent before its request is given up: nginx's
+ * longest read timeout for these routes (a diagram export, an analysis).
+ */
+const PROXY_TIMEOUT_MS = 300_000;
+
+/**
+ * A backend request lives no longer than the request it answers.
+ *
+ * http-proxy ends the backend request only on the client request's `aborted`
+ * event, which Node no longer emits for a request whose body has been read --
+ * every GET. So a page closed mid-request (a render given up after its time)
+ * left its backend request running, and once the answer came there was nobody
+ * to pipe it to: the answer was never read, so its socket was never closed.
+ * Under load that held thousands of sockets to the content service, in
+ * CLOSE-WAIT where the answer fitted the socket's buffer and ESTABLISHED where
+ * it did not, until the content service slowed to seconds per answer.
+ *
+ * Bound to the response, not the request: the response closes when its client
+ * goes away, before or after the backend has answered, and having finished it
+ * is how a complete answer is told from an abandoned one.
+ */
+function releaseWithClient(proxyReq, _req, res) {
+  const release = () => {
+    if (!res.writableFinished) proxyReq.destroy();
+  };
+  if (res.destroyed) release();
+  else res.once('close', release);
+}
 
 // Same backends the dev server proxies, so relative /ContentService calls work
 // exactly as they do in development.
@@ -92,7 +160,9 @@ for (const [context, options] of Object.entries(proxyConfig)) {
       changeOrigin: options.changeOrigin ?? true,
       secure: options.secure ?? true,
       pathRewrite: options.pathRewrite,
+      proxyTimeout: PROXY_TIMEOUT_MS,
       on: {
+        proxyReq: releaseWithClient,
         error: (err, _req, res) => {
           console.error(`[proxy] ${context}: ${err.message}`);
           if (res && 'writeHead' in res && !res.headersSent) {
@@ -251,6 +321,28 @@ app.use(
   }
 );
 
+// The old diagram widget's address, which pages written for that widget still
+// load (AllianceGenome's gene pages: spec 009, T048). The embed's loader is
+// served there; it defines the old widget's interface, and loads the diagram's
+// code from /embed/diagram/v1/. Nothing else the old widget had is here: its
+// other files are a 404, not the site's page, which a browser would run.
+app.use('/DiagramJs', (req, res) => {
+  embedHeaders(res);
+  if (
+    (req.method !== 'GET' && req.method !== 'HEAD') ||
+    req.path !== '/diagram/diagram.nocache.js'
+  ) {
+    res.status(404).type('text/plain').send('Not found');
+    return;
+  }
+  res.setHeader('Cache-Control', 'no-cache');
+  // By name under a root: Express refuses an absolute path through a dot
+  // directory (a checkout under .claude/worktrees, say) with a 404.
+  res.sendFile('reactome-diagram.js', { root: EMBED_DIST }, (error) => {
+    if (error && !res.headersSent) res.status(404).type('text/plain').send('Not found');
+  });
+});
+
 // Only build output named by its content is immutable: the bundles at the top
 // of the build (main-XXXXXXXX.js, chunk-..., styles-...) and media/. Everything
 // else keeps its name when it changes -- index.html, the content pages, uploads,
@@ -263,6 +355,20 @@ function contentNamed(filePath) {
   const inBuildRoot = relative.length === 1 || (relative.length === 2 && relative[0] === 'media');
   return inBuildRoot && CONTENT_NAMED.test(relative[relative.length - 1]);
 }
+// Asked for by name, the page is still this deployment's, not the build's:
+// however the name is spelled, since the static files below decode and
+// normalise a path before they look (//index.html, /%69ndex.html, a/..%2F).
+if (PROFILE_LINE)
+  app.get(/.*/, (req, res, next) => {
+    let asked;
+    try {
+      asked = path.posix.normalize(decodeURIComponent(req.path));
+    } catch {
+      return next();
+    }
+    if (asked === '/index.html') return servePage(req, res);
+    return next();
+  });
 app.use(
   express.static(DIST, {
     index: false,
@@ -314,22 +420,35 @@ const REBUILDING = `<!doctype html><meta charset="utf-8"><title>Rebuilding…</t
  */
 const API_PAGE_ROOT = /^\/(ContentService|AnalysisService)\/?$/;
 
+/** The page could not be read: a rebuild in flight, or worse. */
+function pageMissing(error, res) {
+  if (error.code === 'ENOENT') {
+    res.setHeader('Retry-After', '5');
+    return res.status(503).type('html').send(REBUILDING);
+  }
+  res.status(500).type('text/plain').send('Could not read the build output');
+}
+
 // Client-side routing: anything not matched above is an Angular route.
-app.get(/.*/, (req, res) => {
+function servePage(req, res) {
   res.setHeader('Cache-Control', API_PAGE_ROOT.test(req.path) ? 'no-store' : 'no-cache');
+  if (PROFILE_LINE) {
+    // Read per request, as sendFile does: a rebuild replaces the file in place.
+    return fs.readFile(INDEX, 'utf8', (error, html) => {
+      if (error) return pageMissing(error, res);
+      res.type('html').send(withProfile(html));
+    });
+  }
   // Relative to its root, so only 'index.html' is checked for a leading dot:
   // given the whole path, Express 5 (send 1) refuses a build that sits under
   // any dot-directory -- ~/.something, .claude/worktrees -- and every page
   // was a 500.
   res.sendFile('index.html', { root: DIST }, (error) => {
     if (!error || res.headersSent) return;
-    if (error.code === 'ENOENT') {
-      res.setHeader('Retry-After', '5');
-      return res.status(503).type('html').send(REBUILDING);
-    }
-    res.status(500).type('text/plain').send('Could not read the build output');
+    pageMissing(error, res);
   });
-});
+}
+app.get(/.*/, servePage);
 
 // Last: anything a route did not answer is answered here in JSON, never with
 // Express's default page, which carries the stack trace (NODE_ENV is unset).

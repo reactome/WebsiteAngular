@@ -1,0 +1,140 @@
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * Nothing server-specific in what spec 032 adds (FR-011, SC-006): the release
+ * server's host names beyond its public one, its paths, addresses and other
+ * services stay on the server. An allowlist, not a list of what to refuse: a
+ * check naming the server's details would publish them itself.
+ *
+ * Every host name, IP address and absolute path in these files must be one of
+ * the public ones below or a placeholder (`*.example`). A new one is either
+ * public -- add it here, saying so in review -- or belongs on the server.
+ */
+const ROOT = join(__dirname, '../..');
+const SCANNED = [
+  'specs/032-release-server',
+  'deploy/release-server',
+  'deploy/nginx/site-local-examples',
+  'deploy/nginx/release.conf',
+  'deploy/site',
+  // Not spec 032's own, but changed by it.
+  'docker-compose.yml',
+  '.env.example',
+  'deploy/nginx/README.md',
+  // The download proxy on beta and production (T037).
+  'deploy/nginx/common/download-site.conf',
+  'deploy/nginx/common/download-proxy.conf',
+  'deploy/render-service',
+];
+
+const HOSTS = [
+  'release.reactome.org',
+  'download.reactome.org',
+  'beta.reactome.org',
+  'reactome.org',
+  'www.reactome.org',
+  'dev.reactome.org',
+  '-challenge.dev.reactome.org', // _acme-challenge.dev.reactome.org, as the regex reads it
+  'host.docker.internal',
+  'public.ecr.aws',
+];
+const ADDRESSES = [
+  /^127\.0\.0\.1$/,
+  /^0\.0\.0\.0$/,
+  /^203\.0\.113\.\d+$/,
+  // The public resolvers nginx asks for the download site's addresses.
+  /^1\.1\.1\.1$/,
+  /^8\.8\.8\.8$/,
+];
+const PATHS = [
+  '/etc/nginx/',
+  '/etc/letsencrypt',
+  '/etc/ssl/cloudflare',
+  // The image's CA bundle.
+  '/etc/ssl/certs/ca-certificates.crt',
+  '/var/www/certbot',
+  '/run/php',
+  '/run/secrets/',
+  '/srv/wiki',
+  // Inside the containers.
+  '/srv/REVISION',
+  '/var/lib/neo4j/',
+  '/data/diagram',
+  '/data/expression',
+  // content-node's two folders for the interactor operations (spec 033 T006).
+  '/data/psicquic-cache',
+  '/data/custom-interactors',
+  '/etc/nginx-reactome',
+  '/etc/cron.d/certbot',
+  '/root/.cache/ms-playwright',
+  '/home/node/.cache/ms-playwright',
+  // Beta's defaults in docker-compose.yml, a user's own files, named by any checkout.
+  '~/.content-node.env',
+  '~/.reactome/',
+  '~/render-cache',
+  '~/render-service.log',
+];
+
+function files(path: string): string[] {
+  const full = join(ROOT, path);
+  if (!existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return [full];
+  return readdirSync(full).flatMap((name) => files(join(path, name)));
+}
+
+/** What in `text` is not public: host names, addresses and absolute paths. */
+function unlisted(text: string): string[] {
+  const hosts = [
+    ...text.matchAll(
+      /\b(?:[a-z0-9-]+\.)+(?:org|com|net|io|ca|uk|edu|aws|internal|local|lan|example)\b/gi
+    ),
+  ]
+    .map(([host]) => host.toLowerCase())
+    .filter((host) => !HOSTS.includes(host) && !/(^|\.)example$/.test(host));
+  const addresses = [...text.matchAll(/\b\d{1,3}(?:\.\d{1,3}){3}\b/g)]
+    .map(([address]) => address)
+    .filter((address) => !ADDRESSES.some((allowed) => allowed.test(address)));
+  const paths = [
+    ...text.matchAll(
+      /(?:^|[^\w.~-])(\/(?:usr|opt|home|srv|var|etc|run|mnt|data|tmp|root|nfs|net|scratch|media)\/[\w./-]*|~\/[\w./-]+)/g
+    ),
+  ]
+    .map(([, path = '']) => path)
+    .filter((path) => !PATHS.some((allowed) => path.startsWith(allowed)));
+  return [...new Set([...hosts, ...addresses, ...paths])];
+}
+
+describe('what spec 032 adds is public', () => {
+  const scanned = SCANNED.flatMap(files).filter((file) => !file.endsWith('public.spec.ts'));
+
+  it('scans the guide and the spec', () => {
+    expect(scanned.length).toBeGreaterThan(5);
+  });
+
+  it('names no host, address or path of a server', () => {
+    const found = scanned.flatMap((file) =>
+      unlisted(readFileSync(file, 'utf8')).map((what) => `${relative(ROOT, file)}: ${what}`)
+    );
+    expect(found).toEqual([]);
+  });
+
+  it('sees one when one is there', () => {
+    // Made-up details, of each kind the check reads.
+    expect(
+      unlisted(
+        'proxy to build.internal at 10.1.2.3, files in /usr/local/somewhere/download/99, ' +
+          'logs in /home/someone/x, and wiki.example at 127.0.0.1 under /etc/nginx/site-local, ' +
+          'or Build.Internal, ~/next-step.sh and /nfs/somewhere/x'
+      )
+    ).toEqual([
+      'build.internal',
+      '10.1.2.3',
+      '/usr/local/somewhere/download/99',
+      '/home/someone/x',
+      '~/next-step.sh',
+      '/nfs/somewhere/x',
+    ]);
+  });
+});

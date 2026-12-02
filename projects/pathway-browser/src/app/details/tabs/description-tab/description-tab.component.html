@@ -77,8 +77,11 @@
 
 <ng-template #overviewTemplate>
   <!-- Overview -->
-  <div class="overview" #overview [class.update-layout]="hasIllustration()" [style.--icon-height.px]="overviewHeight()">
-    <cr-description-overview [obj]="obj()" [showSpecies]="true"></cr-description-overview>
+  <div class="overview" [class.update-layout]="hasIllustration()" [style.--icon-height.px]="overviewHeight()">
+    <cr-description-overview #overviewText [obj]="obj()" [showSpecies]="true"></cr-description-overview>
+    <!-- A caller's figure beside the overview: /content/detail puts the pathway's diagram
+         here, the first thing on its page. The Pathway Browser passes none. -->
+    <ng-content select="[overviewFigure]"></ng-content>
     @if (!icon.isLoading() && icon.value() && currentIcon()) {
       <div class="icon-container">
         <cr-icon [iconSVG]="icon.value()!" [icon]="currentIcon()!" />
@@ -114,7 +117,10 @@
       <div class="label-container">Summation</div>
       <div class="composition-container flex-grow">
         @for (summation of summations(); track $index) {
-          <div [innerHTML]="summation.text | includeRef: allRefs()" [class.columns]="summation.text.length > 500"></div>
+          <!-- One column at a reading width: past 500 characters a summary went into two
+               columns, its lines read in two places at once, and on a phone three or four
+               words wide -->
+          <div class="summation-text" [innerHTML]="summation.text | includeRef: allRefs()"></div>
           <!--Display summation refs if is available-->
           @if (summation.literatureReference && summation.literatureReference.length > 0) {
             <div class="summation-refs-container">
@@ -134,12 +140,12 @@
 
 <!-- xRefs -->
 <ng-template #crossReferencesTemplate>
-  <cr-cross-references [crossRefs]="crossReference()"></cr-cross-references>
+  <cr-cross-references [crossRefs]="crossReferences().listed"></cr-cross-references>
 </ng-template>
 
 <!-- rhea structure -->
 <ng-template #rheaTemplate>
-  <cr-rhea [crossRefs]="crossReference()"></cr-rhea>
+  <cr-rhea [crossRefs]="crossReferences().rhea"></cr-rhea>
 </ng-template>
 
 <!-- Cell markers -->
@@ -156,7 +162,13 @@
 <!-- External Reference -->
 <ng-template #referenceTemplate>
   @if (referenceEntity(); as referenceEntity) {
-    <cr-external-reference [referenceEntity]="referenceEntity" [xRefs]="crossReference()"></cr-external-reference>
+    <cr-external-reference
+      [referenceEntity]="referenceEntity"
+      [xRefs]="crossReferences().ofReference"
+    ></cr-external-reference>
+    <!-- Its own list, which stood in the Cross references section before the
+         object's own cross-references took that place. -->
+    <cr-cross-references [crossRefs]="crossReferences().ofReference"></cr-cross-references>
   }
 </ng-template>
 
@@ -382,7 +394,7 @@
                 </a>
 
                 @if (author.orcidId) {
-                  <a [href]="'https://orcid.org/' + author.orcidId" target="_blank">
+                  <a [href]="'https://orcid.org/' + author.orcidId" target="_blank" aria-label="ORCID record">
                     <mat-icon class="orcid-icon" [svgIcon]="'orcid'"></mat-icon>
                   </a>
                 }

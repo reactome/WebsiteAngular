@@ -1,0 +1,5 @@
+#ID A,ID B,SCORE
+P1,P2,0.5
+P1,P2,NaN
+P3,P4,NaN
+P3,P4,0.9

@@ -1,3 +1,18 @@
+# The images: every service publish-images.yml publishes names its image
+# `${REGISTRY:-registry.invalid}/<name>:${IMAGE_TAG:-main}` beside its
+# `build:` (specs/032 R1), so `docker compose build` builds it here under a
+# name no registry answers: `.invalid` is reserved (RFC 6761) and never
+# resolves, so a pull of it fails at once and can never reach Docker Hub
+# (which a bare first part such as `local/...` would name, as an account
+# anyone could register). A server never builds these: its override
+# (specs/032 contracts/compose-override.md) resets their `build:` and names
+# REGISTRY and IMAGE_TAG with `:?`, so a missing one stops compose rather than
+# falling back to these defaults. IMAGE_TAG there is a commit id, never `main`:
+# each image's `main` tag moves on its own, so pulling `main` can mix two
+# commits' images, which were never tested together. java-library and
+# pdf-export are never published, so they name no registry: a server builds
+# them. The site's published image is not `app` here, which is the
+# development container; the override runs it in `app`'s place.
 services:
   app:
     build:
@@ -43,6 +58,7 @@ services:
     build:
       context: .
       dockerfile: deploy/render-service/Dockerfile
+    image: ${REGISTRY:-registry.invalid}/render:${IMAGE_TAG:-main}
     # A render is a browser holding a large canvas, and this box also runs the
     # site, Tomcat and Neo4j. If it wedges or runs out of memory, restarting is
     # the right response -- there is no state to lose but the cache, which is on
@@ -62,10 +78,19 @@ services:
       # host when it is not -- which is the case on the dev box.
       - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:4200}
       - RENDER_CACHE=/cache
-      - RENDER_CONCURRENCY=2
+      - RENDER_CONCURRENCY=${RENDER_CONCURRENCY:-2}
       - RENDER_QUEUE=8
+      # The release's files from a local folder instead of the download site
+      # (local-files.ts), laid out as that site is: RENDER_FILES_DIR (in .env)
+      # names the folder that holds the release folders (`<it>/99/diagram/...`),
+      # not one release's own. A host staging a release needs it -- the staged
+      # release is not on the download site until it is published (specs/032
+      # T016). Unset, an empty folder is mounted and RENDER_FILES left empty,
+      # so the page fetches from the download site as before.
+      - RENDER_FILES=${RENDER_FILES_DIR:+/files}
     volumes:
       - render-cache:/cache
+      - ${RENDER_FILES_DIR:-./deploy/render-service/no-files}:/files:ro
     # No depends_on: the site it renders may be the app service or may be on the
     # host, and starting a second app container would fight the first for :4200.
     extra_hosts:
@@ -73,6 +98,12 @@ services:
     # Chromium's default 64 MB /dev/shm is not enough for a 6000px canvas; a
     # renderer that fails only on large diagrams is the usual symptom.
     shm_size: '1gb'
+    # Held pages (spec 018, on by default) are closed past half of this limit,
+    # read from the container's cgroup; with no limit that rule has nothing to
+    # read. 3 GB is what spec 018's T010 measured the release's figures under,
+    # at twice the default concurrency: a host drawing more at once raises it
+    # with RENDER_CONCURRENCY, by measurement.
+    mem_limit: ${RENDER_MEM_LIMIT:-3g}
 
   # The MCP server (reactome-mcp), which lets an AI assistant read Reactome
   # through its own tools rather than through a browser.
@@ -93,6 +124,7 @@ services:
       dockerfile: deploy/mcp/Dockerfile
       args:
         MCP_REF: ${MCP_REF:-main}
+    image: ${REGISTRY:-registry.invalid}/mcp:${IMAGE_TAG:-main}
     restart: unless-stopped
     # Loopback only, and emphatically not 0.0.0.0. Same reason as `render`
     # above, and worse per request: a tool call here can submit a real job to
@@ -195,6 +227,12 @@ services:
       args:
         GRAPHDB_IMAGE: public.ecr.aws/reactome/graphdb:Release98
     image: reactome/graphdb_readonly:Release98
+    # Started only where COMPOSE_PROFILES names `graph` (beta's .env does). A
+    # host with its own graph database -- the release server, whose release
+    # pipelines use theirs (specs/032 D4) -- leaves it out; without the
+    # profile, a second database would take the same loopback port and fail,
+    # or worse, win it and serve the readers an older release.
+    profiles: ['graph']
     restart: unless-stopped
     # Bolt on loopback only, on the port the host database used, so everything
     # that reads it -- content-node, the Java ContentService, the analysis
@@ -254,6 +292,7 @@ services:
     build:
       context: .
       dockerfile: deploy/analysis-gateway/Dockerfile
+    image: ${REGISTRY:-registry.invalid}/analysis-gateway:${IMAGE_TAG:-main}
     restart: unless-stopped
     network_mode: host
     environment:
@@ -265,17 +304,46 @@ services:
       - MAX_WAIT_MS=${MAX_WAIT_MS:-60000}
       - RETRY_AFTER=${RETRY_AFTER:-10}
       - UPSTREAM_TIMEOUT_MS=${UPSTREAM_TIMEOUT_MS:-300000}
+    # The site's identity secret, which signs its human pass: a report is made
+    # only for a reader holding one (spec 031, User Story 4). The file the
+    # site's own service reads, mounted rather than parsed, of which the
+    # gateway reads that one line (human-pass.ts); run as the file's owner, as
+    # content-node is. Without it, no report is made (FR-020).
+    # A missing file stops the gateway starting: in the short form, compose
+    # would make a directory there, and every report would be refused with
+    # nothing to say why.
+    volumes:
+      - type: bind
+        source: ${ANSWER_ENV_FILE:-~/.reactome/answer.env}
+        target: /run/secrets/answer.env
+        read_only: true
+        bind:
+          create_host_path: false
+    user: '${CONTENT_NODE_UID:-1020}:${CONTENT_NODE_GID:-1001}'
 
   content-node:
     build:
       context: .
       dockerfile: deploy/content-node/Dockerfile
+    image: ${REGISTRY:-registry.invalid}/content-node:${IMAGE_TAG:-main}
     # It holds two lists in memory and nothing else, so a restart costs one
     # rebuild of the caches -- about four seconds -- and never any data. Left
     # unsupervised it runs only because somebody started it by hand, and the
     # contents page goes blank the first time this box reboots, with nothing to
     # connect the outage to a restart hours earlier.
     restart: unless-stopped
+    # Its memory, bounded on a host shared with the graph and the other
+    # services. The custom interactors' workers are the most it holds (spec
+    # 033 T023, custom-interactors-worker.ts): two uploads and one large token
+    # read at once, each within its heap. Measured: an upload at its heap
+    # (1,664 MB) took up to 2.5 GB, a 492 MB token's read 1.8 GB, and two
+    # uploads and a read at once, with the service itself, 4.3 GB at their
+    # peak. The service's own thread, whose heap is not bounded, peaked at
+    # 1.0 GB holding four 50 MB forms waiting for a worker. The limit is
+    # every worker at its heap with what it holds besides, and 1.5 GiB for
+    # the service's thread (deploy/content-node/compose.spec.ts checks it),
+    # so a busy moment ends one upload at its heap, never the whole service.
+    mem_limit: ${CONTENT_NODE_MEM_LIMIT:-10g}
     # Host networking, for as long as the graph is on the host.
     #
     # Neo4j listens on 127.0.0.1:7687 and should keep doing so. A bridged
@@ -318,6 +386,16 @@ services:
       # EXPRESSION_FILES left empty, so the heatmap answers 503 rather than
       # any other data. Refresh it when Expression Atlas updates an experiment.
       - ${EXPRESSION_FILES_DIR:-./deploy/content-node/no-expression-files}:/data/expression:ro
+      # The two folders the interactor operations write (spec 033,
+      # contracts/settings.md): cached PSICQUIC answers, and the custom
+      # interactors' token store, which is kept for good and moves with the
+      # server. PSICQUIC_CACHE_DIR and CUSTOM_INTERACTORS_DIR (in .env) name
+      # this host's folders, mounted read-write. Unset, each falls back to a
+      # named volume rather than a folder of this checkout, so nothing an
+      # upload holds can be written into the repository, and its setting is
+      # left empty, so node does not use it: no cache, and uploads answer 503.
+      - ${PSICQUIC_CACHE_DIR:-psicquic-cache-unset}:/data/psicquic-cache
+      - ${CUSTOM_INTERACTORS_DIR:-custom-interactors-unset}:/data/custom-interactors
     environment:
       - CONTENT_NODE_ENV_FILE=/run/secrets/content-node.env
       # The SBML service (java-library, spec 015): node is its only client.
@@ -327,6 +405,8 @@ services:
       - ANALYSIS_SERVICE=http://127.0.0.1:4350
       - DIAGRAM_FILES=${DIAGRAM_FILES_DIR:+/data/diagram}
       - EXPRESSION_FILES=${EXPRESSION_FILES_DIR:+/data/expression}
+      - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
+      - CUSTOM_INTERACTORS=${CUSTOM_INTERACTORS_DIR:+/data/custom-interactors}
     # Runs as the owner of that file, which is 0600 and should stay that way.
     # The image's own `node` user is uid 1000 and cannot read it, so the service
     # started, reported "graph credentials: MISSING", and answered 500 -- a
@@ -472,6 +552,8 @@ services:
         # Which deployment this host is. See deploy/nginx/README.md -- getting
         # this wrong on the indexed host would deindex reactome.org.
         NGINX_ENV: ${NGINX_ENV:-dev}
+    # The image for this deployment, as the build argument above names it.
+    image: ${REGISTRY:-registry.invalid}/nginx-${NGINX_ENV:-dev}:${IMAGE_TAG:-main}
     restart: unless-stopped
     # Host networking, as the container it replaces used: the services it
     # proxies -- the site on 4200, content-node on 4400, render on 4310, the
@@ -486,6 +568,16 @@ services:
       # serving plain HTTP and has no certificates at all.
       - ${LETSENCRYPT_DIR:-/etc/letsencrypt}:/etc/letsencrypt:ro
       - ${CLOUDFLARE_CERT_DIR:-/etc/ssl/cloudflare}:/etc/ssl/cloudflare:ro
+      # Where certbot writes a renewal's challenge. Every configuration routes
+      # /.well-known/acme-challenge/ to /var/www/certbot, but nothing used to
+      # mount it, so the folder in the container was empty and a webroot
+      # renewal through this nginx would have answered 404 -- unnoticed on beta,
+      # which renews by DNS, and fatal on a host whose old web server is
+      # retired (specs/032 R5). Unset, an empty folder.
+      - ${CERTBOT_WEBROOT:-./deploy/nginx/no-webroot}:/var/www/certbot:ro
+      # The server's own nginx configuration (release.conf includes it). Unset,
+      # an empty folder, and the configuration is what the repository says.
+      - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}:/etc/nginx/site-local:ro
 
 networks:
   # Created by the chatbot's own stack, not by this one -- declared external so
@@ -501,6 +593,9 @@ volumes:
   # The library service's SBML, BioPAX and diagram files, per release: kept across a
   # container replacement, as render's figures are.
   java-library-cache:
+  # content-node's fallbacks when its two folders are unset; never written to.
+  psicquic-cache-unset:
+  custom-interactors-unset:
   graphdb-release98:
   graphdb-logs:
   graphdb-unused:

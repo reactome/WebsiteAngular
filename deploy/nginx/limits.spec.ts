@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { settings } from '../../tools/content-node/settings.ts';
 
 /**
  * A page's own requests must fit inside the per-client limits.
@@ -55,6 +56,42 @@ describe('request body limits', () => {
         const bytes = parsed ? Number(parsed[1]) * unit[parsed[2].toLowerCase()] : NaN;
         expect([value, bytes >= JAVA_UPLOAD_CAP_MB * 1024 ** 2]).toEqual([value, true]);
       }
+    });
+  }
+});
+
+/**
+ * A custom PSICQUIC token's read must end in node's own answer (its 504
+ * envelope with "timed out"), not in nginx's HTML 504: so it stops fetching,
+ * at CUSTOM_PSICQUIC_REQUEST_MS, while nginx still waits for it, with time
+ * left to write the answer.
+ */
+describe("a custom PSICQUIC token's read", () => {
+  const MARGIN_MS = 10_000;
+  const proxied = readFileSync(join(__dirname, 'common/content-node-proxy.conf'), 'utf8');
+  const seconds = (conf: string) =>
+    [...conf.matchAll(/(?:^|[\s;{])proxy_read_timeout\s+(\d+)s;/g)].map((m) => Number(m[1]));
+
+  it('ends before nginx stops waiting for node', () => {
+    const [nginxSeconds] = seconds(proxied);
+    expect(nginxSeconds).toBeGreaterThan(0);
+    delete process.env['CUSTOM_PSICQUIC_REQUEST_MS'];
+    expect(settings.customPsicquicRequestMs() + MARGIN_MS).toBeLessThanOrEqual(
+      (nginxSeconds ?? 0) * 1000
+    );
+  });
+
+  for (const file of ['dev.conf', 'local.conf', 'common/routes-core.conf']) {
+    it(`${file} proxies a token read with content-node-proxy.conf's timeout alone`, () => {
+      const conf = readFileSync(join(__dirname, file), 'utf8');
+      const location = /location ~ \^\/ContentService\/interactors\/token\/[^{]*\{([^}]*)\}/.exec(
+        conf
+      );
+      // Not routed to node there yet (spec 033 T025a): nothing to hold.
+      if (!location) return;
+      const body = location[1] ?? '';
+      expect(body).toContain('include /etc/nginx/common/content-node-proxy.conf;');
+      expect(seconds(body)).toEqual([]);
     });
   }
 });

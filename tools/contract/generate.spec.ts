@@ -63,7 +63,50 @@ describe('the API description', { timeout: 60_000 }, () => {
       'responses'
     ] as Record<string, { description: string; content?: unknown }>;
     expect(Object.keys(responses).sort()).toContain('404');
-    expect(JSON.stringify(responses)).not.toContain('$ref');
+    const { '200': answer, ...others } = responses;
+    expect(JSON.stringify(answer)).toContain('$ref');
+    expect(JSON.stringify(others)).not.toContain('$ref');
+  });
+
+  it("adds the statuses node answers where Java answers 500: a custom service's failures", () => {
+    const responses = generate().paths['/ContentService/interactors/token/{token}']?.['post']?.[
+      'responses'
+    ] as Record<string, { description: string; content?: unknown }>;
+    expect(Object.keys(responses).sort()).toEqual([
+      '200',
+      '404',
+      '406',
+      '500',
+      '502',
+      '503',
+      '504',
+    ]);
+    expect(responses['503']?.description).toContain('too busy');
+    expect(responses['502']?.content).toEqual({ 'application/json': {} });
+    expect(responses['504']?.description).toContain('timed out');
+  });
+
+  it("adds the statuses node answers where Java answers 500: a PSICQUIC service's and Europe PMC's failures", () => {
+    // One description, generated once: each generation reads every route.
+    const { paths } = generate();
+    const statuses = (path: string, method: string) =>
+      Object.keys(
+        paths[`/ContentService${path}`]?.[method]?.['responses'] as Record<string, unknown>
+      ).sort();
+    const answered = ['200', '406', '500'];
+    expect([
+      statuses('/interactors/psicquic/molecule/{resource}/{acc}/details', 'get'),
+      statuses('/interactors/psicquic/molecule/{resource}/{acc}/summary', 'get'),
+      statuses('/interactors/psicquic/molecules/{resource}/summary', 'post'),
+      statuses('/interactors/psicquic/molecules/{resource}/details', 'post'),
+      statuses('/citation/static/{id}', 'get'),
+    ]).toEqual([
+      [...answered, '502', '503', '504'],
+      [...answered, '502', '503', '504'],
+      [...answered, '502', '503', '504'],
+      [...answered, '502'],
+      ['200', '404', '502', '504'],
+    ]);
   });
 
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {

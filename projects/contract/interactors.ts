@@ -75,6 +75,77 @@ export interface PsicquicResource {
 }
 
 /**
+ * A resource's interactors of the accessions asked about, for every source but
+ * Reactome's own (spec 033): a PSICQUIC service's, from
+ * /interactors/psicquic/molecule(s)/…, and a custom set's, from
+ * /interactors/token/{token}. Measured on the Java service (T002's recordings,
+ * tools/content-node/fixtures/interactors-java).
+ */
+export interface ResourceInteractors {
+  /**
+   * A PSICQUIC service's name as the request's path gave it (`MINT`, `BioGrid`),
+   * or the custom set's token.
+   */
+  resource: string;
+  /**
+   * Left out when no accession has an interactor above the score filter: Java
+   * writes non-empty fields only, so an empty answer is `{"resource":"MINT"}`.
+   */
+  entities?: ResourceInteractorEntity[];
+}
+
+/** An accession's interactors from a resource: its count, and for details the interactors. */
+interface ResourceInteractorEntity extends Omit<InteractorEntity, 'interactors'> {
+  interactors?: ResourceInteractor[];
+}
+
+/**
+ * One of a resource's interactors. Java leaves out a field it has no value
+ * for, which a resource's client often lacks: measured over the site's
+ * recordings, ChEMBL's have no URLs, IMEx's and HPIDB's some no partner URL,
+ * VirHostNet's no evidence URL, and Reactome FIs' no evidences at all.
+ */
+interface ResourceInteractor extends Omit<Interactor, 'accURL' | 'evidences' | 'evidencesURL'> {
+  accURL?: string;
+  evidences?: number;
+  evidencesURL?: string;
+}
+
+/**
+ * The summary an upload and a custom PSICQUIC registration return. A field
+ * Java leaves null is left out: a registration has no counts, and only an
+ * upload of a file or from an address has a file's name.
+ */
+interface UploadSummary {
+  token: string;
+  name: string;
+  interactors?: number;
+  interactions?: number;
+  fileName?: string;
+}
+
+/**
+ * What an upload of custom interactors returns, from
+ * /interactors/upload/tuple/{content,form,url}. The parsed pairs are kept on
+ * the server, under the token, and not written.
+ */
+export interface TupleResult {
+  summary: UploadSummary;
+  /** What the parser wants the reader to know, when it accepted the data anyway. */
+  warningMessages?: string[];
+}
+
+/**
+ * What a custom PSICQUIC registration returns, from
+ * /interactors/upload/psicquic/url: its summary, the token and the name
+ * given. The address is kept on the server, under the token, and not
+ * written.
+ */
+export interface CustomPsicquicResource {
+  summary: Pick<UploadSummary, 'token' | 'name'>;
+}
+
+/**
  * One interaction of /interactors/static/molecule/{id}/withEntities: the partner with
  * its Reactome physical entities joined in.
  */

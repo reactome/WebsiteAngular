@@ -29,9 +29,10 @@ describe('classify', () => {
 
   it('leaves out writes and what Java still answers', () => {
     expect(classify('POST', '/ContentService/data/query/ids')).toBe(undefined);
+    // Node's since spec 033 T014, which used to be the example of Java's.
     expect(
-      classify('GET', '/ContentService/interactors/psicquic/molecule/MINT/P04637/details')
-    ).toBe(undefined);
+      classify('GET', '/ContentService/interactors/psicquic/molecule/MINT/P04637/details')?.endpoint
+    ).toBe('/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details');
     expect(classify('GET', '/ContentService/data/query/enhanced/v2/R-HSA-1')?.endpoint).toBe(
       '/ContentService/data/query/enhanced/v2/{id}'
     );

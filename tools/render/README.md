@@ -253,31 +253,59 @@ curl -o out.pptx 'http://127.0.0.1:4310/render/R-HSA-109606.pptx'
 curl -s http://127.0.0.1:4310/health
 ```
 
-| variable             | default               |                                                                                                                            |
-| -------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `RENDER_PORT`        | 4310                  |                                                                                                                            |
-| `RENDER_HOST`        | 127.0.0.1             | set `0.0.0.0` only behind something that decides who may cause work                                                        |
-| `RENDER_BASE`        | http://localhost:4200 | site to render against                                                                                                     |
-| `RENDER_CACHE`       | `.render-cache`       |                                                                                                                            |
-| `RENDER_CACHE_KEY`   | the code's (`v13`)    | override only to invalidate by hand; the code bumps it when output changes                                                 |
-| `RENDER_CACHE_MAX`   | 2 GB                  | bytes of figures kept; 0 keeps everything. The cache cannot be turned off: for a cold run, give a fresh `RENDER_CACHE_KEY` |
-| `RENDER_CONCURRENCY` | 2                     | simultaneous renders                                                                                                       |
-| `RENDER_QUEUE`       | 8                     | pending renders before 503                                                                                                 |
-| `RENDER_TIMEOUT`     | 45000                 | ms before a render is abandoned                                                                                            |
-| `RENDER_FILES`       | unset                 | a folder laid out as the download site; see below                                                                          |
-| `RENDER_REUSE`       | off                   | `on` holds loaded pages between figures; see below                                                                         |
+| variable              | default               |                                                                                                                            |
+| --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `RENDER_PORT`         | 4310                  |                                                                                                                            |
+| `RENDER_HOST`         | 127.0.0.1             | set `0.0.0.0` only behind something that decides who may cause work                                                        |
+| `RENDER_BASE`         | http://localhost:4200 | site to render against                                                                                                     |
+| `RENDER_CACHE`        | `.render-cache`       |                                                                                                                            |
+| `RENDER_CACHE_KEY`    | the code's (`v14`)    | override only to invalidate by hand; the code bumps it when output changes                                                 |
+| `RENDER_CACHE_MAX`    | 2 GB                  | bytes of figures kept; 0 keeps everything. The cache cannot be turned off: for a cold run, give a fresh `RENDER_CACHE_KEY` |
+| `RENDER_CONCURRENCY`  | 2                     | simultaneous renders                                                                                                       |
+| `RENDER_QUEUE`        | 8                     | pending renders before 503                                                                                                 |
+| `RENDER_TIMEOUT`      | 45000                 | ms before a render is abandoned                                                                                            |
+| `RENDER_FILES`        | unset                 | a folder laid out as the download site; see below                                                                          |
+| `RENDER_REUSE`        | on                    | holds loaded pages between figures (see below); `off` draws each on a fresh page                                           |
+| `RENDER_REUSE_MAX`    | 200                   | figures a held page draws before it is replaced                                                                            |
+| `RENDER_REUSE_MEMORY` | 0.5                   | share of the memory limit past which a page is closed after its figure, not held; see below                                |
+| `RENDER_OUTSIDE`      | unset                 | `allow` lets the page's requests to other hosts through; unset, the service answers them (see below)                       |
 
 **Held pages** (spec 018). Loading the render page is most of a figure's time:
-starting the site's code, not fetching it. With `RENDER_REUSE=on` the service
-keeps a page that has drawn a figure, one per concurrent render, each in a
+starting the site's code, not fetching it. By default (`RENDER_REUSE=off` turns
+it off) the service keeps a page that has drawn a figure, one per concurrent render, each in a
 browser context of its own, and moves it to the next figure inside the app
 (`window.__renderNavigate`) instead of loading it again. The render page
 recreates its component on each move and resets what outlives it, so a figure
-is drawn as a fresh page draws it. A page whose figure failed, or that cannot be
-moved (a PDF is printed in its place; a site built before the entry point has
-none), is closed and the next figure loads a new one. `/health` says `reuse`,
-and with it on, `reused`: figures drawn on a held page. Off, every figure has a
-fresh page; `tools/render/reuse-compare.ts` compares the two.
+is drawn as a fresh page draws it. A page is replaced, never drawn on again,
+when its figure failed, timed out or reported a problem in the page (an error
+thrown and not caught, or a release file left unanswered), or when its renderer
+crashed while it was held. Console errors alone do not replace it: the figures
+that log them (a 404 for a picture, "Missing graph data for node" in a disease
+reaction) log them on a fresh page too, and the log line still counts them.
+Either way the request is answered as it is with reuse off. When the browser
+goes, every held page goes with it. A page that cannot be moved (a PDF
+is printed in its place; a site built before the entry point has none) is
+closed too. So is a page that has drawn `RENDER_REUSE_MAX` figures. When a
+figure leaves the service past `RENDER_REUSE_MEMORY` of its memory limit (read
+from its cgroup: the container's, or the nearest limit above the process; with
+none, only the count applies), the page is closed if it has drawn more than one
+figure and no page was closed for memory in the last `RENDER_CONCURRENCY`
+figures: one page a round, since a page closed gives its memory back only once
+it has gone, and one new to its first figure would hold as much again. Past a
+quarter of the way from `RENDER_REUSE_MEMORY` to the limit, every page is closed
+after its figure. So is a page whose site build, the render page's main
+script, is no longer the one the site serves (read from `RENDER_BASE` at most
+once a minute). In each case the next figure loads a new page. Off, every figure
+has a fresh page; `tools/render/reuse-compare.ts` compares the two.
+
+`/health` says `reuse`, and with it on, four more (`specs/018-render-page-reuse/contracts/health.md`):
+`reused`, the figures drawn on a held page; `pages`, the pages held now;
+`replaced`, the pages closed since the start by why (`failure`, `browser`,
+`count`, `memory`, `build`); and `site`, the site's build as last read from
+`RENDER_BASE` (null before the first read, or when it could not be read),
+which a page's own build is compared with. Asking `/health` reads it, at most
+once a minute and without waiting for it. With reuse off the four are absent,
+not zero: there are no pages to count.
 
 **The release's files.** The render page fetches a diagram's layout
 (`{release}/diagram/{id}.json`, `.graph.json`) and an illustration
@@ -291,7 +319,7 @@ published. In a container, mount the folder read-only and point the variable at
 it:
 
 ```sh
-docker run ... -v /path/to/release-files:/files:ro -e RENDER_FILES=/files websiteangular-render
+docker run ... -v /path/to/release-files:/files:ro -e RENDER_FILES=/files registry.invalid/render:main
 ```
 
 A file missing from the folder is not reported as such by the page: the render
@@ -307,6 +335,18 @@ icons and structure films, which the render page does not draw; from a folder
 without them they are 404s. Figures cached from the download site and from a
 folder have different cache keys, so switching `RENDER_FILES` on or off never
 serves one for the other.
+
+**Other hosts** (spec 018 T018). The render page is the whole site, and as it
+draws it asks other hosts what a reader's browser would: a diagram's ChEBI
+structures (one request a small molecule, about 60 for R-HSA-381753), the font,
+and the structure viewer's script and stylesheet from a CDN. The service answers
+them itself (`tools/render/outside.ts`), so a release's figures step sends no
+load outside: a ChEBI structure with an empty answer, which the diagram treats
+as a structure ChEBI does not have (the structures are laid over the canvas and
+are never in a figure); anything else is fetched once and kept in memory. A
+refusal would do as well for the figure, but the page logs it as an error and a
+page that logs one is replaced. `/health`'s `outside` counts what was answered
+and what was fetched. `RENDER_OUTSIDE=allow` lets them through, as a browser's.
 
 Query parameters: `token`, `scale`, `subpathways=false`, and for GIF `delay`
 (ms per frame) and `maxSize` (longest side). All of them are part of the cache
@@ -368,3 +408,12 @@ polls, and reading a failed resource throws, which surfaces the real error.
 The service also refuses unknown ids before a browser is involved, so the two
 guards are independent: the page is correct on its own, and the service is cheap
 on its own.
+
+A failure to read is not an unknown id. Only the content service's answer that
+an id is not there (a 404 or 410) is "no such pathway" (the service's check) or
+"no pathway found" (the page's), answered `404`. Any other failure of the read
+(a 5xx, no answer) lets the check pass and makes the page say "could not read
+pathway …", answered `502`: while the content service was slow, pathways that
+exist were reported as not found (spec 018 T017). The page says which it is in
+`__renderState.failure` (`not-found`, `unreadable`); any other failure of the
+page is a `500`.

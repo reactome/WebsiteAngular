@@ -30,7 +30,7 @@ test('the release counters show the numbers once they arrive, however late', asy
     });
   });
   await page.goto('/');
-  const pathways = page.locator('app-home-stats span').first();
+  const pathways = page.locator('app-home-stats .stat-count').first();
   await expect(pathways).toBeVisible({ timeout: 60_000 });
   await expect
     .poll(async () => Number((await pathways.textContent())?.replace(/[^0-9]/g, '') || 0), {
@@ -101,4 +101,31 @@ test('the pathway browser header draws without the release', async ({ page }) =>
   expect(thrown).toEqual([]);
   // No version is shown rather than a "v" with nothing after it.
   await expect(page.locator('.version-container .version')).toHaveCount(0);
+});
+
+// The heading's date was a constant in the bundle, so it said V98 was released on
+// the day V96 was (1 April 2026). It is the database's own release date now,
+// read with the version from the same database.
+test("the release's date is the database's own", async ({ page }) => {
+  // The database's real answers, recorded: release 98, dated 18 September 2026.
+  await page.goto('/');
+  await expect(page.locator('app-home-stats .stat-header')).toHaveText(
+    /^\s*Release 98\s+·\s+September 18, 2026\s+What's new\s+→\s*$/,
+    { timeout: 60_000 }
+  );
+});
+
+// Without the database's date, no date: never one from anywhere else.
+test("without the database's date, the heading states no date", async ({ page }) => {
+  await page.route(/\/data\/database\/version$/, (route) =>
+    route.fulfill({ contentType: 'application/json', body: '98' })
+  );
+  await page.route(/\/data\/database\/info$/, (route) =>
+    route.fulfill({ status: 500, contentType: 'text/plain', body: 'info failed' })
+  );
+  await page.goto('/');
+  const heading = page.locator('app-home-stats .stat-header');
+  await expect(heading).toContainText('Release 98', { timeout: 60_000 });
+  await expect(heading).not.toContainText('·');
+  await expect(heading).not.toContainText('2026');
 });

@@ -2,42 +2,6 @@
   padding: 0;
 }
 
-.page-header {
-  margin-bottom: 16px;
-
-  .category-badge {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--primary);
-    opacity: 0.6;
-    margin-bottom: 8px;
-  }
-
-  h1 {
-    font-size: 32px;
-    line-height: 1.2;
-    margin: 0 0 12px;
-    color: var(--primary);
-  }
-
-  .description {
-    font-size: 16px;
-    line-height: 1.6;
-    color: var(--primary);
-    opacity: 0.7;
-    margin: 0;
-    max-width: 640px;
-  }
-
-  .figma-link {
-    text-decoration: underline;
-    cursor: pointer;
-  }
-}
-
 // Search bar
 .search-bar {
   display: flex;
@@ -109,22 +73,6 @@
   }
 }
 
-.search-btn {
-  padding: 10px 20px;
-  border: none;
-  border-radius: 8px;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 14px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: opacity 0.15s ease;
-
-  &:hover {
-    opacity: 0.85;
-  }
-}
-
 // Category filter chips
 .category-filters {
   display: flex;
@@ -157,7 +105,7 @@
   .chip-count {
     font-size: 11px;
     font-weight: 600;
-    opacity: 0.5;
+    opacity: 0.88;
   }
 
   &:hover {
@@ -170,7 +118,7 @@
     border-color: var(--primary);
 
     .chip-count {
-      opacity: 0.7;
+      opacity: 0.88;
     }
   }
 }
@@ -179,7 +127,7 @@
 .results-info {
   font-size: 13px;
   color: var(--primary);
-  opacity: 0.6;
+  opacity: 0.88;
   margin-bottom: 16px;
 
   .clear-link {
@@ -267,15 +215,16 @@
 // Icon grid
 .icon-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
+  // Denser: 200px cards were mostly empty space round a small icon.
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 10px;
 }
 
 .icon-card {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 16px 12px 12px;
+  padding: 10px 8px 8px;
   border: 1px solid rgba(0, 0, 0, 0.08);
   border-radius: 8px;
   background: white;
@@ -301,12 +250,14 @@
 
   .icon-preview {
     width: 100%;
-    aspect-ratio: 1;
+    // A fixed height, not a square the card's width: the icons are wide and short,
+    // and a square left the cards mostly empty above and below them (24 Nov 2026).
+    height: 80px;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 16px;
-    margin-bottom: 8px;
+    padding: 6px;
+    margin-bottom: 6px;
 
     img {
       max-width: 100%;
@@ -329,9 +280,15 @@
     font-size: 12px;
     font-weight: 500;
     color: var(--primary);
+    // Two lines, then the card's title has the rest: one line cut most
+    // chemical names to their first word or two.
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
     max-width: 100%;
   }
 }
@@ -389,7 +346,7 @@
 .page-info {
   font-size: 13px;
   color: var(--primary);
-  opacity: 0.6;
+  opacity: 0.88; // 0.6 was 2.79:1 on white (axe, 24 Nov 2026)
 }
 
 // Detail view
@@ -619,7 +576,7 @@
   }
 
   .icon-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   }
 
   .icon-detail {

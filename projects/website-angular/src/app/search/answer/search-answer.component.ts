@@ -9,6 +9,11 @@
  * search URL costs no model call. `specs/005-search-page-answers/research.md`,
  * D5.
  *
+ * The click can also come before the page: the search bar's "Ask AI" sparkle
+ * opens this page and starts the answer at once (`ask-ai.ts`, via the page's
+ * `askNow`). That is still a reader's click, and it is held in memory rather
+ * than in the URL, so an address alone never starts an answer.
+ *
  * No spinner implying an imminent answer -- the contract is explicit that ten
  * seconds is the wrong latency for one. What it shows instead is progress that
  * is actually true: an elapsed count, and a source count once retrieval has
@@ -23,6 +28,7 @@ import {
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { marked } from 'marked';
@@ -31,7 +37,8 @@ import { renderChallenge } from './turnstile';
 import { citationHref, citationKey } from './answer-stream';
 
 import { ANSWER_ID_LIFETIME_MS, AnswerService } from './answer.service';
-import { continueInChat, describeHandoffFailure } from './chat-handoff';
+import { continueInChat, describeHandoffFailure, GUEST_CHAT_PATH } from './chat-handoff';
+import { type AskNow, startsAnswer } from './ask-ai';
 import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments';
 
 @Component({
@@ -50,6 +57,10 @@ export class SearchAnswerComponent {
 
   /** The query the results on screen are for. */
   readonly query = input.required<string>();
+  /** A request from the search bar's sparkle, to start the answer without the button. */
+  readonly askNow = input<AskNow | null>(null);
+  /** The last request seen, so each starts at most once. */
+  private handled: AskNow | null = null;
 
   readonly available = this.answers.available;
   readonly challenge = this.answers.challenge;
@@ -268,7 +279,7 @@ export class SearchAnswerComponent {
    * not. Raised with the chatbot team; if they add a way to accept one, this
    * becomes the place to pass it.
    */
-  readonly chatUrl = '/chat/guest/';
+  readonly chatUrl = GUEST_CHAT_PATH;
 
   private readonly handoffEndpoint = getProfile(SELECTED_PROFILE_NAME).chatHandoffEndpoint;
 
@@ -343,6 +354,23 @@ export class SearchAnswerComponent {
         this._expanded.set(false);
         this._allSources.set(false);
       }
+    });
+
+    // Starts the answer when the reader asked for it with the search bar's
+    // sparkle, which is their opt-in just as a click on the button here is.
+    // The page hands each such request over once (`askNow`), and this starts
+    // it once: after the effect above, so a new query is cleared first.
+    effect(() => {
+      const requested = this.askNow();
+      const query = this.query();
+      untracked(() => {
+        if (requested === this.handled) return;
+        // Not yet: the query it is for has not reached this panel.
+        if (requested && requested.query !== query.trim()) return;
+        this.handled = requested;
+        const askingFor = this.asking() ? this.answers.question() : null;
+        if (startsAnswer({ available: this.available, query, requested, askingFor })) this.ask();
+      });
     });
   }
 

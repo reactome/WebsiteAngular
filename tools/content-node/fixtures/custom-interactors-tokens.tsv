@@ -1,0 +1,14 @@
+upload	placeholder	P04637\tQ14204\n	UTF-8	e96c7fd890023f0b6f2c5e652e9732ff
+upload	placeholder	P04637\tQ14204\n	ISO-8859-1	e96c7fd890023f0b6f2c5e652e9732ff
+upload	placeholder	P04637\tQ14204\n	US-ASCII	e96c7fd890023f0b6f2c5e652e9732ff
+upload	placeholder-\u00e9	P04637\tQ14204 \u00e9\u4e2d\n	UTF-8	a06e2633b27b84c99d1b53928f9caa62
+upload	placeholder-\u00e9	P04637\tQ14204 \u00e9\u4e2d\n	ISO-8859-1	6d8b83d04dd8e5b108396184fa88357e
+upload	placeholder-\u00e9	P04637\tQ14204 \u00e9\u4e2d\n	US-ASCII	1e7fedae5126c8a29d1836888243b15b
+upload	placeholder	a\ud800b\u00e9\u4e2d\ud83d\ude00	UTF-8	85343b6277f862884352fa66aa70091e
+upload	placeholder	a\ud800b\u00e9\u4e2d\ud83d\ude00	ISO-8859-1	0f2cdbf60659d89648d2c57b3da8eb55
+upload	placeholder	a\ud800b\u00e9\u4e2d\ud83d\ude00	US-ASCII	9d5b857a3c4041e4d60b307bbc97b33f
+psicquic	placeholder-psicquic	http://127.0.0.1:41861/psicquic	PSI--2033818852
+psicquic	placeholder-psicquic	http://127.0.0.1:41861/psicquic/	PSI--2033818852
+psicquic		https://example.org/psicquic/webservices/current/search/query	PSI-0
+psicquic	placeholder \u00e9 \ud83d\ude00	https://example.org/a	PSI-1311781332
+psicquic	placeholder-service-with-a-longer-name	https://example.org/psicquic/webservices/current/search/query/	PSI-2092059558

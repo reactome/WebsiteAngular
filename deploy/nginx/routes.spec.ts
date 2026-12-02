@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -55,17 +55,51 @@ const upstreamName = (body: string): string =>
   (body.match(/proxy_pass\s+https?:\/\/(\$?[\w-]+)/)?.[1] ?? '').replace(/^\$(.*)_upstream$/, '$1');
 
 type Location = { kind: string; path: string; target: string; body: string };
-/** A file's locations, in file order: indented ones too (local.conf's are). */
-const parse = (text: string): Location[] =>
-  [...text.matchAll(/^\s*location\s+(=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*\{([^}]*)\}/gm)].map((m) => ({
-    kind: m[1] ?? '',
-    // A quoted path is nginx's way to write one holding ';' or '{'.
-    path: m[2].replace(/^"(.*)"$/, '$1'),
-    target: m[3].includes('content-node-proxy.conf')
-      ? 'node'
-      : (UPSTREAMS[upstreamName(m[3])] ?? (/proxy_pass/.test(m[3]) ? 'unclassified' : 'none')),
-    body: m[3],
-  }));
+/**
+ * The text with what is not structure blanked, at the same offsets: a
+ * comment's text, and what a quoted string holds (a quoted regex may hold a
+ * brace or a '#'). Braces are counted on this, and the text taken from the
+ * original.
+ */
+const masked = (text: string) =>
+  text
+    .replace(/"[^"\n]*"/g, (q) => `"${'x'.repeat(q.length - 2)}"`)
+    .replace(
+      /(^|\s)#.*$/gm,
+      (comment, before: string) => before + ' '.repeat(comment.length - before.length)
+    );
+/** The offset of the brace that closes the block opened at `open`, in masked text. */
+function closing(text: string, open: number): number {
+  let depth = 0;
+  for (let at = open; at < text.length; at++) {
+    if (text[at] === '{') depth++;
+    else if (text[at] === '}' && --depth === 0) return at;
+  }
+  return text.length;
+}
+/**
+ * A file's locations, in file order: indented ones too (local.conf's are),
+ * each body to its own closing brace, a block nested in it (an `if`) included.
+ */
+const parse = (text: string): Location[] => {
+  const plainText = masked(text);
+  return [...plainText.matchAll(/^\s*location\s+(=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*\{/gm)].map((m) => {
+    const open = m.index + m[0].length - 1;
+    const body = text.slice(open + 1, closing(plainText, open));
+    // The path from the original: masking blanked a quoted one.
+    const header = text.slice(m.index, open);
+    const path = /location\s+(?:=|~\*?|\^~)?\s*("[^"]*"|\S+)\s*$/.exec(header)?.[1] ?? m[2];
+    return {
+      kind: m[1] ?? '',
+      // A quoted path is nginx's way to write one holding ';' or '{'.
+      path: path.replace(/^"(.*)"$/, '$1'),
+      target: body.includes('content-node-proxy.conf')
+        ? 'node'
+        : (UPSTREAMS[upstreamName(body)] ?? (/proxy_pass/.test(body) ? 'unclassified' : 'none')),
+      body,
+    };
+  });
+};
 const locations = parse(conf);
 
 /**
@@ -200,11 +234,27 @@ const NOT_YET_ROUTED: Record<string, string> = {
   // Routed on beta alone (dev.conf) until the release and production run the
   // PDF service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
+  // Routed on beta alone (dev.conf) until the release server and production
+  // have their PSICQUIC cache folder: see "the PSICQUIC queries, on beta
+  // alone" below.
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
+  '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
+  // Routed on beta alone (dev.conf) until each other server's token store is
+  // converted and compared: see "the custom interactors, on beta alone" below.
+  '/ContentService/interactors/token/{token}': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/form': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/content': 'spec 033 T025a',
+  '/ContentService/interactors/upload/tuple/url': 'spec 033 T025a',
+  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T025a',
 };
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,
 // the species lists, in-depth, suggest and spellcheck).
 const { endpoints } = await import('../../tools/content-node/registry.ts');
+// The largest upload node takes, as deployed (the service's default).
+const { settings } = await import('../../tools/content-node/settings.ts');
 const nodeEndpoints = endpoints.map((e) => e.path);
 /** An endpoint as a URL: its own sample id where it has one. */
 const sample = (path: string) => {
@@ -363,6 +413,231 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
         true,
       ]);
     });
+});
+
+/**
+ * The PSICQUIC queries are node's on beta alone (spec 033 T016): node keeps
+ * their answers a day in a cache folder the release server and production do
+ * not have yet, and without it every visitor's request would go to the
+ * third-party services. Locally and through the dev proxy too, as on beta.
+ */
+describe('the PSICQUIC queries, on beta alone', () => {
+  const QUERIES = [
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/summary/',
+    '/ContentService/interactors/psicquic/molecule/InnateDB-All/CHEBI:15377/summary?x=1',
+    '/ContentService/interactors/psicquic/molecule/APID%20Interactomes/P04637-2/details',
+    '/ContentService/interactors/psicquic/molecules/IntAct/details',
+    '/ContentService/interactors/psicquic/molecules/Reactome-FIs/summary/',
+  ];
+  const NEIGHBOURS = [
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/x/details',
+    '/ContentService/interactors/psicquic/molecule/MINT/P04637/pathways',
+    '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
+    '/ContentService/interactors/psicquic/molecules/details',
+  ];
+  const deployment = (name: string) => {
+    const text = readFileSync(join(__dirname, name), 'utf8');
+    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+    if (at === -1) throw new Error(`${name} does not include routes.conf`);
+    return [...parse(text.slice(0, at)), ...locations];
+  };
+  for (const url of QUERIES) {
+    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'node', 'node', true]);
+    });
+    for (const name of ['release.conf', 'production.conf'])
+      it(`leaves ${url} to Java in ${name}`, () => {
+        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
+      });
+  }
+  for (const url of NEIGHBOURS)
+    it(`leaves ${url} to Java everywhere`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+    });
+});
+
+/**
+ * A directive as nginx applies it at a location: the location's own value,
+ * else its server block's, else the file's own (the http context), else
+ * nginx's default. The shared files a level includes are read in, as nginx
+ * reads them, and a nested block's directives are not its parent's.
+ */
+const COMMON = join(__dirname, 'common');
+/** Every `include` of a shared file, wherever on its line, replaced by that file. */
+const withIncludes = (text: string): string =>
+  text.replace(
+    /(^|[\s;{}])include\s+\/etc\/nginx\/common\/([\w.-]+);/g,
+    (_line, before: string, name: string) =>
+      `${before}${withIncludes(readFileSync(join(COMMON, name), 'utf8'))}`
+  );
+const plain = (text: string) => masked(withIncludes(text));
+/** A level's own directives: every block nested in it taken out. */
+const ownLevel = (text: string) => {
+  let flat = plain(text);
+  for (let before = ''; before !== flat;) {
+    before = flat;
+    flat = flat.replace(/\{[^{}]*\}/g, ';');
+  }
+  return flat;
+};
+const valueAt = (level: string, name: string) =>
+  [...level.matchAll(new RegExp(`(?:^|[\\s;{}])${name}\\s+([^;]+);`, 'g'))].at(-1)?.[1].trim();
+
+/**
+ * The server block a deployment's ContentService routes are included in, and
+ * what lies outside every server block (the http context, as each file is
+ * included there).
+ */
+function serverOf(file: string): { server: string; http: string } {
+  const text = masked(readFileSync(join(__dirname, file), 'utf8'));
+  const at = text.search(/(?:^|[\s;{}])include\s+\/etc\/nginx\/common\/routes(-core)?\.conf;/);
+  if (at === -1) throw new Error(`${file} includes no ContentService routes`);
+  const servers = [...text.matchAll(/(?:^|\s)server\s*\{/g)].map((m) => {
+    const open = m.index + m[0].length - 1;
+    return { start: m.index, open, close: closing(text, open) };
+  });
+  const around = servers.find((s) => s.open < at && at < s.close);
+  if (!around) throw new Error(`${file}'s routes are in no server block`);
+  let http = text;
+  for (const s of [...servers].reverse()) http = http.slice(0, s.start) + http.slice(s.close + 1);
+  return { server: ownLevel(text.slice(around.open + 1, around.close)), http: ownLevel(http) };
+}
+
+/** The bytes a `client_max_body_size` value allows; 0 is no limit. */
+function bodyBytes(value: string): number {
+  const parsed = /^(\d+)([kKmMgG]?)$/.exec(value);
+  if (!parsed) return NaN;
+  const unit: Record<string, number> = { '': 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 };
+  const bytes = Number(parsed[1]) * unit[parsed[2].toLowerCase()];
+  return bytes === 0 ? Infinity : bytes;
+}
+
+/** A directive's value at the location nginx chooses for a URL, in a deployment's file. */
+function applied(file: string, within: Location[], url: string, name: string, fallback: string) {
+  const location = nginxLocation(url, within);
+  if (!location) throw new Error(`no location for ${url} in ${file}`);
+  const { server, http } = serverOf(file);
+  return (
+    [ownLevel(location.body), server, http].map((level) => valueAt(level, name)).find(Boolean) ??
+    fallback
+  );
+}
+
+/**
+ * The custom interactors' uploads and token reads are node's on beta alone
+ * (spec 033 T026): each other server's token store is converted and compared
+ * first (T025), then the route moves there (T025a). Locally and through the dev proxy too, as on beta. An upload
+ * reaches node whole wherever it is answered: request buffering on, and no
+ * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
+ * (research R6), never nginx's, and never one cut off on the way.
+ */
+describe('the custom interactors, on beta alone', () => {
+  const UPLOADS = [
+    '/ContentService/interactors/upload/tuple/content',
+    '/ContentService/interactors/upload/tuple/form/',
+    '/ContentService/interactors/upload/tuple/url?name=x&url=https%3A%2F%2Fexample.org%2Fa.txt',
+    '/ContentService/interactors/upload/psicquic/url',
+  ];
+  const TOKENS = [
+    '/ContentService/interactors/token/0123456789abcdef0123456789abcdef',
+    '/ContentService/interactors/token/PSI--2033818852/',
+    '/ContentService/interactors/token/PSI-0',
+  ];
+  const NEIGHBOURS = [
+    '/ContentService/interactors/upload/tuple',
+    '/ContentService/interactors/upload/tuple/contents',
+    '/ContentService/interactors/upload/tuple/form/x',
+    '/ContentService/interactors/upload/psicquic/url/x',
+    '/ContentService/interactors/upload/psicquic',
+    '/ContentService/interactors/token',
+    '/ContentService/interactors/token/',
+    '/ContentService/interactors/token/T1/x',
+    '/ContentService/interactors/tokens/T1',
+  ];
+  const deployment = (name: string) => {
+    if (name === 'local.conf') return localLocations;
+    const text = readFileSync(join(__dirname, name), 'utf8');
+    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+    if (at === -1) throw new Error(`${name} does not include routes.conf`);
+    return [...parse(text.slice(0, at)), ...locations];
+  };
+  for (const url of [...UPLOADS, ...TOKENS]) {
+    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'node', 'node', true]);
+    });
+    for (const name of ['release.conf', 'production.conf'])
+      it(`leaves ${url} to Java in ${name}`, () => {
+        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
+      });
+  }
+  for (const url of NEIGHBOURS)
+    it(`leaves ${url} to Java everywhere`, async () => {
+      expect([
+        url,
+        nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, localLocations),
+        await proxySendsToNode(url),
+      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+    });
+
+  // The release server's own locations (site-local/release/*.conf, inside its
+  // server block, after the routes) are written as ^~ prefixes, which nginx
+  // tries before any regex: one that took these paths would send them past
+  // node, and past the body check below. None of the examples may. (The
+  // http-level site-local/*.conf holds other hosts' server blocks, which
+  // this host's requests never reach.)
+  const SITE_LOCAL = join(__dirname, 'site-local-examples/release');
+  for (const name of readdirSync(SITE_LOCAL).filter((f) => f.endsWith('.conf')))
+    it(`takes none of these paths in the release server's ${name} example`, () => {
+      const own = parse(readFileSync(join(SITE_LOCAL, name), 'utf8'));
+      expect(own.length, 'no location read').toBeGreaterThan(0);
+      for (const url of [...UPLOADS, ...TOKENS]) {
+        const path = url.split('?')[0];
+        const takes = own.filter((l) =>
+          l.kind === '='
+            ? l.path === path
+            : l.kind.startsWith('~')
+              ? new RegExp(l.path, l.kind === '~*' ? 'i' : '').test(path)
+              : path.startsWith(l.path)
+        );
+        expect([url, takes.map((l) => l.path)]).toEqual([url, []]);
+      }
+    });
+
+  // Wherever an upload is answered, node now or Java until the route moves
+  // there: a body one byte past UPLOAD_MAX_BYTES must reach the service, so
+  // that the 413 is the service's own, and whole, as buffering sends it.
+  const max = settings.uploadMaxBytes();
+  for (const name of ['dev.conf', 'local.conf', 'release.conf', 'production.conf'])
+    for (const url of UPLOADS)
+      it(`lets an upload past UPLOAD_MAX_BYTES reach ${url} whole in ${name}`, () => {
+        const size = applied(name, deployment(name), url, 'client_max_body_size', '1m');
+        const buffering = applied(name, deployment(name), url, 'proxy_request_buffering', 'on');
+        expect([name, url, size, bodyBytes(size) > max, buffering]).toEqual([
+          name,
+          url,
+          size,
+          true,
+          'on',
+        ]);
+      });
 });
 
 /**

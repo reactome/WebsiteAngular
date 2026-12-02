@@ -95,12 +95,12 @@ export const TYPES: Record<string, string> = {
   SimpleEvent: 'projects/contract/person',
   PathwayBrowserNode: 'projects/contract/locations',
   InteractionWithEntities: 'projects/contract/interactors',
+  DBInfo: 'projects/contract/graph-core',
+  Ref: 'projects/contract/graph',
 };
 
 /** The names in TYPES that are whole modules, read as namespaces (`Search.Result`). */
 export const MODULES: ReadonlySet<string> = new Set(['Search', 'EventsHierarchy']);
-
-const UPLOAD = 'an upload is stored for good, so none is recorded';
 
 // One call per line reads as a table.
 // prettier-ignore
@@ -116,8 +116,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchInteractorData', http: 'POST', route: ['/interactors/static/molecules/details', '/interactors/psicquic/molecules/{resource}/details'], type: 'DrawnInteractors' },
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getCustomInteractorsByAcc', http: 'GET', route: '/interactors/static/molecule/enhanced/{acc}/details', type: 'CustomInteraction[]' },
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getPsicquicResources', http: 'GET', route: '/interactors/psicquic/resources', type: 'PsicquicResource[]' },
-  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getInteractorsToken', http: 'POST', route: '/interactors/upload/{kind}/{source}', type: 'InteractorToken', gap: UPLOAD },
-  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchCustomInteractors', http: 'POST', route: '/interactors/token/{token}', type: 'DrawnInteractors', gap: UPLOAD },
+  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'getInteractorsToken', http: 'POST', route: '/interactors/upload/{kind}/{source}', type: 'InteractorToken' },
+  { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchCustomInteractors', http: 'POST', route: '/interactors/token/{token}', type: 'DrawnInteractors' },
   { file: `${PB}/reacfoam/reacfoam.service.ts`, method: 'fetchEventsHierarchy', http: 'GET', route: '/data/eventsHierarchy/{taxId}', type: 'EventsHierarchy.Data[]' },
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', http: 'GET', route: '/citation/static/{id}', type: 'text' },
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', n: 2, http: 'GET', route: '/citation/pathway/{id}', type: 'PathwayCitation', gap: 'the recordings never cite a pathway' },
@@ -135,6 +135,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/event.service.ts`, method: 'fetchEventAncestors', http: 'GET', route: '/data/event/{id}/ancestors', query: { includeRef: null }, type: 'Event[][]' },
   { file: `${PB}/services/general.service.ts`, method: 'version', http: 'GET', route: '/data/database/version', type: 'number' },
   { file: `${PB}/services/general.service.ts`, method: 'version', n: 2, http: 'GET', route: '/data/database/version', type: 'number', indirect: 'another deployment, named by the profile' },
+  { file: `${WEB}/services/stats.service.ts`, method: 'info', http: 'GET', route: '/data/database/info', type: 'DBInfo<Ref>' },
   { file: `${PB}/services/icon.service.ts`, method: 'fetchIcon', http: 'GET', route: '/search/query', query: { types: 'Icon' }, type: 'Search.IconResult' },
   { file: `${PB}/services/participant.service.ts`, method: 'getParticipants', http: 'GET', route: '/data/participants/{id}', type: 'Participant[]' },
   { file: `${PB}/details/common/object-tree/object-tree.component.ts`, method: 'findDiagrams', http: 'GET', route: '/data/participants/{id}', type: 'Participant[]' },
@@ -184,7 +185,7 @@ export const CALLS: Call[] = [
   { file: `${WEB}/services/icon.service.ts`, method: 'getIcon', http: 'GET', route: '/search/icon/{id}', type: 'IconEntry' },
   { file: `${WEB}/services/search.service.ts`, method: 'search', http: 'GET', route: '/search/query', type: 'SearchResult' },
   { file: `${WEB}/services/search.service.ts`, method: 'getFacets', http: 'GET', route: '/search/facet_query', type: 'FacetResponse' },
-  { file: `${WEB}/services/search.service.ts`, method: 'getAllFacets', http: 'GET', route: '/search/facet', type: 'FacetResponse', gap: 'the recordings always search with a query' },
+  { file: `${WEB}/services/search.service.ts`, method: 'getAllFacets', http: 'GET', route: '/search/facet', type: 'FacetResponse' },
   { file: `${WEB}/services/search.service.ts`, method: 'getSuggestedTerms', http: 'GET', route: '/search/suggest', type: 'string[]' },
   { file: `${WEB}/services/search.service.ts`, method: 'getSpellCheckTerms', http: 'GET', route: '/search/spellcheck', type: 'string[]' },
 ];

@@ -251,11 +251,108 @@ description: 'Task list for the embeddable Reactome pathway diagram'
 
 - [x] T041 Decide #339 with this in place. `PathwayBrowser` is superseded by `reactome-diagram-element` plus the `reactome` app. Remove it, or make it build and add it to CI; record which, and why, on #339. Decide `WebsiteAngular` the same way.
   - **As built**: both removed (user's decision, 2 Oct 2026), with the files only they reached (knip-confirmed), the `<pathway-browser>` element and `ANGULAR_ELEMENTS_SETUP.md`, and the two analogjs packages only PathwayBrowser's `ng test` target used. The site's build is unchanged.
-- [ ] T042 Update #322's or a new tracking issue, `RELEASE-TESTING.md` (a section on testing the embed on DEV before a release), and memory: where the embed is served, and the per-element-injector design.
-- [ ] T043 Production: `npm run build` does not build the embed (only `build:beta` does), so a production deployment serves no `/embed/diagram/v1/` until its build runs `npm run build:embed`. And the production build's `deployUrl` and `embed-production` profile name reactome.org outright, so a production build tested on DEV before a release would load its chunks and data from PROD. Settle both with the release process before the first production release that carries the embed.
-- [ ] T044 A partner page running zone.js (an Angular app of its own, or anything that loads zone.js) patches the element's listeners too, so our events would trigger the partner's change detection. Suspected in review, not verified: check with a host page that loads zone.js, and if so, run the element's listeners outside the partner's zone.
-- [ ] T045 The diagram fits itself to its labels as soon as it is drawn, so one drawn before the web fonts arrive (a first visit, a slow font host) is framed differently from one drawn after -- measurably: 40,000 pixels of a 900 x 520 diagram. Cosmetic, and the site does the same. Consider fitting again once `document.fonts.ready` resolves, if the reader has not moved the view in between.
-- [ ] T046 On an illustrated pathway: report `entityhovered` (the illustration's regions do not go through the diagram's event stream), and make clearing the selection remove the region's outline (`EhldComponent.selectedElement` only ever applies one). Found in the Story 2 review.
+- [x] T042 Update #322's or a new tracking issue, `RELEASE-TESTING.md` (a section on testing the embed on DEV before a release), and memory: where the embed is served, and the per-element-injector design.
+  - **Done (PR #1099).** `RELEASE-TESTING.md` has a section, "The embeddable diagram": what
+    the embed is, that partners rely on the old address so it must keep working at the
+    cutover, and a row each for the code suite's two checks, the release check below, and
+    the one check that needs a person (a partner's own page after the cutover). The release
+    check is new: `e2e/release/embed.spec.ts` puts a partner's page on a made-up origin of
+    its own, answered in the browser, and loads the embed from the site under test both
+    ways: the supported address with `<reactome-diagram>`, and AllianceGenome's page as
+    written (`alliance-old-address.html`, its host changed to the site's), which loads the
+    old address. Each must draw, ask the site and no other Reactome host for its data (the
+    diagram files come from the download host, as for every deployment), and take its
+    loading picture from beside its code on the site, which must answer it with an image.
+    Run against beta: both pass. Seen failing there: the supported page loading the embed
+    from `/embed/diagram/v0/` (the diagram never draws), and, one at a time, the data, the
+    host list and the loading picture asserted against another origin. #322 is not the
+    place for this (it tracked Angular migrations, and is closed), so no issue was updated:
+    this spec and `RELEASE-TESTING.md` are the record. Where the embed is served, and how it
+    is tested, are in that section.
+- [x] T043 Production: `npm run build` does not build the embed (only `build:beta` does), so a production deployment serves no `/embed/diagram/v1/` until its build runs `npm run build:embed`. And the production build's `deployUrl` and `embed-production` profile name reactome.org outright, so a production build tested on DEV before a release would load its chunks and data from PROD. Settle both with the release process before the first production release that carries the embed.
+  - **Done (PR #1098), by choosing the host at run time.** Measured first: the site's image
+    (spec 032) already built and served the embed, but beta's build of it, so the release
+    server's copy drew beta's data and fetched its loading picture from beta. Its chunks were
+    already relative (an ES module's imports resolve against its own address); `deployUrl` only
+    reached the one inline `url()`. Now: the embed's served profiles take their host from where
+    the code was loaded (`host: 'script'`, `resolveHost` in `environments.ts`, from
+    `import.meta.url`), no configuration has a `deployUrl`, and the loading picture comes from
+    beside the code (a custom property `main.ts` sets). One build serves beta, the release server
+    and reactome.org, each from itself. `npm run build` builds the embed as well (`build:site` is
+    the site alone), through `scripts/build-site-and-embed.sh`, which takes one output root for
+    both builds (`<root>/reactome`, `<root>/reactome-diagram`, as `dist/` is laid out) and
+    refuses any other argument: npm appends `npm run build -- …` to the last command alone, so
+    `--output-path` once moved the site and left the embed building into `dist/`. Preflight
+    builds both that way, into its own directory. Checked: `environments.spec.ts` and
+    `deploy/site/embed.spec.ts` (which runs the script dry); the image's `check.sh` (no served
+    chunk names a host's `/embed/diagram/v1/`); and e2e, now that the e2e build has no
+    `deployUrl` and resolves its host from its script as the served builds do (its data served
+    beside it): the loading picture is the embed's, not the partner page's, and its
+    ContentService requests go to its code's origin, not the page's nor the build's fallback.
+    Each seen failing on a mutant. Whether production runs the site image or another build is
+    the project's owner's (T050).
+- [x] T044 A partner page running zone.js (an Angular app of its own, or anything that loads zone.js) patches the element's listeners too, so our events would trigger the partner's change detection. Suspected in review, not verified: check with a host page that loads zone.js, and if so, run the element's listeners outside the partner's zone.
+  - **Measured, 24 Nov 2026 (this PR): not so; nothing to change.** A partner page loading
+    zone.js 0.15, with a zone of its own that counts the tasks it runs, and the element from
+    beta (built from main at #1067), created three ways: outside the partner's zone, inside
+    it, and inside it after the element's code had loaded (as an app that renders it later
+    would). 60 pointer moves over the diagram and a click: the diagram sent 53
+    `entityhovered` and one `entityselected` each time, and the partner's zone ran **0**
+    tasks in all three. The measure was seen to count: a capturing `mousemove` listener of
+    the partner's own, in its zone, counted 61 for the same moves. (A listener on
+    `document` hears none of them, as the element keeps its events from the host page.) The
+    element is zoneless, and Angular runs its rendering in the root zone when zone.js is
+    present, so the diagram's own listeners are not registered in the partner's zone. The
+    script is kept outside the repository; no test is added, as the repository has no
+    zone.js to load.
+- [x] T045 The diagram fits itself to its labels as soon as it is drawn, so one drawn before the web fonts arrive (a first visit, a slow font host) is framed differently from one drawn after -- measurably: 40,000 pixels of a 900 x 520 diagram. Cosmetic, and the site does the same. Consider fitting again once `document.fonts.ready` resolves, if the reader has not moved the view in between.
+  - **Done (this PR), by drawing after the fonts rather than fitting again.** Cytoscape
+    measures a label once and keeps the size until the element's style changes, so a refit
+    once the fonts arrive would frame the same fallback-font sizes. The diagram now waits for
+    its label faces (Roboto 400 and 500, Roboto Mono 400 and 700, every subset the page
+    declares) before it draws, for at most 2 s (`diagram/diagram-fonts.ts`); a face that fails
+    or a slower font host draws as before. This applies to the Pathway Browser too. An e2e test
+    (`embed-diagram.spec.ts`) loads a diagram with the font files held 1.2 s, then again with
+    them in: on main the two zooms were 0.0906 and 0.0896; with this, the same. Unit tests
+    for the wait (`diagram-fonts.spec.ts`).
+- [x] T046 On an illustrated pathway: report `entityhovered` (the illustration's regions do not go through the diagram's event stream), and make clearing the selection remove the region's outline (`EhldComponent.selectedElement` only ever applies one). Found in the Story 2 review.
+  - **Done (this PR):** `EhldComponent` emits `regionHovered` (a region's stable id on
+    `mouseenter`, null on `mouseleave`), which the embed's illustration passes up and the
+    element reports as `entityhovered`, described as a selection is. The outline is applied by
+    an effect whose cleanup takes it off, so it goes when the selection moves or is cleared
+    from outside (`resetSelection()`, or the state's select set to null): this applies to the
+    site's Pathway Browser too. Two e2e tests on Programmed Cell Death's illustration
+    (`embed-diagram.spec.ts`), each seen failing on main: no `entityhovered` for a region; the
+    outline left on after `resetSelection()`.
+
+## Phase 8: The old widget's address, before the production cutover
+
+The spec left replacing the old widget at its old address to a later step (Assumptions).
+That step is due before the new stack serves reactome.org: AllianceGenome's site loads
+`https://reactome.org/DiagramJs/diagram/diagram.nocache.js` on every page (`agr_ui`,
+`index.html`, an `async` classic script), polls `typeof Reactome`, then calls
+`Reactome.Diagram.create({ placeHolder, width: 1130, height: 600 }).loadDiagram(id)`
+(`pathwayWidget.jsx`). On the new stack that address answers the site's own page with a
+200 (measured on beta, 25 Nov 2026), so the script fails, the polling gives up, and the
+gene page shows no diagram. Raised by the project's owner, 25 Nov 2026.
+
+- [x] T047 [US3] A copy of AllianceGenome's page exactly as written, the old address included: `specs/009-embeddable-diagram/host-page/alliance-old-address.html` (an `async` script at `<host>/DiagramJs/diagram/diagram.nocache.js`, the poll, `create` with their placeholder and size, `loadDiagram`) and a test in `e2e/embed-legacy-api.spec.ts` that the diagram draws there. Seen failing first: today the address is the site's page. (PR #1087)
+- [x] T048 [US3] Serve the new loader at the old address: nginx `location = /DiagramJs/diagram/diagram.nocache.js` in every deployment's configuration (and whatever the loader then fetches, since it takes its base from its own address: either `/DiagramJs/diagram/` aliased to the embed's folder, or the loader told its base), with `Access-Control-Allow-Origin: *` and the loader's short cache. Record the choice against the stopgap of serving the old widget's own files there. `deploy/nginx/test-config.sh` checks the address answers JavaScript, not the site's page. Done in serve-prod, where the embed is already served, so every deployment has it with no nginx change: the address answers the embed's loader (`no-cache`, cross-origin headers), and the loader, seeing it was loaded from there, loads the diagram's code from `/embed/diagram/v1/`. Anything else under `/DiagramJs/` is a 404, not the site's page. The old widget's own files were not used: they are the retired GWT build, and would show a different diagram from the site's. Checked by serve-prod's unit tests and the site image's `check.sh` (PR #1087).
+- [x] T049 [US4] The other addresses AllianceGenome's gene page uses, checked on the new stack in `e2e/partner-links.spec.ts`: `/PathwayBrowser/#/{stId}`, `/content/detail/{stId}`, `/documentation/inferred-events`, `/ContentService/exporter/reaction/{stId}.{ext}`, `/ContentService/data/mapping/{resource}/{id}/pathways` and `/reactions` (real identifiers looked up first). The exporter images and the old Pathway Browser link were covered already; added: both mapping endpoints for a mouse gene as AllianceGenome asks (`MGI`, the bare number), a reaction's page and the inferred-events page (PR #1087).
+- [ ] T050 Before the production cutover (the project's owner): T047 run against the stack that will serve reactome.org, and AllianceGenome told of the supported address (`/embed/diagram/v1/reactome-diagram.js`, the same interface), so they can move to it in their own time; the old address stays served until they have. Also then: a page that loads the old address through a redirecting host (`www.`, or `http://`) gets the loader, but the diagram's code is then asked for on that host and the redirect carries no cross-origin header, so it is refused; the partner loads it from `https://reactome.org`, but check any other old-widget users, or answer those redirects with `Access-Control-Allow-Origin`. The loader now loads the diagram and its fonts on every page that includes it, as the old widget loaded itself; worth saying when the partner is told. Purge any cached copy of the old `diagram.nocache.js` at the cutover.
+  - **Note (T043):** the embed's data host is now whatever host serves its code, not a host
+    written into the build. So a mirror or proxy of the code (a partner copying it to its own
+    server, a CDN in front of another host) asks itself for data, and gets none unless it serves
+    `/ContentService/` too. And a host that serves the code but redirects the rest (a `www.`
+    that answers `/embed/` itself and redirects `/ContentService/`) has the data requests
+    redirected, which are refused unless the redirect carries `Access-Control-Allow-Origin`,
+    as for the code's request above. (Where the code's own request is redirected, its address
+    is the one redirected to, and its data comes from there.)
+  - **Note (T042):** the first part now has a check to run: `e2e/release/embed.spec.ts`,
+    `E2E_BASE_URL=https://<that stack> npx playwright test --project=release e2e/release/embed.spec.ts`.
+    It loads both addresses from a page on another origin and checks the diagram draws, with
+    its data and loading picture from that stack. Run by the owner against the production
+    stack before the cutover; it has been run against beta only.
 
 ## Dependencies & Execution Order
 

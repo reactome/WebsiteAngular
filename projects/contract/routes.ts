@@ -5,10 +5,23 @@
 // is listed there as not yet in the contract.
 import type { PathwayCitation } from './citation.ts';
 import type { JsogReference } from './graph.ts';
-import type { GraphObject } from './graph-core.ts';
+import type { Disease, Species } from './graph.ts';
+import type {
+  AnyPathway,
+  Event,
+  GraphObject,
+  PhysicalEntity,
+  ReactionLikeEvent,
+  ReferenceEntity,
+  TopLevelPathway,
+} from './graph-core.ts';
 import type {
   Contributor,
   DoiPathway,
+  BareSpecies,
+  ComponentOfEntry,
+  DiscoverDataset,
+  EventProjection,
   InstanceReferrals,
   SchemaAttribute,
   SchemaNode,
@@ -17,9 +30,12 @@ import type {
 } from './content.ts';
 import type {
   CustomInteraction,
+  CustomPsicquicResource,
   InteractionWithEntities,
   Interactors,
   PsicquicResource,
+  ResourceInteractors,
+  TupleResult,
 } from './interactors.ts';
 import type { ExpressionAnswer } from './expression.ts';
 import type { EventsHierarchyNode } from './events-hierarchy.ts';
@@ -63,6 +79,15 @@ export interface Routes {
   'GET /ContentService/interactors/static/molecule/{id}/details': Interactors;
   'POST /ContentService/interactors/static/molecules/details': Interactors;
   'GET /ContentService/interactors/psicquic/resources': PsicquicResource[];
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': ResourceInteractors;
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/details': ResourceInteractors;
+  'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': ResourceInteractors;
+  'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': ResourceInteractors;
+  'POST /ContentService/interactors/token/{token}': ResourceInteractors;
+  'POST /ContentService/interactors/upload/tuple/form': TupleResult;
+  'POST /ContentService/interactors/upload/tuple/content': TupleResult;
+  'POST /ContentService/interactors/upload/tuple/url': TupleResult;
+  'POST /ContentService/interactors/upload/psicquic/url': CustomPsicquicResource;
   'GET /ContentService/interactors/static/molecule/enhanced/{id}/details': CustomInteraction[];
   'GET /ContentService/interactors/static/molecule/{id}/withEntities': InteractionWithEntities[];
   'GET /ContentService/search/query': GroupedResult<SearchEntry>;
@@ -80,4 +105,26 @@ export interface Routes {
   'GET /ContentService/search/diagram/{pathwayId}/flag': DiagramFlagResult;
   'GET /ContentService/search/fireworks/flag': SpeciesOverviewFlagResult;
   'GET /ContentService/expression/{id}': ExpressionAnswer;
+  // The routes the release check asks (spec 032, T032). Outside the enhanced
+  // query a related object already written is referred to by its dbId.
+  'GET /ContentService/data/species/main': Species<number>[];
+  'GET /ContentService/data/species/all': (Species<number> | BareSpecies)[];
+  'GET /ContentService/data/pathways/top/{id}': TopLevelPathway<number>[];
+  'GET /ContentService/data/query/{id}': GraphObject<number> | BareSpecies;
+  'GET /ContentService/data/discover/{id}': DiscoverDataset;
+  'GET /ContentService/data/event/{id}/ancestors': EventProjection[][];
+  // An event already written in the list appears again as its dbId.
+  'GET /ContentService/data/pathway/{id}/containedEvents': (Event<number> | number)[];
+  'GET /ContentService/data/participants/{id}/participatingPhysicalEntities': PhysicalEntity<number>[];
+  'GET /ContentService/data/participants/{id}/referenceEntities': ReferenceEntity<number>[];
+  'GET /ContentService/data/complex/{id}/subunits': PhysicalEntity<number>[];
+  'GET /ContentService/data/entity/{id}/componentOf': ComponentOfEntry[];
+  'GET /ContentService/data/entity/{id}/otherForms': PhysicalEntity<number>[];
+  'GET /ContentService/data/pathways/low/entity/{id}': AnyPathway<number>[];
+  'GET /ContentService/data/pathways/low/diagram/entity/{id}': AnyPathway<number>[];
+  'GET /ContentService/data/mapping/{resource}/{identifier}/pathways': AnyPathway<number>[];
+  'GET /ContentService/data/mapping/{resource}/{identifier}/reactions': ReactionLikeEvent<number>[];
+  'GET /ContentService/data/diseases': Disease<number>[];
+  'GET /ContentService/interactors/static/molecule/{id}/summary': Interactors;
+  'GET /ContentService/references/mapping/{identifier}': ReferenceEntity<number>[];
 }

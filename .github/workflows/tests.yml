@@ -68,14 +68,12 @@ jobs:
       - name: Compile CMS content
         run: npm run stage:content
 
-      - name: Build the app
+      # The site and the embeddable diagram (spec 009), which is served to
+      # other sites' pages: a deployment of the site serves both, so `npm run
+      # build` builds both (T043), the diagram with its size budget. Two
+      # angular.json projects rotted unbuilt before (#339).
+      - name: Build the app and the embeddable diagram
         run: npm run build
-
-      # The embeddable diagram (spec 009) is served to other sites' pages and is
-      # built by nothing else, so it is built here on every change, with its
-      # size budget. Two angular.json projects rotted unbuilt before (#339).
-      - name: Build the embeddable diagram
-        run: npm run build:embed
 
       # Lint errors must be zero -- eslint.config.js only marks a rule "error"
       # once the codebase is clean of it, so an error is always a new violation.
@@ -154,6 +152,62 @@ jobs:
       - name: Its answers over the fixture graph
         run: deploy/java-library/check.sh java-library
 
+  site-image:
+    # The site's own image (spec 032 T007, T008): the build beta serves and
+    # serve-prod.js to serve it, for a host with no Node of its own. Built and
+    # run here as such a host would run it. The image publish (T009) does not
+    # push this one: it builds the image again from the same commit, after
+    # Tests passes. CI's alone: preflight builds no images.
+    name: Site image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -f deploy/site/Dockerfile -t site .
+      - name: It serves the site, as the deployment it is told it is
+        run: deploy/site/check.sh site
+
+  images:
+    # The other images publish-images.yml publishes (spec 032 T033), built here
+    # exactly as it builds them: the same Dockerfile, context and build
+    # arguments, leg for leg (tools/workflows.spec.ts holds the two lists
+    # together). A broken Dockerfile then fails its pull request, rather than
+    # failing the publish after the merge and leaving every image's `main` tag
+    # where it was. The site's image is the job above, nginx's the nginx job
+    # (deploy/nginx/test-config.sh). Built on every run, never skipped by a
+    # path filter: a skipped job would read as passed. Nothing is pushed.
+    name: Image (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    # render's, the largest, installs Chromium and its system libraries; it
+    # takes under two minutes, so a hang shows well before this.
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: content-node
+            dockerfile: deploy/content-node/Dockerfile
+          - name: render
+            dockerfile: deploy/render-service/Dockerfile
+          - name: analysis-gateway
+            dockerfile: deploy/analysis-gateway/Dockerfile
+          # reactome-mcp's main as of the build, fetched over git: no token,
+          # and none of GitHub's API limits (deploy/mcp/Dockerfile).
+          - name: mcp
+            dockerfile: deploy/mcp/Dockerfile
+    steps:
+      - uses: actions/checkout@v7
+      # Publish's command less its tag and label. None of these four takes a
+      # build argument there; one that gains one fails the check until it is
+      # passed here too.
+      - name: Build the image
+        env:
+          DOCKERFILE: ${{ matrix.dockerfile }}
+        run: |
+          set -euo pipefail
+          docker build -f "$DOCKERFILE" .
+
   e2e:
     # The code suite only: "is the code right?". The release checks -- every
     # top-level pathway draws, every download link resolves, the version and news
@@ -171,7 +225,7 @@ jobs:
     # package.json: the browsers in the image are the ones that version drives,
     # and tools/workflows.spec.ts fails while the two differ.
     container:
-      image: mcr.microsoft.com/playwright:v1.64.1-resolute
+      image: mcr.microsoft.com/playwright:v1.65.1-resolute
       # Chromium uses shared memory freely; the container's default is small.
       options: --ipc=host
     timeout-minutes: 25

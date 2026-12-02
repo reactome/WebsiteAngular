@@ -1,0 +1,23 @@
+.report {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.report__line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.85em;
+  min-height: 1.5em;
+}
+
+.report__action {
+  min-width: 0;
+}
+
+/* Cloudflare's check, while it is shown (spec 031, User Story 4): its own box, under the line */
+.report__check {
+  min-height: 65px;
+}

@@ -2,12 +2,18 @@
 // light-on-dark throughout. The one bright colour is reserved for the release
 // markers -- the single thing worth noticing in the list.
 :host {
-  --news-ink: #ffffff;
-  --news-ink-soft: rgb(255 255 255 / 72%);
-  --news-ink-faint: rgb(255 255 255 / 55%);
-  --news-spine: rgb(255 255 255 / 22%);
-  --news-release: #7fe3c4; // mint: bright against teal without fighting it
-  --news-chip: rgb(255 255 255 / 12%);
+  // The panel's ink (tile.component.scss): white on the dark panel, teal on a
+  // light one; the shades are that ink faded, so they follow it.
+  --news-ink: var(--panel-ink, #ffffff);
+  --news-ink-soft: color-mix(in srgb, var(--news-ink) 90%, transparent);
+  // Not under 88%: the brand teal faded further falls below 4.5:1 on white (axe, 24 Nov 2026).
+  --news-ink-faint: color-mix(in srgb, var(--news-ink) 88%, transparent);
+  --news-spine: color-mix(in srgb, var(--news-ink) 22%, transparent);
+  --news-release: var(
+    --panel-release,
+    #7fe3c4
+  ); // mint on the dark panel: bright against teal without fighting it
+  --news-chip: color-mix(in srgb, var(--news-ink) 12%, transparent);
 
   display: block;
   color: var(--news-ink);
@@ -81,6 +87,8 @@
 
 // Markers -----------------------------------------------------------------
 .news-marker {
+  // Both kinds the same width, borders included.
+  box-sizing: border-box;
   position: absolute;
   left: -5.4rem;
   top: 0.1rem;
@@ -95,8 +103,8 @@
   min-width: 2.9rem;
   padding: 0.1rem 0.35rem;
   border-radius: 3px;
-  background: rgb(127 227 196 / 14%);
-  border: 1px solid rgb(127 227 196 / 70%);
+  background: color-mix(in srgb, var(--news-release) 14%, transparent);
+  border: 1px solid color-mix(in srgb, var(--news-release) 70%, transparent);
   color: var(--news-release);
   font-family: 'Roboto Mono', ui-monospace, monospace;
   font-size: 0.72rem;
@@ -104,14 +112,17 @@
   letter-spacing: 0.02em;
 }
 
-// Everything else: a quiet node on the spine.
+// Everything else: the same box, saying "News" (outreach, 24 Nov 2026): a
+// release's box beside a small dot out of line read as a mistake.
 .news-marker--note {
-  left: -1.2rem;
-  width: 7px;
-  height: 7px;
-  margin-top: 0.42rem;
-  border-radius: 50%;
-  background: var(--news-spine);
+  min-width: 2.9rem;
+  padding: 0.1rem 0.35rem;
+  border-radius: 3px;
+  background: var(--news-chip);
+  border: 1px solid var(--news-spine);
+  color: var(--news-ink-faint);
+  font-size: 0.68rem;
+  box-sizing: border-box;
   transition: background 150ms ease;
 }
 
@@ -148,16 +159,10 @@
     color 150ms ease;
 }
 
-// The newest item leads: larger, with one line of context. This is what breaks
-// the wall of identically sized links.
+// The newest item leads with one line of context, at the same headline size
+// as the rest: one form for every entry (outreach, 24 Nov 2026).
 .is-lead {
   padding-bottom: 1.1rem;
-
-  .news-headline {
-    font-size: 1.22rem;
-    font-weight: 600;
-    letter-spacing: -0.01em;
-  }
 }
 
 .news-summary {
@@ -178,7 +183,8 @@
   }
 
   .news-marker--note {
-    background: var(--news-release);
+    background: color-mix(in srgb, var(--news-release) 14%, transparent);
+    color: var(--news-release);
   }
 }
 
@@ -199,14 +205,12 @@
     }
   }
 
-  .news-marker--release {
+  // Both kinds of marker the same here too: on their own line, above the date.
+  .news-marker--release,
+  .news-marker--note {
     position: static;
     display: inline-flex;
     margin-bottom: 0.2rem;
-  }
-
-  .news-marker--note {
-    left: -1.2rem;
   }
 }
 

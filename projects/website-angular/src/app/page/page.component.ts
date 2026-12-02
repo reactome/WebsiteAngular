@@ -1,3 +1,4 @@
+import { PageHeaderComponent } from '../reactome-components/page-header/page-header.component';
 import { ChangeDetectorRef, Component, ElementRef, inject, OnInit } from '@angular/core';
 import { PageLayoutComponent } from '../page-layout/page-layout.component';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -8,7 +9,8 @@ import addImageSizes from '../../utils/addImageSizes';
 import renderContentBody from '../../utils/renderContentBody';
 import sanitize from '../../utils/sanitize';
 import { StatsService } from '../../services/stats.service';
-import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml, Title } from '@angular/platform-browser';
+import { pageTitle } from '../../utils/page-title';
 import { ViewportScroller } from '@angular/common';
 import loadHubspotMeetingsIfPresent from '../../utils/loadHubspotMeetingsIfPresent';
 import { applyRelease, needsRelease, releaseWithin } from './release-placeholder';
@@ -17,7 +19,7 @@ import { IS_CURATOR } from '../../../../pathway-browser/src/environments/environ
 
 @Component({
   selector: 'app-page',
-  imports: [PageLayoutComponent, RouterLink],
+  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink],
   templateUrl: './page.component.html',
   styleUrl: './page.component.scss',
 })
@@ -56,7 +58,7 @@ export class PageComponent implements OnInit {
     this.route.url.subscribe((segments) => {
       const [section] = segments;
       if (!section) {
-        this.notFound = true;
+        this.markNotFound();
         this.cdr.markForCheck();
         return;
       }
@@ -77,6 +79,14 @@ export class PageComponent implements OnInit {
     });
   }
 
+  private title = inject(Title);
+
+  /** A page we do not have: said in the tab too, which kept the site's name alone. */
+  private markNotFound(): void {
+    this.notFound = true;
+    this.title.setTitle(pageTitle('Page not found'));
+  }
+
   private async loadPage(pageType: string, slug: string) {
     this.loading = true;
     this.error = null;
@@ -88,6 +98,7 @@ export class PageComponent implements OnInit {
         void (async () => {
           if (page) {
             this.page = page;
+            this.title.setTitle(pageTitle(page.title));
             let html = await marked(page.body);
             if (needsRelease(html)) {
               const release = await releaseWithin(this.stats.getVersion(), { skip: IS_CURATOR });
@@ -117,7 +128,7 @@ export class PageComponent implements OnInit {
               this.scrollToRequestedAnchor();
             }, 0);
           } else {
-            this.notFound = true;
+            this.markNotFound();
             this.loading = false;
             this.cdr.markForCheck();
           }
@@ -128,7 +139,7 @@ export class PageComponent implements OnInit {
         // exist" arrives as a 404 on that file rather than as a null body --
         // which is why the null branch above never fires for a missing page.
         if (err instanceof HttpErrorResponse && err.status === 404) {
-          this.notFound = true;
+          this.markNotFound();
         } else {
           this.error = 'Error loading page.';
           console.error('Issue Loading Page: ', err);

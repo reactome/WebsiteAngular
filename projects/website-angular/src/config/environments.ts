@@ -18,6 +18,7 @@ type SiteVariant = 'main' | 'curator';
 export type ProfileName =
   | 'production'
   | 'beta'
+  | 'release'
   | 'development'
   | 'curator'
   | 'curator-local'
@@ -81,9 +82,17 @@ export interface SiteProfile {
    * reaction-diagram exporter among them. Pointing beta at reactome.org by name
    * therefore breaks reaction pages, which is precisely what happened while this
    * field was a fixed string. A site should talk to itself.
+   *
+   * `'script'` is the same idea for code that runs on someone else's page (the
+   * embeddable diagram): wherever this code was loaded from, not the page's
+   * origin, which is the partner's. One build then serves beta, the release
+   * server and reactome.org, each from itself (spec 009, T043).
    */
-  host: 'origin' | string;
-  /** Used when `host` is `'origin'` and there is no window: SSR, unit tests. */
+  host: 'origin' | 'script' | string;
+  /**
+   * Used when `host` is `'origin'` and there is no window (SSR, unit tests), or
+   * `'script'` and the code was not loaded over HTTP.
+   */
   originFallback?: string;
   /**
    * Path appended to the host for the graph API. The curator site serves it
@@ -145,28 +154,50 @@ export interface SiteProfile {
 
 const S3 = 'https://download.reactome.org';
 
+/**
+ * Deployments chosen when the site is served, by serve-prod.js's SITE_PROFILE,
+ * which writes `window.__APP_ENV` into the page (read by runtimeProfileName
+ * below). Every other deployment is one build's APP_ENV.
+ *
+ * One name is both, and only one: `production`. It is what a build with no
+ * name is for (getProfile below) and the configuration every production-shaped
+ * build extends, so a build names it whatever this list says; and reactome.org
+ * runs the published site image with SITE_PROFILE=production (specs/032 T034),
+ * as the release server runs it with `release`. Both ways it is the same
+ * deployment, served from its own origin. Any other name reached two ways would
+ * be two deployments sharing hosts by accident, and environments.spec.ts
+ * refuses one.
+ */
+export const RUNTIME_PROFILES: readonly ProfileName[] = ['release', 'production'];
+
 export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
   production: {
-    // The published artifact: `deploy.yml` builds this and syncs it to
-    // s3://<bucket>/<version>/website/. It is served from the bucket, not from a
-    // host that proxies the services -- so unlike the deployments below it
-    // cannot use its own origin. download.reactome.org answers 403 for
-    // /ContentService, and every call would fail.
+    // reactome.org, the public site. It runs the published site image (beta's
+    // build) behind the nginx stack, with SITE_PROFILE=production choosing this
+    // row at run time (RUNTIME_PROFILES above), its image pinned to a release
+    // tag (specs/032 T034).
     //
-    // It names beta because beta is the only host serving the whole set the app
-    // needs. reactome.org has no /RenderService and no /overlays, so figure
-    // rendering and overlays would be dead there today. When those move to
-    // reactome.org this becomes one line.
+    // Its own origin, as beta and the release server: its nginx proxies
+    // /ContentService, the render and analysis services and the rest itself
+    // (deploy/nginx/production.conf), so the site talks to itself. This row
+    // named beta while the build was served from a static file host, which
+    // could not answer the services itself; that copy is retired.
     //
-    // Cross-origin from the bucket works: ContentService and AnalysisService
-    // send Access-Control-Allow-Origin: *, and RenderService is only ever an
-    // <img src> or a download href, where CORS does not apply.
+    // As the build-time row was, each on purpose:
+    // - the public Google property, and only here (environments.spec.ts);
+    // - no React-to-Me answer, analysis summary or chat handoff: those are
+    //   reviewed on beta first, and absent means off;
+    // - no DeltaSignal: a per-deployment research feature, off unless a
+    //   deployment asks for it;
+    // - ReactomeGSA delivers to production's Analysis Service, the one this
+    //   site reads.
     variant: 'main',
-    host: 'https://beta.reactome.org',
+    host: 'origin',
+    originFallback: 'https://reactome.org',
     s3: S3,
     gsaServer: 'production',
     gtagId: 'G-EDHZ92GXZP',
-    versionFallback: 'https://beta.reactome.org/ContentService/data/database/version',
+    versionFallback: 'https://reactome.org/ContentService/data/database/version',
     schemaPath: '/dataSchema',
   },
   beta: {
@@ -198,6 +229,33 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
     schemaPath: '/dataSchema',
   },
 
+  release: {
+    // release.reactome.org: the release being staged, checked in the site
+    // production will run before it reaches production (specs/032). Beta's
+    // build, chosen at run time: serve-prod.js names this row when SITE_PROFILE
+    // says so (RUNTIME_PROFILES below), so the two hosts run one image.
+    //
+    // How it differs from beta, each on purpose:
+    // - no Google property: the host is not indexed, and its visits must land
+    //   in neither the public property nor anyone else's (like beta);
+    // - no DeltaSignal: a per-deployment research feature nobody has asked for
+    //   on this host, and its nginx routes no /api/ to a DeltaSignal service;
+    // - ReactomeGSA delivers to the release server's own Analysis Service,
+    //   which is the one this site reads there.
+    variant: 'main',
+    // As beta: each route answers 503 and its panel renders nothing where the
+    // host holds no signing key, so naming them is safe either way.
+    searchAnswerEndpoint: '/search-answer',
+    analysisSummaryEndpoint: '/analysis-summary',
+    chatHandoffEndpoint: '/chat-handoff',
+    host: 'origin',
+    originFallback: 'https://release.reactome.org',
+    s3: S3,
+    gsaServer: 'release',
+    versionFallback: 'https://release.reactome.org/ContentService/data/database/version',
+    schemaPath: '/dataSchema',
+  },
+
   development: {
     variant: 'main',
     // proxy.conf.js routes /api to DELTASIGNAL_BACKEND under the dev server;
@@ -219,11 +277,15 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
   },
   // The embeddable diagram (projects/reactome-diagram-element) runs on other
   // sites' pages, so its host is never 'origin': that would be the partner's
-  // own site, and every request would go there. No gtagId, on purpose -- a
-  // partner's visitors are not this site's to count.
+  // own site, and every request would go there. It is 'script', the host its
+  // code was loaded from, so the same build answers from beta, the release
+  // server or reactome.org, whichever serves it (spec 009, T043): the release
+  // server's image is beta's build, and named hosts sent its diagrams to beta.
+  // No gtagId, on purpose -- a partner's visitors are not this site's to count.
   'embed-production': {
     variant: 'main',
-    host: 'https://reactome.org',
+    host: 'script',
+    originFallback: 'https://reactome.org',
     s3: S3,
     gsaServer: 'production',
     versionFallback: 'https://reactome.org/ContentService/data/database/version',
@@ -231,16 +293,23 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
   },
   'embed-beta': {
     variant: 'main',
-    host: 'https://beta.reactome.org',
+    host: 'script',
+    originFallback: 'https://beta.reactome.org',
     s3: S3,
     gsaServer: 'dev',
     versionFallback: 'https://beta.reactome.org/ContentService/data/database/version',
     schemaPath: '/dataSchema',
   },
-  // The e2e dev server: requests there are answered from recordings.
+  // The e2e build, served by e2e/support/static-server.mjs with the data beside
+  // it, as the served builds' are: 'script' like them, so the e2e suite runs
+  // the way they resolve their host (e2e/embed-diagram.spec.ts checks the data
+  // comes from the code's origin). The fallback is the e2e dev server's, a host
+  // that a build resolving none would fall back to unnoticed: the recordings
+  // answer any origin.
   'embed-development': {
     variant: 'main',
-    host: 'http://localhost:4330',
+    host: 'script',
+    originFallback: 'http://localhost:4330',
     s3: S3,
     gsaServer: 'dev',
     versionFallback: 'http://localhost:4330/ContentService/data/database/version',
@@ -304,6 +373,31 @@ function runtimeProfileName(): string | undefined {
 
 export const SELECTED_PROFILE_NAME: string | undefined =
   runtimeProfileName() ?? buildTimeProfileName();
+
+/**
+ * Where a profile's services are, from where the page and this code came from.
+ *
+ * `page` is the page's origin and `script` the address this code was loaded
+ * from, each absent where there is none (SSR, unit tests). Only an HTTP(S)
+ * address names a host: a file the tests loaded does not.
+ */
+export function resolveHost(
+  profile: Pick<SiteProfile, 'host' | 'originFallback'>,
+  where: { page?: string; script?: string }
+): string {
+  if (profile.host === 'origin') return where.page ?? profile.originFallback ?? '';
+  if (profile.host === 'script') {
+    let origin: string | undefined;
+    try {
+      const url = new URL(where.script ?? '');
+      if (url.protocol === 'https:' || url.protocol === 'http:') origin = url.origin;
+    } catch {
+      // No address, or not one: the fallback below.
+    }
+    return origin ?? profile.originFallback ?? '';
+  }
+  return profile.host;
+}
 
 /**
  * The deployment a build is for.

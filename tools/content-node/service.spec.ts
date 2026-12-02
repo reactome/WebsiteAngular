@@ -26,8 +26,6 @@ import {
   locationsQuery,
   parseHierarchy,
   pathwayBrowserJson,
-  topPathwayJson,
-  topSpeciesMatch,
 } from './pathways-events-endpoints.ts';
 import { databaseObjectTsv, needsIncoming } from './data-query-endpoints.ts';
 import { deepShare } from './answers.ts';
@@ -41,7 +39,7 @@ import {
 } from './schema-endpoints.ts';
 import { personWhere } from './person-endpoints.ts';
 import { referenceEntityJson } from './reference-entities.ts';
-import { inDepthId, pathwayJson, resolveId, speciesFilter } from './objects.ts';
+import { inDepthId, resolveId, speciesFilter } from './objects.ts';
 import { javaError, javaJson, neo4jFailureMessage, notFound, timedOut } from './answers.ts';
 import {
   pathId,
@@ -56,14 +54,31 @@ import {
 let base: string;
 let server: Server;
 
+/**
+ * Services outside this host, which some endpoints call: here each points at a
+ * port that refuses at once. Left at their defaults, a request through every
+ * endpoint (cross-origin reads, below) reached Europe PMC and the PSICQUIC
+ * registry on the internet, and when they were slow the test outran its time
+ * while nothing here was wrong.
+ */
+const OUTSIDE = ['EUROPE_PMC_URL', 'PSICQUIC_REGISTRY_URL', 'TURNSTILE_VERIFY_URL'] as const;
+const before = new Map(OUTSIDE.map((key) => [key, process.env[key]]));
+
 beforeAll(async () => {
+  for (const key of OUTSIDE) process.env[key] = 'http://127.0.0.1:9/';
   await new Promise<void>((resolve) => {
     server = app().listen(0, '127.0.0.1', () => resolve());
   });
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  for (const [key, value] of before) {
+    if (value === undefined) delete process.env[key];
+    else process.env[key] = value;
+  }
+});
 
 /** Java's error envelope, from an answer that must be there. */
 const envelopeOf = (answer: { body: string } | undefined) => {
@@ -310,7 +325,7 @@ describe('the deep queries, held to their own share of the graph', () => {
   // connection; these routes -- a whole tree below an object, or every route
   // up to a diagram -- are the ones that can run for the full read timeout,
   // so they keep a smaller share of their own.
-  it('marks the in-depth, the /detail trees and identifier routes as deep', () => {
+  it('marks the in-depth, the /detail trees, identifier routes, expression and the sequence pages as deep', () => {
     // As a set: which is listed first is the order between families (R3).
     const deep = endpoints.filter((endpoint) => endpoint.deep).map((endpoint) => endpoint.path);
     expect(deep.sort()).toEqual([
@@ -320,6 +335,9 @@ describe('the deep queries, held to their own share of the graph', () => {
       '/ContentService/data/entity/{id}/in-depth',
       '/ContentService/data/event/{id}/in-depth',
       '/ContentService/data/pathways/low/diagram/identifier/{id}/allForms',
+      '/ContentService/data/referenceSequences',
+      '/ContentService/data/referenceSequences/identifiers',
+      '/ContentService/expression/{id}',
     ]);
   });
 
@@ -782,61 +800,6 @@ describe("eventProjection, graph-core's EventProjection as Java writes it", () =
       inferred: false,
       inDisease: false,
     });
-  });
-});
-
-describe('pathwayJson, a Pathway as graph-core serialises it', () => {
-  // Java's answer for R-HSA-162582 under /data/pathways/low/entity, 14 Oct 2026.
-  const node = {
-    dbId: 162582,
-    oldStId: 'REACT_111102',
-    displayName: 'Signal Transduction',
-    stId: 'R-HSA-162582',
-    stIdVersion: 'R-HSA-162582.13',
-    isInDisease: false,
-    isInferred: false,
-    maxDepth: 13,
-    name: ['Signal Transduction', 'Signaling Pathways'],
-    releaseDate: '2011-09-20',
-    releaseStatus: 'UPDATED',
-    speciesName: 'Homo sapiens',
-    hasDiagram: true,
-    hasEHLD: true,
-    diagramWidth: 631,
-    diagramHeight: 589,
-    lastUpdatedDate: '2023-06-07',
-    schemaClass: 'TopLevelPathway',
-  };
-
-  it("writes Java's keys in Java's order, and not the ones it leaves out", () => {
-    expect(JSON.stringify(pathwayJson(node))).toBe(
-      '{"dbId":162582,"displayName":"Signal Transduction","stId":"R-HSA-162582",' +
-        '"stIdVersion":"R-HSA-162582.13","isInDisease":false,"isInferred":false,"maxDepth":13,' +
-        '"name":["Signal Transduction","Signaling Pathways"],"releaseDate":"2011-09-20",' +
-        '"releaseStatus":"UPDATED","speciesName":"Homo sapiens","hasDiagram":true,"hasEHLD":true,' +
-        '"lastUpdatedDate":"2023-06-07","schemaClass":"TopLevelPathway","className":"TopLevelPathway"}'
-    );
-  });
-
-  it('writes isCanonical where Java declares it, and defaults hasEHLD to false', () => {
-    const { hasEHLD: _withoutEhld, ...withoutEhld } = node;
-    const keys = Object.keys(pathwayJson({ ...withoutEhld, isCanonical: 'true' }));
-    expect(keys.slice(keys.indexOf('hasDiagram'), keys.indexOf('hasDiagram') + 4)).toEqual([
-      'hasDiagram',
-      'hasEHLD',
-      'isCanonical',
-      'lastUpdatedDate',
-    ]);
-    expect(pathwayJson(withoutEhld)['hasEHLD']).toBe(false);
-  });
-
-  it('puts a definition after stIdVersion, and a doi after speciesName', () => {
-    const keys = Object.keys(pathwayJson({ ...node, definition: 'd', doi: '10.3180/x' }));
-    expect(keys.slice(3, 5)).toEqual(['stIdVersion', 'definition']);
-    expect(keys.slice(keys.indexOf('speciesName'), keys.indexOf('speciesName') + 2)).toEqual([
-      'speciesName',
-      'doi',
-    ]);
   });
 });
 
@@ -2128,10 +2091,14 @@ describe('fingerprintFiles, what /health hashes', () => {
 describe('writeResult, how a handler answer goes on the wire', () => {
   function recorder() {
     const calls: unknown[][] = [];
-    // The four methods writeResult calls on an Express response, recorded.
+    // The methods writeResult calls on an Express response, recorded.
     const recording = {
       status: (s: number) => (calls.push(['status', s]), recording),
       type: (t: string) => (calls.push(['type', t]), recording),
+      setHeader: (name: string, value: string) => (
+        calls.push(['setHeader', name, value]),
+        recording
+      ),
       send: (b: unknown) => (calls.push(['send', b]), recording),
       end: () => (calls.push(['end']), recording),
     };
@@ -2144,87 +2111,42 @@ describe('writeResult, how a handler answer goes on the wire', () => {
     writeResult(response, { status: 200, body: { a: '\u001f' } });
     expect(calls).toEqual([
       ['status', 200],
-      ['type', 'application/json'],
-      ['send', '{"a":"\\u001F"}'],
+      ['setHeader', 'Content-Type', 'application/json;charset=UTF-8'],
+      ['send', Buffer.from('{"a":"\\u001F"}')],
     ]);
   });
 
   it('sends a string as it is, a serialised body as given, and no body at all as nothing', () => {
     let rec = recorder();
     writeResult(rec.response, { status: 200, body: 'R-HSA-1', type: 'text/plain' });
-    expect(rec.calls.at(-1)).toEqual(['send', 'R-HSA-1']);
+    expect(rec.calls.at(-1)).toEqual(['send', Buffer.from('R-HSA-1')]);
     rec = recorder();
     writeResult(rec.response, { status: 200, body: [1], serialised: '[1]' });
-    expect(rec.calls.at(-1)).toEqual(['send', '[1]']);
+    expect(rec.calls.at(-1)).toEqual(['send', Buffer.from('[1]')]);
     rec = recorder();
     writeResult(rec.response, { status: 200, body: undefined });
     expect(rec.calls).toEqual([['status', 200], ['end']]);
   });
-});
 
-describe('topPathwayJson, a top-level pathway as Java writes it', () => {
-  // Java's key order for /pathways/top/9606, 14 Oct 2026: releaseStatus before
-  // speciesName, and doi after species -- node had them the other way about.
-  it("writes Java's keys in Java's order", () => {
-    const pathway = {
-      dbId: 1,
-      displayName: 'd',
-      stId: 'R-HSA-1',
-      stIdVersion: 'R-HSA-1.1',
-      isInDisease: false,
-      isInferred: false,
-      maxDepth: 3,
-      name: ['d'],
-      releaseDate: '2020-01-01',
-      releaseStatus: 'UPDATED',
-      speciesName: 'Homo sapiens',
-      doi: '10.3180/R-HSA-1.1',
-      hasDiagram: true,
-      hasEHLD: false,
-      lastUpdatedDate: '2024-01-01',
-      schemaClass: 'TopLevelPathway',
+  // Java's spelling, not Express's `; charset=utf-8` (#953): the type is
+  // set as bytes are sent, which send does not respell.
+  it('writes the Content-Type as Spring spells it, a charset given kept', () => {
+    const typeOf = (answer: Parameters<typeof writeResult>[1]) => {
+      const rec = recorder();
+      writeResult(rec.response, answer);
+      return rec.calls.find(([call]) => call === 'setHeader')?.[2];
     };
-    expect(Object.keys(topPathwayJson(pathway, 48887))).toEqual([
-      'dbId',
-      'displayName',
-      'stId',
-      'stIdVersion',
-      'isInDisease',
-      'isInferred',
-      'maxDepth',
-      'name',
-      'releaseDate',
-      'releaseStatus',
-      'speciesName',
-      'species',
-      'doi',
-      'hasDiagram',
-      'hasEHLD',
-      'lastUpdatedDate',
-      'schemaClass',
-      'className',
-    ]);
-    expect(topPathwayJson(pathway, 48887).species).toEqual([48887]);
-  });
-});
-
-describe('topSpeciesMatch, how /pathways/top reads its species', () => {
-  // graph-core's TopLevelPathwayService: StringUtils.isNumeric is a taxId,
-  // anything else an exact displayName. Measured against Java, 14 Oct 2026:
-  // "Homo sapiens" answers, "homo sapiens" and "Homo_sapiens" are 404s.
-  it('reads digits as a taxId', () => {
-    expect(topSpeciesMatch('9606')).toEqual({
-      where: 's.taxId = $species',
-      params: { species: '9606' },
-    });
-  });
-
-  it('reads anything else as an exact display name, case and all', () => {
-    expect(topSpeciesMatch('Homo sapiens')).toEqual({
-      where: 's.displayName = $species',
-      params: { species: 'Homo sapiens' },
-    });
-    expect(topSpeciesMatch('homo_sapiens').params.species).toBe('homo_sapiens');
+    expect(typeOf({ status: 200, body: { a: 1 } })).toBe('application/json;charset=UTF-8');
+    expect(typeOf({ status: 200, body: [1], serialised: '[1]' })).toBe(
+      'application/json;charset=UTF-8'
+    );
+    expect(typeOf({ status: 200, body: 'x', type: 'text/plain' })).toBe('text/plain;charset=UTF-8');
+    expect(typeOf({ status: 200, body: 'x', type: 'text/plain;charset=UTF-8' })).toBe(
+      'text/plain;charset=UTF-8'
+    );
+    expect(typeOf({ status: 200, body: 'x', type: 'text/csv;charset=ISO-8859-1' })).toBe(
+      'text/csv;charset=ISO-8859-1'
+    );
   });
 });
 

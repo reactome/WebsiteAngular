@@ -8,7 +8,10 @@
 import type { ConsoleMessage, Page, Route } from '@playwright/test';
 import { gifFromPage, DEFAULT_DELAY, MAX_SIZE } from './gif.ts';
 import { isDownload, localAnswer } from './local-files.ts';
+import type { Outside } from './outside.ts';
+import { LOGGED } from './pages.ts';
 import { pptx } from './pptx.ts';
+import type { RenderFailure } from '../../projects/contract/render.ts';
 
 /** Formats the render page can produce. */
 export const FORMATS = ['svg', 'png', 'jpeg', 'pdf', 'gif', 'pptx'] as const;
@@ -58,6 +61,19 @@ const MIN_SHAPE_BYTES = 4000;
  * The URL of the render page for a pathway. Omit the pathway for the
  * genome-wide view.
  */
+/**
+ * A render address as the app routes it: its path from the site's root, and
+ * its query. Read from the address as a URL rather than cut by the length the
+ * base was given at: a URL normalises its base (a default port dropped,
+ * escapes), and such a cut moved a held page nowhere (review of 20 Nov). A base
+ * with a path of its own (the site under a prefix) has it taken off.
+ */
+export function inAppAddress(address: string, base: string): string {
+  const { pathname, search } = new URL(address);
+  const root = new URL(base).pathname.replace(/\/$/, '');
+  return (pathname.startsWith(root) ? pathname.slice(root.length) : pathname) + search;
+}
+
 function renderUrl({
   base,
   pathway,
@@ -125,6 +141,11 @@ export interface RenderOptions {
    */
   files?: string;
   /**
+   * The page's requests to other hosts, answered by the service (outside.ts,
+   * spec 018 T018). Unset, they go to their hosts as a browser's do.
+   */
+  outside?: Outside;
+  /**
    * On a page that already holds the render page (pages.ts): the id it is
    * moved to the figure with, inside the app, instead of loading it again.
    */
@@ -150,8 +171,27 @@ export type RenderReport = Detail & {
   view?: string | undefined;
   elements?: number | undefined;
   groups?: number | undefined;
+  /** The site build the page loaded (spec 018): its main script's name. */
+  build?: string | null | undefined;
   [field: string]: unknown;
 };
+
+/**
+ * The status the service answers a page's failure with (spec 018 T017): a
+ * pathway the content service says is not there is a 404; one it could not
+ * read just now a 502, a failure of what the service depends on, which a
+ * caller may try again. Any other is the page's own, a 500. All were 500s,
+ * and the pathway that could not be read was reported as not found.
+ */
+const FAILURE_STATUS: Record<RenderFailure, number> = { 'not-found': 404, unreadable: 502 };
+
+/** A page's failure, with the status it is answered with where the page says what kind it is. */
+function pageFailure(error: string, failure: RenderFailure | undefined): Error {
+  const thrown = new Error(error);
+  return failure === undefined
+    ? thrown
+    : Object.assign(thrown, { status: FAILURE_STATUS[failure] });
+}
 
 /**
  * Render one pathway on an existing Playwright page.
@@ -178,6 +218,7 @@ export async function render(
     maxSize = MAX_SIZE,
     timeout = 120_000,
     files,
+    outside,
     nav,
   }: RenderOptions
 ): Promise<{ bytes: Buffer; state: RenderReport; problems: string[]; movable: boolean }> {
@@ -188,7 +229,7 @@ export async function render(
   const problems: string[] = [];
   const onPageError = (e: Error) => problems.push(String(e).slice(0, 200));
   const onConsole = (m: ConsoleMessage) => {
-    if (m.type() === 'error') problems.push(`console: ${m.text().slice(0, 200)}`);
+    if (m.type() === 'error') problems.push(`${LOGGED}${m.text().slice(0, 200)}`);
   };
   page.on('pageerror', onPageError);
   page.on('console', onConsole);
@@ -206,6 +247,7 @@ export async function render(
   };
   const handler = files ? (route: Route) => fromFiles(route, files) : undefined;
   if (handler) await page.route(isDownload, handler);
+  if (outside) await page.route(outside.matches, outside.answer);
 
   try {
     const address = renderUrl({
@@ -223,7 +265,7 @@ export async function render(
       await page.goto(address, { waitUntil: 'load', timeout });
     } else {
       // The same address, as the app routes it: from the site's root.
-      const inApp = address.slice(base.replace(/\/$/, '').length);
+      const inApp = inAppAddress(address, base);
       const moved = await page.evaluate(
         async ([to, id]) => (await window.__renderNavigate?.(to, id)) ?? false,
         [inApp, nav] as const
@@ -250,7 +292,7 @@ export async function render(
     await ready.dispose();
 
     const state = await page.evaluate(() => window.__renderState);
-    if (state?.error) throw new Error(state.error);
+    if (state?.error) throw pageFailure(state.error, state.failure);
     // A page that does not know `species` draws the site's default species
     // and reports none: a figure of the wrong species, with every sign of
     // success. Refused unless the page says it drew the one asked for.
@@ -303,14 +345,19 @@ export async function render(
     }
 
     // Whether the page can be moved to another figure: it still holds the render
-    // page. A PDF is printed from the SVG put in the page's place, and a site
-    // built before the entry point has none.
-    const movable = await page.evaluate(() => typeof window.__renderNavigate === 'function');
+    // page. A PDF never leaves it so: it is printed from the SVG put in the
+    // page's place, and setContent replaces the document but keeps the
+    // window's globals, `__renderNavigate` among them, so the window cannot
+    // say (spec 018 T014). A site built before the entry point has none.
+    const movable =
+      format !== 'pdf' &&
+      (await page.evaluate(() => typeof window.__renderNavigate === 'function'));
     return { bytes, state: { ...(state ?? {}), ...detail }, problems, movable };
   } finally {
     page.off('pageerror', onPageError);
     page.off('console', onConsole);
     if (handler) await page.unroute(isDownload, handler);
+    if (outside) await page.unroute(outside.matches, outside.answer);
   }
 }
 

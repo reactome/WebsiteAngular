@@ -1,12 +1,14 @@
 // @vitest-environment node
 //
-// /citation/pathway/{id}, /citation/static/{id} and /citation/export -- the
+// /citation/pathway/{id}, /citation/static/{id}, /citation/export and
+// /citation/export/{id} -- the
 // Pathway Browser's "cite this" -- and /citation/download, with stand-ins for the graph and Europe
 // PMC: content-service's EventCitation and StaticCitation, as Java writes
 // them. Java's answers measured 17 Oct 2026. Names here are invented.
-import type { IncomingMessage, Server } from 'node:http';
-import type { AddressInfo } from 'node:net';
-import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import dns from 'node:dns';
+import type { IncomingMessage, Server, ServerResponse } from 'node:http';
+import { type AddressInfo, createServer as createTcpServer } from 'node:net';
+import { describe, expect, it, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import {
   citationOfEvent,
   formatEventCitation,
@@ -303,8 +305,69 @@ vi.mock('./graph.ts', async () => ({
   envSetting: (key: string, fallback = '') => process.env[key] || fallback,
 }));
 
-/** What the stand-in Europe PMC answers, when a test sets it. */
-const europePmcStub = globalThis as { pmcAnswer?: unknown };
+/** What the stand-in Europe PMC answers, when a test sets it: its JSON, or its whole reply. */
+const europePmcStub = globalThis as {
+  pmcAnswer?: unknown;
+  pmcReply?: (response: ServerResponse) => void;
+};
+
+/**
+ * A loopback server that answers every request with `reply`'s bytes as they
+ * are, and its address; undici's failures on what a server sends (spec 033
+ * T026b's review).
+ */
+async function rawServer(reply: string) {
+  const server = createTcpServer((socket) => {
+    socket.on('error', () => undefined);
+    socket.on('data', () => socket.end(reply));
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  return {
+    base: `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`,
+    close: () => server.close(),
+  };
+}
+
+/** What a server sends that undici fails on, each the server's failure. */
+const UNDICI_REFUSES: [string, string][] = [
+  [
+    "headers past undici's limit",
+    `HTTP/1.1 200 OK\r\nX: ${'a'.repeat(70_000)}\r\nContent-Length: 0\r\n\r\n`,
+  ],
+  [
+    'gzip that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nContent-Length: 10\r\n\r\nnotgzip!!!',
+  ],
+  [
+    'brotli that is not',
+    'HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nContent-Length: 10\r\n\r\nnotbrotli!',
+  ],
+  [
+    "a redirect to itself, past undici's count",
+    'HTTP/1.1 302 Found\r\nLocation: /again\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to another scheme',
+    'HTTP/1.1 302 Found\r\nLocation: ftp://example.invalid/x\r\nContent-Length: 0\r\n\r\n',
+  ],
+  [
+    'a redirect to no URL',
+    'HTTP/1.1 302 Found\r\nLocation: http://[::1\r\nContent-Length: 0\r\n\r\n',
+  ],
+  ['a status line of 000', 'HTTP/1.1 000 Bad\r\nContent-Length: 0\r\n\r\n'],
+];
+
+/** dns.lookup, which the global fetch asks, failing with `code`. */
+const lookupFails = (code: string) =>
+  vi.spyOn(dns, 'lookup').mockImplementation(((
+    name: string,
+    options: unknown,
+    callback?: (error: Error) => void
+  ) => {
+    const done = typeof options === 'function' ? (options as typeof callback) : callback;
+    const error = Object.assign(new Error(`getaddrinfo ${code} ${name}`), { code });
+    process.nextTick(() => done?.(error));
+  }) as unknown as typeof dns.lookup);
 
 /** What the stand-in graph answers, and what it was last asked. */
 const graph = globalThis as { graphAsked?: unknown; graphRows?: unknown[] };
@@ -319,6 +382,10 @@ describe('the citation endpoints', () => {
     const { createServer } = await import('node:http');
     pmc = createServer((request, response) => {
       pmcAsked.push(request.url);
+      if (europePmcStub.pmcReply) {
+        europePmcStub.pmcReply(response);
+        return;
+      }
       response.setHeader('Content-Type', 'application/json');
       response.end(
         JSON.stringify(
@@ -349,7 +416,7 @@ describe('the citation endpoints', () => {
     const response = await fetch(`${base}/ContentService/citation/static/12345`);
     expect([response.status, response.headers.get('content-type')]).toEqual([
       200,
-      'text/plain; charset=utf-8',
+      'text/plain;charset=UTF-8',
     ]);
     expect(await response.text()).toMatch(/^Doe J\. A paper\./);
     expect(pmcAsked).toEqual([
@@ -425,9 +492,9 @@ describe('the citation endpoints', () => {
 
   it('export writes each format as its own type and extension', async () => {
     for (const [ext, type, extension] of [
-      ['bib', 'application/x-bibtex; charset=utf-8', 'bib'],
-      ['ris', 'application/x-research-info-systems; charset=utf-8', 'ris'],
-      ['txt', 'text/plain; charset=utf-8', 'txt'],
+      ['bib', 'application/x-bibtex;charset=UTF-8', 'bib'],
+      ['ris', 'application/x-research-info-systems;charset=UTF-8', 'ris'],
+      ['txt', 'text/plain;charset=UTF-8', 'txt'],
     ]) {
       const response = await fetch(
         `${base}/ContentService/citation/export?isPathway=false&id=12345&ext=${ext}&dateAccessed=d`
@@ -441,17 +508,395 @@ describe('the citation endpoints', () => {
     }
   });
 
-  it('/static/{id} is "unable to fetch" for an answer Java cannot read', async () => {
+  // CitationController.exportIdentifier (spec 033 T034): the query form's
+  // answer, isPathway=true, dated today in UTC, `ext` text by default. The
+  // types and file names are Java's, measured on beta 2 Dec 2026 for a
+  // pathway by stId and dbId, a reaction, a protein and an unknown id.
+  describe('/export/{id}', () => {
+    const at = (path: string, init?: RequestInit) =>
+      fetch(`${base}/ContentService/citation/export/${path}`, { redirect: 'manual', ...init });
+    const read = async (response: Response) => [
+      response.status,
+      response.headers.get('content-type'),
+      response.headers.get('content-disposition'),
+      await response.text(),
+    ];
+    const BIB = ['application/x-bibtex;charset=UTF-8', 'bib'];
+    const RIS = ['application/x-research-info-systems;charset=UTF-8', 'ris'];
+    const TXT = ['text/plain;charset=UTF-8', 'txt'];
+
+    beforeAll(() => {
+      // Only Date: the servers' timers stay real. 23:59 on 1 Dec in New
+      // York is 2 Dec in UTC, Java's zone.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-02T04:59:00Z'));
+    });
+    afterAll(() => {
+      vi.useRealTimers();
+      graph.graphRows = [];
+    });
+
+    it('is the query form with isPathway=true, dated today; text unless ext is bib or ris', async () => {
+      graph.graphRows = [eventRow('Pathway', ['Pathway'])];
+      for (const [ext, [type, extension]] of [
+        ['?ext=bib', BIB],
+        ['?ext=ris', RIS],
+        ['?ext=txt', TXT],
+        ['', TXT],
+        ['?ext=', TXT],
+        ['?ext=pdf', TXT],
+        ['?ext=BIB', TXT],
+        ['?ext=bib&ext=ris', TXT],
+      ] as [string, string[]][]) {
+        const queryExt = extension === 'txt' ? 'txt' : extension;
+        const expected = await read(
+          await fetch(
+            `${base}/ContentService/citation/export?isPathway=true&id=R-HSA-9&ext=${queryExt}&dateAccessed=Wed%20Dec%2002%202026`
+          )
+        );
+        expect([ext, ...(await read(await at(`R-HSA-9${ext}`)))]).toEqual([ext, ...expected]);
+        expect([ext, expected[1], expected[2]]).toEqual([
+          ext,
+          type,
+          `attachment; filename="reactome_citation_R-HSA-9.${extension as string}"`,
+        ]);
+      }
+      // The whole file once: Java's BibTeX, dated in Java's form.
+      expect(await (await at('R-HSA-9?ext=bib')).text()).toBe(
+        '@misc{R-HSA-9,\nTitle = {An event},\nAuthor = {The Reactome Consortium},\nYear = {2020},\nMonth = {Jun},\n' +
+          'DOI = {10.3180/R-HSA-9.1},\nURL = {https://doi.org/10.3180/R-HSA-9.1},\n' +
+          'Note = {Provided by Reactome. Citation Accessed on Wed Dec 02 2026},\n}'
+      );
+    });
+
+    it('names the file, and links an event without a DOI, by the id as given: a dbId, a version', async () => {
+      graph.graphRows = [eventRow('Reaction', ['ReactionLikeEvent', 'Reaction'])];
+      for (const id of ['9', 'R-HSA-9.1']) {
+        const [status, type, disposition, body] = await read(await at(`${id}?ext=ris`));
+        expect([status, type, disposition]).toEqual([
+          200,
+          RIS[0],
+          `attachment; filename="reactome_citation_${id}.ris"`,
+        ]);
+        expect(body).toContain(`UR  - https://reactome.org/content/detail/${id}\n`);
+        expect(graph.graphAsked).toEqual({ id: id === '9' ? '9' : 'R-HSA-9' });
+      }
+    });
+
+    it('names the file by the id decoded but untrimmed, as Java does', async () => {
+      // Java writes the path's id decoded (an encoded space, a non-ASCII
+      // letter) into the file name as given, and looks up its trimmed form.
+      graph.graphRows = [eventRow('Reaction', ['ReactionLikeEvent', 'Reaction'])];
+      const [status, , disposition] = await read(await at('%20R-HSA-9.1%C3%A9?ext=ris'));
+      expect(status).toBe(200);
+      expect(disposition).toBe('attachment; filename="reactome_citation_ R-HSA-9.1\u00e9.ris"');
+      expect(graph.graphAsked).toEqual({ id: 'R-HSA-9' });
+    });
+
+    it('is an empty 200, no type nor file, for an id that is no event or nothing', async () => {
+      for (const rows of [
+        [],
+        [
+          {
+            ...eventRow('Pathway', []),
+            root: {
+              id: 1,
+              labels: ['DatabaseObject', 'PhysicalEntity', 'EntityWithAccessionedSequence'],
+              props: { dbId: 9, stId: 'R-HSA-9', schemaClass: 'EntityWithAccessionedSequence' },
+            },
+          },
+        ],
+      ]) {
+        graph.graphRows = rows;
+        for (const ext of ['', '?ext=bib'])
+          expect(await read(await at(`R-HSA-9${ext}`))).toEqual([200, null, null, '']);
+      }
+    });
+
+    it("answers HEAD, any Accept, a trailing slash's 301, and POST's 405 as the other routes", async () => {
+      graph.graphRows = [eventRow('Pathway', ['Pathway'])];
+      const head = await at('R-HSA-9?ext=bib', { method: 'HEAD' });
+      expect([head.status, head.headers.get('content-type')]).toEqual([200, BIB[0]]);
+      for (const accept of ['application/json', 'image/png']) {
+        const negotiated = await at('R-HSA-9?ext=bib', { headers: { Accept: accept } });
+        expect([accept, negotiated.status, negotiated.headers.get('content-type')]).toEqual([
+          accept,
+          200,
+          BIB[0],
+        ]);
+      }
+      const slashed = await at('R-HSA-9/?ext=bib');
+      expect([slashed.status, slashed.headers.get('location')]).toEqual([
+        301,
+        '/ContentService/citation/export/R-HSA-9?ext=bib',
+      ]);
+      const post = await at('R-HSA-9?ext=bib', { method: 'POST' });
+      expect([post.status, ((await post.json()) as { messages: string[] }).messages]).toEqual([
+        405,
+        ["Request method 'POST' not supported"],
+      ]);
+    });
+
+    it("is Java's 500 for an event it cannot cite", async () => {
+      graph.graphRows = [
+        {
+          ...eventRow('Reaction', ['ReactionLikeEvent', 'Reaction']),
+          root: {
+            id: 1,
+            labels: ['DatabaseObject', 'Event', 'ReactionLikeEvent', 'Reaction'],
+            props: { dbId: 9, stId: 'R-HSA-9', displayName: 'A reaction', schemaClass: 'Reaction' },
+          },
+        },
+      ];
+      const response = await at('R-HSA-9');
+      expect([
+        response.status,
+        ((await response.json()) as { messages: string[] }).messages,
+      ]).toEqual([500, ['Something unexpected happened and the error has been reported.']]);
+    });
+  });
+
+  describe('javaToday', () => {
+    it("is LocalDate.now() in UTC as exportIdentifier writes it: 'EEE MMM dd yyyy', English", async () => {
+      const { javaToday } = await import('./citation-endpoints.ts');
+      // Node's own zone not UTC, so a day read in it would show.
+      const zone = process.env['TZ'];
+      process.env['TZ'] = 'America/New_York';
+      onTestFinished(() => {
+        if (zone === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = zone;
+      });
+      // Java's own example, and the day in UTC whatever node's zone.
+      expect(javaToday(new Date('2022-04-05T12:00:00Z'))).toBe('Tue Apr 05 2022');
+      expect(javaToday(new Date('2026-12-01T23:59:59-05:00'))).toBe('Wed Dec 02 2026');
+      expect(javaToday(new Date('2026-12-02T00:00:00+01:00'))).toBe('Tue Dec 01 2026');
+      // Every month and day name, as Locale.ENGLISH's SHORT_STANDALONE.
+      expect(
+        Array.from({ length: 12 }, (_, month) => javaToday(new Date(Date.UTC(2027, month, 1))))
+      ).toEqual([
+        'Fri Jan 01 2027',
+        'Mon Feb 01 2027',
+        'Mon Mar 01 2027',
+        'Thu Apr 01 2027',
+        'Sat May 01 2027',
+        'Tue Jun 01 2027',
+        'Thu Jul 01 2027',
+        'Sun Aug 01 2027',
+        'Wed Sep 01 2027',
+        'Fri Oct 01 2027',
+        'Mon Nov 01 2027',
+        'Wed Dec 01 2027',
+      ]);
+    });
+  });
+
+  it('/static/{id} is "unable to fetch" for an answer Java cannot read: Europe PMC\'s 502', async () => {
     europePmcStub.pmcAnswer = { resultList: { result: [{ ...europePmc, journalInfo: [] }] } };
     try {
       const response = await fetch(`${base}/ContentService/citation/static/12345`);
-      expect([response.status, await response.text()]).toEqual([
-        500,
-        'Unable to fetch static citation',
-      ]);
+      expect([
+        response.status,
+        response.headers.get('content-type'),
+        await response.text(),
+      ]).toEqual([502, 'text/plain;charset=UTF-8', 'Unable to fetch static citation']);
     } finally {
       delete europePmcStub.pmcAnswer;
     }
+  });
+
+  describe("/static/{id}: Europe PMC's failures are not the service's 500", () => {
+    const UNABLE = 'Unable to fetch static citation';
+    const staticCitation = async () => {
+      const response = await fetch(`${base}/ContentService/citation/static/12345`);
+      return [
+        response.status,
+        response.headers.get('content-type'),
+        response.headers.get('cache-control'),
+        await response.text(),
+      ];
+    };
+    /** The answer, as /static/{id} answers when Europe PMC replies so. */
+    const whenEuropePmc = async (reply: (response: ServerResponse) => void) => {
+      europePmcStub.pmcReply = reply;
+      try {
+        return await staticCitation();
+      } finally {
+        delete europePmcStub.pmcReply;
+      }
+    };
+    const failed = (status: number) => [status, 'text/plain;charset=UTF-8', 'no-store', UNABLE];
+
+    it.each([404, 500, 503, 301])(
+      'a %i from Europe PMC is its failure, the 502',
+      async (status) => {
+        expect(
+          await whenEuropePmc((response) => {
+            response.statusCode = status;
+            response.end('{}');
+          })
+        ).toEqual(failed(502));
+      }
+    );
+
+    it('an answer that is not JSON, or cut short, is its failure, the 502', async () => {
+      expect(await whenEuropePmc((response) => response.end('<html>'))).toEqual(failed(502));
+      expect(
+        await whenEuropePmc((response) => {
+          response.writeHead(200, { 'content-length': '100' });
+          response.write('{"resultList"');
+          setTimeout(() => response.destroy(), 20);
+        })
+      ).toEqual(failed(502));
+    });
+
+    it("an answer that finds nothing is the asker's unknown id: the 404", async () => {
+      europePmcStub.pmcAnswer = { hitCount: 0, resultList: { result: [] } };
+      try {
+        expect(await staticCitation()).toEqual(failed(404));
+      } finally {
+        delete europePmcStub.pmcAnswer;
+      }
+    });
+
+    it('Europe PMC timing out is the 504, after EUROPE_PMC_TIMEOUT_MS', async () => {
+      process.env['EUROPE_PMC_TIMEOUT_MS'] = '200';
+      let held: ServerResponse | undefined;
+      const started = Date.now();
+      try {
+        expect(
+          await whenEuropePmc((response) => {
+            held = response;
+          })
+        ).toEqual(failed(504));
+        // The setting's 200 ms, not the default 30 s.
+        expect(Date.now() - started).toBeLessThan(5_000);
+      } finally {
+        delete process.env['EUROPE_PMC_TIMEOUT_MS'];
+        held?.destroy();
+      }
+    });
+
+    it("undici's own timeout (connecting, inside the deadline) is the 504", async () => {
+      const timedOut = Object.assign(new Error('Connect Timeout Error'), {
+        code: 'UND_ERR_CONNECT_TIMEOUT',
+      });
+      const real = globalThis.fetch;
+      // Only Europe PMC's request fails; the test's own reaches the service.
+      const mocked = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementation((input, init) =>
+          String(input).includes('/ContentService/')
+            ? real(input, init)
+            : Promise.reject(new TypeError('fetch failed', { cause: timedOut }))
+        );
+      try {
+        expect(await staticCitation()).toEqual(failed(504));
+      } finally {
+        mocked.mockRestore();
+      }
+    });
+
+    it.each(UNDICI_REFUSES)('%s from Europe PMC is its failure, the 502', async (_case, reply) => {
+      const server = await rawServer(reply);
+      const before = process.env['EUROPE_PMC_URL'];
+      process.env['EUROPE_PMC_URL'] = `${server.base}/search`;
+      try {
+        expect(await staticCitation()).toEqual(failed(502));
+      } finally {
+        process.env['EUROPE_PMC_URL'] = before;
+        server.close();
+      }
+    });
+
+    it('an answer that is JSON but no search, or an empty list with no hitCount of 0, is its failure, the 502', async () => {
+      for (const answer of [
+        {},
+        { hitCount: 0 },
+        { resultList: { result: [] } },
+        { hitCount: 3, resultList: { result: [] } },
+        // A month Java's Integer.parseInt refuses: its NumberFormatException, in its try.
+        { resultList: { result: [{ ...europePmc, journalInfo: { monthOfPublication: 'x' } }] } },
+      ]) {
+        europePmcStub.pmcAnswer = answer;
+        try {
+          expect([answer, await staticCitation()]).toEqual([answer, failed(502)]);
+        } finally {
+          delete europePmcStub.pmcAnswer;
+        }
+      }
+    });
+
+    it("a fault of node's own reading the record stays Java's 500, with Java's text", async () => {
+      // A record whose reading throws what Java's reading never does: node's bug.
+      const json = vi.spyOn(Response.prototype, 'json').mockResolvedValue({
+        get resultList(): never {
+          throw new TypeError('a bug of ours');
+        },
+      });
+      const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      try {
+        expect(await staticCitation()).toEqual(failed(500));
+        expect(warned).toHaveBeenCalledOnce();
+      } finally {
+        json.mockRestore();
+        warned.mockRestore();
+      }
+    });
+
+    it('Europe PMC refusing the connection, or a name that does not exist, is the 502', async () => {
+      const closed = await import('node:http').then(({ createServer }) => createServer());
+      await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+      const port = (closed.address() as AddressInfo).port;
+      await new Promise((resolve) => closed.close(resolve));
+      const before = process.env['EUROPE_PMC_URL'];
+      process.env['EUROPE_PMC_URL'] = `http://127.0.0.1:${String(port)}/search`;
+      try {
+        expect(await staticCitation()).toEqual(failed(502));
+        process.env['EUROPE_PMC_URL'] = 'http://europepmc.test/search';
+        const lookup = lookupFails('ENOTFOUND');
+        try {
+          expect(await staticCitation()).toEqual(failed(502));
+          expect(lookup).toHaveBeenCalled();
+        } finally {
+          lookup.mockRestore();
+        }
+      } finally {
+        process.env['EUROPE_PMC_URL'] = before;
+      }
+    });
+
+    it.each(['EAI_AGAIN', 'EMFILE'])(
+      "keeps node's own fault (%s: its own resolver, too many open files) Java's 500",
+      async (code) => {
+        const before = process.env['EUROPE_PMC_URL'];
+        process.env['EUROPE_PMC_URL'] = 'http://europepmc.test/search';
+        const lookup = lookupFails(code);
+        const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        try {
+          expect(await staticCitation()).toEqual(failed(500));
+          expect(warned).toHaveBeenCalledOnce();
+        } finally {
+          lookup.mockRestore();
+          warned.mockRestore();
+          process.env['EUROPE_PMC_URL'] = before;
+        }
+      }
+    );
+
+    it("export of a paper Europe PMC fails on is still Java's empty 200", async () => {
+      europePmcStub.pmcReply = (response) => {
+        response.statusCode = 503;
+        response.end();
+      };
+      try {
+        const exported = await fetch(
+          `${base}/ContentService/citation/export?isPathway=false&id=12345&ext=bib&dateAccessed=d`
+        );
+        expect([exported.status, await exported.text()]).toEqual([200, '']);
+      } finally {
+        delete europePmcStub.pmcReply;
+      }
+    });
   });
 
   it('export writes the file name as Tomcat writes a header, é as its Latin-1 byte', async () => {
@@ -530,17 +975,17 @@ describe('the citation endpoints', () => {
     }
   });
 
-  it("/static/{id} is GlobalExceptionHandler's 500 for an author Java cannot cast", async () => {
+  it("/static/{id} is GlobalExceptionHandler's message for an author Java cannot cast, Europe PMC's 502", async () => {
     europePmcStub.pmcAnswer = {
       resultList: { result: [{ ...europePmc, authorList: { author: ['x'] } }] },
     };
     try {
       const response = await fetch(`${base}/ContentService/citation/static/12345`);
-      expect([
-        response.status,
-        ((await response.json()) as { messages: string[] }).messages,
-      ]).toEqual([
-        500,
+      const body = (await response.json()) as { code: number; reason: string; messages: string[] };
+      expect([response.status, body.code, body.reason, body.messages]).toEqual([
+        502,
+        502,
+        'BAD_GATEWAY',
         [
           "class java.lang.String cannot be cast to class java.util.Map (java.lang.String and java.util.Map are in module java.base of loader 'bootstrap')",
         ],
@@ -624,6 +1069,19 @@ describe('the citation endpoints', () => {
       'text/plain;x=y;charset=utf-16',
       `feff${Buffer.from(text, 'utf16le').swap16().toString('hex')}`,
     ]);
+    // The edge keys by URL alone: only the answer the URL gives without the
+    // Accept's parameters is stored, never one written in the charset named.
+    const rule = async (accept?: string) =>
+      (
+        await fetch(`${base}/ContentService/citation/download`, {
+          headers: accept ? { Accept: accept } : {},
+        })
+      ).headers.get('x-cache-rule');
+    expect(await rule()).toBe('standard');
+    expect(await rule('text/*')).toBe('standard');
+    expect(await rule('text/plain;q=0.5')).toBe('standard');
+    expect(await rule('text/plain;charset=UTF-16')).toBe('accept');
+    expect(await rule('text/plain;x=y')).toBe('accept');
     // A HEAD says how long the answer is, as Java's does.
     const head = await fetch(`${base}/ContentService/citation/download`, { method: 'HEAD' });
     expect(head.headers.get('content-length')).toBe(String(text.length));
@@ -647,7 +1105,7 @@ describe('the citation endpoints', () => {
       (JSON.parse(Buffer.from(body, 'hex').toString()) as { messages: string[] }).messages,
     ]).toEqual([
       406,
-      'application/json; charset=utf-8',
+      'application/json;charset=UTF-8',
       ['Could not find acceptable representation'],
     ]);
   });

@@ -282,6 +282,25 @@ details.code-block {
   color: var(--on-surface);
 }
 
+// On a phone, each label over its value: in a column the width of "Overview",
+// "External Reference" broke a word to a line and ran into its values. The
+// overview's own rows do the same (description-overview). `body` outweighs a
+// component's own `.row`, which is a row everywhere else.
+@media (max-width: 700px) {
+  body .row:has(> .label-container) {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  body .label-container {
+    width: auto;
+    margin: 0;
+    position: static;
+    text-align: left;
+  }
+}
+
 // Shared with tree detail components, molecule tree and entity tree
 .details-content-container {
   border: 2px solid var(--primary);
@@ -591,4 +610,56 @@ body {
 // have room to breathe.
 .module-grid.tutorial-grid {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+// ---- The homepage's background ---------------------------------------------
+//
+// The human pathways' Voronoi layout behind the whole homepage, from the hero
+// to the foot of the footer (1 Dec 2026), in faint outlines between the cards,
+// which keep their own backgrounds. The homepage adds the class to the body
+// while it is open, and sets --home-voronoi-top to the hero's top, where the
+// hero draws the same tile in white on its teal (home-page.component.scss), so
+// the two are one drawing. The tile repeats down the page without a seam
+// (tools/home-background/voronoi-tile.ts).
+//
+// One strength all the way down: an even texture, not a fade. The body's
+// colour is the page's; the layer sits under everything in the page's flow
+// (z-index -1, the body no stacking context), so the cards, the hero and the
+// search's suggestions are all above it, and it adds nothing to the page's
+// width or height.
+body.home-voronoi {
+  --home-page-bg: #eef4f6;
+  --home-voronoi-ink: #00485c;
+  --home-voronoi-strength: 0.09;
+  position: relative;
+  background: var(--home-page-bg);
+
+  &.dark {
+    --home-page-bg: #0b1c22;
+    --home-voronoi-ink: #9fd8e6;
+    --home-voronoi-strength: 0.08;
+  }
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: var(--home-voronoi-ink);
+    mask: url('/assets/home/voronoi-hsa-tile.svg') center var(--home-voronoi-top, 0px) /
+      max(100%, 1100px) auto repeat-y;
+    opacity: var(--home-voronoi-strength);
+    animation: home-voronoi-in 0.6s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+@keyframes home-voronoi-in {
+  from {
+    opacity: 0;
+  }
 }

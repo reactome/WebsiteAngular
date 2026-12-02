@@ -1,3 +1,5 @@
+import { Title } from '@angular/platform-browser';
+import { pageTitle } from '../../../../website-angular/src/utils/page-title';
 import {
   afterNextRender,
   ChangeDetectionStrategy,
@@ -61,7 +63,17 @@ import { FormsModule } from '@angular/forms';
 import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { DeltaSignalPanelComponent } from '../deltasignal/deltasignal-panel.component';
 import { MatDialog } from '@angular/material/dialog';
-import { ALL_PANELS, type LayoutControl, togglePanels, TOUR_VIDEO_URL } from './layout';
+import {
+  ALL_PANELS,
+  ANALYSIS_DETAIL_SHARE,
+  DEFAULT_DETAIL_SHARE,
+  defaultDetailShare,
+  defaultHierarchyShare,
+  type LayoutControl,
+  togglePanels,
+  TOUR_VIDEO_URL,
+} from './layout';
+import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
 
 const DETAIL_MIN_HEIGHT = 0;
@@ -101,6 +113,7 @@ const DROPDOWN_DURATION = 500;
     AnalysisFormComponent,
     InteractorThresholdComponent,
     DeltaSignalPanelComponent,
+    DividerDirective,
   ],
 })
 @UntilDestroy()
@@ -119,15 +132,23 @@ export class ViewportComponent {
   public citation: CitationService = inject(CitationService);
   private readonly dialog = inject(MatDialog);
 
+  /**
+   * A phone's width (proposal, UI review of 23 Nov 2026): the diagram first, the
+   * event tree opened from the Layout menu and then most of the width, as a
+   * drawer. Side by side, the tree took half a phone and cut every name short.
+   */
+  private readonly narrow =
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
+
   /** Which panels the reader has chosen to show from the Layout menu. */
-  readonly panels = signal(ALL_PANELS);
+  readonly panels = signal(this.narrow ? { ...ALL_PANELS, hierarchy: false } : ALL_PANELS);
 
   /**
    * The hierarchy's share of the width, as last dragged. Bound rather than left
    * to the library, which re-derives both areas' sizes whenever one is hidden
    * and would put a dragged width back to the default.
    */
-  readonly hierarchyShare = signal(20);
+  readonly hierarchyShare = signal(defaultHierarchyShare(this.narrow));
   /**
    * Whether the way home is drawn in the hierarchy panel, over its search row.
    * Not when the panel is closed, and not when it has been dragged narrow: the
@@ -139,6 +160,24 @@ export class ViewportComponent {
 
   onSideDragEnd($event: SplitGutterInteractionEvent) {
     this.hierarchyShare.set($event.sizes[0] as number);
+  }
+
+  /**
+   * Puts the bottom of the hierarchy's species row, and of the diagram, where
+   * the dividers' stylesheet reads them, measured from the top of the page.
+   */
+  private placeDividerStrips() {
+    const container = this.container().nativeElement;
+    const top = container.getBoundingClientRect().top;
+    const bottom = (element: ElementRef<HTMLElement>) =>
+      `${element.nativeElement.getBoundingClientRect().bottom - top}px`;
+    container.style.setProperty('--hierarchy-head', bottom(this.speciesRow()));
+    container.style.setProperty('--view-bottom', bottom(this.viewArea()));
+  }
+
+  /** A double-click on the divider beside the hierarchy: its first width again. */
+  resetHierarchy() {
+    this.hierarchyShare.set(defaultHierarchyShare(this.narrow));
   }
 
   toggleLayout(control: LayoutControl) {
@@ -173,6 +212,13 @@ export class ViewportComponent {
     return (event.ancestors || []).some((ancestor) => isPathway(ancestor) && ancestor.hasDiagram);
   });
   readonly title = computed(() => this.dataState.currentPathway()?.displayName);
+
+  /**
+   * The tab's title follows the pathway on show, "Apoptosis · Pathway Browser ·
+   * Reactome"; the route's own "Pathway Browser · Reactome" until one is open.
+   * Only the site's Pathway Browser route uses this component, never the embed.
+   */
+  private readonly documentTitle = inject(Title);
 
   /**
    * Switch the diagram to another pathway for comparison.
@@ -249,8 +295,8 @@ export class ViewportComponent {
 
   readonly detailMinSize = computed(() => (DETAIL_MIN_HEIGHT * 100) / this.contentHeight());
   // Use bellow when fixed layout solution found
-  readonly detailDraggedSize = signal(20);
-  readonly detailShare = signal(20);
+  readonly detailDraggedSize = signal(DEFAULT_DETAIL_SHARE);
+  readonly detailShare = signal(DEFAULT_DETAIL_SHARE);
   readonly detailVisible = signal(true);
   // detailShare = computed(() => 20)
   // All of it when the details panel is not there, so the view is not left
@@ -261,6 +307,12 @@ export class ViewportComponent {
 
   readonly diagram = viewChild(DiagramComponent);
   readonly content = viewChild.required<ElementRef<HTMLDivElement>>('content');
+  private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
+  private readonly leftTop = viewChild.required<ElementRef<HTMLDivElement>>('leftTop');
+  private readonly speciesRow = viewChild.required<ElementRef<HTMLDivElement>>('speciesRow');
+  private readonly viewArea = viewChild.required<unknown, ElementRef<HTMLElement>>('view', {
+    read: ElementRef,
+  });
   readonly interactors = viewChild.required(InteractorsComponent);
   readonly darkToggle = viewChild.required<MatSlideToggle>('darkToggle');
 
@@ -296,6 +348,12 @@ export class ViewportComponent {
     'M12.5 19.5001C10.4167 19.5001 8.646 18.7708 7.188 17.3121C5.72933 15.8541 5 14.0834 5 12.0001C5 10.1254 5.57633 8.51775 6.729 7.17708C7.88167 5.83708 9.361 5.00042 11.167 4.66708C11.6943 4.56975 12.0797 4.66342 12.323 4.94808C12.5663 5.23275 12.549 5.63908 12.271 6.16708C12.1043 6.48642 11.9757 6.81975 11.885 7.16708C11.795 7.51442 11.75 7.87542 11.75 8.25008C11.75 9.50008 12.1873 10.5627 13.062 11.4381C13.9373 12.3127 15 12.7501 16.25 12.7501C16.6247 12.7501 16.9857 12.7051 17.333 12.6151C17.6803 12.5244 18.0137 12.3958 18.333 12.2291C18.875 11.9511 19.2883 11.9234 19.573 12.1461C19.8577 12.3681 19.9513 12.7431 19.854 13.2711C19.5487 15.0491 18.7327 16.5318 17.406 17.7191C16.08 18.9064 14.4447 19.5001 12.5 19.5001Z';
 
   constructor() {
+    // The tab's title follows the pathway on show (documentTitle, above), and is
+    // the Pathway Browser's alone with none: the router no longer resets it while
+    // this page stays (page-title.ts), so a name gone must be taken off here.
+    effect(() => {
+      this.documentTitle.setTitle(pageTitle(this.title(), 'Pathway Browser'));
+    });
     // Stays until dismissed: a reader who has just run an analysis and sees no
     // results needs to be able to read why, not catch it in a few seconds. But
     // it belongs to this page and this moment: however it goes -- dismissed,
@@ -320,6 +378,18 @@ export class ViewportComponent {
     });
     inject(DestroyRef).onDestroy(() => this.loadFailureNotice?.dismiss());
     effect(() => this.detailShare.set(this.figure.expanded() ? 100 : this.detailDraggedSize()));
+    // An analysis's results get room: at a fifth of a laptop's height its
+    // table showed its header and one row (second UI review). Not when the
+    // reader has sized the panel. A phone too: its panel is the same split, and
+    // at a fifth of its height showed the first result's name and nothing else.
+    effect(() => {
+      const hasResult = this.analysis.result() !== undefined;
+      untracked(() => {
+        if (hasResult && !this.detailDragged && this.detailDraggedSize() < ANALYSIS_DETAIL_SHARE) {
+          this.detailDraggedSize.set(ANALYSIS_DETAIL_SHARE);
+        }
+      });
+    });
     effect(() => {
       if (this.dropdown() === null) {
         this.detailShare.set(this.detailDraggedSize());
@@ -338,6 +408,16 @@ export class ViewportComponent {
       if (pathway) this.eventService.setDiagramPathway(pathway);
     });
     effect(() => this.sizeObserver.observe(this.content().nativeElement));
+    // Where the dividers' strips may reach (see .divider in the stylesheet):
+    // the tree starts below the search and the species row, which the search's
+    // results push down, and the diagram ends where the details panel starts.
+    const placeStrips = new ResizeObserver(() => this.placeDividerStrips());
+    afterNextRender(() => {
+      for (const element of [this.leftTop(), this.speciesRow(), this.viewArea()]) {
+        placeStrips.observe(element.nativeElement);
+      }
+    });
+    inject(DestroyRef).onDestroy(() => placeStrips.disconnect());
     effect(() => {
       if (this.exampleAnalysis.value()) this.state.example.set(null);
     });
@@ -475,6 +555,24 @@ export class ViewportComponent {
   }
 
   onViewDetailDragEnd($event: SplitGutterInteractionEvent) {
-    this.detailDraggedSize.set($event.sizes[1] as number);
+    this.onDetailMoved($event.sizes[1] as number);
   }
+
+  /** The details panel sized from the keyboard, kept as a drag is. */
+  onDetailMoved(share: number) {
+    this.detailDragged = true;
+    this.detailDraggedSize.set(share);
+  }
+
+  /**
+   * A double-click on the divider above the details panel: the height it would
+   * have had undragged, which then follows an analysis's results again.
+   */
+  resetDetails() {
+    this.detailDragged = false;
+    this.detailDraggedSize.set(defaultDetailShare(this.analysis.result() !== undefined));
+  }
+
+  /** Whether the reader has sized the details panel themselves, which then stands. */
+  private detailDragged = false;
 }

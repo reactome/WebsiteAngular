@@ -1,0 +1,146 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"3b8cbee039e8655c4fbe1d2563fbc869\",\"interactors\":14,\"interactions\":7,\"name\":\"placeholder-extended-scores\"},\"warningMessages\":[\"2 entries have been omitted. Their score is less than 0.45\"]}",
+  "store": {
+    "P10": [
+      {
+        "idA": "P9",
+        "aliasA": null,
+        "idB": "P10",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P11": [
+      {
+        "idA": "P11",
+        "aliasA": null,
+        "idB": "P12",
+        "aliasB": null,
+        "score": "5.0",
+        "evidence": null
+      }
+    ],
+    "P12": [
+      {
+        "idA": "P11",
+        "aliasA": null,
+        "idB": "P12",
+        "aliasB": null,
+        "score": "5.0",
+        "evidence": null
+      }
+    ],
+    "P13": [
+      {
+        "idA": "P13",
+        "aliasA": null,
+        "idB": "P14",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P14": [
+      {
+        "idA": "P13",
+        "aliasA": null,
+        "idB": "P14",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P15": [
+      {
+        "idA": "P15",
+        "aliasA": null,
+        "idB": "P16",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P16": [
+      {
+        "idA": "P15",
+        "aliasA": null,
+        "idB": "P16",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P3": [
+      {
+        "idA": "P3",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P4": [
+      {
+        "idA": "P3",
+        "aliasA": null,
+        "idB": "P4",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P5": [
+      {
+        "idA": "P5",
+        "aliasA": null,
+        "idB": "P6",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P6": [
+      {
+        "idA": "P5",
+        "aliasA": null,
+        "idB": "P6",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "P7": [
+      {
+        "idA": "P7",
+        "aliasA": null,
+        "idB": "P8",
+        "aliasB": null,
+        "score": "0.45",
+        "evidence": null
+      }
+    ],
+    "P8": [
+      {
+        "idA": "P7",
+        "aliasA": null,
+        "idB": "P8",
+        "aliasB": null,
+        "score": "0.45",
+        "evidence": null
+      }
+    ],
+    "P9": [
+      {
+        "idA": "P9",
+        "aliasA": null,
+        "idB": "P10",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ]
+  }
+}

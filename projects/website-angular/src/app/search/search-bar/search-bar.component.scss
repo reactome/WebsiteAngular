@@ -33,6 +33,14 @@ $border-radius: 8px;
   &:focus {
     outline: none;
   }
+
+  // One line, cut short, rather than a box three lines tall around a hint
+  // on a phone: the box takes its height from what it holds, the hint too.
+  &::placeholder {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
 
 .syntax-help-button {
@@ -48,7 +56,10 @@ $border-radius: 8px;
   cursor: pointer;
   align-self: stretch;
 
+  // One glyph wide even before the icon font loads (see `.ask-ai-button`).
   .material-symbols-rounded {
+    width: 20px;
+    overflow: hidden;
     font-size: 20px;
   }
 
@@ -59,15 +70,115 @@ $border-radius: 8px;
   }
 }
 
+// The "Ask AI" sparkle, a segment of the box like the help button beside it:
+// the box's own border runs over and under it, so it reads as part of the
+// field rather than a second control floating next to it. Icon-only at every
+// width, so on a phone it costs the input no more than the help button does.
+.ask-ai-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 44px;
+  padding: 0 10px;
+  border: 2px solid var(--primary);
+  border-left: none;
+  border-right: none;
+  background: color-mix(in srgb, var(--primary) 6%, var(--on-primary));
+  color: var(--primary);
+  cursor: pointer;
+  align-self: stretch;
+
+  // One glyph wide from the start. Until the icon font has loaded, the
+  // ligature is the literal word `auto_awesome`, which on a phone squeezed the
+  // box to a sliver just as it measured its height -- and it kept that height,
+  // a box several lines tall around one word.
+  .material-symbols-rounded {
+    width: 22px;
+    overflow: hidden;
+    font-size: 22px;
+    transition: transform 150ms ease;
+  }
+
+  &:hover {
+    background: var(--primary);
+    color: var(--on-primary);
+
+    .material-symbols-rounded {
+      transform: scale(1.15) rotate(-8deg);
+    }
+  }
+
+  // Inside the segment, because the box's border sits on its outer edge and
+  // would hide a ring drawn there. `currentColor`, so it shows on the hovered
+  // fill as well as at rest.
+  &:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -6px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .material-symbols-rounded {
+      transition: none;
+    }
+
+    &:hover .material-symbols-rounded {
+      transform: none;
+    }
+  }
+}
+
 .search-button {
-  padding: 4px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 48px;
+  padding: 4px 12px;
   border: 2px solid var(--primary);
   border-radius: 0 4px 4px 0;
   background-color: var(--primary);
   color: var(--on-primary);
-  font-size: 20px;
   cursor: pointer;
   align-self: stretch;
+
+  // One glyph wide even before the icon font loads (see `.ask-ai-button`).
+  .material-symbols-rounded {
+    width: 26px;
+    overflow: hidden;
+    font-size: 26px;
+  }
+
+  &:hover {
+    filter: brightness(1.12);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--on-primary);
+    outline-offset: -5px;
+  }
+}
+
+// A phone: the box, the help, the sparkle and the search button share as little as 290px. At
+// 320px the box had 120px, and a one-word query wrapped. Padding gives way
+// rather than the buttons, whose 44px stays a comfortable target for a thumb.
+@media (max-width: 480px) {
+  .search-input {
+    padding: 8px 10px;
+  }
+
+  .syntax-help-button {
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .ask-ai-button {
+    padding: 0;
+  }
+
+  .search-button {
+    min-width: 44px;
+    padding: 4px 9px;
+  }
 }
 
 .hide {
@@ -192,44 +303,4 @@ $border-radius: 8px;
     border-radius: 3px;
     font-size: 0.85em;
   }
-}
-
-.advanced-facets-title {
-  text-align: left;
-}
-
-.facet-option {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 16px;
-  cursor: pointer;
-  font-size: 0.85rem;
-  line-height: 1.4;
-
-  &:hover {
-    background: rgba(0, 0, 0, 0.04);
-
-    :host-context(.dark) & {
-      background: rgba(255, 255, 255, 0.04);
-    }
-  }
-
-  input[type='checkbox'] {
-    flex-shrink: 0;
-    accent-color: var(--primary);
-  }
-}
-
-.facet-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.facet-count {
-  color: var(--on-surface-variant);
-  flex-shrink: 0;
 }

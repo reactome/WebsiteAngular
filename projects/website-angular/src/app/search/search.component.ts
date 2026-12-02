@@ -1,3 +1,5 @@
+import { Title } from '@angular/platform-browser';
+import { pageTitle } from '../../utils/page-title';
 import {
   SearchResult,
   SearchEntry,
@@ -40,6 +42,7 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 /** Our own route: ContentService's /contact takes only an hCaptcha token. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
+import { AskAiRequest, type AskNow } from './answer/ask-ai';
 
 @Component({
   selector: 'app-search',
@@ -61,6 +64,7 @@ import { SearchAnswerComponent } from './answer/search-answer.component';
 export class SearchComponent implements OnInit, OnDestroy {
   private icons = inject(IconService);
   private route = inject(ActivatedRoute);
+  private title = inject(Title);
   private router = inject(Router);
   private searchService = inject(SearchService);
   private siteSearch = inject(SiteSearchService);
@@ -73,6 +77,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   // ~20 fields to signals would be the idiomatic fix, but that is a rewrite of
   // this component rather than a refactor.
   private cdr = inject(ChangeDetectorRef);
+  private askAiRequest = inject(AskAiRequest);
 
   // Optional: the container is drawn only on the no-results form, inside an
   // @if. It was declared `!`, which the query migration read as "required",
@@ -96,7 +101,18 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   query = '';
   searchSubmitted = false;
+  /**
+   * The query of the search on show, from the address: empty on the page with
+   * nothing searched. `query` can run ahead of it while a new search is on its
+   * way; this changes only when the address does.
+   */
+  private searchedFor = '';
   onQueryInput(newQuery: string): void {
+    // The search already on show, asked for again: the address does not
+    // change, so the router ignores it and nothing would reopen what this
+    // closes -- the sidebar emptied and the prompt sat above the results.
+    // (Never true on the empty page: an empty box does not search.)
+    if (newQuery.trim() === this.searchedFor.trim()) return;
     this.query = newQuery;
     this.getSuggestions(newQuery);
     this.searchSubmitted = false;
@@ -170,8 +186,98 @@ export class SearchComponent implements OnInit, OnDestroy {
   pagesFailed = false;
 
   private paramsSub?: Subscription;
+  private askedHereSub?: Subscription;
+
+  /**
+   * The query the reader asked the AI about with the search bar's sparkle, if
+   * that is how they came to it. Its answer stays even when the search finds
+   * nothing: they asked for it, and the call is paid for.
+   */
+  answerAskedFor: string | null = null;
+  /** The sparkle's request, handed to the answer panel, which starts it once. */
+  askNow: AskNow | null = null;
+
+  private askAiFor(query: string): void {
+    this.answerAskedFor = query;
+    this.askNow = { query };
+  }
+
+  /**
+   * Facets for the whole database, for the page with nothing searched: its
+   * sidebar offers them, as a results page offers its own.
+   */
+  allFacets: FacetResponse | null = null;
+  /** The whole database's facets, on their way. */
+  private allFacetsLoading = false;
+  /** How often they failed: retried once, on a later visit, then left. */
+  private allFacetsFailures = 0;
+
+  /** Nothing searched, by the address: the prompt, and the whole database's facets. */
+  get browsing(): boolean {
+    return !this.searchedFor;
+  }
+
+  /** The facets the sidebar offers. */
+  get shownFacets(): FacetResponse | null {
+    return this.browsing ? this.allFacets : this.facets;
+  }
+
+  /**
+   * Loads them once. Every change of the address on the empty page asks --
+   * picking a filter is one -- so a request on its way is shared rather than
+   * sent again, and a failure is retried once, not on every change.
+   */
+  private loadAllFacets(): void {
+    if (this.allFacets || this.allFacetsLoading || this.allFacetsFailures > 1) return;
+    this.allFacetsLoading = true;
+    this.searchService.getAllFacets().subscribe({
+      next: (facets) => {
+        this.allFacetsLoading = false;
+        this.allFacets = facets;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.allFacetsLoading = false;
+        this.allFacetsFailures += 1;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
+  /**
+   * Back to nothing searched. The page is reused, so whatever the last search
+   * left -- its results, its no-results form, the class that hides the
+   * sidebar with it -- would otherwise sit beside the prompt, and a search
+   * still running would write into it.
+   */
+  private clearSearch(): void {
+    this.cancelSearchRequests();
+    this.searchSubmitted = false;
+    this.loading = false;
+    this.error = '';
+    this.results = null;
+    this.facets = null;
+    this.hasNoResults = false;
+    this.pagesFailed = false;
+    this.pageCategoryCounts = [];
+    this.suggestedTerms = [];
+    this.totalPages = 0;
+  }
+
+  /** Whether the answer panel is on the page. */
+  get showsAnswer(): boolean {
+    if (!this.query || !this.searchSubmitted) return false;
+    return !this.hasNoResults || this.answerAskedFor === this.query.trim();
+  }
 
   ngOnInit(): void {
+    // The sparkle, about the search already on show: no navigation, so no new
+    // parameters; the request comes straight here.
+    this.askedHereSub = this.askAiRequest.askedHere.subscribe((query) => {
+      if (query !== this.searchedFor.trim()) return;
+      this.askAiFor(query);
+      this.cdr.markForCheck();
+    });
     this.paramsSub = this.route.queryParams.subscribe((params) => {
       // Check query params first, then fall back to query embedded in URL path (e.g. /content/query=kj)
       // the router gives a parameter given twice as a list: its first value is the query
@@ -184,8 +290,11 @@ export class SearchComponent implements OnInit, OnDestroy {
           q = decodeURIComponent(querySegment.path.substring('query='.length));
         }
       }
+      // "TP53 · Search · Reactome"; the route's own "Search · Reactome" without a query
+      this.title.setTitle(pageTitle(q, 'Search'));
 
       this.query = q;
+      this.searchedFor = q;
       const pages = paramValues(params, 'page');
       const page = Array.isArray(pages) ? pages[0] : pages;
       this.currentPage = page ? parseInt(page, 10) - 1 : 0;
@@ -202,10 +311,19 @@ export class SearchComponent implements OnInit, OnDestroy {
       // links are accepted silently — the unified search behaves the same
       // regardless. Solr handles boolean / phrase / wildcard syntax natively.
 
+      // Taken now, while the sparkle's navigation activates this page, or
+      // never: every other arrival -- a reload, Back, a link -- is a plain one.
+      this.answerAskedFor = null;
+      this.askNow = null;
+      if (this.query && this.askAiRequest.take(this.query)) this.askAiFor(this.query.trim());
+
       if (this.query) {
         this.searchSubmitted = true;
         this.doSearch();
         this.getSuggestions(this.query);
+      } else {
+        this.clearSearch();
+        this.loadAllFacets();
       }
       this.cdr.markForCheck();
     });
@@ -213,6 +331,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.paramsSub?.unsubscribe();
+    this.askedHereSub?.unsubscribe();
     this.cancelSearchRequests();
     this.prepareChallenge(undefined);
   }

@@ -1,10 +1,9 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
-import { CarouselComponent } from '../../reactome-components/carousel/carousel.component';
 import { StatsService } from '../../../services/stats.service';
-import { APP_CONFIG } from '../../../config/config'; // NEW import
 import { IS_CURATOR } from 'projects/pathway-browser/src/environments/environment';
 import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { EXTERNAL_LINKS } from '../../../config/external-links';
 
 interface Stats {
   human_pathways: number;
@@ -18,7 +17,7 @@ interface Stats {
 @Component({
   selector: 'app-home-stats',
   standalone: true,
-  imports: [MatIcon, CarouselComponent, LoadErrorComponent],
+  imports: [MatIcon, LoadErrorComponent],
   templateUrl: './home-stats.component.html',
   styleUrl: './home-stats.component.scss',
 })
@@ -36,7 +35,12 @@ export class HomeStatsComponent implements OnInit {
    * fallback, is nothing at all.
    */
   readonly versionLabel = this.statsService.versionLabel;
-  releaseDate: Date = new Date();
+  /** The release's number alone ("98"): the heading says "Release 98", not "Version V98". */
+  readonly release = this.statsService.versionNow;
+  /** What changed in the release: the release notes the help section links to as well. */
+  readonly releaseNotes = EXTERNAL_LINKS.releaseNotes.link;
+  /** The release's date, from the database; undefined until it says (and on the curator site). */
+  readonly releaseDate = this.statsService.releaseDate;
   /**
    * A signal, for the same reason: the numbers arrive after the first render,
    * and in this zoneless app a plain field written then is not drawn -- the
@@ -54,7 +58,6 @@ export class HomeStatsComponent implements OnInit {
   }
 
   getVersionAndDate() {
-    this.releaseDate = new Date(APP_CONFIG.version.releaseDate);
     this.fetchStats();
   }
 

@@ -11,6 +11,8 @@ import { contentEndpoints } from './content-endpoints.ts';
 import { personEndpoints } from './person-endpoints.ts';
 import { schemaEndpoints } from './schema-endpoints.ts';
 import { interactorsEndpoints, refreshPsicquicResources } from './interactors-endpoints.ts';
+import { interactorsPsicquicEndpoints } from './interactors-psicquic-endpoints.ts';
+import { interactorsCustomEndpoints } from './interactors-custom-endpoints.ts';
 import { exportersEndpoints } from './exporters-endpoints.ts';
 import { reactionLayoutEndpoints } from './reaction-layout-endpoints.ts';
 import { entitiesEndpoints } from './entities-endpoints.ts';
@@ -41,6 +43,8 @@ export const endpoints: Endpoint[] = [
   ...entitiesEndpoints,
   ...schemaEndpoints,
   ...interactorsEndpoints,
+  ...interactorsPsicquicEndpoints,
+  ...interactorsCustomEndpoints,
   ...exportersEndpoints,
   ...reactionLayoutEndpoints,
   ...searchEndpoints,
@@ -59,6 +63,11 @@ export const endpoints: Endpoint[] = [
  */
 export function endpointFor(path: string): Endpoint | undefined {
   return endpoints.find((e) => endpointPattern(e.path, '(\\?|$)').test(path));
+}
+
+/** Every endpoint whose template matches `path`, in the order requests are matched in. */
+export function endpointsFor(path: string): Endpoint[] {
+  return endpoints.filter((e) => endpointPattern(e.path, '(\\?|$)').test(path));
 }
 
 /** An endpoint's template as a pattern over a path, `tail` after it. */

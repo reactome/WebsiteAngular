@@ -17,6 +17,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 // With the two command-line tools run under Node as they are: the library
 // workflow runs one daily, and nothing else would load it before then.
 const SERVICES = [
+  'release-check',
   'content-node',
   'render',
   'analysis-gateway',
@@ -25,6 +26,7 @@ const SERVICES = [
   'java-parity',
   'library-update',
   'contract',
+  'home-background',
 ];
 
 /**
@@ -34,15 +36,21 @@ const SERVICES = [
 const RUN_ON_LOAD = new Set([
   'tools/analysis-types/record',
   'tools/content-node/diff',
+  'tools/content-node/record-decoding',
+  'tools/content-node/record-multipart',
   'tools/content-node/analysis-sizes-check',
   'tools/content-node/people-name-check',
+  'tools/content-node/record-interactors-java',
   'tools/content-node/reaction-layout-check',
   'tools/content-node/snapshot-case',
   'tools/content-node/snapshot-charsets',
   'tools/content-node/snapshot-domain',
   'tools/content-node/snapshot-graph-names',
+  'tools/content-node/snapshot-psicquic-ontology',
   'tools/content-node/snapshot-rfd',
   'tools/content-node/snapshot-schema',
+  'tools/content-node/snapshot-tika-magic',
+  'tools/content-node/snapshot-upper-case',
   'tools/render/render',
 ]);
 

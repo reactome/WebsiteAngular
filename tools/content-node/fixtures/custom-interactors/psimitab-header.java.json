@@ -1,0 +1,46 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"1e331bcafaf045296b9228b51ebec69e\",\"interactors\":2,\"interactions\":1,\"name\":\"placeholder-psimitab-header\"}}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ],
+    "P04637_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ],
+    "Q14204_ALIAS": [
+      {
+        "idA": "P04637",
+        "aliasA": "P04637_ALIAS",
+        "idB": "Q14204",
+        "aliasB": "Q14204_ALIAS",
+        "score": "0.8",
+        "evidence": ["EBI-0000001"]
+      }
+    ]
+  }
+}

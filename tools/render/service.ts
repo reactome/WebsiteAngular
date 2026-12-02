@@ -37,8 +37,17 @@
  *   RENDER_TIMEOUT      ms before a render is abandoned, default 45000
  *   RENDER_FILES        a folder laid out as the download site, read instead of it
  *                       (local-files.ts); unset, the page fetches from the site
- *   RENDER_REUSE        `on` holds loaded pages between figures (pages.ts, spec
- *                       018); anything else, default, a fresh page per figure
+ *   RENDER_REUSE        holds loaded pages between figures (pages.ts, spec 018),
+ *                       by default since its T009 showed them drawing as fresh
+ *                       pages do; `off`, a fresh page per figure
+ *   RENDER_REUSE_MAX    figures a held page draws before it is replaced, default 200
+ *   RENDER_REUSE_MEMORY share of the memory limit (the container's, or the
+ *                       nearest cgroup's) past which a page is closed after its
+ *                       figure rather than held: one a round of figures, and a
+ *                       quarter of the way on to the limit, every one; default
+ *                       0.5; no limit, no rule (pages.ts, memoryVerdict)
+ *   RENDER_OUTSIDE      `allow`: the page's requests to other hosts go to them;
+ *                       unset, answered here (outside.ts, spec 018 T018)
  *
  * Query parameters: token, scale, subpathways=false, dark=true, select=<stId>,
  * highlight=<stId>,<stId>...,
@@ -74,7 +83,9 @@ import {
 } from 'node:fs/promises';
 import path from 'node:path';
 import { FORMATS, isFormat, render } from './render-core.ts';
-import { Pages } from './pages.ts';
+import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
+import { CacheTotal } from './cache-total.ts';
+import { Outside } from './outside.ts';
 import type { Format } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
 
@@ -115,7 +126,12 @@ const CACHE = process.env['RENDER_CACHE'] || path.resolve('.render-cache');
 // research D24), a fix in the app: every reaction .jpeg cached under v12 is a
 // PNG with a transparent background, which ContentService's reaction image
 // would now serve as image/jpeg.
-const CACHE_KEY = process.env['RENDER_CACHE_KEY'] || 'v13';
+// v14: the genome-wide view waits for its pathways and for its label font,
+// and a highlight is marked before the page is ready (spec 018 T012), fixes in
+// the app: an overview cached under v13 can be an empty background, or have
+// labels with Greek letters wrapped as measured in a fallback font, and a
+// highlight's lines end where unselected lines end.
+const CACHE_KEY = process.env['RENDER_CACHE_KEY'] || 'v14';
 // The release's diagram and illustration files, laid out as the download site,
 // for the page to read instead of the site (local-files.ts). Unset, it fetches
 // them from the site, as a reader's browser does.
@@ -123,7 +139,15 @@ const FILES = process.env['RENDER_FILES'] || undefined;
 const CONCURRENCY = Number(process.env['RENDER_CONCURRENCY'] || 2);
 // Off until spec 018's comparison (T009) has shown held pages draw what fresh
 // ones draw; then on by default.
-const REUSE = process.env['RENDER_REUSE'] === 'on';
+const REUSE = process.env['RENDER_REUSE'] !== 'off';
+// The page's requests to other hosts answered here (outside.ts, spec 018 T018),
+// unless `allow`: then they go to their hosts, as a browser's do.
+const OUTSIDE = process.env['RENDER_OUTSIDE'] === 'allow' ? undefined : new Outside(BASE);
+// Figures a held page draws before it is replaced, and the share of the
+// container's memory limit past which pages are closed after their figures
+// rather than held (spec 018 T007 and T015, research R4).
+const REUSE_MAX = Number(process.env['RENDER_REUSE_MAX'] || 200);
+const REUSE_MEMORY = Number(process.env['RENDER_REUSE_MEMORY'] || 0.5);
 // Generous next to a real render, which is 3-8s, but far short of the two
 // minutes a page that never becomes ready would otherwise hold a browser for.
 const RENDER_TIMEOUT = Number(process.env['RENDER_TIMEOUT'] || 45_000);
@@ -179,7 +203,12 @@ function clamp(value: unknown, low: number, high: number, fallback: number) {
 // before reuse is turned on. RENDER_REUSE off is a fresh page per render.
 let browser: Browser | undefined;
 async function getBrowser() {
-  if (!browser?.isConnected()) browser = await chromium.launch();
+  if (!browser?.isConnected()) {
+    browser = await chromium.launch();
+    // Every held page was the old browser's: given one, a figure would fail
+    // where a fresh page draws it (spec 018, data-model Replacement).
+    if (REUSE) browser.on('disconnected', () => void pages.replaceAll('browser'));
+  }
   return browser;
 }
 
@@ -189,11 +218,57 @@ const VIEWPORT = { width: 1600, height: 1000 };
 interface RenderPage {
   page: Page;
   close(): Promise<void>;
+  alive?(): boolean;
+  loaded?: string | null;
 }
+
+/** A file beneath the cgroup root, or undefined where there is none. */
+const cgroupFile = (file: string): string | undefined => {
+  try {
+    return readFileSync(path.join('/sys/fs/cgroup', file), 'utf8');
+  } catch {
+    return undefined;
+  }
+};
+
+/** This process's cgroup (v2), from which its memory limit is found: `/` in a container. */
+const cgroup = (() => {
+  try {
+    return /^0::(.*)$/m.exec(readFileSync('/proc/self/cgroup', 'utf8'))?.[1] ?? '/';
+  } catch {
+    return '/';
+  }
+})();
+
+/** What `siteBuild` last read, for `/health`: null before it has, or when it could not. */
+let site: string | null = null;
+
+/**
+ * The site's build: its render page's main script, read at most once a
+ * minute, and so again before a page held a minute idle is moved (research
+ * R3), or when /health is asked. One small request, never a figure.
+ */
+const siteBuild = atMostEvery(60_000, async () => {
+  try {
+    const response = await fetch(`${BASE.replace(/\/$/, '')}/PathwayBrowser/render`, {
+      signal: AbortSignal.timeout(10_000),
+    });
+    site = response.ok ? buildIn(await response.text()) : null;
+  } catch {
+    site = null;
+  }
+  return site;
+});
 
 const pages = new Pages<RenderPage>({
   reuse: REUSE,
   max: CONCURRENCY,
+  maxFigures: REUSE_MAX,
+  // Outside a container, or with no limit set, there is none to read, and
+  // only the count applies.
+  memory: () => memoryShare(cgroupFile, cgroup),
+  memoryBound: REUSE_MEMORY,
+  siteBuild,
   async open(held) {
     const running = await getBrowser();
     if (!held) {
@@ -204,7 +279,13 @@ const pages = new Pages<RenderPage>({
     // A context of its own, so a held page's storage and cookies go with it.
     const context = await running.newContext({ viewport: VIEWPORT });
     const page = await context.newPage();
-    return { page, close: () => context.close() };
+    // A renderer can die between figures (research R4 saw "Target crashed"):
+    // such a page is replaced before a figure is given to it.
+    let crashed = false;
+    page.on('crash', () => {
+      crashed = true;
+    });
+    return { page, close: () => context.close(), alive: () => !crashed && !page.isClosed() };
   },
 });
 
@@ -354,36 +435,54 @@ async function toCache(key: string, format: string, bytes: Buffer) {
   const file = path.join(CACHE, `${key}.${format}`);
   const temp = `${file}.${process.pid}.tmp`;
   await writeFile(temp, bytes);
+  const replaced = MAX_CACHE
+    ? await stat(file).then(
+        (info) => info.size,
+        () => 0
+      )
+    : 0;
   await rename(temp, file);
-  await evict();
+  if (!MAX_CACHE) return;
+  const total = await cacheTotal.afterWrite(bytes.length, replaced);
+  if (total > MAX_CACHE) await evict();
 }
+
+/** Every cached figure, with its size and when it was last used, and their total. */
+async function readCache() {
+  const names = await readdir(CACHE).catch(() => []);
+  const entries: { file: string; size: number; used: number }[] = [];
+  let total = 0;
+  for (const name of names) {
+    if (name.endsWith('.tmp')) continue;
+    const file = path.join(CACHE, name);
+    const info = await stat(file).catch(() => null);
+    if (!info?.isFile()) continue;
+    entries.push({ file, size: info.size, used: info.mtimeMs });
+    total += info.size;
+  }
+  return { entries, total };
+}
+
+/** The cache's size, read from the folder only now and then (`CacheTotal`). */
+const cacheTotal = new CacheTotal(async () => (await readCache()).total);
 
 /**
  * Drop least-recently-used figures until the cache is back under its limit.
  *
- * Runs after a write, which is the only thing that grows it, and reads the
- * directory rather than tracking a running total -- the total has to survive
- * restarts and a cache directory shared with a previous run, and a readdir of a
- * few thousand entries costs less than one render.
+ * Runs after a write that takes the running total past the limit, and reads the
+ * directory to choose what goes and to set the total exactly.
  *
  * Evictions are logged. A cache that silently discards half of what it is asked
  * to keep looks exactly like a cache that is working.
  */
 async function evict() {
-  if (!MAX_CACHE) return;
   try {
-    const names = await readdir(CACHE);
-    const entries: { file: string; size: number; used: number }[] = [];
-    let total = 0;
-    for (const name of names) {
-      if (name.endsWith('.tmp')) continue;
-      const file = path.join(CACHE, name);
-      const info = await stat(file).catch(() => null);
-      if (!info?.isFile()) continue;
-      entries.push({ file, size: info.size, used: info.mtimeMs });
-      total += info.size;
+    const { entries, total: found } = await readCache();
+    let total = found;
+    if (total <= MAX_CACHE) {
+      cacheTotal.set(total);
+      return;
     }
-    if (total <= MAX_CACHE) return;
 
     // Down to 90%, not to exactly the limit, so the next write does not evict
     // again immediately.
@@ -404,6 +503,7 @@ async function evict() {
         removed++;
       }
     }
+    cacheTotal.set(total);
     stats.evicted += removed;
     console.log(
       `evicted ${removed} cached figure(s), ${(freed / 1024 ** 2).toFixed(1)} MB, ` +
@@ -429,15 +529,22 @@ const inFlight = new Map<string, Promise<{ bytes: Buffer; cached: boolean }>>();
  * for an id that does not resolve simply never becomes ready, so without this
  * a typo occupies a render slot until it times out -- and ids arrive from URLs,
  * so typos are the normal case rather than the exceptional one.
+ *
+ * Only the content service's answer that the id is not there (a 404, a 410)
+ * makes it unknown. Any other refusal was taken for one, so a pathway asked
+ * for while the content service was failing was answered "no such pathway"
+ * (spec 018 T017): that is a check that could not run.
  */
-async function describe(pathway: string) {
+export async function describePathway(pathway: string) {
   if (!pathway) return { known: true, schemaClass: '' }; // the genome-wide view takes no id
   try {
     const response = await fetch(`${BASE}/ContentService/data/query/${pathway}`, {
       method: 'GET',
       signal: AbortSignal.timeout(10_000),
     });
-    if (!response.ok) return { known: false, schemaClass: '' };
+    if (response.status === 404 || response.status === 410)
+      return { known: false, schemaClass: '' };
+    if (!response.ok) return { known: true, schemaClass: '' };
     // The class comes free: this request was already being made to find out
     // whether the id resolves, and it is what says whether `layout=reaction` can
     // mean anything for it.
@@ -465,7 +572,7 @@ async function renderCached(params: RenderParams) {
     return { ...(await inFlight.get(key)), coalesced: true };
   }
 
-  const { known, schemaClass } = await describe(params.pathway);
+  const { known, schemaClass } = await describePathway(params.pathway);
   if (!known) {
     throw httpError(404, `no such pathway: ${params.pathway}`);
   }
@@ -482,15 +589,19 @@ async function renderCached(params: RenderParams) {
 
   const work = schedule(() =>
     pages.use(
-      async ({ page }, nav) => {
+      async (held, nav) => {
+        const { page } = held;
         const started = Date.now();
         const { bytes, state, problems, movable } = await render(page, {
           base: BASE,
           timeout: RENDER_TIMEOUT,
           ...(FILES ? { files: FILES } : {}),
+          ...(OUTSIDE ? { outside: OUTSIDE } : {}),
           ...params,
           ...(nav === undefined ? {} : { nav }),
         });
+        // The build a page loaded is the one its first figure reports.
+        if (nav === undefined) held.loaded = state.build ?? null;
         await toCache(key, params.format, bytes);
         stats.rendered++;
         const drew = [
@@ -507,9 +618,12 @@ async function renderCached(params: RenderParams) {
             (problems.length ? ` (${problems.length} browser problem(s))` : '') +
             (nav === undefined ? '' : ' (held page)')
         );
-        return { bytes, cached: false, movable };
+        return { bytes, cached: false, movable, problems };
       },
-      ({ movable }) => movable
+      // A figure with a problem in its page (not a console error alone) is
+      // answered as before, and its page replaced: the problem may be in what
+      // the next figure would start from.
+      verdict
     )
   );
 
@@ -572,6 +686,10 @@ const refuse = (res: Response, status: number, body: RenderRefusal) =>
   res.status(status).json(body);
 
 app.get('/health', (_req, res) => {
+  // So `site` says the site's build within a minute of it changing, figures
+  // or none; the read itself is never waited on, so health answers at once
+  // whatever the site is doing. Reuse off, nothing reads the site.
+  if (REUSE) void siteBuild();
   res.json({
     ok: true,
     ...buildId(),
@@ -579,17 +697,29 @@ app.get('/health', (_req, res) => {
     cache: CACHE,
     cacheKey: CACHE_KEY,
     files: FILES ? 'local' : 'download site',
+    outside: OUTSIDE ? { local: true, ...OUTSIDE.health() } : { local: false },
     active,
     waiting: waiting.length,
     ...stats,
     reuse: REUSE,
-    ...(REUSE ? { reused: pages.reused } : {}),
+    // contracts/health.md (spec 018): reuse off, these are absent, not zero.
+    ...(REUSE ? { ...pages.health(), site } : {}),
   } satisfies RenderHealth);
 });
+
+/** A name the route takes: letters, digits, `.`, `_` and `-`, and not dots alone. */
+export const NAME = /^(?!\.+$)[\w.-]+$/;
 
 // "genome-wide" rather than an empty path segment, so the URL says what it is.
 const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Response) => {
   const { name, ext } = req.params;
+  // An identifier, or the genome-wide view: Express has decoded the name, and
+  // a `/` or `?` in it would reach the content service's path and the render
+  // page's query past every check below (review of 20 Nov). Answered as an id
+  // that is not there.
+  if (!NAME.test(name)) {
+    return refuse(res, 404, { error: `no such pathway: ${name}` });
+  }
   // `jpg` is the same picture under the name Java's enum also accepts, so a
   // caller moved from that endpoint keeps whichever spelling they already use.
   const format = ext.toLowerCase() === 'jpg' ? 'jpeg' : ext.toLowerCase();

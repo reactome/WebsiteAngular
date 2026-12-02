@@ -329,6 +329,8 @@ describe('the dev server proxy', () => {
     '/ContentService/citation/pathway/R-HSA-109581?dateAccessed=x',
     '/ContentService/citation/static/25348405',
     '/ContentService/citation/export?id=R-HSA-109581&ext=bib&isPathway=true&dateAccessed=x',
+    '/ContentService/citation/export/R-HSA-109581?ext=bib',
+    '/ContentService/citation/export/109581/',
     // The download page's citation, and interactors written out as a CSV.
     '/ContentService/citation/download',
     '/ContentService/download/result.csv',
@@ -338,6 +340,10 @@ describe('the dev server proxy', () => {
     '/ContentService/contact',
     // The PSICQUIC services the Pathway Browser can draw interactors from.
     '/ContentService/interactors/psicquic/resources',
+    // Their interactors (spec 033) are node's on beta alone, which the nginx
+    // spec's "the PSICQUIC queries, on beta alone" checks, the dev proxy's
+    // routing included. So are the custom interactors' uploads and token
+    // reads (spec 033 T026): its "the custom interactors, on beta alone".
     // The API description generated from the shared contract (spec 016, T028).
     '/ContentService/openapi.json',
     // A batch of objects by id (POST), and as a map.
@@ -373,7 +379,7 @@ describe('the dev server proxy', () => {
     '/ContentService/search/fireworks/flag/x?query=KNTC1',
     '/ContentService/search/fireworks/x?query=KNTC1',
     '/ContentService/search/pathways/of/227785/x',
-    '/ContentService/citation/export/R-HSA-109581?ext=bib',
+    '/ContentService/citation/export/R-HSA-109581/x?ext=bib',
     // Below a download's file name: no mapping.
     '/ContentService/download/result.csv/x',
     '/ContentService/download',
@@ -383,13 +389,18 @@ describe('the dev server proxy', () => {
     // The interactor endpoints node does not serve.
     '/ContentService/interactors/static/molecule/P04637/summary/x',
     '/ContentService/interactors/static/molecules/pathways',
-    '/ContentService/interactors/psicquic/molecules/IntAct/details',
+    '/ContentService/interactors/psicquic/molecules/IntAct/pathways',
+    '/ContentService/interactors/psicquic/molecules/IntAct/details/x',
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
     '/ContentService/interactors/psicquic/resources/x',
+    '/ContentService/interactors/upload/tuple/contentx',
+    '/ContentService/interactors/upload/tuple/form/x',
+    '/ContentService/interactors/upload/psicquic',
+    '/ContentService/interactors/token',
+    '/ContentService/interactors/token/T1/x',
     // Java's own description, and a near miss of node's.
     '/ContentService/v3/api-docs',
     '/ContentService/openapi.jsonx',
-    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
-    '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/static/molecule/P04637/details.pdf',
     // Spring's own 404s: no species, or more after it.
     '/ContentService/data/orthology/R-HSA-69620/species/',

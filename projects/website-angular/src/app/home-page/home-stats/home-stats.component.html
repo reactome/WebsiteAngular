@@ -1,52 +1,56 @@
-<h1 class="stat-header">
+<h2 class="stat-header">
   @if (isCurator) {
     Version {{ versionLabel() }}
   } @else {
-    <!-- No version, no claim about one: the number comes from the database and
-         says nothing until it arrives. -->
-    @if (versionLabel()) {
-      Version {{ versionLabel() }} Released on
-    } @else {
-      Released on
+    <!-- Nothing claimed until the database says: the release and its date both
+         come from it, so neither is stated alone from a guess. -->
+    @if (release()) {
+      Release {{ release() }}
     }
-    {{
-      releaseDate.toLocaleDateString('en-us', { weekday: undefined, year: 'numeric', month: 'long', day: 'numeric' })
-    }}
+    @if (releaseDate(); as date) {
+      <span class="stat-header-date">
+        · {{ date.toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' }) }}
+      </span>
+    }
+    @if (release() && releaseNotes) {
+      <a class="stat-header-link" [href]="releaseNotes">What's new <span aria-hidden="true">→</span></a>
+    }
   }
-</h1>
+</h2>
 @if (failed()) {
   <app-load-error what="the release statistics" />
 } @else {
-  <app-carousel class="stats-container">
+  <!-- Proposal: a grid, every number visible; no carousel -->
+  <div class="stats-container stats-grid">
     <div class="stat-item">
       <mat-icon class="stat-item-icon">accessibility</mat-icon>
-      <span>{{ formatNumber(stats()?.human_pathways) }}</span>
-      <span>Human Pathways</span>
+      <span class="stat-count">{{ formatNumber(stats()?.human_pathways) }}</span>
+      <span class="stat-label">Human Pathways</span>
     </div>
     <div class="stat-item">
       <mat-icon class="stat-item-icon">science</mat-icon>
-      <span>{{ formatNumber(stats()?.reactions) }}</span>
-      <span>Reactions</span>
+      <span class="stat-count">{{ formatNumber(stats()?.reactions) }}</span>
+      <span class="stat-label">Reactions</span>
     </div>
     <div class="stat-item">
       <mat-icon class="stat-item-icon">share</mat-icon>
-      <span>{{ formatNumber(stats()?.proteins) }}</span>
-      <span>Proteins</span>
+      <span class="stat-count">{{ formatNumber(stats()?.proteins) }}</span>
+      <span class="stat-label">Proteins</span>
     </div>
     <div class="stat-item">
       <mat-icon class="stat-item-icon">snowing</mat-icon>
-      <span>{{ formatNumber(stats()?.small_molecules) }}</span>
-      <span>Small Molecules</span>
+      <span class="stat-count">{{ formatNumber(stats()?.small_molecules) }}</span>
+      <span class="stat-label">Small Molecules</span>
     </div>
     <div class="stat-item">
       <mat-icon class="stat-item-icon">local_hospital</mat-icon>
-      <span>{{ formatNumber(stats()?.drugs) }}</span>
-      <span>Drugs</span>
+      <span class="stat-count">{{ formatNumber(stats()?.drugs) }}</span>
+      <span class="stat-label">Drugs</span>
     </div>
     <div class="stat-item">
       <mat-icon class="stat-item-icon">book</mat-icon>
-      <span>{{ formatNumber(stats()?.references) }}</span>
-      <span>Literature References</span>
+      <span class="stat-count">{{ formatNumber(stats()?.references) }}</span>
+      <span class="stat-label">Literature References</span>
     </div>
-  </app-carousel>
+  </div>
 }

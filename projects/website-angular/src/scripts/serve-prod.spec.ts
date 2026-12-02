@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createServer } from 'node:net';
-import { createServer as createHttpServer, type Server } from 'node:http';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { createServer as createHttpServer, get as httpGet, type Server } from 'node:http';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { RUNTIME_PROFILES } from '../config/environments';
 
 // The express server that serves beta, which had no test at all: the e2e suite
 // starts `ng serve` instead, so nothing exercised the thing real users hit.
@@ -84,10 +85,13 @@ describe('serve-prod', () => {
     await mkdir(path.join(dist, 'uploads'), { recursive: true });
     // Looks content-named, but an upload's name is whatever the author chose.
     await writeFile(path.join(dist, 'uploads', 'figure-ABCDEFGH.png'), 'png', 'utf8');
-    embed = await mkdtemp(path.join(tmpdir(), 'serve-prod-embed-'));
+    // Under a dot directory, as a checkout under .claude/worktrees is: Express
+    // refuses an absolute path through one, and the build must still be served.
+    embed = await mkdtemp(path.join(tmpdir(), '.serve-prod-embed-'));
     await writeFile(path.join(embed, 'main.js'), 'export const diagram = 1;', 'utf8');
     await writeFile(path.join(embed, 'loader.gif'), 'GIF89a', 'utf8');
     await writeFile(path.join(embed, 'chunk-AB12CD34.js'), 'export {};', 'utf8');
+    await writeFile(path.join(embed, 'reactome-diagram.js'), '/* the loader */', 'utf8');
 
     const port = await freePort();
     base = `http://127.0.0.1:${port}`;
@@ -153,6 +157,11 @@ describe('serve-prod', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/text\/html/);
     expect(await response.text()).toContain(INDEX_MARKER);
+  });
+
+  it('sends the page exactly as built when no deployment is named', async () => {
+    // Beta's systemd service sets no SITE_PROFILE; its pages must not change.
+    expect(await (await fetch(base + '/')).text()).toBe(`<!doctype html>${INDEX_MARKER}`);
   });
 
   it('serves a real asset as itself', async () => {
@@ -259,6 +268,31 @@ describe('serve-prod', () => {
       const res = await fetch(base + '/embed/diagram/v1/nothing-here.js');
       expect(res.status).toBe(404);
       expect(await res.text()).not.toContain(INDEX_MARKER);
+    });
+
+    // Pages written for the old widget still load it from its old address
+    // (AllianceGenome's gene pages). The loader is served there, as a script
+    // other origins may run; the site's page there, as before, broke them.
+    it("serves its loader at the old widget's address", async () => {
+      const res = await fetch(base + '/DiagramJs/diagram/diagram.nocache.js');
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toContain('javascript');
+      expect(await res.text()).toBe('/* the loader */');
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+      expect(res.headers.get('cross-origin-resource-policy')).toBe('cross-origin');
+      expect(res.headers.get('cache-control')).toBe('no-cache');
+    });
+
+    it("answers 404 for the old widget's other files, not the site", async () => {
+      for (const file of [
+        '/DiagramJs/diagram/0A1B2C.cache.js',
+        '/DiagramJs/',
+        '/DiagramJs/diagram/main.js',
+      ]) {
+        const res = await fetch(base + file);
+        expect(res.status).toBe(404);
+        expect(await res.text()).not.toContain(INDEX_MARKER);
+      }
     });
   });
 });
@@ -376,12 +410,11 @@ describe('serve-prod and the API roots', () => {
   });
 
   for (const api of [
-    // A path still answered by Java (spec 010: the PSICQUIC interactors stay
-    // there). /database/version, then /query/{id}/displayName, then
-    // /query/abridged/{id}, then /pathways/top/{species}/curated, then
-    // /detail/{id}/getSubGraph, were the example until each moved to the node
-    // content service.
-    '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
+    // Paths still answered by Java. /database/version, then
+    // /query/{id}/displayName, then /query/abridged/{id}, then
+    // /pathways/top/{species}/curated, then /detail/{id}/getSubGraph, then the
+    // PSICQUIC queries, then a custom interactors' token (spec 033 T026), were
+    // an example here until each moved to the node content service.
     '/ContentService/v3/api-docs',
     '/AnalysisService/v3/api-docs',
     '/ContentService/swagger-ui/index.html',
@@ -411,5 +444,266 @@ describe('serve-prod and the API roots', () => {
   it('leaves ExperimentDigester alone, which has no page here', async () => {
     const body = await (await fetch(base + '/ExperimentDigester/')).text();
     expect(body).toBe('backend /ExperimentDigester/');
+  });
+});
+
+// Pages that gave up on a request (a render abandoned after its time) left
+// their requests to the content service running, and the answers unread: the
+// site server held thousands of sockets to it, in CLOSE-WAIT and ESTABLISHED,
+// and the content service slowed to seconds per answer until the site server
+// was restarted. A backend request must end with the request it answers.
+describe('serve-prod and requests given up', () => {
+  const CLIENTS = 20;
+  // Larger than a socket's buffers, so an answer nobody reads cannot drain.
+  const ANSWER = Buffer.alloc(8 * 1024 * 1024, 'x');
+  let dist = '';
+  let port = 0;
+  let server: ChildProcess | undefined;
+  let contentNode: Server | undefined;
+  let open = 0;
+  let requests = 0;
+  let delayMs = 0;
+
+  beforeAll(async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-abort-'));
+    await writeFile(path.join(dist, 'index.html'), `<!doctype html>${INDEX_MARKER}`, 'utf8');
+
+    // A slow content service, counting the connections it has open.
+    const node = createHttpServer((_req, res) => {
+      requests++;
+      setTimeout(() => {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(ANSWER);
+      }, delayMs);
+    });
+    node.on('connection', (socket) => {
+      open++;
+      socket.on('close', () => open--);
+    });
+    contentNode = node;
+    const contentNodePort = await freePort();
+    await new Promise<void>((resolve) => node.listen(contentNodePort, '127.0.0.1', resolve));
+
+    port = await freePort();
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        REACTOME_BACKEND: 'http://127.0.0.1:9',
+        CONTENT_NODE_TARGET: `http://127.0.0.1:${contentNodePort}`,
+        HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(`http://127.0.0.1:${port}`), 'the server came up').toBe(true);
+  }, 40_000);
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    contentNode?.closeAllConnections();
+    contentNode?.close();
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  /** A request to a content-node route, for the caller to give up on. */
+  function abandoned(id: number) {
+    const request = httpGet({
+      host: '127.0.0.1',
+      port,
+      path: `/ContentService/data/query/enhanced/R-HSA-${id}`,
+      agent: false,
+    });
+    request.on('error', () => undefined);
+    request.on('response', (response) => response.resume());
+    return request;
+  }
+
+  /** Waits until `done()` holds or `timeoutMs` passes. */
+  async function until(done: () => boolean, timeoutMs: number) {
+    const deadline = Date.now() + timeoutMs;
+    while (!done() && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+  }
+
+  for (const [when, delay, abortAfter] of [
+    // The page gave up before the content service answered.
+    ['before the answer', 1_000, 200],
+    // The page gave up partway through reading the answer.
+    ['while reading the answer', 0, 300],
+  ] as const) {
+    it(`closes the content service's connection when the page gives up ${when}`, async () => {
+      delayMs = delay;
+      const before = requests;
+      const pages = Array.from({ length: CLIENTS }, (_, id) => abandoned(id));
+      // Give up only once every request has reached the content service: one
+      // given up sooner never reaches it, and proves nothing. On a busy host
+      // that can take longer than the delays below.
+      await until(() => requests - before === CLIENTS, 5_000);
+      expect(requests - before, 'the requests reached the content service').toBe(CLIENTS);
+      await new Promise((resolve) => setTimeout(resolve, abortAfter));
+      for (const page of pages) page.destroy();
+      // Well after the answers were written: an abandoned request's connection
+      // is closed, not held with its answer unread.
+      await until(() => open === 0, delay + 3_000);
+      expect(open, 'connections still open').toBe(0);
+    }, 15_000);
+  }
+
+  it('still delivers a whole answer to a page that waits for it', async () => {
+    delayMs = 0;
+    const body = await (
+      await fetch(`http://127.0.0.1:${port}/ContentService/data/query/enhanced/R-HSA-1`)
+    ).arrayBuffer();
+    expect(body.byteLength).toBe(ANSWER.length);
+  });
+});
+
+// specs/032 T006: one image for beta and the release server, the deployment
+// named when the site is served.
+describe('serve-prod as a deployment named when it is served', () => {
+  let dist = '';
+  let base = '';
+  let server: ChildProcess | undefined;
+  const LINE = '<script>window.__APP_ENV="release";</script>';
+
+  beforeAll(async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-profile-'));
+    await writeFile(
+      path.join(dist, 'index.html'),
+      `<!doctype html><html><head><meta charset="utf-8">${INDEX_MARKER}</head><body><script src="main-AB12CD34.js" type="module"></script></body></html>`,
+      'utf8'
+    );
+    const port = await freePort();
+    base = `http://127.0.0.1:${port}`;
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        SITE_PROFILE: 'release',
+        HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(base), 'the server came up').toBe(true);
+  }, 40_000);
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  for (const page of ['/', '/about/news', '/index.html']) {
+    it(`names the deployment in ${page}, before the app's scripts run`, async () => {
+      const response = await fetch(base + page);
+      expect(response.status).toBe(200);
+      expect(response.headers.get('content-type')).toMatch(/text\/html/);
+      expect(response.headers.get('cache-control')).toBe('no-cache');
+      const html = await response.text();
+      expect(html.startsWith(`<!doctype html><html><head>${LINE}<meta charset`), html).toBe(true);
+      expect(html.split(LINE)).toHaveLength(2);
+      expect(html.indexOf(LINE)).toBeLessThan(html.indexOf('main-AB12CD34.js'));
+    });
+  }
+
+  it('names the deployment however index.html is spelled', async () => {
+    // Sent as written (fetch would tidy them): the static files decode and
+    // normalise a path, so each of these reached index.html without the line,
+    // and a page loaded so ran as another deployment (review of 25 Nov).
+    const { request } = await import('node:http');
+    const url = new URL(base);
+    const get = (raw: string) =>
+      new Promise<[number | undefined, string]>((resolve, reject) => {
+        const call = request({ host: url.hostname, port: url.port, path: raw }, (response) => {
+          let body = '';
+          response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+          response.on('end', () => resolve([response.statusCode, body]));
+        });
+        call.on('error', reject);
+        call.end();
+      });
+    for (const raw of [
+      '//index.html',
+      '/./index.html',
+      '/index%2Ehtml',
+      '/%69ndex.html',
+      '/foo/..%2Findex.html',
+    ]) {
+      const [status, html] = await get(raw);
+      expect([raw, status, html.includes(INDEX_MARKER)]).toEqual([raw, 200, true]);
+      expect(html.split(LINE), raw).toHaveLength(2);
+    }
+  });
+
+  it('names reactome.org as production (T034)', async () => {
+    // The same image runs reactome.org, pinned to a release tag; production is
+    // a name it serves, and its page says so before the app's scripts run.
+    const port = await freePort();
+    const child = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        SITE_PROFILE: 'production',
+        HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+      },
+      stdio: 'ignore',
+    });
+    try {
+      expect(await waitForServer(`http://127.0.0.1:${port}`), 'it serves').toBe(true);
+      const html = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+      const line = '<script>window.__APP_ENV="production";</script>';
+      expect(html.startsWith(`<!doctype html><html><head>${line}<meta charset`), html).toBe(true);
+      expect(html).not.toContain('"release"');
+    } finally {
+      child.kill('SIGTERM');
+    }
+  }, 40_000);
+
+  it('refuses to start with a name it cannot serve', async () => {
+    // Beta is a real deployment, but a build's, not one chosen when serving: a
+    // name reached both ways is two deployments sharing hosts by accident.
+    // Production is the one that is both (environments.ts, RUNTIME_PROFILES);
+    // a near miss of it is no deployment.
+    for (const name of ['beta', 'relase', 'prod', 'Production']) {
+      const child = spawn('node', [SCRIPT], {
+        env: { ...process.env, DIST_DIR: dist, PORT: String(await freePort()), SITE_PROFILE: name },
+        stdio: ['ignore', 'ignore', 'pipe'],
+      });
+      let stderr = '';
+      child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+      const code = await new Promise<number | null>((resolve) => {
+        const timer = setTimeout(() => {
+          child.kill('SIGTERM');
+          resolve(null);
+        }, 10_000);
+        child.on('exit', (exitCode) => {
+          clearTimeout(timer);
+          resolve(exitCode);
+        });
+      });
+      expect(code, `${name}: exits rather than serving`).toBe(1);
+      expect(stderr).toContain(`"${name}"`);
+      expect(stderr).toContain('release, production');
+    }
+  }, 60_000);
+
+  it('accepts exactly the deployments the site chooses when served', async () => {
+    // serve-prod.js is plain JavaScript and starts a server when loaded, so its
+    // list is read as text; environments.ts's is the one the site obeys.
+    const text = await readFile(SCRIPT, 'utf8');
+    const list = /const RUNTIME_PROFILES = (\[[^\]]*\]);/.exec(text)?.[1] ?? 'missing';
+    expect(JSON.parse(list.replace(/'/g, '"'))).toEqual([...RUNTIME_PROFILES]);
   });
 });

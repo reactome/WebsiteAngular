@@ -24,6 +24,7 @@ import { read } from './graph.ts';
 import type { Props } from './objects.ts';
 import { referenceEntityJson } from './reference-entities.ts';
 import type { Failure } from './answers.ts';
+import type { ComponentOfEntry } from '../../projects/contract/content.ts';
 import type { Participant, ParticipantReference } from '../../projects/contract/participants.ts';
 
 /**
@@ -442,13 +443,10 @@ export const entitiesEndpoints: Endpoint[] = [
       return {
         status: 200,
         // ComponentOf's fields in declaration order; none is ever empty.
-        body: rows.map(({ type, names, stIds, schemaClasses, species }) => ({
-          type,
-          names,
-          stIds,
-          schemaClasses,
-          species,
-        })),
+        body: rows.map(
+          ({ type, names, stIds, schemaClasses, species }) =>
+            ({ type, names, stIds, schemaClasses, species }) satisfies ComponentOfEntry
+        ),
         type: 'application/json',
       };
     },
@@ -560,11 +558,15 @@ export const entitiesEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/data/referenceMolecules/identifiers',
+    produces: ['text', 'plain'],
     /** The same molecules, a line each: stable id, then database:identifier. */
     handler: referenceObjects('ReferenceMolecule', false, referenceIdentifiers),
   },
   {
     path: '/ContentService/data/referenceSequences',
+    // The page is the caller's `offset`, uncapped as Java's: 200,000 a page took
+    // 25 s and 57 MB (review of 20 Nov), so it takes a share of the deep queries.
+    deep: true,
     differs: [/^\/ContentService\/data\/referenceSequences(\?\S*)?: \.url: /],
     /**
      * One page of the ReferenceSequences, whole, by name: getByClass(
@@ -575,6 +577,10 @@ export const entitiesEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/data/referenceSequences/identifiers',
+    produces: ['text', 'plain'],
+    // The page is the caller's `offset`, uncapped as Java's: 200,000 a page took
+    // 25 s and 57 MB (review of 20 Nov), so it takes a share of the deep queries.
+    deep: true,
     differs: [/^\/ContentService\/data\/referenceSequences\/identifiers(\?\S*)?: \.url: /],
     /** The same page a line each; a sequence's stable id is the text "null". */
     handler: referenceObjects('ReferenceSequence', true, referenceIdentifiers),

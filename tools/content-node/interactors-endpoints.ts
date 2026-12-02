@@ -18,6 +18,7 @@ import {
   servletRequestParameters,
   springBoolean,
   springIntegerWithDefault,
+  writerFor,
 } from './spring.ts';
 import {
   RawJson,
@@ -32,7 +33,7 @@ import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
 import { caseInsensitive, javaSplit, javaTrim } from './java-text.ts';
 import { JavaHashMap } from './java-hashmap.ts';
-import { psicquicResources, registryServices } from './psicquic.ts';
+import { psicquicResources, registryServices, setRegistryReading } from './psicquic.ts';
 import type { Failure, JsonWritten } from './answers.ts';
 import type {
   CustomInteraction,
@@ -50,8 +51,19 @@ import {
   plainTextProblem,
   unreadableCharset,
 } from './body.ts';
-import type { Props } from './objects.ts';
-import { pathwayJson } from './objects.ts';
+import type { GraphNode } from './graph.ts';
+import { mapNodes, writeDomain } from './domain.ts';
+
+/**
+ * graph-core's PathwayRepository.getLowerLevelPathways and
+ * getDiagrammedLowerLevelPathways, as written (graph-core 3.0.0-SNAPSHOT):
+ * the pathways, one level up, of the entities made from an accession's
+ * interactors.
+ */
+const LOWER_LEVEL_PATHWAYS =
+  'MATCH (a:ReferenceEntity)<-[:interactor]-()-[:interactor]->(b:ReferenceEntity) WHERE a.identifier = $acc OR a.variantIdentifier = $acc MATCH path=(p:Pathway)-[:hasEvent|input|output|catalystActivity|physicalEntity|regulatedBy|regulator*]->(pe:PhysicalEntity)-[:referenceEntity]->(b) WHERE p.speciesName = $speciesName AND SINGLE(e IN NODES(path) WHERE (e:Pathway)) RETURN DISTINCT p';
+const DIAGRAMMED_LOWER_LEVEL_PATHWAYS =
+  'MATCH (a:ReferenceEntity)<-[:interactor]-()-[:interactor]->(b:ReferenceEntity) WHERE a.identifier = $acc OR a.variantIdentifier = $acc MATCH path=(p:Pathway{hasDiagram:True})-[:hasEvent|input|output|catalystActivity|physicalEntity|regulatedBy|regulator*]->(pe:PhysicalEntity)-[:referenceEntity]->(b) WHERE p.speciesName = $speciesName AND SINGLE(e IN NODES(path) WHERE (e:Pathway) AND e.hasDiagram) RETURN DISTINCT p';
 
 /** An interaction and its partners (interactionsOf). */
 type InteractionRow = {
@@ -324,7 +336,9 @@ export async function refreshPsicquicResources({ timeout = 60_000 } = {}) {
       await response.body?.cancel();
       throw new Error(`registry answered ${response.status}`);
     }
-    psicquicCache = resourcesJson(psicquicResources(registryServices(await response.text())));
+    const services = registryServices(await response.text());
+    psicquicCache = resourcesJson(psicquicResources(services));
+    setRegistryReading(services);
   } catch (caught) {
     const failure = caught as Failure;
     if (failure instanceof ReferenceError) throw failure;
@@ -335,6 +349,7 @@ export async function refreshPsicquicResources({ timeout = 60_000 } = {}) {
       return;
     }
     psicquicCache = null;
+    setRegistryReading(null);
     console.error(`PSICQUIC resources: ${failure.message}`);
   }
 }
@@ -388,6 +403,12 @@ function extensionOf(name: string): string {
   return dot === -1 ? '' : name.slice(dot + 1);
 }
 
+/** The bodies DownloadController takes: a form (its Content-Type header condition), or text/plain. */
+const DOWNLOAD_BODIES: [type: string, subtype: string][] = [
+  ['application', 'x-www-form-urlencoded'],
+  ['text', 'plain'],
+];
+
 export const interactorsEndpoints: Endpoint[] = [
   {
     path: '/ContentService/interactors/static/molecule/{id}/details',
@@ -431,6 +452,7 @@ export const interactorsEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/interactors/static/molecules/summary',
+    consumes: [['text', 'plain']],
     method: 'post',
     sampleBody: 'P04637, Q00987;xyz',
     differs: [/: \.url: /],
@@ -470,9 +492,14 @@ export const interactorsEndpoints: Endpoint[] = [
      * The lower-level pathways an accession's interactors take part in, in
      * one species: graph-core's PathwayRepository.getLowerLevelPathways, or
      * getDiagrammedLowerLevelPathways with onlyDiagrammed (a Boolean, false
-     * by default), kept as written. The species is compared with the
+     * by default), sent as written. The species is compared with the
      * pathways' speciesName as given -- "Homo sapiens", not a taxId -- and
      * none at all is null, which matches nothing: Java's 404.
+     *
+     * The pathways are mapped as SDN maps a node alone and written by the
+     * domain serialiser, in the request's view and identity (writerFor):
+     * until #953 they were written by hand, and `includeRef=true` lost
+     * Java's JSOG `@id`s.
      */
     handler: async (request) => {
       const acc = pathId(rawSegment(request, 5));
@@ -481,22 +508,17 @@ export const interactorsEndpoints: Endpoint[] = [
       const diagrammed = springBoolean(queryValues(request, 'onlyDiagrammed'));
       if (diagrammed.error !== undefined)
         return javaError(request, 400, 'BAD_REQUEST', diagrammed.error);
-      const rows = await read<{ p: Props }>(
-        diagrammed.value
-          ? `MATCH (a:ReferenceEntity)<-[:interactor]-()-[:interactor]->(b:ReferenceEntity)
-             WHERE a.identifier = $acc OR a.variantIdentifier = $acc
-             MATCH path=(p:Pathway{hasDiagram:True})-[:hasEvent|input|output|catalystActivity|physicalEntity|regulatedBy|regulator*]->(pe:PhysicalEntity)-[:referenceEntity]->(b)
-             WHERE p.speciesName = $speciesName AND SINGLE(e IN NODES(path) WHERE (e:Pathway) AND e.hasDiagram)
-             RETURN DISTINCT p`
-          : `MATCH (a:ReferenceEntity)<-[:interactor]-()-[:interactor]->(b:ReferenceEntity)
-             WHERE a.identifier = $acc OR a.variantIdentifier = $acc
-             MATCH path=(p:Pathway)-[:hasEvent|input|output|catalystActivity|physicalEntity|regulatedBy|regulator*]->(pe:PhysicalEntity)-[:referenceEntity]->(b)
-             WHERE p.speciesName = $speciesName AND SINGLE(e IN NODES(path) WHERE (e:Pathway))
-             RETURN DISTINCT p`,
-        { acc, speciesName }
+      const rows = await read<{ p: GraphNode }>(
+        diagrammed.value ? DIAGRAMMED_LOWER_LEVEL_PATHWAYS : LOWER_LEVEL_PATHWAYS,
+        { acc, speciesName },
+        { graph: true }
       );
       if (rows.length === 0) return notFound(request, `No pathways found for molecule: ${acc}`);
-      return { status: 200, body: rows.map((row) => pathwayJson(row.p)), type: 'application/json' };
+      return {
+        status: 200,
+        serialised: writeDomain(mapNodes(rows.map((row) => row.p)), ...writerFor(request)),
+        type: 'application/json',
+      };
     },
   },
   {
@@ -511,6 +533,7 @@ export const interactorsEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/interactors/static/molecules/details',
+    consumes: [['text', 'plain']],
     method: 'post',
     sampleBody: 'P04637,Q00987, P38398\nXYZ',
     differs: [/: \.url: /],
@@ -622,6 +645,8 @@ export const interactorsEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/download/{filename}',
+    produces: ['text', 'csv'],
+    consumes: DOWNLOAD_BODIES,
     method: 'post',
     samplePath: { filename: 'result.csv' },
     sampleBody: 'content=P04637,TP53#NL#Q00987,MDM2',
@@ -641,10 +666,7 @@ export const interactorsEndpoints: Endpoint[] = [
      * `content`.
      */
     handler: (request) => {
-      const problem = consumesProblem(request.get?.('content-type'), [
-        ['application', 'x-www-form-urlencoded'],
-        ['text', 'plain'],
-      ]);
+      const problem = consumesProblem(request.get?.('content-type'), DOWNLOAD_BODIES);
       if (problem) return javaError(request, 415, 'UNSUPPORTED_MEDIA_TYPE', problem);
       const negotiated = negotiate(request.get?.('accept'), ['text', 'csv']);
       if (negotiated.kind === 'not-acceptable')

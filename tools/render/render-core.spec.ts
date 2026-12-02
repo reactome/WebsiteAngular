@@ -3,7 +3,8 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { render } from './render-core.ts';
+import { verdict } from './pages.ts';
+import { inAppAddress, render } from './render-core.ts';
 
 // A stand-in page: only what render reaches before the test stops it.
 const stand = (page: object) => page as Page;
@@ -230,11 +231,177 @@ describe('a held page (spec 018)', () => {
     expect(loaded.seen.disposed).toBe(1);
   });
 
+  it('is not moved again after a PDF, though the window still holds __renderNavigate (T014)', async () => {
+    // A PDF is printed from the SVG put in the page's place (setContent). That
+    // replaces the document, not the window: Chromium keeps the window's
+    // globals, `__renderNavigate` among them, so asking the window whether the
+    // page can move said yes. The next figure was moved into a router with no
+    // document to draw in and timed out (spec 018 T009: svg, pdf, svg on one
+    // held page answered 200, 200, 500).
+    const drawn = async (format: 'svg' | 'pdf') => {
+      const seen = { setContent: 0 };
+      const page = {
+        on() {},
+        off() {},
+        async evaluate(script: () => unknown, arg?: unknown) {
+          const text = String(script);
+          if (arg !== undefined) return true; // the move
+          if (text.includes('__renderState')) return { ready: true, view: 'reaction' };
+          if (text.includes('__renderExport'))
+            return `<svg width="10" height="10">${'x'.repeat(6000)}</svg>`;
+          // The window's globals outlive setContent, as in Chromium.
+          if (text.includes('__renderNavigate')) return true;
+          return undefined;
+        },
+        async waitForSelector() {
+          return { async dispose() {} };
+        },
+        async setContent() {
+          seen.setContent++;
+        },
+        async pdf() {
+          return Buffer.alloc(6000);
+        },
+      };
+      const result = await render(stand(page), {
+        base: 'http://site',
+        pathway: 'R-HSA-1',
+        layout: 'reaction',
+        format,
+        nav: 'figure-1',
+      });
+      return { movable: result.movable, setContent: seen.setContent };
+    };
+    expect(await drawn('svg')).toEqual({ movable: true, setContent: 0 });
+    expect(await drawn('pdf')).toEqual({ movable: false, setContent: 1 });
+  });
+
   it('fails, rather than wait, when the page will not move', async () => {
     const { page, seen } = held(false);
     await expect(
       render(stand(page), { base: 'http://site', pathway: 'R-HSA-1', nav: 'figure-1' })
     ).rejects.toThrow('the render page would not move to /PathwayBrowser/render/R-HSA-1');
     expect(seen.selector, 'no wait for a figure that is not coming').toBe('');
+  });
+});
+
+describe("what a figure's page reported (spec 018 T015)", () => {
+  // A stand-in page that draws an SVG and, while it draws, says what it is given to.
+  function saying(said: { console?: { type: string; text: string }[]; thrown?: string[] }) {
+    const listeners = new Map<string, (event: unknown) => void>();
+    const message = ({ type, text }: { type: string; text: string }) => ({
+      type: () => type,
+      text: () => text,
+    });
+    const page = {
+      on(event: string, listener: (event: unknown) => void) {
+        listeners.set(event, listener);
+      },
+      off(event: string) {
+        listeners.delete(event);
+      },
+      async goto() {
+        for (const one of said.console ?? []) listeners.get('console')?.(message(one));
+        for (const one of said.thrown ?? []) listeners.get('pageerror')?.(new TypeError(one));
+      },
+      async evaluate(script: () => unknown) {
+        const text = String(script);
+        if (text.includes('__renderState')) return { ready: true, view: 'reaction' };
+        if (text.includes('__renderExport'))
+          return `<svg width="10" height="10">${'x'.repeat(6000)}</svg>`;
+        if (text.includes('__renderNavigate')) return true;
+        return undefined;
+      },
+      async waitForSelector() {
+        return { async dispose() {} };
+      },
+    };
+    return render(stand(page), { base: 'http://site', pathway: 'R-HSA-1', layout: 'reaction' });
+  }
+
+  it('holds the page after console errors, which a fresh page logs too', async () => {
+    const result = await saying({
+      console: [
+        {
+          type: 'error',
+          text: 'Failed to load resource: the server responded with a status of 404 ()',
+        },
+        { type: 'error', text: 'Missing graph data for node:  4 .' },
+        { type: 'warning', text: 'not a problem' },
+      ],
+    });
+    expect(result.problems, 'still said, for the log line').toHaveLength(2);
+    expect(verdict(result)).toBe('hold');
+  });
+
+  it('replaces the page after an error thrown in it', async () => {
+    const result = await saying({
+      console: [{ type: 'error', text: 'Missing graph data for node:  4 .' }],
+      thrown: ['x is undefined'],
+    });
+    expect(result.problems).toEqual([
+      'console: Missing graph data for node:  4 .',
+      'TypeError: x is undefined',
+    ]);
+    expect(verdict(result)).toBe('failure');
+  });
+});
+
+describe("a page's failure, answered by its kind (spec 018 T017)", () => {
+  // A stand-in page that loads and reports the state it is given.
+  async function failureOf(state: object) {
+    const page = {
+      on() {},
+      off() {},
+      async goto() {},
+      async evaluate() {
+        return state;
+      },
+      async waitForSelector() {
+        return { async dispose() {} };
+      },
+    };
+    return render(stand(page), { base: 'http://site', pathway: 'R-HSA-5357769' }).then(
+      () => undefined,
+      (thrown: unknown) => thrown
+    );
+  }
+
+  it('answers a pathway the content service could not read as a 502, not as missing', async () => {
+    const error = 'could not read pathway R-HSA-5357769: 504 Gateway Timeout';
+    expect(await failureOf({ ready: false, error, failure: 'unreadable' })).toMatchObject({
+      message: error,
+      status: 502,
+    });
+  });
+
+  it('answers a pathway the content service says is not there as a 404', async () => {
+    const error = 'no pathway found for R-HSA-5357769';
+    expect(await failureOf({ ready: false, error, failure: 'not-found' })).toMatchObject({
+      message: error,
+      status: 404,
+    });
+  });
+
+  it("leaves any other failure the page's own, a 500", async () => {
+    const thrown = await failureOf({ ready: false, error: 'nothing drawn within 60s' });
+    expect(thrown).toBeInstanceOf(Error);
+    expect(thrown).not.toHaveProperty('status');
+  });
+});
+
+describe('a held page is moved to the address as the app routes it (review of 20 Nov)', () => {
+  it('reads the path and query from the address, whatever the base was spelt as', () => {
+    const to = '/PathwayBrowser/render/R-HSA-1?select=R-HSA-2';
+    expect(inAppAddress(`http://host:4200${to}`, 'http://host:4200')).toBe(to);
+    // a default port the URL drops: cut by the base's length, this lost three characters
+    expect(inAppAddress(`http://host${to}`, 'http://host:80')).toBe(to);
+    expect(inAppAddress(`http://host:4200${to}`, 'http://host:4200/')).toBe(to);
+  });
+
+  it('takes off a base path of its own', () => {
+    expect(
+      inAppAddress('http://host/site/PathwayBrowser/render/R-HSA-1', 'http://host/site/')
+    ).toBe('/PathwayBrowser/render/R-HSA-1');
   });
 });

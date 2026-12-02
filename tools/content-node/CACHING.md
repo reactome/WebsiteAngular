@@ -126,6 +126,49 @@ without breaking anyone into compliance.
    TTL, or it stores the application shell under an API address and serves a
    page whose scripts no longer exist after the next deploy.
 
+### Finite in fact, not only in name (25 Nov 2026)
+
+Standard form bounds the spellings of one answer; it does not bound answers
+whose space is open. Measured on beta, three were labelled cacheable without
+limit, and search is open by nature. So (awright, 25 Nov 2026):
+
+- **Search is never stored.** Its terms are free text, which no record can
+  bound; few searches repeat, so the edge would gain little; Solr answers in
+  milliseconds; and the server keeps seeing what people search for.
+- **Pages only as the site asks for them.** The schema lists are stored at the
+  site's 50 a page only (Java answers any size to 20000); an interactor's
+  details only unpaged; the reference-sequence lists, whose page past the end
+  is an empty 200 and which the site never asks for, never.
+
+Each is still answered exactly as Java answers it, so no difference from Java
+is declared: what changes is only whether the edge may keep it.
+
+The review of the same day found three more ways round it, closed the same way:
+
+- **An empty answer is never stored.** Several endpoints answer an id that
+  does not exist with an empty 200, as Java does (`/data/participants/987654321`
+  is `[]`), and any id of the right shape is in standard form, so each made-up
+  id would have been an entry. Empty means no body, an empty text, or `[]`.
+- **The events hierarchy only without `resource`, or with one of the
+  analysis service's resource names** (`TOTAL`, `UNIPROT`, ...), which the
+  Pathway Browser sends after an analysis is cleared. Without a token, Java
+  ignores it and answers the whole hierarchy, 4 MB, for any text.
+- **A diagram's entities only without `pathways`**: free text, never sent by
+  the site.
+
+**`Accept`** (#953). Node negotiates it as Spring does, but the edge keys an
+answer by its URL alone. So an answer that a route gives only for a particular
+`Accept` is never stored (`X-Cache-Rule: accept`): one from a mapping tried
+after another of the path refused it (`/query/{id}/more` asked for
+`text/plain`), and one whose negotiated type carries the `Accept`'s parameters
+(`/citation/download` asked for `text/plain;charset=UTF-16` is written in
+UTF-16, under that type). Both are decided in one place, `answerWith` in
+`server.ts`, for every route; a quality alone (`q=0.5`) changes nothing and is
+stored. A `406` is an error, never stored either. The other way round,
+a stored answer is what the edge hands a reader of its URL whatever `Accept`
+says, where node would answer `406`: nothing the site or its services send
+is refused, so only a client asking for the wrong type sees it.
+
 ### What this does not fix
 
 Volume. Bot load is overwhelmingly requests to _valid_ URLs — crawling every

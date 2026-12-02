@@ -92,6 +92,9 @@ $transition: all 0.3s ease;
 
 .home-search-title {
   margin-top: 8px;
+  // its own line height: the body's 20px under 28px text overlapped the title's
+  // two lines on a phone
+  line-height: 1.2;
 }
 
 .home-search-tile app-search-bar {
@@ -141,8 +144,8 @@ $transition: all 0.3s ease;
   // straight into the section under it.
   margin-bottom: 16px;
 
-  app-tile:nth-child(1),
-  app-tile:nth-child(2) {
+  > app-tile:nth-child(1),
+  > app-tile:nth-child(2) {
     display: flex;
 
     // The tile's own inner div is what carries the background, so it has to
@@ -150,28 +153,253 @@ $transition: all 0.3s ease;
     ::ng-deep .tile {
       flex: 1;
       margin-bottom: 0;
+      // From the top: stretched to the taller panel's height, a tile's centred
+      // content left "Why Reactome?" halfway down under an empty slab.
+      align-items: flex-start;
     }
   }
 
-  app-tile:nth-child(1) {
-    flex: 0 0 40%;
-  }
-
-  app-tile:nth-child(2) {
-    flex: 0 0 60%;
+  // 2:3 of the width left after the gap. 40% and 60% plus the 16px gap came to
+  // more than the row, and the news panel ran past the page's right margin.
+  // Proposal: the news first, at 3, beside the side column at 2.
+  > app-tile:nth-child(1) {
+    flex: 3 1 0;
+    min-width: 0;
   }
 
   @media (max-width: 768px) {
     flex-direction: column;
 
-    app-tile:nth-child(1),
-    app-tile:nth-child(2) {
+    .home-side-column {
+      flex: unset;
+    }
+
+    > app-tile:nth-child(1),
+    > app-tile:nth-child(2) {
       max-width: 100%;
       flex: unset;
     }
 
-    app-tile:nth-child(2) {
+    > app-tile:nth-child(2) {
       min-width: 100%;
     }
   }
+}
+
+// ---- Proposal: the hero ----------------------------------------------------
+
+.home-hero {
+  text-align: center;
+}
+
+.home-hero-lead {
+  margin: 0 0 16px;
+  font-size: 18px;
+  line-height: 1.4;
+  color: var(--on-surface-variant, #40484c);
+}
+
+.home-hero app-search-bar {
+  max-width: 720px;
+  width: 100%;
+}
+
+.home-hero-examples {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: var(--on-surface-variant, #40484c);
+
+  .home-hero-example {
+    display: inline-block;
+    margin: 4px;
+    padding: 2px 10px;
+    border: 1px solid var(--primary);
+    border-radius: 999px;
+    color: var(--primary);
+    text-decoration: none;
+
+    &:hover,
+    &:focus-visible {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+  }
+}
+
+.home-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.home-hero-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border: 2px solid var(--primary);
+  border-radius: 8px;
+  color: var(--primary);
+  font-weight: 600;
+  text-decoration: none;
+
+  &--primary {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+
+  &:hover,
+  &:focus-visible {
+    filter: brightness(1.1);
+  }
+}
+
+// The news beside a column holding the spotlight card and "Why Reactome?".
+.home-side-column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  flex: 2 1 0;
+  min-width: 0;
+
+  > app-tile {
+    display: block;
+  }
+
+  // The last one fills what is left, so the column ends with the news beside it.
+  > app-tile:last-child {
+    flex: 1;
+  }
+
+  app-tile ::ng-deep .tile {
+    margin-bottom: 0;
+    align-items: flex-start;
+    height: 100%;
+    box-sizing: border-box;
+  }
+}
+
+// ---- Version 2: one teal band, light content ----------------------------
+
+// The public homepage on a light page; the teal is the hero's alone. The
+// curator site keeps its gradient.
+// Its colours as tokens, which dark mode redefines: a selector joining
+// :host-context(.dark) with :host(:not(.curator)) matched nothing, and the light
+// page showed between the dark cards.
+:host {
+  --home-card-edge: #d5e1e4;
+}
+
+:host-context(.dark) {
+  --home-card-edge: #24404a;
+}
+
+:host(:not(.curator)) {
+  // The hero's teal and its white outlines behind the whole homepage, down to
+  // the top of the footer (1 Dec 2026). The footer is not the homepage's: it
+  // keeps the light page and its faint outlines (src/styles.scss,
+  // `home-voronoi`), so its words stay easy to read. One surface, drawn here
+  // from the hero's top, so the hero has no edge of its own.
+  position: relative;
+  isolation: isolate;
+  background-image: none;
+  background-color: #006781;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background: url('/assets/home/voronoi-hsa-tile.svg') top center / max(100%, 1100px) auto
+      repeat-y;
+    opacity: 0.11;
+    animation: home-voronoi-in 0.6s ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
+  }
+}
+
+:host-context(.dark):host(:not(.curator)) {
+  background-color: #002b36;
+
+  &::before {
+    opacity: 0.08;
+  }
+}
+
+.home-hero-band {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  // The search card and the picture beside it the same height (1 Dec 2026):
+  // the card in the first row, the carousel's pictures in the first row and
+  // its caption and controls in the second, under the pictures only.
+  align-items: stretch;
+  column-gap: 24px;
+  row-gap: 8px;
+  margin: (-$spacing-unit) (-$spacing-unit) $spacing-unit;
+  padding: 32px max(16px, 3vw);
+
+  .home-hero {
+    display: block;
+    grid-row: 1;
+  }
+
+  // Its content in the middle of the card, however tall the picture makes it.
+  ::ng-deep .home-hero .tile {
+    flex-direction: column;
+    justify-content: center;
+    height: 100%;
+    box-sizing: border-box;
+    margin-bottom: 0;
+    border-radius: 12px;
+  }
+
+  @media (max-width: 900px) {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 16px;
+
+    // Stacked, the picture under the card: its rows are the second and third.
+    .home-hero {
+      grid-row: auto;
+    }
+  }
+}
+
+// The hero's background (chosen 30 Nov 2026): the human pathways' Voronoi
+// layout, as the species overview draws it, in faint white outlines on teal, as
+// the old site had Fireworks behind its search. Since 1 Dec 2026 the teal and
+// its outlines are the whole homepage's, drawn by the host above, down to the
+// top of the footer; the band draws nothing of its own, so it has no edge. The
+// layout's tile (tools/home-background/voronoi-tile.ts) is the page's width
+// across, never less than 1100px, so a cell is the same size from the hero to
+// the footer and a phone shows the middle of the layout, not all of it shrunk.
+// It fades in once, and not at all for a reader who asks for less motion.
+//
+// The hero's contents sit a layer above it, which also keeps the search's
+// suggestions, hanging below the band, over the cards below.
+.home-hero-band {
+  position: relative;
+
+  > * {
+    position: relative;
+    z-index: 1;
+  }
+}
+
+@keyframes home-voronoi-in {
+  from {
+    opacity: 0;
+  }
+}
+
+// White cards on the light page: an edge to stand off it.
+:host(:not(.curator)) ::ng-deep .light-tile {
+  border: 1px solid var(--home-card-edge);
+  border-radius: 12px;
+  box-shadow: 0 1px 3px rgb(0 40 50 / 8%);
 }

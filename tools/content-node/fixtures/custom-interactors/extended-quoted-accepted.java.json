@@ -1,0 +1,80 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"302f056be42d0669ec43fba5d322a4ac\",\"interactors\":5,\"interactions\":4,\"name\":\"placeholder-extended-quoted-accepted\"},\"warningMessages\":[\"Line 7 has duplicated interaction. Accession A: P04637 and Accession B: Q14204\"]}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.95",
+        "evidence": null
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      },
+      {
+        "idA": "Q9Y6K9",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ],
+    "Q13409\nPART": [
+      {
+        "idA": "Q13409\nPART",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.8",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "Q13409\nPART",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.8",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.95",
+        "evidence": null
+      }
+    ],
+    "Q9Y6K9": [
+      {
+        "idA": "Q9Y6K9",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.5",
+        "evidence": null
+      }
+    ]
+  }
+}

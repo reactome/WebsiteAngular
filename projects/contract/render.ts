@@ -40,13 +40,24 @@ export type Published = {
  * `window.__renderState`: whether the page is ready, and what it drew if it has.
  *
  * `nav` is the id the figure was moved to with `__renderNavigate`, absent on a
- * full load. `build` is the page's main script's name (`main-{hash}.js`), by
- * which a caller holding the page tells it from a newer build of the site;
- * null where the page cannot find it.
+ * full load. `build` is the page's main script's name (`main-{hash}.js`) and,
+ * after a space, its stylesheet's (`styles-{hash}.css`), by which a caller
+ * holding the page tells it from a newer build of the site; null where the
+ * page cannot find its main script.
+ *
+ * `failure` says what kind of failure `error` is, where the page can tell
+ * (spec 018 T017): `not-found`, the content service answered that the pathway
+ * is not there; `unreadable`, it could not be read just now (a 5xx, no
+ * answer). A caller answers the first as a 404 and the second as a 502: a
+ * pathway reported missing while the content service was slow was retried by
+ * nobody, and left out of a book as if it did not exist.
  */
+export type RenderFailure = 'not-found' | 'unreadable';
+
 export type RenderState = {
   ready: boolean;
   error: string | null;
+  failure?: RenderFailure;
   nav?: string;
   build: string | null;
 } & (Published | { view?: undefined; pathway?: undefined; name?: undefined; analysis?: undefined });
@@ -206,6 +217,12 @@ export interface RenderHealth {
   cacheKey: string;
   /** Where the page reads the release's diagram files from. */
   files: 'local' | 'download site';
+  /**
+   * The page's requests to hosts other than the site's and the download site's
+   * (spec 018 T018): `local`, answered by the service (RENDER_OUTSIDE unset), with
+   * how many were answered there and how many fetched from their hosts, once each.
+   */
+  outside: { local: true; answered: number; fetched: number } | { local: false };
   /** Renders running, and waiting. */
   active: number;
   waiting: number;
@@ -220,7 +237,23 @@ export interface RenderHealth {
   reuse: boolean;
   /** Figures drawn on a held page since the start; only with `reuse`. */
   reused?: number;
+  /** Pages held now, between figures; only with `reuse`. */
+  pages?: number;
+  /**
+   * The site's build (its render page's main script and stylesheet, as `build`) as last
+   * read from `base`, at most once a minute; only with `reuse`. Null before the
+   * first read, and when the last could not be read.
+   */
+  site?: string | null;
+  /** Held pages closed since the start, by why; only with `reuse`. */
+  replaced?: Record<RenderReplacement, number>;
 }
+
+/**
+ * Why the render service closed a held page rather than drawing on it again
+ * (spec 018, data-model Replacement).
+ */
+export type RenderReplacement = 'failure' | 'browser' | 'count' | 'memory' | 'build';
 
 /**
  * A figure refused (400), or one that failed (another status): why, and, for a request it

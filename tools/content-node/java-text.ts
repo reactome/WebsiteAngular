@@ -4,6 +4,7 @@
  * trims and split, Integer and Long parsing, the hashes Java's collections
  * order by. Moved unchanged from service.ts.
  */
+import { isUtf8 } from 'node:buffer';
 import { readFileSync } from 'node:fs';
 import { JavaHashMap } from './java-hashmap.ts';
 
@@ -148,14 +149,39 @@ export function asciiDigits(digits: string): string {
     .join('');
 }
 
+/** Whether this machine stores a UTF-16 unit's low byte first, as Buffer's utf16le reads it. */
+const LITTLE_ENDIAN = new Uint8Array(Uint16Array.of(1).buffer)[0] === 1;
+
 /**
- * Bytes to text as the JDK's UTF-8 decoder (sun.nio.cs.UTF_8, the one Tomcat
- * reads a path with) does with malformed input replaced: each malformed
- * sequence one U+FFFD, its length by the JDK's rules -- an encoded surrogate
- * (ED A0 80) is one, where the WHATWG decoder Node uses makes three -- and an
- * incomplete sequence at the end one more.
+ * UTF-16 units as a string, built in pieces: a string grown a character at
+ * a time is a chain of millions of small strings, which for 50 MB of text
+ * passes a worker's heap (T024's fourth review).
  */
-export function javaUtf8(bytes: ArrayLike<number>): string {
+export function unitsText(units: Uint16Array): string {
+  // A few units, as most are (an encoded word, a field): one call, no buffer.
+  if (units.length <= 256) return String.fromCharCode(...units);
+  if (LITTLE_ENDIAN)
+    return Buffer.from(units.buffer, units.byteOffset, units.byteLength).toString('utf16le');
+  let text = '';
+  for (let at = 0; at < units.length; at += 8192)
+    text += String.fromCharCode(...units.subarray(at, at + 8192));
+  return text;
+}
+/**
+ * Bytes to text as the JDK's UTF-8 decoder (sun.nio.cs.UTF_8: `new String`,
+ * InputStreamReader, Tomcat's reading of a path) does with malformed input
+ * replaced: each malformed sequence one U+FFFD, its length by the JDK's
+ * rules -- an encoded surrogate (ED A0 80) is one, where the WHATWG decoder
+ * Node uses makes three -- and an incomplete sequence at the end one more.
+ * Well-formed bytes, which both decoders read alike, are read by Node's.
+ * Linear, and built as units, never a character at a time.
+ */
+export function javaUtf8(input: ArrayLike<number>): string {
+  const bytes = input instanceof Uint8Array ? input : Uint8Array.from(input);
+  if (isUtf8(bytes))
+    return Buffer.isBuffer(bytes)
+      ? bytes.toString('utf8')
+      : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.length).toString('utf8');
   // Every read below is inside `bytes`: each branch checks how many are left.
   const byte = (at: number) => bytes[at] as number;
   const continuation = (b: number) => (b & 0xc0) === 0x80;
@@ -166,27 +192,29 @@ export function javaUtf8(bytes: ArrayLike<number>): string {
     (b1 === 0xf0 && (b2 < 0x90 || b2 > 0xbf)) ||
     (b1 === 0xf4 && (b2 & 0xf0) !== 0x80) ||
     !continuation(b2);
-  let text = '';
+  // No byte gives more than one unit: a four-byte sequence gives two.
+  const units = new Uint16Array(bytes.length + 1);
+  let size = 0;
   let at = 0;
   while (at < bytes.length) {
     const b1 = byte(at);
     const left = bytes.length - at;
     if (b1 < 0x80) {
-      text += String.fromCharCode(b1);
+      units[size++] = b1;
       at += 1;
     } else if (b1 >= 0xc2 && b1 <= 0xdf) {
       if (left < 2) break;
       if (!continuation(byte(at + 1))) {
-        text += '\ufffd';
+        units[size++] = 0xfffd;
         at += 1;
         continue;
       }
-      text += String.fromCharCode(((b1 & 0x1f) << 6) | (byte(at + 1) & 0x3f));
+      units[size++] = ((b1 & 0x1f) << 6) | (byte(at + 1) & 0x3f);
       at += 2;
     } else if (b1 >= 0xe0 && b1 <= 0xef) {
       if (left < 3) {
         if (left > 1 && malformed3(b1, byte(at + 1))) {
-          text += '\ufffd';
+          units[size++] = 0xfffd;
           at += 1;
           continue;
         }
@@ -194,22 +222,22 @@ export function javaUtf8(bytes: ArrayLike<number>): string {
       }
       const [b2, b3] = [byte(at + 1), byte(at + 2)];
       if (malformed3(b1, b2) || !continuation(b3)) {
-        text += '\ufffd';
+        units[size++] = 0xfffd;
         at += malformed3(b1, b2) ? 1 : 2;
         continue;
       }
       const char = ((b1 & 0x0f) << 12) | ((b2 & 0x3f) << 6) | (b3 & 0x3f);
-      text += char >= 0xd800 && char <= 0xdfff ? '\ufffd' : String.fromCharCode(char);
+      units[size++] = char >= 0xd800 && char <= 0xdfff ? 0xfffd : char;
       at += 3;
     } else if (b1 >= 0xf0 && b1 <= 0xf7) {
       if (left < 4) {
         if (b1 > 0xf4 || (left > 1 && malformed4(b1, byte(at + 1)))) {
-          text += '\ufffd';
+          units[size++] = 0xfffd;
           at += 1;
           continue;
         }
         if (left > 2 && !continuation(byte(at + 2))) {
-          text += '\ufffd';
+          units[size++] = 0xfffd;
           at += 2;
           continue;
         }
@@ -224,19 +252,21 @@ export function javaUtf8(bytes: ArrayLike<number>): string {
         point < 0x10000 ||
         point > 0x10ffff
       ) {
-        text += '\ufffd';
+        units[size++] = 0xfffd;
         at += malformed4(b1, b2) ? 1 : !continuation(b3) ? 2 : 3;
         continue;
       }
-      text += String.fromCodePoint(point);
+      units[size++] = 0xd7c0 + (point >> 10);
+      units[size++] = 0xdc00 | (point & 0x3ff);
       at += 4;
     } else {
-      text += '\ufffd';
+      units[size++] = 0xfffd;
       at += 1;
     }
   }
   // What is left is an incomplete sequence: one replacement for all of it.
-  return at < bytes.length ? `${text}\ufffd` : text;
+  if (at < bytes.length) units[size++] = 0xfffd;
+  return unitsText(units.subarray(0, size));
 }
 
 /** A java.lang.NumberFormatException, carrying Java's message. */
@@ -247,23 +277,27 @@ export class JavaNumberFormat extends Error {}
  * line and paragraph separators but the no-break ones, and the ASCII controls
  * \t-\r and \u001C-\u001F.
  */
+const JAVA_WHITESPACE_RANGES: [number, number][] = [
+  [0x09, 0x0d],
+  [0x1c, 0x20],
+  [0x1680, 0x1680],
+  [0x2000, 0x2006],
+  [0x2008, 0x200a],
+  [0x2028, 0x2029],
+  [0x205f, 0x205f],
+  [0x3000, 0x3000],
+];
 const JAVA_WHITESPACE = new RegExp(
-  `[${(
-    [
-      [0x09, 0x0d],
-      [0x1c, 0x20],
-      [0x1680, 0x1680],
-      [0x2000, 0x2006],
-      [0x2008, 0x200a],
-      [0x2028, 0x2029],
-      [0x205f, 0x205f],
-      [0x3000, 0x3000],
-    ] satisfies [number, number][]
-  )
-    .map(([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`)
-    .join('')}]`,
+  `[${JAVA_WHITESPACE_RANGES.map(
+    ([from, to]) => `${String.fromCharCode(from)}-${String.fromCharCode(to)}`
+  ).join('')}]`,
   'g'
 );
+
+/** Character.isWhitespace(char) for one UTF-16 code unit, as JAVA_WHITESPACE. */
+export function isJavaWhitespace(code: number): boolean {
+  return JAVA_WHITESPACE_RANGES.some(([from, to]) => code >= from && code <= to);
+}
 
 /**
  * An element a loop's bound says is there, which noUncheckedIndexedAccess

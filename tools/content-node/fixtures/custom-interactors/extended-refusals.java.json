@@ -1,0 +1,7 @@
+{
+  "status": 400,
+  "messages": [
+    "Line 3 does not have 6 column(s). 3 Column(s) found.",
+    "Line 4 does not have mandatory field(s): [ID_B]"
+  ]
+}

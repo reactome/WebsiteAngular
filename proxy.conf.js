@@ -116,11 +116,18 @@ module.exports = {
     contentNode,
   // An accession's interactors (details, enhanced details, with entities), how
   // many it has, the pathways they are in, and the diagram's POSTs for many.
-  // PSICQUIC queries, uploads and tokens stay with Java.
   '^/ContentService/interactors/static/(molecule/((enhanced/)?[^/?]+/details|[^/?]+/(withEntities|summary|pathways))|molecules/(details|summary))/?(\\?|$)':
     contentNode,
   // The PSICQUIC services interactors can be drawn from.
   '^/ContentService/interactors/psicquic/resources/?(\\?|$)': contentNode,
+  // One accession's or many accessions' interactors from a PSICQUIC service,
+  // their details and counts, cached a day (spec 033).
+  '^/ContentService/interactors/psicquic/(molecule/[^/?]+/[^/?]+|molecules/[^/?]+)/(details|summary)/?(\\?|$)':
+    contentNode,
+  // A custom interactor file uploaded (text, form or address) or a custom
+  // PSICQUIC service registered, and a token's interactors (spec 033 T026).
+  '^/ContentService/interactors/(upload/(tuple/(content|form|url)|psicquic/url)|token/[^/?]+)/?(\\?|$)':
+    contentNode,
   // Interactors written out as a CSV (POST /download/{filename}). The
   // AnalysisService's /download/{token}/... routes are under its own prefix.
   '^/ContentService/download/[^/?]+/?(\\?|$)': contentNode,
@@ -140,9 +147,10 @@ module.exports = {
   '^/ContentService/search/(diagram/[^/?]+(/occurrences/[^/?]+|/flag)?|fireworks(/flag)?|pathways/of/[^/?]+|query(/paginated)?)/?(\\?|$)':
     contentNode,
   // The Pathway Browser's "cite this": a pathway's citation, a paper's by
-  // PubMed id, and either to download; and the download page's citation.
-  // /citation/export/{id} stays with Java.
-  '^/ContentService/citation/(pathway/[^/?]+|static/[^/?]+|export|download)/?(\\?|$)': contentNode,
+  // PubMed id, and either to download, an event's by its id in the path
+  // too; and the download page's citation.
+  '^/ContentService/citation/(pathway/[^/?]+|static/[^/?]+|export(/[^/?]+)?|download)/?(\\?|$)':
+    contentNode,
   // The help-desk form (spec 006 T085), its human check Turnstile's.
   '^/ContentService/contact/?(\\?|$)': contentNode,
   // What points at an object, for the website's detail pages.

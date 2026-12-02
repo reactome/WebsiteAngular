@@ -5,8 +5,9 @@
  * service.ts.
  */
 import { readFileSync } from 'node:fs';
-import { javaParseDouble, javaTrim, present } from './java-text.ts';
+import { javaParseDouble, javaTrim, javaUtf8, unitsText } from './java-text.ts';
 import { JavaHashMap } from './java-hashmap.ts';
+import { multibyteText } from './java-multibyte.ts';
 
 /**
  * A text/plain body of ids as the controllers split it: String.split on , ;
@@ -202,7 +203,7 @@ function knownCharset(name: string) {
  */
 export function plainText(body: Buffer, header?: string): string | undefined {
   const charset = javaCharset(plainTextCharset(header));
-  return charset ? readerFor(charset, body)?.(body) : undefined;
+  return charset ? readerFor(charset, body, true)?.(body) : undefined;
 }
 
 /** The charset a text/plain Content-Type names for Spring, or UTF-8. */
@@ -248,6 +249,8 @@ export function encodeText(text: string, charset: string): Buffer | undefined {
 }
 
 type Decoder = (body: Buffer) => string;
+/** A decoder, and whether it reads as InputStreamReader does (`stream`) or as `new String` does. */
+type Exact = (body: Buffer, stream: boolean) => string;
 
 /** The bytes `low` gives, by their place in it: 0x20 to 0x7E, then tab, CR and LF. */
 const LOW = new Map(
@@ -257,14 +260,15 @@ const LOW = new Map(
 /**
  * The JDK decoders this repeats exactly, by canonical name: the UTF family.
  * x-UTF-16LE-BOM reads a mark either way and is little-endian without one;
- * the UTF-32 -BOM variants read as their order does.
+ * the UTF-32 -BOM variants read as their order does. UTF-8 by the JDK's own
+ * decoder (javaUtf8), whose replacements differ from Node's.
  */
-const EXACT: Record<string, Decoder> = {
-  'UTF-8': (body) => body.toString('utf8'),
-  'UTF-16': (body) => utf16(body, undefined),
+const EXACT: Record<string, Exact> = {
+  'UTF-8': javaUtf8,
+  'UTF-16': (body, stream) => utf16(body, undefined, false, stream),
   'UTF-16BE': (body) => utf16(body, 'be'),
   'UTF-16LE': (body) => utf16(body, 'le'),
-  'x-UTF-16LE-BOM': (body) => utf16(body, undefined, true),
+  'x-UTF-16LE-BOM': (body, stream) => utf16(body, undefined, true, stream),
   'UTF-32': (body) => utf32(body, undefined),
   'UTF-32BE': (body) => utf32(body, 'be'),
   'UTF-32LE': (body) => utf32(body, 'le'),
@@ -273,41 +277,83 @@ const EXACT: Record<string, Decoder> = {
 };
 
 /**
+ * Bytes as `new String(bytes, name)` reads them on the service's JVM, a
+ * malformed sequence U+FFFD: null where Java has no charset of that name
+ * (its UnsupportedEncodingException), undefined where this cannot read
+ * these bytes as Java would (readerFor).
+ */
+export function javaDecode(bytes: Buffer, name: string): string | null | undefined {
+  const charset = javaCharset(name);
+  if (!charset) return null;
+  return readerFor(charset, bytes)?.(bytes);
+}
+
+/** The canonical name of the charset Charset.forName finds for `name`, or undefined. */
+export function javaCharsetName(name: string): string | undefined {
+  return javaCharset(name)?.name;
+}
+
+/**
  * How to read a body in a Java charset, or undefined where this cannot read
  * it as Java does, from what was measured on Java (charset-snapshot.json).
- * The UTF family by the JDK's rules (EXACT), CESU-8 where well-formed; a single-byte charset by its
- * table, exactly, and a shifting EBCDIC one the same way while no shift-out
- * byte comes; a body of printable ASCII, tab, CR and LF by what each of
- * those bytes reads as (no escape or shift in it to change a stateful
- * charset's state); and anything else in a multi-byte charset by
- * TextDecoder where it knows one of the charset's names -- the same for the
- * ids these bodies hold, but for odd bytes perhaps not. Otherwise
- * undefined: a pure double-byte code page, or bytes past ASCII in a
- * charset TextDecoder does not know.
+ * The UTF family by the JDK's rules (EXACT), CESU-8 where well-formed; a
+ * single-byte charset by its table, exactly, and a shifting EBCDIC one the
+ * same way while no shift-out byte comes; and in any other charset, a body
+ * of printable ASCII, tab, CR and LF by what each of those bytes reads as
+ * (no escape or shift in it to change a stateful charset's state); and
+ * past those, in a multi-byte charset TextDecoder also reads (GBK, Big5,
+ * EUC-KR, Shift_JIS and the like, but stateful ISO-2022-JP), a body made
+ * only of the units the JDK and TextDecoder were found to read alike, by
+ * TextDecoder (java-multibyte.ts; the two differ elsewhere: a mapping, a
+ * replacement, how far a malformed sequence reaches). Otherwise undefined,
+ * which the callers answer with node's own 415. Each reading is linear,
+ * and builds its text as units (unitsText).
+ * `stream`: as an InputStreamReader reads the body (Spring's text/plain),
+ * not as `new String` (a form field); they differ only in UTF-16 (utf16).
  */
-function readerFor(charset: JavaCharset, body: Buffer): Decoder | undefined {
+function readerFor(charset: JavaCharset, body: Buffer, stream = false): Decoder | undefined {
   const exact = EXACT[charset.name];
-  if (exact) return exact;
+  if (exact) return (bytes) => exact(bytes, stream);
   if (charset.name === 'CESU-8') {
     const text = cesu8(body);
     return text === undefined ? undefined : () => text;
   }
   const { table, unread = [] } = charset;
   if (table && !body.some((byte) => unread.includes(byte)))
-    return (bytes) => Array.from(bytes, (byte) => table.charAt(byte)).join('');
+    return (bytes) =>
+      mapped(
+        bytes,
+        codesOf(charset, 'table', (byte) => table.charCodeAt(byte))
+      );
   const { low } = charset;
   if (low && body.every((byte) => LOW.has(byte)))
-    return (bytes) => Array.from(bytes, (byte) => low.charAt(LOW.get(byte) as number)).join('');
-  for (const name of [charset.name, ...charset.aliases]) {
-    try {
-      const decoder = new TextDecoder(name);
-      if (decoder.encoding === 'replacement' || decoder.encoding.startsWith('utf-16')) continue;
-      return (bytes) => decoder.decode(bytes);
-    } catch {
-      // Not a name TextDecoder knows.
-    }
+    return (bytes) =>
+      mapped(
+        bytes,
+        codesOf(charset, 'low', (byte) => low.charCodeAt(LOW.get(byte) ?? 0))
+      );
+  const text = multibyteText(charset.name, body);
+  return text === undefined ? undefined : () => text;
+}
+
+/** Each charset's unit for every byte, by its table or its `low`, made once. */
+const CODES = new Map<string, Uint16Array>();
+function codesOf(charset: JavaCharset, by: 'table' | 'low', code: (byte: number) => number) {
+  const key = `${by} ${charset.name}`;
+  let codes = CODES.get(key);
+  if (!codes) {
+    codes = new Uint16Array(256);
+    for (let byte = 0; byte < 256; byte += 1) codes[byte] = code(byte);
+    CODES.set(key, codes);
   }
-  return undefined;
+  return codes;
+}
+
+/** Each byte as one unit, by `codes`: in a loop, as TypedArray.from would first list them all. */
+function mapped(bytes: Buffer, codes: Uint16Array): string {
+  const units = new Uint16Array(bytes.length);
+  for (let at = 0; at < bytes.length; at += 1) units[at] = codes[bytes[at] as number] as number;
+  return unitsText(units);
 }
 
 /**
@@ -318,15 +364,16 @@ function readerFor(charset: JavaCharset, body: Buffer): Decoder | undefined {
  * a four-byte sequence, a surrogate without its pair.
  */
 function cesu8(body: Buffer): string | undefined {
-  const units: number[] = [];
+  const units = new Uint16Array(body.length);
+  let size = 0;
   const continuation = (at: number) => at < body.length && ((body[at] as number) & 0xc0) === 0x80;
   for (let at = 0; at < body.length;) {
     const lead = body[at] as number;
     if (lead < 0x80) {
-      units.push(lead);
+      units[size++] = lead;
       at += 1;
     } else if (lead >= 0xc2 && lead <= 0xdf && continuation(at + 1)) {
-      units.push(((lead & 0x1f) << 6) | ((body[at + 1] as number) & 0x3f));
+      units[size++] = ((lead & 0x1f) << 6) | ((body[at + 1] as number) & 0x3f);
       at += 2;
     } else if (
       lead >= 0xe0 &&
@@ -335,37 +382,47 @@ function cesu8(body: Buffer): string | undefined {
       continuation(at + 2) &&
       !(lead === 0xe0 && (body[at + 1] as number) < 0xa0)
     ) {
-      units.push(
+      units[size++] =
         ((lead & 0x0f) << 12) |
-          (((body[at + 1] as number) & 0x3f) << 6) |
-          ((body[at + 2] as number) & 0x3f)
-      );
+        (((body[at + 1] as number) & 0x3f) << 6) |
+        ((body[at + 2] as number) & 0x3f);
       at += 3;
     } else return undefined;
   }
   // A lone surrogate Java writes out as '?' somewhere on the way: not repeated.
-  for (let at = 0; at < units.length; at += 1) {
+  for (let at = 0; at < size; at += 1) {
     const unit = units[at] as number;
     if (unit >= 0xd800 && unit <= 0xdbff) {
-      const next = units[at + 1];
-      if (next === undefined || next < 0xdc00 || next > 0xdfff) return undefined;
+      const next = at + 1 < size ? (units[at + 1] as number) : 0;
+      if (next < 0xdc00 || next > 0xdfff) return undefined;
       at += 1;
     } else if (unit >= 0xdc00 && unit <= 0xdfff) return undefined;
   }
-  // In slices: a 10MB body's units are too many for one call's arguments.
-  let text = '';
-  for (let at = 0; at < units.length; at += 8192)
-    text += String.fromCharCode(...units.slice(at, at + 8192));
-  return text;
+  return unitsText(units.subarray(0, size));
 }
 
 /**
- * The JDK's UTF-16 decoders: with no order given, a byte-order mark decides it
- * and is dropped, and without one it is big-endian (little-endian for
- * x-UTF-16LE-BOM, `little`); with an order, a mark is a character. A reversed mark (U+FFFE) anywhere, a lone surrogate or an odd
- * last byte is U+FFFD -- one for a high surrogate and the odd byte after it.
+ * The JDK's UTF-16 decoders (sun.nio.cs.UnicodeDecoder), as `new String`
+ * and InputStreamReader run them, malformed input replaced. With no order
+ * given, the first two bytes, if a byte-order mark, decide it and are
+ * dropped (U+FFFE little-endian), and without one it is big-endian
+ * (little-endian for x-UTF-16LE-BOM, `little`); with an order, a mark is a
+ * character. Then, unit by unit: a reversed mark (U+FFFE) is malformed, two
+ * bytes; a high surrogate takes the next unit with it, a pair if it is a
+ * low surrogate, else four malformed bytes, one U+FFFD; a lone low surrogate
+ * is two. Whatever is left at the end, an odd byte or a high surrogate with
+ * or without one, is one U+FFFD for all of it -- except read as a stream
+ * (`stream`): JDK 11's StreamDecoder resets the decoder at the end of the
+ * stream and decodes what is left afresh, so with no order given it is read
+ * again by its own first bytes or the default order, whatever the mark at
+ * the start said (FF FE 00 D8 is U+00D8, not U+FFFD; DecodeProbe).
  */
-function utf16(body: Buffer, order: 'be' | 'le' | undefined, littleByDefault = false): string {
+function utf16(
+  body: Buffer,
+  order: 'be' | 'le' | undefined,
+  littleByDefault = false,
+  stream = false
+): string {
   // Every read below is inside `body`: each checks the length first.
   const byte = (at: number) => body[at] as number;
   let at = 0;
@@ -379,39 +436,41 @@ function utf16(body: Buffer, order: 'be' | 'le' | undefined, littleByDefault = f
       little = true;
     }
   }
-  const units: number[] = [];
-  for (; at + 1 < body.length; at += 2)
-    units.push(little ? byte(at) | (byte(at + 1) << 8) : (byte(at) << 8) | byte(at + 1));
-  let text = '';
-  for (let i = 0; i < units.length; i += 1) {
-    const unit = present(units[i]);
-    const next = units[i + 1];
-    if (
-      unit >= 0xd800 &&
-      unit <= 0xdbff &&
-      next !== undefined &&
-      next >= 0xdc00 &&
-      next <= 0xdfff
-    ) {
-      text += String.fromCharCode(unit, next);
-      i += 1;
-    } else
-      text +=
-        (unit >= 0xd800 && unit <= 0xdfff) || unit === 0xfffe
-          ? '\ufffd'
-          : String.fromCharCode(unit);
+  const unitAt = (from: number) =>
+    little ? byte(from) | (byte(from + 1) << 8) : (byte(from) << 8) | byte(from + 1);
+  const isLow = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff;
+  const units = new Uint16Array(Math.ceil(body.length / 2));
+  let size = 0;
+  while (body.length - at >= 2) {
+    const unit = unitAt(at);
+    if (unit >= 0xd800 && unit <= 0xdbff) {
+      // Too few bytes for its pair: what is left is one replacement, below.
+      if (body.length - at < 4) break;
+      const next = unitAt(at + 2);
+      if (isLow(next)) {
+        units[size++] = unit;
+        units[size++] = next;
+      } else units[size++] = 0xfffd;
+      at += 4;
+    } else {
+      units[size++] = isLow(unit) || unit === 0xfffe ? 0xfffd : unit;
+      at += 2;
+    }
   }
-  // A high surrogate waiting at the end takes the odd byte with it: one U+FFFD.
-  const last = units.at(-1);
-  const waiting = last !== undefined && last >= 0xd800 && last <= 0xdbff;
-  return at < body.length && !waiting ? `${text}\ufffd` : text;
+  if (at < body.length) {
+    if (stream && order === undefined)
+      return unitsText(units.subarray(0, size)) + utf16(body.subarray(at), order, littleByDefault);
+    units[size++] = 0xfffd;
+  }
+  return unitsText(units.subarray(0, size));
 }
 
 /**
  * The JDK's UTF-32 decoders: a leading byte-order mark is dropped -- and,
  * with no order given, decides it (big-endian without one) -- unless it is
- * the other order's mark; a value past U+10FFFF, a surrogate, or a short last
- * group is U+FFFD.
+ * the other order's mark; a value past U+10FFFF, or a short last group, is
+ * U+FFFD. A surrogate's value is that unit, alone, as the JDK leaves it
+ * (DecodeProbe).
  */
 function utf32(body: Buffer, order: 'be' | 'le' | undefined): string {
   let at = 0;
@@ -426,15 +485,18 @@ function utf32(body: Buffer, order: 'be' | 'le' | undefined): string {
       little = true;
     }
   }
-  let text = '';
+  const units = new Uint16Array(Math.ceil(body.length / 2));
+  let size = 0;
   for (; at + 3 < body.length; at += 4) {
     const point = little ? body.readUInt32LE(at) : body.readUInt32BE(at);
-    text +=
-      point > 0x10ffff || (point >= 0xd800 && point <= 0xdfff)
-        ? '\ufffd'
-        : String.fromCodePoint(point);
+    if (point > 0x10ffff) units[size++] = 0xfffd;
+    else if (point > 0xffff) {
+      units[size++] = 0xd7c0 + (point >> 10);
+      units[size++] = 0xdc00 | (point & 0x3ff);
+    } else units[size++] = point;
   }
-  return at < body.length ? `${text}\ufffd` : text;
+  if (at < body.length) units[size++] = 0xfffd;
+  return unitsText(units.subarray(0, size));
 }
 
 /**

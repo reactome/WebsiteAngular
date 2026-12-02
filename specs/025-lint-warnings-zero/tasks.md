@@ -40,6 +40,16 @@ here and adds its number. Counts are as measured on 13 Nov 2026.
       834: one warning of slack). Dead code 104 → 100 (main measured 102):
       `Layout` is no longer an unused export, and the store's `LocatedValue` is
       now imported (#962).
+- [x] T001c [US1] Follow-ups to T001a (#954, #1100). The reader's dead
+      `if (value === undefined || value === null) param.set(value)` had already
+      gone in T013: a value that is not text reads as absent, so the param goes
+      back to its initial value rather than to null, which a list param such as
+      `flag` cannot hold. A test now feeds the reader a null and an undefined
+      value (`router-url-state.service.spec.ts`, failing with
+      `Cannot read properties of null (reading 'split')` on the old reader).
+      With it, every workflow job has a `timeout-minutes` sized from its real run
+      times, deploy's with why cutting one off is safe, and
+      `tools/workflows.spec.ts` holds that.
 
 ## Phase 2: Values typed "anything" (User Story 2, P2)
 
@@ -310,8 +320,11 @@ The five `no-unsafe-*` rules and `no-explicit-any`, area by area.
 - **Every excerpt ends in "...", cut or not**
   (`projects/website-angular/src/utils/truncateHtml.ts`): the ellipsis is added
   unconditionally; the check meant to add it only when the text was cut did
-  nothing (`result;`). The dead check went in T001; the ellipsis is unchanged,
-  as fixing it changes what readers see, and waits for a decision.
+  nothing (`result;`). The dead check went in T001; the ellipsis waited for a
+  decision, and the decision (27 Nov) was "..." only when the text was cut.
+  Fixed for #951 (#1104): news and article excerpts and the home page's
+  spotlight end in "..." only when words were left out, with specs seen
+  failing against the old ellipsis. Of 89 news items, 2 short ones lose it.
 - **The table web component drew nothing from its documented use**
   (`projects/reactome-table/src/lib/utils/web-component-utils.ts`, `safeInput`).
   Its attributes are strings, so its demo page sets `table` as JSON. `safeInput`

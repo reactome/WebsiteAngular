@@ -1,0 +1,44 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"50e54ad756fb714f526e461998342adf\",\"interactors\":3,\"interactions\":2,\"name\":\"placeholder-extended-blank-lines\"},\"warningMessages\":[\"Line 6 has duplicated interaction. Accession A: Q14204 and Accession B: P04637\"]}",
+  "store": {
+    "P04637": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      },
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.9",
+        "evidence": null
+      }
+    ],
+    "Q13409": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q13409",
+        "aliasB": null,
+        "score": "0.7",
+        "evidence": null
+      }
+    ],
+    "Q14204": [
+      {
+        "idA": "P04637",
+        "aliasA": null,
+        "idB": "Q14204",
+        "aliasB": null,
+        "score": "0.9",
+        "evidence": null
+      }
+    ]
+  }
+}

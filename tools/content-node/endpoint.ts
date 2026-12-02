@@ -28,6 +28,12 @@ export type Handler = ((request: Request) => Answer | Promise<Answer>) & { warms
  */
 export type Request = Partial<ExpressRequest> & { tooLarge?: boolean };
 
+/**
+ * What `admit` makes of a request before its body is read: an answer that
+ * refuses it, or what lets it go again once its answer has gone.
+ */
+export type Admitted = Answer | (() => void);
+
 /** One route the service answers (spec 014, research R4: the fields the 88 use). */
 export interface Endpoint {
   /** The route under /ContentService, `{name}` for a path variable. */
@@ -55,6 +61,25 @@ export interface Endpoint {
   unordered?: (item: unknown) => unknown;
   /** The most a POST's body may hold, in bytes; past it, `tooLarge` (10MB unless set). */
   bodyLimit?: number;
+  /**
+   * Run before a POST's body is read: an answer refuses the request there,
+   * its body never held; a function lets it in, and is called when the
+   * answer has gone or the visitor has (spec 033 T023: the uploads' rate
+   * and their bytes in memory).
+   */
+  admit?: (request: Request) => Admitted;
   /** A deep query: it takes a share of the pool (the deep-query limit). */
   deep?: boolean;
+  /**
+   * The type Java's mapping produces, which the request's Accept is
+   * negotiated against before the handler runs (#953): absent,
+   * application/json, as most of Java's mappings say; `null` for a mapping
+   * that names none, or a route that is not Java's.
+   */
+  produces?: [type: string, subtype: string] | null;
+  /**
+   * The body types Java's mapping consumes, for a POST: a request that
+   * neither Accept nor its Content-Type fits is Spring's 415, not its 406.
+   */
+  consumes?: [type: string, subtype: string][];
 }

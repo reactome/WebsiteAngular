@@ -1,0 +1,4 @@
+{
+  "status": 200,
+  "body": "{\"summary\":{\"token\":\"f5e5461cb2d38b2aae77a2c8c7c86ad8\",\"interactors\":2596,\"interactions\":1298,\"name\":\"placeholder-tuple-grouping\"},\"warningMessages\":[\"Line 1,234 is empty and has been ignored.\"]}"
+}

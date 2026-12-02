@@ -1,14 +1,12 @@
 <app-page-layout>
   <article class="faq-page">
-    <header class="page-header">
-      <span class="category-badge">Documentation</span>
-      <h1>Frequently Asked Questions</h1>
+    <app-page-header section="Documentation" title="Frequently Asked Questions">
       <p class="description">
         Here you can find answers to some of the most common questions about Reactome. If you have a question that is
         not answered here, please
         <a href="mailto:help@reactome.org">contact us</a>.
       </p>
-    </header>
+    </app-page-header>
     <section class="faq-section">
       @if (failed()) {
         <app-load-error what="the questions" />
@@ -16,7 +14,7 @@
       @for (category of categories(); track category) {
         <div>
           <h2 class="faq-category-header" (click)="toggleCategory(category)">
-            <span class="category-name">{{ formatName(category) }}</span>
+            <span class="category-name">{{ sectionName(category) }}</span>
             <button type="button" class="expand-button">
               {{ isCategoryExpanded(category) ? '−' : '+' }}
             </button>
@@ -33,7 +31,7 @@
                       [class.active]="isActiveTab(category, sub)"
                       (click)="setActiveTab(category, sub)"
                     >
-                      {{ formatName(sub) }}
+                      {{ sectionName(sub) }}
                     </button>
                   }
                 </div>
@@ -42,7 +40,7 @@
                   @for (questionArticle of getArticles(category, activeTab(category)); track questionArticle) {
                     <li class="faq-item">
                       <a [routerLink]="['/documentation/faq', category, activeTab(category), questionArticle.slug]">
-                        {{ formatName(questionArticle.title) }}
+                        {{ questionArticle.title }}
                       </a>
                     </li>
                   }
@@ -53,7 +51,7 @@
                   @for (questionArticle of getArticles(category); track questionArticle) {
                     <li class="faq-item">
                       <a [routerLink]="['/documentation/faq', category, questionArticle.slug]">
-                        {{ formatName(questionArticle.title) }}
+                        {{ questionArticle.title }}
                       </a>
                     </li>
                   }

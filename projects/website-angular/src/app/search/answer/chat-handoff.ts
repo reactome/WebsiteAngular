@@ -19,6 +19,29 @@ export type HandoffFailure = 'gone' | 'verify' | 'rate_limited' | 'blocked' | 'u
 
 export type HandoffOutcome = { ok: true } | { ok: false; failure: HandoffFailure };
 
+/**
+ * The guest chat: a conversation, not the chooser page at `/chat/`, which
+ * offers guest and personal and so lands a reader a step short of one.
+ */
+export const GUEST_CHAT_PATH = '/chat/guest/';
+
+/**
+ * `path` as an address on this site's guest chat, or null if it is anything
+ * else: another origin, another path, or not an address at all. Everything
+ * that sends a reader to the chat goes through this, so none can be sent
+ * elsewhere.
+ */
+export function guestChatUrl(path: unknown, origin: string): string | null {
+  if (typeof path !== 'string') return null;
+  let target: URL;
+  try {
+    target = new URL(path, origin);
+  } catch {
+    return null;
+  }
+  return target.origin === origin && target.pathname === GUEST_CHAT_PATH ? target.href : null;
+}
+
 /** The parts of `window` this needs, so a test can stand in for it. */
 export interface TabOpener {
   open(url: string, target: string): Window | null;
@@ -78,12 +101,8 @@ export async function continueInChat(
 
   // The server only returns a guest-chat path; checked again here, because the
   // tab goes wherever this says.
-  const target =
-    result.status === 200 && typeof result.path === 'string'
-      ? new URL(result.path, win.location.origin)
-      : null;
-  if (target?.origin === win.location.origin && target.pathname === '/chat/guest/') {
-    const url = target.href;
+  const url = result.status === 200 ? guestChatUrl(result.path, win.location.origin) : null;
+  if (url) {
     if (tab) {
       tab.opener = null;
       tab.location.href = url;

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { getProfile, SITE_PROFILES, type ProfileName } from './environments';
+import {
+  getProfile,
+  resolveHost,
+  RUNTIME_PROFILES,
+  SITE_PROFILES,
+  type ProfileName,
+} from './environments';
 import angularJson from '../../../../angular.json';
 
 // A build reaches its backend and picks its UI through this table. When the two
@@ -33,7 +39,10 @@ describe('site profiles', () => {
   it('gives each deployment both halves: a backend and a UI', () => {
     for (const [name, profile] of Object.entries(SITE_PROFILES)) {
       const host = profile.host;
-      expect(host === 'origin' || /^https?:\/\//.test(host), `${name}.host`).toBe(true);
+      expect(
+        host === 'origin' || host === 'script' || /^https?:\/\//.test(host),
+        `${name}.host`
+      ).toBe(true);
       expect(['main', 'curator'], `${name}.variant`).toContain(profile.variant);
     }
   });
@@ -44,21 +53,26 @@ describe('site profiles', () => {
     // does not -- the reaction-diagram exporter among them. Naming a host
     // instead sent beta to reactome.org, which 404s that endpoint, and reaction
     // pages stopped drawing.
-    for (const name of ['beta', 'development'] as ProfileName[]) {
+    for (const name of ['production', 'beta', 'release', 'development'] as ProfileName[]) {
       expect(SITE_PROFILES[name].host, `${name}.host`).toBe('origin');
       expect(SITE_PROFILES[name].originFallback, `${name}.originFallback`).toMatch(/^https:\/\//);
     }
   });
 
-  it('names a backend for the artifact that is served from a bucket', () => {
-    // `production` is built by deploy.yml and synced to S3. Its origin is
-    // download.reactome.org, which answers 403 for /ContentService -- so it is
-    // the one deployment that cannot ask its own origin and must name a host
-    // that actually serves the app's services.
-    const host = SITE_PROFILES.production.host;
-    expect(host, 'the published artifact names a host').not.toBe('origin');
-    expect(host).toMatch(/^https:\/\//);
-    expect(host, 'and not the bucket it is served from').not.toContain('download.reactome.org');
+  it('serves reactome.org from itself, naming no other deployment', () => {
+    // specs/032 T034: reactome.org runs the site image behind its own nginx,
+    // which serves every service the site calls. The row named beta while the
+    // build was served from a static file host; served from reactome.org, that
+    // would send the public site's every call to beta, and naming the release
+    // server would send them to a release not yet out.
+    const production = SITE_PROFILES.production;
+    expect(production.host).toBe('origin');
+    expect(production.originFallback).toBe('https://reactome.org');
+    expect(new URL(production.versionFallback).origin).toBe('https://reactome.org');
+    const text = JSON.stringify(production);
+    for (const other of ['beta.', 'release.', 'dev.', 'newcurator.', 'localhost'])
+      expect(text, `production names ${other}`).not.toContain(other);
+    expect(production.gsaServer).toBe('production');
   });
 
   it('keeps the public deployments off the curator backend', () => {
@@ -85,7 +99,10 @@ describe('site profiles', () => {
         expect(fallback, `${name} may only ask the public site`).toBe('https://reactome.org');
         continue;
       }
-      const canonical = profile.host === 'origin' ? profile.originFallback : profile.host;
+      const canonical =
+        profile.host === 'origin' || profile.host === 'script'
+          ? profile.originFallback
+          : profile.host;
       expect(canonical, `${name} needs a canonical host`).toBeDefined();
       expect(fallback, `${name}.versionFallback`).toBe(new URL(canonical as string).origin);
     }
@@ -99,7 +116,12 @@ describe('site profiles', () => {
     const configurations = Object.keys(
       angularJson.projects.reactome.architect.build.configurations
     ).sort();
-    const siteProfiles = Object.keys(SITE_PROFILES).filter((name) => !name.startsWith('embed-'));
+    // `production` is a build's as well as a runtime name (RUNTIME_PROFILES).
+    const siteProfiles = Object.keys(SITE_PROFILES).filter(
+      (name) =>
+        !name.startsWith('embed-') &&
+        (name === 'production' || !RUNTIME_PROFILES.includes(name as ProfileName))
+    );
     expect(configurations).toEqual(siteProfiles.sort());
   });
 
@@ -117,7 +139,90 @@ describe('site profiles', () => {
         const env = configuration.define?.APP_ENV;
         return env === undefined ? [] : [JSON.parse(env) as string];
       });
-    expect(named.sort()).toEqual(Object.keys(SITE_PROFILES).sort());
+    // The rest are chosen when the site is served, and no build may also name
+    // one of them -- but `production`, the bare build's and reactome.org's
+    // image's, which is one deployment reached both ways (RUNTIME_PROFILES).
+    const both = named.filter((name) => RUNTIME_PROFILES.includes(name as ProfileName));
+    expect(both).toEqual(['production']);
+    expect([...new Set([...named, ...RUNTIME_PROFILES])].sort()).toEqual(
+      Object.keys(SITE_PROFILES).sort()
+    );
+    expect(named.length + RUNTIME_PROFILES.length - both.length).toBe(
+      Object.keys(SITE_PROFILES).length
+    );
+  });
+
+  it('serves the embed from whichever host serves its code', () => {
+    // The site's image is beta's build, and it runs the release server too; the
+    // embed's profiles once named their hosts, so the release server's copy drew
+    // beta's diagrams (spec 009, T043). A partner's page is not the host either.
+    // The e2e build too, so the e2e suite runs the way the served ones resolve.
+    for (const name of ['embed-production', 'embed-beta'] as ProfileName[]) {
+      expect(SITE_PROFILES[name].host, `${name}.host`).toBe('script');
+      expect(SITE_PROFILES[name].originFallback, `${name}.originFallback`).toMatch(/^https:\/\//);
+    }
+    expect(SITE_PROFILES['embed-development'].host).toBe('script');
+    const embed = SITE_PROFILES['embed-beta'];
+    const partner = 'https://partner.example';
+    for (const host of ['https://beta.reactome.org', 'https://release.reactome.org']) {
+      expect(
+        resolveHost(embed, { page: partner, script: `${host}/embed/diagram/v1/main.js` })
+      ).toBe(host);
+    }
+    // Off the browser, or loaded from a file (the unit tests): its canonical host.
+    expect(resolveHost(embed, {})).toBe('https://beta.reactome.org');
+    expect(resolveHost(embed, { script: 'file:///x/main.js' })).toBe('https://beta.reactome.org');
+    // The other kinds are as they were.
+    expect(
+      resolveHost(SITE_PROFILES.release, { page: partner, script: 'https://x.example/m.js' })
+    ).toBe(partner);
+    expect(resolveHost(SITE_PROFILES.release, {})).toBe('https://release.reactome.org');
+    expect(resolveHost(SITE_PROFILES.production, {})).toBe('https://reactome.org');
+  });
+
+  it("writes no host into the embed's served builds", () => {
+    // A deployUrl is written into the build: the embed's picture addresses named
+    // it, so every host serving that build had them fetched from the one named
+    // (spec 009, T043). Its code takes them from its own address instead.
+    const build = angularJson.projects['reactome-diagram-element'].architect.build;
+    const configurations: Record<string, { deployUrl?: string }> = build.configurations;
+    expect(Object.keys(configurations)).toEqual(
+      expect.arrayContaining(['production', 'beta', 'development'])
+    );
+    for (const [name, configuration] of Object.entries({
+      options: build.options,
+      ...configurations,
+    }))
+      expect(
+        (configuration as { deployUrl?: string }).deployUrl,
+        `${name}.deployUrl`
+      ).toBeUndefined();
+  });
+
+  it('serves the release server as a deployment of its own, not as beta', () => {
+    // Beta's row there would send the release host's visits to beta's numbers,
+    // offer DeltaSignal with no backend behind it, and have ReactomeGSA deliver
+    // results to beta's Analysis Service, which the release site does not read.
+    const release = SITE_PROFILES.release;
+    expect(RUNTIME_PROFILES).toContain('release');
+    expect(release.gtagId).toBeUndefined();
+    expect(release.deltaSignal).toBeUndefined();
+    expect(release.gsaServer).toBe('release');
+    expect(release.host).toBe('origin');
+    expect(release.originFallback).toBe('https://release.reactome.org');
+  });
+
+  it('serves reactome.org as the deployment the bare build is for', () => {
+    // The image's page names production at run time; a build with no name gets
+    // the same row. Both are the public site, chosen the two ways.
+    expect(RUNTIME_PROFILES).toContain('production');
+    expect(getProfile(undefined)).toBe(SITE_PROFILES.production);
+    const production = SITE_PROFILES.production;
+    expect(production.variant).toBe('main');
+    expect(production.deltaSignal).toBeUndefined();
+    expect(production.searchAnswerEndpoint).toBeUndefined();
+    expect(production.analysisSummaryEndpoint).toBeUndefined();
+    expect(production.chatHandoffEndpoint).toBeUndefined();
   });
 
   it('offers DeltaSignal only where a DeltaSignal backend can be reached', () => {

@@ -28,9 +28,16 @@
 
     var script = document.currentScript;
     var base = script && script.src ? script.src.replace(/[^/]*$/, '') : '';
+    // Served at the old widget's address as well, which pages written for it
+    // still load (AllianceGenome's gene pages): the diagram's code is not there
+    // but at this file's own address, on the same host. Matched in any case, as
+    // the server matches the address.
+    if (/\/DiagramJs\/diagram\/diagram\.nocache\.js(\?|#|$)/i.test(script ? script.src : '')) {
+      base = new URL('/embed/diagram/v1/', script.src).href;
+    }
 
     var fonts = [
-      'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap',
+      'https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&family=Roboto+Mono:wght@400;700&display=swap',
       'https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200',
       'https://fonts.googleapis.com/icon?family=Material+Icons',
     ];
@@ -38,6 +45,8 @@
       var link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = fonts[i];
+      // The diagram reads its faces once these have loaded (diagram-fonts.ts).
+      link.setAttribute('data-reactome-diagram-font', '');
       document.head.appendChild(link);
     }
 
