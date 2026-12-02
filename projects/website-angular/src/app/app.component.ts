@@ -1,5 +1,6 @@
 import { Component, OnInit, inject } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { ViewportScroller } from '@angular/common';
 import { opensNewPage } from '../utils/scroll-on-navigation';
@@ -54,20 +55,35 @@ export class AppComponent implements OnInit {
     // etc.) so the breadcrumb on entity detail pages can route them back
     // to their actual search state instead of an empty search form.
     let previousUrl: string | null = null;
-    this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
-      const url = (e as NavigationEnd).urlAfterRedirects;
-      // A new page starts at its top; a change of query or an anchor keeps
-      // the reader where they are (utils/scroll-on-navigation).
-      if (opensNewPage(previousUrl, url)) this.viewportScroller.scrollToPosition([0, 0]);
-      previousUrl = url;
-      if (
-        url === '/content/query' ||
-        url.startsWith('/content/query?') ||
-        url.startsWith('/content/query/')
-      ) {
-        this.searchHistory.lastSearchUrl.set(url);
-      }
-    });
+    // Back and Forward keep the browser's own position: a reader returning to
+    // a long list of results expects to be where they left it.
+    let fromHistory = false;
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationStart),
+        takeUntilDestroyed()
+      )
+      .subscribe((e) => (fromHistory = (e as NavigationStart).navigationTrigger === 'popstate'));
+    this.router.events
+      .pipe(
+        filter((e) => e instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe((e) => {
+        const url = (e as NavigationEnd).urlAfterRedirects;
+        // A new page starts at its top; a change of query keeps the reader
+        // where they are (utils/scroll-on-navigation).
+        if (!fromHistory && opensNewPage(previousUrl, url))
+          this.viewportScroller.scrollToPosition([0, 0]);
+        previousUrl = url;
+        if (
+          url === '/content/query' ||
+          url.startsWith('/content/query?') ||
+          url.startsWith('/content/query/')
+        ) {
+          this.searchHistory.lastSearchUrl.set(url);
+        }
+      });
   }
 
   ngOnInit(): void {
