@@ -8,6 +8,7 @@ import { provideRouter } from '@angular/router';
 import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, of } from 'rxjs';
 import { SearchComponent } from './search.component';
+import { AskAiRequest } from './answer/ask-ai';
 
 function makeEntry(overrides: Partial<SearchEntry> = {}): SearchEntry {
   return {
@@ -206,5 +207,67 @@ describe('SearchComponent', () => {
     it('should return empty array for undefined facet', () => {
       expect(component.getFacetItems(undefined)).toEqual([]);
     });
+  });
+});
+
+describe('SearchComponent and the Ask AI request', () => {
+  const never = () => new Promise<boolean>(() => undefined);
+
+  function pageFor(q: string): SearchComponent {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ChangeDetectorRef,
+          useValue: { markForCheck: () => {}, detectChanges: () => {} },
+        },
+        { provide: ActivatedRoute, useValue: { queryParams: of({ q }), snapshot: { url: [] } } },
+      ],
+    });
+    return TestBed.runInInjectionContext(() => new SearchComponent());
+  }
+
+  it('takes the sparkle’s request as its navigation arrives, and hands it to the panel', () => {
+    const page = pageFor('apoptosis');
+    const request = TestBed.inject(AskAiRequest);
+    request.request('apoptosis', never);
+    page.ngOnInit();
+    expect(page.askNow).toEqual({ query: 'apoptosis' });
+    expect(request.pending()).toBeNull();
+  });
+
+  it('keeps the answer through a search that finds nothing, when the sparkle asked', () => {
+    const page = pageFor('nothing-matches');
+    TestBed.inject(AskAiRequest).request('nothing-matches', never);
+    page.ngOnInit();
+    page.hasNoResults = true;
+    expect(page.showsAnswer).toBe(true);
+  });
+
+  it('hides it for a plain search that finds nothing, as before', () => {
+    const page = pageFor('nothing-matches');
+    page.ngOnInit();
+    page.hasNoResults = true;
+    expect(page.showsAnswer).toBe(false);
+    expect(page.askNow).toBeNull();
+  });
+
+  it('leaves a request about another query alone', () => {
+    const page = pageFor('TP53');
+    const request = TestBed.inject(AskAiRequest);
+    request.request('apoptosis', never);
+    page.ngOnInit();
+    expect(page.askNow).toBeNull();
+    expect(request.pending()).toBe('apoptosis');
+  });
+
+  it('answers the sparkle about the search already on show, with no navigation', () => {
+    const page = pageFor('apoptosis');
+    page.ngOnInit();
+    TestBed.inject(AskAiRequest).askHere('apoptosis');
+    expect(page.askNow).toEqual({ query: 'apoptosis' });
+    page.ngOnDestroy();
   });
 });

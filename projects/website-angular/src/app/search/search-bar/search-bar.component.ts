@@ -15,7 +15,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
-import { Router, RouterLink } from '@angular/router';
+import { isActive, IsActiveMatchOptions, Router, RouterLink } from '@angular/router';
 import { SearchService } from 'projects/website-angular/src/services/search.service';
 import { MatTooltip } from '@angular/material/tooltip';
 import { DropdownToggleComponent } from '../../reactome-components/dropdown-toggle/dropdown-toggle.component';
@@ -36,6 +36,14 @@ import {
  * so. Named once because two copies is how it went missing.
  */
 const FILTER_KEYS = ['species', 'types', 'compartments', 'keywords', 'pageCategories'] as const;
+
+/** The same search: the same page, query and filters. */
+const EXACTLY: IsActiveMatchOptions = {
+  paths: 'exact',
+  queryParams: 'exact',
+  matrixParams: 'ignored',
+  fragment: 'ignored',
+};
 
 @Component({
   selector: 'app-search-bar',
@@ -194,11 +202,16 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
       window.location.assign(action.url);
       return;
     }
-    this.askAiRequest.request(action.query);
     this.highlightedIndex = -1;
-    void this.router.navigate(['/content/query'], {
-      queryParams: this.searchParams(action.query),
-    });
+    const queryParams = this.searchParams(action.query);
+    const target = this.router.createUrlTree(['/content/query'], { queryParams });
+    // The page already shows this search: no navigation would happen, so ask
+    // it directly rather than leave a request waiting for one.
+    if (isActive(target, this.router, EXACTLY)()) {
+      this.askAiRequest.askHere(action.query);
+      return;
+    }
+    this.askAiRequest.request(action.query, () => this.router.navigateByUrl(target));
   }
 
   /** The search page's address for `q`, keeping the filters applied. */

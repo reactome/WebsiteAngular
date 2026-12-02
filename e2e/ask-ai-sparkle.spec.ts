@@ -18,6 +18,8 @@ const ENDPOINT = '**/search-answer';
 // Queries the recordings carry (see `search-answer.spec.ts`).
 const QUERY = 'apoptosis';
 const OTHER_QUERY = 'TP53';
+// A query that finds nothing, as `search.spec.ts` recorded it.
+const NO_MATCH = 'xyzzy_no_match_99999';
 const BOOT = 45_000;
 
 const ANSWERED = [
@@ -56,6 +58,8 @@ const box = (page: Page) => page.getByRole('textbox', { name: 'Search query' });
 const askButton = (page: Page) => page.getByRole('button', { name: /Ask React-to-Me/ });
 const waiting = (page: Page) => page.locator('.search-answer__waiting');
 const results = (page: Page) => page.locator('.result-count');
+const panel = (page: Page) => page.locator('.search-answer__panel');
+const noResults = (page: Page) => page.getByRole('heading', { name: /No results found/ });
 
 async function openHome(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });
@@ -170,6 +174,66 @@ test.describe('Ask AI sparkle', () => {
     expect(calls.count).toBe(1);
   });
 
+  test('shows the answer it asked for even when the search finds nothing', async ({ page }) => {
+    await asProfile(page, 'development');
+    const calls = await slowAnswer(page, 1_000);
+    await openHome(page);
+
+    await box(page).fill(NO_MATCH);
+    await sparkle(page).click();
+
+    await expect(noResults(page)).toBeVisible({ timeout: BOOT });
+    // The reader asked the AI: the panel stays through the empty search, and
+    // the answer they paid for is shown.
+    await expect(panel(page)).toContainText('CDK5 bound to p25', { timeout: 20_000 });
+    expect(calls.count, 'one answer call').toBe(1);
+  });
+
+  test('asks once, not twice, when clicked again while the answer is on its way', async ({
+    page,
+  }) => {
+    await asProfile(page, 'development');
+    const calls = await slowAnswer(page, 6_000);
+    await page.goto(`/content/query?q=${QUERY}`, { waitUntil: 'domcontentloaded' });
+    await expect(results(page)).toBeVisible({ timeout: BOOT });
+
+    await sparkle(page).click();
+    await expect(waiting(page)).toBeVisible({ timeout: BOOT });
+    await sparkle(page).click();
+    // Long enough for a second call to have been made, short of the answer.
+    await page.waitForTimeout(1_500);
+    await expect(waiting(page)).toBeVisible();
+    expect(calls.count, 'the second click restarted nothing').toBe(1);
+  });
+
+  test('is spent once used: Back then Forward asks nothing', async ({ page }) => {
+    await asProfile(page, 'development');
+    const calls = await slowAnswer(page, 0);
+    await page.goto(`/content/query?q=${OTHER_QUERY}`, { waitUntil: 'domcontentloaded' });
+    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    // A plain search that finds nothing, then the sparkle about it, on the same
+    // address, so nothing navigates.
+    await box(page).fill(NO_MATCH);
+    await box(page).press('Enter');
+    await expect(noResults(page)).toBeVisible({ timeout: BOOT });
+    await expect(panel(page)).toHaveCount(0);
+    await sparkle(page).click();
+    await expect(panel(page)).toContainText('CDK5 bound to p25', { timeout: 20_000 });
+    expect(calls.count).toBe(1);
+
+    await page.goBack();
+    await expect(page).toHaveURL(/q=TP53/);
+    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    await page.goForward();
+    await expect(page).toHaveURL(new RegExp(`q=${NO_MATCH}`));
+    await expect(noResults(page)).toBeVisible({ timeout: BOOT });
+    // A plain arrival: the empty search as before, and no second answer.
+    await page.waitForTimeout(1_000);
+    await expect(panel(page)).toHaveCount(0);
+    await expect(waiting(page)).toHaveCount(0);
+    expect(calls.count, 'Back and Forward asked nothing').toBe(1);
+  });
+
   test('with an empty box, opens the guest chat', async ({ page }) => {
     await asProfile(page, 'development');
     await page.route('**/chat/guest/', (route) =>
@@ -225,6 +289,23 @@ test.describe('Ask AI sparkle', () => {
         { timeout: 15_000 }
       )
       .toBe(true);
+
+    // And at the narrowest phones, where the box had 120px, 88px of it for
+    // text, and a longer word wrapped. The controls' padding gives way there:
+    // at least 100px for the words, and still one line for this one.
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    const room = await box(page).evaluate((el) => {
+      const style = getComputedStyle(el);
+      return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    });
+    expect(room, 'room for the words at 320px').toBeGreaterThanOrEqual(100);
+    await expect
+      .poll(() => box(page).evaluate((el) => el.getBoundingClientRect().height), {
+        timeout: 15_000,
+      })
+      .toBeLessThan(50);
   });
 
   test('is absent on a deployment that does not offer answers', async ({ page }) => {

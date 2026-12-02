@@ -10,9 +10,9 @@
  * D5.
  *
  * The click can also come before the page: the search bar's "Ask AI" sparkle
- * opens this page and starts the answer at once (`ask-ai.ts`). That is still a
- * reader's click, and it is held in memory rather than in the URL, so an
- * address alone never starts an answer.
+ * opens this page and starts the answer at once (`ask-ai.ts`, via the page's
+ * `askNow`). That is still a reader's click, and it is held in memory rather
+ * than in the URL, so an address alone never starts an answer.
  *
  * No spinner implying an imminent answer -- the contract is explicit that ten
  * seconds is the wrong latency for one. What it shows instead is progress that
@@ -38,7 +38,7 @@ import { citationHref, citationKey } from './answer-stream';
 
 import { ANSWER_ID_LIFETIME_MS, AnswerService } from './answer.service';
 import { continueInChat, describeHandoffFailure, GUEST_CHAT_PATH } from './chat-handoff';
-import { AskAiRequest, startsAnswer } from './ask-ai';
+import { type AskNow, startsAnswer } from './ask-ai';
 import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments';
 
 @Component({
@@ -54,10 +54,13 @@ import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments'
 })
 export class SearchAnswerComponent {
   private readonly answers = inject(AnswerService);
-  private readonly askAiRequest = inject(AskAiRequest);
 
   /** The query the results on screen are for. */
   readonly query = input.required<string>();
+  /** A request from the search bar's sparkle, to start the answer without the button. */
+  readonly askNow = input<AskNow | null>(null);
+  /** The last request seen, so each starts at most once. */
+  private handled: AskNow | null = null;
 
   readonly available = this.answers.available;
   readonly challenge = this.answers.challenge;
@@ -355,21 +358,18 @@ export class SearchAnswerComponent {
 
     // Starts the answer when the reader asked for it with the search bar's
     // sparkle, which is their opt-in just as a click on the button here is.
-    // After the effect above, so a new query is cleared before it is asked.
-    //
-    // Watching the query as well as the request, because either can arrive
-    // first: from another query the panel sees the request before the page has
-    // moved on, and asking about the query already shown changes no address,
-    // so only the request changes. Taken once, so a reload or Back does not
-    // ask again: see `ask-ai.ts`.
+    // The page hands each such request over once (`askNow`), and this starts
+    // it once: after the effect above, so a new query is cleared first.
     effect(() => {
+      const requested = this.askNow();
       const query = this.query();
-      if (this.askAiRequest.pending() === null) return;
       untracked(() => {
+        if (requested === this.handled) return;
+        // Not yet: the query it is for has not reached this panel.
+        if (requested && requested.query !== query.trim()) return;
+        this.handled = requested;
         const askingFor = this.asking() ? this.answers.question() : null;
-        if (startsAnswer(this.askAiRequest, { available: this.available, query, askingFor })) {
-          this.ask();
-        }
+        if (startsAnswer({ available: this.available, query, requested, askingFor })) this.ask();
       });
     });
   }

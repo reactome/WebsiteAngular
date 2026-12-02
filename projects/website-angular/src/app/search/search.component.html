@@ -202,10 +202,12 @@
           Above the results and outside every loading branch, so it can never
           delay them: the answer takes about ten seconds and the results are
           already here. Renders nothing at all unless the reader asks and the
-          answer comes back usable.
+          answer comes back usable. Gone when the search finds nothing, unless
+          the reader asked for the answer with the search bar's sparkle: then
+          they want it whatever the search found (`showsAnswer`).
         -->
-        @if (query && searchSubmitted && !hasNoResults) {
-          <app-search-answer [query]="query" />
+        @if (showsAnswer) {
+          <app-search-answer [query]="query" [askNow]="askNow" />
         }
         @if (loading) {
           <div class="loading">Searching...</div>

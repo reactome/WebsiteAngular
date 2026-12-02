@@ -14,10 +14,23 @@
  * opt-in exists to prevent (`specs/005-search-page-answers/research.md`, D5).
  * Router state is no better: Angular writes it into `history.state` and hands
  * it back on a reload and on Back, so it would re-ask there too. Held here, it
- * is taken once, by the panel for the query it was made for, and a reload
- * starts from nothing: the page shows its ordinary invitation, one click away.
+ * is taken once, by the search page for the query it was made for, during the
+ * sparkle's own navigation, and a reload starts from nothing: the page shows
+ * its ordinary invitation, one click away.
+ *
+ * Asked for this way, the answer is shown even when the search finds nothing:
+ * the reader asked the AI, and a paid answer that the page then hid would be
+ * the worst of both. A plain search that finds nothing is unchanged.
  */
-import { Injectable, signal } from '@angular/core';
+import {
+  afterNextRender,
+  computed,
+  EnvironmentInjector,
+  inject,
+  Injectable,
+  signal,
+} from '@angular/core';
+import { Subject } from 'rxjs';
 import type { SiteProfile } from '../../../config/environments';
 import { GUEST_CHAT_PATH, guestChatUrl } from './chat-handoff';
 
@@ -53,29 +66,68 @@ export function offersAskAi(profile: Pick<SiteProfile, 'searchAnswerEndpoint'>):
 }
 
 /**
- * A request for an answer, from the sparkle to the search page's panel.
+ * A request for an answer, from the sparkle to the search page.
  *
  * Root-scoped because the two never share an injector: the sparkle may be on
- * the home page, and the panel's own `AnswerService` is scoped to the panel.
+ * the home page.
+ *
+ * Single use, and only for the sparkle's own navigation. A request that
+ * outlived it was found waiting on a page that had no panel to take it, and
+ * Back then Forward to that query started a paid answer nobody had asked for
+ * just then. So it is either taken by the search page while that navigation
+ * activates it, or dropped once the navigation has finished and the page it
+ * led to has rendered -- whichever way the navigation ended. Asking about the
+ * query already on show navigates nowhere, so that goes to the page at once
+ * (`askHere`) and is never pending at all.
  */
 @Injectable({ providedIn: 'root' })
 export class AskAiRequest {
-  private readonly _pending = signal<string | null>(null);
-  /** The query an answer has been asked for and not yet started, if any. */
-  readonly pending = this._pending.asReadonly();
+  private readonly injector = inject(EnvironmentInjector);
+  private readonly _pending = signal<{ query: string } | null>(null);
+  private readonly here = new Subject<string>();
 
-  request(query: string): void {
-    this._pending.set(query.trim() || null);
+  /** The query an answer has been asked for and not yet taken, if any. */
+  readonly pending = computed(() => this._pending()?.query ?? null);
+  /** Asks the search page already showing this query, now. */
+  readonly askedHere = this.here.asObservable();
+
+  /**
+   * Asks for an answer about `query` on the page `navigate` leads to, and
+   * navigates. Dropped after that page has rendered, if it did not take it.
+   *
+   * Set before navigating, because the page takes it while the navigation
+   * activates it, and that can happen before `navigate` returns.
+   */
+  request(query: string, navigate: () => Promise<boolean>): void {
+    const asked = query.trim();
+    if (!asked) return;
+    const request = { query: asked };
+    this._pending.set(request);
+    const navigation = navigate();
+    const drop = () =>
+      afterNextRender(
+        () => {
+          // Only this request: a newer one belongs to a newer navigation.
+          if (this._pending() === request) this._pending.set(null);
+        },
+        { injector: this.injector }
+      );
+    navigation.then(drop, drop);
+  }
+
+  /** Asks the search page showing `query` to answer it, with no navigation. */
+  askHere(query: string): void {
+    this._pending.set(null);
+    const asked = query.trim();
+    if (asked) this.here.next(asked);
   }
 
   /**
    * True, once, if an answer was asked for this query, and the request is
-   * then spent. A request for another query is left alone: the panel can see
-   * the request a moment before the page has moved on to its query.
+   * then spent. A request for another query is left alone.
    */
   take(query: string): boolean {
-    const pending = this._pending();
-    if (pending === null || pending !== query.trim()) return false;
+    if (this._pending()?.query !== query.trim()) return false;
     this._pending.set(null);
     return true;
   }
@@ -87,16 +139,32 @@ export class AskAiRequest {
 }
 
 /**
- * Whether the panel for `query` starts an answer now, spending the request if
- * it is for this query.
- *
- * Not where answers are not offered, and not when one for this query is
- * already on its way (`askingFor`), where asking again would only restart it.
+ * A request handed from the search page to its panel. An object, so asking
+ * twice about the same query is two requests, not one value set twice.
  */
-export function startsAnswer(
-  request: AskAiRequest,
-  { available, query, askingFor }: { available: boolean; query: string; askingFor: string | null }
-): boolean {
-  if (!available || !request.take(query)) return false;
-  return askingFor !== query.trim();
+export interface AskNow {
+  readonly query: string;
+}
+
+/**
+ * Whether the panel for `query` starts an answer for the request it was
+ * handed.
+ *
+ * Not where answers are not offered, not for a request about another query,
+ * and not when an answer for this query is already on its way (`askingFor`):
+ * a second click mid-answer would only restart it, and pay twice.
+ */
+export function startsAnswer({
+  available,
+  query,
+  requested,
+  askingFor,
+}: {
+  available: boolean;
+  query: string;
+  requested: AskNow | null;
+  askingFor: string | null;
+}): boolean {
+  const asked = query.trim();
+  return available && requested !== null && requested.query === asked && askingFor !== asked;
 }

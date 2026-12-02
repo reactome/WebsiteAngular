@@ -42,7 +42,7 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 /** Our own route: ContentService's /contact takes only an hCaptcha token. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
-import { AskAiRequest } from './answer/ask-ai';
+import { AskAiRequest, type AskNow } from './answer/ask-ai';
 
 @Component({
   selector: 'app-search',
@@ -175,8 +175,36 @@ export class SearchComponent implements OnInit, OnDestroy {
   pagesFailed = false;
 
   private paramsSub?: Subscription;
+  private askedHereSub?: Subscription;
+
+  /**
+   * The query the reader asked the AI about with the search bar's sparkle, if
+   * that is how they came to it. Its answer stays even when the search finds
+   * nothing: they asked for it, and the call is paid for.
+   */
+  answerAskedFor: string | null = null;
+  /** The sparkle's request, handed to the answer panel, which starts it once. */
+  askNow: AskNow | null = null;
+
+  private askAiFor(query: string): void {
+    this.answerAskedFor = query;
+    this.askNow = { query };
+  }
+
+  /** Whether the answer panel is on the page. */
+  get showsAnswer(): boolean {
+    if (!this.query || !this.searchSubmitted) return false;
+    return !this.hasNoResults || this.answerAskedFor === this.query.trim();
+  }
 
   ngOnInit(): void {
+    // The sparkle, about the search already on show: no navigation, so no new
+    // parameters; the request comes straight here.
+    this.askedHereSub = this.askAiRequest.askedHere.subscribe((query) => {
+      if (!this.searchSubmitted || query !== this.query.trim()) return;
+      this.askAiFor(query);
+      this.cdr.markForCheck();
+    });
     this.paramsSub = this.route.queryParams.subscribe((params) => {
       // Check query params first, then fall back to query embedded in URL path (e.g. /content/query=kj)
       // the router gives a parameter given twice as a list: its first value is the query
@@ -209,6 +237,12 @@ export class SearchComponent implements OnInit, OnDestroy {
       // links are accepted silently — the unified search behaves the same
       // regardless. Solr handles boolean / phrase / wildcard syntax natively.
 
+      // Taken now, while the sparkle's navigation activates this page, or
+      // never: every other arrival -- a reload, Back, a link -- is a plain one.
+      this.answerAskedFor = null;
+      this.askNow = null;
+      if (this.query && this.askAiRequest.take(this.query)) this.askAiFor(this.query.trim());
+
       if (this.query) {
         this.searchSubmitted = true;
         this.doSearch();
@@ -220,9 +254,8 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.paramsSub?.unsubscribe();
+    this.askedHereSub?.unsubscribe();
     this.cancelSearchRequests();
-    // A sparkle's request this page never answered is not for a later visit.
-    this.askAiRequest.clear();
     this.prepareChallenge(undefined);
   }
 

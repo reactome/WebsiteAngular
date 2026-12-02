@@ -131,6 +131,28 @@ $border-radius: 8px;
   align-self: stretch;
 }
 
+// A phone: the box, the help, the sparkle and Go share as little as 290px. At
+// 320px the box had 120px, and a one-word query wrapped. Padding gives way
+// rather than the buttons, whose 44px stays a comfortable target for a thumb.
+@media (max-width: 480px) {
+  .search-input {
+    padding: 8px 10px;
+  }
+
+  .syntax-help-button {
+    min-width: 44px;
+    padding: 0;
+  }
+
+  .ask-ai-button {
+    padding: 0;
+  }
+
+  .search-button {
+    padding: 4px 10px;
+  }
+}
+
 .hide {
   display: none;
 }
