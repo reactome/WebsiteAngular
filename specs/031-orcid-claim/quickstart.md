@@ -39,8 +39,11 @@ Prerequisites (the maintainer; T001):
 1. The sandbox client, registered through ORCID's "Register a client application: Sandbox Member API" form, with only these redirect URIs:
    - `https://<test-site>/content/orcid/callback`
    - `https://<test-site>/ContentService/orcid/callback`
-   - `http://localhost:<port>/content/orcid/callback`
-   - `http://localhost:<port>/ContentService/orcid/callback`
+   - `https://<dev-site>/content/orcid/callback`
+   - `https://<dev-site>/ContentService/orcid/callback`
+
+   ORCID accepts only HTTPS redirect URIs, so none is on `localhost`: local development signs in against the stub ORCID (§2), which needs no registration. The second site is where the test site moves once it becomes the release (2 Dec 2026), registered now so the client need not change then.
+
 2. Its id and secret, in the test site's private settings, beside `ORCID_AUTH_BASE=https://sandbox.orcid.org`, `ORCID_API_BASE=https://api.sandbox.orcid.org`, `ORCID_REDIRECT_URI` (one of the two test-site URIs), `SITE_ORIGIN=https://<test-site>`, `WORK_SITE_ORIGIN`, and the `ORCID_TEST_PERSON` mapping if FR-022 is decided so. Nothing in the repository.
 3. A sandbox ORCID account (ORCID's sandbox sends no mail to real addresses; use an address you control on a domain ORCID's sandbox accepts).
 

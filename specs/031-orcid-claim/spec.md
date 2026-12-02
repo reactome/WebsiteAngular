@@ -237,7 +237,7 @@ What the old pages did, from [research R14](research.md), kept where it was righ
 
 ## Assumptions
 
-- The sandbox client is registered by the maintainer with only non-production redirect URIs (`https://<test-site>/content/orcid/callback`, `https://<test-site>/ContentService/orcid/callback` and the same two under `http://localhost:<port>`); its id and secret are installed in the test site's private settings by the maintainer.
+- The sandbox client is registered by the maintainer with only non-production redirect URIs (`https://<test-site>/content/orcid/callback`, `https://<test-site>/ContentService/orcid/callback` and the same two on the site the test site moves to once it becomes the release; ORCID accepts HTTPS only, so none on `localhost`, where development uses the stub ORCID); its id and secret are installed in the test site's private settings by the maintainer.
 - The content service runs as one process per deployment, so an in-memory session store is shared by every request. If it ever runs as several, sessions move to a shared store first (plan, Complexity Tracking).
 - The site and the content service are served from the same origin (nginx routes `/ContentService/` on the site's host), so a cookie the service sets is sent with the site's requests.
 - Scope `/activities/update` is what Reactome requests, as before; nothing else.
