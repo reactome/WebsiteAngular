@@ -12,6 +12,31 @@ export function opensNewPage(previous: string | null, next: string): boolean {
   return splitUrl(previous)[0] !== splitUrl(next)[0];
 }
 
+/**
+ * The window's scroll as the router navigates: told of each navigation's start
+ * and end, it says whether that end should bring the window to its top. Back
+ * and Forward (a navigation the browser's history started) never do: the
+ * browser restores its own position, which is better than the top for a reader
+ * returning to a long list, though it is restored before the page's content
+ * has loaded, so a page that loads late may not land exactly where it was.
+ */
+export class ScrollOnNavigation {
+  private previous: string | null = null;
+  private fromHistory = false;
+
+  /** A navigation started, by the browser's history (`popstate`) or not. */
+  started(trigger: 'imperative' | 'popstate' | 'hashchange'): void {
+    this.fromHistory = trigger === 'popstate';
+  }
+
+  /** A navigation ended at `url`: whether the window goes to its top. */
+  ended(url: string): boolean {
+    const top = !this.fromHistory && opensNewPage(this.previous, url);
+    this.previous = url;
+    return top;
+  }
+}
+
 function splitUrl(url: string): [string] {
   const hash = url.indexOf('#');
   const beforeHash = hash >= 0 ? url.slice(0, hash) : url;

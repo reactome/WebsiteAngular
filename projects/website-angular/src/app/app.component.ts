@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { ViewportScroller } from '@angular/common';
-import { opensNewPage } from '../utils/scroll-on-navigation';
+import { ScrollOnNavigation } from '../utils/scroll-on-navigation';
 import { SearchHistoryService } from '../services/search-history.service';
 import { NavigationBarComponent } from './navigation-bar/navigation-bar.component';
 import { InfoFooterComponent } from './info-footer/info-footer.component';
@@ -51,31 +51,24 @@ export class AppComponent implements OnInit {
   private searchHistory = inject(SearchHistoryService);
 
   constructor() {
-    // Capture the user's last /content/query URL (including ?q=, facets,
-    // etc.) so the breadcrumb on entity detail pages can route them back
-    // to their actual search state instead of an empty search form.
-    let previousUrl: string | null = null;
-    // Back and Forward keep the browser's own position: a reader returning to
-    // a long list of results expects to be where they left it.
-    let fromHistory = false;
+    // A new page starts at its top; a change of query, and Back and Forward,
+    // keep the reader where they are (utils/scroll-on-navigation).
+    const scroll = new ScrollOnNavigation();
     this.router.events
       .pipe(
-        filter((e) => e instanceof NavigationStart),
-        takeUntilDestroyed()
-      )
-      .subscribe((e) => (fromHistory = (e as NavigationStart).navigationTrigger === 'popstate'));
-    this.router.events
-      .pipe(
-        filter((e) => e instanceof NavigationEnd),
+        filter((e) => e instanceof NavigationStart || e instanceof NavigationEnd),
         takeUntilDestroyed()
       )
       .subscribe((e) => {
+        if (e instanceof NavigationStart) {
+          scroll.started(e.navigationTrigger ?? 'imperative');
+          return;
+        }
         const url = (e as NavigationEnd).urlAfterRedirects;
-        // A new page starts at its top; a change of query keeps the reader
-        // where they are (utils/scroll-on-navigation).
-        if (!fromHistory && opensNewPage(previousUrl, url))
-          this.viewportScroller.scrollToPosition([0, 0]);
-        previousUrl = url;
+        if (scroll.ended(url)) this.viewportScroller.scrollToPosition([0, 0]);
+        // Capture the user's last /content/query URL (including ?q=, facets,
+        // etc.) so the breadcrumb on entity detail pages can route them back
+        // to their actual search state instead of an empty search form.
         if (
           url === '/content/query' ||
           url.startsWith('/content/query?') ||
