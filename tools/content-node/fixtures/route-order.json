@@ -119,6 +119,7 @@
   "GET /ContentService/citation/pathway/{id}",
   "GET /ContentService/citation/static/{id}",
   "GET /ContentService/citation/export",
+  "GET /ContentService/citation/export/{id}",
   "GET /ContentService/citation/download",
   "POST /ContentService/contact",
   "GET /ContentService/openapi.json",

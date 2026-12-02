@@ -61,12 +61,13 @@ const TEXT = [
   '/citation/download',
 ];
 /**
- * No produces: CitationController.export and ContactController name none;
- * the exporters' figures, files and PDF are not negotiated here (declared);
+ * No produces: CitationController.export and exportIdentifier, and
+ * ContactController, name none; the exporters' figures, files and PDF are not negotiated here (declared);
  * the description and the expression data are no routes of Java's.
  */
 const NONE = [
   '/citation/export',
+  '/citation/export/{id}',
   '/contact',
   '/openapi.json',
   '/expression/{id}',
