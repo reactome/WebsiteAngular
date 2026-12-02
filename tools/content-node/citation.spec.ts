@@ -583,6 +583,16 @@ describe('the citation endpoints', () => {
       }
     });
 
+    it('names the file by the id decoded but untrimmed, as Java does', async () => {
+      // Java writes the path's id decoded (an encoded space, a non-ASCII
+      // letter) into the file name as given, and looks up its trimmed form.
+      graph.graphRows = [eventRow('Reaction', ['ReactionLikeEvent', 'Reaction'])];
+      const [status, , disposition] = await read(await at('%20R-HSA-9.1%C3%A9?ext=ris'));
+      expect(status).toBe(200);
+      expect(disposition).toBe('attachment; filename="reactome_citation_ R-HSA-9.1\u00e9.ris"');
+      expect(graph.graphAsked).toEqual({ id: 'R-HSA-9' });
+    });
+
     it('is an empty 200, no type nor file, for an id that is no event or nothing', async () => {
       for (const rows of [
         [],

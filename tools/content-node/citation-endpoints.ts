@@ -223,8 +223,10 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 /**
  * exportIdentifier's dateAccessed: LocalDate.now() as "EEE MMM dd yyyy" in
  * English (day and month SHORT_STANDALONE), "Wed Dec 02 2026". LocalDate.now()
- * is the JVM's default zone, which the Java service runs in UTC
- * (user.timezone), so the day is UTC's here too, whatever node's zone.
+ * is the JVM's default zone. On beta that is UTC because the host's zone is
+ * (Tomcat sets no user.timezone); other servers' zones were not checked. Node
+ * answers this route on every deployment, so the day is always UTC's here,
+ * whatever node's own zone: one sound, deterministic choice.
  */
 export function javaToday(now = new Date()): string {
   const day = String(now.getUTCDate()).padStart(2, '0');
