@@ -147,9 +147,10 @@ module.exports = {
   '^/ContentService/search/(diagram/[^/?]+(/occurrences/[^/?]+|/flag)?|fireworks(/flag)?|pathways/of/[^/?]+|query(/paginated)?)/?(\\?|$)':
     contentNode,
   // The Pathway Browser's "cite this": a pathway's citation, a paper's by
-  // PubMed id, and either to download; and the download page's citation.
-  // /citation/export/{id} stays with Java.
-  '^/ContentService/citation/(pathway/[^/?]+|static/[^/?]+|export|download)/?(\\?|$)': contentNode,
+  // PubMed id, and either to download, an event's by its id in the path
+  // too; and the download page's citation.
+  '^/ContentService/citation/(pathway/[^/?]+|static/[^/?]+|export(/[^/?]+)?|download)/?(\\?|$)':
+    contentNode,
   // The help-desk form (spec 006 T085), its human check Turnstile's.
   '^/ContentService/contact/?(\\?|$)': contentNode,
   // What points at an object, for the website's detail pages.

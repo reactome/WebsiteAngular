@@ -179,6 +179,60 @@ async function staticCitationFor(
   }
 }
 
+/**
+ * CitationController.exportCitation: the citation as a file to download --
+ * BibTeX, RIS, or text for any other `ext` -- named for the id as given;
+ * nothing at all, an empty 200, when there is no citation.
+ */
+function exportAnswer(
+  request: Request,
+  id: string,
+  ext: string,
+  date: string,
+  citation: Citation | undefined,
+  format: (citation: Citation, ext: string, date: string) => string
+) {
+  if (!citation) return { status: 200 };
+  let body;
+  try {
+    body = format(citation, ext, date);
+  } catch (failure) {
+    return citationFailure(request, failure);
+  }
+  const [extension, type] =
+    ext === 'bib'
+      ? ['bib', 'application/x-bibtex']
+      : ext === 'ris'
+        ? ['ris', 'application/x-research-info-systems']
+        : ['txt', 'text/plain'];
+  return {
+    status: 200,
+    type: `${type};charset=UTF-8`,
+    headers: {
+      'Content-Disposition': tomcatHeader(
+        `attachment; filename="reactome_citation_${id}.${extension}"`
+      ),
+    },
+    body,
+  };
+}
+
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * exportIdentifier's dateAccessed: LocalDate.now() as "EEE MMM dd yyyy" in
+ * English (day and month SHORT_STANDALONE), "Wed Dec 02 2026". LocalDate.now()
+ * is the JVM's default zone. On beta that is UTC because the host's zone is
+ * (Tomcat sets no user.timezone); other servers' zones were not checked. Node
+ * answers this route on every deployment, so the day is always UTC's here,
+ * whatever node's own zone: one sound, deterministic choice.
+ */
+export function javaToday(now = new Date()): string {
+  const day = String(now.getUTCDate()).padStart(2, '0');
+  return `${WEEKDAYS[now.getUTCDay()] as string} ${MONTHS[now.getUTCMonth()] as string} ${day} ${String(now.getUTCFullYear())}`;
+}
+
 export const citationEndpoints: Endpoint[] = [
   {
     path: '/ContentService/citation/pathway/{id}',
@@ -264,31 +318,31 @@ export const citationEndpoints: Endpoint[] = [
         const found = await staticCitationFor(values.id as string);
         citation = 'citation' in found ? found.citation : undefined;
       }
-      if (!citation) return { status: 200 };
-      const format = isPathway.value ? formatEventCitation : formatStaticCitation;
-      let body;
-      try {
-        // Set above, or the 400 was answered.
-        body = format(citation, values.ext as string, values.dateAccessed as string);
-      } catch (failure) {
-        return citationFailure(request, failure);
-      }
-      const [extension, type] =
-        values.ext === 'bib'
-          ? ['bib', 'application/x-bibtex']
-          : values.ext === 'ris'
-            ? ['ris', 'application/x-research-info-systems']
-            : ['txt', 'text/plain'];
-      return {
-        status: 200,
-        type: `${type};charset=UTF-8`,
-        headers: {
-          'Content-Disposition': tomcatHeader(
-            `attachment; filename="reactome_citation_${values.id}.${extension}"`
-          ),
-        },
-        body,
-      };
+      return exportAnswer(
+        request,
+        values.id as string,
+        values.ext as string,
+        values.dateAccessed as string,
+        citation,
+        isPathway.value ? formatEventCitation : formatStaticCitation
+      );
+    },
+  },
+  {
+    path: '/ContentService/citation/export/{id}',
+    produces: null,
+    // CitationController.exportIdentifier: an event's citation to download,
+    // by its id in the path, accessed today (javaToday); `ext` defaults to
+    // text. The query form's answers otherwise, isPathway=true's: nothing to
+    // cite is an empty 200.
+    handler: async (request) => {
+      const raw = pathId(rawSegment(request, 4));
+      // Spring's defaultValue, "txt", for no value or an empty one: text,
+      // as exportAnswer writes for anything not bib or ris, '' included.
+      const ext = queryValues(request, 'ext').join(',');
+      const found = await eventCitationOrFailure(request, raw);
+      if (found.failure) return found.failure;
+      return exportAnswer(request, raw, ext, javaToday(), found.citation, formatEventCitation);
     },
   },
   {

@@ -73,6 +73,7 @@ describe('the record', () => {
         .sort()
     ).toEqual([
       ['/ContentService/citation/export', 'never'],
+      ['/ContentService/citation/export/{id}', 'never'],
       ['/ContentService/citation/pathway/{id}', 'never'],
       ['/ContentService/citation/static/{id}', 'never'],
       ['/ContentService/data/people/name/{name}', 'never'],

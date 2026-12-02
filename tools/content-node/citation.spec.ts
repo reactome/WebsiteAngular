@@ -1,13 +1,14 @@
 // @vitest-environment node
 //
-// /citation/pathway/{id}, /citation/static/{id} and /citation/export -- the
+// /citation/pathway/{id}, /citation/static/{id}, /citation/export and
+// /citation/export/{id} -- the
 // Pathway Browser's "cite this" -- and /citation/download, with stand-ins for the graph and Europe
 // PMC: content-service's EventCitation and StaticCitation, as Java writes
 // them. Java's answers measured 17 Oct 2026. Names here are invented.
 import dns from 'node:dns';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import { type AddressInfo, createServer as createTcpServer } from 'node:net';
-import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import { describe, expect, it, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import {
   citationOfEvent,
   formatEventCitation,
@@ -505,6 +506,188 @@ describe('the citation endpoints', () => {
         response.headers.get('content-disposition'),
       ]).toEqual([ext, 200, type, `attachment; filename="reactome_citation_12345.${extension}"`]);
     }
+  });
+
+  // CitationController.exportIdentifier (spec 033 T034): the query form's
+  // answer, isPathway=true, dated today in UTC, `ext` text by default. The
+  // types and file names are Java's, measured on beta 2 Dec 2026 for a
+  // pathway by stId and dbId, a reaction, a protein and an unknown id.
+  describe('/export/{id}', () => {
+    const at = (path: string, init?: RequestInit) =>
+      fetch(`${base}/ContentService/citation/export/${path}`, { redirect: 'manual', ...init });
+    const read = async (response: Response) => [
+      response.status,
+      response.headers.get('content-type'),
+      response.headers.get('content-disposition'),
+      await response.text(),
+    ];
+    const BIB = ['application/x-bibtex;charset=UTF-8', 'bib'];
+    const RIS = ['application/x-research-info-systems;charset=UTF-8', 'ris'];
+    const TXT = ['text/plain;charset=UTF-8', 'txt'];
+
+    beforeAll(() => {
+      // Only Date: the servers' timers stay real. 23:59 on 1 Dec in New
+      // York is 2 Dec in UTC, Java's zone.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date('2026-12-02T04:59:00Z'));
+    });
+    afterAll(() => {
+      vi.useRealTimers();
+      graph.graphRows = [];
+    });
+
+    it('is the query form with isPathway=true, dated today; text unless ext is bib or ris', async () => {
+      graph.graphRows = [eventRow('Pathway', ['Pathway'])];
+      for (const [ext, [type, extension]] of [
+        ['?ext=bib', BIB],
+        ['?ext=ris', RIS],
+        ['?ext=txt', TXT],
+        ['', TXT],
+        ['?ext=', TXT],
+        ['?ext=pdf', TXT],
+        ['?ext=BIB', TXT],
+        ['?ext=bib&ext=ris', TXT],
+      ] as [string, string[]][]) {
+        const queryExt = extension === 'txt' ? 'txt' : extension;
+        const expected = await read(
+          await fetch(
+            `${base}/ContentService/citation/export?isPathway=true&id=R-HSA-9&ext=${queryExt}&dateAccessed=Wed%20Dec%2002%202026`
+          )
+        );
+        expect([ext, ...(await read(await at(`R-HSA-9${ext}`)))]).toEqual([ext, ...expected]);
+        expect([ext, expected[1], expected[2]]).toEqual([
+          ext,
+          type,
+          `attachment; filename="reactome_citation_R-HSA-9.${extension as string}"`,
+        ]);
+      }
+      // The whole file once: Java's BibTeX, dated in Java's form.
+      expect(await (await at('R-HSA-9?ext=bib')).text()).toBe(
+        '@misc{R-HSA-9,\nTitle = {An event},\nAuthor = {The Reactome Consortium},\nYear = {2020},\nMonth = {Jun},\n' +
+          'DOI = {10.3180/R-HSA-9.1},\nURL = {https://doi.org/10.3180/R-HSA-9.1},\n' +
+          'Note = {Provided by Reactome. Citation Accessed on Wed Dec 02 2026},\n}'
+      );
+    });
+
+    it('names the file, and links an event without a DOI, by the id as given: a dbId, a version', async () => {
+      graph.graphRows = [eventRow('Reaction', ['ReactionLikeEvent', 'Reaction'])];
+      for (const id of ['9', 'R-HSA-9.1']) {
+        const [status, type, disposition, body] = await read(await at(`${id}?ext=ris`));
+        expect([status, type, disposition]).toEqual([
+          200,
+          RIS[0],
+          `attachment; filename="reactome_citation_${id}.ris"`,
+        ]);
+        expect(body).toContain(`UR  - https://reactome.org/content/detail/${id}\n`);
+        expect(graph.graphAsked).toEqual({ id: id === '9' ? '9' : 'R-HSA-9' });
+      }
+    });
+
+    it('names the file by the id decoded but untrimmed, as Java does', async () => {
+      // Java writes the path's id decoded (an encoded space, a non-ASCII
+      // letter) into the file name as given, and looks up its trimmed form.
+      graph.graphRows = [eventRow('Reaction', ['ReactionLikeEvent', 'Reaction'])];
+      const [status, , disposition] = await read(await at('%20R-HSA-9.1%C3%A9?ext=ris'));
+      expect(status).toBe(200);
+      expect(disposition).toBe('attachment; filename="reactome_citation_ R-HSA-9.1\u00e9.ris"');
+      expect(graph.graphAsked).toEqual({ id: 'R-HSA-9' });
+    });
+
+    it('is an empty 200, no type nor file, for an id that is no event or nothing', async () => {
+      for (const rows of [
+        [],
+        [
+          {
+            ...eventRow('Pathway', []),
+            root: {
+              id: 1,
+              labels: ['DatabaseObject', 'PhysicalEntity', 'EntityWithAccessionedSequence'],
+              props: { dbId: 9, stId: 'R-HSA-9', schemaClass: 'EntityWithAccessionedSequence' },
+            },
+          },
+        ],
+      ]) {
+        graph.graphRows = rows;
+        for (const ext of ['', '?ext=bib'])
+          expect(await read(await at(`R-HSA-9${ext}`))).toEqual([200, null, null, '']);
+      }
+    });
+
+    it("answers HEAD, any Accept, a trailing slash's 301, and POST's 405 as the other routes", async () => {
+      graph.graphRows = [eventRow('Pathway', ['Pathway'])];
+      const head = await at('R-HSA-9?ext=bib', { method: 'HEAD' });
+      expect([head.status, head.headers.get('content-type')]).toEqual([200, BIB[0]]);
+      for (const accept of ['application/json', 'image/png']) {
+        const negotiated = await at('R-HSA-9?ext=bib', { headers: { Accept: accept } });
+        expect([accept, negotiated.status, negotiated.headers.get('content-type')]).toEqual([
+          accept,
+          200,
+          BIB[0],
+        ]);
+      }
+      const slashed = await at('R-HSA-9/?ext=bib');
+      expect([slashed.status, slashed.headers.get('location')]).toEqual([
+        301,
+        '/ContentService/citation/export/R-HSA-9?ext=bib',
+      ]);
+      const post = await at('R-HSA-9?ext=bib', { method: 'POST' });
+      expect([post.status, ((await post.json()) as { messages: string[] }).messages]).toEqual([
+        405,
+        ["Request method 'POST' not supported"],
+      ]);
+    });
+
+    it("is Java's 500 for an event it cannot cite", async () => {
+      graph.graphRows = [
+        {
+          ...eventRow('Reaction', ['ReactionLikeEvent', 'Reaction']),
+          root: {
+            id: 1,
+            labels: ['DatabaseObject', 'Event', 'ReactionLikeEvent', 'Reaction'],
+            props: { dbId: 9, stId: 'R-HSA-9', displayName: 'A reaction', schemaClass: 'Reaction' },
+          },
+        },
+      ];
+      const response = await at('R-HSA-9');
+      expect([
+        response.status,
+        ((await response.json()) as { messages: string[] }).messages,
+      ]).toEqual([500, ['Something unexpected happened and the error has been reported.']]);
+    });
+  });
+
+  describe('javaToday', () => {
+    it("is LocalDate.now() in UTC as exportIdentifier writes it: 'EEE MMM dd yyyy', English", async () => {
+      const { javaToday } = await import('./citation-endpoints.ts');
+      // Node's own zone not UTC, so a day read in it would show.
+      const zone = process.env['TZ'];
+      process.env['TZ'] = 'America/New_York';
+      onTestFinished(() => {
+        if (zone === undefined) delete process.env['TZ'];
+        else process.env['TZ'] = zone;
+      });
+      // Java's own example, and the day in UTC whatever node's zone.
+      expect(javaToday(new Date('2022-04-05T12:00:00Z'))).toBe('Tue Apr 05 2022');
+      expect(javaToday(new Date('2026-12-01T23:59:59-05:00'))).toBe('Wed Dec 02 2026');
+      expect(javaToday(new Date('2026-12-02T00:00:00+01:00'))).toBe('Tue Dec 01 2026');
+      // Every month and day name, as Locale.ENGLISH's SHORT_STANDALONE.
+      expect(
+        Array.from({ length: 12 }, (_, month) => javaToday(new Date(Date.UTC(2027, month, 1))))
+      ).toEqual([
+        'Fri Jan 01 2027',
+        'Mon Feb 01 2027',
+        'Mon Mar 01 2027',
+        'Thu Apr 01 2027',
+        'Sat May 01 2027',
+        'Tue Jun 01 2027',
+        'Thu Jul 01 2027',
+        'Sun Aug 01 2027',
+        'Wed Sep 01 2027',
+        'Fri Oct 01 2027',
+        'Mon Nov 01 2027',
+        'Wed Dec 01 2027',
+      ]);
+    });
   });
 
   it('/static/{id} is "unable to fetch" for an answer Java cannot read: Europe PMC\'s 502', async () => {

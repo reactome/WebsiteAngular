@@ -329,6 +329,8 @@ describe('the dev server proxy', () => {
     '/ContentService/citation/pathway/R-HSA-109581?dateAccessed=x',
     '/ContentService/citation/static/25348405',
     '/ContentService/citation/export?id=R-HSA-109581&ext=bib&isPathway=true&dateAccessed=x',
+    '/ContentService/citation/export/R-HSA-109581?ext=bib',
+    '/ContentService/citation/export/109581/',
     // The download page's citation, and interactors written out as a CSV.
     '/ContentService/citation/download',
     '/ContentService/download/result.csv',
@@ -377,7 +379,7 @@ describe('the dev server proxy', () => {
     '/ContentService/search/fireworks/flag/x?query=KNTC1',
     '/ContentService/search/fireworks/x?query=KNTC1',
     '/ContentService/search/pathways/of/227785/x',
-    '/ContentService/citation/export/R-HSA-109581?ext=bib',
+    '/ContentService/citation/export/R-HSA-109581/x?ext=bib',
     // Below a download's file name: no mapping.
     '/ContentService/download/result.csv/x',
     '/ContentService/download',

@@ -699,6 +699,15 @@ export const RECORD: Record<string, RecordEntry> = {
     query: [],
     cache: 'never',
   },
+  // Its body names the day it is asked on, so a stored copy would be wrong
+  // the next day.
+  '/ContentService/citation/export/{id}': {
+    java: null,
+    why: "An undocumented controller: an event's citation as a file, dated today; never stored.",
+    path: { id: 'any' },
+    query: [],
+    cache: 'never',
+  },
   // The download page's citation: the release's number, so it changes only
   // with a release, when the edge's copies are purged.
   '/ContentService/citation/download': {
