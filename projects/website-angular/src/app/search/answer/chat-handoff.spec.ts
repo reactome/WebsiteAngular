@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { continueInChat, describeHandoffFailure, type TabOpener } from './chat-handoff';
+import {
+  continueInChat,
+  describeHandoffFailure,
+  guestChatUrl,
+  type TabOpener,
+} from './chat-handoff';
 
 /** A tab and a window that record what was done to them. */
 function fakes(openReturnsTab = true) {
@@ -119,5 +124,23 @@ describe('continuing in chat', () => {
     for (const failure of ['gone', 'verify', 'rate_limited', 'blocked', 'unavailable'] as const) {
       expect(describeHandoffFailure(failure, 'search').length).toBeGreaterThan(10);
     }
+  });
+});
+
+describe('the guest chat address', () => {
+  const origin = 'https://beta.example.org';
+
+  it('accepts the guest chat on this site, with or without a fragment', () => {
+    expect(guestChatUrl('/chat/guest/', origin)).toBe('https://beta.example.org/chat/guest/');
+    expect(guestChatUrl('/chat/guest/#handoff=abc', origin)).toBe(
+      'https://beta.example.org/chat/guest/#handoff=abc'
+    );
+  });
+
+  it('refuses another site, another path, and what is not an address', () => {
+    expect(guestChatUrl('https://evil.example/chat/guest/', origin)).toBeNull();
+    expect(guestChatUrl('/chat/', origin)).toBeNull();
+    expect(guestChatUrl(undefined, origin)).toBeNull();
+    expect(guestChatUrl('http://[', origin)).toBeNull();
   });
 });

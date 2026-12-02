@@ -140,6 +140,16 @@ prove humanity.
 a spinner implying an imminent answer is wrong at this latency, and it would put
 a model call behind every crawled search URL.
 
+**Extended 1 Dec 2026: the click can come from the search bar.** An "Ask AI"
+sparkle beside the bar's Go button opens the search for the text and starts the
+answer at once; with an empty box it opens the guest chat. It is still a
+reader's click, so this decision stands. The request is held in memory
+(`answer/ask-ai.ts`), not in the address: a `?ai=1` would put a model call
+behind a reload, a shared link and a crawled URL, which is what this decision
+rules out, and router state is no better, because Angular restores it on a
+reload and on Back. A reload of the page shows the ordinary invitation. Shown
+only where `searchAnswerEndpoint` is set, like the panel.
+
 ## D6. Repeat questions are cached at our layer, keyed on question and release
 
 **Decision**: cache on our side, key `(normalised question, release)`, where

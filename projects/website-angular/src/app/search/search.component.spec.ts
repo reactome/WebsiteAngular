@@ -3,11 +3,12 @@ import { SearchEntry } from '../../model/search.model';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
-import { ActivatedRoute } from '@angular/router';
-import { firstValueFrom, of } from 'rxjs';
+import { ActivatedRoute, type Params } from '@angular/router';
+import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { SearchComponent } from './search.component';
+import { AskAiRequest } from './answer/ask-ai';
 
 function makeEntry(overrides: Partial<SearchEntry> = {}): SearchEntry {
   return {
@@ -206,5 +207,141 @@ describe('SearchComponent', () => {
     it('should return empty array for undefined facet', () => {
       expect(component.getFacetItems(undefined)).toEqual([]);
     });
+  });
+});
+
+describe('SearchComponent and the Ask AI request', () => {
+  const never = () => new Promise<boolean>(() => undefined);
+
+  function pageFor(q: string): SearchComponent {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ChangeDetectorRef,
+          useValue: { markForCheck: () => {}, detectChanges: () => {} },
+        },
+        { provide: ActivatedRoute, useValue: { queryParams: of({ q }), snapshot: { url: [] } } },
+      ],
+    });
+    return TestBed.runInInjectionContext(() => new SearchComponent());
+  }
+
+  it('takes the sparkle’s request as its navigation arrives, and hands it to the panel', () => {
+    const page = pageFor('apoptosis');
+    const request = TestBed.inject(AskAiRequest);
+    request.request('apoptosis', never);
+    page.ngOnInit();
+    expect(page.askNow).toEqual({ query: 'apoptosis' });
+    expect(request.pending()).toBeNull();
+  });
+
+  it('keeps the answer through a search that finds nothing, when the sparkle asked', () => {
+    const page = pageFor('nothing-matches');
+    TestBed.inject(AskAiRequest).request('nothing-matches', never);
+    page.ngOnInit();
+    page.hasNoResults = true;
+    expect(page.showsAnswer).toBe(true);
+  });
+
+  it('hides it for a plain search that finds nothing, as before', () => {
+    const page = pageFor('nothing-matches');
+    page.ngOnInit();
+    page.hasNoResults = true;
+    expect(page.showsAnswer).toBe(false);
+    expect(page.askNow).toBeNull();
+  });
+
+  it('leaves a request about another query alone', () => {
+    const page = pageFor('TP53');
+    const request = TestBed.inject(AskAiRequest);
+    request.request('apoptosis', never);
+    page.ngOnInit();
+    expect(page.askNow).toBeNull();
+    expect(request.pending()).toBe('apoptosis');
+  });
+
+  it('answers the sparkle about the search already on show, with no navigation', () => {
+    const page = pageFor('apoptosis');
+    page.ngOnInit();
+    TestBed.inject(AskAiRequest).askHere('apoptosis');
+    expect(page.askNow).toEqual({ query: 'apoptosis' });
+    page.ngOnDestroy();
+  });
+});
+
+describe('SearchComponent, a page reused between searches', () => {
+  let params: BehaviorSubject<Params>;
+  let page: SearchComponent;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    params = new BehaviorSubject<Params>({});
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        {
+          provide: ChangeDetectorRef,
+          useValue: { markForCheck: () => {}, detectChanges: () => {} },
+        },
+        { provide: ActivatedRoute, useValue: { queryParams: params, snapshot: { url: [] } } },
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    page = TestBed.runInInjectionContext(() => new SearchComponent());
+  });
+
+  const facetRequests = () => http.match((request) => request.url.endsWith('/search/facet'));
+
+  it('asks for the whole database’s facets once, however often the empty page’s address changes', () => {
+    page.ngOnInit();
+    params.next({ species: 'Homo sapiens' });
+    params.next({});
+    expect(facetRequests()).toHaveLength(1);
+  });
+
+  it('retries the facets once after a failure, on a later visit, and then leaves them', () => {
+    page.ngOnInit();
+    facetRequests()[0]?.flush('down', { status: 503, statusText: 'Unavailable' });
+    params.next({ species: 'Homo sapiens' });
+    const retry = facetRequests();
+    expect(retry).toHaveLength(1);
+    retry[0]?.flush('down', { status: 503, statusText: 'Unavailable' });
+    params.next({});
+    params.next({ species: 'Mus musculus' });
+    expect(facetRequests()).toHaveLength(0);
+  });
+
+  it('leaves nothing of the last search on the empty page it goes back to', () => {
+    page.ngOnInit();
+    params.next({ q: 'nothing-matches' });
+    page.hasNoResults = true;
+    page.results = { numberOfMatches: 0, results: [] } as unknown as SearchComponent['results'];
+    page.error = 'failed';
+    params.next({});
+    expect(page.hasNoResults).toBe(false);
+    expect(page.results).toBeNull();
+    expect(page.error).toBe('');
+    expect(page.loading).toBe(false);
+    expect(page.browsing).toBe(true);
+  });
+
+  it('keeps the search on show when Enter asks for it again', () => {
+    page.ngOnInit();
+    params.next({ q: 'apoptosis' });
+    page.onQueryInput('apoptosis');
+    expect(page.browsing).toBe(false);
+    expect(page.searchSubmitted).toBe(true);
+  });
+
+  it('ignores the sparkle about a query other than the one on show', () => {
+    page.ngOnInit();
+    params.next({ q: 'TP53' });
+    TestBed.inject(AskAiRequest).askHere('apoptosis');
+    expect(page.askNow).toBeNull();
   });
 });

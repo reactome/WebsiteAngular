@@ -185,7 +185,7 @@ export const CALLS: Call[] = [
   { file: `${WEB}/services/icon.service.ts`, method: 'getIcon', http: 'GET', route: '/search/icon/{id}', type: 'IconEntry' },
   { file: `${WEB}/services/search.service.ts`, method: 'search', http: 'GET', route: '/search/query', type: 'SearchResult' },
   { file: `${WEB}/services/search.service.ts`, method: 'getFacets', http: 'GET', route: '/search/facet_query', type: 'FacetResponse' },
-  { file: `${WEB}/services/search.service.ts`, method: 'getAllFacets', http: 'GET', route: '/search/facet', type: 'FacetResponse', gap: 'the recordings always search with a query' },
+  { file: `${WEB}/services/search.service.ts`, method: 'getAllFacets', http: 'GET', route: '/search/facet', type: 'FacetResponse' },
   { file: `${WEB}/services/search.service.ts`, method: 'getSuggestedTerms', http: 'GET', route: '/search/suggest', type: 'string[]' },
   { file: `${WEB}/services/search.service.ts`, method: 'getSpellCheckTerms', http: 'GET', route: '/search/spellcheck', type: 'string[]' },
 ];

@@ -26,7 +26,25 @@
       <span class="material-symbols-rounded">help_outline</span>
     </button>
   }
-  <button type="submit" class="search-button">Go!</button>
+  <!-- Ask AI: an answer about the text, or the chat when there is none. Only
+       where the deployment offers answers. A button of its own, after the
+       box, so Enter in the box still searches and Tab reaches this. -->
+  @if (askAi) {
+    <button
+      type="button"
+      class="ask-ai-button"
+      (click)="onAskAi()"
+      [attr.aria-label]="askAiLabel()"
+      [matTooltip]="askAiLabel()"
+    >
+      <span class="material-symbols-rounded" aria-hidden="true">auto_awesome</span>
+    </button>
+  }
+  <!-- Search: the magnifying glass every search box has (2 Dec 2026), the
+       filled main action beside the lighter sparkle. -->
+  <button type="submit" class="search-button" aria-label="Search" matTooltip="Search">
+    <span class="material-symbols-rounded" aria-hidden="true">search</span>
+  </button>
 </form>
 @if (text() && suggestions.length > 0 && showSuggestions()) {
   <div class="suggestions-container">
@@ -103,80 +121,5 @@
         >Solr Standard Query Parser documentation</a
       >.
     </p>
-  </div>
-}
-@if (filters() && allFacets) {
-  <div class="advanced-facets">
-    <h3 class="advanced-facets-title">Filter by</h3>
-    <div class="">
-      @if (getFacetItems(allFacets.speciesFacet); as items) {
-        @if (items.length) {
-          <app-dropdown-toggle name="Species">
-            @for (item of items; track item.name) {
-              <label class="facet-option">
-                <input
-                  type="checkbox"
-                  [checked]="isAdvancedFacetSelected('species', item.name)"
-                  (change)="toggleAdvancedFacet('species', item.name)"
-                />
-                <span class="facet-name">{{ item.name }}</span>
-                <span class="facet-count">({{ item.count }})</span>
-              </label>
-            }
-          </app-dropdown-toggle>
-        }
-      }
-      @if (getFacetItems(allFacets.typeFacet); as items) {
-        @if (items.length) {
-          <app-dropdown-toggle name="Types" class="advanced-facet-list">
-            @for (item of items; track item.name) {
-              <label class="facet-option">
-                <input
-                  type="checkbox"
-                  [checked]="isAdvancedFacetSelected('types', item.name)"
-                  (change)="toggleAdvancedFacet('types', item.name)"
-                />
-                <span class="facet-name">{{ item.name }}</span>
-                <span class="facet-count">({{ item.count }})</span>
-              </label>
-            }
-          </app-dropdown-toggle>
-        }
-      }
-      @if (getFacetItems(allFacets.compartmentFacet); as items) {
-        @if (items.length) {
-          <app-dropdown-toggle name="Compartments" class="advanced-facet-list">
-            @for (item of items; track item.name) {
-              <label class="facet-option">
-                <input
-                  type="checkbox"
-                  [checked]="isAdvancedFacetSelected('compartments', item.name)"
-                  (change)="toggleAdvancedFacet('compartments', item.name)"
-                />
-                <span class="facet-name">{{ item.name }}</span>
-                <span class="facet-count">({{ item.count }})</span>
-              </label>
-            }
-          </app-dropdown-toggle>
-        }
-      }
-      @if (getFacetItems(allFacets.keywordFacet); as items) {
-        @if (items.length) {
-          <app-dropdown-toggle name="Keywords" class="advanced-facet-list">
-            @for (item of items; track item.name) {
-              <label class="facet-option">
-                <input
-                  type="checkbox"
-                  [checked]="isAdvancedFacetSelected('keywords', item.name)"
-                  (change)="toggleAdvancedFacet('keywords', item.name)"
-                />
-                <span class="facet-name">{{ item.name }}</span>
-                <span class="facet-count">({{ item.count }})</span>
-              </label>
-            }
-          </app-dropdown-toggle>
-        }
-      }
-    </div>
   </div>
 }
