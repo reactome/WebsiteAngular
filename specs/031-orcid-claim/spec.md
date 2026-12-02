@@ -37,6 +37,9 @@ A researcher opens their Person page, presses "Sign in with ORCID", grants React
 3. **Given** ORCID sends the browser back with `error=access_denied` (the researcher declined), **When** the callback is handled, **Then** the visitor sees "You did not grant Reactome access to your ORCID record; nothing was changed" and is not signed in.
 4. **Given** a callback whose `state` is missing, unknown, already used or older than ten minutes, **When** it arrives, **Then** no code is exchanged, no session is created, and the visitor sees "The sign-in could not be completed; please try again".
 5. **Given** a signed-in visitor, **When** they press "Sign out", **Then** the session is deleted on the server, its cookie cleared, and (subject to FR-016) the access token revoked at ORCID.
+6. **Given** a visitor not signed in on the Person page of a Person with no ORCID iD, **When** the page loads, **Then** it offers "Sign in with ORCID" all the same (the old Person page offered nothing there).
+7. **Given** a visitor signed in on any Person page, **When** the page loads, **Then** it shows the signed-in iD and "Sign out" (the old pages had no sign-out control anywhere).
+8. **Given** ORCID gives the account a one-word name, or none, **When** the sign-in completes, **Then** the visitor is signed in (the old module failed such sign-ins).
 
 ---
 
@@ -56,12 +59,19 @@ A signed-in researcher whose ORCID iD matches the Person page's ORCID presses "C
 4. **Given** a Person page with no ORCID recorded in Reactome, **When** a claim is sent for it, **Then** it is refused with 403 and the page offers "Let us know your ORCID" instead (Story 3).
 5. **Given** ORCID rejects the token partway through (revoked by the researcher on ORCID's site), **When** the next batch is sent, **Then** the claim stops, the session ends, and the researcher is told to sign in again; what was already added stays added and is reported.
 6. **Given** a claim is running for a session, **When** a second claim is sent for the same session, **Then** it is refused with 409 until the first finishes.
+7. **Given** a researcher who authored 3 pathways and reviewed 2, one of them among the 3, **When** they press "Claim all your works", **Then** the button and the confirmation say 4 pathways, not 5, and pressing Cancel sends nothing.
+8. **Given** a researcher with authored pathways and no reviewed reactions, **When** the page loads, **Then** "Claim authored pathways" is shown beside that list and no "Claim reviewed reactions" button is shown.
+9. **Given** a claim is running, **When** the researcher looks at the page, **Then** a working state that cannot be dismissed asks them not to close the page, and every claim button is disabled until the answer arrives.
+10. **Given** a claim finishes with 9 added, 3 already present and 0 failed, **When** the summary shows, **Then** it lists works sent 12, added 9, already in your record 3, no "Not added" line, and a link to the signed-in record.
+11. **Given** the sign-in ended while the page was open, **When** the researcher claims, **Then** the page says the sign-in has ended and offers "Sign in with ORCID", not a generic error.
+12. **Given** ORCID fails the third of five batches, **When** the claim answers, **Then** the error says how many works were added, and those works are recorded as a finished claim's would be (FR-036).
+13. **Given** the Person's iD is recorded with a lower-case `x` and the session's with an upper-case one, **When** the page loads, **Then** the claim buttons are shown, and the claim is accepted.
 
 ---
 
 ### User Story 3 - Let us know your ORCID (Priority: P2)
 
-A signed-in researcher whose Person page has no ORCID recorded (or a different one) is offered "Let us know your ORCID". It opens a short help-desk form, pre-filled with a subject and a message that carry their signed-in ORCID iD and the Person page they are on, protected by the site's human check, and sent through the content service's contact endpoint.
+A signed-in researcher whose Person page has no ORCID recorded (or a different one: FR-029's open question) is offered "Let us know your ORCID". It opens a short help-desk form, pre-filled with a subject and a message that carry their signed-in ORCID iD and the Person page they are on, protected by the site's human check, and sent through the content service's contact endpoint.
 
 **Why this priority**: it is how a contributor's ORCID iD reaches Reactome's records so that Story 2 can work for them at the next release; useful, but not needed for the researchers whose iD is already recorded.
 
@@ -71,6 +81,8 @@ A signed-in researcher whose Person page has no ORCID recorded (or a different o
 
 1. **Given** a signed-in researcher on a Person page without an ORCID, **When** they open "Let us know your ORCID", **Then** the subject is "[ORCID] Please add my orcid into Reactome" and the message names their ORCID iD and the Person page's address.
 2. **Given** a visitor who is not signed in, **When** the form's text is requested, **Then** the answer is 401 and the site offers "Sign in with ORCID" first.
+3. **Given** the contact endpoint refuses the message (the human check fails, or a limit is hit), **When** the form is sent, **Then** the form says the message could not be sent, never "Thank you".
+4. **Given** the visitor edits the iD in the message, **When** the help desk reads it, **Then** it can still tell which iD was signed in (FR-039, as decided).
 
 ---
 
@@ -118,6 +130,8 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 - **The return address in `login`** is anything but a path on this site (`//evil.example`, `https://…`, `javascript:`): it is replaced by the site's home page, never followed.
 - **Two tabs**: a sign-in started in one tab and finished in another works, since `state` is checked against the session cookie, not the tab.
 - **Cookies refused by the browser**: the callback cannot match `state` and fails with "sign-in could not be completed"; the site's message mentions cookies.
+- **An iD written with a lower-case `x`**, on the Person or in the session: the same iD (FR-013, FR-037).
+- **A list longer than the rows shown**: its claim button counts and claims the whole list, as the old one did.
 - **A sandbox ORCID iD on the test site** can never equal a real Person's recorded iD, so Story 2 cannot be shown on the test site without a test-only mapping (FR-022, and the open question there).
 
 ## Requirements _(mandatory)_
@@ -178,9 +192,27 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 
 #### The site
 
-- **FR-029**: The Person page MUST show, when the feature is enabled: "Sign in with ORCID" to a visitor not signed in; when signed in as the page's person, "Claim all your works" and the four narrower claim buttons beside their lists, each with a confirmation that states how many works will be added; the signed-in iD and "Sign out"; and, when signed in on a page whose Person has no or another ORCID iD, "Let us know your ORCID".
-- **FR-030**: The site MUST have an `/orcid-callback` route that shows the sign-in's outcome (success, declined, failed) in words, and returns to the Person page the sign-in started from.
-- **FR-031**: The site MUST show each claim error's `user-message`, and on 401 offer sign-in again.
+- **FR-029**: The Person page MUST show, when the feature is enabled, on every Person page whether or not the Person has an ORCID iD (the old Person page offered nothing for a Person without one, research R14):
+  - to a visitor not signed in: "Are you {the Person's name}?" with "Sign in with ORCID";
+  - when signed in as the page's person (FR-037): the signed-in iD and "Sign out"; "Claim all your works (N)" beside the Person's iD; and, beside each of the four lists that has at least one row and only there, its own button ("Claim authored pathways (N)", "Claim reviewed pathways (N)", "Claim authored reactions (N)", "Claim reviewed reactions (N)"), N as FR-032 counts it, whether the list is shown in full or not;
+  - when signed in on a page whose Person has no ORCID iD: the signed-in iD, "Sign out" and "Let us know your ORCID";
+  - when signed in on a page whose Person has another ORCID iD: the signed-in iD and "Sign out", and [NEEDS CLARIFICATION: "Let us know your ORCID" as well, as this spec first said, or not, as the old pages did? Recommendation: not; say instead that the signed-in iD is not this Person's (research R14, question 1).]
+  - beside the "ORCID" label, a link to the user guide's "Claim your work" page (the old label linked to a page about the integration).
+- **FR-030**: The site MUST have an `/orcid-callback` route that shows the sign-in's outcome and returns to the Person page the sign-in started from, after a short pause or at once on a click. The words: signed in, "Thank you for connecting your ORCID iD. Taking you back to the page you came from."; declined, US1 scenario 3's; failed, US1 scenario 4's, with the hint about cookies for `reason=state`. Never ORCID's own error text (the old error page printed it, unescaped).
+- **FR-031**: The site MUST show a claim error's `user-message` in an error dialog; when the answer has no envelope (a network failure, or a web server's own error page), "Something went wrong; please try again."; and on 401, "Your ORCID sign-in has ended; please sign in again" with the sign-in control, never the generic text (the old page showed "Unexpected error" for an ended sign-in, research R14).
+
+#### Carried over from the old pages
+
+What the old pages did, from [research R14](research.md), kept where it was right and corrected where it was not.
+
+- **FR-032**: The count on "Claim all your works" and in its confirmation MUST be the number of works the claim sends: an event both authored and reviewed counted once (the old button counted it twice). Each narrower button's count is its list's full length, not the rows shown. The counts come from the four lists the page already has, by stable id.
+- **FR-033**: Every claim button MUST first ask for confirmation, in a dialog titled "Claim your works?" that says "{N pathways and M reactions} will be added to your ORCID record." (only the pathways or only the reactions when the other count is 0; "N authored pathways" and the like for a narrower button), with Claim and Cancel. For "all" it also says "Alternatively, you can claim only the pathways or only the reactions you authored or reviewed, with the buttons beside each list." The page sends nothing until Claim is pressed.
+- **FR-034**: While a claim runs, the page MUST show a modal state that cannot be dismissed, "Claiming your works", "This may take a few minutes. Please do not close this page.", with an indeterminate progress indicator, and every claim button disabled; it ends with the answer, whatever it is.
+- **FR-035**: After a claim, the page MUST show a summary dialog: "Claiming finished", then "Works sent" (`totalExecuted`), "Added to your ORCID record" (`totalIncluded`), "Already in your record" (`totalConflict`), and, only when more than 0, "Not added" (`totalErrors`), each labelled (the old page left the errors' label hidden); and a link "Visit your ORCID record" to the signed-in iD's record. The page stays as it was; claiming again is allowed.
+- **FR-036**: When a batch fails after earlier batches were added, the works those batches added MUST be counted in the error's `user-message` and recorded as FR-023 decides, exactly as if the claim had finished (the old module answered the error alone and recorded nothing).
+- **FR-037**: The site MUST decide "this is the signed-in person's page" by the server's rule (FR-013): the Person's recorded iD equals the session's, ignoring case. The page never shows a claim button the server would refuse, nor hides one it would accept (the old page compared case-sensitively).
+- **FR-038**: "Let us know your ORCID" MUST open a form on the site, not a page of the service: a heading "Please share your ORCID iD with us. One of our curators will add it to your Person record; it will appear after the next release."; Name, filled with ORCID's name for the account and editable (it may be empty); e-mail address, required; Subject, fixed, as US3 says; Message, editable, filled with `let-us-know-your-orcid`'s text; the site's human check; and Send. It MUST say "Thank you for contacting us. We will get back to you shortly." only on a 2xx answer from the contact endpoint, and otherwise "Your message could not be sent. Please try again, or write to the help desk." (the old page thanked the visitor for a message the server had refused). No "send me a copy" option (spec 006 D23 never sends one).
+- **FR-039**: The help-desk message MUST carry the signed-in ORCID iD in a form the help desk can trust: [NEEDS CLARIFICATION: added by the content service from the session, as the old server did, or only as the visitor's message states it? Recommendation: the contact endpoint, when the request carries an ORCID session and the subject is the ORCID one, appends "----- Added by the server -----" and "Signed-in ORCID iD: {the session's}" (research R14, question 2).]
 
 ### Key Entities
 
@@ -199,7 +231,7 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 - **SC-003**: A search of the repository, the service's logs from the test run and the test output finds no access token, code, client secret or real ORCID iD.
 - **SC-004**: With no ORCID settings, or with production addresses and no production switch, no ORCID control appears on any Person page and every ORCID endpoint but `authenticated` answers 404.
 - **SC-005**: A claim of 3,300 works against the stub completes, in batches of at most 100, within the 5-minute budget.
-- **SC-006**: Every difference from the old module is a row in the register of declared differences.
+- **SC-006**: Every difference from the old module, its pages included ([research R14](research.md)), is a row in the register of declared differences.
 
 ## Assumptions
 
