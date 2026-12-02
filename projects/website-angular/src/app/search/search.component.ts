@@ -191,6 +191,36 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.askNow = { query };
   }
 
+  /**
+   * Facets for the whole database, for the page with nothing searched: its
+   * sidebar offers them, as a results page offers its own.
+   */
+  allFacets: FacetResponse | null = null;
+
+  /** Nothing searched: the prompt, and the whole database's facets. */
+  get browsing(): boolean {
+    return !this.query || !this.searchSubmitted;
+  }
+
+  /** The facets the sidebar offers. */
+  get shownFacets(): FacetResponse | null {
+    return this.browsing ? this.allFacets : this.facets;
+  }
+
+  private loadAllFacets(): void {
+    if (this.allFacets) return;
+    this.searchService.getAllFacets().subscribe({
+      next: (facets) => {
+        this.allFacets = facets;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.allFacets = null;
+        this.cdr.markForCheck();
+      },
+    });
+  }
+
   /** Whether the answer panel is on the page. */
   get showsAnswer(): boolean {
     if (!this.query || !this.searchSubmitted) return false;
@@ -247,6 +277,8 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.searchSubmitted = true;
         this.doSearch();
         this.getSuggestions(this.query);
+      } else {
+        this.loadAllFacets();
       }
       this.cdr.markForCheck();
     });

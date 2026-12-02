@@ -1,4 +1,4 @@
-import { Facet, FacetResponse, NamedFacetCount, SearchFilters } from '../../../model/search.model';
+import { SearchFilters } from '../../../model/search.model';
 import {
   AfterViewInit,
   Component,
@@ -10,7 +10,6 @@ import {
   computed,
   linkedSignal,
   ChangeDetectorRef,
-  OnInit,
   input,
   output,
   viewChild,
@@ -18,7 +17,6 @@ import {
 import { isActive, IsActiveMatchOptions, Router, RouterLink } from '@angular/router';
 import { SearchService } from 'projects/website-angular/src/services/search.service';
 import { MatTooltip } from '@angular/material/tooltip';
-import { DropdownToggleComponent } from '../../reactome-components/dropdown-toggle/dropdown-toggle.component';
 import { getProfile, SELECTED_PROFILE_NAME } from '../../../config/environments';
 import {
   ASK_AI_LABEL,
@@ -52,11 +50,11 @@ const EXACTLY: IsActiveMatchOptions = {
     '(window:keydown.arrowup)': 'onKeyDownArrowUp($event)',
   },
   standalone: true,
-  imports: [DropdownToggleComponent, RouterLink, MatTooltip],
+  imports: [RouterLink, MatTooltip],
   templateUrl: './search-bar.component.html',
   styleUrl: './search-bar.component.scss',
 })
-export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
+export class SearchBarComponent implements OnChanges, AfterViewInit {
   private router = inject(Router);
   private searchService = inject(SearchService);
   private cdr = inject(ChangeDetectorRef);
@@ -65,7 +63,6 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
   readonly query = input<string | null | undefined>('');
   /** What the bar holds: the page's query until the reader types or picks one. */
   readonly text = linkedSignal(() => this.query() || '');
-  readonly filters = input(false);
   /** The query syntax help: on the search page, not wherever the bar is put (the home page). */
   readonly syntaxHelp = input(false);
 
@@ -94,19 +91,12 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
   suggestions: string[] = [];
   highlightedIndex: number = -1;
   syntaxHelpOpen = false;
-  allFacets: FacetResponse | null = null;
   advancedFilters: SearchFilters = {};
 
   // A signal because hideDropdownDelayed closes the dropdown from a
   // setTimeout, which Angular cannot see -- with zones off, a plain field
   // would leave the suggestions list stuck open after blur.
   readonly showSuggestions = signal(false);
-
-  ngOnInit(): void {
-    if (this.filters()) {
-      this.getAllFacets();
-    }
-  }
 
   ngAfterViewInit(): void {
     // Initial size sync in case the bar mounted with a pre-filled query.
@@ -149,11 +139,8 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
       this.suggestions = [...this.suggestions];
     }
     if (changes['activeFilters']) {
-      // Each array is copied, not just the object. `toggleAdvancedFacet` edits
-      // in place with splice/push, so a shallow copy would share the arrays
-      // with the page's own `filters` -- and ticking a box here would silently
-      // rewrite what the page believes is applied, with no navigation and no
-      // change to the URL.
+      // Each array is copied, not just the object, so nothing done to the
+      // bar's copy can rewrite what the page believes is applied.
       const applied = this.activeFilters();
       this.advancedFilters = Object.fromEntries(
         Object.entries(applied).map(([key, values]) => [key, [...values]])
@@ -267,43 +254,6 @@ export class SearchBarComponent implements OnChanges, AfterViewInit, OnInit {
         this.cdr.markForCheck();
       },
     });
-  }
-
-  private getAllFacets(): void {
-    this.searchService.getAllFacets().subscribe({
-      next: (facets) => {
-        this.allFacets = facets;
-        this.cdr.markForCheck();
-      },
-      error: () => {
-        this.allFacets = null;
-        this.cdr.markForCheck();
-      },
-    });
-  }
-
-  /** The counts that can be shown and chosen: an unnamed one cannot. */
-  getFacetItems(facet: Facet | undefined): NamedFacetCount[] {
-    if (!facet) return [];
-    return [...(facet.selected || []), ...(facet.available || [])].filter(
-      (item): item is NamedFacetCount => !!item.name
-    );
-  }
-
-  isAdvancedFacetSelected(category: string, value: string): boolean {
-    return (this.advancedFilters[category as keyof SearchFilters] || []).includes(value);
-  }
-
-  toggleAdvancedFacet(category: string, value: string): void {
-    const key = category as keyof SearchFilters;
-    const current = this.advancedFilters[key] || [];
-    const index = current.indexOf(value);
-    if (index >= 0) {
-      current.splice(index, 1);
-    } else {
-      current.push(value);
-    }
-    this.advancedFilters[key] = current;
   }
 
   onKeyDownArrowDown(event: Event): void {

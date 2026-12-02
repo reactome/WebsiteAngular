@@ -1,18 +1,11 @@
 <app-page-layout [showSidebar]="false" [showBreadcrumb]="false">
   <div class="search-page">
-    @if (!query || !searchSubmitted) {
-      <div class="empty-state">
-        <h1>Search Reactome</h1>
-        <p>Enter a search term to find pathways, reactions, proteins, and more.</p>
-      </div>
-    }
-    <!-- Search bar + filters above the two-column layout -->
+    <!-- Search bar above the two-column layout -->
     <div class="search-top">
       <app-search-bar
         [query]="query"
         [activeFilters]="filters"
         (queryChange)="onQueryInput($event)"
-        [filters]="!(query && searchSubmitted)"
         [syntaxHelp]="true"
       />
     </div>
@@ -63,7 +56,7 @@
       <!-- Facet sidebar -->
       <aside [class]="'facet-sidebar' + (hasNoResults ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')">
         <!-- Species facet -->
-        @if (getFacetItems(facets?.speciesFacet); as items) {
+        @if (getFacetItems(shownFacets?.speciesFacet); as items) {
           @if (items.length) {
             <div class="facet-section">
               <button type="button" class="facet-title" (click)="toggleFacetSection('species')">
@@ -90,7 +83,7 @@
         }
 
         <!-- Types facet -->
-        @if (getFacetItems(facets?.typeFacet); as items) {
+        @if (getFacetItems(shownFacets?.typeFacet); as items) {
           @if (items.length) {
             <div class="facet-section">
               <button type="button" class="facet-title" (click)="toggleFacetSection('types')">
@@ -117,7 +110,7 @@
         }
 
         <!-- Compartments facet -->
-        @if (getFacetItems(facets?.compartmentFacet); as items) {
+        @if (getFacetItems(shownFacets?.compartmentFacet); as items) {
           @if (items.length) {
             <div class="facet-section">
               <button type="button" class="facet-title" (click)="toggleFacetSection('compartments')">
@@ -169,7 +162,7 @@
         }
 
         <!-- Pages facet: page-category counts from merged site-search hits -->
-        @if (getFacetItems(facets?.keywordFacet); as items) {
+        @if (getFacetItems(shownFacets?.keywordFacet); as items) {
           @if (items.length) {
             <div class="facet-section">
               <button type="button" class="facet-title" (click)="toggleFacetSection('keywords')">
@@ -198,6 +191,17 @@
 
       <!-- Results area -->
       <div class="results-area">
+        <!--
+          Nothing searched yet: the page keeps its shape, the filters on the
+          left as on a results page, and this where the results would be.
+        -->
+        @if (browsing) {
+          <div class="empty-state">
+            <h1>Search Reactome</h1>
+            <p>Enter a search term above to find pathways, reactions, proteins, and more.</p>
+            <p class="empty-state-note">Any filters you pick apply to that search.</p>
+          </div>
+        }
         <!--
           Above the results and outside every loading branch, so it can never
           delay them: the answer takes about ten seconds and the results are
