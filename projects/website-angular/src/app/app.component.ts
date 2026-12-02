@@ -2,6 +2,7 @@ import { Component, OnInit, inject } from '@angular/core';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs/operators';
 import { ViewportScroller } from '@angular/common';
+import { opensNewPage } from '../utils/scroll-on-navigation';
 import { SearchHistoryService } from '../services/search-history.service';
 import { NavigationBarComponent } from './navigation-bar/navigation-bar.component';
 import { InfoFooterComponent } from './info-footer/info-footer.component';
@@ -52,8 +53,13 @@ export class AppComponent implements OnInit {
     // Capture the user's last /content/query URL (including ?q=, facets,
     // etc.) so the breadcrumb on entity detail pages can route them back
     // to their actual search state instead of an empty search form.
+    let previousUrl: string | null = null;
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe((e) => {
       const url = (e as NavigationEnd).urlAfterRedirects;
+      // A new page starts at its top; a change of query or an anchor keeps
+      // the reader where they are (utils/scroll-on-navigation).
+      if (opensNewPage(previousUrl, url)) this.viewportScroller.scrollToPosition([0, 0]);
+      previousUrl = url;
       if (
         url === '/content/query' ||
         url.startsWith('/content/query?') ||
