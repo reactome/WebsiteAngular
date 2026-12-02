@@ -82,7 +82,7 @@ A claim is allowed only when the session's iD equals the Person's recorded iD. O
 
 ## R12. The site
 
-What the old pages showed, word for word and with their conditions, is R14; FR-029 to FR-039 carry it over where it was right.
+What the old pages showed, word for word and with their conditions, is R14; FR-029 to FR-040 carry it over where it was right.
 
 - **Full-page redirect, not a popup**: the old page opened ORCID in a popup and reloaded the opener. Popups are blocked by default in many browsers, and the opener dance needs script on both pages. The new flow navigates away and back, carrying the Person page as `return`.
 - **`/orcid-callback`** shows the outcome and navigates to `return` (checked again on the site side: a path on this site) after a short pause, or at once on a click.
@@ -152,12 +152,12 @@ The maintainer named data-content's controllers and pages as the reference for t
 
 ### What this changes in the spec
 
-The pages show none of the spec's decisions to be wrong: node, sessions in memory, `state`, the server-side exchange, POST sign-out and the settings gate all stand. They add the page behaviour the spec lacked, now FR-029 to FR-039 and checks C28–C38:
+The pages show none of the spec's decisions to be wrong: node, sessions in memory, `state`, the server-side exchange, POST sign-out and the settings gate all stand. They add the page behaviour the spec lacked, now FR-029 to FR-040 and checks C28–C39:
 
 - **Kept**: the sign-in question naming the Person (FR-029); claim buttons only beside lists with rows, with their full counts; the confirmation's wording and its "Alternatively" line for "all" (FR-033); a working state that says not to close the page (FR-034); the summary's counts and the link to the record (FR-035); an error dialog with a fallback text (FR-031); the "Let us know" form's heading, fixed subject and editable message (FR-038).
 - **Fixed, and declared**: "all" counts an event once (FR-032); the site's "own page" test ignores case, as the server's does (FR-037); a sign-out control; sign-in works whatever name ORCID gives, one word or none ([data-model.md](data-model.md): the session's name may be empty); a missing session is a 401 the page can read (FR-031); works added before a failed batch are counted and recorded (FR-036); a refused human check is not reported as sent (FR-038); declining and failing get different words, none of them ORCID's (FR-030).
-- **Dropped, and declared**: the signed-in account written into the page as JSON-LD (question 3 below); the check of `authenticated` before each claim (the claim's own 401 does that job); the widget pages' controls (the new site has no Person widget pages).
-- **Open questions** (added to T002):
-  1. FR-029 offers "Let us know your ORCID" on a page whose Person has a **different** iD. The old pages never did. Recommendation: offer it only where the Person has no iD; on a page with another iD, say which iD is signed in and that it is not this Person's, with sign-out.
-  2. FR-039: the old server added the signed-in iD to the help-desk message itself, so the help desk could trust it. The new form posts to the content service's contact endpoint, which knows nothing of the sign-in, so the iD in the message is only what the browser sent. Recommendation: the contact endpoint appends the session's iD, from the ORCID session cookie, when the subject is the ORCID one (`sessions.ts` is a shared module, so the contact family may read it).
-  3. The JSON-LD. Recommendation: do not write it. Nothing in the old site or the new one reads it, it put the researcher's name into the page's markup unescaped, and ORCID's guidance on showing an authenticated iD is met by the visible "signed in as" line (to confirm in T003).
+- **Dropped, and declared**: the signed-in account written into the page as JSON-LD (FR-040, decision 3 below); the check of `authenticated` before each claim (the claim's own 401 does that job); the widget pages' controls (the new site has no Person widget pages).
+- **Decided by the user, 2 Dec 2026** (asked as open questions, each answered as recommended):
+  1. A page whose Person has a **different** iD says the signed-in iD is not this Person's, with sign-out, and offers neither claim controls nor "Let us know your ORCID" (FR-029). The old pages showed nothing there; this spec had first offered "Let us know".
+  2. The content service's contact endpoint adds the signed-in, ORCID-attested iD to the help-desk message from the ORCID session (FR-039, T029), as the old server did, so the help desk can trust it whatever the visitor typed. `sessions.ts` is a shared module, so the contact family may read it.
+  3. The JSON-LD is not written (FR-040): nothing in the old site or the new one reads it, and it put the researcher's name into the page's markup unescaped. If T003 finds that ORCID's guidance requires such markup of a member, FR-040 is revisited.

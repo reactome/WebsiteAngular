@@ -100,7 +100,7 @@ Not served. 404, as any route the service does not have.
 - **Inputs**: `person` (optional): a Person's dbId or ORCID iD; ignored unless it names a Person.
 - **Answers**: 200 JSON (`OrcidContactText`): `title` "Let us know your orcid", `subject` "[ORCID] Please add my orcid into Reactome", `message` the old text with the session's iD, followed, when `person` names one, by a line `Person page: {SITE_ORIGIN}/content/detail/person/{dbId}`.
 - **Errors**: 401 `orcid.signed-out`.
-- **The message as sent**: the site's form posts it to `POST /ContentService/contact` (FR-038). The old server added the session's name and iD to it there, so the help desk could trust the iD; whether the content service does so is FR-039's open question.
+- **The message as sent**: the site's form posts it to `POST /ContentService/contact` (FR-038). The old server added the session's name and iD to it there, so the help desk could trust the iD; the content service's contact endpoint does the same from the ORCID session (FR-039).
 
 ## Routing
 

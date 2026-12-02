@@ -22,8 +22,8 @@ This spec replaces spec 006's T110, which now points here.
 ## Phase 1: Setup (the maintainer's part, and what ORCID's documentation says)
 
 - [ ] T001 [US4] The maintainer registers the sandbox client through ORCID's "Register a client application: Sandbox Member API" form, with only the four non-production redirect URIs in [quickstart.md](quickstart.md) §3, and installs its id and secret in the test site's private settings. Nothing goes in the repository; the tick says only that it is done.
-- [ ] T002 The maintainer answers the spec's open questions: FR-016 revocation, FR-022 sandbox Person, FR-023 claim records, and three from the old pages (R14): FR-029's "Let us know" on a Person with another iD, FR-039's server-added iD in the help-desk message, and dropping the old JSON-LD of the signed-in account. The answers replace the `[NEEDS CLARIFICATION]` markers in [spec.md](spec.md) and are recorded in [research.md](research.md) (R5, R11, R10, R14), and the register's open-decision entries are closed.
-- [ ] T003 Read ORCID's current public documentation (no request from code or tests) and record in research: whether the Member API checks PKCE for a confidential client (R4), the revocation endpoint and its parameters (R5), v3.0's bulk-add limit and v2.x's retirement (R6), whether `/activities/update` reads the works Reactome added (R7), the Member API's rate limits (R9), and whether ORCID asks a member to mark up a signed-in iD in its pages, as the old JSON-LD did (R14). Correct [contracts/orcid-works.md](contracts/orcid-works.md) where it differs.
+- [ ] T002 The maintainer answers the spec's open questions: FR-016 revocation, FR-022 sandbox Person, FR-023 claim records. (The three from the old pages, R14, were decided by the user on 2 Dec 2026: FR-029, FR-039, FR-040.) The answers replace the `[NEEDS CLARIFICATION]` markers in [spec.md](spec.md) and are recorded in [research.md](research.md) (R5, R11, R10), and the register's open-decision entries are closed.
+- [ ] T003 Read ORCID's current public documentation (no request from code or tests) and record in research: whether the Member API checks PKCE for a confidential client (R4), the revocation endpoint and its parameters (R5), v3.0's bulk-add limit and v2.x's retirement (R6), whether `/activities/update` reads the works Reactome added (R7), the Member API's rate limits (R9), and whether ORCID asks a member to mark up a signed-in iD in its pages, as the old JSON-LD did; if it does, FR-040 is revisited (R14). Correct [contracts/orcid-works.md](contracts/orcid-works.md) where it differs.
 
 ## Phase 2: Foundational (types, settings, the stub, shared modules)
 
@@ -58,7 +58,7 @@ This spec replaces spec 006's T110, which now points here.
 - [ ] T017 [US5] Claim records, as T002 decides FR-023: if the report webapp, add the claim-register call to `report.ts` (fire and forget, Java's codes in the log, never the iD), one record per added work, also for the batches before a failure (FR-036), no token and no sign-in record. C19, C34.
 - [ ] T018 [P] [US3] `let-us-know-your-orcid` with the optional `person`. C20.
 - [ ] T019 [P] [US2] `{orcid}/works`, narrowed to Reactome-sourced works. C21.
-- [ ] T029 [US3] After T002 decides FR-039: if so decided, the contact endpoint adds the session's iD to an ORCID help-desk message ("----- Added by the server -----", "Signed-in ORCID iD: …"), reading the session through `sessions.ts`; contact's other answers stay as spec 006 D23 has them. C37.
+- [ ] T029 [US3] FR-039: the contact endpoint adds the session's iD to an ORCID help-desk message ("----- Added by the server -----", "Signed-in ORCID iD: …"), reading the session through `sessions.ts`; contact's other answers stay as spec 006 D23 has them. C37.
 
 ## Phase 6: Routing
 
@@ -67,7 +67,7 @@ This spec replaces spec 006's T110, which now points here.
 ## Phase 7: The site
 
 - [ ] T021 [US1] The `/orcid-callback` route: each outcome's words as FR-030 gives them (signed in; declined; failed, with the cookie hint for `reason=state`), and the return to the Person page only when `return` is a site path. C25.
-- [ ] T022 [US1] [US2] The Person page's controls (FR-029), driven by `authenticated` and the page's ORCID iD, compared ignoring case (FR-037); the counts by FR-032; narrower buttons only beside lists with rows; sign-in on a Person without an iD; the signed-in iD and "Sign out" on every Person page; nothing when disabled. C24, C28, C29, C35.
+- [ ] T022 [US1] [US2] The Person page's controls (FR-029), driven by `authenticated` and the page's ORCID iD, compared ignoring case (FR-037); the counts by FR-032; narrower buttons only beside lists with rows; sign-in on a Person without an iD; the signed-in iD and "Sign out" on every Person page; on a Person with another iD, the not-this-Person notice and no claim or "Let us know" control; no signed-in account in the page's markup (FR-040); nothing when disabled. C24, C28, C29, C35, C39.
 - [ ] T023 [US2] Claim confirmation with the count and wording of FR-033, the working state of FR-034, the summary dialog of FR-035 (with a link to the researcher's ORCID record), and errors as FR-031 says: `user-message`, the fallback text, and on 401 sign-in again. C26, C30, C31, C32, C33.
 - [ ] T024 [US3] "Let us know your ORCID": the form of FR-038 (heading, name, e-mail, the pre-filled subject and message, Turnstile) posting to `POST /ContentService/contact`; "Thank you" only on a 2xx answer. C36.
 - [ ] T025 The privacy notice's paragraph on the ORCID sign-in (FR-027), for the maintainer's approval before the feature is offered on the test site; the user guide's `claim-your-work.mdx` text for the redirect flow, sign-in from any Person page, "Sign out", and "Let us know your ORCID" on the Person page itself (screenshots wait for the curator's).
@@ -83,7 +83,7 @@ This spec replaces spec 006's T110, which now points here.
 - T001 and T002 gate T027 only; everything else is built against the stub. T002 decides the substance of T013's revocation, T017 and the `ORCID_TEST_PERSON` part of T005.
 - T004–T010 before Phase 3. T011 → T012 → T013. T014 before T015. T015 before T016, T017, T019. T011 before T020. Phase 7 needs only T004 (it answers the service's routes itself), so it can run beside Phases 3–6.
 - T026 after T020; T027 after everything but T028.
-- T029 after T002 and T009, and before T027.
+- T029 after T009, and before T027.
 
 ## Parallel opportunities
 

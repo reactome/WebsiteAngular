@@ -58,7 +58,7 @@ specs/031-orcid-claim/
 ├── contracts/
 │   ├── endpoints.md        # the twelve routes, old against new
 │   ├── orcid-works.md      # what is sent to ORCID
-│   └── checks.md           # C1–C38, each with its breakage
+│   └── checks.md           # C1–C39, each with its breakage
 ├── checklists/
 │   └── requirements.md
 └── tasks.md
@@ -80,7 +80,7 @@ tools/content-node/
 ├── person-lists.ts                # shared: the Person lookup and four lists, moved from person-endpoints.ts
 ├── settings.ts                    # + the ORCID settings and the enabled rule
 ├── report.ts                      # + claim records (if FR-023 decides so)
-├── contact.ts                     # + the server-added ORCID iD (if FR-039 decides so)
+├── contact.ts                     # + the server-added ORCID iD (FR-039)
 ├── registry.ts                    # + orcidEndpoints
 ├── fixtures/route-order.json      # + the new routes
 └── orcid*.spec.ts                 # the checks
