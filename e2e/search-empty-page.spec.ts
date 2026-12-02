@@ -55,4 +55,24 @@ test.describe('Search page with nothing searched', () => {
     await expect(page).toHaveURL(/species=Homo(\+|%20)sapiens/);
     await expect(page.locator('.result-count')).toBeVisible({ timeout: LOAD });
   });
+
+  test('Back from a search that found nothing shows the empty page whole', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/content/query');
+    await expect(sidebar(page).locator('.facet-section').first()).toBeVisible({ timeout: LOAD });
+
+    const box = page.getByRole('textbox', { name: 'Search query' });
+    await box.fill('xyzzy_no_match_99999');
+    await box.press('Enter');
+    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+      timeout: LOAD,
+    });
+
+    await page.goBack();
+    // The same page, reused: nothing of the search it left may stay.
+    await expect(page.locator('.results-area .empty-state')).toBeVisible({ timeout: LOAD });
+    await expect(sidebar(page).locator('.facet-section').first()).toBeVisible();
+    await expect(page.locator('.results-area .no-results')).toHaveCount(0);
+    await expect(page.locator('.result-count')).toHaveCount(0);
+  });
 });

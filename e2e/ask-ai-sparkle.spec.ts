@@ -231,7 +231,31 @@ test.describe('Ask AI sparkle', () => {
     await page.waitForTimeout(1_000);
     await expect(panel(page)).toHaveCount(0);
     await expect(waiting(page)).toHaveCount(0);
+    // Not even the invitation: a plain search that finds nothing has no panel.
+    await expect(askButton(page)).toHaveCount(0);
     expect(calls.count, 'Back and Forward asked nothing').toBe(1);
+  });
+
+  test('Enter on the search already shown changes nothing, and the sparkle still works', async ({
+    page,
+  }) => {
+    await asProfile(page, 'development');
+    const calls = await slowAnswer(page);
+    await page.goto(`/content/query?q=${QUERY}`, { waitUntil: 'domcontentloaded' });
+    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    const facets = page.locator('aside.facet-sidebar .facet-section');
+    await expect(facets.first()).toBeVisible({ timeout: BOOT });
+    const before = await facets.count();
+
+    await box(page).press('Enter');
+    await page.waitForTimeout(1_000);
+    expect(await facets.count(), 'the sidebar keeps its facets').toBe(before);
+    await expect(page.locator('.results-area .empty-state')).toHaveCount(0);
+    await expect(results(page)).toBeVisible();
+
+    await sparkle(page).click();
+    await expect(waiting(page)).toBeVisible({ timeout: BOOT });
+    expect(calls.count).toBe(1);
   });
 
   test('with an empty box, opens the guest chat', async ({ page }) => {

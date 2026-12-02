@@ -101,7 +101,18 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   query = '';
   searchSubmitted = false;
+  /**
+   * The query of the search on show, from the address: empty on the page with
+   * nothing searched. `query` can run ahead of it while a new search is on its
+   * way; this changes only when the address does.
+   */
+  private searchedFor = '';
   onQueryInput(newQuery: string): void {
+    // The search already on show, asked for again: the address does not
+    // change, so the router ignores it and nothing would reopen what this
+    // closes -- the sidebar emptied and the prompt sat above the results.
+    // (Never true on the empty page: an empty box does not search.)
+    if (newQuery.trim() === this.searchedFor.trim()) return;
     this.query = newQuery;
     this.getSuggestions(newQuery);
     this.searchSubmitted = false;
@@ -196,10 +207,14 @@ export class SearchComponent implements OnInit, OnDestroy {
    * sidebar offers them, as a results page offers its own.
    */
   allFacets: FacetResponse | null = null;
+  /** The whole database's facets, on their way. */
+  private allFacetsLoading = false;
+  /** How often they failed: retried once, on a later visit, then left. */
+  private allFacetsFailures = 0;
 
-  /** Nothing searched: the prompt, and the whole database's facets. */
+  /** Nothing searched, by the address: the prompt, and the whole database's facets. */
   get browsing(): boolean {
-    return !this.query || !this.searchSubmitted;
+    return !this.searchedFor;
   }
 
   /** The facets the sidebar offers. */
@@ -207,18 +222,46 @@ export class SearchComponent implements OnInit, OnDestroy {
     return this.browsing ? this.allFacets : this.facets;
   }
 
+  /**
+   * Loads them once. Every change of the address on the empty page asks --
+   * picking a filter is one -- so a request on its way is shared rather than
+   * sent again, and a failure is retried once, not on every change.
+   */
   private loadAllFacets(): void {
-    if (this.allFacets) return;
+    if (this.allFacets || this.allFacetsLoading || this.allFacetsFailures > 1) return;
+    this.allFacetsLoading = true;
     this.searchService.getAllFacets().subscribe({
       next: (facets) => {
+        this.allFacetsLoading = false;
         this.allFacets = facets;
         this.cdr.markForCheck();
       },
       error: () => {
-        this.allFacets = null;
+        this.allFacetsLoading = false;
+        this.allFacetsFailures += 1;
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /**
+   * Back to nothing searched. The page is reused, so whatever the last search
+   * left -- its results, its no-results form, the class that hides the
+   * sidebar with it -- would otherwise sit beside the prompt, and a search
+   * still running would write into it.
+   */
+  private clearSearch(): void {
+    this.cancelSearchRequests();
+    this.searchSubmitted = false;
+    this.loading = false;
+    this.error = '';
+    this.results = null;
+    this.facets = null;
+    this.hasNoResults = false;
+    this.pagesFailed = false;
+    this.pageCategoryCounts = [];
+    this.suggestedTerms = [];
+    this.totalPages = 0;
   }
 
   /** Whether the answer panel is on the page. */
@@ -231,7 +274,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     // The sparkle, about the search already on show: no navigation, so no new
     // parameters; the request comes straight here.
     this.askedHereSub = this.askAiRequest.askedHere.subscribe((query) => {
-      if (!this.searchSubmitted || query !== this.query.trim()) return;
+      if (query !== this.searchedFor.trim()) return;
       this.askAiFor(query);
       this.cdr.markForCheck();
     });
@@ -251,6 +294,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       this.title.setTitle(pageTitle(q, 'Search'));
 
       this.query = q;
+      this.searchedFor = q;
       const pages = paramValues(params, 'page');
       const page = Array.isArray(pages) ? pages[0] : pages;
       this.currentPage = page ? parseInt(page, 10) - 1 : 0;
@@ -278,6 +322,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.doSearch();
         this.getSuggestions(this.query);
       } else {
+        this.clearSearch();
         this.loadAllFacets();
       }
       this.cdr.markForCheck();
