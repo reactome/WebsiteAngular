@@ -1,0 +1,163 @@
+# Research: ORCID "Claim your work" on the node content service
+
+Decisions taken in writing this spec, each with what was considered. Sources: data-content's `org.reactome.server.orcid` package and its pages (the Person page's claim buttons, the callback page, the error handler; read line by line for R14, 2 Dec 2026); the reverted May 2026 ContentService port and its revert; the class and field names of the host's report webapp (no data read); ORCID's public documentation as known when writing, to be checked where marked **verify** (T003). No request was made to ORCID or to any Reactome service.
+
+## R1. Home: node, one family
+
+**Decision**: a family module `tools/content-node/orcid-endpoints.ts`, with shared modules beneath it: `orcid-client.ts` (every call to ORCID), `sessions.ts` (the session store and its cookie), and the Person lists' query moved out of `person-endpoints.ts` into a shared module so that two families can read it (a move, proved by `scripts/check-move.mjs`).
+
+**Why**: spec 010's rule (logic Reactome writes for the website, no Java library at its core) and the maintainer's decision of 16 Nov 2026. Spec 014's layout: a family imports only shared modules and leaves; `boundaries.spec.ts` holds it.
+
+**Rejected**: the Java ContentService (decided against); a separate service (a second process, image and nginx upstream for twelve routes, and a second reader of the Person lists).
+
+## R2. Endpoint shapes: keep the old where safe, declare the rest
+
+Nothing serves these endpoints, so there is no live answer to be byte-identical to. The claims (paths, method, body, `ClaimingSummary`) and sign-out's body are kept, because the site's code and the user guide describe them and nothing about them is unsafe. Changed: the callback (finishes the exchange itself), `token` (retired), sign-out (POST), `authenticated` (says whether the feature is on, and who is signed in), `works` (narrowed), `let-us-know-your-orcid` (no token, no captcha key), error statuses. Each is a row in the register of declared differences, added with this spec.
+
+## R3. Sessions: server-side, in memory, opaque cookie
+
+**Decision**: a `Map` in the content service's memory from a 256-bit random identifier to the session; cookie `reactome_orcid` (`HttpOnly`, `Secure` except on a loopback development address, `SameSite=Lax`, `Path=/`), holding only the identifier. Pending sign-ins live in the same store for ten minutes. Idle limit 30 minutes, absolute 8 hours. At most 10,000 sessions; past that, the least recently used goes (measured need is a handful at a time: the old feature's claims were counted in a daily digest).
+
+**Why**: the token is a bearer credential for writing to a researcher's ORCID record, valid for years. Kept on the server, a script injected into the site cannot read it; kept in memory, it never reaches a disk, a backup or another service. A restart signs everyone out, which costs a researcher one more sign-in.
+
+**`Path=/`**: the callback is served at `/ContentService/orcid/callback` and `/content/orcid/callback` (FR-002); a cookie scoped to either prefix would not reach the other. The cookie's name is the family's own, and nothing else on the site reads it.
+
+**`SameSite=Lax`, not `Strict`**: ORCID's redirect back to the callback is a cross-site top-level navigation; `Strict` would withhold the cookie there and fail every sign-in.
+
+**Rejected**: Express's session middleware (a dependency for one map, and its defaults would need overriding one by one); a signed or encrypted cookie holding the token (the token would then sit in the browser, encrypted or not, and could not be revoked by deleting it on our side); a database (a store of long-lived credentials is the thing to avoid).
+
+**One process**: the service runs as one process per deployment today. If that changes, sessions need a shared store first; the plan's Complexity Tracking names it.
+
+## R4. `state` and PKCE
+
+**`state`**: required. 32 random bytes, base64url, bound to the cookie's pending sign-in, compared in constant time, deleted on first use, ten minutes. The old module sent none, so a visitor could be signed in to an account of someone else's choosing (login CSRF), and could then claim works into it.
+
+**PKCE (S256)**: ORCID's OAuth server is an implementation of the standard authorisation-code flow; whether its Member API token endpoint accepts and checks `code_verifier` for a confidential client is to **verify** on the sandbox (T003). If it does, send it: it binds the code to this sign-in even if the code leaks. If ORCID ignores it, sending it is harmless but proves nothing, and the spec's protection rests on `state`, the client secret and the server-side exchange. The stub checks it either way, so the code is ready.
+
+**OpenID Connect `nonce`**: not used. Reactome requests `/activities/update`, not `openid`; the iD comes back in the token answer.
+
+## R5. Token lifetime and revocation
+
+ORCID's access tokens are long-lived (the old module's own comment shows an `expires_in` of about 20 years). Reactome uses a token only within the session that obtained it.
+
+**Revocation**: ORCID documents a revocation endpoint for member clients (`/oauth/revoke`, client credentials and the token; **verify** on the sandbox, T003). The recommendation in FR-016 is to call it, best effort, at sign-out and at expiry, so that no grant outlives the session. The alternative, keeping the grant, only makes sense if Reactome will later write to records unprompted (for instance to update claimed works when an event changes), which nothing does or plans; that is the open question.
+
+**Refresh tokens**: never used; discarded on receipt.
+
+## R6. ORCID Member API version
+
+The old module called v2.1. ORCID's current Member API is v3.0, and ORCID has been retiring v2.x (**verify** dates, T003). The port uses v3.0. The names change (`type` `data-set`, lower-case contributor roles and sequences, the `application/vnd.orcid+json` media type, put-codes and dates in the same places); what is sent does not ([contracts/orcid-works.md](contracts/orcid-works.md)). The bulk limit stays 100 works per request (**verify**).
+
+**Roles kept as they were**: a reviewer is written as contributor role `assignee`, sequence `additional`, as the old module wrote it. ORCID's role vocabulary has no "reviewer" for works; changing the mapping would make re-claimed works differ from those already in researchers' records. A change is a separate decision.
+
+## R7. `{orcid}/works`
+
+The old endpoint passed ORCID's whole works list through, which carries every work in the record, from every source, and nothing in the old site called it. The new answer keeps the same checks but narrows to the works Reactome's client added (`source-client-id` equals the client id), as `OrcidWork`: what the site needs to mark "already in your ORCID record". Whether `/activities/update` lets Reactome read its own works whatever their visibility is to **verify** (T003); ORCID's documentation says a source can read the items it added.
+
+## R8. Turning the feature on and off
+
+The old gate compared the server's machine name with a configured one, so a copy of the configuration on another machine was off, and on the production machine it was on whatever the credentials. The replacement: on exactly when all settings are present and valid (`ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, `ORCID_AUTH_BASE`, `ORCID_API_BASE`, `ORCID_REDIRECT_URI`, `SITE_ORIGIN`, `WORK_SITE_ORIGIN`), and off, with one start-up line naming the missing setting (never its value), otherwise. ORCID's production hosts are refused unless `ORCID_PRODUCTION=1` is also set, which nothing in this spec sets. The stub's loopback address is accepted only with `ORCID_STUB=1`, which only tests set.
+
+## R9. Rate limits
+
+**Our side**: an nginx zone `orcid_rate`, per client address: 30 requests a minute, burst 10. A sign-in is three requests (login, callback, authenticated); a claim one; a page view one (`authenticated`). Applied to `/ContentService/orcid/` and the old callback address.
+
+**ORCID's side**: ORCID publishes per-client limits for the Member API (of the order of tens of requests a second, with a burst; **verify**, T003). A claim's batches are sent in sequence, one at a time, so a single claim cannot approach them; FR-014's one-claim-per-session and nginx's zone bound the total.
+
+## R10. The record of claims, and what is not recorded
+
+The old module sent two things to the host's report webapp: each claim's added works (stable id, ORCID iD, put-code, created and last-modified dates), and, at each sign-in, a record of each sign-in (R14). Claim records the report webapp refused were kept in memory and sent again each hour; a later refusal replaced them, so only the latest failed claim's records were retried. The report webapp keeps them (its classes `OrcidClaim`, keyed by stable id and iD; a sign-in class; `OrcidDigester`, a per-person count) and mails a daily and weekly claiming digest to the team (`OrcidReportScheduler`).
+
+**Recommendation** (FR-023, open question): send the claim records to the report webapp through the same call the old module used, as `report.ts` already sends search reports there (its address and credentials are settings the service already has); send **no** sign-in record: the reports do not need one, and the sign-in carries the access token, which leaves the service's memory for nowhere. The report webapp's digest keeps working on claims. Replacing the report webapp, or the store it keeps, is not this spec's.
+
+**Alternatives**: node keeps its own record (a second store of the same facts, and the digest would not see it); no record (the team loses its claiming reports).
+
+## R11. Sandbox accounts and the Person check
+
+A claim is allowed only when the session's iD equals the Person's recorded iD. ORCID's sandbox issues its own iDs; none equals a real contributor's. So on the test site, with the real graph, no sandbox account can claim anything unless something maps one to a Person (FR-022, open question).
+
+**Recommendation**: a test-only setting, `ORCID_TEST_PERSON=<sandbox iD>:<dbId>`, honoured only when the stub or the sandbox is configured, and refused at start-up alongside production settings; it names a Person whose owner has agreed (for instance, a team member's own record), in the host's private settings, never in the repository. The works then go to a sandbox record, which ORCID's sandbox exists for.
+
+**Alternatives**: a synthetic Person in the test graph only (needs a change to the graph the test site serves, which is a release image); no claim on the test site (Story 2 would be proved against the stub only).
+
+## R12. The site
+
+What the old pages showed, word for word and with their conditions, is R14; FR-029 to FR-040 carry it over where it was right.
+
+- **Full-page redirect, not a popup**: the old page opened ORCID in a popup and reloaded the opener. Popups are blocked by default in many browsers, and the opener dance needs script on both pages. The new flow navigates away and back, carrying the Person page as `return`.
+- **`/orcid-callback`** shows the outcome and navigates to `return` (checked again on the site side: a path on this site) after a short pause, or at once on a click.
+- **Claim controls** on the Person page only, as before: "Claim all your works" in the header, the four narrower buttons beside their lists, each with a confirmation stating the count, the summary in a dialog with a link to the researcher's ORCID record.
+- **"Let us know your ORCID"** opens a small form (name, e-mail, the pre-filled subject and message, the Turnstile widget) that posts to `POST /ContentService/contact`, the content service's help-desk endpoint (spec 006 D23), so the human check, limits and mail path are the ones already reviewed.
+- **The user guide** (`documentation/userguide/claim-your-work.mdx`) describes the popup; T025 updates its words. Its screenshots wait for the curator's new ones.
+
+## R13. Privacy
+
+What the feature handles: researchers' ORCID iDs and names (from ORCID's token answer), their access tokens, and which Reactome events they claimed.
+
+| Data                         | Where                                   | How long                                       | Who can read it                           |
+| ---------------------------- | --------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| Access token, iD, name       | Content service memory (session)        | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
+| iD, name                     | The signed-in browser (`authenticated`) | The page's life                                | That browser                              |
+| Claim records (no token)     | Report webapp (if FR-023 decides so)    | As the report webapp keeps them today          | The team, via its reports, as today       |
+| Callback query (code, state) | Nowhere: nginx logs off for it          | —                                              | —                                         |
+
+The privacy notice already covers contributors' names and iDs for credit attribution; T025 adds a paragraph on the sign-in, for the maintainer's approval (FR-027).
+
+**Tests and fixtures**: the stub's accounts are placeholder people (`Placeholder Researcher`) with iDs from ORCID's documentation examples (`0000-0002-1825-0097`, ORCID's fictitious example researcher) or issued by the stub from a reserved range it documents, never a contributor's. The fixture Persons are placeholders too, under the repository's fixture rule (placeholder all people and the free text that cites them).
+
+## R14. What the old pages did
+
+The maintainer named data-content's controllers and pages as the reference for the feature's logic (1 Dec 2026). Much of the claim flow lived in the pages' inline script, which R2–R13 did not cite. This is what they did, read from data-content at commit `9fb9c9a` on 2 Dec 2026; nothing was run and no request was made. Pages are under `src/main/webapp/WEB-INF/pages/`, Java under `src/main/java/org/reactome/server/`.
+
+### Where the controls were
+
+- **On Person pages only**: the Person page (`graph/person.jsp`, which includes `graph/personTableCommon.jsp` and `graph/personCommon.jsp`), its four "show all" pages (`graph/personShowAll.jsp`, including `graph/personShowAllCommon.jsp`) and the widget versions of both (`graph/personWidget.jsp`, `graph/personShowAllWidget.jsp` L47–51). The contributors page (`graph/contributors.jsp` L75–86), search results (`search/results.jsp` L103–109, L205–214), an event's Authored and Reviewed lists (`graph/generalAttributes.jsp` L90–99 and the two blocks like it) and the icon pages (`icon/detailsCommon.jsp` L44–46, L61–63) only link: to the Person page, by ORCID iD when the Person has one and by dbId otherwise, or to orcid.org. The contributors page's introduction points to the user guide's claim tutorial (`graph/contributors.jsp` L20–24). The new site has no Person widget pages, so their controls have nowhere to go.
+- **Every control sat behind the machine-name gate** (`showOrcidBtn`, set in `controller/AuthorReviewedController.java` L181, L212, L238 from `util/WebUtils.java` L52–58).
+- **The Person page showed the ORCID row only for a Person with an iD** (`personTableCommon.jsp` L33–82). So on the Person page itself, a Person without an iD offered neither sign-in nor "Let us know": that link's condition, `empty person.orcidId` (L71), sits inside `not empty person.orcidId` (L33) and can never hold. The show-all pages have no such wrapper, and were the only place "Let us know" could appear (`personShowAllCommon.jsp` L47–54, L67–74).
+- **Signed out**: a button "Are you {name} ? Register or Connect your ORCID" (`personTableCommon.jsp` L50–57, `personShowAllCommon.jsp` L47–54), on anyone's page. The row's "ORCID" label carried an information icon linking to the site's page about the ORCID integration (`personTableCommon.jsp` L34–38).
+- **Signed in, on this Person's page** (the page's test: `person.orcidId == tokenSession.orcid`, `personTableCommon.jsp` L6, `personShowAllCommon.jsp` L6, `personCommon.jsp` L4): the ORCID logo, linked to the record and titled "You are logged in with your ORCID account" (`personTableCommon.jsp` L41–45); "Claim all work (N)" beside the iD (L59–68); and under each of the four lists that has rows, "Claim authored pathways (N)", "Claim authored reactions (N)", "Claim reviewed pathways (N)" or "Claim reviewed reactions (N)" (L178–193, L257–272, L336–351, L416–431). A show-all page had one button, "Claim {its list} (N)" (`personShowAllCommon.jsp` L56–65).
+- **Signed in, on another Person's page**: no claim, no sign-in, no sign-out, nothing saying who was signed in. "Let us know your ORCID" appeared only on a show-all page whose Person had no iD (L67–74); a Person with a different iD showed nothing at all.
+- **The page compared case-sensitively** (the `==` above); the server ignored case (`orcid/controller/OrcidController.java` L170). An iD recorded with a lower-case `x` showed no claim buttons, though the server would have accepted the claim.
+- **No sign-out control on any page.** `GET /orcid/signout` existed (`orcid/controller/OrcidAuthorizationFlow.java` L113–119) and nothing called it. A sign-in ended with the servlet session (no timeout is configured, so the container's default idle limit) or when ORCID refused the token.
+- **The signed-in account in the page's markup**: on the Person's own page, a JSON-LD block (`personCommon.jsp` L6–11, commented "Orcid requires a metadata of the authenticated user"), `{"author":[{"ORCID":"https://orcid.org/<iD>","authenticated-orcid":true,"given":…,"family":…,"sequence":"first","affiliation":["ORCID, Inc."]}]}`, built at sign-in (`OrcidAuthorizationFlow.java` L100–101, `orcid/domain/AuthorMetadada.java`) and written into the page.
+
+### Sign-in
+
+- **A popup**: the button opened a 500 × 600 window at `/content/orcid/login` (`personCommon.jsp` L131–135).
+- **`login`** (`OrcidAuthorizationFlow.java` L53–60) built the redirect URI from the request's own address, `https` only on the production host (`orcid/util/OrcidHelper.java` L191–196), and sent no `state`.
+- **The callback with a code** (L62–67) answered `orcid/token.jsp`: "Retrieving access token from ORCID" with a spinner (L141–157), while its script called `/content/orcid/token?code=…`. On `true`: "Thank you for connecting your ORCID" and "You will now be directed back to the submission system website." (L159–162); then, every 3.5 seconds, it reloaded the opener and closed itself, or went to the home page when there was no opener (L178–188). On a failure: a browser alert with the answer's `user-message`, then the home page (L191–195).
+- **The callback without a code** (declined, or ORCID's error; L68–71) answered `orcid/error.jsp`: "Couldn't get access to your ORCID records" with ORCID's `error_description` in a code block, and "This window will close automatically", which it did after 5 seconds (L15, L24–30). Declining and failing looked the same.
+- **`token`** (`OrcidAuthorizationFlow.java` L74–111): on ORCID's 200, kept the token record in the servlet session, built the JSON-LD, and sent a sign-in record to the report webapp (L98–101; `orcid/dao/OrcidReportDAO.java` L75–76, L120–121). Every failure, ORCID's 401 included, was caught and rethrown without ORCID's answer (L108–110); the error handler then read that missing answer (`exception/GlobalExceptionHandler.java` L97–102), so no failure reached the page with a `user-message` to show. A researcher whose ORCID name is one word, or not public, could not sign in at all: building the JSON-LD splits the name in two (`AuthorMetadada.java` L30–32), and that failure fails the sign-in.
+- **How a page knew**: from the server session while the page was built (`personTableCommon.jsp` L5). The page called `authenticated` only just before a claim.
+
+### Claiming
+
+- **The counts on the buttons**: "Claim all work (N)" was the sum of the four lists' lengths (`personTableCommon.jsp` L61–62), so an event both authored and reviewed counted twice, though the server sent it once (`OrcidController.java` L62–71). Each narrower button showed its list's full length, not the 15 rows the Person page shows (`AuthorReviewedController.java` L40, L193–209). The show-all pages for reviewed pathways and for authored reactions stored their count under the wrong name (`AuthorReviewedController.java` L86, L101), so their confirmations said 0.
+- **The confirmation** (`personCommon.jsp` L41–44, L138–149, L217–256): a dialog titled "Claim your works ?": "A total of **N pathways and M reactions** will be added to your ORCID record. If you don't want to continue hit cancel." (only pathways, or only reactions, when the other count is 0; "N authored pathways" and so on for a narrower button). For "all" it added "Alternatively, you can opt to claim only pathways or only reactions that you have authored or reviewed as indicated below." Buttons: Claim, Cancel.
+- **A check before sending**: GET `authenticated` (L152–156). `false` opened "Session Expired", "Please log in again", with one button, Reload (L47–70, L196–198); a failed request, "Unexpected error. Please try again." (L200–203).
+- **The request**: POST `/content/orcid/claim/{all|pa|pr|ra|rr}`, `text/plain`, the body the Person's iD, or its dbId when it has none (L161–167). The dbId was never sent in practice: the buttons needed an iD.
+- **While it ran**: a modal that could not be closed, "Claiming works...", "Please wait while works are claimed", "Note: This may take a few seconds. Do not close this window.", with an indeterminate progress bar (L17–22, L91–105, L157–159).
+- **After**: a dialog "Claiming Summary", "Synchronization has finished", "Claimed: {total}", "Created: {totalIncluded}", "Existing: {totalConflict}", and, when `totalErrors` was more than 0, that number, whose "Errors:" label stayed hidden (L30, L180–183). A link, "Visit your ORCID page", to the signed-in record (L33). `totalExecuted` was not shown. The page was not reloaded; the buttons stayed and could be pressed again.
+- **On an error**: a dialog "Error" with the answer's `user-message`, or "Unexpected error. Please try again." when it had none (L37–39, L185–194). A missing session had none: its 401 has no body (`GlobalExceptionHandler.java` L85–89), so a sign-in that ended between the check and the claim showed "Unexpected error", not "log in again".
+- **Batches**: works grouped by kind and role (authored, reviewed, both), up to six groups for "all", each group sent in requests of at most 100 (`OrcidHelper.java` L47, L119–143; `OrcidController.java` L74–79). A request ORCID failed ended the claim with an exception (`OrcidHelper.java` L108–116): the answer was the error alone, and the works earlier requests had added were neither counted nor sent to the report webapp (`OrcidController.java` L81 was not reached).
+- **Matching a sign-in to a Person**: the claim's Person was found by dbId or ORCID iD (`findPerson`, `OrcidController.java` L167) and had to have an iD equal, ignoring case, to the signed-in one (L168–170). A Person without one, or with another, was a 500 whose message named both iDs. Nothing matched by name, and a dbId alone never sufficed.
+
+### Let us know your ORCID
+
+- **The endpoint** (`OrcidController.java` L145–157) answered a whole page, `orcid/shareYourOrcid.jsp`: the site's contact form, `common/contactForm.jsp`, with `source=O`. Without a session it was a bare 401 (`OrcidHelper.java` L169–173; the `null` check at `OrcidController.java` L148 is never reached).
+- **The page's heading**: "Please share your [the ORCID logo, linked to the signed-in record] ORCID with us. One of our curators will update your record", and "Note: Your ORCID will be available once we release a new version." (`contactForm.jsp` L3–11).
+- **The fields** (L18–111): Name, filled with ORCID's name for the account, read-only; From, an e-mail address, required; To, "Reactome Helpdesk", read-only; Subject, "[ORCID] Please add my orcid into Reactome", read-only; Message, editable, filled with the text at `OrcidController.java` L150 (the signed-in iD in square brackets; no Person page named); "Send me a copy", ticked and disabled, so never sent; the hCaptcha widget; and Send, enabled once the captcha was passed (L118–128). The page also checked the address against a simple pattern and that the message was not empty (L131–150, L177–187).
+- **Sending**: a form POST to `/content/contact`, data-content's own contact endpoint, not the ContentService's (`controller/SearchController.java` L217–266). It checked hCaptcha, refusing a score of 0.5 or more but treating a missing response as a score of 0, a pass (L228–238); put the name in front of the subject and after the message; and, for `source=O`, appended "----- AUTOMATICALLY ADDED BY THE SERVER -----" with the session's name and iD (L250–256), so the help desk could trust that iD whatever the visitor had typed. The message went to the help desk.
+- **After**: "Thank you for contacting us. We will get back to you shortly." on any 200, including the server's `failure` answer for a refused captcha (`contactForm.jsp` L164–167); on an error status, "Could not send your email. Try again or please email us at" the help desk's address (L168–171).
+
+### What this changes in the spec
+
+The pages show none of the spec's decisions to be wrong: node, sessions in memory, `state`, the server-side exchange, POST sign-out and the settings gate all stand. They add the page behaviour the spec lacked, now FR-029 to FR-040 and checks C28–C39:
+
+- **Kept**: the sign-in question naming the Person (FR-029); claim buttons only beside lists with rows, with their full counts; the confirmation's wording and its "Alternatively" line for "all" (FR-033); a working state that says not to close the page (FR-034); the summary's counts and the link to the record (FR-035); an error dialog with a fallback text (FR-031); the "Let us know" form's heading, fixed subject and editable message (FR-038).
+- **Fixed, and declared**: "all" counts an event once (FR-032); the site's "own page" test ignores case, as the server's does (FR-037); a sign-out control; sign-in works whatever name ORCID gives, one word or none ([data-model.md](data-model.md): the session's name may be empty); a missing session is a 401 the page can read (FR-031); works added before a failed batch are counted and recorded (FR-036); a refused human check is not reported as sent (FR-038); declining and failing get different words, none of them ORCID's (FR-030).
+- **Dropped, and declared**: the signed-in account written into the page as JSON-LD (FR-040, decision 3 below); the check of `authenticated` before each claim (the claim's own 401 does that job); the widget pages' controls (the new site has no Person widget pages).
+- **Decided by the user, 2 Dec 2026** (asked as open questions, each answered as recommended):
+  1. A page whose Person has a **different** iD says the signed-in iD is not this Person's, with sign-out, and offers neither claim controls nor "Let us know your ORCID" (FR-029). The old pages showed nothing there; this spec had first offered "Let us know".
+  2. The content service's contact endpoint adds the signed-in, ORCID-attested iD to the help-desk message from the ORCID session (FR-039, T029), as the old server did, so the help desk can trust it whatever the visitor typed. `sessions.ts` is a shared module, so the contact family may read it.
+  3. The JSON-LD is not written (FR-040): nothing in the old site or the new one reads it, and it put the researcher's name into the page's markup. If T003 finds that ORCID's guidance requires such markup of a member, FR-040 is revisited.
