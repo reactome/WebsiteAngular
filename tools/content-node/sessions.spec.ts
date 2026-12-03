@@ -248,3 +248,68 @@ describe('sessions: every ending reaches onEnd (C15, C48)', () => {
     expect(sessions.size.pending).toBe(0);
   });
 });
+
+describe('review fixes', () => {
+  it('a failing onEnd stops neither the sweep nor the process', () => {
+    let clock = 0;
+    const ended: string[] = [];
+    const sessions = createSessionStore({
+      now: () => clock,
+      onEnd: (session) => {
+        ended.push(session.token);
+        if (session.token === 'first') throw new Error('revoke failed');
+      },
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    sessions.create({ ...SIGNED_IN, token: 'first' }, undefined);
+    sessions.create({ ...SIGNED_IN, token: 'second' }, undefined);
+    sessions.startPending(undefined, { verifier: undefined, returnTo: '/' });
+    clock = IDLE_MS + PENDING_MS;
+    expect(() => sessions.sweep()).not.toThrow();
+    expect(ended).toEqual(['first', 'second']);
+    expect(sessions.size).toEqual({ sessions: 0, pending: 0 });
+  });
+
+  it('peek neither notes a use nor ends a session', () => {
+    const { sessions, advance, ended } = store();
+    const session = sessions.create(SIGNED_IN, undefined);
+    advance(IDLE_MS - 1);
+    expect(sessions.peek(session.id)).toBe(session);
+    advance(1);
+    expect(sessions.peek(session.id)).toBe(session);
+    expect(ended).toEqual([]);
+    expect(sessions.use(session.id)).toBeUndefined();
+  });
+
+  it("a job's end counts as a use, so the session outlives the next sweep", () => {
+    const { sessions, advance, reasons } = store();
+    const session = sessions.create(SIGNED_IN, undefined);
+    sessions.setJobRunning(session.id, true);
+    advance(IDLE_MS + 10 * 60 * 1000);
+    sessions.setJobRunning(session.id, false);
+    sessions.sweep();
+    expect(sessions.peek(session.id)).toBe(session);
+    advance(IDLE_MS);
+    sessions.sweep();
+    expect(reasons()).toEqual(['idle']);
+  });
+
+  it('keeps its count of pending sign-ins true through takes and expiry', () => {
+    const { sessions, advance } = store();
+    const one = sessions.startPending(undefined, { verifier: undefined, returnTo: '/' });
+    sessions.takePending(one.browser, one.state);
+    expect(sessions.size.pending).toBe(0);
+    const two = sessions.startPending(undefined, { verifier: undefined, returnTo: '/' });
+    sessions.startPending(two.browser, { verifier: undefined, returnTo: '/' });
+    advance(PENDING_MS);
+    expect(sessions.takePending(two.browser, two.state)).toBeUndefined();
+    expect(sessions.size.pending).toBe(1);
+    sessions.startPending(two.browser, { verifier: undefined, returnTo: '/' });
+    expect(sessions.size.pending).toBe(1);
+  });
+
+  it('reads the scheme as a URL does, whatever its case', () => {
+    expect(cookieNames('HTTPS://site.example').secure).toBe(true);
+    expect(cookieNames('not an origin').secure).toBe(false);
+  });
+});

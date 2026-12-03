@@ -23,8 +23,8 @@ export interface Session {
   readonly orcid: string;
   readonly name: string;
   readonly token: string;
-  readonly created: number;
-  lastUsed: number;
+  readonly signedInAt: number;
+  lastSeenAt: number;
   /** Set while the session's job runs: the idle limit is suspended (FR-008). */
   jobRunning: boolean;
 }
@@ -36,7 +36,7 @@ export interface Pending {
   readonly verifier: string | undefined;
   /** Where the callback returns to (FR-011, already checked). */
   readonly returnTo: string;
-  readonly created: number;
+  readonly startedAt: number;
 }
 
 export type EndReason = 'disconnect' | 'signed-out' | 'idle' | 'absolute' | 'cap' | 'new-sign-in';
@@ -83,24 +83,30 @@ export function createSessionStore(options: StoreOptions) {
     const session = sessions.get(id);
     if (!session) return;
     sessions.delete(id);
-    options.onEnd(session, reason);
+    // A failure here must not stop a sweep, a sign-in or the process: the
+    // session is gone either way, and the log names no session or iD.
+    try {
+      options.onEnd(session, reason);
+    } catch {
+      console.error(`[ORCID] ending a session (${reason}) failed`);
+    }
   }
 
   /** Why a session is over now, if it is. */
   function expired(session: Session): EndReason | undefined {
     const at = now();
-    if (at - session.created >= ABSOLUTE_MS) return 'absolute';
-    if (!session.jobRunning && at - session.lastUsed >= IDLE_MS) return 'idle';
+    if (at - session.signedInAt >= ABSOLUTE_MS) return 'absolute';
+    if (!session.jobRunning && at - session.lastSeenAt >= IDLE_MS) return 'idle';
     return undefined;
   }
 
   /** Drops the oldest pending sign-in of all, past the cap. */
   function dropOldestPending() {
-    let oldest: { browser: string; created: number } | undefined;
+    let oldest: { browser: string; startedAt: number } | undefined;
     for (const [browser, list] of pendings) {
       const first = list[0];
-      if (first && (!oldest || first.created < oldest.created))
-        oldest = { browser, created: first.created };
+      if (first && (!oldest || first.startedAt < oldest.startedAt))
+        oldest = { browser, startedAt: first.startedAt };
     }
     if (!oldest) return;
     const list = pendings.get(oldest.browser) ?? [];
@@ -117,7 +123,7 @@ export function createSessionStore(options: StoreOptions) {
     }
     const cutoff = now() - PENDING_MS;
     for (const [browser, list] of pendings) {
-      const live = list.filter((one) => one.created > cutoff);
+      const live = list.filter((one) => one.startedAt > cutoff);
       pendingCount -= list.length - live.length;
       if (live.length === 0) pendings.delete(browser);
       else pendings.set(browser, live);
@@ -138,14 +144,14 @@ export function createSessionStore(options: StoreOptions) {
       const id = browser && pendings.has(browser) ? browser : randomToken();
       const list = pendings.get(id) ?? [];
       const cutoff = now() - PENDING_MS;
-      const live = list.filter((one) => one.created > cutoff);
+      const live = list.filter((one) => one.startedAt > cutoff);
       pendingCount -= list.length - live.length;
       if (live.length >= PENDING_PER_BROWSER) {
         live.shift();
         pendingCount--;
       }
       const state = randomToken();
-      live.push({ state, verifier: sign.verifier, returnTo: sign.returnTo, created: now() });
+      live.push({ state, verifier: sign.verifier, returnTo: sign.returnTo, startedAt: now() });
       pendingCount++;
       pendings.set(id, live);
       while (pendingCount > maxPending) dropOldestPending();
@@ -165,13 +171,16 @@ export function createSessionStore(options: StoreOptions) {
       const [found] = list.splice(at, 1);
       pendingCount--;
       if (list.length === 0) pendings.delete(browser);
-      return found && now() - found.created < PENDING_MS ? found : undefined;
+      return found && now() - found.startedAt < PENDING_MS ? found : undefined;
     },
 
     /**
      * A new session under a new identifier (no fixation). The browser's
-     * session before it, if any, ends first (`new-sign-in`); past the cap,
-     * the least recently used ends (`cap`).
+     * session before it, if any, ends first (`new-sign-in`), so its onEnd
+     * runs before this one exists: a callback that moves a running job to
+     * the new session (same iD, FR-008) does so after this returns, and sets
+     * the new session's job flag. Past the cap, the least recently used
+     * ends (`cap`).
      */
     create(
       signedIn: { orcid: string; name: string; token: string },
@@ -184,8 +193,8 @@ export function createSessionStore(options: StoreOptions) {
         orcid: signedIn.orcid,
         name: signedIn.name,
         token: signedIn.token,
-        created: at,
-        lastUsed: at,
+        signedInAt: at,
+        lastSeenAt: at,
         jobRunning: false,
       };
       sessions.set(session.id, session);
@@ -206,7 +215,7 @@ export function createSessionStore(options: StoreOptions) {
         end(session.id, reason);
         return undefined;
       }
-      session.lastUsed = now();
+      session.lastSeenAt = now();
       sessions.delete(session.id);
       sessions.set(session.id, session);
       return session;
@@ -215,10 +224,25 @@ export function createSessionStore(options: StoreOptions) {
     /** Ends a session (disconnect, ORCID's 401), if it is still there. */
     end,
 
-    /** Marks whether the session's job runs (FR-008). */
+    /**
+     * The session, if it is still in the store, without noting a use or
+     * ending it: for a job asking, when it ends, whether to revoke the
+     * token itself (FR-008).
+     */
+    peek(id: string): Session | undefined {
+      return sessions.get(id);
+    },
+
+    /**
+     * Marks whether the session's job runs (FR-008). The job's end counts as
+     * a use: the browser watched it, and the idle limit starts again from
+     * there rather than ending the session at the next sweep.
+     */
     setJobRunning(id: string, running: boolean) {
       const session = sessions.get(id);
-      if (session) session.jobRunning = running;
+      if (!session) return;
+      session.jobRunning = running;
+      if (!running) session.lastSeenAt = now();
     },
 
     sweep,
@@ -243,7 +267,7 @@ export function createSessionStore(options: StoreOptions) {
  * which browsers accept only with Secure.
  */
 export function cookieNames(siteOrigin: string) {
-  const secure = siteOrigin.startsWith('https:');
+  const secure = URL.canParse(siteOrigin) && new URL(siteOrigin).protocol === 'https:';
   const prefix = secure ? '__Host-' : '';
   return {
     session: `${prefix}reactome_orcid`,
