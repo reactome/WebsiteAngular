@@ -1,8 +1,8 @@
 /**
  * The only people the ORCID tests and fixtures may name (spec 031 T007,
  * check C27): ORCID's own documented, fictitious example iD, and iDs outside
- * ORCID's ranges (0000-0000-…; ORCID issues from 0000-0001-5000-0007 to
- * 0000-0003-5000-0001 and in the 0009- block),
+ * ORCID's ranges (0000-0000-…; ORCID issues iDs from 0000-0001-5000… to
+ * 0000-0003-5000…, and in the 0009- block),
  * each with a valid check digit, under placeholder names. Nothing here or
  * in a fixture is a real person's: the repository is public.
  */
