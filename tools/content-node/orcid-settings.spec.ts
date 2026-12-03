@@ -71,6 +71,7 @@ describe("orcidSettings: ORCID's hosts against FR-020's allowlist", () => {
     ['a suffix', 'https://sandbox.orcid.org.example', 'https://api.sandbox.orcid.org.example'],
     ["ORCID's QA hosts", 'https://qa.orcid.org', 'https://api.qa.orcid.org'],
     ['a mixed pair', 'https://sandbox.orcid.org', 'https://api.orcid.org'],
+    ['a prefix', 'https://evil-sandbox.orcid.org', 'https://evil.api.sandbox.orcid.org'],
     ['another host', 'https://orcid.example', 'https://api.orcid.example'],
   ])('refuses a variant by %s', (_, auth, api) => {
     given({ ORCID_AUTH_BASE: auth, ORCID_API_BASE: api });
@@ -83,6 +84,10 @@ describe("orcidSettings: ORCID's hosts against FR-020's allowlist", () => {
   it("refuses ORCID's production hosts without ORCID_PRODUCTION=1", () => {
     given({ ORCID_AUTH_BASE: 'https://orcid.org', ORCID_API_BASE: 'https://api.orcid.org' });
     expect(orcidSettings()).toMatchObject({ enabled: false });
+    expect(orcidSettings()).toEqual({
+      enabled: false,
+      problem: "ORCID's production hosts need ORCID_PRODUCTION=1",
+    });
     given({ ORCID_PRODUCTION: 'yes' });
     expect(orcidSettings()).toMatchObject({ enabled: false });
     given({ ORCID_PRODUCTION: '1' });
@@ -90,12 +95,17 @@ describe("orcidSettings: ORCID's hosts against FR-020's allowlist", () => {
   });
 
   it('refuses a loopback ORCID without ORCID_STUB=1', () => {
-    given({ ORCID_AUTH_BASE: 'http://127.0.0.1:4455', ORCID_API_BASE: 'http://127.0.0.1:4455' });
-    expect(orcidSettings()).toMatchObject({ enabled: false });
+    given({ ORCID_AUTH_BASE: 'http://127.0.0.1:4455', ORCID_API_BASE: 'http://[::1]:4455' });
+    expect(orcidSettings()).toEqual({
+      enabled: false,
+      problem: 'a loopback ORCID needs ORCID_STUB=1',
+    });
     given({ ORCID_STUB: '1' });
     expect(orcidSettings()).toMatchObject({ enabled: true, environment: 'stub' });
-    given({ ORCID_AUTH_BASE: 'http://localhost:4455' });
-    expect(orcidSettings()).toMatchObject({ enabled: false });
+    for (const base of ['http://localhost:4455', 'http://127.0.0.1:70000', 'http://127.0.0.1']) {
+      given({ ORCID_AUTH_BASE: base });
+      expect(orcidSettings()).toMatchObject({ enabled: false });
+    }
   });
 });
 
@@ -160,6 +170,7 @@ describe('orcidSettings: ORCID_TEST_PERSON (FR-022, C44)', () => {
     `${EXAMPLE_ID}:0`,
     `${EXAMPLE_ID}:12x`,
     `${EXAMPLE_ID}:1:2`,
+    `${EXAMPLE_ID}:9999999999999999`,
     '0000-0002-1825-009:12345',
     `${EXAMPLE_ID.toLowerCase().replace('7', 'x')}:12345`,
   ])('turns the feature off for a malformed mapping %j', (value) => {

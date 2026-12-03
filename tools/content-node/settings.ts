@@ -191,7 +191,13 @@ const ORCID_HOSTS = {
   sandbox: { auth: 'https://sandbox.orcid.org', api: 'https://api.sandbox.orcid.org' },
   production: { auth: 'https://orcid.org', api: 'https://api.orcid.org' },
 };
-const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):[1-9]\d{0,4}$/;
+const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})$/;
+
+/** A loopback address with a port a socket can have. */
+function isLoopback(base: string): boolean {
+  const port = LOOPBACK.exec(base)?.[1];
+  return port !== undefined && Number(port) <= 65_535;
+}
 
 /** An ORCID iD's form: four groups of four, the last character a digit or X. */
 const ORCID_ID = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
@@ -220,7 +226,7 @@ function orcidEnvironment(
     return settings.orcidProduction()
       ? { environment: 'production' }
       : { problem: "ORCID's production hosts need ORCID_PRODUCTION=1" };
-  if (LOOPBACK.test(auth) && LOOPBACK.test(api))
+  if (isLoopback(auth) && isLoopback(api))
     return settings.orcidStub()
       ? { environment: 'stub' }
       : { problem: 'a loopback ORCID needs ORCID_STUB=1' };
@@ -260,10 +266,17 @@ export function orcidSettings() {
   let testPerson: { orcid: string; dbId: number } | undefined;
   const mapping = settings.orcidTestPerson();
   if (mapping) {
+    // "Production settings" are ORCID's production hosts: ORCID_PRODUCTION=1
+    // beside the sandbox's writes to no real record.
     if (hosts.environment === 'production')
       return off('ORCID_TEST_PERSON is refused with production ORCID');
     const [orcid = '', dbId = ''] = mapping.split(':');
-    if (!ORCID_ID.test(orcid) || !/^[1-9]\d{0,15}$/.test(dbId) || mapping.split(':').length !== 2)
+    if (
+      !ORCID_ID.test(orcid) ||
+      !/^[1-9]\d*$/.test(dbId) ||
+      !Number.isSafeInteger(Number(dbId)) ||
+      mapping.split(':').length !== 2
+    )
       return off('ORCID_TEST_PERSON is not <ORCID iD>:<dbId>');
     testPerson = { orcid, dbId: Number(dbId) };
   }
