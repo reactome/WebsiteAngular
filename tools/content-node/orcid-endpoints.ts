@@ -1,0 +1,180 @@
+/**
+ * The ORCID endpoints (spec 031, contracts/endpoints.md): the site's own,
+ * not the ContentService's, so an Express router of their own rather than a
+ * list in the registry. The server mounts it, through the registry, beside
+ * `/ContentService` and outside its CORS, for `/orcid` and the callback at
+ * `/content/orcid/callback` (T011).
+ *
+ * Every answer is `Cache-Control: no-store` (C22). Every POST whose `Origin`
+ * is not the site's is refused before anything else is looked at (C8). And
+ * every error, the router's own or Express's (a body over 1 KB, malformed
+ * JSON), is answered here as an `OrcidError`: none reaches the service's
+ * ContentService envelope (C47).
+ */
+import express from 'express';
+import { createHash, randomBytes } from 'node:crypto';
+import { orcidSettings } from './settings.ts';
+import { cookieNames, createSessionStore, noStore, pendingCookie, readCookie } from './sessions.ts';
+import { revokeToken } from './orcid-client.ts';
+import type { OrcidError, OrcidErrorCode } from '../../projects/contract/orcid.ts';
+
+/** The callback's path: the address ORCID's clients have registered. */
+const CALLBACK = '/content/orcid/callback';
+
+/** What each error says: fit to show, never ORCID's words or a stack. */
+const MESSAGES: Partial<Record<OrcidErrorCode, string>> = {
+  'orcid.disabled': 'Claiming works with ORCID is not available on this site.',
+  'orcid.origin': 'This request did not come from the Reactome site.',
+  'orcid.bad-request': 'The request was not understood.',
+  'orcid.too-large': 'The request is too large.',
+  'orcid.not-found': 'There is no such ORCID address.',
+  'orcid.failed': 'Something went wrong. Please try again.',
+};
+
+/**
+ * Whether a path is the router's: `/orcid`, anything under `/orcid/`, or
+ * the callback, with or without its trailing slash. By case, as the
+ * service routes.
+ */
+export function isOrcidPath(path: string): boolean {
+  return (
+    path === '/orcid' || path.startsWith('/orcid/') || path === CALLBACK || path === `${CALLBACK}/`
+  );
+}
+
+/**
+ * Where the callback may send the visitor back to (FR-011, C5): `raw`
+ * resolved as a URL against the site's origin, used only when it has that
+ * origin and is not an ORCID path, as its path, query and fragment;
+ * otherwise the home page. The URL parser, not the string's first
+ * characters, decides: `//x`, `/\x`, a tab, a scheme or `/./` before a
+ * second slash cannot make it another site. The ORCID paths are compared
+ * decoded and in any case, so `/%6Frcid/sign-in` and `/ORCID/` are refused
+ * too.
+ */
+export function safeReturn(raw: string | undefined, siteOrigin: string): string {
+  if (!raw) return '/';
+  let url: URL;
+  try {
+    url = new URL(raw, `${siteOrigin}/`);
+  } catch {
+    return '/';
+  }
+  if (url.origin !== siteOrigin) return '/';
+  // A path that starts `//` is another host as a Location, whatever origin
+  // it was resolved under (`/.//x` resolves to the pathname `//x`).
+  if (url.pathname.startsWith('//')) return '/';
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(url.pathname).toLowerCase();
+  } catch {
+    return '/';
+  }
+  if (decoded === '/orcid' || decoded.startsWith('/orcid/') || decoded.startsWith(CALLBACK))
+    return '/';
+  return url.pathname + url.search + url.hash;
+}
+
+/** Answers an `OrcidError`. */
+function fail(response: express.Response, status: number, code: OrcidErrorCode) {
+  const body: OrcidError = { status, code, message: MESSAGES[code] ?? '' };
+  noStore(response);
+  response.status(status).json(body);
+}
+
+/** A PKCE verifier and its S256 challenge (R4). */
+function pkce(): { verifier: string; challenge: string } {
+  const verifier = randomBytes(32).toString('base64url');
+  return { verifier, challenge: createHash('sha256').update(verifier).digest('base64url') };
+}
+
+/** A failure Express's body reader raised: its `type` and status. */
+function bodyFailure(failure: unknown): { type: string; status: number } | undefined {
+  if (typeof failure !== 'object' || failure === null) return undefined;
+  const { type, status } = failure as { type?: unknown; status?: unknown };
+  return typeof type === 'string' && typeof status === 'number' ? { type, status } : undefined;
+}
+
+/**
+ * The router. Settings are read once, when it is made: the feature is on or
+ * off for the life of the process, as the start-up line says.
+ */
+export function orcidRouter() {
+  const orcid = orcidSettings();
+  const router = express.Router({ caseSensitive: true });
+  const store = createSessionStore({
+    // A session's token is revoked when it ends, unless its job is running:
+    // the job revokes it when it ends (FR-008, FR-016).
+    onEnd: (session) => {
+      if (!session.jobRunning) void revokeToken(session.token);
+    },
+  });
+  if (orcid.enabled) store.startSweeping();
+
+  router.use((_request, response, next) => {
+    noStore(response);
+    next();
+  });
+
+  // First, before any session or body is looked at (C8). With the feature
+  // off there is no site origin to match, so every POST is refused.
+  router.use((request, response, next) => {
+    if (request.method !== 'POST') return next();
+    if (!orcid.enabled || request.get('Origin') !== orcid.siteOrigin)
+      return fail(response, 403, 'orcid.origin');
+    next();
+  });
+
+  router.use(express.json({ limit: '1kb' }));
+
+  router.get('/orcid/sign-in', (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    const raw = request.query['return'];
+    const returnTo = safeReturn(typeof raw === 'string' ? raw : undefined, orcid.siteOrigin);
+    const { verifier, challenge } = pkce();
+    const names = cookieNames(orcid.siteOrigin);
+    const { browser, state } = store.startPending(
+      readCookie(request.get('Cookie'), names.pending),
+      { verifier, returnTo }
+    );
+    const authorize = new URL(`${orcid.authBase}/oauth/authorize`);
+    authorize.search = new URLSearchParams({
+      client_id: orcid.clientId,
+      response_type: 'code',
+      scope: '/activities/update',
+      redirect_uri: orcid.redirectUri,
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    }).toString();
+    response.setHeader('Set-Cookie', pendingCookie(orcid.siteOrigin, browser));
+    response.status(302).location(authorize.href).end();
+  });
+
+  // A path of the router's that no route answers.
+  router.use((_request, response) => fail(response, 404, 'orcid.not-found'));
+
+  router.use(
+    (
+      failure: unknown,
+      request: express.Request,
+      response: express.Response,
+      // Express knows an error handler by its four parameters.
+      _next: express.NextFunction
+    ) => {
+      if (response.headersSent) {
+        response.end();
+        return;
+      }
+      const body = bodyFailure(failure);
+      if (body?.type === 'entity.too.large') return fail(response, 413, 'orcid.too-large');
+      if (body && body.status >= 400 && body.status < 500)
+        return fail(response, 400, 'orcid.bad-request');
+      // The path only: the callback's query holds ORCID's code.
+      console.error(`[ORCID] ${request.method} ${request.path} failed`);
+      fail(response, 500, 'orcid.failed');
+    }
+  );
+
+  return router;
+}
