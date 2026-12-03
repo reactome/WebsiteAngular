@@ -19,17 +19,21 @@ Kept apart from sessions: at most five per browser (a sixth drops the oldest) an
 
 ### Session
 
-| Field        | Type   | Notes                                                                           |
-| ------------ | ------ | ------------------------------------------------------------------------------- |
-| `id`         | string | 32 random bytes, base64url; the cookie's value; replaced at sign-in             |
-| `orcid`      | string | From ORCID's token answer, `NNNN-NNNN-NNNN-NNNX`                                |
-| `name`       | string | From ORCID's token answer; may be empty (the researcher's choice at ORCID)      |
-| `token`      | string | The access token                                                                |
-| `scope`      | string | Must include `/activities/update`                                               |
-| `expiresAt`  | number | From ORCID's `expires_in`; a session past it ends                               |
-| `signedInAt` | number | Absolute limit: 8 hours                                                         |
-| `lastSeenAt` | number | Idle limit: 30 minutes                                                          |
-| `job`        | object | The running or last job (`OrcidJob`, and its work list); one at a time (FR-014) |
+| Field        | Type   | Notes                                                                                                    |
+| ------------ | ------ | -------------------------------------------------------------------------------------------------------- |
+| `id`         | string | 32 random bytes, base64url; the cookie's value; replaced at sign-in                                      |
+| `orcid`      | string | From ORCID's token answer, `NNNN-NNNN-NNNN-NNNX`                                                         |
+| `name`       | string | From ORCID's token answer; may be empty (the researcher's choice at ORCID)                               |
+| `token`      | string | The access token                                                                                         |
+| `scope`      | string | Must include `/activities/update`                                                                        |
+| `expiresAt`  | number | From ORCID's `expires_in`; a session past it ends                                                        |
+| `signedInAt` | number | Absolute limit: 8 hours                                                                                  |
+| `lastSeenAt` | number | Idle limit: 30 minutes                                                                                   |
+| `job`        | —      | Not here: jobs are kept apart, by session identifier, so a job outlives its session's end (endpoints §7) |
+
+### Job (`tools/content-node/orcid-jobs.ts`)
+
+The `OrcidJob` the endpoints answer, with what it needs to run: the session identifier it belongs to, the session's iD and token (held while it runs, then dropped), its work list or put-codes, its start time (stopped after 30 minutes) and its end time (kept an hour after). One running job per session; a running job keeps its session alive and defers its token's revocation until the job ends (FR-008).
 
 ORCID's `refresh_token` is not kept. **States**: none → pending (sign-in) → signed in (callback) → ended (disconnect, limit, ORCID 401, a new sign-in in the same browser, restart). A pending sign-in that fails leaves no session. At most 10,000 sessions; past it, the least recently used ends.
 
@@ -109,6 +113,7 @@ export type OrcidErrorCode =
   | 'orcid.signed-out'
   | 'orcid.origin'
   | 'orcid.bad-request'
+  | 'orcid.too-large'
   | 'orcid.person-not-found'
   | 'orcid.person-without-orcid'
   | 'orcid.person-mismatch'

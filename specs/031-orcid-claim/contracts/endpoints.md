@@ -11,7 +11,7 @@ The one exception is the callback, at `/content/orcid/callback`: the address the
 
 **Every answer** carries `Cache-Control: no-store`, and no CORS header: the browser lets only the site's own pages read them.
 
-**Every POST** is refused (403 `orcid.origin`) unless its `Origin` header is the site's own (`SITE_ORIGIN`).
+**Every POST** is refused (403 `orcid.origin`) unless its `Origin` header is the site's own (`SITE_ORIGIN`), before anything else is checked. **Every error** the router raises, its own or Express's (a body too large: 413 `orcid.too-large`; malformed JSON: 400 `orcid.bad-request`), is answered by the router's own error handler, as below, with `Cache-Control: no-store`; none reaches the service's ContentService error handler.
 
 **Every error** is JSON (`OrcidError`):
 
@@ -54,16 +54,16 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 
 ### 2. `GET /orcid/sign-in`
 
-- **Inputs**: `return` (optional): a path on this site. Anything not starting with exactly one `/`, or containing `\`, a scheme or a host, is replaced by `/`.
-- **Does**: creates a pending sign-in (R3): `state` = 32 random bytes, base64url, single use, ten minutes; a PKCE verifier and S256 challenge if R4 holds. Pending sign-ins are kept apart from sessions, at most five per browser (a sixth drops the oldest) and at most 10,000 in all (the oldest dropped first).
-- **Answers**: 302, `Location: {ORCID_AUTH_BASE}/oauth/authorize?client_id=…&response_type=code&scope=%2Factivities%2Fupdate&redirect_uri=…&state=…[&code_challenge=…&code_challenge_method=S256]`; `Set-Cookie` for the pending sign-in (FR-009).
+- **Inputs**: `return` (optional): resolved as a URL against `SITE_ORIGIN`; used only if the result has that origin and is not under `/orcid/` or the callback, as its path, query and fragment; otherwise `/` (FR-011).
+- **Does**: creates a pending sign-in (R3): `state` = 32 random bytes, base64url, single use, ten minutes; a PKCE verifier and S256 challenge if R4 holds. Pending sign-ins are kept apart from sessions, under their own cookie (`__Host-reactome_orcid_pending`, FR-009), at most five per browser (a sixth drops the oldest) and at most 10,000 in all (the oldest dropped first).
+- **Answers**: 302, `Location: {ORCID_AUTH_BASE}/oauth/authorize?client_id=…&response_type=code&scope=%2Factivities%2Fupdate&redirect_uri=…&state=…[&code_challenge=…&code_challenge_method=S256]`; `Set-Cookie` for the pending sign-in's cookie (FR-009); the session cookie is not touched.
 - **Errors**: disabled: 404 `orcid.disabled`.
 
 ### 3. `GET /content/orcid/callback`
 
 - **Inputs**: `code` and `state`, or `error`, `error_description` and `state` (ORCID's).
-- **Does**: finds the pending sign-in by the cookie and `state` (constant-time compare; single use; ten minutes). With a code, POSTs `{ORCID_AUTH_BASE}/oauth/token` (form: `client_id`, `client_secret`, `grant_type=authorization_code`, `code`, `redirect_uri`, and `code_verifier` if R4), with a 30-second limit; on 200 with `access_token`, `orcid` and a `scope` containing `/activities/update`: deletes the pending sign-in, ends any session the browser already had (revoking its token), creates a session under a **new** identifier, and sets its cookie.
-- **Answers**: always 302, `Referrer-Policy: no-referrer`, to the `return` path of the sign-in, with one query parameter the page reads and then removes from the address:
+- **Does**: finds the pending sign-in by its cookie and `state` (constant-time compare; single use; ten minutes). With a code, POSTs `{ORCID_AUTH_BASE}/oauth/token` (form: `client_id`, `client_secret`, `grant_type=authorization_code`, `code`, `redirect_uri`, and `code_verifier` if R4), with a 30-second limit; on 200 with `access_token`, `orcid` and a `scope` containing `/activities/update`: deletes the pending sign-in and clears its cookie, ends any session the browser already had (revoking its token, or, while its job runs, when the job ends: FR-008), creates a session under a **new** identifier, and sets its cookie.
+- **Answers**: always 302, `Referrer-Policy: no-referrer`, to the `return` of the sign-in, with `orcid` (and `reason`) set in its query by a URL parser, replacing any already there, before its fragment; the page reads them and then removes them from the address:
   - `?orcid=signed-in`;
   - `?orcid=declined` (`error=access_denied`);
   - `?orcid=failed&reason=<code>`, `reason` one of `state` (missing, unknown, used or expired), `exchange` (ORCID refused or did not answer), `scope` (granted less than asked).
@@ -80,7 +80,7 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 ### 5. `POST /orcid/claim`
 
 - **Inputs**: JSON, at most 1 KB: `{"person": <dbId>, "lists": ["authored-pathways", "reviewed-pathways", "authored-reactions", "reviewed-reactions"]}`, `lists` any non-empty subset ("Claim all your works" sends all four). The Person is named by its dbId, never by an iD, so the lookup's treatment of the iD's case does not matter.
-- **Checks**, in order: session (401 `orcid.signed-out`) → origin (403 `orcid.origin`) → body (400 `orcid.bad-request`) → a job already running for the session (409 `orcid.job-running`) → the Person exists (404 `orcid.person-not-found`) → the Person has an ORCID iD (403 `orcid.person-without-orcid`) → it equals the session's, ignoring case, or the session's iD is the one `ORCID_TEST_PERSON` maps and the Person is its dbId (403 `orcid.person-mismatch`).
+- **Checks**, in order: origin (403 `orcid.origin`) → session (401 `orcid.signed-out`) → body (400 `orcid.bad-request`, 413 `orcid.too-large`) → a job already running for the session (409 `orcid.job-running`) → the Person exists (404 `orcid.person-not-found`) → the Person has an ORCID iD (403 `orcid.person-without-orcid`) → it equals the session's, ignoring case, or the session's iD is the one `ORCID_TEST_PERSON` maps and the Person is its dbId (403 `orcid.person-mismatch`).
 - **Does**: reads the Person's chosen lists (the queries of the Person page's four lists); an event in both an authored and a reviewed list, by stable id, is sent once, as both; builds the works ([orcid-works.md](orcid-works.md)); starts the job and answers.
 - **The job**: POSTs `{ORCID_API_BASE}/v3.0/{session iD}/works` with `Authorization: Bearer …`, at most 100 works per request, one request at a time, each with a 30-second limit; after each request, updates the job's counts and appends one claim-log line per work added (FR-023). It stops at the first request ORCID fails as a whole (a 5xx, a timeout: `stoppedBecause` `orcid.unavailable`), at ORCID's 401 (`orcid.signed-out`; the session then ends), or after 30 minutes (`orcid.too-long`); what was added before stays added, counted and logged.
 - **Answers**: 202 `OrcidJob`, `state` `running`.
@@ -88,16 +88,16 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 ### 6. `POST /orcid/remove`
 
 - **Inputs**: no body.
-- **Checks**: session (401) → origin (403) → a job already running (409 `orcid.job-running`).
+- **Checks**: origin (403) → session (401) → a job already running (409 `orcid.job-running`).
 - **Does**: reads the session's own record's works and keeps those whose source is Reactome's client id (as 8); none: 404 `orcid.nothing-to-remove`. Otherwise starts the job and answers.
 - **The job**: `DELETE {ORCID_API_BASE}/v3.0/{session iD}/work/{put-code}` for each, a few at a time within ORCID's rate limit (research R15), each with a 30-second limit; ORCID's 404 counts as `alreadyGone`; one claim-log line per work removed, written as each is removed. Stops as a claim does.
 - **Answers**: 202 `OrcidJob`, `kind` `remove`, `state` `running`.
 
 ### 7. `GET /orcid/job`
 
-- **Answers**: 200 `OrcidJob`: the session's running job, or its last finished one (kept until the next job starts or the session ends).
-- **Errors**: 401 `orcid.signed-out`; 404 `orcid.no-job` when the session has had none.
-- The site polls it every two seconds while `state` is `running`.
+- **Answers**: 200 `OrcidJob`: the browser's running job, or its last finished one. Jobs are kept apart from sessions, by the session identifier: a running job keeps its session alive (FR-008), and a finished or stopped job is kept for an hour after it ends, even when its session has ended (ORCID's 401 ends the session, and the page must still read the count), until the next job starts.
+- **Errors**: 401 `orcid.signed-out` when the cookie names neither a session nor a kept job; 404 `orcid.no-job` when it has had none.
+- The site polls it every two seconds while `state` is `running`, and waits out a 429 or 503 from the web server's rate limit.
 
 ### 8. `GET /orcid/works`
 
@@ -107,6 +107,6 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 
 ## Routing
 
-- nginx (`deploy/nginx/common/routes-core.conf`, every deployment, and `deploy/nginx/local.conf`): one prefix location for `/orcid/` and one exact location for `/content/orcid/callback` (and its trailing slash), both to the content service; both in their own `limit_req` zone (`orcid_rate`, R9); `access_log off` on the callback. No long timeout: every request is short, since claims and removals are jobs.
-- The dev proxy (`proxy.conf.js`) carries the same two entries; `deploy/nginx/routes.spec.ts` checks the two agree, and `limits.spec.ts` the zone.
+- nginx, as the contact endpoint is routed: in `deploy/nginx/common/routes.conf` (the deployed environments; `routes-core.conf` keeps no rate limits), one prefix location for `/orcid/` and one exact location for `/content/orcid/callback` (and its trailing slash), through `content-node-proxy.conf` (not `http://content`, which is Java), with their own `limit_req` zone (`orcid_rate`, R9, defined in each environment file) and `access_log off` on the callback; and an unbudgeted copy of the two in `deploy/nginx/local.conf`, which includes `routes-core.conf` but not `routes.conf`. No long timeout: every request is short, since claims and removals are jobs.
+- The dev proxy (`proxy.conf.js`) carries the same two entries. `deploy/nginx/routes.spec.ts` matches only the registry's `/ContentService/` routes today, so T020 adds a check that nginx and the proxy agree on these two, and `limits.spec.ts` checks the zone.
 - The site has no `/orcid-callback` route: the callback returns to the Person page itself (FR-030).

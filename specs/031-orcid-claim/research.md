@@ -8,7 +8,7 @@ Decisions taken in writing this spec, each with what was considered. Sources: da
 
 **Why**: spec 010's rule (logic Reactome writes for the website, no Java library at its core) and the maintainer's decision of 16 Nov 2026. Spec 014's layout: a family imports only shared modules and leaves; `boundaries.spec.ts` holds it.
 
-**Rejected**: the Java ContentService (decided against); a separate service (a second process, image and nginx upstream for twelve routes, and a second reader of the Person lists).
+**Rejected**: the Java ContentService (decided against); a separate service (a second process, image and nginx upstream for eight routes, and a second reader of the Person lists).
 
 ## R2. Endpoint shapes: the site's own
 
@@ -67,11 +67,11 @@ The old endpoint passed ORCID's whole works list through, which carries every wo
 
 ## R8. Turning the feature on and off
 
-The old gate compared the server's machine name with a configured one, so a copy of the configuration on another machine was off, and on the production machine it was on whatever the credentials. The replacement: on exactly when all settings are present and valid (`ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, `ORCID_AUTH_BASE`, `ORCID_API_BASE`, `ORCID_REDIRECT_URI`, `SITE_ORIGIN`, `WORK_SITE_ORIGIN`), and off, with one start-up line naming the missing setting (never its value), otherwise. ORCID's production hosts are refused unless `ORCID_PRODUCTION=1` is also set, which nothing in this spec sets. The stub's loopback address is accepted only with `ORCID_STUB=1`, which only tests set.
+The old gate compared the server's machine name with a configured one, so a copy of the configuration on another machine was off, and on the production machine it was on whatever the credentials. The replacement: on exactly when all settings are present and valid (`ORCID_CLIENT_ID`, `ORCID_CLIENT_SECRET`, `ORCID_AUTH_BASE`, `ORCID_API_BASE`, `ORCID_REDIRECT_URI`, `SITE_ORIGIN`, `WORK_SITE_ORIGIN`, `ORCID_CLAIM_LOG`), and off, with one start-up line naming the missing setting (never its value), otherwise. ORCID's production hosts are refused unless `ORCID_PRODUCTION=1` is also set, which nothing in this spec sets. The stub's loopback address is accepted only with `ORCID_STUB=1`, which only tests set.
 
 ## R9. Rate limits
 
-**Our side**: an nginx zone `orcid_rate`, per client address: 60 requests a minute, burst 20. A sign-in is three requests (sign-in, callback, status); a page view one (`status`), two with `works`; a job one to start and one every two seconds while it runs (FR-034), 30 a minute. Applied to `/orcid/` and the callback.
+**Our side**: an nginx zone `orcid_rate`, per client address: 60 requests a minute, burst 20. A sign-in is three requests (sign-in, callback, status); a page view one (`status`), two with `works`; a job one to start and one every two seconds while it runs (FR-034), 30 a minute; two tabs polling at once exceed the budget, so the site waits out a 429 or 503 and retries (FR-034). Applied to `/orcid/` and the callback.
 
 **ORCID's side**: ORCID publishes per-client limits for the Member API (of the order of tens of requests a second, with a burst; **verify**, T003). A claim's batches are sent in sequence, one at a time, so a single claim cannot approach them; FR-014's one job per session and nginx's zone bound the total; a removal's deletes run a few at a time, under the limit T003 records.
 
@@ -187,6 +187,6 @@ The pages show none of the spec's decisions to be wrong: node, sessions in memor
 Asked of the curators on 2 Dec 2026 with disconnecting (R5), and answered on 3 Dec: useful, since Reactome's works crowd a record that cannot be filtered by source when looking for one's publications, and a curator would remove them and claim them again later. Hence Story 6 and FR-041 to FR-043.
 
 - **Which works**: those whose source is Reactome's client id, as R7 already narrows `{orcid}/works`; never another source's, which ORCID would refuse anyway (a member can change only the items it added; **verify**, T003).
-- **How**: ORCID's Member API v3.0 deletes one work at a time, `DELETE /v3.0/{iD}/work/{put-code}`, with the session's token and scope `/activities/update`. **Verify** (T003): that the scope allows the delete; that there is no bulk delete; the answer for a put-code already gone (404, counted "already gone"); and the rate limit, which sets how many deletes run at once. At a few a second, 3,300 deletes take longer than one 5-minute budget, so until the design review's background job lands (it will serve claims and removal alike), a large record is emptied by removing again, each run counting what it removed.
+- **How**: ORCID's Member API v3.0 deletes one work at a time, `DELETE /v3.0/{iD}/work/{put-code}`, with the session's token and scope `/activities/update`. **Verify** (T003): that the scope allows the delete; that there is no bulk delete; the answer for a put-code already gone (404, counted "already gone"); and the rate limit, which sets how many deletes run at once. Removal is a background job, as a claim is, so the time 3,300 deletes take matters only against the job's 30-minute limit; a stopped job is finished by removing again.
 - **Afterwards**: the works can be claimed again; ORCID gives them new put-codes. The claim log keeps both lines, `removed` and then `claimed`.
 - **Not done**: removing works after disconnecting (the token is revoked, so the researcher signs in again first; FR-041 says so), and removing works another source added.
