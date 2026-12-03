@@ -114,12 +114,12 @@ What the old pages showed, word for word and with their conditions, is R14; FR-0
 
 What the feature handles: researchers' ORCID iDs and names (from ORCID's token answer), their access tokens, and which Reactome events they claimed.
 
-| Data                         | Where                            | How long                                       | Who can read it                           |
-| ---------------------------- | -------------------------------- | ---------------------------------------------- | ----------------------------------------- |
-| Access token, iD, name       | Content service memory (session) | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
-| iD, name                     | The signed-in browser (`status`) | The page's life                                | That browser                              |
-| Claim log (no token)         | A file on the server (FR-023)    | Indefinitely; deleted on request               | Outreach, and the server's operators      |
-| Callback query (code, state) | Nowhere: nginx logs off for it   | —                                              | —                                         |
+| Data                         | Where                            | How long                                                                          | Who can read it                           |
+| ---------------------------- | -------------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------- |
+| Access token, iD, name       | Content service memory (session) | ≤ 30 minutes idle (or to the end of a running job), ≤ 8 hours, ends at disconnect | No one: never answered, logged or written |
+| iD, name                     | The signed-in browser (`status`) | The page's life                                                                   | That browser                              |
+| Claim log (no token)         | A file on the server (FR-023)    | Indefinitely; deleted on request                                                  | Outreach, and the server's operators      |
+| Callback query (code, state) | Nowhere: nginx logs off for it   | —                                                                                 | —                                         |
 
 The privacy notice already covers contributors' names and iDs for credit attribution; T025 adds a paragraph on the sign-in, for the maintainer's approval (FR-027).
 

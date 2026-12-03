@@ -58,7 +58,7 @@ specs/031-orcid-claim/
 ├── contracts/
 │   ├── endpoints.md        # the eight routes
 │   ├── orcid-works.md      # what is sent to ORCID
-│   └── checks.md           # C1–C47, each with its breakage
+│   └── checks.md           # C1–C48, each with its breakage
 ├── checklists/
 │   └── requirements.md
 └── tasks.md
@@ -81,7 +81,7 @@ tools/content-node/
 ├── orcid-claim-log.ts             # shared leaf: the claim log's lines, appended (FR-023)
 ├── contact.ts                     # + the server-added ORCID iD (FR-039)
 ├── registry.ts                    # + re-exports the ORCID router (the registry may import families)
-├── boundaries.spec.ts             # + person-lists, orcid-jobs, orcid-client in SHARED
+├── boundaries.spec.ts             # + person-lists, orcid-jobs in SHARED
 ├── server.ts                      # + mounts the router, from the registry, at /orcid and /content/orcid/callback, outside /ContentService
 └── orcid*.spec.ts                 # the checks
 
@@ -105,7 +105,7 @@ projects/website-angular/content/about/privacy-notice.mdx, documentation/usergui
 documentation/declared-differences.md
 ```
 
-**Structure Decision**: one router, kept as a family (spec 014's rule: it imports only shared modules), and five new shared modules in the content service: `orcid-works.ts`, `orcid-claim-log.ts` and `sessions.ts` are leaves; `orcid-client.ts` imports only `settings.ts`; `orcid-jobs.ts` imports the client, the works, the log and the sessions; `person-lists.ts` imports what `person-endpoints.ts` imports for its lists today; the router imports these and nothing of another family. It is not in the registry's list of ContentService endpoints, because its routes are not the ContentService's and must not get its CORS; the registry re-exports it and `server.ts` mounts it, so the server still imports the registry and never a family (`boundaries.spec.ts`). `person-lists`, `orcid-jobs` and `orcid-client` join `boundaries.spec.ts`'s `SHARED` (a module missing from it counts as a leaf, which may import only leaves). The stub is a tool directory of its own because it is a server that both the service's specs and a person running the quickstart start.
+**Structure Decision**: one router, kept as a family (spec 014's rule: it imports only shared modules), and six new modules in the content service: `orcid-works.ts`, `orcid-claim-log.ts`, `sessions.ts` and `orcid-client.ts` (which imports only `settings.ts`) are leaves, and `sessions.ts` revokes nothing itself: it reports each session it ends to a callback the router gives it, which revokes through `orcid-client` unless the session's `jobRunning` flag leaves that to the job; `orcid-jobs.ts` imports the client, the works, the log and the sessions; `person-lists.ts` imports what `person-endpoints.ts` imports for its lists today; the router imports these and nothing of another family. It is not in the registry's list of ContentService endpoints, because its routes are not the ContentService's and must not get its CORS; the registry re-exports it and `server.ts` mounts it, so the server still imports the registry and never a family (`boundaries.spec.ts`). `person-lists` and `orcid-jobs` join `boundaries.spec.ts`'s `SHARED` (a module missing from it counts as a leaf, which may import only leaves). The stub is a tool directory of its own because it is a server that both the service's specs and a person running the quickstart start.
 
 ## Complexity Tracking
 
