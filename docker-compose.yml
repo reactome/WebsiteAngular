@@ -590,7 +590,8 @@ volumes:
   # Survives a container replacement, which is the point: a cached figure is a
   # file read, and rebuilding the cache means paying for every render again.
   render-cache:
-  # The library service's SBML, BioPAX and diagram files, per release: kept across a
+  # The library service's SBML, BioPAX and diagram files, per release (the exports
+  # per library version too): kept across a
   # container replacement, as render's figures are.
   java-library-cache:
   # content-node's fallbacks when its two folders are unset; never written to.

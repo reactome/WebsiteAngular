@@ -70,28 +70,34 @@ public class LibraryApplication {
 
     @Bean
     public ExportFiles sbmlFiles(Settings settings, ExportFiles.Graph graph, DatabaseObjectService ds,
-                                 AdvancedDatabaseObjectService ads, Semaphore conversions) {
+                                 AdvancedDatabaseObjectService ads, Semaphore conversions, Properties pins) {
         ExportFiles.Converter converter = (stId, release, diagrams, into) -> {
             Event event = ds.findById(stId);
             SbmlConverter sbml = new SbmlConverter(event, release, ds, ads, new DiagramFiles(diagrams, release, release));
             sbml.convert();
             sbml.writeToFile(into.toString());
         };
-        return new ExportFiles("sbml", ".sbml", graph, converter, new HttpDiagramSource(settings.diagramBase),
-                settings.cache, conversions);
+        return new ExportFiles("sbml", ".sbml", graph, converter, libraryVersion(pins, "sbml-exporter"),
+                new HttpDiagramSource(settings.diagramBase), settings.cache, conversions);
     }
 
     /** BioPAX3Exporter's library: one event with all it holds, with the release's per-event xml:base. */
     @Bean
     public ExportFiles biopaxFiles(Settings settings, ExportFiles.Graph graph, DatabaseObjectService ds,
-                                   Semaphore conversions) {
+                                   Semaphore conversions, Properties pins) {
         ExportFiles.Converter converter = (stId, release, diagrams, into) -> {
             Event event = ds.findById(stId);
             WriteBioPAX3 biopax = new WriteBioPAX3(event, release);
             biopax.createModel();
             biopax.toFile(new File(into.toFile(), stId + ".owl"));
         };
-        return new ExportFiles("biopax", ".owl", graph, converter, null, settings.cache, conversions);
+        return new ExportFiles("biopax", ".owl", graph, converter, libraryVersion(pins, "BioPAX3Exporter"), null,
+                settings.cache, conversions);
+    }
+
+    /** A library's version, which keys its files in the cache; "unversioned" in a build without the image's pins. */
+    static String libraryVersion(Properties pins, String library) {
+        return pins.getProperty(library, "unversioned");
     }
 
     /** The Reactome libraries' versions the image was built on, written by the Dockerfile from pom.xml (deploy/java/PINS.md). */
