@@ -206,7 +206,7 @@ A signed-in researcher whose ORCID record holds works Reactome added presses "Re
 - **FR-024**: The service's log MUST NOT record access tokens, refresh tokens, codes, `state`, session identifiers, cookies, names or ORCID iDs. Failures are logged by error code and counts. The web server's access log MUST NOT record the callback's query string. The claim log (FR-023) is a record, not the service's log: it holds the ORCID iD with each work, and nothing else of the list above.
 - **FR-025**: Every answer in the family MUST carry `Cache-Control: no-store`; the callback's redirect MUST carry `Referrer-Policy: no-referrer`.
 - **FR-026**: Tests, fixtures and recordings MUST use placeholder people and ORCID iDs from the stub or the sandbox only: no real person's name, iD, record or token in the repository, logs or test output.
-- **FR-027**: The site's privacy notice MUST say what the ORCID sign-in keeps (the session in memory for at most 8 hours; the claim log, per FR-023, kept indefinitely, and that a researcher may ask for their lines to be deleted) before the feature is offered on the test site, in wording the maintainer approves.
+- **FR-027**: The site's privacy notice MUST say what the ORCID sign-in keeps (the session in memory for at most 8 hours; the claim log, per FR-023, kept indefinitely, and that a researcher may ask for their lines to be deleted by writing to help@reactome.org) before the feature is offered on the test site, in wording the maintainer approves.
 
 #### Rate limits
 

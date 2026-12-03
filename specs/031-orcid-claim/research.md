@@ -77,7 +77,7 @@ The old module sent two things to the host's report webapp: each claim's added w
 - A JSON-lines file, appended to, at the path `ORCID_CLAIM_LOG` names, outside the repository; one line per work added (`claimed`) or removed (`removed`, Story 6), in [data-model.md](data-model.md)'s shape.
 - Nothing is sent to the report webapp; its claiming digest stops receiving claims, which it has not received since the old pages stopped serving the feature.
 - No sign-in record, as before: the sign-in carries the access token, which leaves the service's memory for nowhere.
-- **Kept indefinitely** (the maintainer, 3 Dec 2026): it is the record of who claimed what, and what it holds (an ORCID iD and the works claimed) is public in the researcher's ORCID record anyway. The privacy notice says so, and that a researcher may ask for their lines to be deleted.
+- **Kept indefinitely** (the maintainer, 3 Dec 2026): it is the record of who claimed what, and what it holds (an ORCID iD and the works claimed) is public in the researcher's ORCID record anyway. The privacy notice says so, and that a researcher may ask for their lines to be deleted by writing to help@reactome.org (the maintainer, 3 Dec 2026); the help desk passes the request to whoever keeps the server.
 - **To confirm with outreach**: whether JSON lines suit them or they want a table (a small script can turn one into the other). The privacy notice (FR-027) states the answer.
 
 ## R11. Sandbox accounts and the Person check
