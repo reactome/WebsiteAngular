@@ -41,7 +41,7 @@ const MESSAGES: Record<OrcidErrorCode, string> = {
 };
 
 /** The longest return the sign-in keeps: a longer one is the home page. */
-export const RETURN_LIMIT = 2048;
+const RETURN_LIMIT = 2048;
 
 /** Methods that change nothing, and so need no Origin check. */
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
