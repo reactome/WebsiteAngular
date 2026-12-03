@@ -166,9 +166,10 @@ describe('publish-images.yml', () => {
     expect(Object.keys(mainTag)).not.toContain('if');
   });
 
-  // java-library's graph library declares no licence, and publishing
-  // pdf-export is that repository's decision (specs/032 R1): both are built on
-  // the server, never pushed to a public registry.
+  // java-library was kept off registries while its graph library declared no
+  // licence (now Apache-2.0; publishing it would be a decision of its own), and
+  // publishing pdf-export is that repository's decision (specs/032 R1): both
+  // are built on the server, never pushed to a public registry.
   it('never builds java-library or pdf-export', () => {
     expect(code(text)).not.toMatch(/java-library|pdf-export|deploy\/java\//);
   });
