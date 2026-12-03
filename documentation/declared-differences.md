@@ -454,9 +454,6 @@ These show up in comparisons but are not differences in what a reader gets.
 
 ## Decisions still open
 
-- **ORCID: revoke at sign-out?** Recommended: yes, so no grant outlives the session ([spec 031](../specs/031-orcid-claim/spec.md) FR-016).
-- **ORCID: which Person a sandbox account claims for on the test site.** Recommended: a test-only mapping in the host's private settings, to a Person whose owner agrees (FR-022).
-- **ORCID: where claim records go.** Recommended: the report webapp, as before, claims only, never a token (FR-023).
 - **One mail path for contact messages.** The site's search-page form (its own
   `/contact` route, sending through the server's local mail program) and the
   ContentService `POST /contact` (through SES) both stay for now; whether the

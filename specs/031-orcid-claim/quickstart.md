@@ -24,6 +24,7 @@ ORCID_AUTH_BASE=http://127.0.0.1:4460 ORCID_API_BASE=http://127.0.0.1:4460 \
 ORCID_REDIRECT_URI=http://localhost:4200/ContentService/orcid/callback \
 SITE_ORIGIN=http://localhost:4200 WORK_SITE_ORIGIN=https://<public-site> \
 ORCID_TEST_PERSON=<stub iD>:<fixture Person dbId> \
+ORCID_CLAIM_LOG=/tmp/orcid-claims.jsonl \
 node tools/content-node/server.ts
 
 # the site, through the dev proxy (which sends /ContentService/orcid/ to the service)

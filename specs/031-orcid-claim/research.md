@@ -42,7 +42,7 @@ ORCID's access tokens are long-lived (the old module's own comment shows an `exp
 
 **Revocation**: ORCID documents a revocation endpoint for member clients (`/oauth/revoke`, client credentials and the token; **verify** on the sandbox, T003). FR-016 calls it, best effort, when the researcher disconnects and at expiry, so that no grant outlives the session. Keeping the grant would only make sense if Reactome later wrote to records unprompted (for instance to update claimed works when an event changes), which nothing does or plans.
 
-**Decided 3 Dec 2026**: revoke. The researcher's control is "Disconnect Reactome from my ORCID", with a confirmation (FR-041); it replaces the plain "Sign out" the spec first had, since signing out now also withdraws Reactome's access. The curators agreed: "Sounds like a good option." A restart of the service loses its sessions without revoking their tokens; that is the limit of "best effort".
+**Decided 3 Dec 2026**: revoke. The researcher's control is "Disconnect Reactome from my ORCID", with a confirmation (FR-041); it replaces the plain "Sign out" the spec first had, since signing out now also withdraws Reactome's access. The curators agreed to revoking; replacing "Sign out" with the one control was chosen in writing this spec, and can become two controls if they prefer. A restart of the service loses its sessions without revoking their tokens; that is the limit of "best effort".
 
 **Refresh tokens**: never used; discarded on receipt.
 
@@ -72,12 +72,13 @@ The old module sent two things to the host's report webapp: each claim's added w
 
 **Recommended at first**: send the claim records to the report webapp through the old module's call, so its digest kept working. The alternatives were a record of node's own, or none.
 
-**Decided 3 Dec 2026** (FR-023): a log on the server, which outreach retrieves when it wants to see who claimed what; no e-mails (the curators: "logging the information on the server so that she could periodically retrieve it might be the best option"). So:
+**Decided 3 Dec 2026** (FR-023): a log on the server, which outreach retrieves when it wants to see who claimed what; no e-mails (the curators suggested a log on the server that outreach collects from time to time, rather than e-mail). So:
 
 - A JSON-lines file, appended to, at the path `ORCID_CLAIM_LOG` names, outside the repository; one line per work added (`claimed`) or removed (`removed`, Story 6), in [data-model.md](data-model.md)'s shape.
 - Nothing is sent to the report webapp; its claiming digest stops receiving claims, which it has not received since the old pages stopped serving the feature.
 - No sign-in record, as before: the sign-in carries the access token, which leaves the service's memory for nowhere.
-- **To confirm with outreach** before the feature is offered on the test site: how long the file is kept, and whether JSON lines suit them or they want a table (a small script can turn one into the other). The privacy notice (FR-027) states the answer.
+- **Kept indefinitely** (the maintainer, 3 Dec 2026): it is the record of who claimed what, and what it holds (an ORCID iD and the works claimed) is public in the researcher's ORCID record anyway. The privacy notice says so, and that a researcher may ask for their lines to be deleted.
+- **To confirm with outreach**: whether JSON lines suit them or they want a table (a small script can turn one into the other). The privacy notice (FR-027) states the answer.
 
 ## R11. Sandbox accounts and the Person check
 
@@ -87,7 +88,7 @@ A claim is allowed only when the session's iD equals the Person's recorded iD. O
 
 **Alternatives**: a synthetic Person in the test graph only (needs a change to the graph the test site serves, which is a release image); no claim on the test site (Story 2 would be proved against the stub only).
 
-**Decided 3 Dec 2026**: the mapping, to a curator's own Person, which the curator offered ("I am happy to use my ORCID id for testing"). Their real iD is on ORCID's production registry, which the test site never calls (FR-020); so the sandbox account stands in for them, mapped to their Person, and their authored and reviewed events, the release's new reviews among them, are written to the sandbox record. Their real record is untouched. The site learns the mapping from `authenticated` (`testPerson`), or it would show "not this person's iD" (the design review's point).
+**Decided 3 Dec 2026**: the mapping, to a curator's own Person, which the curator offered for testing. Their real iD is on ORCID's production registry, which the test site never calls (FR-020); so the sandbox account stands in for them, mapped to their Person, and their authored and reviewed events, the release's new reviews among them, are written to the sandbox record. Their real record is untouched. The curator expected new entries in ORCID, presumably in their real record, so this stand-in is to be confirmed with them before the sandbox walk (T027). The site learns the mapping from `authenticated` (`testPerson`), or it would show "not this person's iD" (the design review's point).
 
 ## R12. The site
 
@@ -107,7 +108,7 @@ What the feature handles: researchers' ORCID iDs and names (from ORCID's token a
 | ---------------------------- | --------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
 | Access token, iD, name       | Content service memory (session)        | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
 | iD, name                     | The signed-in browser (`authenticated`) | The page's life                                | That browser                              |
-| Claim log (no token)         | A file on the server (FR-023)           | To be confirmed with outreach                  | Outreach, and the server's operators      |
+| Claim log (no token)         | A file on the server (FR-023)           | Indefinitely; deleted on request               | Outreach, and the server's operators      |
 | Callback query (code, state) | Nowhere: nginx logs off for it          | —                                              | —                                         |
 
 The privacy notice already covers contributors' names and iDs for credit attribution; T025 adds a paragraph on the sign-in, for the maintainer's approval (FR-027).
@@ -173,9 +174,9 @@ The pages show none of the spec's decisions to be wrong: node, sessions in memor
 
 ## R15. Removing Reactome's works
 
-Asked of the curators on 2 Dec 2026 with disconnecting (R5), and answered on 3 Dec: "This also sounds useful. I found it difficult/if not possible to filter out Reactome entries when searching my ORCID contributions … I would have gladly removed them and added them back later". Hence Story 6 and FR-041 to FR-043.
+Asked of the curators on 2 Dec 2026 with disconnecting (R5), and answered on 3 Dec: useful, since Reactome's works crowd a record that cannot be filtered by source when looking for one's publications, and a curator would remove them and claim them again later. Hence Story 6 and FR-041 to FR-043.
 
-- **Which works**: those whose source is Reactome's client id, as R7 already narrows `{orcid}/works`; never another source's, which ORCID would refuse anyway (a member can change only the items it added).
-- **How**: ORCID's Member API v3.0 deletes one work at a time, `DELETE /v3.0/{iD}/work/{put-code}`, with the session's token and scope `/activities/update`. **Verify** (T003): that the scope allows the delete; that there is no bulk delete; the answer for a put-code already gone (404, counted "already gone"); and the rate limit, which sets how long 3,300 deletes take, so whether removal needs the background job the design review asks for claims (it shares it).
+- **Which works**: those whose source is Reactome's client id, as R7 already narrows `{orcid}/works`; never another source's, which ORCID would refuse anyway (a member can change only the items it added; **verify**, T003).
+- **How**: ORCID's Member API v3.0 deletes one work at a time, `DELETE /v3.0/{iD}/work/{put-code}`, with the session's token and scope `/activities/update`. **Verify** (T003): that the scope allows the delete; that there is no bulk delete; the answer for a put-code already gone (404, counted "already gone"); and the rate limit, which sets how many deletes run at once. At a few a second, 3,300 deletes take longer than one 5-minute budget, so until the design review's background job lands (it will serve claims and removal alike), a large record is emptied by removing again, each run counting what it removed.
 - **Afterwards**: the works can be claimed again; ORCID gives them new put-codes. The claim log keeps both lines, `removed` and then `claimed`.
 - **Not done**: removing works after disconnecting (the token is revoked, so the researcher signs in again first; FR-041 says so), and removing works another source added.
