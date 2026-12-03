@@ -10,6 +10,7 @@
  * The ones read through envSetting may also come from the credentials file
  * (graph.ts); the rest are the environment's alone.
  */
+import path from 'node:path';
 import { envSetting } from './graph.ts';
 
 /**
@@ -154,6 +155,23 @@ export const settings = {
     envSetting('EUROPE_PMC_URL', 'https://www.ebi.ac.uk/europepmc/webservices/rest/search'),
   /** The longest a request to Europe PMC may take, past which a citation is the 504. */
   europePmcTimeoutMs: (): number => positiveInteger('EUROPE_PMC_TIMEOUT_MS', 30_000),
+  /**
+   * The ORCID sign-in and claim (spec 031), each as given; orcidSettings
+   * below decides whether they turn the feature on. ORCID_CLIENT_SECRET may
+   * come from the credentials file, as the others may.
+   */
+  orcidClientId: (): string => envSetting('ORCID_CLIENT_ID'),
+  orcidClientSecret: (): string => envSetting('ORCID_CLIENT_SECRET'),
+  orcidAuthBase: (): string => envSetting('ORCID_AUTH_BASE'),
+  orcidApiBase: (): string => envSetting('ORCID_API_BASE'),
+  orcidRedirectUri: (): string => envSetting('ORCID_REDIRECT_URI'),
+  siteOrigin: (): string => envSetting('SITE_ORIGIN'),
+  workSiteOrigin: (): string => envSetting('WORK_SITE_ORIGIN'),
+  orcidClaimLog: (): string => envSetting('ORCID_CLAIM_LOG'),
+  orcidTestPerson: (): string => envSetting('ORCID_TEST_PERSON'),
+  orcidProduction: (): boolean => envSetting('ORCID_PRODUCTION') === '1',
+  orcidStub: (): boolean => envSetting('ORCID_STUB') === '1',
+
   /** The PSICQUIC registry, read at start and every five minutes. */
   psicquicRegistryUrl: (): string =>
     envSetting(
@@ -161,3 +179,119 @@ export const settings = {
       'http://www.ebi.ac.uk/Tools/webservices/psicquic/registry/'
     ),
 };
+
+/**
+ * ORCID's hosts, by environment, as each setting must name them (FR-020):
+ * the exact text, so that a variant by case, a trailing dot, a port or a
+ * path is refused rather than normalised. ORCID's other environments (its
+ * QA hosts, say) are on no list. The stub is any loopback port, and only
+ * with ORCID_STUB=1; production only with ORCID_PRODUCTION=1.
+ */
+const ORCID_HOSTS = {
+  sandbox: { auth: 'https://sandbox.orcid.org', api: 'https://api.sandbox.orcid.org' },
+  production: { auth: 'https://orcid.org', api: 'https://api.orcid.org' },
+};
+const LOOPBACK = /^http:\/\/(?:127\.0\.0\.1|\[::1\]):([1-9]\d{0,4})$/;
+
+/** A loopback address with a port a socket can have. */
+function isLoopback(base: string): boolean {
+  const port = LOOPBACK.exec(base)?.[1];
+  return port !== undefined && Number(port) <= 65_535;
+}
+
+/** An ORCID iD's form: four groups of four, the last character a digit or X. */
+const ORCID_ID = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
+
+/** An origin as the browser writes it: scheme, host and any port, nothing else. */
+function isOrigin(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (url.protocol === 'https:' || url.protocol === 'http:') && url.origin === value;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which ORCID the two hosts name, the same one for both, or why neither:
+ * the reason names settings, never their values.
+ */
+function orcidEnvironment(
+  auth: string,
+  api: string
+): { environment: 'sandbox' | 'production' | 'stub' } | { problem: string } {
+  if (auth === ORCID_HOSTS.sandbox.auth && api === ORCID_HOSTS.sandbox.api)
+    return { environment: 'sandbox' };
+  if (auth === ORCID_HOSTS.production.auth && api === ORCID_HOSTS.production.api)
+    return settings.orcidProduction()
+      ? { environment: 'production' }
+      : { problem: "ORCID's production hosts need ORCID_PRODUCTION=1" };
+  if (isLoopback(auth) && isLoopback(api))
+    return settings.orcidStub()
+      ? { environment: 'stub' }
+      : { problem: 'a loopback ORCID needs ORCID_STUB=1' };
+  return { problem: 'ORCID_AUTH_BASE and ORCID_API_BASE are not one allowed ORCID' };
+}
+
+/**
+ * The ORCID feature's settings when it is on (R8): every setting present
+ * and valid, ORCID's hosts on FR-020's allowlist, and ORCID_TEST_PERSON, if
+ * given, well formed and not beside production (FR-022). Otherwise off, with
+ * one reason fit for the start-up line: it names a setting, never a value.
+ * Read when asked, as the other settings are.
+ */
+export function orcidSettings() {
+  const required = {
+    ORCID_CLIENT_ID: settings.orcidClientId(),
+    ORCID_CLIENT_SECRET: settings.orcidClientSecret(),
+    ORCID_AUTH_BASE: settings.orcidAuthBase(),
+    ORCID_API_BASE: settings.orcidApiBase(),
+    ORCID_REDIRECT_URI: settings.orcidRedirectUri(),
+    SITE_ORIGIN: settings.siteOrigin(),
+    WORK_SITE_ORIGIN: settings.workSiteOrigin(),
+    ORCID_CLAIM_LOG: settings.orcidClaimLog(),
+  };
+  const off = (problem: string) => ({ enabled: false as const, problem });
+  const missing = Object.entries(required).find(([, value]) => !value.trim());
+  if (missing) return off(`${missing[0]} is not set`);
+
+  const hosts = orcidEnvironment(required.ORCID_AUTH_BASE, required.ORCID_API_BASE);
+  if ('problem' in hosts) return off(hosts.problem);
+  for (const name of ['SITE_ORIGIN', 'WORK_SITE_ORIGIN'] as const)
+    if (!isOrigin(required[name])) return off(`${name} is not an origin`);
+  if (required.ORCID_REDIRECT_URI !== `${required.SITE_ORIGIN}/content/orcid/callback`)
+    return off('ORCID_REDIRECT_URI is not SITE_ORIGIN/content/orcid/callback');
+  if (!path.isAbsolute(required.ORCID_CLAIM_LOG)) return off('ORCID_CLAIM_LOG is not absolute');
+
+  let testPerson: { orcid: string; dbId: number } | undefined;
+  const mapping = settings.orcidTestPerson();
+  if (mapping) {
+    // "Production settings" are ORCID's production hosts: ORCID_PRODUCTION=1
+    // beside the sandbox's writes to no real record.
+    if (hosts.environment === 'production')
+      return off('ORCID_TEST_PERSON is refused with production ORCID');
+    const [orcid = '', dbId = ''] = mapping.split(':');
+    if (
+      !ORCID_ID.test(orcid) ||
+      !/^[1-9]\d*$/.test(dbId) ||
+      !Number.isSafeInteger(Number(dbId)) ||
+      mapping.split(':').length !== 2
+    )
+      return off('ORCID_TEST_PERSON is not <ORCID iD>:<dbId>');
+    testPerson = { orcid, dbId: Number(dbId) };
+  }
+
+  return {
+    enabled: true as const,
+    environment: hosts.environment,
+    clientId: required.ORCID_CLIENT_ID,
+    clientSecret: required.ORCID_CLIENT_SECRET,
+    authBase: required.ORCID_AUTH_BASE,
+    apiBase: required.ORCID_API_BASE,
+    redirectUri: required.ORCID_REDIRECT_URI,
+    siteOrigin: required.SITE_ORIGIN,
+    workSiteOrigin: required.WORK_SITE_ORIGIN,
+    claimLog: required.ORCID_CLAIM_LOG,
+    testPerson,
+  };
+}
