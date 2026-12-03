@@ -98,12 +98,17 @@ async function discard(response: Response) {
   await response.body?.cancel().catch(() => {});
 }
 
-/** The body as JSON, or undefined when it is not JSON or times out. */
-async function json(response: Response): Promise<unknown> {
+/**
+ * The body as JSON: undefined when it is not JSON, and `too-long` when the
+ * time limit, which covers the body too, runs out while it is read.
+ */
+async function json(response: Response): Promise<{ value: unknown } | Failure> {
   try {
-    return await response.json();
-  } catch {
-    return undefined;
+    return { value: await response.json() };
+  } catch (error) {
+    return (error as Error).name === 'TimeoutError'
+      ? { failure: 'too-long' }
+      : { value: undefined };
   }
 }
 
@@ -155,7 +160,13 @@ export async function exchangeCode(
     body: form,
   });
   if ('failure' in response) return { refused: 'exchange' };
-  const body = response.ok ? await json(response) : (await discard(response), undefined);
+  if (response.status !== 200) {
+    await discard(response);
+    return { refused: 'exchange' };
+  }
+  const read = await json(response);
+  if ('failure' in read) return { refused: 'exchange' };
+  const body = read.value;
   const token = field(body, 'access_token');
   const iD = field(body, 'orcid');
   const scope = field(body, 'scope');
@@ -217,7 +228,9 @@ export async function addWorks(
     await discard(response);
     return stopped ?? { failure: 'unavailable' };
   }
-  const items = field(await json(response), 'bulk');
+  const read = await json(response);
+  if ('failure' in read) return read;
+  const items = field(read.value, 'bulk');
   if (!Array.isArray(items) || items.length !== works.length) return { failure: 'unavailable' };
   return items.map((item): BulkItem => {
     const putCode = field(item, 'work', 'put-code');
@@ -250,7 +263,9 @@ export async function listWorks(iD: string, token: string): Promise<OrcidWork[] 
     await discard(response);
     return stopped ?? { failure: 'unavailable' };
   }
-  const groups = field(await json(response), 'group');
+  const read = await json(response);
+  if ('failure' in read) return read;
+  const groups = field(read.value, 'group');
   if (!Array.isArray(groups)) return { failure: 'unavailable' };
   const works: OrcidWork[] = [];
   for (const group of groups) {

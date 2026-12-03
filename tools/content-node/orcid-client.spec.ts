@@ -31,7 +31,13 @@ interface Seen {
   body: string;
 }
 let seen: Seen[] = [];
-let answer: (request: Seen) => { status: number; body?: unknown; delayMs?: number } = () => ({
+/** What the server answers: after delayMs, or with its headers at once and its body after stallMs. */
+let answer: (request: Seen) => {
+  status: number;
+  body?: unknown;
+  delayMs?: number;
+  stallMs?: number;
+} = () => ({
   status: 500,
 });
 let server: Server;
@@ -49,7 +55,13 @@ beforeAll(async () => {
         body,
       };
       seen.push(one);
-      const { status, body: out, delayMs = 0 } = answer(one);
+      const { status, body: out, delayMs = 0, stallMs } = answer(one);
+      if (stallMs !== undefined) {
+        response.writeHead(status, { 'Content-Type': 'application/json' });
+        response.write('{');
+        setTimeout(() => response.destroyed || response.end('}'), stallMs);
+        return;
+      }
       setTimeout(() => {
         if (response.destroyed) return;
         response.writeHead(status, { 'Content-Type': 'application/json' });
@@ -214,6 +226,7 @@ describe('exchangeCode', () => {
     ['no iD', { status: 200, body: { ...granted, orcid: 'someone' } }],
     ['no JSON', { status: 200 }],
     ['a server error', { status: 500 }],
+    ['a 201', { status: 201, body: granted }],
   ])('is `exchange` on %s', async (_, reply) => {
     answer = () => reply;
     expect(await exchangeCode('placeholder-code')).toEqual({ refused: 'exchange' });
@@ -314,6 +327,21 @@ describe('addWorks', () => {
     answer = () => ({ status: 200, body: { bulk: [] }, delayMs: 1000 });
     expect(await addWorks(ID, TOKEN, [work('R-HSA-1')])).toEqual({ failure: 'too-long' });
   });
+
+  it('is `too-long` when the answer stalls after its headers', async () => {
+    given({ ORCID_TIMEOUT_MS: '100' });
+    answer = () => ({ status: 200, stallMs: 1000 });
+    expect(await addWorks(ID, TOKEN, [work('R-HSA-1')])).toEqual({ failure: 'too-long' });
+  });
+
+  it.each([
+    ['a string', '11'],
+    ['a fraction', 1.5],
+    ['none', undefined],
+  ])('counts a work as failed when its put-code is %s', async (_, putCode) => {
+    answer = () => ({ status: 200, body: { bulk: [{ work: { 'put-code': putCode } }] } });
+    expect(await addWorks(ID, TOKEN, [work('R-HSA-1')])).toEqual([{ outcome: 'failed' }]);
+  });
 });
 
 describe('listWorks', () => {
@@ -378,10 +406,22 @@ describe('listWorks', () => {
   it.each([
     [{ status: 401 }, 'signed-out'],
     [{ status: 500 }, 'unavailable'],
+    [{ status: 429 }, 'unavailable'],
     [{ status: 200, body: { group: 'none' } }, 'unavailable'],
+    [{ status: 200, delayMs: 1000 }, 'too-long'],
+    [{ status: 200, stallMs: 1000 }, 'too-long'],
   ])('fails on %j', async (reply, failure) => {
+    given({ ORCID_TIMEOUT_MS: '100' });
     answer = () => reply;
     expect(await listWorks(ID, TOKEN)).toEqual({ failure });
+  });
+
+  it('leaves out a url ORCID does not give', async () => {
+    const { url: _, ...withoutUrl } = summary(5, 'R-HSA-5', CLIENT);
+    answer = () => ({ status: 200, body: { group: [{ 'work-summary': [withoutUrl] }] } });
+    const works = await listWorks(ID, TOKEN);
+    expect(Array.isArray(works) && works[0]).not.toHaveProperty('url');
+    expect(works).toMatchObject([{ putCode: 5 }]);
   });
 });
 
@@ -392,10 +432,17 @@ describe('deleteWork', () => {
     [403, 'failed'],
     [401, { failure: 'signed-out' }],
     [502, { failure: 'unavailable' }],
+    [429, { failure: 'unavailable' }],
   ])('deletes one work: %i is %j', async (status, outcome) => {
     answer = () => ({ status });
     expect(await deleteWork(ID, TOKEN, 42)).toEqual(outcome);
     expect(seen[0]).toMatchObject({ method: 'DELETE', url: `/v3.0/${ID}/work/42` });
     expect(seen[0]?.headers['authorization']).toBe(`Bearer ${TOKEN}`);
+  });
+
+  it('is `too-long` when ORCID does not answer in time', async () => {
+    given({ ORCID_TIMEOUT_MS: '100' });
+    answer = () => ({ status: 204, delayMs: 1000 });
+    expect(await deleteWork(ID, TOKEN, 42)).toEqual({ failure: 'too-long' });
   });
 });
