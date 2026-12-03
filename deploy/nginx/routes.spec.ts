@@ -234,15 +234,16 @@ const NOT_YET_ROUTED: Record<string, string> = {
   // Routed on beta alone (dev.conf) until the release and production run the
   // PDF service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
-  // Routed on beta alone (dev.conf) until the release server and production
-  // have their PSICQUIC cache folder: see "the PSICQUIC queries, on beta
-  // alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf) until
+  // production has its PSICQUIC cache folder: see "the PSICQUIC queries, on
+  // beta and the release server" below.
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
-  // Routed on beta alone (dev.conf) until each other server's token store is
-  // converted and compared: see "the custom interactors, on beta alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf) until
+  // production's token store is converted and compared: see "the custom
+  // interactors, on beta and the release server" below.
   '/ContentService/interactors/token/{token}': 'spec 033 T025a',
   '/ContentService/interactors/upload/tuple/form': 'spec 033 T025a',
   '/ContentService/interactors/upload/tuple/content': 'spec 033 T025a',
@@ -416,12 +417,12 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
 });
 
 /**
- * The PSICQUIC queries are node's on beta alone (spec 033 T016): node keeps
- * their answers a day in a cache folder the release server and production do
- * not have yet, and without it every visitor's request would go to the
+ * The PSICQUIC queries are node's on beta (spec 033 T016) and the release
+ * server (T016a): node keeps their answers a day in a cache folder production
+ * does not have yet, and without it every visitor's request would go to the
  * third-party services. Locally and through the dev proxy too, as on beta.
  */
-describe('the PSICQUIC queries, on beta alone', () => {
+describe('the PSICQUIC queries, on beta and the release server', () => {
   const QUERIES = [
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/summary/',
@@ -444,27 +445,28 @@ describe('the PSICQUIC queries, on beta alone', () => {
     return [...parse(text.slice(0, at)), ...locations];
   };
   for (const url of QUERIES) {
-    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', true]);
+      ]).toEqual([url, 'node', 'node', 'node', true]);
     });
-    for (const name of ['release.conf', 'production.conf'])
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
   }
   for (const url of NEIGHBOURS)
     it(`leaves ${url} to Java everywhere`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'tomcat', 'tomcat', false]);
     });
 });
 
@@ -536,14 +538,14 @@ function applied(file: string, within: Location[], url: string, name: string, fa
 }
 
 /**
- * The custom interactors' uploads and token reads are node's on beta alone
- * (spec 033 T026): each other server's token store is converted and compared
- * first (T025), then the route moves there (T025a). Locally and through the dev proxy too, as on beta. An upload
+ * The custom interactors' uploads and token reads are node's on beta (spec
+ * 033 T026) and the release server (T025a): production's token store is
+ * converted and compared first (T025), then the route moves there. Locally and through the dev proxy too, as on beta. An upload
  * reaches node whole wherever it is answered: request buffering on, and no
  * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
  * (research R6), never nginx's, and never one cut off on the way.
  */
-describe('the custom interactors, on beta alone', () => {
+describe('the custom interactors, on beta and the release server', () => {
   const UPLOADS = [
     '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/upload/tuple/form/',
@@ -574,27 +576,28 @@ describe('the custom interactors, on beta alone', () => {
     return [...parse(text.slice(0, at)), ...locations];
   };
   for (const url of [...UPLOADS, ...TOKENS]) {
-    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', true]);
+      ]).toEqual([url, 'node', 'node', 'node', true]);
     });
-    for (const name of ['release.conf', 'production.conf'])
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
   }
   for (const url of NEIGHBOURS)
     it(`leaves ${url} to Java everywhere`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'tomcat', 'tomcat', false]);
     });
 
   // The release server's own locations (site-local/release/*.conf, inside its
