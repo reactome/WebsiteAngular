@@ -28,7 +28,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath, URLSearchParams } from 'node:url';
 import { configured, close } from './graph.ts';
-import { settings } from './settings.ts';
+import { orcidSettings, settings } from './settings.ts';
 import { defaultLabel, emptyAnswer, label, redirectLabel, setLabel } from './cache-label.ts';
 import { solrConfigured } from './solr.ts';
 import { storeState } from './custom-interactors-store.ts';
@@ -823,6 +823,11 @@ if (startedDirectly()) {
       `  solr: ${solrConfigured() ? 'configured' : 'MISSING (set SOLR_URL/USER/PASSWORD)'}`
     );
     console.log(`  endpoints: ${endpoints.length}`);
+    // ORCID's settings never reach the log, only whether they turn it on.
+    const orcid = orcidSettings();
+    console.log(
+      `  orcid: ${orcid.enabled ? `on (${orcid.environment})` : `off (${orcid.problem})`}`
+    );
     // Unset or missing, every upload and token read is the 503: say so here.
     void storeState().then((state) => console.log(`  custom interactors' store: ${state}`));
   });
