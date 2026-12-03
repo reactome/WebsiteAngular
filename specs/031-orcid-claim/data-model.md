@@ -25,11 +25,11 @@ Kept apart from sessions: at most five per browser (a sixth drops the oldest) an
 | `orcid`      | string  | From ORCID's token answer, `NNNN-NNNN-NNNN-NNNX`                                                                                       |
 | `name`       | string  | From ORCID's token answer; may be empty (the researcher's choice at ORCID)                                                             |
 | `token`      | string  | The access token                                                                                                                       |
-| `scope`      | string  | Must include `/activities/update`                                                                                                      |
-| `expiresAt`  | number  | From ORCID's `expires_in`; a session past it ends                                                                                      |
 | `signedInAt` | number  | Absolute limit: 8 hours                                                                                                                |
 | `lastSeenAt` | number  | Idle limit: 30 minutes                                                                                                                 |
 | `jobRunning` | boolean | Set by `orcid-jobs` while the session's job runs: the idle limit is suspended, and ending the session leaves its revocation to the job |
+
+The scope is checked at the exchange (a grant without `/activities/update` is refused, so no session holds one), and ORCID's `expires_in` (about 20 years, R5) is never reached within the 8 hours, so neither is kept.
 
 ### Job (`tools/content-node/orcid-jobs.ts`)
 
