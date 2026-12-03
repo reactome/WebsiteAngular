@@ -22,14 +22,29 @@ import type { OrcidError, OrcidErrorCode } from '../../projects/contract/orcid.t
 const CALLBACK = '/content/orcid/callback';
 
 /** What each error says: fit to show, never ORCID's words or a stack. */
-const MESSAGES: Partial<Record<OrcidErrorCode, string>> = {
+const MESSAGES: Record<OrcidErrorCode, string> = {
   'orcid.disabled': 'Claiming works with ORCID is not available on this site.',
+  'orcid.signed-out': 'Your ORCID sign-in has ended; please sign in again.',
   'orcid.origin': 'This request did not come from the Reactome site.',
   'orcid.bad-request': 'The request was not understood.',
   'orcid.too-large': 'The request is too large.',
   'orcid.not-found': 'There is no such ORCID address.',
-  'orcid.failed': 'Something went wrong. Please try again.',
+  'orcid.person-not-found': 'There is no such Person in Reactome.',
+  'orcid.person-without-orcid': 'This Person page has no ORCID iD recorded.',
+  'orcid.person-mismatch': 'You can claim works only on your own Person page.',
+  'orcid.job-running': 'A claim or removal is already running for your ORCID record.',
+  'orcid.no-job': 'Nothing has been claimed or removed in this sign-in.',
+  'orcid.nothing-to-remove': 'Your ORCID record has no works that Reactome added.',
+  'orcid.unavailable': 'ORCID did not answer; please try again later.',
+  'orcid.too-long': 'ORCID took too long to answer; please try again later.',
+  'orcid.failed': 'Something went wrong; please try again.',
 };
+
+/** The longest return the sign-in keeps: a longer one is the home page. */
+export const RETURN_LIMIT = 2048;
+
+/** Methods that change nothing, and so need no Origin check. */
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 /**
  * Whether a path is the router's: `/orcid`, anything under `/orcid/`, or
@@ -53,7 +68,7 @@ export function isOrcidPath(path: string): boolean {
  * too.
  */
 export function safeReturn(raw: string | undefined, siteOrigin: string): string {
-  if (!raw) return '/';
+  if (!raw || raw.length > RETURN_LIMIT) return '/';
   let url: URL;
   try {
     url = new URL(raw, `${siteOrigin}/`);
@@ -66,7 +81,11 @@ export function safeReturn(raw: string | undefined, siteOrigin: string): string 
   if (url.pathname.startsWith('//')) return '/';
   let decoded: string;
   try {
-    decoded = decodeURIComponent(url.pathname).toLowerCase();
+    // Repeated slashes merged, as nginx merges them before it matches a
+    // location: `/content//orcid/callback` is the callback there.
+    decoded = decodeURIComponent(url.pathname)
+      .toLowerCase()
+      .replace(/\/{2,}/g, '/');
   } catch {
     return '/';
   }
@@ -77,7 +96,7 @@ export function safeReturn(raw: string | undefined, siteOrigin: string): string 
 
 /** Answers an `OrcidError`. */
 function fail(response: express.Response, status: number, code: OrcidErrorCode) {
-  const body: OrcidError = { status, code, message: MESSAGES[code] ?? '' };
+  const body: OrcidError = { status, code, message: MESSAGES[code] };
   noStore(response);
   response.status(status).json(body);
 }
@@ -116,12 +135,13 @@ export function orcidRouter() {
     next();
   });
 
-  // First, before any session or body is looked at (C8). With the feature
-  // off there is no site origin to match, so every POST is refused.
+  // First, before any session or body is looked at (C8): every POST, and
+  // any other method that is not GET, HEAD or OPTIONS, so a route added
+  // later cannot miss it. With the feature off there is no site origin to
+  // match and nothing to protect: the routes answer orcid.disabled (C16).
   router.use((request, response, next) => {
-    if (request.method !== 'POST') return next();
-    if (!orcid.enabled || request.get('Origin') !== orcid.siteOrigin)
-      return fail(response, 403, 'orcid.origin');
+    if (!orcid.enabled || SAFE_METHODS.has(request.method)) return next();
+    if (request.get('Origin') !== orcid.siteOrigin) return fail(response, 403, 'orcid.origin');
     next();
   });
 

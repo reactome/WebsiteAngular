@@ -9,10 +9,21 @@ import type * as Sessions from './sessions.ts';
 
 /** Set by a test to make the sign-in throw, as a mistake of ours would. */
 const broken = vi.hoisted(() => ({ signIn: false }));
+/** Every pending sign-in the router starts: what it keeps for the callback. */
+const started = vi.hoisted(() => [] as { verifier: string | undefined; returnTo: string }[]);
 vi.mock('./sessions.ts', async (importOriginal) => {
   const original = await importOriginal<typeof Sessions>();
   return {
     ...original,
+    createSessionStore: (...args: Parameters<typeof original.createSessionStore>) => {
+      const store = original.createSessionStore(...args);
+      const startPending = store.startPending.bind(store);
+      store.startPending = (browser, sign) => {
+        started.push(sign);
+        return startPending(browser, sign);
+      };
+      return store;
+    },
     pendingCookie: (...args: Parameters<typeof original.pendingCookie>) => {
       if (broken.signIn) throw new Error('placeholder failure');
       return original.pendingCookie(...args);
@@ -75,6 +86,7 @@ async function orcidError(response: Response) {
 
 beforeEach(() => {
   logged = [];
+  started.length = 0;
   vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
     logged.push(args.map(String).join(' '));
   });
@@ -181,6 +193,11 @@ describe("the sign-in's return (C5, FR-011)", () => {
     ['/content/orcid/callback/?code=x', '/'],
     ['/content/%6Frcid/callback', '/'],
     ['/orcidx', '/orcidx'],
+    ['/content//orcid/callback?code=x', '/'],
+    ['/content/orcid//callback', '/'],
+    ['/orcid//sign-in', '/'],
+    [`/${'x'.repeat(2047)}`, `/${'x'.repeat(2047)}`],
+    [`/${'x'.repeat(2048)}`, '/'],
     ['/%E0%A4%A', '/'],
   ];
   for (const [raw, expected] of cases)
@@ -188,9 +205,20 @@ describe("the sign-in's return (C5, FR-011)", () => {
       expect(safeReturn(raw, SITE)).toBe(expected);
     });
 
-  it('takes one return: a repeated one is none', async () => {
+  it('keeps the checked return for the callback, never the raw one', async () => {
     await serve(SETTINGS);
+    for (const raw of ['/content/detail/R-HSA-1?x=1#y', '//evil.example/x', '/orcid/sign-in'])
+      expect((await get(`/orcid/sign-in?return=${encodeURIComponent(raw)}`)).status).toBe(302);
+    // Repeated, the return is none.
     expect((await get('/orcid/sign-in?return=/a&return=/b')).status).toBe(302);
+    expect(started.map((sign) => sign.returnTo)).toEqual([
+      '/content/detail/R-HSA-1?x=1#y',
+      '/',
+      '/',
+      '/',
+    ]);
+    // A verifier for every sign-in: the challenge sent is its S256.
+    expect(started.every((sign) => /^[A-Za-z0-9_-]{43}$/.test(sign.verifier ?? ''))).toBe(true);
   });
 });
 
@@ -216,13 +244,24 @@ describe('the Origin check (C8)', () => {
     expect((await orcidError(response))['code']).toBe('orcid.not-found');
   });
 
-  it('refuses every POST with the feature off', async () => {
+  for (const method of ['PUT', 'PATCH', 'DELETE'])
+    it(`refuses a ${method} from another origin too`, async () => {
+      const response = await fetch(`${base}/orcid/claim`, {
+        method,
+        headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' },
+        body: `{${'x'.repeat(2000)}`,
+      });
+      expect(response.status).toBe(403);
+      expect((await orcidError(response))['code']).toBe('orcid.origin');
+    });
+
+  it("leaves a POST to the routes with the feature off: never 'not from the site' (C16)", async () => {
     await new Promise((resolve) => server?.close(resolve));
     for (const name of Object.keys(SETTINGS)) delete process.env[name];
     await serve(undefined);
     const response = await post('/orcid/claim', '{}', { Origin: SITE });
-    expect(response.status).toBe(403);
-    expect((await orcidError(response))['code']).toBe('orcid.origin');
+    expect(response.status).toBe(404);
+    expect((await orcidError(response))['code']).not.toBe('orcid.origin');
   });
 });
 
