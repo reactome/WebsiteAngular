@@ -17,12 +17,10 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { type PlaceholderAccount, PLACEHOLDER_RESEARCHER } from './placeholders.ts';
 
-/** A placeholder account: ORCID's documented example iD, a placeholder name. */
-export interface StubAccount {
-  orcid: string;
-  name: string;
-}
+/** A placeholder account (placeholders.ts). */
+export type StubAccount = PlaceholderAccount;
 
 /** One work in a record, as the stub keeps it. */
 interface Held {
@@ -52,7 +50,7 @@ export interface StubOptions {
   workOrigin?: string;
 }
 
-const PLACEHOLDER: StubAccount = { orcid: '0000-0002-1825-0097', name: 'Placeholder Researcher' };
+const PLACEHOLDER: StubAccount = PLACEHOLDER_RESEARCHER;
 const SCOPE = '/activities/update';
 const MEDIA = 'application/vnd.orcid+json';
 const STABLE_ID = /^R-[A-Z]{3}-\d+$/;

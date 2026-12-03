@@ -1,0 +1,151 @@
+{
+  "_note": "Placeholder Persons for the ORCID claim tests (spec 031 T007). Every name and iD is on tools/orcid-stub/placeholders.ts's list (C27); the events are invented. A reaction with a DOI (which a work never carries) and an event in both an authored and a reviewed list are there on purpose.",
+  "persons": [
+    {
+      "dbId": 9000001,
+      "displayName": "Placeholder, Researcher",
+      "orcidId": "0000-0002-1825-0097",
+      "authoredPathways": [
+        {
+          "dbId": 9100001,
+          "stId": "R-HSA-9100001",
+          "displayName": "Placeholder pathway 1",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Pathway", "Event", "DatabaseObject"],
+          "doi": "10.3180/R-HSA-9100001.1"
+        },
+        {
+          "dbId": 9100002,
+          "stId": "R-HSA-9100002",
+          "displayName": "Placeholder pathway 2",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Pathway", "Event", "DatabaseObject"],
+          "doi": "10.3180/R-HSA-9100002.1"
+        }
+      ],
+      "reviewedPathways": [
+        {
+          "dbId": 9100002,
+          "stId": "R-HSA-9100002",
+          "displayName": "Placeholder pathway 2",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Pathway", "Event", "DatabaseObject"],
+          "doi": "10.3180/R-HSA-9100002.1"
+        },
+        {
+          "dbId": 9100003,
+          "stId": "R-HSA-9100003",
+          "displayName": "Placeholder pathway 3",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Pathway", "Event", "DatabaseObject"]
+        }
+      ],
+      "authoredReactions": [
+        {
+          "dbId": 9100011,
+          "stId": "R-HSA-9100011",
+          "displayName": "Placeholder reaction 11",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Reaction",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Reaction", "Event", "DatabaseObject"]
+        },
+        {
+          "dbId": 9100012,
+          "stId": "R-HSA-9100012",
+          "displayName": "Placeholder reaction 12",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Reaction",
+          "dateTime": "",
+          "authorDbId": 9000001,
+          "labels": ["Reaction", "Event", "DatabaseObject"]
+        }
+      ],
+      "reviewedReactions": [
+        {
+          "dbId": 9100013,
+          "stId": "R-HSA-9100013",
+          "displayName": "Placeholder reaction 13",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Reaction",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000001,
+          "labels": ["Reaction", "Event", "DatabaseObject"],
+          "doi": "10.3180/R-HSA-9100013.1"
+        }
+      ]
+    },
+    {
+      "dbId": 9000002,
+      "displayName": "Placeholder, Curator",
+      "orcidId": "0000-0000-0000-0036",
+      "authoredPathways": [],
+      "reviewedPathways": [
+        {
+          "dbId": 9100004,
+          "stId": "R-HSA-9100004",
+          "displayName": "Placeholder pathway 4",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000002,
+          "labels": ["Pathway", "Event", "DatabaseObject"]
+        }
+      ],
+      "authoredReactions": [],
+      "reviewedReactions": []
+    },
+    {
+      "dbId": 9000003,
+      "displayName": "Placeholder, Third",
+      "orcidId": "0000-0000-0000-0028",
+      "authoredPathways": [
+        {
+          "dbId": 9100005,
+          "stId": "R-HSA-9100005",
+          "displayName": "Placeholder pathway 5",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000003,
+          "labels": ["Pathway", "Event", "DatabaseObject"]
+        }
+      ],
+      "reviewedPathways": [],
+      "authoredReactions": [],
+      "reviewedReactions": []
+    },
+    {
+      "dbId": 9000004,
+      "displayName": "Placeholder, Without iD",
+      "authoredPathways": [
+        {
+          "dbId": 9100006,
+          "stId": "R-HSA-9100006",
+          "displayName": "Placeholder pathway 6",
+          "speciesName": "Homo sapiens",
+          "schemaClass": "Pathway",
+          "dateTime": "2019-06-06 10:20:30",
+          "authorDbId": 9000004,
+          "labels": ["Pathway", "Event", "DatabaseObject"]
+        }
+      ],
+      "reviewedPathways": [],
+      "authoredReactions": [],
+      "reviewedReactions": []
+    }
+  ]
+}
