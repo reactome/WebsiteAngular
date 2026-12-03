@@ -66,6 +66,8 @@ const PATHS = [
   // content-node's two folders for the interactor operations (spec 033 T006).
   '/data/psicquic-cache',
   '/data/custom-interactors',
+  // The guide's second content-node's token store, for the comparison (§10.2).
+  '/data/parity',
   '/etc/nginx-reactome',
   '/etc/cron.d/certbot',
   '/root/.cache/ms-playwright',

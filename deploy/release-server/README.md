@@ -61,7 +61,7 @@ LETSENCRYPT_DIR=/etc/letsencrypt
 CERTBOT_WEBROOT=<a folder certbot writes challenges to>
 NGINX_SITE_LOCAL=<the server's own nginx folder>
 PSICQUIC_CACHE_DIR=<a folder outside the checkout, owned by CONTENT_NODE_UID>   # §10
-# CUSTOM_INTERACTORS_DIR=<the converted token store>   # only at §10's step 2.5
+# CUSTOM_INTERACTORS_DIR=<the converted token store>   # only at §10.2 step 5
 # EXPRESSION_FILES_DIR=<the expression files' folder>  # unset: the Expression tab answers 503
 ```
 
@@ -421,7 +421,7 @@ time per service, for all visitors together), so the route moves only once it is
 2. Set `PSICQUIC_CACHE_DIR` to it in `.env`, and `docker compose up -d content-node`.
 3. Check: `docker compose exec content-node ls -ld /data/psicquic-cache` shows it
    writable by the service's user, and `docker compose exec content-node env | grep
-^PSICQUIC_CACHE=` names `/data/psicquic-cache` (empty if `.env` did not take).
+^PSICQUIC_CACHE=` (the container's name, not `.env`'s) names `/data/psicquic-cache`; empty, `.env` did not take.
 
 ### 10.2 The custom interactors' token store (T018, T025, T025a)
 
@@ -430,7 +430,11 @@ as a Kryo `.bin` file per token in its own folder (the ContentService's custom
 interactors setting). Node reads JSON. Old overlay links name tokens, so every token
 Java can read must open on node with the same answer.
 
-1. **Copy** Java's store to a folder outside the checkout, and check the copy's names
+0. **Room.** Check the store's size (`du -sh <Java's folder>`) and the free space where the
+   copies will go: steps 1 to 5 hold up to three copies of it, each with its JSON beside it.
+1. **Copy** Java's store to a folder outside the checkout, keeping names, sizes and times
+   (`sudo rsync -a <Java's folder>/ <copy>/`, then `sudo chown -R "$(id -u):$(id -g)"
+<copy>`, since Java's folder is likely its Tomcat user's), and check the copy's names
    and sizes equal the original's. Never write to the folder Java uses.
 2. **Convert the copy** with the library service's image built from this checkout
    (`docker compose build java-library`; its name from `docker compose config --images
@@ -449,15 +453,26 @@ java-library`), with no network, as the copy's owner:
    seconds, and stop here if any answers 200.
 
 3. **Java's charset.** A token is the MD5 of an upload's name and content in Java's
-   default charset: check the Tomcat service's `LANG` and any `-Dfile.encoding`
-   (`systemctl show <tomcat unit> -p Environment`, and its `JAVA_OPTS`). Beta's is
-   UTF-8 (`LANG=C.UTF-8`, no `-Dfile.encoding`). Report it; if it is not UTF-8, stop:
-   new uploads would get other tokens from node than from Java.
-4. **Parity** (quickstart §3, as research R11 did it on beta). Start a second
-   content-node from the running image on a spare loopback port, with this server's
-   graph settings and `CUSTOM_INTERACTORS` at a scratch copy of the converted folder
-   (never the running service's settings). Then for every converted token, one request
-   at a time and at least half a second apart, send `POST
+   default charset. Ask the running JVM: `sudo jcmd <Tomcat's pid> VM.system_properties |
+grep -E 'file.encoding|sun.jnu.encoding'` (a setting in Tomcat's `setenv.sh` or the service's defaults file
+   is missed by `systemctl show`). Beta's is UTF-8 (`LANG=C.UTF-8`, no
+   `-Dfile.encoding`). Report it; if it is not UTF-8, stop: new uploads would get other
+   tokens from node than from Java.
+4. **Parity** (quickstart §3, as research R11 did it on beta). Copy the converted folder
+   to a scratch folder writable by `CONTENT_NODE_UID`, and start a second content-node
+   beside the running one, from the same image and settings, on a spare loopback port,
+   reading the scratch copy:
+
+   ```sh
+   docker compose run -d --rm --no-deps --name content-node-parity \
+     -e CONTENT_NODE_PORT=<spare port> -e CUSTOM_INTERACTORS=/data/parity \
+     -e PSICQUIC_CACHE= -e TOKEN_READ_RATE_PER_MINUTE=1000 \
+     -v <scratch>:/data/parity content-node
+   ```
+
+   It runs as `CONTENT_NODE_UID` and shares the host's network, so a forgotten
+   `CONTENT_NODE_PORT` would clash with the running service's. Then for every converted
+   token, one request at a time and at least 0.6 seconds apart, send `POST
 /ContentService/interactors/token/<token>` with the identifiers its pairs name plus
    three it does not (a body of identifiers, one per line, `Content-Type: text/plain`)
    to Java (through Tomcat, with the public `Host`) and to that node, and compare the
@@ -466,20 +481,34 @@ java-library`), with no network, as the copy's owner:
    PSICQUIC service that fails answers node's 502 (504 when it timed out) where Java
    answers 500, with Java's message; a service at a private or loopback address is
    refused by node. Anything else: stop, and report the token's kind and the
-   difference, not its content. Stop the second node.
-5. **Set the store**, just before the route moves (a token Java stores after the copy
-   would otherwise be missing): copy Java's store again, convert it (step 2), check
-   its counts are the first run's plus any tokens added since, put the converted folder
-   where it will stay (outside the checkout, owned by `CONTENT_NODE_UID`), set
-   `CUSTOM_INTERACTORS_DIR` to it in `.env`, and `docker compose up -d content-node`.
-   Its log says `custom interactors' store: present, <N> tokens`; `UNSET`, `MISSING` or
-   `UNREADABLE` means every upload and token read would answer 503 once routed.
+   difference, not its content. Then `docker stop content-node-parity`, and remove the
+   scratch copy.
+
+5. **Set the store**, once the routing commit (§10.3) is merged and ready to deploy:
+   copy Java's store again (step 1) and convert it (step 2), and compare its counts with
+   the first run's (tokens Java stored since are new; any its own cap removed are gone).
+   Put the converted folder where it will stay, outside the checkout, owned by
+   `CONTENT_NODE_UID` (`sudo chown -R`). The service counts Java's `.bin` files toward
+   its cap (2.5 GB, making room past 2 GiB, the least recently read first): if `du -sh`
+   of the folder is over 1 GiB, remove its `.bin` files (node reads only the `.json`).
+   Set `CUSTOM_INTERACTORS_DIR` to it in `.env`, and `docker compose up -d
+content-node`. Its log says `custom interactors' store: present, <N> tokens`;
+   `UNSET`, `MISSING` or `UNREADABLE` means every upload and token read would answer
+   503 once routed.
+6. **Right after the route is deployed** (§10.3), catch up on what Java stored in
+   between: copy into the store each `.bin` in Java's folder newer than step 5's copy
+   (`find <Java's folder> -name '*.bin' -newer <a file step 5 copied>`),
+   and run step 2 on the store itself as `CONTENT_NODE_UID` (`--user` that uid). It
+   converts only those: a token with a `.json` already is left as it is and listed
+   among the failures, so this run's failures are not the first run's. Remove those
+   `.bin` files too if step 5 did. From then on Java stores nothing: every upload goes
+   to node.
 
 ### 10.3 The route
 
-Once 10.1 (for the PSICQUIC queries) or 10.2 (for the custom interactors) is done and
-reported, the repository routes that part here: spec 033 T016a and T025a move the
-locations from beta's `dev.conf` into the shared routes. Deploy that commit (§7), then:
+Once 10.1 (for the PSICQUIC queries) and steps 0 to 4 of 10.2 (for the custom interactors) are done and
+reported, the repository routes them here: spec 033 T016a and T025a add beta's
+locations for them (`dev.conf`) to this server's `release.conf`. Do 10.2's step 5, deploy that commit (§7), do 10.2's step 6 at once, then:
 
 - `docker compose exec nginx nginx -t`;
 - one pathway's interactors in the Pathway Browser from a PSICQUIC resource, twice: the
