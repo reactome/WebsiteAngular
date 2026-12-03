@@ -95,7 +95,7 @@ export interface OrcidWork {
   /** ORCID's work type, `data-set` for every work Reactome adds. */
   type: string;
   url?: string;
-  /** ISO 8601, ORCID's. */
+  /** ISO 8601, ORCID's; empty when ORCID gives none. */
   createdDate: string;
   lastModifiedDate: string;
 }
