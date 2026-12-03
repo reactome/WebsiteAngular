@@ -16,17 +16,17 @@ Port the old website's ORCID module (sign in with ORCID, claim one's authored an
 
 **Storage**: sessions in memory (R3); the claim log, a JSON-lines file appended to on the server, at the path `ORCID_CLAIM_LOG` names (FR-023, R10). No database.
 
-**Testing**: vitest for the service (stub ORCID on loopback, graph reads replaced as the person specs do); Playwright for the site, with `/ContentService/orcid/**` answered by the test; one whole-flow test of the service and the stub (T026); the sandbox by hand on the test site (quickstart).
+**Testing**: vitest for the service (stub ORCID on loopback, graph reads replaced as the person specs do); Playwright for the site, with `/orcid/**` answered by the test; one whole-flow test of the service and the stub (T026); the sandbox by hand on the test site (quickstart).
 
 **Target Platform**: the content service's container on the host, behind nginx; the site.
 
 **Project Type**: web service family plus site feature, in one repository.
 
-**Performance Goals**: a claim of 3,300 works (34 batches) in under 5 minutes; `authenticated` as cheap as a map lookup.
+**Performance Goals**: a claim of 3,300 works (34 batches) as a background job, its progress readable throughout; no request open more than a few seconds (the CDN ends one at about 100 s); `status` as cheap as a map lookup.
 
 **Constraints**: no token, code, secret or iD in a log, answer or file (FR-007, FR-024); no request to ORCID from any test (FR-021); no Java; a family imports only shared modules (spec 014); answer types in the contract (spec 016); ratchets do not rise; the repository is public, so redirect URIs and hosts are written with placeholders.
 
-**Scale/Scope**: twelve routes (eleven old endpoints, one served at two addresses, one retired), three shared modules, one stub, the Person page's controls, one site route, one form.
+**Scale/Scope**: eight routes of the site's own (contracts/endpoints.md), outside the ContentService; five shared modules; one stub; the Person page's controls, a progress view and one form.
 
 ## Constitution Check
 
@@ -68,44 +68,42 @@ specs/031-orcid-claim/
 
 ```text
 projects/contract/
-├── orcid.ts                       # OrcidStatus, ClaimingSummary, RemovalSummary, OrcidWork, OrcidContactText, OrcidError
-├── routes.ts                      # + the ORCID JSON routes
-└── openapi.json                   # regenerated
+└── orcid.ts                       # OrcidStatus, OrcidClaimRequest, OrcidJob, OrcidWork, OrcidError
 
 tools/content-node/
-├── orcid-endpoints.ts             # the family: login, callback ×2, signout, authenticated, claim ×5, remove, works, let-us-know
-├── orcid-client.ts                # shared: token exchange, revoke, bulk add, list, delete; host pinning; timeouts
-├── orcid-works.ts                 # shared leaf: SimpleEvent → work, the batching, the summary
-├── sessions.ts                    # shared: the in-memory store, cookie, limits
-├── person-lists.ts                # shared: the Person lookup and four lists, moved from person-endpoints.ts
+├── orcid-endpoints.ts             # the ORCID router: status, sign-in, callback, disconnect, claim, remove, job, works
+├── orcid-jobs.ts                  # shared: the background jobs (claim, remove), their counts and limits
+├── orcid-client.ts                # shared: token exchange, revoke, bulk add, list, delete; host allowlist; timeouts
+├── orcid-works.ts                 # shared leaf: SimpleEvent → work, the batching, the counts
+├── sessions.ts                    # shared: the in-memory store, cookie, limits, the job slot
+├── person-lists.ts                # shared: the Person lookup by dbId and the four lists, moved from person-endpoints.ts
 ├── settings.ts                    # + the ORCID settings and the enabled rule
 ├── orcid-claim-log.ts             # shared leaf: the claim log's lines, appended (FR-023)
 ├── contact.ts                     # + the server-added ORCID iD (FR-039)
-├── registry.ts                    # + orcidEndpoints
-├── fixtures/route-order.json      # + the new routes
+├── server.ts                      # + mounts the router at /orcid and /content/orcid/callback, outside /ContentService
 └── orcid*.spec.ts                 # the checks
 
 tools/orcid-stub/
 └── stub.ts                        # startStubOrcid(): authorise page, token, revoke, works (list, add, delete); loopback only
 
 deploy/nginx/
-├── common/routes.conf             # + /ContentService/orcid/ and /content/orcid/callback
+├── common/routes-core.conf        # + /orcid/ and /content/orcid/callback
+├── local.conf                     # + the same two
 ├── dev.conf, release.conf, production.conf   # + limit_req_zone orcid_rate
-└── routes.spec.ts                 # + the zone check
+└── routes.spec.ts, limits.spec.ts # + the agreement and the zone
 proxy.conf.js                      # + the two routes
 
 projects/website-angular/src/app/
-├── orcid/                         # OrcidService (status, sign-in URL, claim, remove, disconnect, contact text)
-├── orcid/orcid-callback.component.*   # the /orcid-callback route
+├── orcid/                         # OrcidService (status, sign-in URL, claim, remove, job, disconnect)
 ├── orcid/orcid-contact.component.*    # "Let us know your ORCID" form
-├── content/detail/person-detail/  # the controls
-└── app.routes.ts                  # + orcid-callback
+├── orcid/orcid-job.component.*        # the progress view and the summaries
+└── content/detail/person-detail/  # the controls, and the sign-in's outcome (?orcid=)
 e2e/orcid.spec.ts                  # the site's checks
 projects/website-angular/content/about/privacy-notice.mdx, documentation/userguide/claim-your-work.mdx
 documentation/declared-differences.md
 ```
 
-**Structure Decision**: one family and three new shared modules in the content service, layered as spec 014 requires: `orcid-works.ts` and `sessions.ts` are leaves; `orcid-client.ts` imports only `settings.ts`; `person-lists.ts` imports what `person-endpoints.ts` imports for its lists today; the family imports these and nothing of another family. The stub is a tool directory of its own because it is a server that both the service's specs and a person running the quickstart start.
+**Structure Decision**: one router, kept as a family (spec 014's rule: it imports only shared modules), and five new shared modules in the content service: `orcid-works.ts`, `orcid-claim-log.ts` and `sessions.ts` are leaves; `orcid-client.ts` imports only `settings.ts`; `orcid-jobs.ts` imports the client, the works, the log and the sessions; `person-lists.ts` imports what `person-endpoints.ts` imports for its lists today; the router imports these and nothing of another family. It is mounted by `server.ts`, not listed in `registry.ts`, because its routes are not the ContentService's and must not get its CORS. The stub is a tool directory of its own because it is a server that both the service's specs and a person running the quickstart start.
 
 ## Complexity Tracking
 

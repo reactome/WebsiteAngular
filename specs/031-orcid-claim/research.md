@@ -10,17 +10,26 @@ Decisions taken in writing this spec, each with what was considered. Sources: da
 
 **Rejected**: the Java ContentService (decided against); a separate service (a second process, image and nginx upstream for twelve routes, and a second reader of the Person lists).
 
-## R2. Endpoint shapes: keep the old where safe, declare the rest
+## R2. Endpoint shapes: the site's own
 
-Nothing serves these endpoints, so there is no live answer to be byte-identical to. The claims (paths, method, body, `ClaimingSummary`) and sign-out's body are kept, because the site's code and the user guide describe them and nothing about them is unsafe. Changed: the callback (finishes the exchange itself), `token` (retired), sign-out (POST), `authenticated` (says whether the feature is on, and who is signed in), `works` (narrowed), `let-us-know-your-orcid` (no token, no captcha key), error statuses. Each is a row in the register of declared differences, added with this spec.
+**First written** (17 Nov 2026): keep the old module's paths and shapes where safe, under `/ContentService/orcid/`, and declare each change.
+
+**Decided 3 Dec 2026** (the maintainer: "they could be whatever endpoints you think are best"): nothing serves the old endpoints, and nothing but the old pages ever called them, so there is nothing to stay compatible with. They are redesigned for the new site ([contracts/endpoints.md](contracts/endpoints.md)):
+
+- **Under `/orcid/`, not `/ContentService/`.** The ContentService answers any origin, because other sites' pages read it; these answers belong to one signed-in browser, and no other origin may read them. They are not part of the published API either.
+- **The callback stays at `/content/orcid/callback`**, the address the production client and the sandbox client already have registered, so no client changes.
+- **No iD in any path or body**: the record written to is always the session's; the Person is named by dbId (so the graph lookup's handling of the iD's case does not matter).
+- **Claims and removals are background jobs**, one per session, followed by polling: the CDN in front of the site ends a request after about 100 seconds, and a large claim takes minutes.
+- **One claim route with a `lists` field** in place of five; **one error shape** (`{status, code, message}`) in place of the old envelope's five keys, two always null.
+- **Retired**: `token`; a GET sign-out; `authenticated` as `true`/`false`; `let-us-know-your-orcid` (the site writes the text, and the contact endpoint adds the attested iD, FR-039); `/orcid-callback` as a page (the callback returns to the Person page).
 
 ## R3. Sessions: server-side, in memory, opaque cookie
 
-**Decision**: a `Map` in the content service's memory from a 256-bit random identifier to the session; cookie `reactome_orcid` (`HttpOnly`, `Secure` except on a loopback development address, `SameSite=Lax`, `Path=/`), holding only the identifier. Pending sign-ins live in the same store for ten minutes. Idle limit 30 minutes, absolute 8 hours. At most 10,000 sessions; past that, the least recently used goes (measured need is a handful at a time: the old feature's claims were counted in a daily digest).
+**Decision**: a `Map` in the content service's memory from a 256-bit random identifier to the session; cookie `__Host-reactome_orcid` (`HttpOnly`, `Secure` when the site's origin is https, `SameSite=Lax`, `Path=/`, no `Domain`), holding only the identifier. Pending sign-ins live beside the sessions, kept apart and capped on their own, for ten minutes. Idle limit 30 minutes, absolute 8 hours. At most 10,000 sessions; past that, the least recently used goes (measured need is a handful at a time: the old feature's claims were counted in a daily digest).
 
 **Why**: the token is a bearer credential for writing to a researcher's ORCID record, valid for years. Kept on the server, a script injected into the site cannot read it; kept in memory, it never reaches a disk, a backup or another service. A restart signs everyone out, which costs a researcher one more sign-in.
 
-**`Path=/`**: the callback is served at `/ContentService/orcid/callback` and `/content/orcid/callback` (FR-002); a cookie scoped to either prefix would not reach the other. The cookie's name is the family's own, and nothing else on the site reads it.
+**`Path=/`**: the callback is at `/content/orcid/callback` and the other endpoints under `/orcid/`; a cookie scoped to either prefix would not reach the other. The `__Host-` prefix makes the browser refuse the cookie unless it is `Secure`, has `Path=/` and no `Domain`, so no other subdomain can set or shadow it. **`Secure` from the origin**: behind nginx every connection reaches the service from loopback, so the connection cannot tell a deployment from a development machine; `SITE_ORIGIN`'s scheme can. On an http development site the cookie is plain `reactome_orcid`.
 
 **`SameSite=Lax`, not `Strict`**: ORCID's redirect back to the callback is a cross-site top-level navigation; `Strict` would withhold the cookie there and fail every sign-in.
 
@@ -62,9 +71,9 @@ The old gate compared the server's machine name with a configured one, so a copy
 
 ## R9. Rate limits
 
-**Our side**: an nginx zone `orcid_rate`, per client address: 30 requests a minute, burst 10. A sign-in is three requests (login, callback, authenticated); a claim one; a page view one (`authenticated`). Applied to `/ContentService/orcid/` and the old callback address.
+**Our side**: an nginx zone `orcid_rate`, per client address: 60 requests a minute, burst 20. A sign-in is three requests (sign-in, callback, status); a page view one (`status`), two with `works`; a job one to start and one every two seconds while it runs (FR-034), 30 a minute. Applied to `/orcid/` and the callback.
 
-**ORCID's side**: ORCID publishes per-client limits for the Member API (of the order of tens of requests a second, with a burst; **verify**, T003). A claim's batches are sent in sequence, one at a time, so a single claim cannot approach them; FR-014's one-claim-per-session and nginx's zone bound the total.
+**ORCID's side**: ORCID publishes per-client limits for the Member API (of the order of tens of requests a second, with a burst; **verify**, T003). A claim's batches are sent in sequence, one at a time, so a single claim cannot approach them; FR-014's one job per session and nginx's zone bound the total; a removal's deletes run a few at a time, under the limit T003 records.
 
 ## R10. The record of claims, and what is not recorded
 
@@ -88,14 +97,15 @@ A claim is allowed only when the session's iD equals the Person's recorded iD. O
 
 **Alternatives**: a synthetic Person in the test graph only (needs a change to the graph the test site serves, which is a release image); no claim on the test site (Story 2 would be proved against the stub only).
 
-**Decided 3 Dec 2026**: the mapping, to a curator's own Person, which the curator offered for testing. Their real iD is on ORCID's production registry, which the test site never calls (FR-020); so the sandbox account stands in for them, mapped to their Person, and their authored and reviewed events, the release's new reviews among them, are written to the sandbox record. Their real record is untouched. The curator expected new entries in ORCID, presumably in their real record. That cannot happen from the test site, which never writes to a real record (FR-020); so the maintainer decided (3 Dec 2026) on the sandbox stand-in for the test site, and the curator's own iD for the first real claim once production is switched on. The site learns the mapping from `authenticated` (`testPerson`), or it would show "not this person's iD" (the design review's point).
+**Decided 3 Dec 2026**: the mapping, to a curator's own Person, which the curator offered for testing. Their real iD is on ORCID's production registry, which the test site never calls (FR-020); so the sandbox account stands in for them, mapped to their Person, and their authored and reviewed events, the release's new reviews among them, are written to the sandbox record. Their real record is untouched. The curator expected new entries in ORCID, presumably in their real record. That cannot happen from the test site, which never writes to a real record (FR-020); so the maintainer decided (3 Dec 2026) on the sandbox stand-in for the test site, and the curator's own iD for the first real claim once production is switched on. The site learns the mapping from `GET /orcid/status` (`testPerson`), or it would show "not this person's iD" (the design review's point).
 
 ## R12. The site
 
 What the old pages showed, word for word and with their conditions, is R14; FR-029 to FR-040 carry it over where it was right.
 
 - **Full-page redirect, not a popup**: the old page opened ORCID in a popup and reloaded the opener. Popups are blocked by default in many browsers, and the opener dance needs script on both pages. The new flow navigates away and back, carrying the Person page as `return`.
-- **`/orcid-callback`** shows the outcome and navigates to `return` (checked again on the site side: a path on this site) after a short pause, or at once on a click.
+- **The outcome on the Person page itself**: the callback returns to the page the sign-in started from with `?orcid=` (the service checked the path), and the page shows the outcome and removes the parameter; no page of its own.
+- **A progress view** while a job runs, polling `GET /orcid/job`; the job runs on if the page is closed, and a page opened meanwhile shows it.
 - **Claim controls** on the Person page only, as before: "Claim all your works" in the header, the four narrower buttons beside their lists, each with a confirmation stating the count, the summary in a dialog with a link to the researcher's ORCID record.
 - **"Let us know your ORCID"** opens a small form (name, e-mail, the pre-filled subject and message, the Turnstile widget) that posts to `POST /ContentService/contact`, the content service's help-desk endpoint (spec 006 D23), so the human check, limits and mail path are the ones already reviewed.
 - **The user guide** (`documentation/userguide/claim-your-work.mdx`) describes the popup; T025 updates its words. Its screenshots wait for the curator's new ones.
@@ -104,12 +114,12 @@ What the old pages showed, word for word and with their conditions, is R14; FR-0
 
 What the feature handles: researchers' ORCID iDs and names (from ORCID's token answer), their access tokens, and which Reactome events they claimed.
 
-| Data                         | Where                                   | How long                                       | Who can read it                           |
-| ---------------------------- | --------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
-| Access token, iD, name       | Content service memory (session)        | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
-| iD, name                     | The signed-in browser (`authenticated`) | The page's life                                | That browser                              |
-| Claim log (no token)         | A file on the server (FR-023)           | Indefinitely; deleted on request               | Outreach, and the server's operators      |
-| Callback query (code, state) | Nowhere: nginx logs off for it          | —                                              | —                                         |
+| Data                         | Where                            | How long                                       | Who can read it                           |
+| ---------------------------- | -------------------------------- | ---------------------------------------------- | ----------------------------------------- |
+| Access token, iD, name       | Content service memory (session) | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
+| iD, name                     | The signed-in browser (`status`) | The page's life                                | That browser                              |
+| Claim log (no token)         | A file on the server (FR-023)    | Indefinitely; deleted on request               | Outreach, and the server's operators      |
+| Callback query (code, state) | Nowhere: nginx logs off for it   | —                                              | —                                         |
 
 The privacy notice already covers contributors' names and iDs for credit attribution; T025 adds a paragraph on the sign-in, for the maintainer's approval (FR-027).
 
