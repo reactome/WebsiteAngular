@@ -38,6 +38,9 @@ const SHARED: Record<string, string[]> = {
   // form's body with it off the service's thread.
   multipart: ['java-text', 'body'],
   'custom-interactors-worker': ['java-text', 'body', 'multipart'],
+  // A person and their four lists (spec 031 T010): the person family and
+  // the ORCID router both read them.
+  'person-lists': ['java-text', 'answers'],
   // Above layer 6: what both search families share (T024-T025).
   'search-core': [
     'java-text',

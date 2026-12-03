@@ -37,7 +37,7 @@ import {
   schemaWindow,
   simpleObjectJson,
 } from './schema-endpoints.ts';
-import { personWhere } from './person-endpoints.ts';
+import { personWhere } from './person-lists.ts';
 import { referenceEntityJson } from './reference-entities.ts';
 import { inDepthId, resolveId, speciesFilter } from './objects.ts';
 import { javaError, javaJson, neo4jFailureMessage, notFound, timedOut } from './answers.ts';
