@@ -2,9 +2,15 @@
 /**
  * Check C27 (spec 031 T007): the ORCID fixtures, recordings, stub and specs
  * name only placeholder people. Every ORCID iD in them is on
- * placeholders.ts's list, and every name a JSON fixture gives a person is a
- * placeholder's. The list itself holds only ORCID's fictitious example and
- * iDs from the range ORCID never issues, each with a valid check digit.
+ * placeholders.ts's list, and every name they give a person is a
+ * placeholder's ("Placeholder" in it). The list itself holds only ORCID's
+ * fictitious example and iDs outside ORCID's ranges, each with a valid
+ * check digit.
+ *
+ * Not covered: the site's hash-named recordings (e2e/har), which hold
+ * Reactome's own public Person pages, iDs included; an ORCID recording
+ * goes under a name or folder beginning `orcid`. An iD written without its
+ * hyphens or split across lines is not found.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -12,10 +18,12 @@ import { describe, expect, it } from 'vitest';
 import { PLACEHOLDERS } from './placeholders.ts';
 
 const ROOT = path.join(import.meta.dirname, '..', '..');
-const ORCID_ID = /\b\d{4}-\d{4}-\d{4}-\d{3}[\dX]\b/g;
+/** An iD, the check character either case, wherever it sits (`%2F0000-…`, `_0000-…`). */
+const ORCID_ID = /(?<!\d)\d{4}-\d{4}-\d{4}-\d{3}[\dXx](?![\dA-Za-z])/g;
 const ALLOWED = new Set(PLACEHOLDERS.map((one) => one.orcid));
+const PLACEHOLDER = /\bPlaceholder\b/;
 
-/** ORCID's example researcher (fictitious), the one iD outside the unissued range. */
+/** ORCID's example researcher (fictitious), the one iD inside ORCID's ranges. */
 const ORCID_EXAMPLE = '0000-0002-1825-0097';
 
 /** ISO 7064 11,2, as ORCID computes its check digit. */
@@ -36,39 +44,62 @@ function covered(root = ROOT): string[] {
           : walk(path.join(dir, entry.name))
         : [path.join(dir, entry.name)]
     );
-  const named = (dir: string, pattern: RegExp) =>
-    walk(dir).filter((file) => pattern.test(path.basename(file)));
+  /** A path with a folder or file below `dir` beginning `orcid`. */
+  const orcidBelow = (dir: string) =>
+    walk(dir).filter((file) =>
+      path
+        .relative(dir, file)
+        .split(path.sep)
+        .some((part) => /^orcid/i.test(part))
+    );
   return [
-    ...named('tools/content-node/fixtures', /^orcid/),
-    ...named('e2e', /^orcid/),
-    ...named('tools/orcid-stub', /\.ts$/),
-    ...named('tools/content-node', /^(orcid|sessions)[^/]*\.ts$/),
+    ...orcidBelow('tools/content-node/fixtures'),
+    ...orcidBelow('e2e'),
+    ...walk('tools/orcid-stub'),
+    ...walk('tools/content-node').filter((file) =>
+      /^(orcid|sessions)[^/]*\.ts$/.test(path.basename(file))
+    ),
   ];
 }
 
-/** Every value a JSON document gives under a key naming a person's name. */
-function names(value: unknown, key = ''): string[] {
-  if (typeof value === 'string')
-    return /^(name|displayName|firstname|surname|givenName|familyName)$/i.test(key) ? [value] : [];
-  if (Array.isArray(value)) return value.flatMap((one) => names(one, key));
+/** A key that holds a person's name, as the site's data and ORCID's records give one. */
+const NAME_KEY =
+  /^(name|displayName|firstname|surname|givenName|familyName|given-names|family-name|credit-name|other-name)$/i;
+
+/** Every name a JSON document gives a person, `{"value": …}` wrappers (ORCID's) included. */
+function jsonNames(value: unknown, key = ''): string[] {
+  if (typeof value === 'string') return NAME_KEY.test(key) ? [value] : [];
+  if (Array.isArray(value)) return value.flatMap((one) => jsonNames(one, key));
   if (value && typeof value === 'object')
-    return Object.entries(value).flatMap(([name, one]) => names(one, name));
+    return Object.entries(value).flatMap(([name, one]) =>
+      jsonNames(one, name === 'value' && NAME_KEY.test(key) ? key : name)
+    );
   return [];
+}
+
+/** Every quoted name code gives a person, under one of the keys above. */
+function codeNames(text: string): string[] {
+  const quoted =
+    /\b(name|displayName|firstname|surname|givenName|familyName)\s*:\s*(['"`])([^'"`]+)\2/g;
+  return [...text.matchAll(quoted)].map((match) => match[3] ?? '');
 }
 
 /** What C27 refuses in one file's text: iDs not on the list, names not a placeholder's. */
 function problems(file: string, text: string): string[] {
-  const found = [...text.matchAll(ORCID_ID)]
+  const ids = [...text.matchAll(ORCID_ID)]
     .map((match) => match[0])
-    .filter((id) => !ALLOWED.has(id))
+    .filter((id) => !ALLOWED.has(id.toUpperCase()))
     .map((id) => `${file}: iD ${id}`);
-  if (file.endsWith('.json')) {
-    const people = names(JSON.parse(text) as unknown).filter(
-      (name) => !/\bPlaceholder\b/.test(name) && !/^Event\b/.test(name)
-    );
-    found.push(...people.map((name) => `${file}: name ${name}`));
+  let people: string[];
+  try {
+    people = file.endsWith('.json') ? jsonNames(JSON.parse(text) as unknown) : codeNames(text);
+  } catch {
+    people = codeNames(text);
   }
-  return found;
+  return [
+    ...ids,
+    ...people.filter((name) => !PLACEHOLDER.test(name)).map((name) => `${file}: name ${name}`),
+  ];
 }
 
 describe('C27: only placeholder people in the ORCID fixtures and tests', () => {
@@ -77,6 +108,7 @@ describe('C27: only placeholder people in the ORCID fixtures and tests', () => {
     expect(files).toContain(path.join('tools', 'content-node', 'fixtures', 'orcid-persons.json'));
     expect(files).toContain(path.join('tools', 'orcid-stub', 'stub.ts'));
     expect(files).toContain(path.join('tools', 'content-node', 'orcid-client.spec.ts'));
+    expect(files).toContain(path.join('tools', 'content-node', 'sessions.spec.ts'));
   });
 
   it('finds no iD off the list and no name that is not a placeholder', () => {
@@ -86,16 +118,49 @@ describe('C27: only placeholder people in the ORCID fixtures and tests', () => {
     expect(found).toEqual([]);
   });
 
-  it('refuses an iD off the list, and a real-looking name in a fixture', () => {
-    // Joined here, so that this file holds no iD off the list itself.
-    const unlisted = ['0000', '0001', '2345', '6789'].join('-');
-    expect(problems('x.ts', `const id = '${unlisted}';`)).toEqual([`x.ts: iD ${unlisted}`]);
+  // Joined here, so that this file holds no iD off the list, and no name, itself.
+  const unlisted = ['0000', '0001', '2345', '678'].join('-');
+  const someone = ['Doe', 'Jane'].join(', ');
+
+  it.each([
+    ['an iD off the list', 'x.ts', `const id = '${unlisted}9';`, `x.ts: iD ${unlisted}9`],
+    ['one ending in a lowercase x', 'x.ts', `'${unlisted}x'`, `x.ts: iD ${unlisted}x`],
+    ['one in an address', 'x.har', `orcid.org%2F${unlisted}9`, `x.har: iD ${unlisted}9`],
+    [
+      'a name in a fixture',
+      'orcid-x.json',
+      JSON.stringify({ persons: [{ displayName: someone }] }),
+      `orcid-x.json: name ${someone}`,
+    ],
+    [
+      "a name in ORCID's record",
+      'orcid-x.json',
+      JSON.stringify({ name: { 'given-names': { value: 'Jane' } } }),
+      'orcid-x.json: name Jane',
+    ],
+    [
+      'a name in a spec',
+      'x.spec.ts',
+      ['{ name', `'${someone}' }`].join(': '),
+      `x.spec.ts: name ${someone}`,
+    ],
+  ])('refuses %s', (_, file, text, problem) => {
+    expect(problems(file, text)).toEqual([problem]);
+  });
+
+  it('accepts a listed iD in either case, and a placeholder name', () => {
+    expect(problems('x.ts', "'0000-0000-0000-001x' { name: 'Placeholder, Jane' }")).toEqual([]);
+  });
+
+  it('finds an orcid folder under e2e, not only a file', () => {
     expect(
-      problems('orcid-x.json', JSON.stringify({ persons: [{ displayName: 'Doe, Jane' }] }))
-    ).toEqual(['orcid-x.json: name Doe, Jane']);
-    expect(
-      problems('orcid-x.json', JSON.stringify({ persons: [{ displayName: 'Placeholder, Jane' }] }))
-    ).toEqual([]);
+      ['e2e/orcid/a.json', 'e2e/har/orcid-x.har', 'e2e/har/abc.json'].map((file) =>
+        file
+          .split('/')
+          .slice(1)
+          .some((part) => /^orcid/i.test(part))
+      )
+    ).toEqual([true, true, false]);
   });
 
   it('lists only ORCID’s example and unissued iDs, each with a valid check digit', () => {
@@ -106,7 +171,7 @@ describe('C27: only placeholder people in the ORCID fixtures and tests', () => {
         orcid,
         true,
       ]);
-      expect(name).toMatch(/\bPlaceholder\b/);
+      expect(name).toMatch(PLACEHOLDER);
     }
   });
 });
