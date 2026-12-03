@@ -312,6 +312,8 @@ Both exporters' adoption pull requests found that their own checks do not run ye
   - **Time:** Metabolism (`R-HSA-1430728`, 40.8 MB), not in the service's cache, took 169.5 s, inside the 290 s budget T067 used for SBML. From the cache, the largest answers took 0.26 s (Signal Transduction, 47.5 MB) and 0.43 s (`R-HSA-1643685`, 73.3 MB); every other id took 12–110 ms.
   - **Memory:** the library service at 822 MiB of its 1.5 GiB limit after the run.
 
+- [ ] T073 [US1] [US2] The library service on Maven Central releases (research R10: "once it is published, that build stage goes and the service's pom names the published version"): `sbml-exporter-lib` 3.0.0 and `biopax3-exporter-lib` 0.0.1, on reactome-parent 1.0.8 and graph-core 3.1.0, all from Central; the Dockerfile builds nothing from source, and the pom names no repository but Central. Before it merges, both releases are published, and the service built on them answers this spec's sample (T001) and a wider set of events the same as the pinned service it replaces, byte for byte but for SBML's time of making: so T067's and T072's checks hold unchanged.
+
 - [ ] T053 [US2] Replace #634's Tomcat location for the legacy path with node's 301, resolving the dbId and redirecting to the stable-id URL (`/ContentService/exporter/event/{stId}.biopax`):
   - in `deploy/nginx/dev.conf`, `routes-core.conf` and the dev proxy, with `routes.spec.ts` and `serve-prod.spec.ts` following;
   - rebuild beta's nginx and check both link forms.

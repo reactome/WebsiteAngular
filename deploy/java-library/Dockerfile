@@ -39,7 +39,8 @@ RUN set -eu; \
     biopax=/root/.m2/repository/org/reactome/server/tools/biopax3-exporter-parent/$(version BioPAX3Exporter)/biopax3-exporter-parent-$(version BioPAX3Exporter).pom; \
     kotlin=$(sed -n 's|.*<kotlin.version>\(.*\)</kotlin.version>.*|\1|p' "$biopax"); \
     paxtools=$(sed -n 's|.*<paxtools.version>\(.*\)</paxtools.version>.*|\1|p' "$biopax"); \
-    [ -n "$kotlin" ] && [ -n "$paxtools" ]; \
+    [ -n "$kotlin" ]; \
+    [ -n "$paxtools" ]; \
     [ "$(ls BOOT-INF/lib | grep '^kotlin-stdlib-[0-9]')" = "kotlin-stdlib-$kotlin.jar" ]; \
     [ "$(ls BOOT-INF/lib | grep '^paxtools-core-')" = "paxtools-core-$paxtools.jar" ]
 

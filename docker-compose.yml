@@ -426,9 +426,9 @@ services:
   # with those two operations. Node is its only client (T065, T070); nginx
   # never names it.
   #
-  # Built here, on this host and in CI, from the commits deploy/java/PINS.md
-  # pins, and never pushed to a registry: no `image:` to pull or push
-  # (research R10's licence reasoning).
+  # Built here, on this host and in CI, on the Maven Central releases
+  # deploy/java/PINS.md pins, and never pushed to a registry: no `image:` to
+  # pull or push (research R10).
   java-library:
     build:
       context: .

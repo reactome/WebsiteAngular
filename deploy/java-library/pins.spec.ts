@@ -28,10 +28,19 @@ function pomVersions(text: string): Record<string, string | undefined> {
   };
 }
 
-/** The PINS.md row's version for a repository: its artifact's, the first cell. */
+/** Each repository's artifact, as PINS.md's first cell names it. */
+const ARTIFACTS: Record<string, string> = {
+  'reactome-parent': 'reactome-parent',
+  'graph-core': 'graph-core',
+  'sbml-exporter': 'sbml-exporter-lib',
+  BioPAX3Exporter: 'biopax3-exporter-lib',
+};
+
+/** The PINS.md row's version for a repository, when the row names its artifact. */
 function pinnedVersion(table: string, repository: string) {
   const row = table.split('\n').find((line) => line.includes(`\`reactome/${repository}\``));
-  return row?.match(/^\| \S+ (\S+)/)?.[1];
+  const [, artifact, version] = row?.match(/^\| (\S+) (\S+)/) ?? [];
+  return artifact === ARTIFACTS[repository] ? version : undefined;
 }
 
 describe('the library service pins', () => {
@@ -46,11 +55,13 @@ describe('the library service pins', () => {
   }
 
   it('builds no library from source', () => {
-    expect(dockerfile).not.toMatch(/codeload\.github\.com|_COMMIT=/);
+    expect(dockerfile).not.toMatch(
+      /codeload\.github\.com|github\.com\/reactome|git clone|_COMMIT=|mvn[^\n]* install/
+    );
   });
 
   it('names no repository but Maven Central', () => {
-    expect(pom).not.toMatch(/<repositories>|<repository>|ebi\.ac\.uk/);
+    expect(pom).not.toMatch(/<(plugin)?[rR]epositor(y|ies)>|ebi\.ac\.uk/);
   });
 
   it('catches a pom whose version is not the table', () => {

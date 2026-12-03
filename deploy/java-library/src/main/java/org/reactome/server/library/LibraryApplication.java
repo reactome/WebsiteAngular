@@ -94,7 +94,7 @@ public class LibraryApplication {
         return new ExportFiles("biopax", ".owl", graph, converter, null, settings.cache, conversions);
     }
 
-    /** The pinned commits the image was built from, written by the Dockerfile (deploy/java/PINS.md). */
+    /** The Reactome libraries' versions the image was built on, written by the Dockerfile from pom.xml (deploy/java/PINS.md). */
     @Bean
     public Properties pins() throws IOException {
         Properties pins = new Properties();
