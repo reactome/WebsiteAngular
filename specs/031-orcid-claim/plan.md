@@ -14,7 +14,7 @@ Port the old website's ORCID module (sign in with ORCID, claim one's authored an
 
 **Primary Dependencies**: Express 5 (the service), Node's `fetch` and `crypto` (ORCID calls, random identifiers, S256). No new package.
 
-**Storage**: none of its own. Sessions in memory (R3). Claim records to the host's report webapp, if FR-023 decides so (R10).
+**Storage**: sessions in memory (R3); the claim log, a JSON-lines file appended to on the server, at the path `ORCID_CLAIM_LOG` names (FR-023, R10). No database.
 
 **Testing**: vitest for the service (stub ORCID on loopback, graph reads replaced as the person specs do); Playwright for the site, with `/ContentService/orcid/**` answered by the test; one whole-flow test of the service and the stub (T026); the sandbox by hand on the test site (quickstart).
 
@@ -68,25 +68,25 @@ specs/031-orcid-claim/
 
 ```text
 projects/contract/
-├── orcid.ts                       # OrcidStatus, ClaimingSummary, OrcidWork, OrcidContactText, OrcidError
+├── orcid.ts                       # OrcidStatus, ClaimingSummary, RemovalSummary, OrcidWork, OrcidContactText, OrcidError
 ├── routes.ts                      # + the ORCID JSON routes
 └── openapi.json                   # regenerated
 
 tools/content-node/
-├── orcid-endpoints.ts             # the family: login, callback ×2, signout, authenticated, claim ×5, works, let-us-know
-├── orcid-client.ts                # shared: token exchange, revoke, bulk add, list; host pinning; timeouts
+├── orcid-endpoints.ts             # the family: login, callback ×2, signout, authenticated, claim ×5, remove, works, let-us-know
+├── orcid-client.ts                # shared: token exchange, revoke, bulk add, list, delete; host pinning; timeouts
 ├── orcid-works.ts                 # shared leaf: SimpleEvent → work, the batching, the summary
 ├── sessions.ts                    # shared: the in-memory store, cookie, limits
 ├── person-lists.ts                # shared: the Person lookup and four lists, moved from person-endpoints.ts
 ├── settings.ts                    # + the ORCID settings and the enabled rule
-├── report.ts                      # + claim records (if FR-023 decides so)
+├── orcid-claim-log.ts             # shared leaf: the claim log's lines, appended (FR-023)
 ├── contact.ts                     # + the server-added ORCID iD (FR-039)
 ├── registry.ts                    # + orcidEndpoints
 ├── fixtures/route-order.json      # + the new routes
 └── orcid*.spec.ts                 # the checks
 
 tools/orcid-stub/
-└── stub.ts                        # startStubOrcid(): authorise page, token, revoke, works; loopback only
+└── stub.ts                        # startStubOrcid(): authorise page, token, revoke, works (list, add, delete); loopback only
 
 deploy/nginx/
 ├── common/routes.conf             # + /ContentService/orcid/ and /content/orcid/callback
@@ -95,7 +95,7 @@ deploy/nginx/
 proxy.conf.js                      # + the two routes
 
 projects/website-angular/src/app/
-├── orcid/                         # OrcidService (status, sign-in URL, claim, sign-out, contact text)
+├── orcid/                         # OrcidService (status, sign-in URL, claim, remove, disconnect, contact text)
 ├── orcid/orcid-callback.component.*   # the /orcid-callback route
 ├── orcid/orcid-contact.component.*    # "Let us know your ORCID" form
 ├── content/detail/person-detail/  # the controls

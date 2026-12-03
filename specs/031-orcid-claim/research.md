@@ -40,7 +40,9 @@ Nothing serves these endpoints, so there is no live answer to be byte-identical 
 
 ORCID's access tokens are long-lived (the old module's own comment shows an `expires_in` of about 20 years). Reactome uses a token only within the session that obtained it.
 
-**Revocation**: ORCID documents a revocation endpoint for member clients (`/oauth/revoke`, client credentials and the token; **verify** on the sandbox, T003). The recommendation in FR-016 is to call it, best effort, at sign-out and at expiry, so that no grant outlives the session. The alternative, keeping the grant, only makes sense if Reactome will later write to records unprompted (for instance to update claimed works when an event changes), which nothing does or plans; that is the open question.
+**Revocation**: ORCID documents a revocation endpoint for member clients (`/oauth/revoke`, client credentials and the token; **verify** on the sandbox, T003). FR-016 calls it, best effort, when the researcher disconnects and at expiry, so that no grant outlives the session. Keeping the grant would only make sense if Reactome later wrote to records unprompted (for instance to update claimed works when an event changes), which nothing does or plans.
+
+**Decided 3 Dec 2026**: revoke. The researcher's control is "Disconnect Reactome from my ORCID", with a confirmation (FR-041); it replaces the plain "Sign out" the spec first had, since signing out now also withdraws Reactome's access. The curators agreed: "Sounds like a good option." A restart of the service loses its sessions without revoking their tokens; that is the limit of "best effort".
 
 **Refresh tokens**: never used; discarded on receipt.
 
@@ -68,17 +70,24 @@ The old gate compared the server's machine name with a configured one, so a copy
 
 The old module sent two things to the host's report webapp: each claim's added works (stable id, ORCID iD, put-code, created and last-modified dates), and, at each sign-in, a record of each sign-in (R14). Claim records the report webapp refused were kept in memory and sent again each hour; a later refusal replaced them, so only the latest failed claim's records were retried. The report webapp keeps them (its classes `OrcidClaim`, keyed by stable id and iD; a sign-in class; `OrcidDigester`, a per-person count) and mails a daily and weekly claiming digest to the team (`OrcidReportScheduler`).
 
-**Recommendation** (FR-023, open question): send the claim records to the report webapp through the same call the old module used, as `report.ts` already sends search reports there (its address and credentials are settings the service already has); send **no** sign-in record: the reports do not need one, and the sign-in carries the access token, which leaves the service's memory for nowhere. The report webapp's digest keeps working on claims. Replacing the report webapp, or the store it keeps, is not this spec's.
+**Recommended at first**: send the claim records to the report webapp through the old module's call, so its digest kept working. The alternatives were a record of node's own, or none.
 
-**Alternatives**: node keeps its own record (a second store of the same facts, and the digest would not see it); no record (the team loses its claiming reports).
+**Decided 3 Dec 2026** (FR-023): a log on the server, which outreach retrieves when it wants to see who claimed what; no e-mails (the curators: "logging the information on the server so that she could periodically retrieve it might be the best option"). So:
+
+- A JSON-lines file, appended to, at the path `ORCID_CLAIM_LOG` names, outside the repository; one line per work added (`claimed`) or removed (`removed`, Story 6), in [data-model.md](data-model.md)'s shape.
+- Nothing is sent to the report webapp; its claiming digest stops receiving claims, which it has not received since the old pages stopped serving the feature.
+- No sign-in record, as before: the sign-in carries the access token, which leaves the service's memory for nowhere.
+- **To confirm with outreach** before the feature is offered on the test site: how long the file is kept, and whether JSON lines suit them or they want a table (a small script can turn one into the other). The privacy notice (FR-027) states the answer.
 
 ## R11. Sandbox accounts and the Person check
 
-A claim is allowed only when the session's iD equals the Person's recorded iD. ORCID's sandbox issues its own iDs; none equals a real contributor's. So on the test site, with the real graph, no sandbox account can claim anything unless something maps one to a Person (FR-022, open question).
+A claim is allowed only when the session's iD equals the Person's recorded iD. ORCID's sandbox issues its own iDs; none equals a real contributor's. So on the test site, with the real graph, no sandbox account can claim anything unless something maps one to a Person (FR-022).
 
 **Recommendation**: a test-only setting, `ORCID_TEST_PERSON=<sandbox iD>:<dbId>`, honoured only when the stub or the sandbox is configured, and refused at start-up alongside production settings; it names a Person whose owner has agreed (for instance, a team member's own record), in the host's private settings, never in the repository. The works then go to a sandbox record, which ORCID's sandbox exists for.
 
 **Alternatives**: a synthetic Person in the test graph only (needs a change to the graph the test site serves, which is a release image); no claim on the test site (Story 2 would be proved against the stub only).
+
+**Decided 3 Dec 2026**: the mapping, to a curator's own Person, which the curator offered ("I am happy to use my ORCID id for testing"). Their real iD is on ORCID's production registry, which the test site never calls (FR-020); so the sandbox account stands in for them, mapped to their Person, and their authored and reviewed events, the release's new reviews among them, are written to the sandbox record. Their real record is untouched. The site learns the mapping from `authenticated` (`testPerson`), or it would show "not this person's iD" (the design review's point).
 
 ## R12. The site
 
@@ -98,7 +107,7 @@ What the feature handles: researchers' ORCID iDs and names (from ORCID's token a
 | ---------------------------- | --------------------------------------- | ---------------------------------------------- | ----------------------------------------- |
 | Access token, iD, name       | Content service memory (session)        | ≤ 30 minutes idle, ≤ 8 hours, ends at sign-out | No one: never answered, logged or written |
 | iD, name                     | The signed-in browser (`authenticated`) | The page's life                                | That browser                              |
-| Claim records (no token)     | Report webapp (if FR-023 decides so)    | As the report webapp keeps them today          | The team, via its reports, as today       |
+| Claim log (no token)         | A file on the server (FR-023)           | To be confirmed with outreach                  | Outreach, and the server's operators      |
 | Callback query (code, state) | Nowhere: nginx logs off for it          | —                                              | —                                         |
 
 The privacy notice already covers contributors' names and iDs for credit attribution; T025 adds a paragraph on the sign-in, for the maintainer's approval (FR-027).
@@ -161,3 +170,12 @@ The pages show none of the spec's decisions to be wrong: node, sessions in memor
   1. A page whose Person has a **different** iD says the signed-in iD is not this Person's, with sign-out, and offers neither claim controls nor "Let us know your ORCID" (FR-029). The old pages showed nothing there; this spec had first offered "Let us know".
   2. The content service's contact endpoint adds the signed-in, ORCID-attested iD to the help-desk message from the ORCID session (FR-039, T029), as the old server did, so the help desk can trust it whatever the visitor typed. `sessions.ts` is a shared module, so the contact family may read it.
   3. The JSON-LD is not written (FR-040): nothing in the old site or the new one reads it, and it put the researcher's name into the page's markup. If T003 finds that ORCID's guidance requires such markup of a member, FR-040 is revisited.
+
+## R15. Removing Reactome's works
+
+Asked of the curators on 2 Dec 2026 with disconnecting (R5), and answered on 3 Dec: "This also sounds useful. I found it difficult/if not possible to filter out Reactome entries when searching my ORCID contributions … I would have gladly removed them and added them back later". Hence Story 6 and FR-041 to FR-043.
+
+- **Which works**: those whose source is Reactome's client id, as R7 already narrows `{orcid}/works`; never another source's, which ORCID would refuse anyway (a member can change only the items it added).
+- **How**: ORCID's Member API v3.0 deletes one work at a time, `DELETE /v3.0/{iD}/work/{put-code}`, with the session's token and scope `/activities/update`. **Verify** (T003): that the scope allows the delete; that there is no bulk delete; the answer for a put-code already gone (404, counted "already gone"); and the rate limit, which sets how long 3,300 deletes take, so whether removal needs the background job the design review asks for claims (it shares it).
+- **Afterwards**: the works can be claimed again; ORCID gives them new put-codes. The claim log keeps both lines, `removed` and then `claimed`.
+- **Not done**: removing works after disconnecting (the token is revoked, so the researcher signs in again first; FR-041 says so), and removing works another source added.

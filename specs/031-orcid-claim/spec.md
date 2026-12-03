@@ -24,11 +24,11 @@ The users are Reactome's authors and reviewers (researchers, signed in with ORCI
 
 ### User Story 1 - Sign in with ORCID from the Person page (Priority: P1)
 
-A researcher opens their Person page, presses "Sign in with ORCID", grants Reactome permission on ORCID's page, and lands back on the same Person page, signed in, with their ORCID iD shown as the signed-in account. They can sign out, and signing out ends the sign-in on Reactome's side.
+A researcher opens their Person page, presses "Sign in with ORCID", grants Reactome permission on ORCID's page, and lands back on the same Person page, signed in, with their ORCID iD shown as the signed-in account. They can disconnect ("Disconnect Reactome from my ORCID"), which ends the sign-in on Reactome's side and withdraws the permission they gave Reactome at ORCID.
 
 **Why this priority**: every other story needs a signed-in session; on its own it proves the OAuth round trip, the credentials and the redirect URIs.
 
-**Independent Test**: against the stub ORCID (and later the sandbox), follow the sign-in from a Person page and back; `GET /ContentService/orcid/authenticated` reports signed in with the stub account's iD; sign out; it reports signed out.
+**Independent Test**: against the stub ORCID (and later the sandbox), follow the sign-in from a Person page and back; `GET /ContentService/orcid/authenticated` reports signed in with the stub account's iD; disconnect; it reports signed out, and the stub saw the token revoked.
 
 **Acceptance Scenarios**:
 
@@ -36,9 +36,9 @@ A researcher opens their Person page, presses "Sign in with ORCID", grants React
 2. **Given** ORCID sends the browser back with a code and the matching `state`, **When** the callback is handled, **Then** the content service exchanges the code for a token itself, the browser never sees the token or the code again, and the visitor lands on `/orcid-callback`, which confirms the sign-in and returns them to the Person page they started from.
 3. **Given** ORCID sends the browser back with `error=access_denied` (the researcher declined), **When** the callback is handled, **Then** the visitor sees "You did not grant Reactome access to your ORCID record; nothing was changed" and is not signed in.
 4. **Given** a callback whose `state` is missing, unknown, already used or older than ten minutes, **When** it arrives, **Then** no code is exchanged, no session is created, and the visitor sees "The sign-in could not be completed; please try again".
-5. **Given** a signed-in visitor, **When** they press "Sign out", **Then** the session is deleted on the server, its cookie cleared, and (subject to FR-016) the access token revoked at ORCID.
+5. **Given** a signed-in visitor, **When** they press "Disconnect Reactome from my ORCID" and confirm (FR-041), **Then** the session is deleted on the server, its cookie cleared, and the access token revoked at ORCID (FR-016), so Reactome can no longer write to their record.
 6. **Given** a visitor not signed in on the Person page of a Person with no ORCID iD, **When** the page loads, **Then** it offers "Sign in with ORCID" all the same (the old Person page offered nothing there).
-7. **Given** a visitor signed in on any Person page, **When** the page loads, **Then** it shows the signed-in iD and "Sign out" (the old pages had no sign-out control anywhere).
+7. **Given** a visitor signed in on any Person page, **When** the page loads, **Then** it shows the signed-in iD and "Disconnect Reactome from my ORCID" (the old pages had no sign-out control anywhere).
 8. **Given** ORCID gives the account a one-word name, or none, **When** the sign-in completes, **Then** the visitor is signed in (the old module failed such sign-ins).
 
 ---
@@ -83,7 +83,7 @@ A signed-in researcher whose Person page has no ORCID recorded is offered "Let u
 2. **Given** a visitor who is not signed in, **When** the form's text is requested, **Then** the answer is 401 and the site offers "Sign in with ORCID" first.
 3. **Given** the contact endpoint refuses the message (the human check fails, or a limit is hit), **When** the form is sent, **Then** the form says the message could not be sent, never "Thank you".
 4. **Given** the visitor edits the iD in the message, **When** the help desk reads it, **Then** the message still ends with the server's line naming the signed-in iD (FR-039).
-5. **Given** a signed-in researcher on the page of a Person with another ORCID iD, **When** the page loads, **Then** it says the signed-in iD is not this Person's, with "Sign out", and shows neither claim controls nor "Let us know your ORCID".
+5. **Given** a signed-in researcher on the page of a Person with another ORCID iD, **When** the page loads, **Then** it says the signed-in iD is not this Person's, with "Disconnect Reactome from my ORCID", and shows neither claim controls nor "Let us know your ORCID".
 
 ---
 
@@ -105,16 +105,35 @@ The maintainer installs the sandbox client's id and secret in the test site's pr
 
 ### User Story 5 - Reactome keeps a record of what was claimed (Priority: P3)
 
-After each claim, the stable ids of the works ORCID added, with the ORCID iD and ORCID's put-codes and dates, are recorded where the team's claim reports read them, as they were before. No access token is recorded anywhere.
+After each claim, the stable ids of the works ORCID added, with the ORCID iD and ORCID's put-codes and dates, are written to a claim log on the server, which outreach retrieves when it wants a report (FR-023). Works a researcher removes (Story 6) are written there too. No access token is recorded anywhere.
 
-**Why this priority**: the team's claim reports depend on it, but a claim succeeds for the researcher without it.
+**Why this priority**: outreach's view of who claimed what depends on it, but a claim succeeds for the researcher without it.
 
-**Independent Test**: with the record store replaced by a stub, a claim of three works that ORCID adds sends one record per added work, with the fields in [data-model.md](data-model.md), and nothing else; with the store down, the claim still answers its summary.
+**Independent Test**: with the claim log in a test folder, a claim of three works that ORCID adds writes one line per added work, with the fields in [data-model.md](data-model.md), and nothing else; with the log unwritable, the claim still answers its summary.
 
 **Acceptance Scenarios**:
 
-1. **Given** a claim where ORCID added 3 works and reported 2 conflicts, **When** it finishes, **Then** 3 claim records are sent, each with stable id, ORCID iD, put-code, created and last-modified dates.
-2. **Given** the record store is unreachable, **When** a claim finishes, **Then** the researcher's answer is unaffected and the failure is logged by code, without the ORCID iD.
+1. **Given** a claim where ORCID added 3 works and reported 2 conflicts, **When** it finishes, **Then** 3 lines are written to the claim log, each with stable id, ORCID iD, put-code, created and last-modified dates.
+2. **Given** the claim log cannot be written, **When** a claim finishes, **Then** the researcher's answer is unaffected and the failure is logged by code, without the ORCID iD.
+
+---
+
+### User Story 6 - Remove Reactome works from my ORCID record (Priority: P3)
+
+A signed-in researcher whose ORCID record holds works Reactome added presses "Remove Reactome works from my ORCID record", confirms the number, and sees a summary of what was removed. Only works Reactome added are removed; nothing else in their record changes. They can claim the works again at any time.
+
+**Why this priority**: a curator found that Reactome's works crowd their ORCID record, which cannot be filtered by source when looking for their publications, and would remove them and claim them again later (3 Dec 2026). It needs Story 1, and is useful once Story 2 has added works.
+
+**Independent Test**: against the stub, claim all as a stub account, then remove: the stub received one delete per work Reactome added and none for the works another source added to the same record, and the summary's counts equal the stub's tallies; claim again, and the works are added again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in researcher whose record holds 12 works Reactome added and 30 from other sources, **When** they press "Remove Reactome works from my ORCID record", **Then** the confirmation says 12 works, and on Remove only those 12 are deleted, and the summary says removed 12.
+2. **Given** the same researcher, **When** they press Cancel, **Then** nothing is sent to ORCID.
+3. **Given** a work Reactome added was already deleted by the researcher on ORCID's site, **When** the removal reaches it, **Then** it is counted as "already gone", not as a failure.
+4. **Given** a signed-in researcher whose record holds no work Reactome added, **When** the page loads, **Then** no "Remove Reactome works from my ORCID record" control is shown.
+5. **Given** a removal is running, **When** a claim or another removal is sent for the same session, **Then** it is refused with 409 until the first finishes.
+6. **Given** a removal finished, **When** the researcher claims again, **Then** the works are added again, as on a first claim.
 
 ---
 
@@ -127,13 +146,14 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 - **An event with no edit date** is sent without a publication date.
 - **ORCID's answer to a batch is an error for the whole batch** (400, 500, timeout): the claim stops; earlier batches stand; the summary says how many were added and that the rest were not attempted.
 - **The sign-in is older than its limit** (FR-008): the next request answers 401 and the site offers sign-in again.
-- **The content service restarts**: every session is gone, and visitors sign in again (FR-007).
+- **The content service restarts**: every session is gone, and visitors sign in again (FR-007). Their tokens were not revoked (the service no longer holds them); FR-016's revocation is best effort.
+- **Disconnecting with works still to remove**: once disconnected, Reactome cannot remove works, so the confirmation says so (FR-041); signing in again makes removal possible again.
 - **The return address in `login`** is anything but a path on this site (`//evil.example`, `https://…`, `javascript:`): it is replaced by the site's home page, never followed.
 - **Two tabs**: a sign-in started in one tab and finished in another works, since `state` is checked against the session cookie, not the tab.
 - **Cookies refused by the browser**: the callback cannot match `state` and fails with "sign-in could not be completed"; the site's message mentions cookies.
 - **An iD written with a lower-case `x`**, on the Person or in the session: the same iD (FR-013, FR-037).
 - **A list longer than the rows shown**: its claim button counts and claims the whole list, as the old one did.
-- **A sandbox ORCID iD on the test site** can never equal a real Person's recorded iD, so Story 2 cannot be shown on the test site without a test-only mapping (FR-022, and the open question there).
+- **A sandbox ORCID iD on the test site** can never equal a real Person's recorded iD, so Story 2 is shown on the test site through FR-022's test-only mapping.
 
 ## Requirements _(mandatory)_
 
@@ -165,7 +185,7 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 
 #### Tokens at ORCID
 
-- **FR-016**: At sign-out and at session expiry, the service MUST [NEEDS CLARIFICATION: revoke the access token at ORCID, or leave Reactome's grant in place? Recommendation: revoke, best effort, with ORCID's revocation endpoint (research R5). Reactome never uses a token after the session, so a long-lived grant (ORCID's tokens last about 20 years) is risk with no use; a future feature that updates works would ask the researcher again.]
+- **FR-016**: When the researcher disconnects ("Disconnect Reactome from my ORCID", FR-041) and when a session expires, the service MUST revoke the access token at ORCID, best effort, with ORCID's revocation endpoint (research R5), so that no grant outlives the session. Reactome never uses a token after the session; a future feature that updates works would ask the researcher again. (Decided 3 Dec 2026, research R5.)
 
 #### Disabled, sandbox and production
 
@@ -174,18 +194,18 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 - **FR-019**: When disabled, `GET /orcid/authenticated` MUST answer `{"enabled":false,"signedIn":false}`, every other ORCID endpoint 404 in the family's envelope, and the site MUST show no ORCID control.
 - **FR-020**: Settings naming ORCID's production servers MUST leave the feature disabled unless an explicit production switch is also set; this spec does not set it anywhere.
 - **FR-021**: No automated test MUST send a request to any ORCID server; tests use a stub on the loopback interface, and a request elsewhere fails the test.
-- **FR-022**: On the test site, a sandbox ORCID iD MUST be matched to a Person by [NEEDS CLARIFICATION: how? Recommendation: a test-only setting that maps one sandbox iD to one Person's dbId, honoured only when the sandbox or stub is configured (never with production settings), naming a Person whose owner has agreed to it; the alternatives are a synthetic Person in the test graph only, or no claim test on the test site.]
+- **FR-022**: On the test site, a sandbox ORCID iD MUST be matched to a Person by a test-only setting, `ORCID_TEST_PERSON=<sandbox iD>:<dbId>`, honoured only when the sandbox or the stub is configured and refused at start-up alongside production settings. It names a Person whose owner has agreed: a curator has offered their own Person, whose authored and reviewed events then go to the sandbox account's record, never to their real one. The setting lives in the test site's private settings, never in the repository. `authenticated` tells the site the mapped Person (`testPerson`), so the page shows that Person's claim controls to the sandbox account. (Decided 3 Dec 2026, research R11.)
 
 #### The record of claims
 
-- **FR-023**: After each claim, the service MUST [NEEDS CLARIFICATION: send one record per work ORCID added (stable id, ORCID iD, put-code, created and last-modified dates) to the host's report webapp, which keeps owning the record and its reports — or keep its own, or none? Recommendation: the report webapp, through its existing claim-register call, fire-and-forget as `report.ts` already reports searches, sending claims only and never a token; the old module's separate sign-in record is not sent.]
+- **FR-023**: After each claim, the service MUST append one line per work ORCID added (stable id, ORCID iD, put-code, created and last-modified dates, the time, and `claimed`) to a claim log on the server, a JSON-lines file at the path the setting `ORCID_CLAIM_LOG` names; after each removal (Story 6), one line per work removed, marked `removed`. Outreach retrieves the file when it wants a report; nothing is e-mailed. The file holds no token, name or session identifier; a failure to write it is logged by code and never changes the researcher's answer. Without the setting the feature is disabled (FR-018). The old module's sign-in record is not kept, and nothing is sent to the report webapp. (Decided 3 Dec 2026, research R10; how long the file is kept, and the form outreach wants it in, are to be confirmed with outreach before the feature is offered on the test site, FR-027.)
 
 #### Privacy and logging
 
-- **FR-024**: The service MUST NOT log access tokens, refresh tokens, codes, `state`, session identifiers, cookies, names or ORCID iDs. Failures are logged by error code and counts. The web server's access log MUST NOT record the callback's query string.
+- **FR-024**: The service's log MUST NOT record access tokens, refresh tokens, codes, `state`, session identifiers, cookies, names or ORCID iDs. Failures are logged by error code and counts. The web server's access log MUST NOT record the callback's query string. The claim log (FR-023) is a record, not the service's log: it holds the ORCID iD with each work, and nothing else of the list above.
 - **FR-025**: Every answer in the family MUST carry `Cache-Control: no-store`; the callback's redirect MUST carry `Referrer-Policy: no-referrer`.
 - **FR-026**: Tests, fixtures and recordings MUST use placeholder people and ORCID iDs from the stub or the sandbox only: no real person's name, iD, record or token in the repository, logs or test output.
-- **FR-027**: The site's privacy notice MUST say what the ORCID sign-in keeps (the session in memory for at most 8 hours; the claim records, per FR-023) before the feature is offered on the test site, in wording the maintainer approves.
+- **FR-027**: The site's privacy notice MUST say what the ORCID sign-in keeps (the session in memory for at most 8 hours; the claim log, per FR-023, with how long it is kept) before the feature is offered on the test site, in wording the maintainer approves.
 
 #### Rate limits
 
@@ -195,9 +215,10 @@ After each claim, the stable ids of the works ORCID added, with the ORCID iD and
 
 - **FR-029**: The Person page MUST show, when the feature is enabled, on every Person page whether or not the Person has an ORCID iD (the old Person page offered nothing for a Person without one, research R14):
   - to a visitor not signed in: "Are you {the Person's name}?" with "Sign in with ORCID";
-  - when signed in as the page's person (FR-037): the signed-in iD and "Sign out"; "Claim all your works (N)" beside the Person's iD; and, beside each of the four lists that has at least one row and only there, its own button ("Claim authored pathways (N)", "Claim reviewed pathways (N)", "Claim authored reactions (N)", "Claim reviewed reactions (N)"), N as FR-032 counts it, whether the list is shown in full or not;
-  - when signed in on a page whose Person has no ORCID iD: the signed-in iD, "Sign out" and "Let us know your ORCID";
-  - when signed in on a page whose Person has another ORCID iD: the signed-in iD, "Sign out", and the notice "You are signed in with ORCID iD {the session's iD}, which is not this person's ORCID iD."; no claim control and no "Let us know your ORCID" (the user's decision, 2 Dec 2026; the old pages showed nothing there, research R14);
+  - when signed in as the page's person (FR-037): the signed-in iD and "Disconnect Reactome from my ORCID"; "Claim all your works (N)" beside the Person's iD; and, beside each of the four lists that has at least one row and only there, its own button ("Claim authored pathways (N)", "Claim reviewed pathways (N)", "Claim authored reactions (N)", "Claim reviewed reactions (N)"), N as FR-032 counts it, whether the list is shown in full or not;
+  - when signed in on a page whose Person has no ORCID iD: the signed-in iD, "Disconnect Reactome from my ORCID" and "Let us know your ORCID";
+  - when signed in on a page whose Person has another ORCID iD: the signed-in iD, "Disconnect Reactome from my ORCID", and the notice "You are signed in with ORCID iD {the session's iD}, which is not this person's ORCID iD."; no claim control and no "Let us know your ORCID" (the user's decision, 2 Dec 2026; the old pages showed nothing there, research R14);
+  - whenever signed in and the signed-in record holds at least one work Reactome added (from `{orcid}/works`), "Remove Reactome works from my ORCID record" (N), beside the signed-in iD (Story 6, FR-042);
   - beside the "ORCID" label, a link to the user guide's "Claim your work" page (the old label linked to a page about the integration).
 - **FR-030**: The site MUST have an `/orcid-callback` route that shows the sign-in's outcome and returns to the Person page the sign-in started from, after a short pause or at once on a click. The words: signed in, "Thank you for connecting your ORCID iD. Taking you back to the page you came from."; declined, US1 scenario 3's; failed, US1 scenario 4's, with the hint about cookies for `reason=state`. Never ORCID's own error text.
 - **FR-031**: The site MUST show a claim error's `user-message` in an error dialog; when the answer has no envelope (a network failure, or a web server's own error page), "Something went wrong; please try again."; and on 401, "Your ORCID sign-in has ended; please sign in again" with the sign-in control, never the generic text (the old page showed "Unexpected error" for an ended sign-in, research R14).
@@ -216,19 +237,25 @@ What the old pages did, from [research R14](research.md), kept where it was righ
 - **FR-039**: The help-desk message MUST carry the signed-in ORCID iD as ORCID attested it, added by the content service, not taken from the form (the user's decision, 2 Dec 2026; the old server did the same, research R14). When a `POST /contact` request carries a live ORCID session and its subject is the ORCID one, the contact endpoint appends to the message "----- Added by the server -----" and "Signed-in ORCID iD: {the session's iD}". Whatever the visitor edited in the text, that line is the session's; a request without a session gets no such line, and the contact endpoint's other behaviour is unchanged (spec 006 D23).
 - **FR-040**: The site MUST NOT write the signed-in account into a page's markup (the old JSON-LD block of iD and name, research R14), unless T003 finds that ORCID's guidance requires it of a member; the signed-in iD is shown as text (FR-029) (the user's decision, 2 Dec 2026).
 
+#### Decided 3 Dec 2026: disconnecting, and removing Reactome's works
+
+- **FR-041**: "Disconnect Reactome from my ORCID" MUST first ask for confirmation, in a dialog titled "Disconnect Reactome from your ORCID record?" that says "Reactome will no longer be able to add works to your ORCID record. Works Reactome already added stay in your record; to remove them, use 'Remove Reactome works from my ORCID record' before you disconnect.", with Disconnect and Cancel. Disconnect calls sign-out, which ends the session and revokes the token (FR-016).
+- **FR-042**: "Remove Reactome works from my ORCID record" MUST remove, from the signed-in record only, exactly the works whose source is Reactome's client (research R15), one ORCID delete per work, in sequence, within ORCID's rate limit, as a claim runs (FR-012's limits, FR-014's one job per session, shared with claims). It MUST first ask for confirmation, in a dialog titled "Remove Reactome works from your ORCID record?" that says "{N} works that Reactome added will be removed from your ORCID record. Nothing else in your record changes. You can claim them again at any time from your Person page.", with Remove and Cancel; show the working state of FR-034 with "Removing Reactome works"; and end with a summary "Removing finished": "Removed" (deleted), "Already gone" (ORCID answered not found), and, only when more than 0, "Not removed", with "Visit your ORCID record". A failure part-way counts what was removed, as FR-036 does for a claim, and records it (FR-023).
+- **FR-043**: The user guide's "Claim your work" page, and the summary after a claim, MUST say that works Reactome added can be removed from the record at any time and claimed again later (the curators' request, 3 Dec 2026).
+
 ### Key Entities
 
 - **Sign-in session**: what the service holds for one signed-in browser: the ORCID iD, the name ORCID returned, the access token and its scope and expiry, the sign-in time and last use. In memory only.
 - **Pending sign-in**: a sign-in started and not finished: the `state`, the PKCE verifier, the return path, the start time. In memory only, ten minutes.
 - **Work**: one pathway or reaction as an ORCID work: title, type, short description, publication date, the stable id and DOI as identifiers, Reactome addresses, and the contributor role.
 - **Claiming summary**: the five counts a claim answers.
-- **Claim record**: one work ORCID added, for the team's reports: stable id, ORCID iD, put-code, created and last-modified dates.
+- **Claim record**: one line of the claim log: one work ORCID added (`claimed`) or Reactome removed (`removed`), with stable id, ORCID iD, put-code, created and last-modified dates and the time.
 
 ## Success Criteria _(mandatory)_
 
 ### Measurable Outcomes
 
-- **SC-001**: On the test site with sandbox credentials, a sandbox account completes sign-in, a claim of all its mapped Person's works, and sign-out, and the works appear in the sandbox record, with no duplicates after a second claim.
+- **SC-001**: On the test site with sandbox credentials, a sandbox account completes sign-in, a claim of all its mapped Person's works, and the works appear in the sandbox record, with no duplicates after a second claim; removing them leaves the record with none of Reactome's works and every other work; disconnecting removes Reactome from the sandbox account's trusted organisations.
 - **SC-002**: Every row of [contracts/checks.md](contracts/checks.md) is a test that has been shown failing against a broken implementation before it passed (constitution III).
 - **SC-003**: A search of the repository, the service's logs from the test run and the test output finds no access token, code, client secret or real ORCID iD.
 - **SC-004**: With no ORCID settings, or with production addresses and no production switch, no ORCID control appears on any Person page and every ORCID endpoint but `authenticated` answers 404.
@@ -241,4 +268,4 @@ What the old pages did, from [research R14](research.md), kept where it was righ
 - The content service runs as one process per deployment, so an in-memory session store is shared by every request. If it ever runs as several, sessions move to a shared store first (plan, Complexity Tracking).
 - The site and the content service are served from the same origin (nginx routes `/ContentService/` on the site's host), so a cookie the service sets is sent with the site's requests.
 - Scope `/activities/update` is what Reactome requests, as before; nothing else.
-- Out of scope: production credentials, switching production on, updating or deleting works already claimed, and claiming from any page but the Person page.
+- Out of scope: production credentials, switching production on, updating works already claimed, deleting them other than by the researcher's own removal (Story 6), claiming from any page but the Person page, and linking an ORCID iD to a Person from the site: a curator records it, from "Let us know your ORCID", because the release graph is read-only and self-service linking could be abused (confirmed 3 Dec 2026).

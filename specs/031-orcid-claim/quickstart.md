@@ -44,10 +44,10 @@ Prerequisites (the maintainer; T001):
 
    ORCID accepts only HTTPS redirect URIs, so none is on `localhost`: local development signs in against the stub ORCID (§2), which needs no registration. The second site is where the test site moves once it becomes the release (2 Dec 2026), registered now so the client need not change then.
 
-2. Its id and secret, in the test site's private settings, beside `ORCID_AUTH_BASE=https://sandbox.orcid.org`, `ORCID_API_BASE=https://api.sandbox.orcid.org`, `ORCID_REDIRECT_URI` (one of the two test-site URIs), `SITE_ORIGIN=https://<test-site>`, `WORK_SITE_ORIGIN`, and the `ORCID_TEST_PERSON` mapping if FR-022 is decided so. Nothing in the repository.
+2. Its id and secret, in the test site's private settings, beside `ORCID_AUTH_BASE=https://sandbox.orcid.org`, `ORCID_API_BASE=https://api.sandbox.orcid.org`, `ORCID_REDIRECT_URI` (one of the two test-site URIs), `SITE_ORIGIN=https://<test-site>`, `WORK_SITE_ORIGIN`, `ORCID_CLAIM_LOG` (a path outside the repository) and the `ORCID_TEST_PERSON` mapping of the sandbox account's iD to the dbId of the Person whose owner agreed (FR-022). Nothing in the repository.
 3. A sandbox ORCID account (ORCID's sandbox sends no mail to real addresses; use an address you control on a domain ORCID's sandbox accepts).
 
-Then: redeploy the content service; open the mapped Person's page on the test site; sign in with the sandbox account; claim all; check the works in the sandbox record; claim again (all conflicts, no duplicates); sign out; check `authenticated` says signed out and (if FR-016 is decided so) the grant is gone from the sandbox account's trusted organisations.
+Then: redeploy the content service; open the mapped Person's page on the test site; sign in with the sandbox account; claim all; check the works in the sandbox record; claim again (all conflicts, no duplicates); check the claim log has one `claimed` line per work; remove Reactome's works and check the sandbox record keeps every other work; claim again; disconnect; check `authenticated` says signed out and the grant is gone from the sandbox account's trusted organisations.
 
 ## What to look for in the logs
 
