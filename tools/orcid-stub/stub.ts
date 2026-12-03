@@ -48,6 +48,8 @@ export interface StubOptions {
   clientSecret?: string;
   /** The redirect URIs registered with the client; the service's callback. */
   redirectUris?: string[];
+  /** The service's WORK_SITE_ORIGIN, which every link in a work must start with. */
+  workOrigin?: string;
 }
 
 const PLACEHOLDER: StubAccount = { orcid: '0000-0002-1825-0097', name: 'Placeholder Researcher' };
@@ -55,8 +57,11 @@ const SCOPE = '/activities/update';
 const MEDIA = 'application/vnd.orcid+json';
 const STABLE_ID = /^R-[A-Z]{3}-\d+$/;
 
-/** Why a work is not the one contracts/orcid-works.md describes, or undefined. */
-export function workProblem(work: unknown): string | undefined {
+/**
+ * Why a work is not the one contracts/orcid-works.md describes, with its
+ * links on the public site's origin (WORK_SITE_ORIGIN), or undefined.
+ */
+export function workProblem(work: unknown, workOrigin: string): string | undefined {
   const at = (value: unknown): Record<string, unknown> | undefined =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? (value as Record<string, unknown>)
@@ -65,6 +70,7 @@ export function workProblem(work: unknown): string | undefined {
     Object.keys(value).every((key) => allowed.includes(key)) &&
     required.every((key) => key in value);
   const text = (value: unknown) => typeof value === 'string' && value !== '';
+  const matches = (value: unknown, form: RegExp) => typeof value === 'string' && form.test(value);
   const valueOf = (value: unknown) => {
     const one = at(value);
     return one && keys(one, ['value']) ? one['value'] : undefined;
@@ -87,9 +93,9 @@ export function workProblem(work: unknown): string | undefined {
     if (
       !date ||
       !keys(date, ['year', 'month', 'day']) ||
-      !/^\d{4}$/.test(String(valueOf(date['year']))) ||
-      !/^\d{2}$/.test(String(valueOf(date['month']))) ||
-      !/^\d{2}$/.test(String(valueOf(date['day'])))
+      !matches(valueOf(date['year']), /^\d{4}$/) ||
+      !matches(valueOf(date['month']), /^(?:0[1-9]|1[0-2])$/) ||
+      !matches(valueOf(date['day']), /^(?:0[1-9]|[12]\d|3[01])$/)
     )
       return 'publication-date has a year, a month and a day';
   }
@@ -120,7 +126,7 @@ export function workProblem(work: unknown): string | undefined {
   };
   const own = identifier(list[0], 'other-id');
   if (!own || !STABLE_ID.test(own.value)) return 'the first identifier is the stable id, other-id';
-  if (!own.url.endsWith(`/PathwayBrowser/#/${own.value}`))
+  if (own.url !== `${workOrigin}/PathwayBrowser/#/${own.value}`)
     return "the stable id's address is the Pathway Browser's";
   if (list.length === 2) {
     const doi = identifier(list[1], 'doi');
@@ -129,11 +135,7 @@ export function workProblem(work: unknown): string | undefined {
     if (kind !== 'Pathway') return 'only a pathway has a doi';
   }
   const url = valueOf(w['url']);
-  if (
-    typeof url !== 'string' ||
-    !/^https?:\/\//.test(url) ||
-    !url.endsWith(`/content/detail/${own.value}`)
-  )
+  if (typeof url !== 'string' || url !== `${workOrigin}/content/detail/${own.value}`)
     return "url is the event's detail page";
 
   const contributors = at(w['contributors']);
@@ -142,11 +144,13 @@ export function workProblem(work: unknown): string | undefined {
   const roles = (Array.isArray(people) ? (people as unknown[]) : []).map((entry) => {
     const person = at(entry);
     const attributes = at(person?.['contributor-attributes']);
-    return person &&
-      keys(person, ['contributor-attributes']) &&
-      attributes &&
-      keys(attributes, ['contributor-sequence', 'contributor-role'])
-      ? `${String(attributes['contributor-sequence'])} ${String(attributes['contributor-role'])}`
+    if (!person || !keys(person, ['contributor-attributes'])) return 'malformed';
+    if (!attributes || !keys(attributes, ['contributor-sequence', 'contributor-role']))
+      return 'malformed';
+    const sequence = attributes['contributor-sequence'];
+    const role = attributes['contributor-role'];
+    return typeof sequence === 'string' && typeof role === 'string'
+      ? `${sequence} ${role}`
       : 'malformed';
   });
   const allowed = ['first author', 'additional assignee', 'first author,additional assignee'];
@@ -155,11 +159,18 @@ export function workProblem(work: unknown): string | undefined {
   return undefined;
 }
 
+/** A work's identifiers' values, the stable id first. */
+function identifiers(work: Record<string, unknown>): string[] {
+  const ids = work['external-ids'] as { 'external-id': { 'external-id-value': string }[] };
+  return ids['external-id'].map((id) => id['external-id-value']);
+}
+
 /** Starts a stub ORCID on a loopback port of its own. */
 export async function startStubOrcid(options: StubOptions = {}) {
   const clientId = options.clientId ?? 'APP-STUBCLIENT0000';
   const clientSecret = options.clientSecret ?? 'stub-secret';
   const redirectUris = options.redirectUris ?? [];
+  const workOrigin = options.workOrigin ?? 'https://reactome.org';
 
   /** What the next sign-ins decide: approve as an account, or decline. */
   let decision: { approve: StubAccount } | { decline: true } = { approve: PLACEHOLDER };
@@ -171,7 +182,7 @@ export async function startStubOrcid(options: StubOptions = {}) {
     string,
     { account: StubAccount; redirectUri: string; challenge: string | undefined; used: boolean }
   >();
-  const tokens = new Map<string, { account: StubAccount; revoked: boolean }>();
+  const tokens = new Map<string, { account: StubAccount; scope: string; revoked: boolean }>();
   const records = new Map<string, Held[]>();
   const tallies = { authorize: 0, token: 0, revoke: 0, add: 0, list: 0, delete: 0, refused: 0 };
 
@@ -214,8 +225,11 @@ export async function startStubOrcid(options: StubOptions = {}) {
       const state = q.get('state');
       if (!state) return refuse(response, 400, 'state');
       const challenge = q.get('code_challenge') ?? undefined;
-      if (challenge !== undefined && q.get('code_challenge_method') !== 'S256')
-        return refuse(response, 400, 'code_challenge_method');
+      if (
+        challenge !== undefined &&
+        (q.get('code_challenge_method') !== 'S256' || !/^[\w-]{43}$/.test(challenge))
+      )
+        return refuse(response, 400, 'code_challenge (S256, 43 base64url characters)');
       const back = new URL(redirectUri);
       if ('decline' in decision) {
         back.searchParams.set('error', 'access_denied');
@@ -252,7 +266,7 @@ export async function startStubOrcid(options: StubOptions = {}) {
       } else if (verifier !== null)
         return refuse(response, 400, 'code_verifier without a challenge');
       const token = randomBytes(9).toString('base64url');
-      tokens.set(token, { account: found.account, revoked: false });
+      tokens.set(token, { account: found.account, scope: grantScope, revoked: false });
       return json(response, 200, {
         access_token: token,
         token_type: 'bearer',
@@ -277,6 +291,19 @@ export async function startStubOrcid(options: StubOptions = {}) {
       url.pathname
     );
     if (!match) return refuse(response, 404, 'path');
+    // Every call is counted, a failed one too, so a test can tell what was sent after it.
+    const call =
+      match[2] === 'works'
+        ? request.method === 'POST'
+          ? 'add'
+          : request.method === 'GET'
+            ? 'list'
+            : undefined
+        : request.method === 'DELETE'
+          ? 'delete'
+          : undefined;
+    if (!call) return refuse(response, 405, 'method');
+    tallies[call]++;
     if (failure) {
       const now = failure;
       if (--now.left <= 0) failure = undefined;
@@ -289,11 +316,12 @@ export async function startStubOrcid(options: StubOptions = {}) {
     const orcid = match[1] ?? '';
     if (!held || held.revoked || held.account.orcid !== orcid)
       return json(response, 401, { error: 'invalid_token' });
+    if (!held.scope.split(' ').includes(SCOPE))
+      return json(response, 403, { error: 'insufficient_scope' });
     if (request.headers.accept !== 'application/json') return refuse(response, 406, 'accept');
     const record = recordOf(orcid);
 
-    if (match[2] === 'works' && request.method === 'POST') {
-      tallies.add++;
+    if (call === 'add') {
       if (request.headers['content-type'] !== MEDIA) return refuse(response, 415, 'media type');
       let body: unknown;
       try {
@@ -315,15 +343,17 @@ export async function startStubOrcid(options: StubOptions = {}) {
           item && typeof item === 'object' ? (item as Record<string, unknown>) : undefined;
         const problem =
           entry && Object.keys(entry).length === 1 && 'work' in entry
-            ? workProblem(entry['work'])
+            ? workProblem(entry['work'], workOrigin)
             : 'an item is {"work":…}';
         if (problem) return refuse(response, 400, problem);
       }
       const answers = items.map((item) => {
         const work = (item as { work: Record<string, unknown> }).work;
-        const ids = work['external-ids'] as { 'external-id': { 'external-id-value': string }[] };
-        const stId = ids['external-id'][0]?.['external-id-value'] ?? '';
-        if (record.some((one) => one.stId === stId && one.clientId === clientId))
+        const stId = identifiers(work)[0] ?? '';
+        // ORCID matches a work to one its source already added by any of its identifiers.
+        const sent = new Set(identifiers(work));
+        const mine = record.filter((one) => one.clientId === clientId);
+        if (mine.some((one) => identifiers(one.work).some((value) => sent.has(value))))
           return { error: { 'response-code': 409, 'developer-message': 'stub: already present' } };
         const now = Date.now();
         const one: Held = {
@@ -346,37 +376,34 @@ export async function startStubOrcid(options: StubOptions = {}) {
       });
       return json(response, 200, { bulk: answers }, MEDIA);
     }
-    if (match[2] === 'works' && request.method === 'GET') {
-      tallies.list++;
+    if (call === 'list') {
+      // ORCID groups the works that share an identifier, from every source.
+      const groups = new Map<string, Held[]>();
+      for (const one of record) groups.set(one.stId, [...(groups.get(one.stId) ?? []), one]);
       return json(response, 200, {
-        group: record.map((one) => ({
-          'work-summary': [
-            {
-              'put-code': one.putCode,
-              type: one.work['type'],
-              title: one.work['title'],
-              url: one.work['url'],
-              'external-ids': one.work['external-ids'],
-              'created-date': { value: one.created },
-              'last-modified-date': { value: one.lastModified },
-              source: { 'source-client-id': { path: one.clientId } },
-            },
-          ],
+        group: [...groups.values()].map((works) => ({
+          'work-summary': works.map((one) => ({
+            'put-code': one.putCode,
+            type: one.work['type'],
+            title: one.work['title'],
+            url: one.work['url'],
+            'external-ids': one.work['external-ids'],
+            'created-date': { value: one.created },
+            'last-modified-date': { value: one.lastModified },
+            source: { 'source-client-id': { path: one.clientId } },
+          })),
         })),
       });
     }
-    if (match[3] && request.method === 'DELETE') {
-      tallies.delete++;
-      const putCode = Number(match[3]);
-      const at = record.findIndex((one) => one.putCode === putCode);
-      const found = record[at];
-      if (!found) return json(response, 404, { 'response-code': 404 });
-      if (found.clientId !== clientId) return json(response, 403, { 'response-code': 403 });
-      record.splice(at, 1);
-      response.writeHead(204);
-      return response.end();
-    }
-    return refuse(response, 405, 'method');
+    // The one call left: a delete.
+    const putCode = Number(match[3]);
+    const at = record.findIndex((one) => one.putCode === putCode);
+    const found = record[at];
+    if (!found) return json(response, 404, { 'response-code': 404 });
+    if (found.clientId !== clientId) return json(response, 403, { 'response-code': 403 });
+    record.splice(at, 1);
+    response.writeHead(204);
+    return response.end();
   }
 
   const server = createServer((request, response) => {
@@ -410,7 +437,8 @@ export async function startStubOrcid(options: StubOptions = {}) {
     },
     /** The next API calls fail as given. */
     fail(next: StubFailure) {
-      failure = { ...next, left: next.times ?? 1 };
+      const left = next.times ?? 1;
+      failure = left > 0 ? { ...next, left } : undefined;
     },
     /** Puts a work from another source in a record, as ORCID records hold them. */
     holdOthers(orcid: string, stId: string, otherClient = 'APP-OTHERSOURCE000') {
@@ -419,7 +447,19 @@ export async function startStubOrcid(options: StubOptions = {}) {
         putCode: nextPutCode++,
         clientId: otherClient,
         stId,
-        work: { type: 'journal-article', title: { title: { value: 'Another source' } } },
+        work: {
+          type: 'journal-article',
+          title: { title: { value: 'Another source' } },
+          'external-ids': {
+            'external-id': [
+              {
+                'external-id-type': 'other-id',
+                'external-id-value': stId,
+                'external-id-relationship': 'self',
+              },
+            ],
+          },
+        },
         created: now,
         lastModified: now,
       });
