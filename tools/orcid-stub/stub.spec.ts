@@ -226,7 +226,7 @@ describe('works', () => {
 
   it("answers 401 for a revoked token, or another account's record", async () => {
     const token = await signIn();
-    expect(await listWorks('0000-0001-5109-3700', token)).toEqual({ failure: 'signed-out' });
+    expect(await listWorks('0000-0000-0000-001X', token)).toEqual({ failure: 'signed-out' });
     await revokeToken(token);
     expect(stub.live(token)).toBe(false);
     expect(await listWorks(ID, token)).toEqual({ failure: 'signed-out' });
