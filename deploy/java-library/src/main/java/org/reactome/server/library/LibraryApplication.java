@@ -46,7 +46,7 @@ public class LibraryApplication {
         return new ExportFiles.Graph() {
             @Override
             public int release() {
-                return general.getDBInfo().getVersion();
+                return general.getDBInfo().getReleaseNumber();
             }
 
             @Override

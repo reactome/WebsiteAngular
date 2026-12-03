@@ -68,6 +68,8 @@ public class ExportFiles {
 
     /** A diagram file that could not be had: the answer is a 503, never SBML without its layout. */
     public static class DiagramUnavailable extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public DiagramUnavailable(String message, Throwable cause) {
             super(message, cause);
         }
