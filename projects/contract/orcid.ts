@@ -15,6 +15,14 @@ export interface OrcidStatus {
   testPerson?: number;
 }
 
+/** POST /orcid/claim's body. */
+export interface OrcidClaimRequest {
+  /** The Person's dbId. */
+  person: number;
+  /** A non-empty subset; "Claim all your works" sends all four. */
+  lists: OrcidList[];
+}
+
 /** One of the Person page's four lists, as a claim names it. */
 export type OrcidList =
   'authored-pathways' | 'reviewed-pathways' | 'authored-reactions' | 'reviewed-reactions';

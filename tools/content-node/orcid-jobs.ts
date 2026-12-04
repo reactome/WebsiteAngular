@@ -235,17 +235,20 @@ export function createJobStore(options: JobStoreOptions) {
     },
 
     /**
-     * Moves the running job of `from` to `to` when `to` is the same iD's
-     * (a same-iD sign-in, FR-008), so the page still shows it; sets the new
-     * session's flag. A job of another iD stays where it is and runs to its
-     * end, its token then revoked.
+     * Moves the job of `from` to `to` when `to` is the same iD's (a same-iD
+     * sign-in, FR-008), so the page still shows it: a running job, setting
+     * the new session's flag, and a finished or stopped one too, kept until
+     * the next starts (endpoints.md §7) -- after ORCID's 401 the researcher
+     * signs in again, and still reads the count. A job of another iD stays
+     * where it is; a running one runs to its end, its token then revoked.
      */
     move(from: string, to: Session) {
       const job = jobs.get(from);
-      if (job?.view.state !== 'running' || job.orcid !== to.orcid) return;
+      if (job?.orcid !== to.orcid || jobs.has(to.id)) return;
       jobs.delete(from);
       job.sessionId = to.id;
       jobs.set(to.id, job);
+      if (job.view.state !== 'running') return;
       runningByOrcid.set(job.orcid, to.id);
       options.sessions.setJobRunning(to.id, true);
     },

@@ -294,16 +294,12 @@ describe("the router's errors (C47)", () => {
   beforeEach(() => serve(SETTINGS));
   const site = { Origin: SITE };
 
-  it('answers a body over 1 KB as 413 orcid.too-large', async () => {
-    const response = await post('/orcid/claim', JSON.stringify({ x: 'y'.repeat(1100) }), site);
-    expect(response.status).toBe(413);
-    expect((await orcidError(response))['code']).toBe('orcid.too-large');
-  });
-
-  it('answers malformed JSON as 400 orcid.bad-request', async () => {
-    const response = await post('/orcid/claim', '{"person":', site);
-    expect(response.status).toBe(400);
-    expect((await orcidError(response))['code']).toBe('orcid.bad-request');
+  it("reads a claim's body only after its session: 401 before 413 or 400 (C47 signed in: orcid-claim.spec.ts)", async () => {
+    for (const body of [JSON.stringify({ x: 'y'.repeat(1100) }), '{"person":']) {
+      const response = await post('/orcid/claim', body, site);
+      expect(response.status).toBe(401);
+      expect((await orcidError(response))['code']).toBe('orcid.signed-out');
+    }
   });
 
   it('answers a thrown handler as 500 orcid.failed, logging the path only', async () => {
