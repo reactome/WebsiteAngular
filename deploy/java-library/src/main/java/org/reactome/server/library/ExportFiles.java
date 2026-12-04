@@ -20,10 +20,12 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * One export's files (SBML, BioPAX), kept on disk per release as ContentService keeps its exports.
+ * One export's files (SBML, BioPAX), kept on disk per release as ContentService keeps its exports, and per version
+ * of the library that made them.
  *
  * <p>The release is the graph's, read for every request, so a graph moved to a new release is never answered from the
- * old one's files, and the old release's files are removed when it is first seen. One id is converted once at a time:
+ * old one's files, and the old release's files are removed when it is first seen. Likewise a new version of the
+ * library is never answered from an earlier one's files, which are removed the same way. One id is converted once at a time:
  * a second request for it waits for the first. Node gives each export a share of 2 (spec 015 T065, T070); the
  * conversions' cap is shared by every export in the service, so the heap holds at most that many at once whatever
  * node sends (T069).
@@ -68,6 +70,8 @@ public class ExportFiles {
 
     /** A diagram file that could not be had: the answer is a 503, never SBML without its layout. */
     public static class DiagramUnavailable extends Exception {
+        private static final long serialVersionUID = 1L;
+
         public DiagramUnavailable(String message, Throwable cause) {
             super(message, cause);
         }
@@ -76,11 +80,15 @@ public class ExportFiles {
     private static final Logger logger = LoggerFactory.getLogger(ExportFiles.class);
     private static final java.util.regex.Pattern OLD_WORK =
             java.util.regex.Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
+    /** A version, to name a folder by: no separator, nothing hidden. */
+    private static final java.util.regex.Pattern SAFE_VERSION =
+            java.util.regex.Pattern.compile("[0-9A-Za-z][0-9A-Za-z.+_-]*");
 
     private final String kind;
     private final String extension;
     private final Graph graph;
     private final Converter converter;
+    private final String version;
     private final DiagramSource diagrams;
     private final Path cache;
     private final Semaphore conversions;
@@ -90,15 +98,19 @@ public class ExportFiles {
     /**
      * @param kind        the export's folder in the cache, {@code sbml} or {@code biopax}
      * @param extension   what the converter names its file, {@code .sbml} or {@code .owl}
+     * @param version     the converting library's version: its files are kept apart from another version's, so a
+     *                    new library never serves the files an earlier one made (deploy/java/PINS.md)
      * @param diagrams    where a pathway's diagram file comes from, or null for an export that needs none
      * @param conversions the cap on conversions at once, shared by the service's exports
      */
-    public ExportFiles(String kind, String extension, Graph graph, Converter converter, DiagramSource diagrams,
-                       Path cache, Semaphore conversions) {
+    public ExportFiles(String kind, String extension, Graph graph, Converter converter, String version,
+                       DiagramSource diagrams, Path cache, Semaphore conversions) {
+        if (!SAFE_VERSION.matcher(version).matches()) throw new IllegalArgumentException("version: " + version);
         this.kind = kind;
         this.extension = extension;
         this.graph = graph;
         this.converter = converter;
+        this.version = version;
         this.diagrams = diagrams;
         this.cache = cache;
         this.conversions = conversions;
@@ -118,6 +130,11 @@ public class ExportFiles {
         return cache.resolve("tmp").resolve(kind);
     }
 
+    /** The release's files, as this version of the library made them: {@code {kind}/{release}-{version}}. */
+    private String filesFolder(int release) {
+        return release + "-" + version;
+    }
+
     /**
      * The event's file, or empty when the graph has no such event.
      *
@@ -126,7 +143,7 @@ public class ExportFiles {
     public Optional<Path> get(String stId) throws DiagramUnavailable, InterruptedException {
         int release = graph.release();
         forgetOtherReleases(release);
-        Path file = cache.resolve(kind).resolve(String.valueOf(release)).resolve(stId + extension);
+        Path file = cache.resolve(kind).resolve(filesFolder(release)).resolve(stId + extension);
         if (Files.isRegularFile(file)) return Optional.of(file);
 
         Optional<Event> event = graph.event(stId);
@@ -181,7 +198,10 @@ public class ExportFiles {
         }
     }
 
-    /** Removes every other release's files the first time a release is seen. */
+    /**
+     * Removes every other release's files the first time a release is seen: the diagrams of other releases, and
+     * the export's files of other releases or made by another version of the library.
+     */
     private void forgetOtherReleases(int release) {
         if (seen == release) return;
         synchronized (this) {
@@ -189,9 +209,10 @@ public class ExportFiles {
             for (String folderName : new String[]{kind, "diagram"}) {
                 Path folder = cache.resolve(folderName);
                 if (!Files.isDirectory(folder)) continue;
+                String keep = folderName.equals(kind) ? filesFolder(release) : String.valueOf(release);
                 try (DirectoryStream<Path> releases = Files.newDirectoryStream(folder)) {
                     for (Path other : releases) {
-                        if (!other.getFileName().toString().equals(String.valueOf(release))) delete(other);
+                        if (!other.getFileName().toString().equals(keep)) delete(other);
                     }
                 } catch (IOException e) {
                     logger.warn("Cannot list {}: {}", folder, e.toString());

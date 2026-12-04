@@ -28,8 +28,10 @@ name: Publish images
 # longer in the repository (force-pushed away), the comparison fails and so
 # does the run: a person decides where `main` goes.
 #
-# Never java-library or pdf-export: the first's graph library declares no
-# licence, and publishing the second is that repository's decision. Both are
+# Never java-library or pdf-export: the first was kept off registries while its
+# graph library declared no licence (its libraries are now Apache-2.0 releases;
+# publishing it would be a decision of its own), and publishing the second is
+# that repository's decision. Both are
 # built on the server (R1's table); tools/workflows.spec.ts refuses either here.
 on:
   workflow_run:
