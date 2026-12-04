@@ -208,11 +208,11 @@ export function orcidRouter() {
   const orcid = orcidSettings();
   const router = express.Router({ caseSensitive: true });
   const store = createSessionStore({
-    // A session's token is revoked when it ends, unless its job is running:
-    // the job revokes it when it ends (FR-008, FR-016).
+    // A session's token is revoked when it ends, unless a running job
+    // holds that token: the job revokes it when it ends (FR-008, FR-016).
     onEnd: (session) => {
       forgetSignedIn(session.id);
-      if (!session.jobRunning) void revokeToken(session.token);
+      if (!jobs.holdsToken(session.token)) void revokeToken(session.token);
     },
   });
   /**
@@ -337,8 +337,7 @@ export function orcidRouter() {
       // (disconnected in another tab, a new sign-in): nothing is sent on a
       // token whose revocation is already on its way (FR-016). And another
       // request may have started a job.
-      if (store.peek(session.id)?.token !== session.token)
-        return fail(response, 401, 'orcid.signed-out');
+      if (!store.holds(session.id, session.token)) return fail(response, 401, 'orcid.signed-out');
       // Each batch's added works go to the claim log as it is answered
       // (FR-023, FR-036); the iD is the session's, read now, not later.
       const orcidId = session.orcid;

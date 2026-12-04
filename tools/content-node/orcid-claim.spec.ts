@@ -475,6 +475,27 @@ describe('GET /orcid/job', () => {
     expect((await job(other)).status).toBe(404);
   });
 
+  it('revokes the token of a session the job moved to, when that session ends first (FR-016)', async () => {
+    const lastToken = () => stub.issued().tokens.at(-1) ?? '';
+    const first = await signIn();
+    const firstToken = lastToken();
+    stub.fail({ delayMs: 300, times: 2 });
+    expect((await claim(first, { person: RESEARCHER, lists: ALL })).status).toBe(202);
+    // The job moves to a same-iD sign-in in that browser, and on to the next.
+    const second = await signIn(PLACEHOLDER_RESEARCHER, first);
+    const secondToken = lastToken();
+    const third = await signIn(PLACEHOLDER_RESEARCHER, second);
+    const thirdToken = lastToken();
+    // The second session ended while the job ran, holding a token no job holds.
+    await vi.waitFor(() => expect(stub.live(secondToken)).toBe(false));
+    expect(((await (await job(third)).json()) as OrcidJob).state).toBe('running');
+    expect(stub.live(firstToken)).toBe(true);
+    // The job's own token goes when the job ends; the live session's stays.
+    expect(await ended(third)).toMatchObject({ state: 'finished' });
+    await vi.waitFor(() => expect(stub.live(firstToken)).toBe(false));
+    expect(stub.live(thirdToken)).toBe(true);
+  });
+
   it('follows the job to a same-iD sign-in in the same browser; a second session of that iD is refused (C45)', async () => {
     const first = await signIn();
     stub.fail({ delayMs: 300 });

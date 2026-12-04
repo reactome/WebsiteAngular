@@ -268,14 +268,15 @@ describe('a session that expires (C15, FR-016)', () => {
     expect(await revoked(token)).toBe(true);
   });
 
-  it('keeps its token while its job runs: the job revokes it when it ends (FR-008)', async () => {
+  it("revokes the token at expiry unless a running job holds it: the session's flag alone does not keep it (FR-016)", async () => {
+    // A job holding the token keeps it until the job ends (orcid-claim.spec.ts);
+    // a flag with no job holding the token is no reason to keep it.
     await serve();
     const { id, token } = await signIn();
     held.store?.setJobRunning(id, true);
     held.offset = 8 * 60 * MINUTE;
     held.store?.sweep();
     expect(held.store?.peek(id)).toBeUndefined();
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    expect(stub.live(token)).toBe(true);
+    await vi.waitFor(() => expect(stub.live(token)).toBe(false));
   });
 });

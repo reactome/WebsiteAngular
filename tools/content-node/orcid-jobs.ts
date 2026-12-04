@@ -7,9 +7,10 @@
  * an hour.
  *
  * One job runs per session and per iD. While it runs, the session's
- * `jobRunning` flag is set, which suspends the idle limit and leaves the
- * token's revocation to the job: when the job ends, it revokes its token
- * unless a live session still holds it. The 8-hour limit always holds, and
+ * `jobRunning` flag is set, which suspends the idle limit. A token is
+ * revoked when its last holder lets go: a session that ends revokes its
+ * token unless a running job holds that token (`holdsToken`), and a job
+ * that ends revokes its token unless a live session holds it. The 8-hour limit always holds, and
  * a job stops after 30 minutes, saying how far it got. A same-iD sign-in
  * moves the running job to the new session.
  *
@@ -35,7 +36,7 @@ type StoppedBecause = NonNullable<OrcidJob['stoppedBecause']>;
 
 /** What the job store needs of the session store. */
 interface JobSessions {
-  peek(id: string): Session | undefined;
+  holds(id: string, token: string): boolean;
   setJobRunning(id: string, running: boolean): void;
   end(id: string, reason: 'signed-out'): void;
 }
@@ -113,11 +114,10 @@ export function createJobStore(options: JobStoreOptions) {
     }
     job.endedAt = now();
     if (runningByOrcid.get(job.orcid) === job.sessionId) runningByOrcid.delete(job.orcid);
-    const session = options.sessions.peek(job.sessionId);
-    if (session) options.sessions.setJobRunning(job.sessionId, false);
+    options.sessions.setJobRunning(job.sessionId, false);
     const token = job.token;
     job.token = undefined;
-    if (token !== undefined && session?.token !== token) options.revoke(token);
+    if (token !== undefined && !options.sessions.holds(job.sessionId, token)) options.revoke(token);
   }
 
   /** Adds a batch's counts to the job's, as each is answered (C12). */
@@ -135,6 +135,17 @@ export function createJobStore(options: JobStoreOptions) {
 
   return {
     running,
+
+    /**
+     * Whether a running job holds the token: a session that ends then
+     * leaves its revocation to the job. Asked of the token, not the
+     * session's flag: a job moved to a same-iD sign-in holds the first
+     * session's token, not the one it moved to (FR-016).
+     */
+    holdsToken(token: string): boolean {
+      for (const job of jobs.values()) if (job.token === token) return true;
+      return false;
+    },
 
     /**
      * Starts a claim for the session: the works in batches of at most 100,
@@ -186,7 +197,7 @@ export function createJobStore(options: JobStoreOptions) {
               // ends (FR-008), and the job stays readable by its
               // identifier. A job moved to a same-iD sign-in holds the old
               // session's token, not the new one's: that session is left.
-              if (options.sessions.peek(job.sessionId)?.token === job.token)
+              if (options.sessions.holds(job.sessionId, job.token ?? ''))
                 options.sessions.end(job.sessionId, 'signed-out');
               return 'orcid.signed-out';
             }
