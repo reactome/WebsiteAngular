@@ -217,10 +217,13 @@ describe('POST /orcid/disconnect (C15)', () => {
   it('is refused from another origin before the session is looked at (C8)', async () => {
     await serve();
     const { cookie, id } = await signIn();
+    const seen = held.store?.peek(id)?.lastSeenAt;
+    held.offset = MINUTE;
     const response = await disconnect(cookie, 'https://evil.example');
     expect(response.status).toBe(403);
     expect(((await response.json()) as { code: string }).code).toBe('orcid.origin');
-    expect(held.store?.peek(id)).toBeDefined();
+    // Never looked at: not even its last use noted.
+    expect(held.store?.peek(id)?.lastSeenAt).toBe(seen);
   });
 
   it('is 409 orcid.job-running while its job runs, ending nothing (C14)', async () => {
