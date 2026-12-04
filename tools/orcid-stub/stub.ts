@@ -181,6 +181,8 @@ export async function startStubOrcid(options: StubOptions = {}) {
     { account: StubAccount; redirectUri: string; challenge: string | undefined; used: boolean }
   >();
   const tokens = new Map<string, { account: StubAccount; scope: string; revoked: boolean }>();
+  /** Every refresh token issued: none is ever used, but the log audit (C18) looks for them. */
+  const refreshTokens: string[] = [];
   const records = new Map<string, Held[]>();
   const tallies = { authorize: 0, token: 0, revoke: 0, add: 0, list: 0, delete: 0, refused: 0 };
 
@@ -265,10 +267,12 @@ export async function startStubOrcid(options: StubOptions = {}) {
         return refuse(response, 400, 'code_verifier without a challenge');
       const token = randomBytes(9).toString('base64url');
       tokens.set(token, { account: found.account, scope: grantScope, revoked: false });
+      const refreshToken = randomBytes(9).toString('base64url');
+      refreshTokens.push(refreshToken);
       return json(response, 200, {
         access_token: token,
         token_type: 'bearer',
-        refresh_token: randomBytes(9).toString('base64url'),
+        refresh_token: refreshToken,
         expires_in: 631_138_518,
         scope: grantScope,
         name: found.account.name,
@@ -432,6 +436,17 @@ export async function startStubOrcid(options: StubOptions = {}) {
     /** The next tokens are granted this scope instead of `/activities/update`. */
     grant(scope: string) {
       grantScope = scope;
+    },
+    /**
+     * Every code, token and refresh token the stub has issued, used or not:
+     * the strings the log audit (C18) and the answers' scan (C4) look for.
+     */
+    issued() {
+      return {
+        codes: [...codes.keys()],
+        tokens: [...tokens.keys()],
+        refreshTokens: [...refreshTokens],
+      };
     },
     /** The next API calls fail as given. */
     fail(next: StubFailure) {
