@@ -157,9 +157,24 @@ export function orcidRouter() {
     // A session's token is revoked when it ends, unless its job is running:
     // the job revokes it when it ends (FR-008, FR-016).
     onEnd: (session) => {
+      forgetSignedIn(session.id);
       if (!session.jobRunning) void revokeToken(session.token);
     },
   });
+  /**
+   * The session each browser's pending cookie last signed in, both ways, so
+   * a callback can end it. Two tabs' sign-ins race: each callback reads the
+   * session cookie before its exchange, so the second never sees the
+   * session the first created, which would be left in no browser with a
+   * live token until the idle sweep. An entry goes when its session ends.
+   */
+  const signedInBy = new Map<string, string>();
+  const browserOf = new Map<string, string>();
+  function forgetSignedIn(sessionId: string) {
+    const browser = browserOf.get(sessionId);
+    browserOf.delete(sessionId);
+    if (browser !== undefined && signedInBy.get(browser) === sessionId) signedInBy.delete(browser);
+  }
   if (orcid.enabled) store.startSweeping();
 
   router.use((_request, response, next) => {
@@ -217,10 +232,8 @@ export function orcidRouter() {
         .end();
 
     // Single use whatever follows: the pending sign-in is gone once looked up.
-    const pending = store.takePending(
-      readCookie(cookies, names.pending),
-      single(request.query['state'])
-    );
+    const browser = readCookie(cookies, names.pending);
+    const pending = store.takePending(browser, single(request.query['state']));
     if (!pending) return back('/', { orcid: 'failed', reason: 'state' });
     const error = single(request.query['error']);
     if (error)
@@ -244,10 +257,17 @@ export function orcidRouter() {
     // A new identifier (C3); the browser's session before it ends first,
     // its token revoked (C15). ORCID's name is taken as it comes, one word
     // or none (C38).
+    const previous = readCookie(cookies, names.session);
+    const earlier = browser === undefined ? undefined : signedInBy.get(browser);
+    if (earlier !== undefined && earlier !== previous) store.end(earlier, 'new-sign-in');
     const session = store.create(
       { orcid: exchanged.orcid, name: exchanged.name, token: exchanged.token },
-      readCookie(cookies, names.session)
+      previous
     );
+    if (browser !== undefined) {
+      signedInBy.set(browser, session.id);
+      browserOf.set(session.id, browser);
+    }
     response.setHeader('Set-Cookie', [
       sessionCookie(orcid.siteOrigin, session.id),
       clearCookie(orcid.siteOrigin, 'pending'),

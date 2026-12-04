@@ -16,16 +16,25 @@ import { PLACEHOLDER_RESEARCHER } from '../orcid-stub/placeholders.ts';
 const held = vi.hoisted(() => ({
   store: undefined as ReturnType<typeof Sessions.createSessionStore> | undefined,
   offset: 0,
+  /** Every token a session was created with, for C4's scan. */
+  tokens: [] as string[],
 }));
 vi.mock('./sessions.ts', async (importOriginal) => {
   const original = await importOriginal<typeof Sessions>();
   return {
     ...original,
-    createSessionStore: (options: Sessions.StoreOptions) =>
-      (held.store = original.createSessionStore({
+    createSessionStore: (options: Sessions.StoreOptions) => {
+      const store = original.createSessionStore({
         ...options,
         now: () => Date.now() + held.offset,
-      })),
+      });
+      const create = store.create.bind(store);
+      store.create = (signedIn, replacing) => {
+        held.tokens.push(signedIn.token);
+        return create(signedIn, replacing);
+      };
+      return (held.store = store);
+    },
   };
 });
 
@@ -38,8 +47,9 @@ const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE }
 
 let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
 let base = '';
-/** Every answer the service gave in a test, for C4's scan. */
-let answers: { location: string; cookies: string[]; body: string }[] = [];
+/** Every answer the service gave in the suite, and every code ORCID sent back, for C4's scan. */
+const answers: { location: string; cookies: string[]; body: string }[] = [];
+const codes: string[] = [];
 
 beforeAll(() => {
   Object.assign(process.env, {
@@ -73,7 +83,6 @@ afterAll(() => {
 
 beforeEach(async () => {
   held.offset = 0;
-  answers = [];
   stub.approveAs();
   stub.grant('/activities/update');
   const listening = app().listen(0, '127.0.0.1');
@@ -125,6 +134,8 @@ async function toCallback(returnTo = '/content/detail/R-HSA-1', cookie = '') {
   const pending = cookieOf(signIn, PENDING) ?? '';
   const authorize = await fetch(signIn.headers.get('location') ?? '', { redirect: 'manual' });
   const back = new URL(authorize.headers.get('location') ?? '');
+  const code = back.searchParams.get('code');
+  if (code) codes.push(code);
   expect(`${back.origin}${back.pathname}`).toBe(CALLBACK);
   return { callback: back.pathname + back.search, pending, query: back.searchParams };
 }
@@ -194,6 +205,31 @@ describe('a sign-in that ORCID approves', () => {
     expect(held.store?.peek(firstId)).toBeUndefined();
     expect(held.store?.peek(secondId)).toBeDefined();
     expect(await revokes(before + 1)).toBe(before + 1);
+    // The first token, not the second.
+    expect(stub.live(token ?? '')).toBe(false);
+    expect(stub.live(held.store?.peek(secondId)?.token ?? '')).toBe(true);
+  });
+
+  it("leaves no session behind when two tabs' sign-ins race (FR-016)", async () => {
+    const start = await signIn();
+    const signedIn = start.session ?? '';
+    // Two tabs of the signed-in browser start sign-ins: one pending cookie.
+    const one = await toCallback('/one', signedIn);
+    const two = await toCallback('/two', [one.pending, signedIn].join('; '));
+    expect(two.pending).toBe(one.pending);
+    // Both come back carrying the session cookie the browser had.
+    const cookie = [one.pending, signedIn].join('; ');
+    const first = await service(one.callback, cookie);
+    const second = await service(two.callback, cookie);
+    const firstId = cookieOf(first, SESSION)?.split('=')[1] ?? '';
+    const secondId = cookieOf(second, SESSION)?.split('=')[1] ?? '';
+    const firstToken = held.tokens.at(-2) ?? '';
+    expect(held.store?.peek(firstId)).toBeUndefined();
+    expect(held.store?.peek(secondId)).toBeDefined();
+    expect(held.store?.size.sessions).toBe(1);
+    for (let i = 0; i < 100 && stub.live(firstToken); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(stub.live(firstToken)).toBe(false);
   });
 });
 
@@ -296,6 +332,12 @@ describe('the state (C2)', () => {
     await refused(callback, pending);
   });
 
+  it('refuses a decline without the state: never `declined` before the check', async () => {
+    const { pending } = await toCallback();
+    await refused('/content/orcid/callback?error=access_denied', pending);
+    await refused(`/content/orcid/callback?error=access_denied&state=${'A'.repeat(43)}`, pending);
+  });
+
   it('refuses a repeated one', async () => {
     const { callback, pending, query } = await toCallback();
     await refused(`${callback}&state=${query.get('state') ?? ''}`, pending);
@@ -325,28 +367,24 @@ describe('the return (C5)', () => {
 });
 
 describe('the token and the code (C4)', () => {
-  it('are in no answer and no Location', async () => {
-    const tokenOf = (session: string | undefined) =>
-      held.store?.peek(session?.split('=')[1] ?? '')?.token;
+  it('sign in twice, so the scan below has codes and tokens to look for', async () => {
     const first = await signIn('/content/detail/R-HSA-1');
-    // Read before the second sign-in ends its session.
-    const firstToken = tokenOf(first.session);
-    const second = await signIn('/x?y=1', first.session);
-    const secrets = [
-      first.query.get('code'),
-      second.query.get('code'),
-      firstToken,
-      tokenOf(second.session),
-      stub.clientSecret,
-    ].filter((value): value is string => Boolean(value));
-    expect(secrets).toHaveLength(5);
-    for (const answer of answers)
-      for (const secret of secrets) {
-        expect(answer.location).not.toContain(secret);
-        expect(answer.body).not.toContain(secret);
-        for (const cookie of answer.cookies) expect(cookie).not.toContain(secret);
-      }
+    await signIn('/x?y=1', first.session);
+    expect(codes.length).toBeGreaterThanOrEqual(2);
+    expect(held.tokens.length).toBeGreaterThanOrEqual(2);
   });
+});
+
+// Every answer in the suite: the approved, declined, refused and failed ones.
+afterAll(() => {
+  const secrets = [...codes, ...held.tokens, stub.clientSecret];
+  expect(answers.length).toBeGreaterThan(20);
+  for (const answer of answers)
+    for (const secret of secrets) {
+      expect(answer.location).not.toContain(secret);
+      expect(answer.body).not.toContain(secret);
+      for (const cookie of answer.cookies) expect(cookie).not.toContain(secret);
+    }
 });
 
 describe('with the feature off', () => {
