@@ -344,6 +344,18 @@ describe('a claim that stops', () => {
     expect(stub.tallies.add).toBe(adds);
   });
 
+  it("counts the claim log's own time in the eight hours (FR-008, FR-023)", async () => {
+    // Twenty seconds left: more than a request's 2 s, less than those and the
+    // 30 s the claim log's write may take after it. Nothing is sent.
+    offset = -(8 * 60 * MINUTE - 20_000);
+    const session = await signIn();
+    offset = 0;
+    const adds = stub.tallies.add;
+    jobs.startClaim(session, works(5));
+    expect(await ended(session.id)).toMatchObject({ state: 'stopped', done: 0 });
+    expect(stub.tallies.add).toBe(adds);
+  });
+
   it('is unchanged by an afterBatch that throws or rejects (FR-023)', async () => {
     for (const failing of [
       () => {

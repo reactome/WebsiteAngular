@@ -99,6 +99,7 @@ export function stoppedMessage(view: OrcidJob): string {
 
 export function createJobStore(options: JobStoreOptions) {
   const now = options.now ?? Date.now;
+  const afterBatchMs = options.afterBatchMs ?? AFTER_BATCH_MS;
   /** Each session's running or last job, by the session identifier. */
   const jobs = new Map<string, Job>();
 
@@ -117,7 +118,7 @@ export function createJobStore(options: JobStoreOptions) {
   function limit(job: Job): StoppedBecause | undefined {
     const at = now();
     return at - job.startedAt >= JOB_LIMIT_MS ||
-      at + settings.orcidTimeoutMs() - job.signedInAt >= ABSOLUTE_MS
+      at + settings.orcidTimeoutMs() + afterBatchMs - job.signedInAt >= ABSOLUTE_MS
       ? 'orcid.too-long'
       : undefined;
   }
@@ -245,7 +246,7 @@ export function createJobStore(options: JobStoreOptions) {
           if (added.length > 0)
             await within(
               Promise.resolve().then(() => afterBatch(added)),
-              options.afterBatchMs ?? AFTER_BATCH_MS
+              afterBatchMs
             ).catch(() => console.error('[ORCID] after a batch: failed'));
         }
         return undefined;

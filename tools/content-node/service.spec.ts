@@ -663,6 +663,10 @@ describe("personWhere, as graph-core's PersonService reads a person's id", () =>
       const read = personWhere(id, { email: true })?.where === 'n.eMailAddress = $id';
       expect([id, read]).toEqual([id, java.test(id)]);
     }
+    for (const id of ['x@y.z', 'a@@b.c', '@@b.c', 'a@b.c.de', 'a.b@c.d', 'é@1.org'])
+      expect([id, personWhere(id, { email: true })?.where]).toEqual([id, 'n.eMailAddress = $id']);
+    for (const id of ['@b.c', 'a@.c', 'a@b.', 'a@b.C', 'ab.c', 'a@b.c\n', 'a\u2028@b.c'])
+      expect([id, personWhere(id, { email: true })]).toEqual([id, undefined]);
     const started = performance.now();
     expect(personWhere('@'.repeat(200_000), { email: true })).toBeUndefined();
     expect(performance.now() - started).toBeLessThan(200);
