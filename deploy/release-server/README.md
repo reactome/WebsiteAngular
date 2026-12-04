@@ -14,15 +14,15 @@ credentials never go into this repository.
 
 ## What runs where
 
-| Part                                                       | Where                       | From                                            |
-| ---------------------------------------------------------- | --------------------------- | ----------------------------------------------- |
-| the site (`serve-prod.js`)                                 | container, loopback `:4200` | the published `site` image (`deploy/site`)      |
-| content-node, render, analysis gateway, MCP                | containers                  | published images                                |
-| nginx                                                      | container, ports 80 and 443 | the published `nginx-release` image             |
-| java-library, pdf-export                                   | containers                  | built on the server (never published, R1)       |
-| Tomcat (AnalysisService, the content routes still in Java) | host                        | as today                                        |
-| Solr, the graph database                                   | host                        | as today; the stack's `graphdb` is not started  |
-| the server's other sites, its build service                | host                        | as today; nginx reaches them through site-local |
+| Part                                                   | Where                       | From                                            |
+| ------------------------------------------------------ | --------------------------- | ----------------------------------------------- |
+| the site (`serve-prod.js`)                             | container, loopback `:4200` | the published `site` image (`deploy/site`)      |
+| content-node, render, analysis gateway, MCP            | containers                  | published images                                |
+| nginx                                                  | container, ports 80 and 443 | the published `nginx-release` image             |
+| java-library, pdf-export                               | containers                  | built on the server (never published, R1)       |
+| Tomcat (AnalysisService; the ContentService until §11) | host                        | as today                                        |
+| Solr, the graph database                               | host                        | as today; the stack's `graphdb` is not started  |
+| the server's other sites, its build service            | host                        | as today; nginx reaches them through site-local |
 
 The server never builds a published image: its override resets their `build:` and names
 each at `${REGISTRY}` and `${IMAGE_TAG}`, a commit id (§1; on production a release's
@@ -518,3 +518,25 @@ locations for them (`dev.conf`) to this server's `release.conf`. Do 10.2's step 
 
 Going back is the previous commit (§7): Java's store was never written to, so it still
 answers every token it had; uploads made on node in between would be missing from it.
+
+## 11. Stopping the Java ContentService
+
+Once this server runs a commit with §10.3's routes and the release server's own
+catch-all (`release.conf`: every `/ContentService/` path no shared route names goes to
+node, and an event's SBML, SBGN, BioPAX and PDF too), nothing reaches the
+ContentService webapp in Tomcat any more, and its memory can be given back. Do §10 first:
+before it, the PSICQUIC queries run without their cache and old overlay links fail.
+
+1. Check nothing reaches it: Tomcat's access log has no `/ContentService/` request at
+   all from after the deploy, from nginx or anything else on the host.
+2. Check what moved. Node answers these only with their services beside it: the library
+   service (SBML, BioPAX), the PDF service (which will not start without
+   `RELEASE_FILES_DIR`) and `DIAGRAM_FILES_DIR` (a pathway's SBGN; without it, a 503).
+   An event's SBML, SBGN, BioPAX and PDF download from its page, and §3's checks.
+3. Undeploy the ContentService webapp from Tomcat only (the AnalysisService stays), and
+   lower Tomcat's heap to what the AnalysisService needs (§5). Keep the webapp's file
+   for one release. Going back is redeploying it and a commit without this server's
+   catch-all: removing one route alone no longer gives it to Java here, since the
+   catch-all takes it to node.
+
+Production keeps Java's catch-all until spec 033 T027 moves it everywhere.

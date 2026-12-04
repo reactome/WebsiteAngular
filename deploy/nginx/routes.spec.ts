@@ -138,6 +138,20 @@ function nginxLocation(url: string, within = locations): Location | undefined {
 
 const nginxTarget = (url: string, within = locations) =>
   nginxLocation(url, within)?.target ?? 'none';
+
+/**
+ * A deployment's locations in nginx's order: its own before its routes.conf
+ * include, then the shared ones, then its own after the include (the release
+ * server's catch-all to node). local.conf's are localLocations.
+ */
+function deployment(name: string): Location[] {
+  if (name === 'local.conf') return localLocations;
+  const text = readFileSync(join(__dirname, name), 'utf8');
+  const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+  // Without the include, slicing at -1 would read nearly the whole file.
+  if (at === -1) throw new Error(`${name} does not include routes.conf`);
+  return [...parse(text.slice(0, at)), ...locations, ...parse(text.slice(at))];
+}
 const nginxSendsToNode = (url: string) => nginxTarget(url) === 'node';
 
 // The dev proxy, read as `ng serve` reads it (see proxy-order.spec.ts).
@@ -225,24 +239,25 @@ describe('nginx and the dev proxy agree', () => {
  * service -- is the one thing the routing must never do.
  */
 const NOT_YET_ROUTED: Record<string, string> = {
-  // Routed on beta alone (dev.conf) until FR-009's open differences are
-  // settled, the release's diagram files are mounted for SBGN elsewhere, and
-  // BioPAX3Exporter makes the release's BioPAX (T055): see "SBML, SBGN and
-  // BioPAX, on beta alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf: the
+  // owner's decision of 4 Dec 2026) until production runs the services and
+  // FR-009's open differences are settled there: see "SBML, SBGN, BioPAX and
+  // the event PDF, on beta and the release server" below.
   '/ContentService/exporter/event/{id}': 'spec 015 T068',
   '/ContentService/exporter/sbml/{id}': 'spec 015 T068',
-  // Routed on beta alone (dev.conf) until the release and production run the
-  // PDF service (deploy/pdf-export).
+  // Routed on beta and the release server until production runs the PDF
+  // service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
-  // Routed on beta alone (dev.conf) until the release server and production
-  // have their PSICQUIC cache folder: see "the PSICQUIC queries, on beta
-  // alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf) until
+  // production has its PSICQUIC cache folder: see "the PSICQUIC queries, on
+  // beta and the release server" below.
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
   '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
-  // Routed on beta alone (dev.conf) until each other server's token store is
-  // converted and compared: see "the custom interactors, on beta alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf) until
+  // production's token store is converted and compared: see "the custom
+  // interactors, on beta and the release server" below.
   '/ContentService/interactors/token/{token}': 'spec 033 T025a',
   '/ContentService/interactors/upload/tuple/form': 'spec 033 T025a',
   '/ContentService/interactors/upload/tuple/content': 'spec 033 T025a',
@@ -350,16 +365,18 @@ describe('where nginx sends things', () => {
 });
 
 /**
- * SBML is node's on beta alone (spec 015 T066): dev.conf routes it before
- * its routes.conf include, so before Java's exporter location there, under
- * the exporters' budget. The release's files and production keep Java's until
- * FR-009's open differences are settled; neither runs the SBML service yet.
- * An event's SBGN is node's on beta the same way (sbgn-exporter spec 001
- * T018): elsewhere node has no diagram files mounted yet. So is its BioPAX
- * (spec 015 T071), until BioPAX3Exporter makes the release's (T055). And an
- * event's PDF (spec 006 T100): elsewhere no PDF service runs yet.
+ * SBML is node's on beta (spec 015 T066): dev.conf routes it before its
+ * routes.conf include, so before Java's exporter location there, under the
+ * exporters' budget. An event's SBGN is node's on beta the same way
+ * (sbgn-exporter spec 001 T018), and its BioPAX (spec 015 T071), and its PDF
+ * (spec 006 T100). The release server routes the same, and the rest of
+ * /exporter/event/, /exporter/sbml/ and /exporter/document/, by the owner's
+ * decision of 4 Dec 2026 (spec 033 T027r): it runs the library and PDF
+ * services and has the release's diagram files. Production keeps Java's
+ * until it runs them and FR-009's open differences are settled (spec 015
+ * T068).
  */
-describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
+describe('SBML, SBGN, BioPAX and the event PDF, on beta and the release server', () => {
   const EXPORTS = [
     '/ContentService/exporter/event/R-HSA-109581.sbml',
     '/ContentService/exporter/event/R-HSA-109581.4.sbml/',
@@ -374,25 +391,22 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
     '/ContentService/exporter/document/event/R-HSA-109581.4.pdf/',
     '/ContentService/exporter/document/event/109581.pdf?token=MjAyNjExMDcxNjE3MzZfNA%3D%3D',
   ];
-  /** A deployment's own locations before its routes.conf include, then the shared ones. */
-  const deployment = (name: string) => {
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    // Without the include, slicing at -1 would read nearly the whole file.
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of EXPORTS)
     it(`sends ${url} to node on beta, under the render budget`, () => {
       const location = nginxLocation(url, deployment('dev.conf'));
       const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
       expect([url, location?.target, budget]).toEqual([url, 'node', true]);
     });
-  for (const name of ['release.conf', 'production.conf'])
-    for (const url of EXPORTS)
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+  for (const url of EXPORTS) {
+    it(`sends ${url} to node on the release server, under the render budget`, () => {
+      const location = nginxLocation(url, deployment('release.conf'));
+      const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
+      expect([url, location?.target, budget]).toEqual([url, 'node', true]);
+    });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
+  }
   it('leaves what is not an event’s SBML, SBGN, BioPAX or PDF to Java on beta', () => {
     for (const url of [
       // No address of Java's or node's: the PDF is under /document/.
@@ -416,12 +430,12 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
 });
 
 /**
- * The PSICQUIC queries are node's on beta alone (spec 033 T016): node keeps
- * their answers a day in a cache folder the release server and production do
- * not have yet, and without it every visitor's request would go to the
+ * The PSICQUIC queries are node's on beta (spec 033 T016) and the release
+ * server (T016a): node keeps their answers a day in a cache folder production
+ * does not have yet, and without it every visitor's request would go to the
  * third-party services. Locally and through the dev proxy too, as on beta.
  */
-describe('the PSICQUIC queries, on beta alone', () => {
+describe('the PSICQUIC queries, on beta and the release server', () => {
   const QUERIES = [
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/summary/',
@@ -437,34 +451,29 @@ describe('the PSICQUIC queries, on beta alone', () => {
     '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
     '/ContentService/interactors/psicquic/molecules/details',
   ];
-  const deployment = (name: string) => {
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of QUERIES) {
-    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', true]);
+      ]).toEqual([url, 'node', 'node', 'node', true]);
     });
-    for (const name of ['release.conf', 'production.conf'])
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
   }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java everywhere`, async () => {
+    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
     });
 });
 
@@ -536,14 +545,14 @@ function applied(file: string, within: Location[], url: string, name: string, fa
 }
 
 /**
- * The custom interactors' uploads and token reads are node's on beta alone
- * (spec 033 T026): each other server's token store is converted and compared
- * first (T025), then the route moves there (T025a). Locally and through the dev proxy too, as on beta. An upload
+ * The custom interactors' uploads and token reads are node's on beta (spec
+ * 033 T026) and the release server (T025a): production's token store is
+ * converted and compared first (T025), then the route moves there. Locally and through the dev proxy too, as on beta. An upload
  * reaches node whole wherever it is answered: request buffering on, and no
  * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
  * (research R6), never nginx's, and never one cut off on the way.
  */
-describe('the custom interactors, on beta alone', () => {
+describe('the custom interactors, on beta and the release server', () => {
   const UPLOADS = [
     '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/upload/tuple/form/',
@@ -566,35 +575,29 @@ describe('the custom interactors, on beta alone', () => {
     '/ContentService/interactors/token/T1/x',
     '/ContentService/interactors/tokens/T1',
   ];
-  const deployment = (name: string) => {
-    if (name === 'local.conf') return localLocations;
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of [...UPLOADS, ...TOKENS]) {
-    it(`sends ${url} to node on beta, locally and through the dev proxy`, async () => {
+    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', true]);
+      ]).toEqual([url, 'node', 'node', 'node', true]);
     });
-    for (const name of ['release.conf', 'production.conf'])
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
   }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java everywhere`, async () => {
+    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
+        nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
     });
 
   // The release server's own locations (site-local/release/*.conf, inside its
@@ -731,6 +734,44 @@ describe('a matrix parameter', () => {
       '/ContentService/data/species/9606?a=1;b=2',
     ])
       expect([url, nginxTarget(url), await proxySendsToNode(url)]).toEqual([url, 'tomcat', false]);
+  });
+});
+
+/**
+ * The release server sends nothing to the Java ContentService (spec 033 User
+ * Story 3), so its Tomcat can stop the webapp: its own catch-all, a regex
+ * after the shared routes, takes what routes-core.conf's prefix would have
+ * sent to Tomcat. The shared routes' regexes come first, with their budgets,
+ * and the exact locations still win. Production keeps Java's until T027.
+ */
+describe('the release server and the Java ContentService', () => {
+  const release = deployment('release.conf');
+  const production = deployment('production.conf');
+  const ANY = [
+    ...nodeEndpoints.map(sample),
+    '/ContentService/no/such/operation',
+    '/ContentService/data/query%3Bx/R-HSA-1',
+    '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
+    '/ContentService/exporter/document/event/R-HSA-109581.pdf/x',
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
+  ];
+  it('sends no ContentService path to Tomcat', () => {
+    const java = ANY.flatMap((url) => [url, slashed(url)]).filter(
+      (url) => nginxTarget(url, release) === 'tomcat'
+    );
+    expect(java).toEqual([]);
+  });
+  it('keeps the shared routes first: their budgets, and their exact locations', () => {
+    const image = nginxLocation('/ContentService/exporter/diagram/R-HSA-109581.png', release);
+    expect([image?.path, /limit_req\s+zone=render_rate/.test(image?.body ?? '')]).toEqual([
+      '^/ContentService/exporter/(diagram|reaction)/[^/]+/?$',
+      true,
+    ]);
+    expect(nginxTarget('/ContentService', release)).toBe('site');
+    expect(nginxLocation('/ContentService/data/species/main', release)?.kind).toBe('=');
+  });
+  it("leaves production's catch-all to Java", () => {
+    expect(nginxTarget('/ContentService/no/such/operation', production)).toBe('tomcat');
   });
 });
 
