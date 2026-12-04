@@ -35,6 +35,14 @@ is how a formatting failure reached CI.
 
 - **Prove a test fails** before trusting it passes: undo the fix and watch it
   fail, or mutate the code and watch the test catch it (constitution III).
+- **Simplify, then review.** A pull request that adds real code (a new module
+  or shared helper, or more than about 150 lines outside tests) gets a
+  simplify pass (`/simplify` for an agent) before its independent review, so
+  the review reads the cleaner version. Content, configuration, documentation
+  and small fixes skip it. When a spec's code is finished, run one pass over
+  the spec's whole diff as well: it sees what no single pull request shows,
+  such as helpers copied into several files one PR at a time, or two modules
+  whose rules no longer fit together.
 - **Lint and dead-code counts** are ratcheted: they may go down, never up. So
   are the services' loose values (`tools/loose-baseline.json`, at zero), and
   `tools/tsconfig.json` has `noImplicitAny` on: new service code is typed.
