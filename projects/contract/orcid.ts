@@ -15,6 +15,10 @@ export interface OrcidStatus {
   testPerson?: number;
 }
 
+/** One of the Person page's four lists, as a claim names it. */
+export type OrcidList =
+  'authored-pathways' | 'reviewed-pathways' | 'authored-reactions' | 'reviewed-reactions';
+
 /** GET /orcid/works: one work Reactome added to the signed-in record. */
 export interface OrcidWork {
   putCode: number;
