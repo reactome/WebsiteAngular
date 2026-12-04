@@ -27,6 +27,7 @@ const SERVICES = [
   'library-update',
   'contract',
   'home-background',
+  'orcid-stub',
 ];
 
 /**

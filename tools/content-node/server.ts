@@ -39,7 +39,14 @@ import { deepShare, javaError, javaJson, springNotFound, timedOut, unexpected } 
 import type { Failure } from './answers.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { databaseVersion } from './release.ts';
-import { endpoints, endpointsFor, getEndpointFor, refreshPsicquicResources } from './registry.ts';
+import {
+  endpoints,
+  endpointsFor,
+  getEndpointFor,
+  isOrcidPath,
+  orcidRouter,
+  refreshPsicquicResources,
+} from './registry.ts';
 
 // Node 24 has JSON.rawJSON (ES2025); TypeScript 5.9's libraries do not yet.
 declare global {
@@ -375,6 +382,16 @@ export function app() {
   // default, does not -- /search/icon/QUERY was the icon page here and an
   // icon id to Java.
   server.set('case sensitive routing', true);
+
+  // The ORCID endpoints (spec 031): the site's own, for one signed-in
+  // browser, so outside /ContentService and its CORS. The router answers
+  // every request on its paths, errors included, in its own way: none
+  // reaches the ContentService handlers below.
+  const orcid = orcidRouter();
+  server.use((request, response, next) => {
+    if (isOrcidPath(request.path)) orcid(request, response, next);
+    else next();
+  });
 
   // Readable from any origin, as Java's ContentService is: pages on other sites
   // read it -- the embeddable diagram (spec 009) asks for the species list from

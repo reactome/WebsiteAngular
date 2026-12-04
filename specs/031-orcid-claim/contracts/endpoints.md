@@ -11,7 +11,7 @@ The one exception is the callback, at `/content/orcid/callback`: the address the
 
 **Every answer** carries `Cache-Control: no-store`, and no CORS header: the browser lets only the site's own pages read them.
 
-**Every POST** is refused (403 `orcid.origin`) unless its `Origin` header is the site's own (`SITE_ORIGIN`), before anything else is checked. **Every error** the router raises, its own or Express's (a body too large: 413 `orcid.too-large`; malformed JSON: 400 `orcid.bad-request`), is answered by the router's own error handler, as below, with `Cache-Control: no-store`; none reaches the service's ContentService error handler.
+**Every POST** (and any other method but GET, HEAD and OPTIONS, so that a route added later cannot miss it) is refused (403 `orcid.origin`) unless its `Origin` header is the site's own (`SITE_ORIGIN`), before anything else is checked. With the feature off there is nothing to protect, and the routes answer 404 `orcid.disabled` (C16). **Every error** the router raises, its own or Express's (a body too large: 413 `orcid.too-large`; malformed JSON: 400 `orcid.bad-request`), is answered by the router's own error handler, as below, with `Cache-Control: no-store`; none reaches the service's ContentService error handler.
 
 **Every error** is JSON (`OrcidError`):
 

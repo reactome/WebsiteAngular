@@ -25,11 +25,11 @@ Kept apart from sessions: at most five per browser (a sixth drops the oldest) an
 | `orcid`      | string  | From ORCID's token answer, `NNNN-NNNN-NNNN-NNNX`                                                                                       |
 | `name`       | string  | From ORCID's token answer; may be empty (the researcher's choice at ORCID)                                                             |
 | `token`      | string  | The access token                                                                                                                       |
-| `scope`      | string  | Must include `/activities/update`                                                                                                      |
-| `expiresAt`  | number  | From ORCID's `expires_in`; a session past it ends                                                                                      |
 | `signedInAt` | number  | Absolute limit: 8 hours                                                                                                                |
 | `lastSeenAt` | number  | Idle limit: 30 minutes                                                                                                                 |
 | `jobRunning` | boolean | Set by `orcid-jobs` while the session's job runs: the idle limit is suspended, and ending the session leaves its revocation to the job |
+
+The scope is checked at the exchange (a grant without `/activities/update` is refused, so no session holds one), and ORCID's `expires_in` (about 20 years, R5) is never reached within the 8 hours, so neither is kept.
 
 ### Job (`tools/content-node/orcid-jobs.ts`)
 
@@ -95,7 +95,7 @@ export interface OrcidWork {
   /** ORCID's work type, `data-set` for every work Reactome adds. */
   type: string;
   url?: string;
-  /** ISO 8601, ORCID's. */
+  /** ISO 8601, ORCID's; empty when ORCID gives none. */
   createdDate: string;
   lastModifiedDate: string;
 }
@@ -114,6 +114,7 @@ export type OrcidErrorCode =
   | 'orcid.origin'
   | 'orcid.bad-request'
   | 'orcid.too-large'
+  | 'orcid.not-found' // a path under /orcid/ that is no endpoint (404)
   | 'orcid.person-not-found'
   | 'orcid.person-without-orcid'
   | 'orcid.person-mismatch'
@@ -121,7 +122,8 @@ export type OrcidErrorCode =
   | 'orcid.no-job'
   | 'orcid.nothing-to-remove'
   | 'orcid.unavailable'
-  | 'orcid.too-long';
+  | 'orcid.too-long'
+  | 'orcid.failed'; // the service's own failure (500), never its stack or ORCID's words
 ```
 
 The sign-in and the callback answer redirects, and disconnecting answers 204; none has a JSON type.

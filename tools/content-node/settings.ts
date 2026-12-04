@@ -171,6 +171,8 @@ export const settings = {
   orcidTestPerson: (): string => envSetting('ORCID_TEST_PERSON'),
   orcidProduction: (): boolean => envSetting('ORCID_PRODUCTION') === '1',
   orcidStub: (): boolean => envSetting('ORCID_STUB') === '1',
+  /** The longest one call to ORCID may take (contracts/orcid-works.md). */
+  orcidTimeoutMs: (): number => positiveInteger('ORCID_TIMEOUT_MS', 30_000),
 
   /** The PSICQUIC registry, read at start and every five minutes. */
   psicquicRegistryUrl: (): string =>
@@ -200,7 +202,7 @@ function isLoopback(base: string): boolean {
 }
 
 /** An ORCID iD's form: four groups of four, the last character a digit or X. */
-const ORCID_ID = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
+export const ORCID_ID = /^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/;
 
 /** An origin as the browser writes it: scheme, host and any port, nothing else. */
 function isOrigin(value: string): boolean {
