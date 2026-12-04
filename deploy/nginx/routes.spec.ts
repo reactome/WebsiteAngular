@@ -239,14 +239,14 @@ describe('nginx and the dev proxy agree', () => {
  * service -- is the one thing the routing must never do.
  */
 const NOT_YET_ROUTED: Record<string, string> = {
-  // Routed on beta alone (dev.conf) until FR-009's open differences are
-  // settled, the release's diagram files are mounted for SBGN elsewhere, and
-  // BioPAX3Exporter makes the release's BioPAX (T055): see "SBML, SBGN and
-  // BioPAX, on beta alone" below.
+  // Routed on beta and the release server (dev.conf, release.conf: the
+  // owner's decision of 4 Dec 2026) until production runs the services and
+  // FR-009's open differences are settled there: see "SBML, SBGN, BioPAX and
+  // the event PDF, on beta and the release server" below.
   '/ContentService/exporter/event/{id}': 'spec 015 T068',
   '/ContentService/exporter/sbml/{id}': 'spec 015 T068',
-  // Routed on beta alone (dev.conf) until the release and production run the
-  // PDF service (deploy/pdf-export).
+  // Routed on beta and the release server until production runs the PDF
+  // service (deploy/pdf-export).
   '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
   // Routed on beta and the release server (dev.conf, release.conf) until
   // production has its PSICQUIC cache folder: see "the PSICQUIC queries, on
@@ -365,16 +365,18 @@ describe('where nginx sends things', () => {
 });
 
 /**
- * SBML is node's on beta alone (spec 015 T066): dev.conf routes it before
- * its routes.conf include, so before Java's exporter location there, under
- * the exporters' budget. The release's files and production keep Java's until
- * FR-009's open differences are settled; neither runs the SBML service yet.
- * An event's SBGN is node's on beta the same way (sbgn-exporter spec 001
- * T018): elsewhere node has no diagram files mounted yet. So is its BioPAX
- * (spec 015 T071), until BioPAX3Exporter makes the release's (T055). And an
- * event's PDF (spec 006 T100): elsewhere no PDF service runs yet.
+ * SBML is node's on beta (spec 015 T066): dev.conf routes it before its
+ * routes.conf include, so before Java's exporter location there, under the
+ * exporters' budget. An event's SBGN is node's on beta the same way
+ * (sbgn-exporter spec 001 T018), and its BioPAX (spec 015 T071), and its PDF
+ * (spec 006 T100). The release server routes the same, and the rest of
+ * /exporter/event/, /exporter/sbml/ and /exporter/document/, by the owner's
+ * decision of 4 Dec 2026 (spec 033 T027r): it runs the library and PDF
+ * services and has the release's diagram files. Production keeps Java's
+ * until it runs them and FR-009's open differences are settled (spec 015
+ * T068).
  */
-describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
+describe('SBML, SBGN, BioPAX and the event PDF, on beta and the release server', () => {
   const EXPORTS = [
     '/ContentService/exporter/event/R-HSA-109581.sbml',
     '/ContentService/exporter/event/R-HSA-109581.4.sbml/',
@@ -736,11 +738,6 @@ describe('a matrix parameter', () => {
 });
 
 /**
- * Each upstream at an address of its own. The analysis gateway was first
- * given 127.0.0.1:4320, the MCP server's: deployed, every analysis on beta
- * would have gone to MCP, and the gateway would have failed to start.
- */
-/**
  * The release server sends nothing to the Java ContentService (spec 033 User
  * Story 3), so its Tomcat can stop the webapp: its own catch-all, a regex
  * after the shared routes, takes what routes-core.conf's prefix would have
@@ -778,6 +775,11 @@ describe('the release server and the Java ContentService', () => {
   });
 });
 
+/**
+ * Each upstream at an address of its own. The analysis gateway was first
+ * given 127.0.0.1:4320, the MCP server's: deployed, every analysis on beta
+ * would have gone to MCP, and the gateway would have failed to start.
+ */
 describe('the upstreams of each deployment', () => {
   for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf'])
     it(`each has its own address in ${file}`, () => {
