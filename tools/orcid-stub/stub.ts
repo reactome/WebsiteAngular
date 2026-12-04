@@ -39,6 +39,8 @@ export interface StubFailure {
   delayMs?: number;
   /** How many calls it applies to; one unless given. */
   times?: number;
+  /** How many calls answer as their own first; none unless given. */
+  after?: number;
 }
 
 export interface StubOptions {
@@ -174,7 +176,7 @@ export async function startStubOrcid(options: StubOptions = {}) {
   let decision: { approve: StubAccount } | { decline: true } = { approve: PLACEHOLDER };
   /** The scope the next token is granted; ORCID's own unless a test narrows it. */
   let grantScope = SCOPE;
-  let failure: (StubFailure & { left: number }) | undefined;
+  let failure: (StubFailure & { left: number; skip: number }) | undefined;
   let nextPutCode = 1000;
   const codes = new Map<
     string,
@@ -309,7 +311,8 @@ export async function startStubOrcid(options: StubOptions = {}) {
           : undefined;
     if (!call) return refuse(response, 405, 'method');
     tallies[call]++;
-    if (failure) {
+    if (failure && failure.skip > 0) failure.skip--;
+    else if (failure) {
       const now = failure;
       if (--now.left <= 0) failure = undefined;
       if (now.delayMs) await new Promise((done) => setTimeout(done, now.delayMs));
@@ -453,10 +456,10 @@ export async function startStubOrcid(options: StubOptions = {}) {
         verifiers: [...verifiers],
       };
     },
-    /** The next API calls fail as given. */
+    /** The next API calls (after `after` of them) fail as given. */
     fail(next: StubFailure) {
       const left = next.times ?? 1;
-      failure = left > 0 ? { ...next, left } : undefined;
+      failure = left > 0 ? { ...next, left, skip: next.after ?? 0 } : undefined;
     },
     /** Puts a work from another source in a record, as ORCID records hold them. */
     holdOthers(orcid: string, stId: string, otherClient = 'APP-OTHERSOURCE000') {

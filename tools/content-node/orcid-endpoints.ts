@@ -30,6 +30,7 @@ import { personEvents } from './person-lists.ts';
 import type { PersonEventLabel, PersonRole } from './person-lists.ts';
 import { createJobStore } from './orcid-jobs.ts';
 import { claimedEvents, toWork } from './orcid-works.ts';
+import { recordClaimed } from './orcid-claim-log.ts';
 import type {
   OrcidClaimRequest,
   OrcidError,
@@ -337,7 +338,12 @@ export function orcidRouter() {
       // request may have started a job.
       if (store.peek(session.id)?.token !== session.token)
         return fail(response, 401, 'orcid.signed-out');
-      const job = jobs.startClaim(session, works);
+      // Each batch's added works go to the claim log as it is answered
+      // (FR-023, FR-036); the iD is the session's, read now, not later.
+      const orcidId = session.orcid;
+      const job = jobs.startClaim(session, works, (added) =>
+        recordClaimed(orcid.claimLog, orcidId, added)
+      );
       if (!job) return fail(response, 409, 'orcid.job-running');
       response.status(202).json(job);
     }

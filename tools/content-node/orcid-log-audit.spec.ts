@@ -12,11 +12,15 @@
  * capture across the other ORCID suites: their own console spies and
  * restoreAllMocks would undo a shared one. Where a failure is thrown
  * inside (ending a session), the error carries the secrets, so a log line
- * that printed the error would carry them too. Not reached: the job's own
- * `finish` failing, which nothing can make throw; and the failure after a
- * batch, which nothing calls until the claim log (T017) does: T017 adds it.
+ * that printed the error would carry them too. The claim log's path is in
+ * a folder that does not exist, so every claim's write fails and is logged
+ * (T017). Not reached: the job's own `finish` failing, and its catch after
+ * a batch, which nothing can make throw: the claim log's writer never does.
  */
+import { mkdtempSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { format } from 'node:util';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrcidJob } from '../../projects/contract/orcid.ts';
@@ -77,6 +81,8 @@ const CALLBACK = `${SITE}/content/orcid/callback`;
 const SESSION = '__Host-reactome_orcid';
 const PENDING = '__Host-reactome_orcid_pending';
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
+/** A folder that exists, and the claim log in one inside it that does not. */
+const folder = mkdtempSync(join(tmpdir(), 'orcid-log-audit-'));
 const SETTINGS: Record<string, string> = {
   ORCID_CLIENT_ID: stub.clientId,
   ORCID_CLIENT_SECRET: stub.clientSecret,
@@ -85,7 +91,7 @@ const SETTINGS: Record<string, string> = {
   ORCID_REDIRECT_URI: CALLBACK,
   SITE_ORIGIN: SITE,
   WORK_SITE_ORIGIN: SITE,
-  ORCID_CLAIM_LOG: '/var/placeholder/orcid-claims.jsonl',
+  ORCID_CLAIM_LOG: join(folder, 'missing', 'orcid-claims.jsonl'),
   ORCID_STUB: '1',
   ORCID_TIMEOUT_MS: '2000',
 };
@@ -141,6 +147,7 @@ afterEach(async () => {
 afterAll(() => {
   vi.restoreAllMocks();
   stub.close();
+  rmSync(folder, { recursive: true, force: true });
 });
 
 /** A request to the service, every cookie it sets kept as a secret. */
@@ -399,6 +406,7 @@ describe('every ORCID path, its log captured (C18)', () => {
       '/orcid/callback: the exchange failed',
       '[ORCID] a claim failed',
       '[ORCID] ending a session (disconnect) failed',
+      '[ORCID] claim log not written: ENOENT',
     ])
       expect(joined).toContain(line);
 

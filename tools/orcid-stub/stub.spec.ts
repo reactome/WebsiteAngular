@@ -244,6 +244,15 @@ describe('works', () => {
     process.env['ORCID_TIMEOUT_MS'] = '2000';
     expect(await listWorks(ID, token)).not.toHaveProperty('failure');
   });
+
+  it('fails a later call: the third, after two answered as their own', async () => {
+    const token = await signIn();
+    stub.fail({ status: 500, after: 2 });
+    expect(await addWorks(ID, token, [work('R-HSA-31')])).toMatchObject([{ outcome: 'added' }]);
+    expect(await addWorks(ID, token, [work('R-HSA-32')])).toMatchObject([{ outcome: 'added' }]);
+    expect(await addWorks(ID, token, [work('R-HSA-33')])).toEqual({ failure: 'unavailable' });
+    expect(await addWorks(ID, token, [work('R-HSA-33')])).toMatchObject([{ outcome: 'added' }]);
+  });
 });
 
 describe('a malformed work is refused', () => {
