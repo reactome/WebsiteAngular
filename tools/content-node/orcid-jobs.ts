@@ -46,6 +46,8 @@ export interface JobStoreOptions {
   /** Revokes a token, best effort, not waited on (orcid-client's revokeToken). */
   revoke: (token: string) => void;
   now?: () => number;
+  /** How long a batch's `afterBatch` may take before the job goes on (30 s). */
+  afterBatchMs?: number;
 }
 
 /** A job as it runs: what the endpoints answer, and what it needs. */
@@ -59,6 +61,23 @@ interface Job {
   signedInAt: number;
   startedAt: number;
   endedAt: number | undefined;
+}
+
+const AFTER_BATCH_MS = 30_000;
+
+/** The promise, or a rejection once `ms` pass first. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('timed out')), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -80,6 +99,7 @@ export function stoppedMessage(view: OrcidJob): string {
 
 export function createJobStore(options: JobStoreOptions) {
   const now = options.now ?? Date.now;
+  const afterBatchMs = options.afterBatchMs ?? AFTER_BATCH_MS;
   /** Each session's running or last job, by the session identifier. */
   const jobs = new Map<string, Job>();
 
@@ -98,7 +118,7 @@ export function createJobStore(options: JobStoreOptions) {
   function limit(job: Job): StoppedBecause | undefined {
     const at = now();
     return at - job.startedAt >= JOB_LIMIT_MS ||
-      at + settings.orcidTimeoutMs() - job.signedInAt >= ABSOLUTE_MS
+      at + settings.orcidTimeoutMs() + afterBatchMs - job.signedInAt >= ABSOLUTE_MS
       ? 'orcid.too-long'
       : undefined;
   }
@@ -219,12 +239,15 @@ export function createJobStore(options: JobStoreOptions) {
                 ]
               : [];
           });
-          // The log's own failure, thrown or rejected, never changes the
-          // job (FR-023); it is awaited, so its lines are written in order.
+          // The log's own failure, thrown, rejected or never settling, never
+          // changes the job (FR-023); it is awaited, so its lines are
+          // written in order, but only so long: a write that hangs would
+          // keep the job running, and its token held, for good.
           if (added.length > 0)
-            await Promise.resolve()
-              .then(() => afterBatch(added))
-              .catch(() => console.error('[ORCID] after a batch: failed'));
+            await within(
+              Promise.resolve().then(() => afterBatch(added)),
+              afterBatchMs
+            ).catch(() => console.error('[ORCID] after a batch: failed'));
         }
         return undefined;
       };

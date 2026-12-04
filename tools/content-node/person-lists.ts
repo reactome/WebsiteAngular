@@ -12,6 +12,22 @@ import { compact } from './answers.ts';
 import type { SimpleEvent } from '../../projects/contract/person.ts';
 
 /**
+ * Java's e-mail pattern, `.+@.+\.[a-z]+` under Pattern.matches (the whole
+ * id; `.` stops at Java's line terminators), tested in linear time: as a
+ * regular expression it backtracks quadratically on a long run of `@`.
+ * The last `.` is the one before the `[a-z]+` (which holds none), and an
+ * `@` must leave at least one character before it and one between it and
+ * that `.`.
+ */
+function javaEmail(id: string): boolean {
+  if (/[\n\r\u0085\u2028\u2029]/.test(id)) return false;
+  const dot = id.lastIndexOf('.');
+  if (dot < 0 || !/^[a-z]+$/.test(id.slice(dot + 1))) return false;
+  const at = id.indexOf('@', 1);
+  return at >= 1 && at <= dot - 2;
+}
+
+/**
  * How graph-core's PersonService reads a person's id, as a match on `n`:
  * a dbId when StringUtils.isNumeric says so (any script's digits), else an
  * ORCID by its pattern (ASCII digits), else -- for publications only -- an
@@ -22,8 +38,7 @@ import type { SimpleEvent } from '../../projects/contract/person.ts';
  * asserted after; an ORCID is indexed on Person (see the person lists).
  */
 export function personWhere(id: string, { email = false } = {}) {
-  // Pattern.matches: the whole id; `.` stops at Java's line terminators.
-  if (email && /^[^\n\r\u0085\u2028\u2029]+@[^\n\r\u0085\u2028\u2029]+\.[a-z]+$/.test(id))
+  if (email && javaEmail(id))
     return { anchor: 'n:Person', where: 'n.eMailAddress = $id', params: { id } };
   if (javaNumeric(id))
     return {

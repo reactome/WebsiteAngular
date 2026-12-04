@@ -11,8 +11,8 @@
  *
  * Every session that ends -- disconnect, ORCID's 401, the idle or the
  * absolute limit, the cap, a new sign-in in the same browser -- goes to the
- * `onEnd` the router supplies, which revokes its token unless its job is
- * running (the job revokes it when it ends). This module imports no ORCID
+ * `onEnd` the router supplies, which revokes its token unless a running
+ * job holds it (the job revokes it when it ends). This module imports no ORCID
  * client: a leaf.
  */
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -176,6 +176,11 @@ export function createSessionStore(options: StoreOptions) {
       return found && now() - found.startedAt < PENDING_MS ? found : undefined;
     },
 
+    /** Whether the browser still has a pending sign-in (another tab's). */
+    hasPending(browser: string | undefined): boolean {
+      return browser !== undefined && pendings.has(browser);
+    },
+
     /**
      * A new session under a new identifier (no fixation). The browser's
      * session before it, if any, ends first (`new-sign-in`), so its onEnd
@@ -243,15 +248,14 @@ export function createSessionStore(options: StoreOptions) {
     },
 
     /**
-     * Marks whether the session's job runs (FR-008). The job's end counts as
-     * a use: the browser watched it, and the idle limit starts again from
-     * there rather than ending the session at the next sweep.
+     * Marks whether the session's job runs (FR-008). The job's end is not a
+     * use: a page that watches the job polls it, and each poll is one. A
+     * session past its idle limit with no polling ends at the next sweep,
+     * its token revoked then (C45).
      */
     setJobRunning(id: string, running: boolean) {
       const session = sessions.get(id);
-      if (!session) return;
-      session.jobRunning = running;
-      if (!running) session.lastSeenAt = now();
+      if (session) session.jobRunning = running;
     },
 
     sweep,

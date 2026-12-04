@@ -281,16 +281,16 @@ describe('review fixes', () => {
     expect(sessions.use(session.id)).toBeUndefined();
   });
 
-  it("a job's end counts as a use, so the session outlives the next sweep", () => {
+  it("a job's end is not a use: past the idle limit unpolled, the next sweep ends it (C45)", () => {
     const { sessions, advance, reasons } = store();
     const session = sessions.create(SIGNED_IN, undefined);
     sessions.setJobRunning(session.id, true);
     advance(IDLE_MS + 10 * 60 * 1000);
+    sessions.sweep();
+    expect(reasons()).toEqual([]);
     sessions.setJobRunning(session.id, false);
     sessions.sweep();
-    expect(sessions.peek(session.id)).toBe(session);
-    advance(IDLE_MS);
-    sessions.sweep();
+    expect(sessions.peek(session.id)).toBeUndefined();
     expect(reasons()).toEqual(['idle']);
   });
 

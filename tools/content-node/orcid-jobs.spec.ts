@@ -50,10 +50,10 @@ beforeEach(() => {
   stub.approveAs();
   stub.fail({ times: 0 });
   // As the router makes them: a session's token is revoked when it ends,
-  // unless its job runs; the job revokes it then.
+  // unless a running job holds it; the job revokes it then.
   sessions = createSessionStore({
     onEnd: (session) => {
-      if (!session.jobRunning) revoked.push(session.token);
+      if (!jobs.holdsToken(session.token)) revoked.push(session.token);
     },
     now,
   });
@@ -344,6 +344,18 @@ describe('a claim that stops', () => {
     expect(stub.tallies.add).toBe(adds);
   });
 
+  it("counts the claim log's own time in the eight hours (FR-008, FR-023)", async () => {
+    // Twenty seconds left: more than a request's 2 s, less than those and the
+    // 30 s the claim log's write may take after it. Nothing is sent.
+    offset = -(8 * 60 * MINUTE - 20_000);
+    const session = await signIn();
+    offset = 0;
+    const adds = stub.tallies.add;
+    jobs.startClaim(session, works(5));
+    expect(await ended(session.id)).toMatchObject({ state: 'stopped', done: 0 });
+    expect(stub.tallies.add).toBe(adds);
+  });
+
   it('is unchanged by an afterBatch that throws or rejects (FR-023)', async () => {
     for (const failing of [
       () => {
@@ -355,6 +367,23 @@ describe('a claim that stops', () => {
       jobs.startClaim(session, works(150), failing);
       expect(await ended(session.id)).toMatchObject({ state: 'finished', done: 150, added: 150 });
     }
+  });
+
+  it('goes on past an afterBatch that never settles, and ends (FR-023)', async () => {
+    jobs = createJobStore({
+      sessions,
+      revoke: (token) => revoked.push(token),
+      now,
+      afterBatchMs: 50,
+    });
+    const session = await signIn();
+    const told: number[] = [];
+    jobs.startClaim(session, works(150), (added) => {
+      told.push(added.length);
+      return new Promise<void>(() => {});
+    });
+    expect(await ended(session.id)).toMatchObject({ state: 'finished', done: 150, added: 150 });
+    expect(told).toEqual([100, 50]);
   });
 });
 
@@ -388,8 +417,7 @@ describe('a job and its session', () => {
     expect(revoked).toEqual([]);
     await ended(session.id);
     expect(revoked).toEqual([]);
-    // The job's end was a use; thirty minutes on, the sweep ends it and revokes.
-    offset += 30 * MINUTE;
+    // The job's end is not a use: with no polling, the next sweep ends it and revokes.
     sessions.sweep();
     expect(sessions.peek(session.id)).toBeUndefined();
     expect(revoked).toEqual([session.token]);
@@ -444,7 +472,7 @@ describe('a job and its session', () => {
   it('revokes once, at its end, when the session cap drops its session (C48)', async () => {
     sessions = createSessionStore({
       onEnd: (session) => {
-        if (!session.jobRunning) revoked.push(session.token);
+        if (!jobs.holdsToken(session.token)) revoked.push(session.token);
       },
       now,
       maxSessions: 1,

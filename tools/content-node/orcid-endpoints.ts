@@ -465,9 +465,10 @@ export function orcidRouter() {
     // A job running under the browser's session before moves to this one
     // when the iD is the same, so the page still shows it (FR-008).
     for (const before of [previous, earlier]) if (before !== undefined) jobs.move(before, session);
+    // The pending cookie is cleared once no other tab's sign-in waits on it.
     response.setHeader('Set-Cookie', [
       sessionCookie(orcid.siteOrigin, session.id),
-      clearCookie(orcid.siteOrigin, 'pending'),
+      ...(store.hasPending(browser) ? [] : [clearCookie(orcid.siteOrigin, 'pending')]),
     ]);
     back(pending.returnTo, { orcid: 'signed-in' });
   });

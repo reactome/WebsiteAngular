@@ -190,6 +190,11 @@ describe('a sign-in that ORCID approves', () => {
     const cookie = [one.pending, signedIn].join('; ');
     const first = await service(one.callback, cookie);
     const second = await service(two.callback, cookie);
+    // The pending cookie stays while the other tab's sign-in waits on it.
+    const cleared = `${PENDING}=; Path=/; HttpOnly; SameSite=Lax; Secure; Max-Age=0`;
+    expect(first.headers.getSetCookie()).not.toContain(cleared);
+    expect(second.headers.getSetCookie()).toContain(cleared);
+    expect(second.headers.get('location')).toBe('/two?orcid=signed-in');
     const firstId = cookieOf(first, SESSION)?.split('=')[1] ?? '';
     const secondId = cookieOf(second, SESSION)?.split('=')[1] ?? '';
     const firstToken = held.tokens.at(-2) ?? '';
@@ -213,12 +218,14 @@ describe('a sign-in that fails', () => {
     expect(stub.tallies.token).toBe(tokens);
   });
 
-  it('is failed: scope when ORCID grants less than asked', async () => {
+  it('is failed: scope when ORCID grants less than asked, the token revoked (FR-016)', async () => {
     stub.grant('/read-limited');
+    const before = stub.tallies.revoke;
     const { response, session } = await signIn('/x');
     expect(response.headers.get('location')).toBe('/x?orcid=failed&reason=scope');
     expect(session).toBeUndefined();
     expect(held.store?.size.sessions).toBe(0);
+    expect(await revokes(before + 1)).toBe(before + 1);
   });
 
   it('is failed: exchange when ORCID refuses the code, or none is given', async () => {
