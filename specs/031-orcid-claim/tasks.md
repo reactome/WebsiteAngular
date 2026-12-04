@@ -49,13 +49,13 @@ This spec replaces spec 006's T110, which now points here.
 
 - [x] T014 [US2] Add `tools/content-node/orcid-works.ts`: `SimpleEvent` → work ([contracts/orcid-works.md](contracts/orcid-works.md)), the authored-and-reviewed intersection, batching by 100, and the counts from ORCID's bulk answers. C11. (#1181)
 - [x] T015 [US2] Add `tools/content-node/orcid-jobs.ts` (shared, in `SHARED`): jobs kept apart from sessions by session identifier, one running per session and per iD, setting the session's `jobRunning` flag while it runs and, at its end, clearing it and revoking the token if the session has ended (FR-008); moved to the new identifier at a same-iD sign-in; stopped after 30 minutes or at the session's 8-hour limit; kept an hour after it ends. Then `POST /orcid/claim` and `GET /orcid/job`: the checks in the order of [contracts/endpoints.md](contracts/endpoints.md), with FR-022's mapping in the Person check; batches in sequence, counts updated after each, ORCID's 401 ending the session but leaving the stopped job readable, a failed batch stopping it with a `message` counting what was added. C9, C10, C12, C13, C14, C34, C44, C45, C46, C48. (#1182, #1183)
-- [ ] T016 [US2] Log audit: run the whole ORCID suite with the service's log captured and fail on any of the stub's secrets, codes, tokens, `state`s, session ids, iDs or names. C18.
+- [x] T016 [US2] Log audit: drive every path the ORCID service logs on, against the stub, with the service's log captured, and fail on any of the stub's secrets, codes, tokens, PKCE verifiers, `state`s, session ids, iDs or names. C18. (`orcid-log-audit.spec.ts`, #1184)
 
 **Checkpoint**: a claim against the stub produces the right works and the right summary.
 
 ## Phase 5: User Stories 3 and 5 - Let us know, works, and the record of claims
 
-- [ ] T017 [US5] The claim log (FR-023): `tools/content-node/orcid-claim-log.ts` appends one JSON line per work added, as each batch is answered, so a stopped job's lines are written too (FR-036); no token, name, session id or sign-in record; a write failure logged by code, never the iD, and never changing the job. C19, C34.
+- [ ] T017 [US5] The claim log (FR-023): `tools/content-node/orcid-claim-log.ts` appends one JSON line per work added, as each batch is answered, so a stopped job's lines are written too (FR-036); no token, name, session id or sign-in record; a write failure logged by code, never the iD, and never changing the job. C19, C34. The log audit (T016) gains a claim whose log write fails.
 - [ ] T018 [P] [US3] Retired: the site writes the "Let us know" text itself (FR-038); T024 does it.
 - [ ] T019 [P] [US2] `GET /orcid/works`: the session's own record, narrowed to Reactome-sourced works. C21.
 - [ ] T030 [US6] `POST /orcid/remove` (Story 6, FR-042): the Reactome-sourced works from the session's record, deleted a few at a time within ORCID's rate limit as a job (shared slot with claims), 404 counted as already gone, a stopped job's count, a `removed` claim-log line per work removed. C41, C42.
