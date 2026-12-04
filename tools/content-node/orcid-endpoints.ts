@@ -26,7 +26,7 @@ import {
 import type { Session } from './sessions.ts';
 import { exchangeCode, listWorks, revokeToken } from './orcid-client.ts';
 import { read } from './graph.ts';
-import { personEvents } from './person-lists.ts';
+import { personEvents, personWhere } from './person-lists.ts';
 import type { PersonEventLabel, PersonRole } from './person-lists.ts';
 import { createJobStore } from './orcid-jobs.ts';
 import { claimedEvents, toWork } from './orcid-works.ts';
@@ -170,14 +170,22 @@ function claimRequest(body: unknown): OrcidClaimRequest | undefined {
  * Person's whole graph.
  */
 async function claimedPerson(dbId: number): Promise<{ orcid: string | undefined } | undefined> {
+  // The Person matched by dbId as every person lookup matches them.
+  const match = personWhere(String(dbId));
+  if (!match) return undefined;
   const [row] = await read<{ orcid: string | null }>(
-    'MATCH (n:DatabaseObject) WHERE n.dbId = toInteger($id) AND n:Person RETURN n.orcidId AS orcid',
-    { id: String(dbId) }
+    `MATCH (${match.anchor}) WHERE ${match.where} RETURN n.orcidId AS orcid`,
+    match.params
   );
   if (!row) return undefined;
   return {
     orcid: typeof row.orcid === 'string' && row.orcid.trim() ? row.orcid.trim() : undefined,
   };
+}
+
+/** The session identifier the request's cookie names, if any. */
+function sessionIdOf(request: express.Request, siteOrigin: string): string | undefined {
+  return readCookie(request.get('Cookie'), cookieNames(siteOrigin).session);
 }
 
 /** Answers an `OrcidError`. */
@@ -208,27 +216,23 @@ export function orcidRouter() {
   const orcid = orcidSettings();
   const router = express.Router({ caseSensitive: true });
   const store = createSessionStore({
-    // A session's token is revoked when it ends, unless its job is running:
-    // the job revokes it when it ends (FR-008, FR-016).
+    // A session's token is revoked when it ends, unless a running job
+    // holds that token: the job revokes it when it ends (FR-008, FR-016).
     onEnd: (session) => {
-      forgetSignedIn(session.id);
-      if (!session.jobRunning) void revokeToken(session.token);
+      if (session.browser !== undefined && signedInBy.get(session.browser) === session.id)
+        signedInBy.delete(session.browser);
+      if (!jobs.holdsToken(session.token)) void revokeToken(session.token);
     },
   });
   /**
-   * The session each browser's pending cookie last signed in, both ways, so
+   * The session each browser's pending cookie last signed in (the session
+   * records its browser too, for its end to drop the entry), so
    * a callback can end it. Two tabs' sign-ins race: each callback reads the
    * session cookie before its exchange, so the second never sees the
    * session the first created, which would be left in no browser with a
    * live token until the idle sweep. An entry goes when its session ends.
    */
   const signedInBy = new Map<string, string>();
-  const browserOf = new Map<string, string>();
-  function forgetSignedIn(sessionId: string) {
-    const browser = browserOf.get(sessionId);
-    browserOf.delete(sessionId);
-    if (browser !== undefined && signedInBy.get(browser) === sessionId) signedInBy.delete(browser);
-  }
   const jobs = createJobStore({ sessions: store, revoke: (token) => void revokeToken(token) });
   if (orcid.enabled) {
     store.startSweeping();
@@ -258,8 +262,7 @@ export function orcidRouter() {
       response.json(off);
       return;
     }
-    const names = cookieNames(orcid.siteOrigin);
-    const session = store.use(readCookie(request.get('Cookie'), names.session));
+    const session = store.use(sessionIdOf(request, orcid.siteOrigin));
     if (!session) {
       const out: OrcidStatus = { enabled: true, signedIn: false };
       response.json(out);
@@ -282,8 +285,7 @@ export function orcidRouter() {
   // session; 409 while its job runs (C14), which revokes when it ends.
   router.post('/orcid/disconnect', (request, response) => {
     if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
-    const names = cookieNames(orcid.siteOrigin);
-    const session = store.use(readCookie(request.get('Cookie'), names.session));
+    const session = store.use(sessionIdOf(request, orcid.siteOrigin));
     if (session?.jobRunning) return fail(response, 409, 'orcid.job-running');
     if (session) store.end(session.id, 'disconnect');
     response.setHeader('Set-Cookie', clearCookie(orcid.siteOrigin, 'session'));
@@ -298,15 +300,15 @@ export function orcidRouter() {
     '/orcid/claim',
     (request, response, next) => {
       if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
-      const session = store.use(
-        readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session)
-      );
+      const session = store.use(sessionIdOf(request, orcid.siteOrigin));
       if (!session) return fail(response, 401, 'orcid.signed-out');
       response.locals['session'] = session;
       next();
     },
     express.json({ limit: '1kb' }),
     async (request, response) => {
+      // The first handler answered orcid.disabled: the feature is on here,
+      // and this only narrows the settings' type.
       if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
       const session = response.locals['session'] as Session;
       const claim = claimRequest(request.body);
@@ -337,8 +339,7 @@ export function orcidRouter() {
       // (disconnected in another tab, a new sign-in): nothing is sent on a
       // token whose revocation is already on its way (FR-016). And another
       // request may have started a job.
-      if (store.peek(session.id)?.token !== session.token)
-        return fail(response, 401, 'orcid.signed-out');
+      if (!store.holds(session.id, session.token)) return fail(response, 401, 'orcid.signed-out');
       // Each batch's added works go to the claim log as it is answered
       // (FR-023, FR-036); the iD is the session's, read now, not later.
       const orcidId = session.orcid;
@@ -355,7 +356,7 @@ export function orcidRouter() {
   // the count.
   router.get('/orcid/job', (request, response) => {
     if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
-    const id = readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session);
+    const id = sessionIdOf(request, orcid.siteOrigin);
     const session = store.use(id);
     const job = id === undefined ? undefined : jobs.get(id);
     if (job) {
@@ -372,9 +373,7 @@ export function orcidRouter() {
   // took an iD in the path and answered ORCID's whole list.
   router.get('/orcid/works', async (request, response) => {
     if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
-    const session = store.use(
-      readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session)
-    );
+    const session = store.use(sessionIdOf(request, orcid.siteOrigin));
     if (!session) return fail(response, 401, 'orcid.signed-out');
     const works = await listWorks(session.orcid, session.token);
     if (!Array.isArray(works)) {
@@ -459,13 +458,10 @@ export function orcidRouter() {
     const earlier = browser === undefined ? undefined : signedInBy.get(browser);
     if (earlier !== undefined && earlier !== previous) store.end(earlier, 'new-sign-in');
     const session = store.create(
-      { orcid: exchanged.orcid, name: exchanged.name, token: exchanged.token },
+      { orcid: exchanged.orcid, name: exchanged.name, token: exchanged.token, browser },
       previous
     );
-    if (browser !== undefined) {
-      signedInBy.set(browser, session.id);
-      browserOf.set(session.id, browser);
-    }
+    if (browser !== undefined) signedInBy.set(browser, session.id);
     // A job running under the browser's session before moves to this one
     // when the iD is the same, so the page still shows it (FR-008).
     for (const before of [previous, earlier]) if (before !== undefined) jobs.move(before, session);

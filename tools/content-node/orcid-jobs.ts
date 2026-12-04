@@ -7,9 +7,10 @@
  * an hour.
  *
  * One job runs per session and per iD. While it runs, the session's
- * `jobRunning` flag is set, which suspends the idle limit and leaves the
- * token's revocation to the job: when the job ends, it revokes its token
- * unless a live session still holds it. The 8-hour limit always holds, and
+ * `jobRunning` flag is set, which suspends the idle limit. A token is
+ * revoked when its last holder lets go: a session that ends revokes its
+ * token unless a running job holds that token (`holdsToken`), and a job
+ * that ends revokes its token unless a live session holds it. The 8-hour limit always holds, and
  * a job stops after 30 minutes, saying how far it got. A same-iD sign-in
  * moves the running job to the new session.
  *
@@ -17,25 +18,25 @@
  * uses, and the ORCID endpoints use it.
  */
 import type { OrcidJob } from '../../projects/contract/orcid.ts';
-import { ABSOLUTE_MS } from './sessions.ts';
+import { ABSOLUTE_MS, SWEEP_MS } from './sessions.ts';
 import type { Session } from './sessions.ts';
 import { addWorks } from './orcid-client.ts';
 import { settings } from './settings.ts';
 import type { Work } from './orcid-client.ts';
 import { batches, countBulk } from './orcid-works.ts';
 import type { Counts } from './orcid-works.ts';
+import type { AddedWork } from './orcid-claim-log.ts';
 
 /** A job stops after this long (FR-012). */
 export const JOB_LIMIT_MS = 30 * 60 * 1000;
 /** A finished or stopped job is kept this long, until the next starts. */
 export const KEEP_MS = 60 * 60 * 1000;
-const SWEEP_MS = 60 * 1000;
 
 type StoppedBecause = NonNullable<OrcidJob['stoppedBecause']>;
 
 /** What the job store needs of the session store. */
 interface JobSessions {
-  peek(id: string): Session | undefined;
+  holds(id: string, token: string): boolean;
   setJobRunning(id: string, running: boolean): void;
   end(id: string, reason: 'signed-out'): void;
 }
@@ -81,8 +82,6 @@ export function createJobStore(options: JobStoreOptions) {
   const now = options.now ?? Date.now;
   /** Each session's running or last job, by the session identifier. */
   const jobs = new Map<string, Job>();
-  /** The running job's session, by iD. */
-  const runningByOrcid = new Map<string, string>();
 
   /** Drops the jobs that ended more than an hour ago. */
   function sweep() {
@@ -104,7 +103,10 @@ export function createJobStore(options: JobStoreOptions) {
       : undefined;
   }
 
-  /** Ends a job: its state, the session's flag, and the token revoked unless a live session holds it. */
+  /**
+   * Ends a job: its state, the session's flag, and the token revoked unless
+   * a live session holds it.
+   */
   function finish(job: Job, stopped: StoppedBecause | undefined) {
     job.view.state = stopped ? 'stopped' : 'finished';
     if (stopped) {
@@ -112,12 +114,10 @@ export function createJobStore(options: JobStoreOptions) {
       job.view.message = stoppedMessage(job.view);
     }
     job.endedAt = now();
-    if (runningByOrcid.get(job.orcid) === job.sessionId) runningByOrcid.delete(job.orcid);
-    const session = options.sessions.peek(job.sessionId);
-    if (session) options.sessions.setJobRunning(job.sessionId, false);
+    options.sessions.setJobRunning(job.sessionId, false);
     const token = job.token;
     job.token = undefined;
-    if (token !== undefined && session?.token !== token) options.revoke(token);
+    if (token !== undefined && !options.sessions.holds(job.sessionId, token)) options.revoke(token);
   }
 
   /** Adds a batch's counts to the job's, as each is answered (C12). */
@@ -130,11 +130,25 @@ export function createJobStore(options: JobStoreOptions) {
 
   /** Whether the session or its iD has a job running (FR-014, FR-008): another is 409. */
   function running(session: Session): boolean {
-    return jobs.get(session.id)?.view.state === 'running' || runningByOrcid.has(session.orcid);
+    // A session's job is always its iD's: asking by iD covers both.
+    for (const job of jobs.values())
+      if (job.orcid === session.orcid && job.view.state === 'running') return true;
+    return false;
   }
 
   return {
     running,
+
+    /**
+     * Whether a running job holds the token: a session that ends then
+     * leaves its revocation to the job. Asked of the token, not the
+     * session's flag: a job moved to a same-iD sign-in holds the first
+     * session's token, not the one it moved to (FR-016).
+     */
+    holdsToken(token: string): boolean {
+      for (const job of jobs.values()) if (job.token === token) return true;
+      return false;
+    },
 
     /**
      * Starts a claim for the session: the works in batches of at most 100,
@@ -146,9 +160,7 @@ export function createJobStore(options: JobStoreOptions) {
     startClaim(
       session: Session,
       works: readonly Work[],
-      afterBatch: (
-        added: { work: Work; putCode: number; createdDate: string; lastModifiedDate: string }[]
-      ) => void | Promise<void> = () => {}
+      afterBatch: (added: AddedWork[]) => void | Promise<void> = () => {}
     ): OrcidJob | undefined {
       if (running(session)) return undefined;
       sweep();
@@ -172,7 +184,6 @@ export function createJobStore(options: JobStoreOptions) {
         endedAt: undefined,
       };
       jobs.set(session.id, job);
-      runningByOrcid.set(session.orcid, session.id);
       options.sessions.setJobRunning(session.id, true);
 
       const run = async (): Promise<StoppedBecause | undefined> => {
@@ -186,7 +197,7 @@ export function createJobStore(options: JobStoreOptions) {
               // ends (FR-008), and the job stays readable by its
               // identifier. A job moved to a same-iD sign-in holds the old
               // session's token, not the new one's: that session is left.
-              if (options.sessions.peek(job.sessionId)?.token === job.token)
+              if (options.sessions.holds(job.sessionId, job.token ?? ''))
                 options.sessions.end(job.sessionId, 'signed-out');
               return 'orcid.signed-out';
             }
@@ -249,7 +260,6 @@ export function createJobStore(options: JobStoreOptions) {
       job.sessionId = to.id;
       jobs.set(to.id, job);
       if (job.view.state !== 'running') return;
-      runningByOrcid.set(job.orcid, to.id);
       options.sessions.setJobRunning(to.id, true);
     },
 

@@ -18,7 +18,6 @@
  * a batch, which nothing can make throw: the claim log's writer never does.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { format } from 'node:util';
@@ -28,6 +27,19 @@ import type * as Graph from './graph.ts';
 import type * as Sessions from './sessions.ts';
 import { startStubOrcid } from '../orcid-stub/stub.ts';
 import { PLACEHOLDERS, PLACEHOLDER_RESEARCHER } from '../orcid-stub/placeholders.ts';
+import {
+  CALLBACK,
+  SETTING_NAMES,
+  SITE,
+  listen,
+  SESSION_COOKIE,
+  callback,
+  cookieOf,
+  stubSettings,
+  toCallback as toStub,
+  type Send,
+  type Served,
+} from '../orcid-stub/harness.ts';
 import fixture from './fixtures/orcid-persons.json' with { type: 'json' };
 
 const RESEARCHER = 9000001;
@@ -76,25 +88,12 @@ vi.mock('./graph.ts', async (importOriginal) => {
 
 const { app } = await import('./server.ts');
 
-const SITE = 'https://site.example';
-const CALLBACK = `${SITE}/content/orcid/callback`;
-const SESSION = '__Host-reactome_orcid';
-const PENDING = '__Host-reactome_orcid_pending';
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
 /** A folder that exists, and the claim log in one inside it that does not. */
 const folder = mkdtempSync(join(tmpdir(), 'orcid-log-audit-'));
-const SETTINGS: Record<string, string> = {
-  ORCID_CLIENT_ID: stub.clientId,
-  ORCID_CLIENT_SECRET: stub.clientSecret,
-  ORCID_AUTH_BASE: stub.base,
-  ORCID_API_BASE: stub.base,
-  ORCID_REDIRECT_URI: CALLBACK,
-  SITE_ORIGIN: SITE,
-  WORK_SITE_ORIGIN: SITE,
+const SETTINGS = stubSettings(stub, {
   ORCID_CLAIM_LOG: join(folder, 'missing', 'orcid-claims.jsonl'),
-  ORCID_STUB: '1',
-  ORCID_TIMEOUT_MS: '2000',
-};
+});
 const ALL = ['authored-pathways', 'reviewed-pathways', 'authored-reactions', 'reviewed-reactions'];
 
 /** Everything the service wrote to its log in the suite, a line per call. */
@@ -116,15 +115,13 @@ beforeAll(() => {
   }
 });
 
-let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
+let served: Served | undefined;
 let base = '';
 
 async function serve() {
   Object.assign(process.env, SETTINGS);
-  const listening = app().listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => listening.once('listening', () => resolve()));
-  server = listening;
-  base = `http://127.0.0.1:${String((listening.address() as AddressInfo).port)}`;
+  served = await listen(app());
+  base = served.base;
 }
 
 beforeEach(async () => {
@@ -137,12 +134,9 @@ beforeEach(async () => {
   await serve();
 });
 afterEach(async () => {
-  for (const name of [...Object.keys(SETTINGS), 'ORCID_TEST_PERSON']) delete process.env[name];
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server?.close(resolve));
-    server = undefined;
-  }
+  for (const name of SETTING_NAMES) delete process.env[name];
+  await served?.close();
+  served = undefined;
 });
 afterAll(() => {
   vi.restoreAllMocks();
@@ -151,7 +145,7 @@ afterAll(() => {
 });
 
 /** A request to the service, every cookie it sets kept as a secret. */
-async function service(path: string, init: RequestInit = {}): Promise<Response> {
+const service: Send = async (path, init = {}) => {
   const response = await fetch(path.startsWith('http') ? path : `${base}${path}`, {
     redirect: 'manual',
     ...init,
@@ -161,12 +155,7 @@ async function service(path: string, init: RequestInit = {}): Promise<Response> 
     if (value) seen.add(value);
   }
   return response;
-}
-const cookieOf = (response: Response, name: string) =>
-  response.headers
-    .getSetCookie()
-    .map((line) => line.split(';')[0] ?? '')
-    .find((pair) => pair.startsWith(`${name}=`) && pair.length > name.length + 1);
+};
 
 /**
  * A sign-in up to ORCID's answer: the pending cookie, and the callback's
@@ -178,22 +167,17 @@ async function toCallback(
 ) {
   if (account === 'decline') stub.decline();
   else stub.approveAs(account);
-  const start = await service('/orcid/sign-in', { headers: session ? { Cookie: session } : {} });
+  const { start, pending, back } = await toStub(service, { session });
   const authorize = new URL(start.headers.get('location') ?? '');
   for (const name of ['state', 'code_challenge']) {
     const value = authorize.searchParams.get(name);
     if (value) seen.add(value);
   }
-  const answer = await fetch(authorize, { redirect: 'manual' });
-  const back = new URL(answer.headers.get('location') ?? '');
-  return { pending: cookieOf(start, PENDING) ?? '', back };
+  return { pending, back };
 }
 async function signIn(account = PLACEHOLDER_RESEARCHER, session = ''): Promise<string> {
   const { pending, back } = await toCallback(account, session);
-  const done = await service(`${back.pathname}${back.search}`, {
-    headers: { Cookie: [pending, session].filter(Boolean).join('; ') },
-  });
-  const cookie = cookieOf(done, SESSION);
+  const cookie = cookieOf(await callback(service, back, pending, session), SESSION_COOKIE);
   if (!cookie) throw new Error('no session');
   return cookie;
 }

@@ -3,9 +3,9 @@
  * outside its CORS, its own error handler, the Origin check for POSTs, and
  * the sign-in with FR-011's return rule. C1, C5, C8, C22, C47.
  */
-import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Sessions from './sessions.ts';
+import { listen, type Served } from '../orcid-stub/harness.ts';
 
 /** Set by a test to make the sign-in throw, as a mistake of ours would. */
 const broken = vi.hoisted(() => ({ signIn: false }));
@@ -48,17 +48,15 @@ const SETTINGS: Record<string, string> = {
   ORCID_STUB: '1',
 };
 
-let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
+let served: Served | undefined;
 let base = '';
 let logged: string[] = [];
 
 /** Serves app() under the given settings, or none: the feature off. */
 async function serve(settings: Record<string, string> | undefined) {
   Object.assign(process.env, settings ?? {});
-  const listening = app().listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => listening.once('listening', () => resolve()));
-  server = listening;
-  base = `http://127.0.0.1:${String((listening.address() as AddressInfo).port)}`;
+  served = await listen(app());
+  base = served.base;
 }
 
 const get = (path: string, headers: Record<string, string> = {}) =>
@@ -94,11 +92,8 @@ beforeEach(() => {
 afterEach(async () => {
   broken.signIn = false;
   for (const name of Object.keys(SETTINGS)) delete process.env[name];
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server?.close(resolve));
-    server = undefined;
-  }
+  await served?.close();
+  served = undefined;
   vi.restoreAllMocks();
 });
 
@@ -150,7 +145,7 @@ describe('the sign-in (C1)', () => {
   });
 
   it('is 404 orcid.disabled with the feature off', async () => {
-    await new Promise((resolve) => server?.close(resolve));
+    await served?.close();
     for (const name of Object.keys(SETTINGS)) delete process.env[name];
     await serve(undefined);
     const response = await get('/orcid/sign-in');
@@ -256,7 +251,7 @@ describe('the Origin check (C8)', () => {
     });
 
   it("leaves a POST to the routes with the feature off: never 'not from the site' (C16)", async () => {
-    await new Promise((resolve) => server?.close(resolve));
+    await served?.close();
     for (const name of Object.keys(SETTINGS)) delete process.env[name];
     await serve(undefined);
     const response = await post('/orcid/claim', '{}', { Origin: SITE });

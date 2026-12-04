@@ -27,6 +27,8 @@ export interface Session {
   lastSeenAt: number;
   /** Set while the session's job runs: the idle limit is suspended (FR-008). */
   jobRunning: boolean;
+  /** The browser (its pending cookie) that signed in, if it had one. */
+  readonly browser: string | undefined;
 }
 
 /** Between the sign-in and the callback. */
@@ -183,7 +185,7 @@ export function createSessionStore(options: StoreOptions) {
      * ends (`cap`).
      */
     create(
-      signedIn: { orcid: string; name: string; token: string },
+      signedIn: { orcid: string; name: string; token: string; browser?: string | undefined },
       replacing: string | undefined
     ): Session {
       if (replacing) end(replacing, 'new-sign-in');
@@ -196,6 +198,7 @@ export function createSessionStore(options: StoreOptions) {
         signedInAt: at,
         lastSeenAt: at,
         jobRunning: false,
+        browser: signedIn.browser,
       };
       sessions.set(session.id, session);
       while (sessions.size > maxSessions) {
@@ -225,10 +228,16 @@ export function createSessionStore(options: StoreOptions) {
     end,
 
     /**
-     * The session, if it is still in the store, without noting a use or
-     * ending it: for a job asking, when it ends, whether to revoke the
-     * token itself (FR-008).
+     * Whether the session is still in the store and holds this token,
+     * without noting a use or ending it: for a job or a request that waited
+     * on ORCID or the graph, asking whether the token it started with is
+     * still the session's (FR-008, FR-016).
      */
+    holds(id: string, token: string): boolean {
+      return sessions.get(id)?.token === token;
+    },
+
+    /** The session, if it is still in the store, without noting a use or ending it. */
     peek(id: string): Session | undefined {
       return sessions.get(id);
     },
