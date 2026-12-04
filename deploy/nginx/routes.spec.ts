@@ -138,6 +138,20 @@ function nginxLocation(url: string, within = locations): Location | undefined {
 
 const nginxTarget = (url: string, within = locations) =>
   nginxLocation(url, within)?.target ?? 'none';
+
+/**
+ * A deployment's locations in nginx's order: its own before its routes.conf
+ * include, then the shared ones, then its own after the include (the release
+ * server's catch-all to node). local.conf's are localLocations.
+ */
+function deployment(name: string): Location[] {
+  if (name === 'local.conf') return localLocations;
+  const text = readFileSync(join(__dirname, name), 'utf8');
+  const at = text.indexOf('include /etc/nginx/common/routes.conf;');
+  // Without the include, slicing at -1 would read nearly the whole file.
+  if (at === -1) throw new Error(`${name} does not include routes.conf`);
+  return [...parse(text.slice(0, at)), ...locations, ...parse(text.slice(at))];
+}
 const nginxSendsToNode = (url: string) => nginxTarget(url) === 'node';
 
 // The dev proxy, read as `ng serve` reads it (see proxy-order.spec.ts).
@@ -375,25 +389,22 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta alone', () => {
     '/ContentService/exporter/document/event/R-HSA-109581.4.pdf/',
     '/ContentService/exporter/document/event/109581.pdf?token=MjAyNjExMDcxNjE3MzZfNA%3D%3D',
   ];
-  /** A deployment's own locations before its routes.conf include, then the shared ones. */
-  const deployment = (name: string) => {
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    // Without the include, slicing at -1 would read nearly the whole file.
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of EXPORTS)
     it(`sends ${url} to node on beta, under the render budget`, () => {
       const location = nginxLocation(url, deployment('dev.conf'));
       const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
       expect([url, location?.target, budget]).toEqual([url, 'node', true]);
     });
-  for (const name of ['release.conf', 'production.conf'])
-    for (const url of EXPORTS)
-      it(`leaves ${url} to Java in ${name}`, () => {
-        expect([url, nginxTarget(url, deployment(name))]).toEqual([url, 'tomcat']);
-      });
+  for (const url of EXPORTS) {
+    it(`sends ${url} to node on the release server, under the render budget`, () => {
+      const location = nginxLocation(url, deployment('release.conf'));
+      const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
+      expect([url, location?.target, budget]).toEqual([url, 'node', true]);
+    });
+    it(`leaves ${url} to Java in production.conf`, () => {
+      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
+    });
+  }
   it('leaves what is not an event’s SBML, SBGN, BioPAX or PDF to Java on beta', () => {
     for (const url of [
       // No address of Java's or node's: the PDF is under /document/.
@@ -438,12 +449,6 @@ describe('the PSICQUIC queries, on beta and the release server', () => {
     '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
     '/ContentService/interactors/psicquic/molecules/details',
   ];
-  const deployment = (name: string) => {
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of QUERIES) {
     it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
@@ -459,14 +464,14 @@ describe('the PSICQUIC queries, on beta and the release server', () => {
     });
   }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java everywhere`, async () => {
+    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
         nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
     });
 });
 
@@ -568,13 +573,6 @@ describe('the custom interactors, on beta and the release server', () => {
     '/ContentService/interactors/token/T1/x',
     '/ContentService/interactors/tokens/T1',
   ];
-  const deployment = (name: string) => {
-    if (name === 'local.conf') return localLocations;
-    const text = readFileSync(join(__dirname, name), 'utf8');
-    const at = text.indexOf('include /etc/nginx/common/routes.conf;');
-    if (at === -1) throw new Error(`${name} does not include routes.conf`);
-    return [...parse(text.slice(0, at)), ...locations];
-  };
   for (const url of [...UPLOADS, ...TOKENS]) {
     it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
       expect([
@@ -590,14 +588,14 @@ describe('the custom interactors, on beta and the release server', () => {
     });
   }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java everywhere`, async () => {
+    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
       expect([
         url,
         nginxTarget(url, deployment('dev.conf')),
         nginxTarget(url, deployment('release.conf')),
         nginxTarget(url, localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'tomcat', 'tomcat', false]);
+      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
     });
 
   // The release server's own locations (site-local/release/*.conf, inside its
@@ -742,6 +740,44 @@ describe('a matrix parameter', () => {
  * given 127.0.0.1:4320, the MCP server's: deployed, every analysis on beta
  * would have gone to MCP, and the gateway would have failed to start.
  */
+/**
+ * The release server sends nothing to the Java ContentService (spec 033 User
+ * Story 3), so its Tomcat can stop the webapp: its own catch-all, a regex
+ * after the shared routes, takes what routes-core.conf's prefix would have
+ * sent to Tomcat. The shared routes' regexes come first, with their budgets,
+ * and the exact locations still win. Production keeps Java's until T027.
+ */
+describe('the release server and the Java ContentService', () => {
+  const release = deployment('release.conf');
+  const production = deployment('production.conf');
+  const ANY = [
+    ...nodeEndpoints.map(sample),
+    '/ContentService/no/such/operation',
+    '/ContentService/data/query%3Bx/R-HSA-1',
+    '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
+    '/ContentService/exporter/document/event/R-HSA-109581.pdf/x',
+    '/ContentService/interactors/psicquic/molecule/MINT/details',
+  ];
+  it('sends no ContentService path to Tomcat', () => {
+    const java = ANY.flatMap((url) => [url, slashed(url)]).filter(
+      (url) => nginxTarget(url, release) === 'tomcat'
+    );
+    expect(java).toEqual([]);
+  });
+  it('keeps the shared routes first: their budgets, and their exact locations', () => {
+    const image = nginxLocation('/ContentService/exporter/diagram/R-HSA-109581.png', release);
+    expect([image?.path, /limit_req\s+zone=render_rate/.test(image?.body ?? '')]).toEqual([
+      '^/ContentService/exporter/(diagram|reaction)/[^/]+/?$',
+      true,
+    ]);
+    expect(nginxTarget('/ContentService', release)).toBe('site');
+    expect(nginxLocation('/ContentService/data/species/main', release)?.kind).toBe('=');
+  });
+  it("leaves production's catch-all to Java", () => {
+    expect(nginxTarget('/ContentService/no/such/operation', production)).toBe('tomcat');
+  });
+});
+
 describe('the upstreams of each deployment', () => {
   for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf'])
     it(`each has its own address in ${file}`, () => {

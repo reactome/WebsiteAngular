@@ -518,3 +518,21 @@ locations for them (`dev.conf`) to this server's `release.conf`. Do 10.2's step 
 
 Going back is the previous commit (§7): Java's store was never written to, so it still
 answers every token it had; uploads made on node in between would be missing from it.
+
+## 11. Stopping the Java ContentService
+
+Once this server runs a commit with §10.3's routes and the release server's own
+catch-all (`release.conf`: every `/ContentService/` path no shared route names goes to
+node, and an event's SBML, SBGN, BioPAX and PDF too), nothing reaches the
+ContentService webapp in Tomcat any more, and its memory can be given back. Do §10 first:
+before it, the PSICQUIC queries run without their cache and old overlay links fail.
+
+1. Check nothing reaches it: Tomcat's access log has no `/ContentService/` request
+   from after the deploy (requests from nginx come from the loopback address).
+2. Check what moved: an event's SBML, SBGN, BioPAX and PDF download from its page, and
+   §3's checks.
+3. Undeploy the ContentService webapp from Tomcat only (the AnalysisService stays), and
+   lower Tomcat's heap to what the AnalysisService needs (§5). Keep the webapp's file
+   for one release, so going back is redeploying it and the previous commit (§7).
+
+Production keeps Java's catch-all until spec 033 T027 moves it everywhere.
