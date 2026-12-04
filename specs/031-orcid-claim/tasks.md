@@ -55,7 +55,7 @@ This spec replaces spec 006's T110, which now points here.
 
 ## Phase 5: User Stories 3 and 5 - Let us know, works, and the record of claims
 
-- [ ] T017 [US5] The claim log (FR-023): `tools/content-node/orcid-claim-log.ts` appends one JSON line per work added, as each batch is answered, so a stopped job's lines are written too (FR-036); no token, name, session id or sign-in record; a write failure logged by code, never the iD, and never changing the job. C19, C34. The log audit (T016) gains a claim whose log write fails.
+- [x] T017 [US5] The claim log (FR-023): `tools/content-node/orcid-claim-log.ts` appends one JSON line per work added, as each batch is answered, so a stopped job's lines are written too (FR-036); no token, name, session id or sign-in record; a write failure logged by code, never the iD, and never changing the job. C19, C34. The log audit (T016) gains a claim whose log write fails. (#1185)
 - [ ] T018 [P] [US3] Retired: the site writes the "Let us know" text itself (FR-038); T024 does it.
 - [ ] T019 [P] [US2] `GET /orcid/works`: the session's own record, narrowed to Reactome-sourced works. C21.
 - [ ] T030 [US6] `POST /orcid/remove` (Story 6, FR-042): the Reactome-sourced works from the session's record, deleted a few at a time within ORCID's rate limit as a job (shared slot with claims), 404 counted as already gone, a stopped job's count, a `removed` claim-log line per work removed. C41, C42.
