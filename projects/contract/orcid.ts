@@ -19,6 +19,30 @@ export interface OrcidStatus {
 export type OrcidList =
   'authored-pathways' | 'reviewed-pathways' | 'authored-reactions' | 'reviewed-reactions';
 
+/** POST /orcid/claim, POST /orcid/remove (202) and GET /orcid/job (200). */
+export interface OrcidJob {
+  kind: 'claim' | 'remove';
+  state: 'running' | 'finished' | 'stopped';
+  /** Works to send (claim) or to delete (remove). */
+  total: number;
+  /** Works sent or deleted so far, whatever ORCID answered. */
+  done: number;
+  /** Claim: ORCID added the work. */
+  added: number;
+  /** Claim: ORCID answered 409, the work is already in the record. */
+  alreadyPresent: number;
+  /** Remove: ORCID deleted the work. */
+  removed: number;
+  /** Remove: ORCID answered 404, the work was already gone. */
+  alreadyGone: number;
+  /** Any other answer for one work. */
+  failed: number;
+  /** Only when `state` is `stopped`: why. */
+  stoppedBecause?: 'orcid.signed-out' | 'orcid.unavailable' | 'orcid.too-long';
+  /** Only when `state` is `stopped`: fit to show, counting what was done. */
+  message?: string;
+}
+
 /** GET /orcid/works: one work Reactome added to the signed-in record. */
 export interface OrcidWork {
   putCode: number;

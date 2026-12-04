@@ -41,6 +41,9 @@ const SHARED: Record<string, string[]> = {
   // A person and their four lists (spec 031 T010): the person family and
   // the ORCID router both read them.
   'person-lists': ['java-text', 'answers'],
+  // The ORCID jobs (spec 031 T015): over the sessions, the ORCID client and
+  // the works, all leaves; the ORCID endpoints use it.
+  'orcid-jobs': [],
   // Above layer 6: what both search families share (T024-T025).
   'search-core': [
     'java-text',
