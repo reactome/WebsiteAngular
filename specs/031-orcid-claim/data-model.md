@@ -114,6 +114,7 @@ export type OrcidErrorCode =
   | 'orcid.origin'
   | 'orcid.bad-request'
   | 'orcid.too-large'
+  | 'orcid.not-found' // a path under /orcid/ that is no endpoint (404)
   | 'orcid.person-not-found'
   | 'orcid.person-without-orcid'
   | 'orcid.person-mismatch'
@@ -121,7 +122,8 @@ export type OrcidErrorCode =
   | 'orcid.no-job'
   | 'orcid.nothing-to-remove'
   | 'orcid.unavailable'
-  | 'orcid.too-long';
+  | 'orcid.too-long'
+  | 'orcid.failed'; // the service's own failure (500), never its stack or ORCID's words
 ```
 
 The sign-in and the callback answer redirects, and disconnecting answers 204; none has a JSON type.

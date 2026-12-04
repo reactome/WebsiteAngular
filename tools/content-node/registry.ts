@@ -26,6 +26,10 @@ import { descriptionEndpoints } from './description-endpoints.ts';
 import { expressionEndpoints } from './expression-endpoints.ts';
 
 export { refreshPsicquicResources };
+// The ORCID endpoints are a router of their own, not a list (spec 031):
+// the server mounts it, and reaches it through here as it reaches the
+// families' endpoints.
+export { isOrcidPath, orcidRouter } from './orcid-endpoints.ts';
 
 /**
  * The endpoints implemented so far: each family's in its own order, the

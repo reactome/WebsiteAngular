@@ -15,3 +15,28 @@ export interface OrcidWork {
   createdDate: string;
   lastModifiedDate: string;
 }
+
+/** Every error the ORCID endpoints answer: JSON, never ORCID's own words. */
+export interface OrcidError {
+  status: number;
+  code: OrcidErrorCode;
+  /** Fit to show. */
+  message: string;
+}
+
+export type OrcidErrorCode =
+  | 'orcid.disabled'
+  | 'orcid.signed-out'
+  | 'orcid.origin'
+  | 'orcid.bad-request'
+  | 'orcid.too-large'
+  | 'orcid.not-found'
+  | 'orcid.person-not-found'
+  | 'orcid.person-without-orcid'
+  | 'orcid.person-mismatch'
+  | 'orcid.job-running'
+  | 'orcid.no-job'
+  | 'orcid.nothing-to-remove'
+  | 'orcid.unavailable'
+  | 'orcid.too-long'
+  | 'orcid.failed';
