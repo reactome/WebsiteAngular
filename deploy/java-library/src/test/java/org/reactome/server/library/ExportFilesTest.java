@@ -64,7 +64,7 @@ class ExportFilesTest {
     private final Semaphore cap = new Semaphore(2);
 
     private ExportFiles sbml(ExportFiles.Converter converter, ExportFiles.DiagramSource diagrams) {
-        return new ExportFiles("sbml", ".sbml", graph, converter, diagrams, cache, cap);
+        return new ExportFiles("sbml", ".sbml", graph, converter, "3.0.0", diagrams, cache, cap);
     }
 
     /** BioPAX needs no diagram file: the export is made with none. */
@@ -74,14 +74,14 @@ class ExportFilesTest {
     };
 
     private ExportFiles biopax(ExportFiles.Converter converter) {
-        return new ExportFiles("biopax", ".owl", graph, converter, null, cache, cap);
+        return new ExportFiles("biopax", ".owl", graph, converter, "0.0.1", null, cache, cap);
     }
 
     @Test
     void anExportWithNoDiagramSourceNeverFetchesOne() throws Exception {
         ExportFiles files = biopax(owl);
         Path file = files.get("R-HSA-1").orElseThrow();
-        assertEquals(cache.resolve("biopax/97/R-HSA-1.owl"), file);
+        assertEquals(cache.resolve("biopax/97-0.0.1/R-HSA-1.owl"), file);
         assertEquals(List.of("biopax R-HSA-1 97"), calls);
     }
 
@@ -94,8 +94,8 @@ class ExportFilesTest {
         // A new release seen by one export leaves the other's files to it, and each then converts afresh
         release = 98;
         biopax.get("R-HSA-2");
-        assertTrue(Files.exists(cache.resolve("sbml/97/R-HSA-2.sbml")));
-        assertFalse(Files.exists(cache.resolve("biopax/97")));
+        assertTrue(Files.exists(cache.resolve("sbml/97-3.0.0/R-HSA-2.sbml")));
+        assertFalse(Files.exists(cache.resolve("biopax/97-0.0.1")));
     }
 
     @Test
@@ -144,7 +144,7 @@ class ExportFilesTest {
         Path first = files.get("R-HSA-2").orElseThrow();
         Path second = files.get("R-HSA-2").orElseThrow();
         assertEquals(first, second);
-        assertEquals(cache.resolve("sbml/97/R-HSA-2.sbml"), first);
+        assertEquals(cache.resolve("sbml/97-3.0.0/R-HSA-2.sbml"), first);
         assertEquals(List.of("convert R-HSA-2 97 diagram=false"), calls);
         // A kept file is answered without asking the graph about the event again
         assertEquals(1, lookups.get());
@@ -167,7 +167,7 @@ class ExportFilesTest {
         ExportFiles files = sbml(converter, failing);
         assertThrows(ExportFiles.DiagramUnavailable.class, () -> files.get("R-HSA-1"));
         assertTrue(calls.isEmpty());
-        assertFalse(Files.exists(cache.resolve("sbml/97/R-HSA-1.sbml")));
+        assertFalse(Files.exists(cache.resolve("sbml/97-3.0.0/R-HSA-1.sbml")));
     }
 
     @Test
@@ -211,10 +211,35 @@ class ExportFilesTest {
         release = 98;
         Path file = files.get("R-HSA-1").orElseThrow();
         assertEquals("<sbml release='98'/>", Files.readString(file));
-        assertFalse(Files.exists(cache.resolve("sbml/97")));
+        assertFalse(Files.exists(cache.resolve("sbml/97-3.0.0")));
         assertFalse(Files.exists(cache.resolve("diagram/97")));
         assertEquals(List.of("fetch R-HSA-1 97", "convert R-HSA-1 97 diagram=true",
                 "fetch R-HSA-1 98", "convert R-HSA-1 98 diagram=true"), calls);
+    }
+
+    @Test
+    void aNewLibraryIsNeverAnsweredFromTheOldOnesFiles() throws Exception {
+        // Files the previous layout kept (per release alone) and an earlier version's, in the same release
+        Path unversioned = Files.createDirectories(cache.resolve("sbml/97"));
+        Files.writeString(unversioned.resolve("R-HSA-1.sbml"), "<sbml old='true'/>");
+        Path earlier = Files.createDirectories(cache.resolve("sbml/97-2.9.0"));
+        Files.writeString(earlier.resolve("R-HSA-1.sbml"), "<sbml old='true'/>");
+        Path diagrams = Files.createDirectories(cache.resolve("diagram/97"));
+        Path file = sbml(converter, this.diagrams).get("R-HSA-1").orElseThrow();
+        assertEquals(cache.resolve("sbml/97-3.0.0/R-HSA-1.sbml"), file);
+        assertEquals("<sbml release='97'/>", Files.readString(file));
+        assertFalse(Files.exists(unversioned));
+        assertFalse(Files.exists(earlier));
+        // The release's diagram files are the library's input, not its output: they stay
+        assertTrue(Files.exists(diagrams));
+    }
+
+    @Test
+    void aVersionThatCannotNameAFolderIsRefused() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new ExportFiles("sbml", ".sbml", graph, converter, "../x", diagrams, cache, cap));
+        assertThrows(IllegalArgumentException.class,
+                () -> new ExportFiles("sbml", ".sbml", graph, converter, "", diagrams, cache, cap));
     }
 
     @Test

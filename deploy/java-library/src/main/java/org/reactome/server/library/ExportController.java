@@ -75,13 +75,13 @@ public class ExportController {
         }
     }
 
-    /** The pinned commits and the graph's release; 503 when the graph cannot be read. */
+    /** The Reactome libraries' versions (deploy/java/PINS.md) and the graph's release; 503 when the graph cannot be read. */
     @GetMapping("/health")
     public ResponseEntity<Map<String, Object>> health() {
         Map<String, Object> answer = new LinkedHashMap<>();
-        Map<String, String> commits = new LinkedHashMap<>();
-        pins.stringPropertyNames().stream().sorted().forEach(name -> commits.put(name, pins.getProperty(name)));
-        answer.put("pins", commits);
+        Map<String, String> versions = new LinkedHashMap<>();
+        pins.stringPropertyNames().stream().sorted().forEach(name -> versions.put(name, pins.getProperty(name)));
+        answer.put("pins", versions);
         try {
             answer.put("release", graph.release());
             return ResponseEntity.ok(answer);

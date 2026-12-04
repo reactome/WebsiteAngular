@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The library service, checked end to end (spec 015 T063, T069): the image this
 # repository builds, over each exporter's own fixture graph, its answers
-# compared with the expected files of the commit it is pinned to, by that
-# commit's own instruments:
+# compared with the expected files of the release it is built on (pom.xml's
+# version, its v<version> tag), by that release's own instruments:
 # - SBML over sbml-exporter's fixture: the three events' files, by its
 #   ci/compare.py;
 # - BioPAX over BioPAX3Exporter's fixture: events of each kind and both
@@ -52,11 +52,19 @@ if [ -z "$image" ]; then
   docker build -q -f "$root/deploy/java-library/Dockerfile" -t "$image" "$root" >/dev/null
 fi
 
-# The fixture and the instruments, at the commit the image's library is built from.
-commit=$(sed -n 's/^ARG SBML_EXPORTER_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' "$root/deploy/java-library/Dockerfile" | sort -u)
-[ "$(printf '%s\n' "$commit" | wc -l)" -eq 1 ] || { echo "The Dockerfile names more than one sbml-exporter commit" >&2; exit 1; }
+# A library's version in pom.xml: one, and a release.
+release() {
+  local found
+  found=$(sed -n "s|.*<$1.version>\\(.*\\)</$1.version>.*|\\1|p" "$root/deploy/java-library/pom.xml")
+  [ "$(printf '%s\n' "$found" | wc -l)" -eq 1 ] && [ -n "$found" ] && [[ $found != *SNAPSHOT* ]] ||
+    { echo "pom.xml names no single release of $1" >&2; exit 1; }
+  printf '%s\n' "$found"
+}
+
+# The fixture and the instruments, at the release the image's library is.
+sversion=$(release sbml-exporter-lib)
 mkdir "$work/sbml-exporter"
-curl -fsSL "https://codeload.github.com/reactome/sbml-exporter/tar.gz/$commit" \
+curl -fsSL "https://codeload.github.com/reactome/sbml-exporter/tar.gz/refs/tags/v$sversion" \
   | tar -xz -C "$work/sbml-exporter" --strip-components=1 --wildcards '*/ci/*'
 ci="$work/sbml-exporter/ci"
 
@@ -118,10 +126,9 @@ python3 "$ci/compare.py" "$ci/fixture/expected" "$work/out" || fail=1
 # BioPAX, over BioPAX3Exporter's fixture graph (release 98), in a graph and a
 # service of their own.
 docker rm -f -v "$neo" "$service" >/dev/null
-bcommit=$(sed -n 's/^ARG BIOPAX3_EXPORTER_COMMIT=\([0-9a-f]\{40\}\)$/\1/p' "$root/deploy/java-library/Dockerfile" | sort -u)
-[ "$(printf '%s\n' "$bcommit" | wc -l)" -eq 1 ] || { echo "The Dockerfile names more than one BioPAX3Exporter commit" >&2; exit 1; }
+bversion=$(release biopax3-exporter-lib)
 mkdir "$work/BioPAX3Exporter"
-curl -fsSL "https://codeload.github.com/reactome/BioPAX3Exporter/tar.gz/$bcommit" \
+curl -fsSL "https://codeload.github.com/reactome/BioPAX3Exporter/tar.gz/refs/tags/v$bversion" \
   | tar -xz -C "$work/BioPAX3Exporter" --strip-components=1 --wildcards '*/ci/*'
 bci="$work/BioPAX3Exporter/ci"
 start_graph "$neo2" "$bci/fixture/fixture.cypher"

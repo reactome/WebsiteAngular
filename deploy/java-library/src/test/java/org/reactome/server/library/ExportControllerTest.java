@@ -39,8 +39,8 @@ class ExportControllerTest {
     private ExportController controller(ExportFiles.DiagramSource diagrams, ExportFiles.Converter converter,
                                         ExportFiles.Converter biopax) {
         Semaphore cap = new Semaphore(2);
-        return new ExportController(new ExportFiles("sbml", ".sbml", graph, converter, diagrams, cache, cap),
-                new ExportFiles("biopax", ".owl", graph, biopax, null, cache, cap), graph, new Properties());
+        return new ExportController(new ExportFiles("sbml", ".sbml", graph, converter, "3.0.0", diagrams, cache, cap),
+                new ExportFiles("biopax", ".owl", graph, biopax, "0.0.1", null, cache, cap), graph, new Properties());
     }
 
     private final ExportFiles.Converter writes = (stId, rel, d, into) -> Files.writeString(into.resolve(stId + ".sbml"), "<sbml/>");
