@@ -3,11 +3,21 @@
  * ORCID: the sign-in, the stub's authorise page, and the callback. C2, C3,
  * C4, C5, C15, C38.
  */
-import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Sessions from './sessions.ts';
 import { startStubOrcid } from '../orcid-stub/stub.ts';
 import { PLACEHOLDER_RESEARCHER } from '../orcid-stub/placeholders.ts';
+import {
+  CALLBACK,
+  PENDING_COOKIE as PENDING,
+  SESSION_COOKIE as SESSION,
+  SETTING_NAMES,
+  SITE,
+  cookieOf,
+  listen,
+  stubSettings,
+  type Served,
+} from '../orcid-stub/harness.ts';
 
 /**
  * The router's store, and a clock the test can move: the store takes its
@@ -41,61 +51,31 @@ vi.mock('./sessions.ts', async (importOriginal) => {
 const { app } = await import('./server.ts');
 const { returnWith } = await import('./orcid-endpoints.ts');
 
-const SITE = 'https://site.example';
-const CALLBACK = `${SITE}/content/orcid/callback`;
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
 
-let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
+let served: Served | undefined;
 let base = '';
 /** Every answer the service gave in the suite, and every code ORCID sent back, for C4's scan. */
 const answers: { location: string; cookies: string[]; body: string }[] = [];
 const codes: string[] = [];
 
 beforeAll(() => {
-  Object.assign(process.env, {
-    ORCID_CLIENT_ID: stub.clientId,
-    ORCID_CLIENT_SECRET: stub.clientSecret,
-    ORCID_AUTH_BASE: stub.base,
-    ORCID_API_BASE: stub.base,
-    ORCID_REDIRECT_URI: CALLBACK,
-    SITE_ORIGIN: SITE,
-    WORK_SITE_ORIGIN: SITE,
-    ORCID_CLAIM_LOG: '/var/placeholder/orcid-claims.jsonl',
-    ORCID_STUB: '1',
-    ORCID_TIMEOUT_MS: '2000',
-  });
+  Object.assign(process.env, stubSettings(stub));
 });
 afterAll(() => {
-  for (const name of [
-    'ORCID_CLIENT_ID',
-    'ORCID_CLIENT_SECRET',
-    'ORCID_AUTH_BASE',
-    'ORCID_API_BASE',
-    'ORCID_REDIRECT_URI',
-    'SITE_ORIGIN',
-    'WORK_SITE_ORIGIN',
-    'ORCID_CLAIM_LOG',
-    'ORCID_STUB',
-    'ORCID_TIMEOUT_MS',
-  ])
-    delete process.env[name];
+  for (const name of SETTING_NAMES) delete process.env[name];
 });
 
 beforeEach(async () => {
   held.offset = 0;
   stub.approveAs();
   stub.grant('/activities/update');
-  const listening = app().listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => listening.once('listening', () => resolve()));
-  server = listening;
-  base = `http://127.0.0.1:${String((listening.address() as AddressInfo).port)}`;
+  served = await listen(app());
+  base = served.base;
 });
 afterEach(async () => {
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server?.close(resolve));
-    server = undefined;
-  }
+  await served?.close();
+  served = undefined;
   vi.restoreAllMocks();
 });
 
@@ -113,17 +93,6 @@ async function service(path: string, cookie = '') {
   });
   return response;
 }
-
-/** `name=value` of a Set-Cookie by its name, or undefined. */
-function cookieOf(response: Response, name: string): string | undefined {
-  return response.headers
-    .getSetCookie()
-    .map((line) => line.split(';')[0] ?? '')
-    .find((pair) => pair.startsWith(`${name}=`));
-}
-
-const PENDING = '__Host-reactome_orcid_pending';
-const SESSION = '__Host-reactome_orcid';
 
 /**
  * The sign-in up to ORCID's return: the callback's path and query as the
@@ -392,19 +361,13 @@ describe('with the feature off', () => {
     const saved = process.env['ORCID_CLIENT_ID'];
     delete process.env['ORCID_CLIENT_ID'];
     try {
-      const off = app().listen(0, '127.0.0.1');
-      await new Promise<void>((resolve) => off.once('listening', () => resolve()));
-      const port = String((off.address() as AddressInfo).port);
-      const response = await fetch(
-        `http://127.0.0.1:${port}/content/orcid/callback?code=x&state=y`,
-        {
-          redirect: 'manual',
-        }
-      );
+      const off = await listen(app());
+      const response = await fetch(`${off.base}/content/orcid/callback?code=x&state=y`, {
+        redirect: 'manual',
+      });
       expect(response.status).toBe(404);
       expect(((await response.json()) as { code: string }).code).toBe('orcid.disabled');
-      off.closeAllConnections();
-      await new Promise((resolve) => off.close(resolve));
+      await off.close();
     } finally {
       process.env['ORCID_CLIENT_ID'] = saved;
     }

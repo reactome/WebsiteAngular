@@ -2,11 +2,21 @@
  * The ORCID status and disconnect, and revocation when a session expires
  * (spec 031 T013), signed in through the stub ORCID. C14, C15, C44.
  */
-import type { AddressInfo } from 'node:net';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as Sessions from './sessions.ts';
 import { startStubOrcid } from '../orcid-stub/stub.ts';
 import { PLACEHOLDERS, PLACEHOLDER_RESEARCHER } from '../orcid-stub/placeholders.ts';
+import {
+  CALLBACK,
+  SESSION_COOKIE as SESSION,
+  SETTING_NAMES,
+  SITE,
+  listen,
+  signInCookie,
+  stubSettings,
+  type Send,
+  type Served,
+} from '../orcid-stub/harness.ts';
 
 /** The router's store, and a clock the test can move. */
 const held = vi.hoisted(() => ({
@@ -27,35 +37,18 @@ vi.mock('./sessions.ts', async (importOriginal) => {
 
 const { app } = await import('./server.ts');
 
-const SITE = 'https://site.example';
-const CALLBACK = `${SITE}/content/orcid/callback`;
-const SESSION = '__Host-reactome_orcid';
-const PENDING = '__Host-reactome_orcid_pending';
 const MINUTE = 60 * 1000;
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
-const SETTINGS: Record<string, string> = {
-  ORCID_CLIENT_ID: stub.clientId,
-  ORCID_CLIENT_SECRET: stub.clientSecret,
-  ORCID_AUTH_BASE: stub.base,
-  ORCID_API_BASE: stub.base,
-  ORCID_REDIRECT_URI: CALLBACK,
-  SITE_ORIGIN: SITE,
-  WORK_SITE_ORIGIN: SITE,
-  ORCID_CLAIM_LOG: '/var/placeholder/orcid-claims.jsonl',
-  ORCID_STUB: '1',
-  ORCID_TIMEOUT_MS: '2000',
-};
+const SETTINGS = stubSettings(stub);
 
-let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
+let served: Served | undefined;
 let base = '';
 
 /** Serves app() under the settings, and any more (or, `off`, none at all). */
 async function serve(more: Record<string, string> | 'off' = {}) {
   if (more !== 'off') Object.assign(process.env, SETTINGS, more);
-  const listening = app().listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => listening.once('listening', () => resolve()));
-  server = listening;
-  base = `http://127.0.0.1:${String((listening.address() as AddressInfo).port)}`;
+  served = await listen(app());
+  base = served.base;
 }
 
 beforeEach(() => {
@@ -63,17 +56,13 @@ beforeEach(() => {
   stub.approveAs();
 });
 afterEach(async () => {
-  for (const name of [...Object.keys(SETTINGS), 'ORCID_TEST_PERSON']) delete process.env[name];
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server?.close(resolve));
-    server = undefined;
-  }
+  for (const name of SETTING_NAMES) delete process.env[name];
+  await served?.close();
+  served = undefined;
 });
 afterAll(() => stub.close());
 
-const request = (path: string, init: RequestInit = {}) =>
-  fetch(`${base}${path}`, { redirect: 'manual', ...init });
+const request: Send = (path, init = {}) => fetch(`${base}${path}`, { redirect: 'manual', ...init });
 const status = async (cookie = '') => {
   const response = await request('/orcid/status', { headers: cookie ? { Cookie: cookie } : {} });
   expect(response.status).toBe(200);
@@ -88,19 +77,7 @@ const disconnect = (cookie = '', origin: string | undefined = SITE) =>
 
 /** A whole sign-in through the stub: the session cookie, its id and its token. */
 async function signIn() {
-  const start = await request('/orcid/sign-in');
-  const pending = start.headers
-    .getSetCookie()
-    .map((line) => line.split(';')[0] ?? '')
-    .find((pair) => pair.startsWith(`${PENDING}=`));
-  const authorize = await fetch(start.headers.get('location') ?? '', { redirect: 'manual' });
-  const back = new URL(authorize.headers.get('location') ?? '');
-  const done = await request(back.pathname + back.search, { headers: { Cookie: pending ?? '' } });
-  const cookie =
-    done.headers
-      .getSetCookie()
-      .map((line) => line.split(';')[0] ?? '')
-      .find((pair) => pair.startsWith(`${SESSION}=`)) ?? '';
+  const cookie = await signInCookie(request);
   const id = cookie.split('=')[1] ?? '';
   const token = held.store?.peek(id)?.token ?? '';
   expect(id).not.toBe('');

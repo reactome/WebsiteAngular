@@ -4,7 +4,6 @@
  * served through a stand-in for the graph. C9, C10, C12, C13, C14, C44, C45.
  */
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -13,6 +12,16 @@ import type { SimpleEvent } from '../../projects/contract/person.ts';
 import type * as Graph from './graph.ts';
 import { startStubOrcid } from '../orcid-stub/stub.ts';
 import { PLACEHOLDERS, PLACEHOLDER_RESEARCHER } from '../orcid-stub/placeholders.ts';
+import {
+  CALLBACK,
+  SETTING_NAMES,
+  SITE,
+  listen,
+  signInCookie,
+  stubSettings,
+  type Send,
+  type Served,
+} from '../orcid-stub/harness.ts';
 import fixture from './fixtures/orcid-persons.json' with { type: 'json' };
 
 interface FixturePerson {
@@ -67,36 +76,20 @@ vi.mock('./graph.ts', async (importOriginal) => ({
 
 const { app } = await import('./server.ts');
 
-const SITE = 'https://site.example';
-const CALLBACK = `${SITE}/content/orcid/callback`;
-const SESSION = '__Host-reactome_orcid';
-const PENDING = '__Host-reactome_orcid_pending';
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
 /** The claim log, in a test folder (checks.md). */
 const folder = mkdtempSync(join(tmpdir(), 'orcid-claim-log-'));
 const CLAIM_LOG = join(folder, 'orcid-claims.jsonl');
-const SETTINGS: Record<string, string> = {
-  ORCID_CLIENT_ID: stub.clientId,
-  ORCID_CLIENT_SECRET: stub.clientSecret,
-  ORCID_AUTH_BASE: stub.base,
-  ORCID_API_BASE: stub.base,
-  ORCID_REDIRECT_URI: CALLBACK,
-  SITE_ORIGIN: SITE,
-  WORK_SITE_ORIGIN: SITE,
-  ORCID_CLAIM_LOG: CLAIM_LOG,
-  ORCID_STUB: '1',
-  ORCID_TIMEOUT_MS: '2000',
-};
+const SETTINGS = stubSettings(stub, { ORCID_CLAIM_LOG: CLAIM_LOG });
 
-let server: ReturnType<ReturnType<typeof app>['listen']> | undefined;
+let served: Served | undefined;
 let base = '';
+const send: Send = (path, init = {}) => fetch(`${base}${path}`, { redirect: 'manual', ...init });
 
 async function serve(more: Record<string, string> = {}) {
   Object.assign(process.env, SETTINGS, more);
-  const listening = app().listen(0, '127.0.0.1');
-  await new Promise<void>((resolve) => listening.once('listening', () => resolve()));
-  server = listening;
-  base = `http://127.0.0.1:${String((listening.address() as AddressInfo).port)}`;
+  served = await listen(app());
+  base = served.base;
 }
 
 beforeEach(async () => {
@@ -110,41 +103,19 @@ beforeEach(async () => {
   await serve();
 });
 afterEach(async () => {
-  for (const name of [...Object.keys(SETTINGS), 'ORCID_TEST_PERSON']) delete process.env[name];
-  if (server) {
-    server.closeAllConnections();
-    await new Promise((resolve) => server?.close(resolve));
-    server = undefined;
-  }
+  for (const name of SETTING_NAMES) delete process.env[name];
+  await served?.close();
+  served = undefined;
 });
 afterAll(() => {
   stub.close();
   rmSync(folder, { recursive: true, force: true });
 });
 
-const cookieOf = (response: Response, name: string) =>
-  response.headers
-    .getSetCookie()
-    .map((line) => line.split(';')[0] ?? '')
-    .find((pair) => pair.startsWith(`${name}=`));
-
 /** A whole sign-in through the stub, in a browser holding `session` (or none). */
-async function signIn(account = PLACEHOLDER_RESEARCHER, session = ''): Promise<string> {
+function signIn(account = PLACEHOLDER_RESEARCHER, session = ''): Promise<string> {
   stub.approveAs(account);
-  const start = await fetch(`${base}/orcid/sign-in`, {
-    redirect: 'manual',
-    headers: session ? { Cookie: session } : {},
-  });
-  const pending = cookieOf(start, PENDING) ?? '';
-  const authorize = await fetch(start.headers.get('location') ?? '', { redirect: 'manual' });
-  const back = new URL(authorize.headers.get('location') ?? '');
-  const done = await fetch(`${base}${back.pathname}${back.search}`, {
-    redirect: 'manual',
-    headers: { Cookie: [pending, session].filter(Boolean).join('; ') },
-  });
-  const cookie = cookieOf(done, SESSION);
-  if (!cookie) throw new Error('no session');
-  return cookie;
+  return signInCookie(send, session);
 }
 
 const claim = (cookie: string, body: unknown, raw?: string) =>
@@ -296,7 +267,7 @@ describe('POST /orcid/claim', () => {
     expect(await code(await claim(plain, { person: THIRD, lists: ['authored-pathways'] }))).toBe(
       'orcid.person-mismatch'
     );
-    await new Promise((resolve) => server?.close(resolve));
+    await served?.close();
     await serve({ ORCID_TEST_PERSON: `${PLACEHOLDER_RESEARCHER.orcid}:${String(THIRD)}` });
     const mapped = await signIn();
     expect((await claim(mapped, { person: THIRD, lists: ['authored-pathways'] })).status).toBe(202);
@@ -610,7 +581,7 @@ describe('the claim log (C19, C34)', () => {
   it('leaves the answer and the job unchanged when the log cannot be written, logging only the code (C19)', async () => {
     const events = pathways(2, 9500000);
     graph.extra.set(MANY, { orcidId: PLACEHOLDER_RESEARCHER.orcid, authoredPathways: events });
-    await new Promise((resolve) => server?.close(resolve));
+    await served?.close();
     const unwritable = join(folder, 'missing', 'orcid-claims.jsonl');
     await serve({ ORCID_CLAIM_LOG: unwritable });
     const errors: string[] = [];
