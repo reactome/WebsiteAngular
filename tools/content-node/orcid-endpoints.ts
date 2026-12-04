@@ -24,7 +24,7 @@ import {
   sessionCookie,
 } from './sessions.ts';
 import type { Session } from './sessions.ts';
-import { exchangeCode, revokeToken } from './orcid-client.ts';
+import { exchangeCode, listWorks, revokeToken } from './orcid-client.ts';
 import { read } from './graph.ts';
 import { personEvents } from './person-lists.ts';
 import type { PersonEventLabel, PersonRole } from './person-lists.ts';
@@ -37,6 +37,7 @@ import type {
   OrcidErrorCode,
   OrcidList,
   OrcidStatus,
+  OrcidWork,
 } from '../../projects/contract/orcid.ts';
 
 /** The callback's path: the address ORCID's clients have registered. */
@@ -363,6 +364,32 @@ export function orcidRouter() {
     }
     if (session) return fail(response, 404, 'orcid.no-job');
     fail(response, 401, 'orcid.signed-out');
+  });
+
+  // The works Reactome added to the signed-in record (endpoints.md §8,
+  // C21): ORCID's list narrowed to Reactome's client and to OrcidWork, never
+  // passed through, and only ever the session's own record. The old module
+  // took an iD in the path and answered ORCID's whole list.
+  router.get('/orcid/works', async (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    const session = store.use(
+      readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session)
+    );
+    if (!session) return fail(response, 401, 'orcid.signed-out');
+    const works = await listWorks(session.orcid, session.token);
+    if (!Array.isArray(works)) {
+      if (works.failure === 'signed-out') {
+        // ORCID no longer takes the token: this session ends (FR-008). If
+        // it ended meanwhile, nothing does: a sign-in that replaced it in
+        // the browser has an identifier of its own.
+        store.end(session.id, 'signed-out');
+        return fail(response, 401, 'orcid.signed-out');
+      }
+      return works.failure === 'too-long'
+        ? fail(response, 504, 'orcid.too-long')
+        : fail(response, 502, 'orcid.unavailable');
+    }
+    response.json(works satisfies OrcidWork[]);
   });
 
   router.get('/orcid/sign-in', (request, response) => {
