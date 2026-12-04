@@ -14,9 +14,11 @@ import { batches, claimedEvents, countBulk, toWork } from './orcid-works.ts';
 const SITE = 'https://public.example';
 
 /** A placeholder event of the person lists. */
+let nextDbId = 9000;
+/** A placeholder event of the person lists: its dbId unrelated to its stable id. */
 function event(stId: string, more: Partial<SimpleEvent> = {}): SimpleEvent {
   return {
-    dbId: Number(stId.replace(/\D/g, '')),
+    dbId: nextDbId++,
     stId,
     displayName: `Placeholder event ${stId}`,
     dateTime: '2019-06-06 10:20:30',
@@ -51,6 +53,21 @@ const cases: [string, Parameters<typeof toWork>[0]][] = [
   ],
   ['a blank DOI', { event: event('R-HSA-6', { doi: '  ' }), author: false, reviewer: true }],
 ];
+
+/**
+ * An event as the person lists give one the graph has no name, date or DOI
+ * for: compact (answers.ts) leaves those fields out.
+ */
+function unnamed(): SimpleEvent {
+  const {
+    displayName: _name,
+    dateTime: _date,
+    ...rest
+  } = event('R-HSA-77', {
+    labels: ['Event', 'ReactionLikeEvent'],
+  });
+  return rest as SimpleEvent;
+}
 
 describe('one work (C11)', () => {
   it("is the contract's example, field for field", () => {
@@ -125,6 +142,26 @@ describe('one work (C11)', () => {
       ).not.toHaveProperty('publication-date');
   });
 
+  it('is titled by its stable id, undated, when the graph gives no name or date', () => {
+    const work = toWork({ event: unnamed(), author: true, reviewer: false }, SITE);
+    expect(work.title.title.value).toBe('R-HSA-77');
+    expect(work).not.toHaveProperty('publication-date');
+    expect(workProblem(work, SITE)).toBeUndefined();
+  });
+
+  it('leaves out a day the month does not have', () => {
+    for (const dateTime of ['2019-02-29', '2019-02-31 00:00:00', '2019-04-31'])
+      expect(
+        toWork({ event: event('R-HSA-7', { dateTime }), author: true, reviewer: false }, SITE)
+      ).not.toHaveProperty('publication-date');
+    expect(
+      toWork(
+        { event: event('R-HSA-7', { dateTime: '2020-02-29' }), author: true, reviewer: false },
+        SITE
+      )['publication-date']
+    ).toEqual({ year: { value: '2020' }, month: { value: '02' }, day: { value: '29' } });
+  });
+
   it('names an author first, then a reviewer as assignee', () => {
     const roles = (author: boolean, reviewer: boolean) =>
       toWork({ event: event('R-HSA-8'), author, reviewer }, SITE).contributors.contributor.map(
@@ -160,9 +197,35 @@ describe('the lists (the authored-and-reviewed intersection)', () => {
     ).toHaveLength(1);
   });
 
+  it('keys by stable id, not by dbId', () => {
+    const claimed = claimedEvents([
+      { list: 'authored-pathways', events: [event('R-HSA-1', { dbId: 5 })] },
+      {
+        list: 'reviewed-pathways',
+        events: [event('R-HSA-1', { dbId: 6 }), event('R-HSA-2', { dbId: 5 })],
+      },
+    ]);
+    expect(claimed.map((one) => [one.event.stId, one.author, one.reviewer])).toEqual([
+      ['R-HSA-1', true, true],
+      ['R-HSA-2', false, true],
+    ]);
+  });
+
+  it('leaves out an event without a stable id', () => {
+    const { stId: _stId, ...rest } = event('R-HSA-1');
+    const claimed = claimedEvents([
+      {
+        list: 'authored-pathways',
+        events: [rest as SimpleEvent, rest as SimpleEvent, event('R-HSA-2')],
+      },
+    ]);
+    expect(claimed.map((one) => one.event.stId)).toEqual(['R-HSA-2']);
+  });
+
   it('gives no role a list was not chosen for', () => {
-    const claimed = claimedEvents([{ list: 'reviewed-reactions', events: [event('R-HSA-9')] }]);
-    expect(claimed).toEqual([{ event: event('R-HSA-9'), author: false, reviewer: true }]);
+    const one = event('R-HSA-9');
+    const claimed = claimedEvents([{ list: 'reviewed-reactions', events: [one] }]);
+    expect(claimed).toEqual([{ event: one, author: false, reviewer: true }]);
   });
 });
 
@@ -251,8 +314,12 @@ describe('sent to the stub ORCID in bulk (C11)', () => {
         list: 'authored-pathways',
         events: cases.map(([, one]) => one.event).filter((one) => one.labels.includes('Pathway')),
       },
-      { list: 'reviewed-reactions', events: [cases[3]?.[1].event as SimpleEvent] },
+      { list: 'reviewed-pathways', events: [cases[0]?.[1].event as SimpleEvent] },
+      { list: 'reviewed-reactions', events: [cases[3]?.[1].event as SimpleEvent, unnamed()] },
     ]).map((one) => toWork(one, SITE));
+    // One work with both roles, and one titled by its stable id.
+    expect(works.filter((work) => work.contributors.contributor.length === 2)).toHaveLength(1);
+    expect(works.some((work) => work.title.title.value === 'R-HSA-77')).toBe(true);
     const bearer = await token();
     const refused = stub.tallies.refused;
 

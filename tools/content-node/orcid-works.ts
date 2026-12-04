@@ -28,7 +28,9 @@ const ROLE: Record<OrcidList, 'author' | 'reviewer'> = {
 /**
  * The chosen lists' events, once each by stable id, in the order first met:
  * an event in an authored and a reviewed list is one work, as both
- * (endpoints.md §5).
+ * (endpoints.md §5). The person lists leave out a field the graph has no
+ * value for (answers.ts, compact), and an event without a stable id has
+ * nothing to link to or to be matched by in the record: it is left out.
  */
 export function claimedEvents(
   lists: readonly { list: OrcidList; events: readonly SimpleEvent[] }[]
@@ -36,6 +38,8 @@ export function claimedEvents(
   const byStId = new Map<string, Claimed>();
   for (const { list, events } of lists)
     for (const event of events) {
+      const stId: unknown = event.stId;
+      if (typeof stId !== 'string' || !stId) continue;
       const claimed = byStId.get(event.stId) ?? { event, author: false, reviewer: false };
       if (ROLE[list] === 'author') claimed.author = true;
       else claimed.reviewer = true;
@@ -48,14 +52,22 @@ export function claimedEvents(
  * The edit's date, as the graph writes it (`2019-06-06 10:20:30`), or none:
  * a month or day ORCID would refuse leaves the date out, not the work.
  */
-function publicationDate(dateTime: string): Work['publication-date'] {
+function publicationDate(dateTime: unknown): Work['publication-date'] {
+  if (typeof dateTime !== 'string') return undefined;
   const date = /^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])(?:[ T]|$)/.exec(dateTime);
   if (!date) return undefined;
   const [, year = '', month = '', day = ''] = date;
+  // A day the month does not have (the 31st of February) is no date.
+  if (new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))).getUTCDate() !== Number(day))
+    return undefined;
   return { year: { value: year }, month: { value: month }, day: { value: day } };
 }
 
-/** One work, as the old OrcidHelper.createWork built it, in ORCID's v3.0 names. */
+/**
+ * One work, as the old OrcidHelper.createWork built it, in ORCID's v3.0
+ * names. An event without a name is titled by its stable id: ORCID refuses
+ * a work without a title, and with it the rest of its request.
+ */
 export function toWork({ event, author, reviewer }: Claimed, workOrigin: string): Work {
   const pathway = event.labels.includes('Pathway');
   const ids: Work['external-ids']['external-id'] = [
@@ -88,7 +100,7 @@ export function toWork({ event, author, reviewer }: Claimed, workOrigin: string)
     });
   const date = publicationDate(event.dateTime);
   return {
-    title: { title: { value: event.displayName } },
+    title: { title: { value: title(event) } },
     'short-description': pathway ? 'Pathway' : 'Reaction',
     type: 'data-set',
     ...(date ? { 'publication-date': date } : {}),
@@ -96,6 +108,12 @@ export function toWork({ event, author, reviewer }: Claimed, workOrigin: string)
     'external-ids': { 'external-id': ids },
     contributors: { contributor },
   };
+}
+
+/** The event's name, or its stable id when the graph gives it none. */
+function title(event: SimpleEvent): string {
+  const name: unknown = event.displayName;
+  return typeof name === 'string' && name.trim() ? name : event.stId;
 }
 
 /** The works in requests of at most ORCID's bulk limit, in order. */
