@@ -237,7 +237,7 @@ Both exporters' adoption pull requests found that their own checks do not run ye
     was running a pre-push check; the conversion finished behind it and the next request was
     answered from the cache in 0.2 s, identical to the command line's file. Disease took 286 s.
     Cold times this close to the limit are a known risk on a loaded host (T067's first run: 166 s).
-- [ ] T068 [US1] SBML for the release and production: move the location from `dev.conf` into `routes.conf` (as #667 had it), so `release.conf` and `production.conf` route it too, once FR-009's open differences are settled and those deployments run the SBML service. `routes.spec.ts` then drops both endpoints from `NOT_YET_ROUTED`, and its "SBML, on beta alone" block becomes every deployment's.
+- [ ] T068 [US1] (The release server is done: spec 033 T027r routes an event's SBML, SBGN, BioPAX and PDF to node there, by the owner's decision of 4 Dec 2026; production remains.) SBML for the release and production: move the location from `dev.conf` into `routes.conf` (as #667 had it), so `release.conf` and `production.conf` route it too, once FR-009's open differences are settled and those deployments run the SBML service. `routes.spec.ts` then drops both endpoints from `NOT_YET_ROUTED`, and its "SBML, on beta alone" block becomes every deployment's.
 
 **FR-009 on beta (decided 25 Oct 2026):** beta switches once the comparison over the whole sample is complete, every difference recorded and every file valid. The differences still open there (the cross-references asked in sbml-exporter#36, and the EC numbers in graph-importer#9) are settled before the release's files or a production site switch, not before beta, which is where the team looks at them.
 
