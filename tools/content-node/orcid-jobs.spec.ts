@@ -150,7 +150,9 @@ describe('a claim', () => {
   it('updates its counts batch by batch (C12)', async () => {
     const session = await signIn();
     const seen: number[] = [];
-    jobs.startClaim(session, works(250), () => seen.push(jobs.get(session.id)?.done ?? -1));
+    jobs.startClaim(session, works(250), () => {
+      seen.push(jobs.get(session.id)?.done ?? -1);
+    });
     await ended(session.id);
     expect(seen).toEqual([100, 200, 250]);
   });
@@ -173,14 +175,14 @@ describe('a claim', () => {
   it('tells afterBatch each work ORCID added, with its put-code', async () => {
     const session = await signIn();
     const batches: { stId: string; putCode: number }[][] = [];
-    jobs.startClaim(session, works(150), (added) =>
+    jobs.startClaim(session, works(150), (added) => {
       batches.push(
         added.map((one) => ({
           stId: one.work['external-ids']['external-id'][0]?.['external-id-value'] ?? '',
           putCode: one.putCode,
         }))
-      )
-    );
+      );
+    });
     await ended(session.id);
     expect(batches.map((one) => one.length)).toEqual([100, 50]);
     expect(
@@ -201,7 +203,7 @@ describe('a claim that stops', () => {
       added: 100,
     });
     expect(job.message).toBe(
-      '100 of 250 works were added. Claiming again adds the rest without duplicating them.'
+      '100 of 250 works were added; claiming again adds the rest without duplicating them.'
     );
     expect(sessions.peek(session.id)).toBeUndefined();
     // Revoked once, by the job: the session's end left it to the job.
@@ -218,19 +220,19 @@ describe('a claim that stops', () => {
       done: 100,
       added: 100,
     });
-    expect(job.message).toMatch(/^100 of 250 works were added\./);
+    expect(job.message).toMatch(/^100 of 250 works were added;/);
     expect(sessions.peek(session.id)?.jobRunning).toBe(false);
     expect(revoked).toEqual([]);
   });
 
-  it('at a timeout: too long, with the same count (C13)', async () => {
+  it('at a timeout: unavailable, with the same count (C13)', async () => {
     process.env['ORCID_TIMEOUT_MS'] = '200';
     try {
       const session = await signIn();
       jobs.startClaim(session, works(250), () => stub.fail({ delayMs: 1000 }));
       expect(await ended(session.id)).toMatchObject({
         state: 'stopped',
-        stoppedBecause: 'orcid.too-long',
+        stoppedBecause: 'orcid.unavailable',
         done: 100,
       });
     } finally {
@@ -254,16 +256,18 @@ describe('a claim that stops', () => {
       added: 200,
       total: 500,
     });
-    expect(job.message).toMatch(/^200 of 500 works were added\./);
+    expect(job.message).toMatch(/^200 of 500 works were added;/);
     expect(told).toEqual([100, 100]);
   });
 
   it('after 30 minutes: too long, saying how far it got (C46)', async () => {
     const session = await signIn();
-    jobs.startClaim(session, works(250), () => (offset = JOB_LIMIT_MS));
+    jobs.startClaim(session, works(250), () => {
+      offset = JOB_LIMIT_MS;
+    });
     const job = await ended(session.id);
     expect(job).toMatchObject({ state: 'stopped', stoppedBecause: 'orcid.too-long', done: 100 });
-    expect(job.message).toMatch(/^100 of 250 works were added\./);
+    expect(job.message).toMatch(/^100 of 250 works were added;/);
   });
 
   it("at the session's eight hours, which end the session too; the token revoked by the job (C45, C48)", async () => {
@@ -290,27 +294,67 @@ describe('a claim that stops', () => {
     offset = 0;
     expect(sessions.use(session.id)).toBeDefined();
     // Six minutes into the job: well within its 30, past the token's 8 hours.
-    jobs.startClaim(session, works(250), () => (offset = 6 * MINUTE));
+    jobs.startClaim(session, works(250), () => {
+      offset = 6 * MINUTE;
+    });
     const job = await ended(session.id);
     expect(job).toMatchObject({ state: 'stopped', stoppedBecause: 'orcid.too-long', done: 100 });
   });
 
-  it('counts already-present works in its message', () => {
-    expect(
-      stoppedMessage({
-        kind: 'claim',
-        state: 'stopped',
-        total: 10,
-        done: 6,
-        added: 4,
-        alreadyPresent: 2,
-        removed: 0,
-        alreadyGone: 0,
-        failed: 0,
-      })
-    ).toBe(
-      '4 of 10 works were added. 2 were already in your record. Claiming again adds the rest without duplicating them.'
+  it('words its message as data-model.md does, one work or many', () => {
+    const view = (total: number, added: number, alreadyPresent = 0) => ({
+      kind: 'claim' as const,
+      state: 'stopped' as const,
+      total,
+      done: added + alreadyPresent,
+      added,
+      alreadyPresent,
+      removed: 0,
+      alreadyGone: 0,
+      failed: 0,
+    });
+    expect(stoppedMessage(view(640, 200))).toBe(
+      '200 of 640 works were added; claiming again adds the rest without duplicating them.'
     );
+    expect(stoppedMessage(view(10, 4, 2))).toBe(
+      '4 of 10 works were added (2 were already in your record); claiming again adds the rest without duplicating them.'
+    );
+    expect(stoppedMessage(view(1, 0))).toBe(
+      '0 of 1 work were added; claiming again adds the rest without duplicating them.'
+    );
+    expect(stoppedMessage(view(5, 1, 1))).toBe(
+      '1 of 5 works was added (1 was already in your record); claiming again adds the rest without duplicating them.'
+    );
+  });
+
+  it('never sends a request that could hold the token past its eight hours (FR-008)', async () => {
+    // Signed in 8 hours less one second before the job: still within the
+    // hours, but a request may take ORCID_TIMEOUT_MS (2 s here), which would
+    // hold the token past them. Nothing is sent.
+    offset = -(8 * 60 * MINUTE - 1000);
+    const session = await signIn();
+    offset = 0;
+    const adds = stub.tallies.add;
+    jobs.startClaim(session, works(5));
+    expect(await ended(session.id)).toMatchObject({
+      state: 'stopped',
+      stoppedBecause: 'orcid.too-long',
+      done: 0,
+    });
+    expect(stub.tallies.add).toBe(adds);
+  });
+
+  it('is unchanged by an afterBatch that throws or rejects (FR-023)', async () => {
+    for (const failing of [
+      () => {
+        throw new Error('placeholder');
+      },
+      () => Promise.reject(new Error('placeholder')),
+    ]) {
+      const session = await signIn();
+      jobs.startClaim(session, works(150), failing);
+      expect(await ended(session.id)).toMatchObject({ state: 'finished', done: 150, added: 150 });
+    }
   });
 });
 
@@ -378,6 +422,44 @@ describe('a job and its session', () => {
     expect(jobs.get(second.id)).toBeUndefined();
     expect(await ended(first.id)).toMatchObject({ state: 'finished' });
     expect(revoked).toEqual([first.token]);
+  });
+
+  it("ends no session at a 401 for a moved job's old token, and revokes that token alone (FR-016)", async () => {
+    const first = await signIn();
+    let batch = 0;
+    jobs.startClaim(first, works(250), () => {
+      if (++batch === 1) stub.fail({ status: 401 });
+    });
+    const second = await signIn(PLACEHOLDER_RESEARCHER, first.id);
+    jobs.move(first.id, second);
+    expect(await ended(second.id)).toMatchObject({
+      state: 'stopped',
+      stoppedBecause: 'orcid.signed-out',
+    });
+    expect(sessions.peek(second.id)).toBeDefined();
+    expect(sessions.peek(second.id)?.jobRunning).toBe(false);
+    expect(revoked).toEqual([first.token]);
+  });
+
+  it('revokes once, at its end, when the session cap drops its session (C48)', async () => {
+    sessions = createSessionStore({
+      onEnd: (session) => {
+        if (!session.jobRunning) revoked.push(session.token);
+      },
+      now,
+      maxSessions: 1,
+    });
+    jobs = createJobStore({ sessions, revoke: (token) => revoked.push(token), now });
+    const session = await signIn();
+    stub.fail({ delayMs: 200, times: 2 });
+    jobs.startClaim(session, works(150));
+    const anotherId = PLACEHOLDERS.find((one) => one.orcid !== PLACEHOLDER_RESEARCHER.orcid);
+    if (!anotherId) throw new Error('no second placeholder');
+    await signIn(anotherId);
+    expect(sessions.peek(session.id)).toBeUndefined();
+    expect(revoked).toEqual([]);
+    await ended(session.id);
+    expect(revoked).toEqual([session.token]);
   });
 
   it('is kept an hour after it ends, then dropped', async () => {

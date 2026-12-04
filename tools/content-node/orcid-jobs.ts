@@ -20,6 +20,7 @@ import type { OrcidJob } from '../../projects/contract/orcid.ts';
 import { ABSOLUTE_MS } from './sessions.ts';
 import type { Session } from './sessions.ts';
 import { addWorks } from './orcid-client.ts';
+import { settings } from './settings.ts';
 import type { Work } from './orcid-client.ts';
 import { batches, countBulk } from './orcid-works.ts';
 import type { Counts } from './orcid-works.ts';
@@ -59,17 +60,21 @@ interface Job {
   endedAt: number | undefined;
 }
 
-/** The job's message when it stops, counting what was done (FR-036). */
+/**
+ * The job's message when it stops, counting what was done (FR-036), as
+ * data-model.md words it: "200 of 640 works were added; claiming again adds
+ * the rest without duplicating them."
+ */
 export function stoppedMessage(view: OrcidJob): string {
-  const of = `${String(view.kind === 'claim' ? view.added : view.removed)} of ${String(view.total)} works`;
-  if (view.kind === 'claim') {
-    const already =
-      view.alreadyPresent > 0
-        ? ` ${String(view.alreadyPresent)} ${view.alreadyPresent === 1 ? 'was' : 'were'} already in your record.`
-        : '';
-    return `${of} were added.${already} Claiming again adds the rest without duplicating them.`;
-  }
-  return `${of} were removed. Removing again removes the rest.`;
+  const count = view.kind === 'claim' ? view.added : view.removed;
+  const works = `${String(count)} of ${String(view.total)} ${view.total === 1 ? 'work' : 'works'}`;
+  const verb = count === 1 ? 'was' : 'were';
+  if (view.kind === 'remove') return `${works} ${verb} removed; removing again removes the rest.`;
+  const already =
+    view.alreadyPresent > 0
+      ? ` (${String(view.alreadyPresent)} ${view.alreadyPresent === 1 ? 'was' : 'were'} already in your record)`
+      : '';
+  return `${works} ${verb} added${already}; claiming again adds the rest without duplicating them.`;
 }
 
 export function createJobStore(options: JobStoreOptions) {
@@ -86,10 +91,15 @@ export function createJobStore(options: JobStoreOptions) {
       if (job.endedAt !== undefined && job.endedAt <= cutoff) jobs.delete(id);
   }
 
-  /** Why the job must stop now, if it must: the 30 minutes, or the token's 8 hours. */
+  /**
+   * Why the job must stop before its next request, if it must: its 30
+   * minutes, or the token's 8 hours -- counting the request's own time
+   * limit, so that no request holds the token past them (FR-008).
+   */
   function limit(job: Job): StoppedBecause | undefined {
     const at = now();
-    return at - job.startedAt >= JOB_LIMIT_MS || at - job.signedInAt >= ABSOLUTE_MS
+    return at - job.startedAt >= JOB_LIMIT_MS ||
+      at + settings.orcidTimeoutMs() - job.signedInAt >= ABSOLUTE_MS
       ? 'orcid.too-long'
       : undefined;
   }
@@ -138,7 +148,7 @@ export function createJobStore(options: JobStoreOptions) {
       works: readonly Work[],
       afterBatch: (
         added: { work: Work; putCode: number; createdDate: string; lastModifiedDate: string }[]
-      ) => void = () => {}
+      ) => void | Promise<void> = () => {}
     ): OrcidJob | undefined {
       if (running(session)) return undefined;
       sweep();
@@ -172,12 +182,17 @@ export function createJobStore(options: JobStoreOptions) {
           const answer = await addWorks(job.orcid, job.token ?? '', batch);
           if (!Array.isArray(answer)) {
             if (answer.failure === 'signed-out') {
-              // ORCID no longer takes the token: the session ends (FR-008),
-              // and the job stays readable by its identifier.
-              options.sessions.end(job.sessionId, 'signed-out');
+              // ORCID no longer takes the token: the session that holds it
+              // ends (FR-008), and the job stays readable by its
+              // identifier. A job moved to a same-iD sign-in holds the old
+              // session's token, not the new one's: that session is left.
+              if (options.sessions.peek(job.sessionId)?.token === job.token)
+                options.sessions.end(job.sessionId, 'signed-out');
               return 'orcid.signed-out';
             }
-            return answer.failure === 'too-long' ? 'orcid.too-long' : 'orcid.unavailable';
+            // A request that fails or times out as a whole (C13): the 30
+            // minutes and the 8 hours are the job's too-long, not this.
+            return 'orcid.unavailable';
           }
           add(job, countBulk(answer));
           const added = answer.flatMap((item, at) => {
@@ -193,13 +208,12 @@ export function createJobStore(options: JobStoreOptions) {
                 ]
               : [];
           });
+          // The log's own failure, thrown or rejected, never changes the
+          // job (FR-023); it is awaited, so its lines are written in order.
           if (added.length > 0)
-            try {
-              afterBatch(added);
-            } catch {
-              // The log's own failure never changes the job (FR-023).
-              console.error('[ORCID] after a batch: failed');
-            }
+            await Promise.resolve()
+              .then(() => afterBatch(added))
+              .catch(() => console.error('[ORCID] after a batch: failed'));
         }
         return undefined;
       };
@@ -208,7 +222,8 @@ export function createJobStore(options: JobStoreOptions) {
           console.error('[ORCID] a claim failed');
           return 'orcid.unavailable' as const;
         })
-        .then((stopped) => finish(job, stopped));
+        .then((stopped) => finish(job, stopped))
+        .catch(() => console.error('[ORCID] ending a job failed'));
       return { ...job.view };
     },
 
