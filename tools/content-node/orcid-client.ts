@@ -171,10 +171,18 @@ export async function exchangeCode(
   const iD = field(body, 'orcid');
   const scope = field(body, 'scope');
   const name = field(body, 'name');
-  if (typeof token !== 'string' || !token || typeof iD !== 'string' || !ORCID_ID.test(iD))
+  if (typeof token !== 'string' || !token) return { refused: 'exchange' };
+  // A token refused for what came with it is revoked, not waited on: no
+  // grant outlives the sign-in (FR-016), and ORCID lists Reactome among the
+  // record's trusted organisations until every token is revoked.
+  if (typeof iD !== 'string' || !ORCID_ID.test(iD)) {
+    void revokeToken(token);
     return { refused: 'exchange' };
-  if (typeof scope !== 'string' || !scope.split(/\s+/).includes('/activities/update'))
+  }
+  if (typeof scope !== 'string' || !scope.split(/\s+/).includes('/activities/update')) {
+    void revokeToken(token);
     return { refused: 'scope' };
+  }
   return { token, orcid: iD, name: typeof name === 'string' ? name : '' };
 }
 

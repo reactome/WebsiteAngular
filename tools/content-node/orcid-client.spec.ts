@@ -220,16 +220,29 @@ describe('exchangeCode', () => {
     expect(await exchangeCode('placeholder-code')).toMatchObject({ name: '' });
   });
 
+  /** The revocations of the token ORCID gave, once `count` have come (FR-016). */
+  const revoked = (count: number) =>
+    vi.waitFor(() =>
+      expect(
+        seen.filter(
+          (one) =>
+            one.url === '/oauth/revoke' && new URLSearchParams(one.body).get('token') === TOKEN
+        )
+      ).toHaveLength(count)
+    );
+
+  // A token that came with an answer refused for its iD is revoked.
   it.each([
-    ['a refusal', { status: 400, body: { error: 'invalid_grant' } }],
-    ['no token', { status: 200, body: { ...granted, access_token: '' } }],
-    ['no iD', { status: 200, body: { ...granted, orcid: 'someone' } }],
-    ['no JSON', { status: 200 }],
-    ['a server error', { status: 500 }],
-    ['a 201', { status: 201, body: granted }],
-  ])('is `exchange` on %s', async (_, reply) => {
-    answer = () => reply;
+    ['a refusal', { status: 400, body: { error: 'invalid_grant' } }, 0],
+    ['no token', { status: 200, body: { ...granted, access_token: '' } }, 0],
+    ['no iD', { status: 200, body: { ...granted, orcid: 'someone' } }, 1],
+    ['no JSON', { status: 200 }, 0],
+    ['a server error', { status: 500 }, 0],
+    ['a 201', { status: 201, body: granted }, 0],
+  ])('is `exchange` on %s', async (_, reply, revocations) => {
+    answer = (one) => (one.url === '/oauth/revoke' ? { status: 200 } : reply);
     expect(await exchangeCode('placeholder-code')).toEqual({ refused: 'exchange' });
+    await revoked(revocations);
   });
 
   it('is `exchange` when ORCID does not answer in time', async () => {
@@ -239,10 +252,14 @@ describe('exchangeCode', () => {
   });
 
   it.each([['/read-limited'], ['/activities/updates'], ['']])(
-    'is `scope` when granted %j',
+    'is `scope` when granted %j, the token revoked',
     async (scope) => {
-      answer = () => ({ status: 200, body: { ...granted, scope } });
+      answer = (one) =>
+        one.url === '/oauth/revoke'
+          ? { status: 200 }
+          : { status: 200, body: { ...granted, scope } };
       expect(await exchangeCode('placeholder-code')).toEqual({ refused: 'scope' });
+      await revoked(1);
     }
   );
 });

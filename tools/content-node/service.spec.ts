@@ -649,6 +649,24 @@ describe("personWhere, as graph-core's PersonService reads a person's id", () =>
     expect(personWhere('x@example.org', { email: true })?.where).toBe('n.eMailAddress = $id');
     expect(personWhere('x@example.ORG', { email: true })).toBeUndefined();
   });
+
+  it("reads an e-mail address as Java's pattern does, in linear time", () => {
+    // Java's `.+@.+\.[a-z]+` under Pattern.matches, as a regular expression.
+    const java = /^[^\n\r\u0085\u2028\u2029]+@[^\n\r\u0085\u2028\u2029]+\.[a-z]+$/;
+    const alphabet = ['@', '.', 'a', 'z', 'Z', '1', '-', '\n', '\u2028', 'é'];
+    let seed = 1;
+    const next = () => (seed = (seed * 48271) % 2147483647);
+    for (let i = 0; i < 20_000; i++) {
+      const id = Array.from({ length: next() % 9 }, () => alphabet[next() % alphabet.length]).join(
+        ''
+      );
+      const read = personWhere(id, { email: true })?.where === 'n.eMailAddress = $id';
+      expect([id, read]).toEqual([id, java.test(id)]);
+    }
+    const started = performance.now();
+    expect(personWhere('@'.repeat(200_000), { email: true })).toBeUndefined();
+    expect(performance.now() - started).toBeLessThan(200);
+  });
 });
 
 describe("writerFor, Java's view and identity for a request", () => {
