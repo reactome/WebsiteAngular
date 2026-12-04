@@ -7,6 +7,14 @@
  * session and pending cookie the service set, and the accounts' iDs and
  * names. The strings themselves, not words like "token": a line that says
  * "the exchange failed" is what the log is for.
+ *
+ * One suite that drives every path the service logs on, rather than a
+ * capture across the other ORCID suites: their own console spies and
+ * restoreAllMocks would undo a shared one. Where a failure is thrown
+ * inside (ending a session), the error carries the secrets, so a log line
+ * that printed the error would carry them too. Not reached: the job's own
+ * `finish` failing, which nothing can make throw; and the failure after a
+ * batch, which nothing calls until the claim log (T017) does: T017 adds it.
  */
 import type { AddressInfo } from 'node:net';
 import { format } from 'node:util';
@@ -21,13 +29,22 @@ import fixture from './fixtures/orcid-persons.json' with { type: 'json' };
 const RESEARCHER = 9000001;
 
 /** The router's session store's clock, moved to expire a session. */
-const held = vi.hoisted(() => ({ offset: 0 }));
+const held = vi.hoisted(() => ({ offset: 0, endThrows: false }));
 vi.mock('./sessions.ts', async (importOriginal) => {
   const original = await importOriginal<typeof Sessions>();
   return {
     ...original,
     createSessionStore: (options: Sessions.StoreOptions) =>
-      original.createSessionStore({ ...options, now: () => Date.now() + held.offset }),
+      original.createSessionStore({
+        ...options,
+        now: () => Date.now() + held.offset,
+        // When set, ending a session fails with its secrets in the error:
+        // a log line that carried the error would carry them.
+        onEnd: (session, reason) => {
+          if (held.endThrows) throw new Error(`${session.id} ${session.token} ${session.orcid}`);
+          options.onEnd(session, reason);
+        },
+      }),
   };
 });
 
@@ -106,6 +123,7 @@ async function serve() {
 
 beforeEach(async () => {
   held.offset = 0;
+  held.endThrows = false;
   graph.down = false;
   stub.approveAs();
   stub.grant('/activities/update');
@@ -323,6 +341,37 @@ describe('every ORCID path, its log captured (C18)', () => {
     });
   });
 
+  it('failures thrown inside: the exchange, a claim, ending a session, a body too large', async () => {
+    // The client refuses to run without its secret: the exchange throws.
+    const thrown = await toCallback();
+    delete process.env['ORCID_CLIENT_SECRET'];
+    const exchange = await service(`${thrown.back.pathname}${thrown.back.search}`, {
+      headers: { Cookie: thrown.pending },
+    });
+    expect(exchange.headers.get('location')).toContain('reason=exchange');
+    process.env['ORCID_CLIENT_SECRET'] = stub.clientSecret;
+
+    // And a claim's run rejects.
+    const cookie = await signIn();
+    delete process.env['ORCID_CLIENT_SECRET'];
+    expect((await post('/orcid/claim', cookie, { person: RESEARCHER, lists: ALL })).status).toBe(
+      202
+    );
+    expect((await ended(cookie)).stoppedBecause).toBe('orcid.unavailable');
+    process.env['ORCID_CLIENT_SECRET'] = stub.clientSecret;
+
+    held.endThrows = true;
+    expect((await post('/orcid/disconnect', cookie)).status).toBe(204);
+    held.endThrows = false;
+
+    const large = await service('/orcid/claim', {
+      method: 'POST',
+      headers: { Origin: SITE, Cookie: await signIn(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ person: RESEARCHER, lists: ALL, padding: 'x'.repeat(4096) }),
+    });
+    expect(large.status).toBe(413);
+  });
+
   it('the log holds none of the secrets, and holds the lines the paths write', () => {
     const issued = stub.issued();
     const secrets = new Map<string, string>([
@@ -330,6 +379,7 @@ describe('every ORCID path, its log captured (C18)', () => {
       ...issued.codes.map((one): [string, string] => [one, 'a code']),
       ...issued.tokens.map((one): [string, string] => [one, 'a token']),
       ...issued.refreshTokens.map((one): [string, string] => [one, 'a refresh token']),
+      ...issued.verifiers.map((one): [string, string] => [one, 'a PKCE verifier']),
       ...[...seen].map((one): [string, string] => [one, 'a state, challenge or cookie']),
       ...PLACEHOLDERS.flatMap((account): [string, string][] => [
         [account.orcid, 'an iD'],
@@ -340,11 +390,15 @@ describe('every ORCID path, its log captured (C18)', () => {
     expect(issued.codes.length).toBeGreaterThanOrEqual(8);
     expect(issued.tokens.length).toBeGreaterThanOrEqual(7);
     expect(issued.refreshTokens.length).toBe(issued.tokens.length);
+    expect(issued.verifiers.length).toBeGreaterThanOrEqual(issued.tokens.length);
     const joined = log.join('\n');
     for (const line of [
       '[ORCID] revoke answered 401',
       '[ORCID] revoke: ',
       '[ORCID] POST /orcid/claim failed',
+      '/orcid/callback: the exchange failed',
+      '[ORCID] a claim failed',
+      '[ORCID] ending a session (disconnect) failed',
     ])
       expect(joined).toContain(line);
 

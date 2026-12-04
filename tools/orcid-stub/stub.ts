@@ -183,6 +183,8 @@ export async function startStubOrcid(options: StubOptions = {}) {
   const tokens = new Map<string, { account: StubAccount; scope: string; revoked: boolean }>();
   /** Every refresh token issued: none is ever used, but the log audit (C18) looks for them. */
   const refreshTokens: string[] = [];
+  /** Every PKCE verifier a token request carried: the log audit looks for them too. */
+  const verifiers: string[] = [];
   const records = new Map<string, Held[]>();
   const tallies = { authorize: 0, token: 0, revoke: 0, add: 0, list: 0, delete: 0, refused: 0 };
 
@@ -260,6 +262,7 @@ export async function startStubOrcid(options: StubOptions = {}) {
       if (form.get('redirect_uri') !== found.redirectUri)
         return json(response, 400, { error: 'invalid_grant' });
       const verifier = form.get('code_verifier');
+      if (verifier) verifiers.push(verifier);
       if (found.challenge !== undefined) {
         const hashed = verifier ? createHash('sha256').update(verifier).digest('base64url') : '';
         if (hashed !== found.challenge) return json(response, 400, { error: 'invalid_grant' });
@@ -438,7 +441,8 @@ export async function startStubOrcid(options: StubOptions = {}) {
       grantScope = scope;
     },
     /**
-     * Every code, token and refresh token the stub has issued, used or not:
+     * Every code, token and refresh token the stub has issued, used or not,
+     * and every PKCE verifier it was sent:
      * the strings the log audit (C18) and the answers' scan (C4) look for.
      */
     issued() {
@@ -446,6 +450,7 @@ export async function startStubOrcid(options: StubOptions = {}) {
         codes: [...codes.keys()],
         tokens: [...tokens.keys()],
         refreshTokens: [...refreshTokens],
+        verifiers: [...verifiers],
       };
     },
     /** The next API calls fail as given. */
