@@ -216,10 +216,17 @@ describe('GET /orcid/works', () => {
   it("leaves a newer sign-in alone when ORCID's 401 comes for the session it replaced", async () => {
     await serve();
     const first = await signIn();
-    stub.fail({ status: 401, delayMs: 300 });
-    const pending = works(first);
+    // ORCID's 401 is held until well after the second sign-in; if it came
+    // first, the test would prove nothing, so that fails here instead.
+    stub.fail({ status: 401, delayMs: 1000 });
+    let answered = false;
+    const pending = works(first).then((response) => {
+      answered = true;
+      return response;
+    });
     await new Promise((resolve) => setTimeout(resolve, 50));
     const second = await signIn(PLACEHOLDER_RESEARCHER, first);
+    expect(answered).toBe(false);
     expect((await pending).status).toBe(401);
     expect(await signedIn(second)).toBe(true);
   });
