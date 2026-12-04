@@ -121,7 +121,10 @@
             <ul class="search-answer__chips">
               @for (citation of visibleCitations(); track key(citation)) {
                 <li>
-                  <a class="search-answer__chip" [href]="href(citation)">{{ citation.displayName }}</a>
+                  <!-- A new tab, so the answer stays where the reader left it. -->
+                  <a class="search-answer__chip" [href]="href(citation)" target="_blank" rel="noopener">{{
+                    citation.displayName
+                  }}</a>
                 </li>
               }
               @if (hiddenSourceCount() > 0) {
@@ -145,8 +148,10 @@
           this panel cannot take a follow-up -- the chat can.
         -->
         <p class="search-answer__footnote">
+          <!-- React-to-Me's own disclaimer, but for its pointer to the chat's Readme icon. -->
           <span class="search-answer__disclaimer"
-            >Generated from Reactome pathways and can be wrong — check the sources.</span
+            ><strong>Disclaimer:</strong> Our chatbot uses AI to assist you. Responses are generated automatically and
+            may not always be accurate. Do not share sensitive, personal or confidential information.</span
           >
           <!--
             An affordance rather than small print. This is the only route from a
