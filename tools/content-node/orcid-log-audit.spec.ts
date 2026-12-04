@@ -233,9 +233,10 @@ describe('every ORCID path, its log captured (C18)', () => {
     expect(researcher?.orcidId).toBe(PLACEHOLDER_RESEARCHER.orcid);
   });
 
-  it('signs in, reads the status, and disconnects', async () => {
+  it('signs in, reads the status and the works, and disconnects', async () => {
     const cookie = await signIn();
     expect((await service('/orcid/status', { headers: { Cookie: cookie } })).status).toBe(200);
+    expect((await service('/orcid/works', { headers: { Cookie: cookie } })).status).toBe(200);
     const revokes = stub.tallies.revoke;
     expect((await post('/orcid/disconnect', cookie)).status).toBe(204);
     await revoked(revokes + 1);
