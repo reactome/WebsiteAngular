@@ -317,7 +317,7 @@ describe("the router's errors (C47)", () => {
   });
 
   it("answers a path of its own that no route answers as 404 orcid.not-found, not Spring's", async () => {
-    for (const path of ['/orcid', '/orcid/', '/orcid/nothing-here', '/content/orcid/callback/']) {
+    for (const path of ['/orcid', '/orcid/', '/orcid/nothing-here', '/orcid/sign-in/more']) {
       const response = await get(path);
       expect(response.status, path).toBe(404);
       expect((await orcidError(response))['code']).toBe('orcid.not-found');

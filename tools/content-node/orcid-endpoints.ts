@@ -14,8 +14,16 @@
 import express from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { orcidSettings } from './settings.ts';
-import { cookieNames, createSessionStore, noStore, pendingCookie, readCookie } from './sessions.ts';
-import { revokeToken } from './orcid-client.ts';
+import {
+  clearCookie,
+  cookieNames,
+  createSessionStore,
+  noStore,
+  pendingCookie,
+  readCookie,
+  sessionCookie,
+} from './sessions.ts';
+import { exchangeCode, revokeToken } from './orcid-client.ts';
 import type { OrcidError, OrcidErrorCode } from '../../projects/contract/orcid.ts';
 
 /** The callback's path: the address ORCID's clients have registered. */
@@ -94,6 +102,30 @@ export function safeReturn(raw: string | undefined, siteOrigin: string): string 
   return url.pathname + url.search + url.hash;
 }
 
+/** How a sign-in ended, as the callback tells the page (endpoints.md §3). */
+type Outcome =
+  { orcid: 'signed-in' | 'declined' } | { orcid: 'failed'; reason: 'state' | 'exchange' | 'scope' };
+
+/**
+ * The callback's Location: the sign-in's return, already checked, with
+ * `orcid` (and `reason`) set in its query by the URL parser, replacing any
+ * already there, before its fragment (FR-011, C5). A path, so the browser
+ * stays on the site it is on.
+ */
+export function returnWith(returnTo: string, siteOrigin: string, outcome: Outcome): string {
+  const url = new URL(returnTo, `${siteOrigin}/`);
+  url.searchParams.delete('orcid');
+  url.searchParams.delete('reason');
+  url.searchParams.set('orcid', outcome.orcid);
+  if ('reason' in outcome) url.searchParams.set('reason', outcome.reason);
+  return url.pathname + url.search + url.hash;
+}
+
+/** One query parameter, when it was given once: a repeated one is none. */
+function single(value: unknown): string | undefined {
+  return typeof value === 'string' && value ? value : undefined;
+}
+
 /** Answers an `OrcidError`. */
 function fail(response: express.Response, status: number, code: OrcidErrorCode) {
   const body: OrcidError = { status, code, message: MESSAGES[code] };
@@ -125,9 +157,24 @@ export function orcidRouter() {
     // A session's token is revoked when it ends, unless its job is running:
     // the job revokes it when it ends (FR-008, FR-016).
     onEnd: (session) => {
+      forgetSignedIn(session.id);
       if (!session.jobRunning) void revokeToken(session.token);
     },
   });
+  /**
+   * The session each browser's pending cookie last signed in, both ways, so
+   * a callback can end it. Two tabs' sign-ins race: each callback reads the
+   * session cookie before its exchange, so the second never sees the
+   * session the first created, which would be left in no browser with a
+   * live token until the idle sweep. An entry goes when its session ends.
+   */
+  const signedInBy = new Map<string, string>();
+  const browserOf = new Map<string, string>();
+  function forgetSignedIn(sessionId: string) {
+    const browser = browserOf.get(sessionId);
+    browserOf.delete(sessionId);
+    if (browser !== undefined && signedInBy.get(browser) === sessionId) signedInBy.delete(browser);
+  }
   if (orcid.enabled) store.startSweeping();
 
   router.use((_request, response, next) => {
@@ -169,6 +216,63 @@ export function orcidRouter() {
     }).toString();
     response.setHeader('Set-Cookie', pendingCookie(orcid.siteOrigin, browser));
     response.status(302).location(authorize.href).end();
+  });
+
+  // ORCID's return (endpoints.md §3): always a 302 back to the site, never
+  // ORCID's words or the code, and no Referer for the code to leak through.
+  router.get(CALLBACK, async (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    response.setHeader('Referrer-Policy', 'no-referrer');
+    const names = cookieNames(orcid.siteOrigin);
+    const cookies = request.get('Cookie');
+    const back = (returnTo: string, outcome: Outcome) =>
+      response
+        .status(302)
+        .location(returnWith(returnTo, orcid.siteOrigin, outcome))
+        .end();
+
+    // Single use whatever follows: the pending sign-in is gone once looked up.
+    const browser = readCookie(cookies, names.pending);
+    const pending = store.takePending(browser, single(request.query['state']));
+    if (!pending) return back('/', { orcid: 'failed', reason: 'state' });
+    const error = single(request.query['error']);
+    if (error)
+      return back(
+        pending.returnTo,
+        error === 'access_denied' ? { orcid: 'declined' } : { orcid: 'failed', reason: 'exchange' }
+      );
+    const code = single(request.query['code']);
+    if (!code) return back(pending.returnTo, { orcid: 'failed', reason: 'exchange' });
+
+    let exchanged: Awaited<ReturnType<typeof exchangeCode>>;
+    try {
+      exchanged = await exchangeCode(code, pending.verifier);
+    } catch {
+      console.error(`[ORCID] GET ${CALLBACK}: the exchange failed`);
+      exchanged = { refused: 'exchange' };
+    }
+    if ('refused' in exchanged)
+      return back(pending.returnTo, { orcid: 'failed', reason: exchanged.refused });
+
+    // A new identifier (C3); the browser's session before it ends first,
+    // its token revoked (C15). ORCID's name is taken as it comes, one word
+    // or none (C38).
+    const previous = readCookie(cookies, names.session);
+    const earlier = browser === undefined ? undefined : signedInBy.get(browser);
+    if (earlier !== undefined && earlier !== previous) store.end(earlier, 'new-sign-in');
+    const session = store.create(
+      { orcid: exchanged.orcid, name: exchanged.name, token: exchanged.token },
+      previous
+    );
+    if (browser !== undefined) {
+      signedInBy.set(browser, session.id);
+      browserOf.set(session.id, browser);
+    }
+    response.setHeader('Set-Cookie', [
+      sessionCookie(orcid.siteOrigin, session.id),
+      clearCookie(orcid.siteOrigin, 'pending'),
+    ]);
+    back(pending.returnTo, { orcid: 'signed-in' });
   });
 
   // A path of the router's that no route answers.
