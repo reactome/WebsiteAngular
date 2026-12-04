@@ -18,19 +18,19 @@
  * uses, and the ORCID endpoints use it.
  */
 import type { OrcidJob } from '../../projects/contract/orcid.ts';
-import { ABSOLUTE_MS } from './sessions.ts';
+import { ABSOLUTE_MS, SWEEP_MS } from './sessions.ts';
 import type { Session } from './sessions.ts';
 import { addWorks } from './orcid-client.ts';
 import { settings } from './settings.ts';
 import type { Work } from './orcid-client.ts';
 import { batches, countBulk } from './orcid-works.ts';
 import type { Counts } from './orcid-works.ts';
+import type { AddedWork } from './orcid-claim-log.ts';
 
 /** A job stops after this long (FR-012). */
 export const JOB_LIMIT_MS = 30 * 60 * 1000;
 /** A finished or stopped job is kept this long, until the next starts. */
 export const KEEP_MS = 60 * 60 * 1000;
-const SWEEP_MS = 60 * 1000;
 
 type StoppedBecause = NonNullable<OrcidJob['stoppedBecause']>;
 
@@ -82,8 +82,6 @@ export function createJobStore(options: JobStoreOptions) {
   const now = options.now ?? Date.now;
   /** Each session's running or last job, by the session identifier. */
   const jobs = new Map<string, Job>();
-  /** The running job's session, by iD. */
-  const runningByOrcid = new Map<string, string>();
 
   /** Drops the jobs that ended more than an hour ago. */
   function sweep() {
@@ -113,7 +111,6 @@ export function createJobStore(options: JobStoreOptions) {
       job.view.message = stoppedMessage(job.view);
     }
     job.endedAt = now();
-    if (runningByOrcid.get(job.orcid) === job.sessionId) runningByOrcid.delete(job.orcid);
     options.sessions.setJobRunning(job.sessionId, false);
     const token = job.token;
     job.token = undefined;
@@ -130,7 +127,10 @@ export function createJobStore(options: JobStoreOptions) {
 
   /** Whether the session or its iD has a job running (FR-014, FR-008): another is 409. */
   function running(session: Session): boolean {
-    return jobs.get(session.id)?.view.state === 'running' || runningByOrcid.has(session.orcid);
+    // A session's job is always its iD's: asking by iD covers both.
+    for (const job of jobs.values())
+      if (job.orcid === session.orcid && job.view.state === 'running') return true;
+    return false;
   }
 
   return {
@@ -157,9 +157,7 @@ export function createJobStore(options: JobStoreOptions) {
     startClaim(
       session: Session,
       works: readonly Work[],
-      afterBatch: (
-        added: { work: Work; putCode: number; createdDate: string; lastModifiedDate: string }[]
-      ) => void | Promise<void> = () => {}
+      afterBatch: (added: AddedWork[]) => void | Promise<void> = () => {}
     ): OrcidJob | undefined {
       if (running(session)) return undefined;
       sweep();
@@ -183,7 +181,6 @@ export function createJobStore(options: JobStoreOptions) {
         endedAt: undefined,
       };
       jobs.set(session.id, job);
-      runningByOrcid.set(session.orcid, session.id);
       options.sessions.setJobRunning(session.id, true);
 
       const run = async (): Promise<StoppedBecause | undefined> => {
@@ -260,7 +257,6 @@ export function createJobStore(options: JobStoreOptions) {
       job.sessionId = to.id;
       jobs.set(to.id, job);
       if (job.view.state !== 'running') return;
-      runningByOrcid.set(job.orcid, to.id);
       options.sessions.setJobRunning(to.id, true);
     },
 
