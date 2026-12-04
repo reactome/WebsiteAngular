@@ -627,7 +627,11 @@ body {
 // (z-index -1, the body no stacking context), so the cards, the hero and the
 // search's suggestions are all above it, and it adds nothing to the page's
 // width or height.
-body.home-voronoi {
+//
+// The site's other pages, laid out by app-page-layout, draw the same texture
+// on the same light colour from the top of the page (page-layout.component.ts).
+body.home-voronoi,
+body.page-voronoi {
   --home-page-bg: #eef4f6;
   --home-voronoi-ink: #00485c;
   --home-voronoi-strength: 0.09;
