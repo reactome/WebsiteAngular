@@ -103,7 +103,10 @@ export function createJobStore(options: JobStoreOptions) {
       : undefined;
   }
 
-  /** Ends a job: its state, the session's flag, and the token revoked unless a live session holds it. */
+  /**
+   * Ends a job: its state, the session's flag, and the token revoked unless
+   * a live session holds it.
+   */
   function finish(job: Job, stopped: StoppedBecause | undefined) {
     job.view.state = stopped ? 'stopped' : 'finished';
     if (stopped) {

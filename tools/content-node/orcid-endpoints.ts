@@ -307,8 +307,9 @@ export function orcidRouter() {
     },
     express.json({ limit: '1kb' }),
     async (request, response) => {
-      // The first handler answered orcid.disabled: the feature is on here.
-      if (!orcid.enabled) return;
+      // The first handler answered orcid.disabled: the feature is on here,
+      // and this only narrows the settings' type.
+      if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
       const session = response.locals['session'] as Session;
       const claim = claimRequest(request.body);
       if (!claim) return fail(response, 400, 'orcid.bad-request');
