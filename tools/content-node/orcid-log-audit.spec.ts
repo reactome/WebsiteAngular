@@ -12,9 +12,10 @@
  * capture across the other ORCID suites: their own console spies and
  * restoreAllMocks would undo a shared one. Where a failure is thrown
  * inside (ending a session), the error carries the secrets, so a log line
- * that printed the error would carry them too. Not reached: the job's own
- * `finish` failing, which nothing can make throw; and the failure after a
- * batch, which nothing calls until the claim log (T017) does: T017 adds it.
+ * that printed the error would carry them too. The claim log's path is in
+ * a folder that does not exist, so every claim's write fails and is logged
+ * (T017). Not reached: the job's own `finish` failing, and its catch after
+ * a batch, which nothing can make throw: the claim log's writer never does.
  */
 import type { AddressInfo } from 'node:net';
 import { format } from 'node:util';
@@ -399,6 +400,7 @@ describe('every ORCID path, its log captured (C18)', () => {
       '/orcid/callback: the exchange failed',
       '[ORCID] a claim failed',
       '[ORCID] ending a session (disconnect) failed',
+      '[ORCID] claim log not written: ENOENT',
     ])
       expect(joined).toContain(line);
 

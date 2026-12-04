@@ -3,7 +3,10 @@
  * in through the stub ORCID, the Persons and their lists the T007 fixture's,
  * served through a stand-in for the graph. C9, C10, C12, C13, C14, C44, C45.
  */
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { OrcidJob } from '../../projects/contract/orcid.ts';
 import type { SimpleEvent } from '../../projects/contract/person.ts';
@@ -69,6 +72,9 @@ const CALLBACK = `${SITE}/content/orcid/callback`;
 const SESSION = '__Host-reactome_orcid';
 const PENDING = '__Host-reactome_orcid_pending';
 const stub = await startStubOrcid({ redirectUris: [CALLBACK], workOrigin: SITE });
+/** The claim log, in a test folder (checks.md). */
+const folder = mkdtempSync(join(tmpdir(), 'orcid-claim-log-'));
+const CLAIM_LOG = join(folder, 'orcid-claims.jsonl');
 const SETTINGS: Record<string, string> = {
   ORCID_CLIENT_ID: stub.clientId,
   ORCID_CLIENT_SECRET: stub.clientSecret,
@@ -77,7 +83,7 @@ const SETTINGS: Record<string, string> = {
   ORCID_REDIRECT_URI: CALLBACK,
   SITE_ORIGIN: SITE,
   WORK_SITE_ORIGIN: SITE,
-  ORCID_CLAIM_LOG: '/var/placeholder/orcid-claims.jsonl',
+  ORCID_CLAIM_LOG: CLAIM_LOG,
   ORCID_STUB: '1',
   ORCID_TIMEOUT_MS: '2000',
 };
@@ -98,6 +104,7 @@ beforeEach(async () => {
   graph.extra.clear();
   graph.gate = undefined;
   graph.down = false;
+  rmSync(CLAIM_LOG, { force: true });
   stub.approveAs();
   stub.fail({ times: 0 });
   await serve();
@@ -110,7 +117,10 @@ afterEach(async () => {
     server = undefined;
   }
 });
-afterAll(() => stub.close());
+afterAll(() => {
+  stub.close();
+  rmSync(folder, { recursive: true, force: true });
+});
 
 const cookieOf = (response: Response, name: string) =>
   response.headers
@@ -479,5 +489,122 @@ describe('GET /orcid/job', () => {
     expect(refused.status).toBe(409);
     expect(await code(refused)).toBe('orcid.job-running');
     expect(await ended(second)).toMatchObject({ state: 'finished' });
+  });
+});
+
+/** `count` pathways of MANY's, none claimed before: stIds from `from` up. */
+function pathways(count: number, from: number) {
+  return Array.from({ length: count }, (_, i) => ({
+    dbId: from + i,
+    stId: `R-HSA-${String(from + i)}`,
+    displayName: `Placeholder pathway ${String(from + i)}`,
+    schemaClass: 'Pathway',
+    dateTime: '2019-06-06 10:20:30',
+    authorDbId: MANY,
+    labels: ['Pathway', 'Event', 'DatabaseObject'],
+  }));
+}
+/** The claim log's lines, parsed; none when it was never written. */
+function claimLog(path = CLAIM_LOG): Record<string, unknown>[] {
+  let text: string;
+  try {
+    text = readFileSync(path, 'utf8');
+  } catch {
+    return [];
+  }
+  expect(text.endsWith('\n')).toBe(true);
+  return text
+    .slice(0, -1)
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+}
+
+describe('the claim log (C19, C34)', () => {
+  it("appends a line per work ORCID added, with the record's fields only, and none for one already there (C19)", async () => {
+    const events = pathways(3, 9300000);
+    graph.extra.set(MANY, { orcidId: PLACEHOLDER_RESEARCHER.orcid, authoredPathways: events });
+    const cookie = await signIn();
+    const started = Date.now();
+    expect((await claim(cookie, { person: MANY, lists: ['authored-pathways'] })).status).toBe(202);
+    expect(await ended(cookie)).toMatchObject({ state: 'finished', added: 3 });
+
+    const lines = claimLog();
+    expect(lines.map((line) => line['stId'])).toEqual(events.map((event) => event.stId));
+    const held = stub.record(PLACEHOLDER_RESEARCHER.orcid);
+    for (const line of lines) {
+      expect(Object.keys(line)).toEqual([
+        'stId',
+        'orcid',
+        'putCode',
+        'created',
+        'lastModified',
+        'action',
+        'at',
+      ]);
+      const work = held.find((one) => one.stId === line['stId']);
+      expect(line).toMatchObject({
+        orcid: PLACEHOLDER_RESEARCHER.orcid,
+        putCode: work?.putCode,
+        action: 'claimed',
+      });
+      expect(line['created']).toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(line['lastModified']).toMatch(/^\d{4}-\d\d-\d\dT/);
+      expect(Date.parse(String(line['at']))).toBeGreaterThanOrEqual(started - 1000);
+      expect(String(line['at'])).toMatch(/Z$/);
+    }
+    // No token, name or session id.
+    const text = readFileSync(CLAIM_LOG, 'utf8');
+    for (const secret of [
+      ...stub.issued().tokens,
+      PLACEHOLDER_RESEARCHER.name,
+      cookie.split('=').slice(1).join('='),
+    ])
+      expect(text).not.toContain(secret);
+
+    // Claimed again: ORCID has them all, so nothing more is written.
+    expect((await claim(cookie, { person: MANY, lists: ['authored-pathways'] })).status).toBe(202);
+    expect(await ended(cookie)).toMatchObject({ state: 'finished', alreadyPresent: 3 });
+    expect(claimLog()).toHaveLength(3);
+  });
+
+  it('records the batches done before ORCID failed the third of five (C34)', async () => {
+    const events = pathways(500, 9400000);
+    graph.extra.set(MANY, { orcidId: PLACEHOLDER_RESEARCHER.orcid, authoredPathways: events });
+    const cookie = await signIn();
+    stub.fail({ status: 500, after: 2 });
+    expect((await claim(cookie, { person: MANY, lists: ['authored-pathways'] })).status).toBe(202);
+    const stopped = await ended(cookie);
+    expect(stopped).toMatchObject({
+      state: 'stopped',
+      stoppedBecause: 'orcid.unavailable',
+      total: 500,
+      added: 200,
+    });
+    expect(stopped.message).toMatch(/^200 of 500 works were added;/);
+    expect(claimLog().map((line) => line['stId'])).toEqual(
+      events.slice(0, 200).map((event) => event.stId)
+    );
+  });
+
+  it('leaves the answer and the job unchanged when the log cannot be written, logging only the code (C19)', async () => {
+    const events = pathways(2, 9500000);
+    graph.extra.set(MANY, { orcidId: PLACEHOLDER_RESEARCHER.orcid, authoredPathways: events });
+    await new Promise((resolve) => server?.close(resolve));
+    const unwritable = join(folder, 'missing', 'orcid-claims.jsonl');
+    await serve({ ORCID_CLAIM_LOG: unwritable });
+    const errors: string[] = [];
+    vi.spyOn(console, 'error').mockImplementation((...args: unknown[]) => {
+      errors.push(args.map(String).join(' '));
+    });
+    try {
+      const cookie = await signIn();
+      const response = await claim(cookie, { person: MANY, lists: ['authored-pathways'] });
+      expect(response.status).toBe(202);
+      expect(await ended(cookie)).toMatchObject({ state: 'finished', total: 2, added: 2 });
+      expect(errors).toEqual(['[ORCID] claim log not written: ENOENT']);
+      expect(claimLog(unwritable)).toEqual([]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 });
