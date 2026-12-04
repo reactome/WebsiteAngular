@@ -331,7 +331,12 @@ export function orcidRouter() {
         })
       );
       const works = claimedEvents(lists).map((one) => toWork(one, orcid.workSiteOrigin));
-      // The lists took a while: another request may have started a job.
+      // The lists took a while. The session may have ended meanwhile
+      // (disconnected in another tab, a new sign-in): nothing is sent on a
+      // token whose revocation is already on its way (FR-016). And another
+      // request may have started a job.
+      if (store.peek(session.id)?.token !== session.token)
+        return fail(response, 401, 'orcid.signed-out');
       const job = jobs.startClaim(session, works);
       if (!job) return fail(response, 409, 'orcid.job-running');
       response.status(202).json(job);

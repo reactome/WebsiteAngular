@@ -32,19 +32,26 @@ const MANY = 9000099;
 const graph = vi.hoisted(() => ({
   asked: [] as string[],
   extra: new Map<number, { orcidId?: string; authoredPathways?: unknown[] }>(),
+  /** When set, the lists' reads wait for it: a claim held mid-read. */
+  gate: undefined as Promise<void> | undefined,
+  /** When set, every read fails, as the graph down would. */
+  down: false,
 }));
 // The real module but its reads: the settings come through its envSetting.
 vi.mock('./graph.ts', async (importOriginal) => ({
   ...(await importOriginal<typeof Graph>()),
   read: async (cypher: string, params: { id?: string }) => {
     graph.asked.push(cypher);
+    if (graph.down) throw new Error('placeholder: the graph is down');
     const dbId = Number(params.id);
     const person =
       persons.find((one) => one.dbId === dbId) ??
       (graph.extra.has(dbId) ? { dbId, ...graph.extra.get(dbId) } : undefined);
+    // Only a Person: the query must say so.
     if (cypher.includes('RETURN n.orcidId AS orcid'))
-      return person ? [{ orcid: person.orcidId ?? null }] : [];
+      return person && cypher.includes('n:Person') ? [{ orcid: person.orcidId ?? null }] : [];
     const list = /-\[:(authored|reviewed)\]->\(event:(Pathway|ReactionLikeEvent)\)/.exec(cypher);
+    if (list && graph.gate) await graph.gate;
     if (list && person) {
       const key = `${list[1] ?? ''}${list[2] === 'Pathway' ? 'Pathways' : 'Reactions'}`;
       return ((person as Record<string, unknown>)[key] as unknown[] | undefined) ?? [];
@@ -89,6 +96,8 @@ async function serve(more: Record<string, string> = {}) {
 beforeEach(async () => {
   graph.asked = [];
   graph.extra.clear();
+  graph.gate = undefined;
+  graph.down = false;
   stub.approveAs();
   stub.fail({ times: 0 });
   await serve();
@@ -282,6 +291,22 @@ describe('POST /orcid/claim', () => {
     const mapped = await signIn();
     expect((await claim(mapped, { person: THIRD, lists: ['authored-pathways'] })).status).toBe(202);
     await ended(mapped);
+    // Written to the session's record, never the Person's own iD.
+    const third = persons.find((one) => one.dbId === THIRD);
+    const thirdStIds = (third?.authoredPathways ?? []).map((event) => event.stId);
+    expect(stub.record(PLACEHOLDER_RESEARCHER.orcid).map((one) => one.stId)).toEqual(
+      expect.arrayContaining(thirdStIds)
+    );
+    expect(stub.record(third?.orcidId ?? '')).toEqual([]);
+    // The mapping is the researcher's iD's alone: another iD claiming that Person is refused.
+    const account = PLACEHOLDERS.find(
+      (one) => one.orcid !== PLACEHOLDER_RESEARCHER.orcid && one.orcid !== third?.orcidId
+    );
+    if (!account) throw new Error('no other placeholder');
+    const stranger = await signIn(account);
+    expect(await code(await claim(stranger, { person: THIRD, lists: ['authored-pathways'] }))).toBe(
+      'orcid.person-mismatch'
+    );
     expect(await code(await claim(mapped, { person: OTHER, lists: ALL }))).toBe(
       'orcid.person-mismatch'
     );
@@ -326,6 +351,50 @@ describe('POST /orcid/claim', () => {
         expect(response.status).toBe(400);
         expect(await code(response)).toBe('orcid.bad-request');
       });
+
+    it('is 400 for a bad body even while a job runs: the body before the job', async () => {
+      const cookie = await signIn();
+      stub.fail({ delayMs: 300 });
+      expect((await claim(cookie, { person: RESEARCHER, lists: ALL })).status).toBe(202);
+      const bad = await claim(cookie, { person: RESEARCHER, lists: [] });
+      expect(bad.status).toBe(400);
+      await ended(cookie);
+    });
+
+    it('is 500 orcid.failed when the graph cannot be read (C47)', async () => {
+      const cookie = await signIn();
+      graph.down = true;
+      const response = await claim(cookie, { person: RESEARCHER, lists: ALL });
+      expect(response.status).toBe(500);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await code(response)).toBe('orcid.failed');
+    });
+
+    it('sends nothing when the session ends while the lists are read (FR-016)', async () => {
+      const cookie = await signIn();
+      let open = () => {};
+      graph.gate = new Promise<void>((resolve) => (open = resolve));
+      const adds = stub.tallies.add;
+      const claiming = claim(cookie, { person: RESEARCHER, lists: ALL });
+      // Held mid-read: disconnect in another tab.
+      for (
+        let i = 0;
+        i < 100 && !graph.asked.some((cypher) => cypher.includes('-[:authored]->'));
+        i++
+      )
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      const disconnect = await fetch(`${base}/orcid/disconnect`, {
+        method: 'POST',
+        headers: { Origin: SITE, Cookie: cookie },
+      });
+      expect(disconnect.status).toBe(204);
+      open();
+      const response = await claiming;
+      expect(response.status).toBe(401);
+      expect(await code(response)).toBe('orcid.signed-out');
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(stub.tallies.add).toBe(adds);
+    });
 
     it('is 409 while a job runs, before the Person is looked up (C14)', async () => {
       const cookie = await signIn();
@@ -375,6 +444,25 @@ describe('GET /orcid/job', () => {
     };
     expect(status.signedIn).toBe(false);
     expect((await job(cookie)).status).toBe(200);
+  });
+
+  it('keeps a stopped job for a same-iD sign-in after the 401, until the next starts (endpoints.md §7)', async () => {
+    const cookie = await signIn();
+    stub.fail({ status: 401 });
+    await claim(cookie, { person: RESEARCHER, lists: ALL });
+    const stopped = await ended(cookie);
+    const again = await signIn(PLACEHOLDER_RESEARCHER, cookie);
+    const read = await job(again);
+    expect(read.status).toBe(200);
+    expect(await read.json()).toEqual(stopped);
+    // Not running: claiming again starts the next job, which replaces it.
+    expect((await claim(again, { person: RESEARCHER, lists: ALL })).status).toBe(202);
+    expect((await ended(again)).state).toBe('finished');
+    // Another iD signing in in that browser does not see it.
+    const anotherId = PLACEHOLDERS.find((one) => one.orcid !== PLACEHOLDER_RESEARCHER.orcid);
+    if (!anotherId) throw new Error('no second placeholder');
+    const other = await signIn(anotherId, again);
+    expect((await job(other)).status).toBe(404);
   });
 
   it('follows the job to a same-iD sign-in in the same browser; a second session of that iD is refused (C45)', async () => {
