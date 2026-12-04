@@ -24,7 +24,7 @@ import {
   sessionCookie,
 } from './sessions.ts';
 import { exchangeCode, revokeToken } from './orcid-client.ts';
-import type { OrcidError, OrcidErrorCode } from '../../projects/contract/orcid.ts';
+import type { OrcidError, OrcidErrorCode, OrcidStatus } from '../../projects/contract/orcid.ts';
 
 /** The callback's path: the address ORCID's clients have registered. */
 const CALLBACK = '/content/orcid/callback';
@@ -193,6 +193,46 @@ export function orcidRouter() {
   });
 
   router.use(express.json({ limit: '1kb' }));
+
+  // Whether the feature is on, and who is signed in (endpoints.md §1): a
+  // use of the session, so an expired one ends here. Never an error but 500.
+  router.get('/orcid/status', (request, response) => {
+    if (!orcid.enabled) {
+      const off: OrcidStatus = { enabled: false, signedIn: false };
+      response.json(off);
+      return;
+    }
+    const names = cookieNames(orcid.siteOrigin);
+    const session = store.use(readCookie(request.get('Cookie'), names.session));
+    if (!session) {
+      const out: OrcidStatus = { enabled: true, signedIn: false };
+      response.json(out);
+      return;
+    }
+    const status: OrcidStatus = {
+      enabled: true,
+      signedIn: true,
+      orcid: session.orcid,
+      name: session.name,
+      // Only to the mapped iD's own session (FR-022, C44); never beside
+      // production, which orcidSettings refuses.
+      ...(orcid.testPerson?.orcid === session.orcid ? { testPerson: orcid.testPerson.dbId } : {}),
+    };
+    response.json(status);
+  });
+
+  // Ends the session and revokes Reactome's access at ORCID (endpoints.md
+  // §4, FR-016): the store's onEnd revokes, not waited on. 204 also with no
+  // session; 409 while its job runs (C14), which revokes when it ends.
+  router.post('/orcid/disconnect', (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    const names = cookieNames(orcid.siteOrigin);
+    const session = store.use(readCookie(request.get('Cookie'), names.session));
+    if (session?.jobRunning) return fail(response, 409, 'orcid.job-running');
+    if (session) store.end(session.id, 'disconnect');
+    response.setHeader('Set-Cookie', clearCookie(orcid.siteOrigin, 'session'));
+    response.status(204).end();
+  });
 
   router.get('/orcid/sign-in', (request, response) => {
     if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');

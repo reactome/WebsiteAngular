@@ -3,6 +3,18 @@
 // in openapi.json, but written by the service and read by the site all the
 // same. Each type joins as the code that writes it does.
 
+/** GET /orcid/status: whether the feature is on, and who is signed in. */
+export interface OrcidStatus {
+  enabled: boolean;
+  signedIn: boolean;
+  /** Only when signed in. */
+  orcid?: string;
+  /** Only when signed in; ORCID's name for the account, which may be empty. */
+  name?: string;
+  /** Only when signed in with the iD `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022): that Person's dbId. */
+  testPerson?: number;
+}
+
 /** GET /orcid/works: one work Reactome added to the signed-in record. */
 export interface OrcidWork {
   putCode: number;
