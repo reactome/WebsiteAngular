@@ -23,8 +23,20 @@ import {
   readCookie,
   sessionCookie,
 } from './sessions.ts';
+import type { Session } from './sessions.ts';
 import { exchangeCode, revokeToken } from './orcid-client.ts';
-import type { OrcidError, OrcidErrorCode, OrcidStatus } from '../../projects/contract/orcid.ts';
+import { read } from './graph.ts';
+import { personEvents } from './person-lists.ts';
+import type { PersonEventLabel, PersonRole } from './person-lists.ts';
+import { createJobStore } from './orcid-jobs.ts';
+import { claimedEvents, toWork } from './orcid-works.ts';
+import type {
+  OrcidClaimRequest,
+  OrcidError,
+  OrcidErrorCode,
+  OrcidList,
+  OrcidStatus,
+} from '../../projects/contract/orcid.ts';
 
 /** The callback's path: the address ORCID's clients have registered. */
 const CALLBACK = '/content/orcid/callback';
@@ -126,6 +138,46 @@ function single(value: unknown): string | undefined {
   return typeof value === 'string' && value ? value : undefined;
 }
 
+/** Each list a claim may name: the Person page's query for it (FR-012). */
+const LISTS: Record<OrcidList, readonly [PersonRole, PersonEventLabel]> = {
+  'authored-pathways': ['authored', 'Pathway'],
+  'reviewed-pathways': ['reviewed', 'Pathway'],
+  'authored-reactions': ['authored', 'ReactionLikeEvent'],
+  'reviewed-reactions': ['reviewed', 'ReactionLikeEvent'],
+};
+const isList = (value: unknown): value is OrcidList =>
+  typeof value === 'string' && Object.hasOwn(LISTS, value);
+
+/**
+ * A claim's body, when it is one (endpoints.md §5): exactly `person`, a
+ * dbId, and `lists`, a non-empty subset of the four, each once.
+ */
+function claimRequest(body: unknown): OrcidClaimRequest | undefined {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return undefined;
+  const { person, lists, ...rest } = body as Record<string, unknown>;
+  if (Object.keys(rest).length > 0) return undefined;
+  if (typeof person !== 'number' || !Number.isSafeInteger(person) || person < 1) return undefined;
+  if (!Array.isArray(lists) || lists.length === 0 || !lists.every(isList)) return undefined;
+  if (new Set(lists).size !== lists.length) return undefined;
+  return { person, lists };
+}
+
+/**
+ * The Person by dbId, and their ORCID iD if they have one; undefined when
+ * there is no such Person. Only what the claim's checks need, not the
+ * Person's whole graph.
+ */
+async function claimedPerson(dbId: number): Promise<{ orcid: string | undefined } | undefined> {
+  const [row] = await read<{ orcid: string | null }>(
+    'MATCH (n:DatabaseObject) WHERE n.dbId = toInteger($id) AND n:Person RETURN n.orcidId AS orcid',
+    { id: String(dbId) }
+  );
+  if (!row) return undefined;
+  return {
+    orcid: typeof row.orcid === 'string' && row.orcid.trim() ? row.orcid.trim() : undefined,
+  };
+}
+
 /** Answers an `OrcidError`. */
 function fail(response: express.Response, status: number, code: OrcidErrorCode) {
   const body: OrcidError = { status, code, message: MESSAGES[code] };
@@ -175,7 +227,11 @@ export function orcidRouter() {
     browserOf.delete(sessionId);
     if (browser !== undefined && signedInBy.get(browser) === sessionId) signedInBy.delete(browser);
   }
-  if (orcid.enabled) store.startSweeping();
+  const jobs = createJobStore({ sessions: store, revoke: (token) => void revokeToken(token) });
+  if (orcid.enabled) {
+    store.startSweeping();
+    jobs.startSweeping();
+  }
 
   router.use((_request, response, next) => {
     noStore(response);
@@ -191,8 +247,6 @@ export function orcidRouter() {
     if (request.get('Origin') !== orcid.siteOrigin) return fail(response, 403, 'orcid.origin');
     next();
   });
-
-  router.use(express.json({ limit: '1kb' }));
 
   // Whether the feature is on, and who is signed in (endpoints.md §1): a
   // use of the session, so an expired one ends here. Never an error but 500.
@@ -232,6 +286,72 @@ export function orcidRouter() {
     if (session) store.end(session.id, 'disconnect');
     response.setHeader('Set-Cookie', clearCookie(orcid.siteOrigin, 'session'));
     response.status(204).end();
+  });
+
+  // A claim (endpoints.md §5). The checks in the contract's order: the
+  // origin (the module's, first), the session, the body -- read only
+  // after the session, so a stranger's body is never parsed -- a job
+  // already running, then the Person.
+  router.post(
+    '/orcid/claim',
+    (request, response, next) => {
+      if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+      const session = store.use(
+        readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session)
+      );
+      if (!session) return fail(response, 401, 'orcid.signed-out');
+      response.locals['session'] = session;
+      next();
+    },
+    express.json({ limit: '1kb' }),
+    async (request, response) => {
+      if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+      const session = response.locals['session'] as Session;
+      const claim = claimRequest(request.body);
+      if (!claim) return fail(response, 400, 'orcid.bad-request');
+      if (jobs.running(session)) return fail(response, 409, 'orcid.job-running');
+      const person = await claimedPerson(claim.person);
+      if (!person) return fail(response, 404, 'orcid.person-not-found');
+      if (!person.orcid) return fail(response, 403, 'orcid.person-without-orcid');
+      // The iD a claim writes to is always the session's (FR-013); the
+      // test mapping is honoured only beside the sandbox or the stub.
+      const mapped =
+        orcid.testPerson?.orcid === session.orcid && orcid.testPerson.dbId === claim.person;
+      if (!mapped && person.orcid.toUpperCase() !== session.orcid.toUpperCase())
+        return fail(response, 403, 'orcid.person-mismatch');
+
+      // The chosen lists in the page's order, whatever order they came in.
+      const chosen = (Object.keys(LISTS) as OrcidList[]).filter((list) =>
+        claim.lists.includes(list)
+      );
+      const lists = await Promise.all(
+        chosen.map(async (list) => {
+          const [role, label] = LISTS[list];
+          return { list, events: await personEvents(String(claim.person), role, label) };
+        })
+      );
+      const works = claimedEvents(lists).map((one) => toWork(one, orcid.workSiteOrigin));
+      // The lists took a while: another request may have started a job.
+      const job = jobs.startClaim(session, works);
+      if (!job) return fail(response, 409, 'orcid.job-running');
+      response.status(202).json(job);
+    }
+  );
+
+  // The browser's running or last job (endpoints.md §7), kept apart from
+  // its session: after ORCID's 401 ended the session, the page still reads
+  // the count.
+  router.get('/orcid/job', (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    const id = readCookie(request.get('Cookie'), cookieNames(orcid.siteOrigin).session);
+    const session = store.use(id);
+    const job = id === undefined ? undefined : jobs.get(id);
+    if (job) {
+      response.json(job);
+      return;
+    }
+    if (session) return fail(response, 404, 'orcid.no-job');
+    fail(response, 401, 'orcid.signed-out');
   });
 
   router.get('/orcid/sign-in', (request, response) => {
@@ -308,6 +428,9 @@ export function orcidRouter() {
       signedInBy.set(browser, session.id);
       browserOf.set(session.id, browser);
     }
+    // A job running under the browser's session before moves to this one
+    // when the iD is the same, so the page still shows it (FR-008).
+    for (const before of [previous, earlier]) if (before !== undefined) jobs.move(before, session);
     response.setHeader('Set-Cookie', [
       sessionCookie(orcid.siteOrigin, session.id),
       clearCookie(orcid.siteOrigin, 'pending'),
