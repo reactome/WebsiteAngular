@@ -317,11 +317,13 @@ Both exporters' adoption pull requests found that their own checks do not run ye
 - [ ] T053 [US2] Replace #634's Tomcat location for the legacy path with node's 301, resolving the dbId and redirecting to the stable-id URL (`/ContentService/exporter/event/{stId}.biopax`):
   - in `deploy/nginx/dev.conf`, `routes-core.conf` and the dev proxy, with `routes.spec.ts` and `serve-prod.spec.ts` following;
   - rebuild beta's nginx and check both link forms.
-- [ ] T054 [US2] Point the site's two BioPAX links (the download tab and the detail download bar) at `/ContentService/exporter/event/{stId}.biopax`:
+- [x] T054 [US2] Point the site's two BioPAX links (the download tab and the detail download bar) at `/ContentService/exporter/event/{stId}.biopax`:
   - delete `RESTFUL_API`;
   - update the e2e tests, `RELEASE-TESTING.md` and `CURATOR-REPORT.md`.
 
   A site rebuild on beta needs the user's OK.
+
+  — #1195. Both links point at `/ContentService/exporter/event/{stId}.biopax` and name the file `{stId}.biopax`, and `RESTFUL_API` is gone. `downloads.spec.ts` asserts the content service's export by stable id: it failed on main and passes here. The user asked for this on 5 Dec 2026.
 
 **Checkpoint**: BioPAX Level 3 needs no relational database for the website, and the exporter is proven for the release.
 
