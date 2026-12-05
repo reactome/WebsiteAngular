@@ -1,0 +1,191 @@
+---
+description: 'Tasks for spec 034: phone layout'
+---
+
+# Tasks: Phone layout
+
+**Input**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Every task**:
+
+- Is one pull request, with its own adversarial review, and ticks this file with its PR number in that same pull request (CLAUDE.md).
+- Shows each new check failing before it is trusted (constitution III): against `main`'s layout, or on a mutant, and says how in the pull request.
+- Adds end-to-end checks at **390×844 and 320×568** with touch, and at desktop width (1280×800, a mouse) to show nothing changed there, using T003's helper.
+- Is observed in a browser at both phone sizes before it is called done (constitution II), and adds its reader-visible checks to `RELEASE-TESTING.md` and `CURATOR-REPORT.md`, marked **auto** with the spec's name.
+- Adds no new ContentService endpoint (FR-018) and re-records `e2e/har/` only where a page's requests change.
+- Commits nothing server-specific (hosts, paths), and no personal names in fixtures: summation text is cut before its citations.
+
+**Labels**: `[P]` can run beside the other `[P]` tasks of its phase (different files, no dependency between them). `[owner]` needs the project's owner. **(optional)** marks a P3 extra that can be dropped without affecting anything else.
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: the instrument that SC-001 and SC-002 are read with.
+
+- [ ] T001 Commit the 5 Dec measurement as `tools/phone/measure-weight.ts` (research, Measuring): Chromium at 390×844, a phone user agent, touch, cache disabled, CDP `encodedDataLength` per response, network idle plus 4 s, MB as 1,048,576 bytes, the eight pages of the spec's table. It takes the site's origin as an argument (and an analysis token for the results page, made by one small qualitative run if none is given), names no host, and writes the table to `specs/034-phone-layout/data-weight.md`. Add `phone` to `SERVICES` and the script to `RUN_ON_LOAD` in `tools/load.spec.ts`. Check the instrument first: run it against `main` and record that its numbers match the spec's 5 Dec table within 5% (or explain each difference) as the "before" column.
+
+---
+
+## Phase 2: Foundational (blocks every story but US1)
+
+**Purpose**: one breakpoint, and one way to test at phone size.
+
+- [ ] T002 The shared phone signals in `projects/pathway-browser/src/app/shared/phone/` (R1): `isPhone` (live `(max-width: 700px)`, through the CDK's `BreakpointObserver`) and `pointerCoarse` (live `(pointer: coarse)`), and one SCSS variable for 700 px used by the phone rules. Replace the one-time `matchMedia` read in `projects/pathway-browser/src/app/viewport/viewport.component.ts` (`narrow`) with `isPhone`, keeping today's behaviour at start; a unit spec shows a resize from 1024 to 390 px changes it (seen failing on the one-time read).
+- [ ] T003 [P] An end-to-end helper in `e2e/support/phone.ts`: the two phone sizes with `isMobile` and `hasTouch`, the desktop size with a mouse, and assertions the stories share (no horizontal overflow, as `e2e/phone-layout.spec.ts` checks; a fixed part's bottom edge within the visible viewport). Move `e2e/phone-layout.spec.ts`'s own set-up onto it without changing what it checks.
+
+**Checkpoint**: the breakpoint and the helper exist; Stories 2–8 can start.
+
+---
+
+## Phase 3: User Story 1 - Pages a phone can afford (Priority: P1) 🎯 MVP
+
+**Goal**: every page downloads about a seventh of today's data; nothing changes on screen but the icons' declared look.
+
+**Independent test**: T001's script before and after; every page at desktop and phone width with each icon drawn, none shown as its name.
+
+**Depends on**: T001 only. Each task adds its "after" column to `data-weight.md`.
+
+### Part 1
+
+- [ ] T004 [US1] The icon list and its check, as [contracts/icon-list.md](contracts/icon-list.md) sets out, in `tools/icons/` (a list file and a Vitest spec): it collects every icon name from templates, TypeScript and data files across `projects/` and `src/`, including `projects/reactome-diagram-element`, `projects/reactome-table` and `projects/reactome-gsa-form`, and a hand-kept `dynamic` list for names built at run time. It fails on a used name missing from the list, on a listed name nothing uses, and on a malformed name; show all three failing. No font change yet.
+- [ ] T005 [US1] One icon font (FR-004, R2): build the Material Symbols Rounded request from T004's list with `icon_names=` and the axis ranges in use (measure them: `wght`, `opsz`, `FILL`, `GRAD`), in `src/index.html` and in `projects/reactome-diagram-element/src/loader/reactome-diagram.js`, with a spec that both are built from the list. Make `material-symbols-rounded` the default font set (`MatIconRegistry.setDefaultFontSetClass`) in `projects/website-angular/src/app/app.component.ts`, the Pathway Browser's `app-routing.module.ts` and the embed's `main.ts`; remove the Material Icons request; drop the sidebar's `material-symbols-outlined` class (`projects/website-angular/src/app/sidebar/`). Set `FILL` 1 where an icon was filled and the look matters. The PR shows before and after pictures of the pages whose icons change (the declared difference). Update `e2e/support/backend.ts`'s reason for Google Fonts.
+- [ ] T006 [US1] The 3D viewer on demand, on every device (FR-006, R3): remove pdbe-molstar's `<script>` and stylesheet from `src/index.html`; `projects/pathway-browser/src/app/details/tabs/molecule-tab/structure-viewer/structure-viewer.component.ts` loads both (one version, 3.5.0) the first time a viewer is created, once per page, with an error state and a retry. E2E: a detail page with no structure, the search page and Home make no pdbe-molstar request; a protein's structure still draws at desktop width. Update `e2e/support/backend.ts`'s reason for jsDelivr, and `tools/render/outside.spec.ts` if the render service's list depends on it.
+- [ ] T007 [P] [US1] The second Roboto Mono: take the `@font-face` for `RobotoMono.ttf` out of the site's build (`projects/reactome-table/src/assets/_index.scss`, pulled in by `@use 'reactome-table'` in `src/styles.scss`), keeping it for the table's web-component build (`projects/reactome-table-wc/build-wc.js`). E2E: no `RobotoMono.ttf` request on the site; the table's monospace text still renders in Roboto Mono.
+
+### Part 2
+
+- [ ] T008 [P] [US1] The loading picture (R5): in `src/styles.scss`, override `ngx-reactome-cytoscape-style`'s `.loading` background with a CSS spinner within the diagram's container, and rename the search page's own `.loading` class (`projects/website-angular/src/app/search/search.component.*`). The embed keeps `loader.gif`. E2E: no `loader.gif` request on the search page or a diagram page; a loading diagram still shows a spinner.
+- [ ] T009 [P] [US1] The animation player on demand (R6): `projects/pathway-browser/src/app/viewport/analysis-form/{qualitative,species,tissue}-analysis/*.component.ts` build their animations the first time their tab is shown with the form open, not when they start. E2E: a Pathway Browser page with the form closed makes no `dotlottie` request; opening the qualitative tab plays its animation.
+- [ ] T010 [P] [US1] The home carousel at phone size: in `projects/website-angular/src/app/home-page/home-carousel/` (`slides.ts` and its template), ask the exporter for images sized for the screen with the options it already accepts (a lower `quality`, or a width, whichever it supports; no new exporter option in this spec), and load only the visible slide eagerly. Update `slides.spec.ts`. E2E at 390 px: only the first slide's image is fetched before interaction.
+- [ ] T011 [P] [US1] Resize `projects/website-angular/src/assets/logo/sponsor/ohsu_logo.png` (1926×3300, 234 KB) to twice its largest display size; it looks the same at both widths.
+- [ ] T012 [P] [US1] `site-search-index.json` (269 KB): check whether `projects/website-angular/src/services/site-search.service.ts` needs it before the first keystroke; if not, load it on first input. Record the finding here either way.
+- [ ] T013 [US1] Re-run T001 on all eight pages and complete `data-weight.md`; record SC-001 (Home, the protein page and a diagram each at least 70% less) and SC-002 (the icon font at least 95% smaller) here.
+
+**Checkpoint**: every page is light; no visible change but the icons' declared look.
+
+---
+
+## Phase 4: User Story 2 - Help written for touch (Priority: P2)
+
+**Goal**: the Info tab speaks touch to touch readers.
+
+**Independent test**: quickstart, Story 2.
+
+- [ ] T014 [US2] In `projects/pathway-browser/src/app/details/tabs/info-tab/info-tab.component.{html,ts}`, with `pointerCoarse` (T002): the touch words of FR-008 for each view, today's words otherwise (R4), leaving out every sentence that names a control a later story adds (FR-009; T024, T025, T028 and T030 add them). E2E with touch: none of "right-click", "double-click", "hover", "Esc" in the tab for a diagram, an illustration and the overview; with a mouse, today's words.
+
+---
+
+## Phase 5: User Story 3 - Search from any page (Priority: P2)
+
+**Goal**: one tap to search from any page; results that start near the top.
+
+**Independent test**: quickstart, Story 3.
+
+- [ ] T015 [US3] Header search (FR-010, R7): in `projects/website-angular/src/app/navigation-bar/navigation-bar.component.*`, show `app-search-bar` (`search/search-bar/`) between the logo and the menu at phone width, hidden on `/` and the search page. E2E: from a content page and a detail page, a search opens the results; Home and the search page have one search box.
+- [ ] T016 [US3] The search page's chips (FR-011): in `projects/website-angular/src/app/search/search.component.*`, at phone width, the type counts as one chip row (all first), the species and other filters a second row, one tap each; "Show filters" and the React-to-Me banner cut to one line. E2E: the first result's top is within 300 px; a type chip filters with one tap.
+- [ ] T017 [US3] **(optional)** The best-match card (FR-012): when the first entry's name or accession equals the query, a card with its name, accession, the first sentence of its function (T018's function), Details, and its pathways with their count if an existing operation gives it in one request.
+
+---
+
+## Phase 6: User Story 4 - A detail page that starts with what it is (Priority: P2)
+
+**Goal**: the shared details panel, phone-aware; the detail page gains a dock.
+
+**Independent test**: quickstart, Story 4.
+
+- [ ] T018 [P] [US4] The summary (FR-014, R8), a pure function beside `projects/pathway-browser/src/app/details/tabs/description-tab/` with unit tests over recorded answers from `e2e/har/`: UniProt's `FUNCTION` comment, evidence and PubMed references removed, cut after two sentences, labelled `uniprot`; an event's summation, citations removed, two sentences, `reactome`; none otherwise. Cases: abbreviations ("e.g.", "i.e.", a species' name), text with one sentence, text that is all references.
+- [ ] T019 [US4] Phone sections (FR-016): in `description-tab.component.{ts,html,scss}`, at phone width, every section `elements` lists with `isTOCIncluded` (as `projects/website-angular/src/app/content/detail/detail.component.ts` builds its `tocItems`) is a closed, tappable section with `aria-expanded`, in the same order; the 3D structure section creates its viewer only when opened. E2E: a protein's, a complex's and a pathway's page each list the desktop's sections, closed; the closed TP53 page is at most a fifth of 14,549 px (SC-004). At desktop width the panel is unchanged, on the detail page and in the Pathway Browser.
+- [ ] T020 [US4] The first screen (FR-014, FR-015): at phone width, title, type, species and compartment chips, ids with copy buttons, T018's summary with its label, and the stat tiles (pathways, other forms, species inferred), each opening and scrolling to its section, a tile with no count left out. E2E: TP53 shows "From UniProt" and two sentences; a pathway shows its summation; an entity with neither shows no empty box.
+- [ ] T021 [US4] Long lists (FR-016): at phone width, other forms, interactors and cross-references as stacked rows with filter chips (other forms: all, reference, disease variants, with counts) and "Show N more" after 5. The pathways grouped by top-level pathway from the hierarchy the locations tree (`LocationsTreeComponent`) already loads, with a unit test that the groups' counts add up.
+- [ ] T022 [US4] The dock (FR-017): in `projects/website-angular/src/app/content/detail/detail.component.{html,scss}`, at phone width, a dock fixed to the visible bottom (`dvh`, `env(safe-area-inset-bottom)`) with View in a pathway, Download, Cite and Share (`navigator.share` where present, `CdkCopyToClipboard` otherwise, stable ids only). E2E: each button does what its desktop control does; Share falls back to copying when `navigator.share` is absent.
+
+---
+
+## Phase 7: User Story 5 - The Pathway Browser fills a phone (Priority: P2)
+
+**Goal**: diagram full-screen, one top bar, the hierarchy as a drawer.
+
+**Independent test**: quickstart, Stories 5 and 6 (first half).
+
+- [ ] T023 [US5] The top bar (FR-019, FR-020, R9): in `projects/pathway-browser/src/app/viewport/viewport.component.{ts,html,scss}`, at phone width, one bar with the hierarchy button, the pathway's name (species · stable id), a search icon opening the existing in-diagram search (`viewport/search/`), and an overflow menu with Analyse, Compare, Perturb, Download and Legend; the toolbar's pills hidden. E2E: at 320 px nothing runs off the screen; each menu item does what its desktop control does.
+- [ ] T024 [US5] The controls (FR-021): at phone width, hide the direction pad, zoom slider and minimap (`projects/pathway-browser/src/app/diagram/_controls.scss` and the controls' templates), keep one Fit button above the sheet's peek; pinch and drag zoom and move the diagram, the illustration and the overview without zooming the page. Add the Info tab's "Pinch to zoom, drag to move" and overview "Fit resets the view" sentences.
+- [ ] T025 [US5] The drawer (FR-022): the hierarchy (`projects/pathway-browser/src/app/event-hierarchy/`) in a drawer from the left over a scrim at phone width, with the species, a close button and a search for pathways and reactions, opening on the current pathway, closing on a choice, the scrim or Escape. Add the Info tab's "Open the pathway list" and "Analyse, compare, download are in the menu" sentences. E2E: search in the drawer, choose another pathway, the drawer closes and the diagram changes.
+- [ ] T026 [US5] The legend in the details panel at phone width, as a tab; the right-edge legend tab hidden (`projects/pathway-browser/src/app/legend/`).
+- [ ] T027 [US5] **(optional)** The one-time hint "Pinch to zoom · tap a molecule" (FR-023), its dismissal kept in `localStorage` under `try`/`catch`; the page works when storage throws.
+
+---
+
+## Phase 8: User Story 6 - Tap a molecule, pull up its details (Priority: P2)
+
+**Goal**: the details panel as a bottom sheet; tap to select; touch ways for right- and double-click.
+
+**Independent test**: quickstart, Stories 5 and 6.
+
+**Depends on**: T019–T021 (the panel the sheet shows) and T023.
+
+- [ ] T028 [US6] The sheet (FR-024, FR-027, R9): at phone width, the details area of the viewport's vertical split takes three heights, peek, half and full, from the visible height; a drag on its handle settles at the nearest; `projects/pathway-browser/src/app/viewport/divider.directive.ts` keeps its keys and ARIA (Home peek, End full, arrows step) with `layout.ts`'s helpers. At peek it shows the pathway's name and the diagram keeps at least 80% of the visible height (SC-005). Add the Info tab's "Swipe this panel" sentence. E2E: each height reached by drag and by keyboard; desktop's divider unchanged.
+- [ ] T029 [US6] Tap to select (FR-025): in `projects/pathway-browser/src/app/diagram/diagram.component.ts`, a tap selects as a click does today (outlined in `--select-node`, written to the address), pans the element into the space above the sheet, and raises the sheet to half; a tap on the background clears and lowers it; a drag pans and selects nothing. The same for a section of an illustration (`ehld/ehld.component.ts`) and a pathway of the overview (`reacfoam/reacfoam.component.ts`).
+- [ ] T030 [US6] Touch ways for right- and double-click (FR-026, R9): a long press (`taphold`) for the entity popup that `cxttap` opens (`diagram.component.ts` around lines 1000–1035, `diagram/entity-popup/`); tap-again or the sheet's **Open diagram** for the `dblclick`s on sub-pathways and interacting pathways (`diagram.component.ts`) and for the illustration's sections (`ehld.component.ts`); the sheet's **Up a level** and **Open diagram** for the overview's right-click and `onGroupDoubleClick`. A single tap never fires one twice (a spec counts navigations). Add the Info tab's remaining touch sentences for the illustration and the overview.
+
+---
+
+## Phase 9: User Story 7 - Run an analysis on a phone (Priority: P2)
+
+**Goal**: the form of decision 5, nothing overlapping at 320 px.
+
+**Independent test**: quickstart, Stories 7 and 8 (first half).
+
+- [ ] T031 [US7] The tab strip (FR-028): at phone width, the `mat-tab-group` in `projects/pathway-browser/src/app/viewport/analysis-form/analysis-form.component.{html,scss}` as a horizontal, scrollable strip of the four types; each type's illustration and two-column text replaced by one sentence and "More about this" (the full text behind it). E2E: no element overlaps another at 320 px (bounding boxes).
+- [ ] T032 [US7] The data step: the table (`reactome-table`, `projects/reactome-table/`) at full width with Import, Paste and Clear in one toolbar, a long list shown as its first rows and "N more rows", and the examples as chips below it, in the qualitative, species and tissue components. The table's change is checked in its own spec, and the web-component build still passes.
+- [ ] T033 [US7] The options step and the footer: stacked option cards (a switch, one sentence, the existing explanation behind "Explanation") and a note on what will be analysed; Previous, Close and Next in a footer sticky to the visible bottom (`dvh`, `env(safe-area-inset-bottom)`). E2E: the footer's bottom edge is within the visible viewport at both sizes, before and after scrolling.
+- [ ] T034 [US7] The quantitative (GSA) step last (FR-029): `projects/pathway-browser/src/app/viewport/analysis-form/quantitative-analysis/` and `projects/reactome-gsa-form/` follow the layout as far as the GSA form's own layout and height service allow; at least nothing overlaps at 320 px. Replays GSA's calls against the local box; no real GSA run.
+
+---
+
+## Phase 10: User Story 8 - Read the results on a phone, finish on a computer (Priority: P2)
+
+**Goal**: a ranked list, the overview one tap away, a link to finish on a computer.
+
+**Independent test**: quickstart, Stories 7 and 8.
+
+- [ ] T035 [US8] The results list (FR-030): in `projects/pathway-browser/src/app/details/tabs/result-tab/` (`result-tab.component.*`, `found-table/`), at phone width, a summary line (sample, type, identifiers found, pathways matched), rows of rank, name, FDR and "N of M found" in `sort-rows.ts`'s order, a List / Overview switch for the overview picture, an "FDR < 0.05" chip, and the `mat-paginator` in the list's flow. A row's tap does what the table row's does. E2E over a recorded analysis.
+- [ ] T036 [US8] [owner] The share sheet (FR-031) in `projects/pathway-browser/src/app/shared/share-sheet/`: the result's address (the Pathway Browser with `?analysis=<token>`, the pathway as a stable id), Copy link (`CdkCopyToClipboard`), Share… (`navigator.share`, else copy), Download results (CSV) with `download-tab.component.ts`'s pathway CSV address, and the sentence on how long a result is kept. **Before merging**, the owner confirms that sentence (spec, Open items; R10 proposes one). E2E: the copied address opens the same result in a fresh browser context (SC-007).
+- [ ] T037 [US8] **(optional)** Recent analyses on this phone (FR-032): at most 10 `{ token, name, date }` in one `localStorage` key, guarded with `try`/`catch`, listed in the form with a Clear control; nothing else stored.
+
+---
+
+## Phase 11: Polish & cross-cutting concerns
+
+- [ ] T038 Run the whole end-to-end suite at desktop width and record that nothing changed but the tests this spec adds and FR-004's icons (SC-008).
+- [ ] T039 Check every success criterion (SC-001 to SC-008) and record the result here.
+
+---
+
+## Dependencies and order
+
+- **Phase 1** (T001) before US1's measurements. **Phase 2** (T002, T003) before US2–US8; US1 needs only T001.
+- **US1:** T004 → T005 (the font is built from the list). T006 and T007 are independent of them. Part 2 (T008–T012) after part 1, any order; T013 last.
+- **US2:** T014 any time after T002; later stories add their sentences.
+- **US3:** T015 → T016; T017 needs T018.
+- **US4:** T018 first; T019 → T020 → T021; T022 after T019.
+- **US5:** T023 → T024, T025, T026; T027 last.
+- **US6:** needs T019–T021 and T023; T028 → T029 → T030.
+- **US7:** T031 → T032 → T033 → T034.
+- **US8:** T035 → T036 (and the owner's wording); T037 last.
+- **Polish:** after the stories.
+
+## Parallel opportunities
+
+- In US1, T006 and T007 beside T004; part 2's T008–T012 beside each other.
+- US2, US3 and US4's T018 can start beside each other once T002 and T003 are in.
+- US7 is independent of US4–US6 and can run beside them.
+- In this project, "parallel" means independent pull requests in a queue: one agent at a time, each reviewed and merged in turn.
+
+## Implementation strategy
+
+- **MVP: User Story 1.** It saves about 7 MB on every page for every reader, phone or not, and changes nothing a reader sees but the icons' look.
+- **Then the small, independent stories:** US2 (the Info tab) and US3 (search).
+- **Then the shared panel (US4),** which both the detail page and the sheet need, then the Pathway Browser (US5, US6).
+- **Analysis (US7, US8)** can run beside US4–US6; T036 waits for the owner's wording.
+- **Optional extras** (T017, T027, T037) come last and can be dropped.
