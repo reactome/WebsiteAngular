@@ -16,7 +16,8 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
-  @media (max-width: 600px) {
+  // The width the rest of the site calls a phone (CiteUsComponent, spec 034).
+  @media (max-width: 700px) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px 16px;
     padding: 16px;

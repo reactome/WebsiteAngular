@@ -159,7 +159,7 @@ description: 'Tasks for spec 034: phone layout'
 
 - [ ] T038 Run the whole end-to-end suite at desktop width and record that nothing changed but the tests this spec adds and FR-004's icons (SC-008).
 - [ ] T039 Check every success criterion (SC-001 to SC-008) and record the result here.
-- [ ] T040 The site footer (reported 5 Dec): `info-footer`'s columns of one width on a grid (six, three, then two on a phone), each heading's icon on its links' edge; the download column headed "Downloads" (`footer-label` in `nav-options.json`; the header's button still says "Download"); the copyright line clear of the cite button at every width. E2E: `e2e/site-footer.spec.ts`.
+- [x] T040 The site footer (reported 5 Dec): `info-footer`'s columns of one width on a grid (six, three, then two on a phone), each heading's icon on its links' edge; the download column headed "Downloads" (`footer-label` in `nav-options.json`; the header's button still says "Download"); the copyright line clear of the cite button at every width. E2E: `e2e/site-footer.spec.ts`. (#1210)
 
 ---
 

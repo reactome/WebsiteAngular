@@ -81,9 +81,17 @@ test.describe('The site footer', () => {
           ).toBeLessThanOrEqual(1)
         );
 
-      // Each heading's icon starts where the links under it start.
+      // Each heading's icon starts where the links under it start. The glyph is
+      // drawn centred in the icon's box, so the box must be no wider than the
+      // glyph for its edge to be the glyph's: it was a 14px glyph in a 24px box,
+      // 5px in from the links.
       for (const column of columns) {
-        const icon = await boxOf(column.locator('.info-option-icon'));
+        const iconLocator = column.locator('.info-option-icon');
+        const icon = await boxOf(iconLocator);
+        const glyph = await iconLocator.evaluate((element) =>
+          parseFloat(getComputedStyle(element).fontSize)
+        );
+        expect(icon.width - glyph, 'the icon box wider than its glyph').toBeLessThanOrEqual(1);
         const links = column.locator('.info-suboption-item a');
         if ((await links.count()) === 0) continue;
         const link = await boxOf(links.first());
