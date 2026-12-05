@@ -35,9 +35,11 @@ interface Logo {
 }
 
 function logos(): Logo[] {
-  return [...template.matchAll(/<img\b[^>]*>/g)]
+  // Every image in the logos' row, whatever classes it carries.
+  const row = /<div class="sponsor-logos">([\s\S]*?)<\/div>/.exec(template)?.[1];
+  if (row === undefined) throw new Error('the template has no sponsor-logos row');
+  return [...row.matchAll(/<img\b[^>]*>/g)]
     .map((match) => match[0])
-    .filter((tag) => /class="sponsor-logo"/.test(tag))
     .map((tag) => {
       const attribute = (name: string): string => {
         const value = new RegExp(`\\s${name}="([^"]*)"`).exec(tag)?.[1];
@@ -57,8 +59,24 @@ describe('home page sponsor logos', () => {
   const maxHeight = boxLimit('max-height');
 
   it('are found in the template', () => {
-    expect(logos().map((logo) => logo.src)).toContain('assets/logo/sponsor/ohsu_logo.png');
+    expect(logos().map((logo) => logo.src)).toEqual([
+      'assets/logo/sponsor/ohsu_logo.png',
+      'assets/logo/sponsor/oicr_logo.png',
+      'assets/logo/sponsor/sju_logo.png',
+    ]);
   });
+
+  it.each(Object.keys(OVER_THE_LIMIT_TODAY))(
+    'lists %s as over the limit only while it is',
+    (src) => {
+      const size = imageSize(readFileSync(join(here, '../../..', src)));
+      expect(size).not.toBeNull();
+      const { width, height } = size ?? { width: 0, height: 0 };
+      expect(Math.max(width / maxWidth, height / maxHeight)).toBeGreaterThan(
+        MOST_PIXELS_PER_BOX_PIXEL
+      );
+    }
+  );
 
   describe.each(logos().map((logo) => [logo.src, logo] as const))('%s', (_src, logo) => {
     const size = imageSize(readFileSync(join(here, '../../..', logo.src)));
