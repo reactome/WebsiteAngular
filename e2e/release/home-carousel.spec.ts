@@ -25,3 +25,25 @@ test('the homepage carousel shows top-level pathways that still have their illus
   });
   expect(problems).toEqual([]);
 });
+
+/**
+ * Each of them is drawn by the exporter's SVG, which the carousel shows on
+ * every screen, and stays light enough to: 230-700 KB unpacked at V98
+ * (75-265 KB on the wire). A release whose drawing of one grows past 1 MB, as
+ * the featured V98 pathway's 15 MB drawing would, should be looked at before
+ * the homepage asks every visitor for it.
+ */
+const DRAWING_BUDGET = 1024 * 1024;
+
+test("the homepage carousel's drawings answer, each within its budget", async ({ request }) => {
+  const problems: string[] = [];
+  for (const { stId, name } of ILLUSTRATED) {
+    const response = await request.get(`/ContentService/exporter/diagram/${stId}.svg`);
+    const type = response.headers()['content-type'] ?? '';
+    const size = (await response.body()).length;
+    if (response.status() !== 200 || !type.startsWith('image/svg+xml'))
+      problems.push(`${stId} (${name}) answered ${response.status()} ${type}`);
+    else if (size > DRAWING_BUDGET) problems.push(`${stId} (${name}) is ${size} bytes`);
+  }
+  expect(problems).toEqual([]);
+});
