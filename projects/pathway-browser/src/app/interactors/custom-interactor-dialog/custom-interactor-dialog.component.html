@@ -114,7 +114,7 @@
         (click)="showHelp.set(!showHelp())"
         [attr.aria-expanded]="showHelp()"
       >
-        <mat-icon>info_outline</mat-icon>
+        <mat-icon>info</mat-icon>
         {{ showHelp() ? 'Hide' : 'What can I add here?' }}
       </button>
 
@@ -192,7 +192,7 @@ P25205&#9;P33993</pre>
     -->
     @if (uploadError()) {
       <div class="upload-error" role="alert">
-        <mat-icon>error_outline</mat-icon>
+        <mat-icon fontSet="symbols">error_outline</mat-icon>
         <span>{{ uploadError() }}</span>
       </div>
     }

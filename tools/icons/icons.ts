@@ -387,3 +387,31 @@ export function problems(list: IconList, uses: Uses, root: string = ROOT): strin
   if (sorted.join() !== list.names.join()) found.push('order: the names are not sorted and unique');
   return found;
 }
+
+/**
+ * The font's axes, cut to the ranges the site draws with (spec 034 T005,
+ * measured in its styles): `opsz` follows an icon's size from 20, the font's
+ * floor, to 48 (the Home page's tool cards); `wght` 300 (those cards), 400
+ * and 500 (the article page's links); `FILL` 0 and 1 (the menu, the tables'
+ * icons); `GRAD` 0 only.
+ */
+const FONT_AXES = 'opsz,wght,FILL,GRAD@20..48,300..500,0..1,0';
+
+/**
+ * Google Fonts' stylesheet for Material Symbols Rounded, with only these icons
+ * and the axes above. Google answers 400 to names out of order, which the
+ * list's own check keeps sorted.
+ */
+export function fontRequest(names: readonly string[]): string {
+  return (
+    'https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:' +
+    `${FONT_AXES}&icon_names=${names.join(',')}`
+  );
+}
+
+/** The Google Fonts stylesheets a page or a script asks for. */
+export function fontRequests(source: string): string[] {
+  return [...source.matchAll(/https:\/\/fonts\.googleapis\.com\/[^'"\s)<>]+/g)].map((match) =>
+    match[0].replaceAll('&amp;', '&')
+  );
+}

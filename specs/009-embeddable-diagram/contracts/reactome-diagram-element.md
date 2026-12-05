@@ -26,7 +26,6 @@ The element carries its own styles, inside its shadow root. What it cannot carry
   rel="stylesheet"
   href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200"
 />
-<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons" />
 ```
 
 Without them the diagram still works, in fallback fonts and with its icons as words.

@@ -12,6 +12,8 @@ import {
   type IconList,
   type Uses,
   collect,
+  fontRequest,
+  fontRequests,
   jsonIcons,
   markdownIcons,
   problems,
@@ -49,6 +51,30 @@ describe('the icon list', () => {
       expect(list.dynamic.map((d) => d.name)).toContain(name);
     for (const { name, from } of list.dynamic)
       expect(readFileSync(path.join(ROOT, from), 'utf8')).toContain(`'${name}'`);
+  });
+});
+
+// The site and the embed's loader ask for the font with the list's names, so
+// an icon added to the list reaches the font (contracts/icon-list.md).
+describe('the font request', () => {
+  const list = readList();
+  for (const file of [
+    'src/index.html',
+    'projects/reactome-diagram-element/src/loader/reactome-diagram.js',
+  ])
+    it(`${file} asks for Material Symbols Rounded with the list's names, and no other icon font`, () => {
+      const icons = fontRequests(readFileSync(path.join(ROOT, file), 'utf8')).filter((url) =>
+        /Material\+(?:Icons|Symbols)/.test(url)
+      );
+      expect(icons).toEqual([fontRequest(list.names)]);
+    });
+
+  it('reads a request as the browser sends it', () => {
+    const html = '<link href="https://fonts.googleapis.com/css2?family=A&amp;icon_names=b,c" />';
+    expect(fontRequests(html)).toEqual([
+      'https://fonts.googleapis.com/css2?family=A&icon_names=b,c',
+    ]);
+    expect(fontRequest(['b', 'c'])).toMatch(/&icon_names=b,c$/);
   });
 });
 
