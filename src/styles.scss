@@ -9,15 +9,17 @@
 
 // The loading picture (spec 034, T008). The library's rule above gives every
 // `.loading` on the page a 989 KB GIF, whatever it is, so any page with a
-// `.loading` in it fetched it. None here; inside a diagram, where the library
-// marks a molecule's structure or a protein's video still on its way, a ring
-// drawn in CSS instead. The embeddable diagram keeps its GIF: its rules are in
-// its own shadow root, which this sheet does not reach.
+// `.loading` in it fetched it. None here; where the library marks a molecule's
+// structure or a protein's video still on its way, in any diagram it styles (a
+// pathway's, a reaction's), a ring drawn in CSS instead. The embeddable diagram
+// keeps its GIF: its rules are in its own shadow root, which this sheet does
+// not reach.
 .loading {
   background-image: none;
 }
 
-cr-diagram .loading::after {
+.molecule-structure.loading::after,
+.video > .loading::after {
   content: '';
   position: absolute;
   top: 50%;
@@ -38,6 +40,12 @@ cr-diagram .loading::after {
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 3s;
   }
+}
+
+// The library inverts the molecule layer in the dark theme; invert the ring
+// back, so it stays in the theme's colour.
+.dark .molecule .molecule-structure.loading::after {
+  filter: invert(1) hue-rotate(180deg);
 }
 
 @keyframes diagram-loading {
