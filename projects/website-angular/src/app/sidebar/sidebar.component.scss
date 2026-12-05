@@ -148,7 +148,16 @@ $transition-speed: 0.25s;
   cursor: pointer;
 }
 
+// Shown only while the sidebar is a drawer (below).
+.sidebar-backdrop {
+  display: none;
+}
+
 // Mobile responsiveness
+// A drawer from the left edge. Closed, it is only its toggle, a tab at the
+// screen's edge: the drawer used to slide away with `transform`, and a
+// transformed box holds its `position: fixed` children, so the toggle went
+// off the screen with it and the drawer could not be opened.
 @media (max-width: 1024px) {
   .sidebar {
     position: fixed;
@@ -158,25 +167,41 @@ $transition-speed: 0.25s;
     max-height: 100vh;
     z-index: 1000;
     border-radius: 0;
-    transform: translateX(0);
-    transition: transform $transition-speed ease;
 
     &.collapsed {
-      transform: translateX(-100%);
-      width: $sidebar-width;
-      min-width: $sidebar-width;
+      top: calc(50% - 22px);
+      // Under the site's header and its menu (998 and 999): the tab is always
+      // on the screen, and over the open menu it took taps meant for a row.
+      z-index: 997;
+      width: auto;
+      min-width: 0;
+      height: auto;
+      max-height: none;
+      overflow: visible;
+      background: transparent;
+      box-shadow: none;
     }
   }
 
   .sidebar-toggle {
-    position: fixed;
-    top: 50%;
-    left: 0;
-    transform: translateY(-50%);
-    width: auto;
-    padding: 0.5rem;
+    min-height: 44px;
+  }
+
+  // Narrow, to cover as little of the text beside it as it can; tall enough
+  // to be a touch target.
+  .sidebar.collapsed .sidebar-toggle {
+    width: 32px;
+    padding: 0;
     border-radius: 0 4px 4px 0;
-    z-index: 1001;
+  }
+
+  // The open drawer's backdrop, under the drawer and over everything else.
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: rgb(0 0 0 / 32%);
   }
 }
 
