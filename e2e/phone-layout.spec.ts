@@ -83,6 +83,10 @@ test.describe('On a phone', () => {
       await expect.poll(() => overflow(page), { timeout: 5_000 }).toBe(0);
       await page.waitForTimeout(1_000);
       expect(await overflow(page), `${url} scrolls sideways`).toBeLessThanOrEqual(1);
+      // And on the narrowest phones in use, 320px wide: search's results once
+      // sized to their content there and laid the page out 358px wide.
+      await page.setViewportSize({ width: 320, height: 640 });
+      await expect.poll(() => overflow(page), { timeout: 5_000 }).toBe(0);
     });
   }
 

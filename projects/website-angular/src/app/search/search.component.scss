@@ -386,6 +386,10 @@ $border-radius: 8px;
 
 .entry-info {
   flex: 1;
+  // Shrinks below its content on a narrow phone, and breaks a long id or link
+  // rather than widening the page.
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .entry-header {
@@ -898,8 +902,12 @@ $border-radius: 8px;
 
 // Responsive
 @media (max-width: 1024px) {
+  // Stacked, the results take the column's width: the desktop row's
+  // align-items: flex-start sized them to their content instead, which laid a
+  // 320px phone's page out 358px wide.
   .search-layout {
     flex-direction: column;
+    align-items: stretch;
   }
 
   // Below 1024px the sidebar floats as an overlay drawer instead of
