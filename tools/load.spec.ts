@@ -29,6 +29,7 @@ const SERVICES = [
   'home-background',
   'orcid-stub',
   'phone',
+  'icons',
 ];
 
 /**
