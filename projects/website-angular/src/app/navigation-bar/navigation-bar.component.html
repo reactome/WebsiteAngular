@@ -96,8 +96,14 @@
             #darkToggle
             [matTooltip]="dark.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
             id="dark-toggle"
+            aria-label="Dark mode"
             [hideIcon]="false"
           >
+            <!-- Said in the menu, where there is room; on the desktop row the
+                 switch's tooltip and its name say it. -->
+            @if (windowWidth <= hamburgerBreakpoint) {
+              Dark mode
+            }
           </mat-slide-toggle>
         </li>
       </ul>
