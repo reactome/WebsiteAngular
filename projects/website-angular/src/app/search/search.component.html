@@ -44,7 +44,14 @@
       </div>
     }
 
-    <button class="filters-toggle-btn" type="button" (click)="filtersVisible = !filtersVisible">
+    <button
+      #filtersToggle
+      class="filters-toggle-btn"
+      type="button"
+      aria-controls="search-filters"
+      [attr.aria-expanded]="filtersVisible"
+      (click)="toggleFilters()"
+    >
       <span class="material-symbols-rounded">filter_list</span>
       {{ filtersVisible ? 'Hide' : 'Show' }} filters
       @if (getActiveFilters().length) {
@@ -54,7 +61,16 @@
 
     <div class="search-layout">
       <!-- Facet sidebar -->
-      <aside [class]="'facet-sidebar' + (hasNoResults ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')">
+      <aside
+        id="search-filters"
+        aria-label="Search filters"
+        [class]="'facet-sidebar' + (hasNoResults ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')"
+      >
+        <!-- Only on narrow screens, where the filters are a drawer over the results. -->
+        <button #filtersClose type="button" class="facet-close" (click)="closeFilters()">
+          <mat-icon aria-hidden="true">close</mat-icon>
+          Close filters
+        </button>
         <!-- Species facet -->
         @if (getFacetItems(shownFacets?.speciesFacet); as items) {
           @if (items.length) {

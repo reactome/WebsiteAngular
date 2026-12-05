@@ -876,6 +876,26 @@ $border-radius: 8px;
   }
 }
 
+// The drawer's way out, shown only while the filters are a drawer.
+.facet-close {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px auto;
+  min-height: 44px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  color: var(--primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+
 // Responsive
 @media (max-width: 1024px) {
   .search-layout {
@@ -896,11 +916,17 @@ $border-radius: 8px;
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.18);
     padding: 16px;
     overflow-y: auto;
-    z-index: 20;
+    // Over the site's sticky header (998), from the top of the screen: under
+    // it, the drawer's first rows were hidden behind the header.
+    z-index: 1000;
 
     &.collapsed {
       display: none;
     }
+  }
+
+  .facet-close {
+    display: flex;
   }
 
   .filters-toggle-btn {
@@ -909,8 +935,23 @@ $border-radius: 8px;
 }
 
 @media (max-width: 768px) {
-  .pagination {
+  .pagination,
+  .group-pagination {
     flex-wrap: wrap;
+  }
+}
+
+// On a phone the page buttons and the filters are touch targets (44px). (The
+// group's row of First, Prev, pages, Next and Last wraps, above, rather than
+// widening the page: it laid the results out 430px wide.)
+@media (max-width: 600px) {
+  .facet-option {
+    min-height: 44px;
+  }
+
+  .page-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 

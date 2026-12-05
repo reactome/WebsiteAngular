@@ -7,3 +7,9 @@
 :host ::ng-deep .scheme-container {
   display: none;
 }
+
+// The title in lines of its own height: on a phone "Reactome Content Service"
+// wraps, and its lines were drawn over each other.
+:host ::ng-deep .swagger-ui .info .title {
+  line-height: 1.2;
+}

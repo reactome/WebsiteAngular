@@ -5,16 +5,18 @@
   justify-content: left;
   padding: 12px 24px;
   gap: 16px;
+  // On a phone the icons go under the copyright: a row that cannot wrap
+  // overflows, and this one widened every page to 399px on a phone.
+  flex-wrap: wrap;
 }
 
 .copyright {
   display: flex;
   flex: 1;
   flex-direction: row;
-  // Wraps, because this row is no longer two words and a link. There is no
-  // media query in this file: the bar was narrow enough never to need one, and
-  // adding the status link is what makes it possible to run out of room on a
-  // phone. A row that cannot wrap does not shrink, it overflows.
+  // Wraps, because this row is no longer two words and a link: adding the
+  // status link is what makes it possible to run out of room on a phone. A row
+  // that cannot wrap does not shrink, it overflows.
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
@@ -27,8 +29,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 16px;
   margin-right: 10%;
+
+  @media (max-width: 600px) {
+    margin-right: 0;
+  }
 }
 
 .twitter,

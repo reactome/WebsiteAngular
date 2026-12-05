@@ -60,6 +60,7 @@ import { AskAiRequest, type AskNow } from './answer/ask-ai';
   ],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
+  host: { '(document:keydown.escape)': 'onEscape()' },
 })
 export class SearchComponent implements OnInit, OnDestroy {
   private icons = inject(IconService);
@@ -160,6 +161,40 @@ export class SearchComponent implements OnInit, OnDestroy {
   // component scss — see the .filters-toggle-btn / .facet-sidebar
   // @media (max-width: 1024px) block).
   filtersVisible = typeof window === 'undefined' || window.innerWidth > 1024;
+
+  private readonly filtersToggle = viewChild<ElementRef<HTMLButtonElement>>('filtersToggle');
+  private readonly filtersClose = viewChild<ElementRef<HTMLButtonElement>>('filtersClose');
+
+  /** Whether the filters are a drawer over the results (the scss's 1024px). */
+  private filtersAreDrawer(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 1024px)').matches;
+  }
+
+  toggleFilters() {
+    if (this.filtersVisible) {
+      this.closeFilters();
+      return;
+    }
+    this.filtersVisible = true;
+    // Into the drawer, at its close button, once it is drawn: the drawer
+    // covers the page, so the reader's place is in it.
+    if (this.filtersAreDrawer()) {
+      setTimeout(() => this.filtersClose()?.nativeElement.focus());
+    }
+  }
+
+  /** Closes the drawer and gives focus back to the button that opened it. */
+  closeFilters() {
+    this.filtersVisible = false;
+    setTimeout(() => this.filtersToggle()?.nativeElement.focus());
+  }
+
+  /** Escape closes the drawer; on a wide screen the filters are the page's own column, and stay. */
+  onEscape() {
+    if (this.filtersVisible && this.filtersAreDrawer()) {
+      this.closeFilters();
+    }
+  }
 
   collapsedFacets: Record<string, boolean> = {};
   collapsedGroups: Record<string, boolean> = {};
