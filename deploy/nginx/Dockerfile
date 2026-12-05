@@ -32,7 +32,19 @@ COPY deploy/nginx/${NGINX_ENV}.conf /etc/nginx/conf.d/default.conf
 # host with nothing mounted loads the configuration unchanged -- an include
 # glob that matches nothing is valid; a missing directory is too, but an empty
 # one makes the contract visible in the image.
-RUN mkdir -p /etc/nginx/site-local/release
+RUN mkdir -p /etc/nginx/site-local/release /etc/nginx/site-local/logs
+
+# The log files a server names in its site-local logs/ (common/logs.conf,
+# specs/032 T040), in the folders compose mounts here. And the workers as uid
+# 33, the owner the server's logrotate gives each new file (www-data, as it was
+# for the web server before): on a reopen, nginx's master chowns every log file
+# to the workers' user, and each worker then opens it as itself. As uid 101,
+# the image's own, a rotation would leave each new file owned by nobody the
+# server knows. Alpine has no uid 33, so the image's `nginx` user takes it; its
+# group is unchanged, and no file in the image is owned by uid 101.
+RUN mkdir -p /var/log/reactome /var/log/reactome-guest-ip && \
+    sed -i 's/^nginx:x:101:101:/nginx:x:33:101:/' /etc/passwd && \
+    [ "$(awk -F: '$3 == 33' /etc/passwd)" = 'nginx:x:33:101:nginx:/var/cache/nginx:/sbin/nologin' ]
 
 # Not `RUN nginx -t`: the configuration references certificates that are mounted
 # at run time, so a build-time test would fail on every host for the wrong

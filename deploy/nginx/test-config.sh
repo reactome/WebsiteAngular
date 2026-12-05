@@ -321,6 +321,203 @@ challenge_served() {
   fi
 }
 
+# The logs reactome.org's Apache wrote, written by nginx in Apache's formats
+# (specs/032 T040; common/logs.conf). Run for real, with no network: the
+# deployment's image with the site-local example's log files, its folders
+# mounted from here, a stand-in for the site on its port, and requests from a
+# Cloudflare address (added to the stand-in's loopback) naming the visitor in
+# CF-Connecting-IP, as every request to the site arrives. Each line is compared
+# whole with the line Apache's format writes for it, only the time and the
+# milliseconds masked (each checked for its form). Then a rotation as the
+# server's logrotate makes one, with the example stanza's own postrotate: new
+# lines go to the new file and its owner stays the one logrotate gave it.
+apache_logs() {
+  local env=$1 image=$2
+  shift 2
+  local lg="$work/logs-$env" stub server failed=0 got want etag n
+  mkdir -p "$lg/site" "$lg/local/logs" "$lg/logs" "$lg/guest"
+  cp deploy/nginx/site-local-examples/logs/apache-logs.conf "$lg/local/logs/"
+  printf 'hello from the site\n' >"$lg/site/page.html"
+  cat >"$lg/stub.conf" <<'EOT'
+server {
+  listen 127.0.0.1:4200;
+  root /stub;
+  if ($request_method = POST) { return 200 "posted\n"; }
+  location / { try_files /page.html =404; }
+}
+EOT
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$lg/stub.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$lg/site:/stub:ro" nginx:alpine)
+  containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
+  server=$(docker run -d --network "container:$stub" "$@" -v "$lg/local:/etc/nginx/site-local:ro" \
+    -v "$lg/logs:/var/log/reactome" -v "$lg/guest:/var/log/reactome-guest-ip" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/ 2>/dev/null && break
+    sleep 0.2
+  done
+  : >"$lg/want"
+  # The readiness requests' lines are not compared.
+  local skip
+  skip=$(wc -l <"$lg/logs/extended_log")
+  # Asks for $2 ($1 the visitor, `-` for none: from loopback, not Cloudflare),
+  # with curl's options after it; adds to $lg/want the line Apache would write,
+  # from what curl says it sent and received: $3 the request line, $4 the
+  # referer, $5 the user agent and $6 the content length as logged.
+  local ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+  ask() {
+    local visitor=$1 url=$2 request=$3 referer=$4 agent=$5 length=$6 from=173.245.48.1 sizes code bytes sent
+    local header=(-H "CF-Connecting-IP: $visitor")
+    shift 6
+    if [ "$visitor" = - ]; then
+      from=127.0.0.1
+      header=()
+    fi
+    sizes=$(docker exec "$stub" curl -sk --http1.1 -m 5 -o /dev/null \
+      -w '%{http_code} %{size_download} %{size_request}' \
+      --resolve "reactome.org:443:$from" --resolve "reactome.org:80:$from" \
+      "${header[@]}" "$@" "$url")
+    # size_request: the request line, headers and body, which is %I.
+    read -r code bytes sent <<<"$sizes"
+    [ "$bytes" != 0 ] || bytes=-
+    [ "$visitor" != - ] || visitor=127.0.0.1
+    printf '%s - - [TIME] "%s" %s %s "%s" "%s" "%s" "-" %s MS\n' "$visitor" "$request" "$code" "$bytes" \
+      "$referer" "$agent" "$length" "$sent" >>"$lg/want"
+  }
+  local page=https://reactome.org/content/detail/R-HSA-1456454
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' - "$ua" - -A "$ua"
+  # The page's ETag, from the stand-in itself (so not logged), for a 304.
+  etag=$(docker exec "$stub" curl -s -m 5 -D - -o /dev/null http://127.0.0.1:4200/ | tr -d '\r' |
+    sed -n 's/^[Ee][Tt]ag: //p')
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' https://reactome.org/x.css "$ua" - \
+    -A "$ua" -e https://reactome.org/x.css -H "If-None-Match: $etag"
+  ask 2001:db8::7 https://reactome.org/admin/x 'GET /admin/x HTTP/1.1' - "$ua" - -A "$ua"
+  ask 203.0.113.7 http://reactome.org/PathwayBrowser/ 'GET /PathwayBrowser/ HTTP/1.1' - "$ua" - -A "$ua"
+  ask 203.0.113.7 'https://reactome.org/content/query?q=%E6%B2%88' 'POST /content/query?q=%E6%B2%88 HTTP/1.1' \
+    - "$ua" 9 -A "$ua" -d 'q=pathway'
+  ask 203.0.113.7 https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - - - -H 'User-Agent:'
+  # Escaped as nginx escapes, not as Apache does (a declared difference).
+  ask 203.0.113.7 https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - \
+    'say \x22hi\x22 \x5C \xC3\xA9' - -A 'say "hi" \ é'
+  # From an address that is not Cloudflare's, the header is not believed.
+  ask - https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - "$ua" - -A "$ua" \
+    -H 'CF-Connecting-IP: 203.0.113.9'
+  for path in /chat/guest/user '/chat/guest/user?x=1' /chat/guest/users /chat/guest/user/ /chat/guest/; do
+    ask 198.51.100.4 "https://reactome.org$path" "GET $path HTTP/1.1" - "$ua" - -A "$ua"
+  done
+  sleep 0.5
+  sed -E 's#\[[0-9]{2}/[A-Z][a-z]{2}/[0-9]{4}:[0-9]{2}:[0-9]{2}:[0-9]{2} \+0000\]#[TIME]#; s/ [0-9]+$/ MS/' \
+    "$lg/logs/extended_log" 2>/dev/null | tail -n +"$((skip + 1))" >"$lg/got" || true
+  if ! diff "$lg/want" "$lg/got" >"$lg/diff"; then
+    echo "extended_log: lines unlike Apache's (< Apache's, > written):"
+    sed 's/^/  | /' "$lg/diff"
+    failed=1
+  fi
+  want='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+0000 198\.51\.100\.4$'
+  n=$(grep -cE "$want" "$lg/guest/guest_ip_log" 2>/dev/null || true)
+  if [ "$n" != 2 ] || [ "$(wc -l <"$lg/guest/guest_ip_log")" != 2 ]; then
+    echo "guest_ip_log: want two lines like $want, for /chat/guest/user with and without a query:"
+    sed 's/^/  | /' "$lg/guest/guest_ip_log" 2>/dev/null
+    failed=1
+  fi
+  # The chat's upstream is not running here, so nginx has something to say.
+  if ! grep -q 'connect() failed' "$lg/logs/error_log" 2>/dev/null; then
+    echo "error_log: no line for the chat upstream that refused"
+    failed=1
+  fi
+
+  # A rotation as logrotate makes one (rename, `create 664 www-data <group>`),
+  # then the example stanza's postrotate, run as written but for the
+  # container's name.
+  n=$(wc -l <"$lg/logs/extended_log")
+  docker exec "$server" sh -c 'cd /var/log/reactome && for f in extended_log error_log; do
+    mv $f $f-2026-12-05 && touch $f && chown 33:1001 $f && chmod 664 $f; done'
+  if ! sed -n '/^ *postrotate$/,/^ *endscript$/p' deploy/nginx/site-local-examples/logs/logrotate |
+    sed '1d;$d' | sed "s/websiteangular-nginx-1/$server/g" | sh >"$lg/postrotate" 2>&1; then
+    echo "the example's postrotate failed:"
+    sed 's/^/  | /' "$lg/postrotate"
+    failed=1
+  fi
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' - "$ua" - -A "$ua"
+  sleep 0.5
+  if [ "$(wc -l <"$lg/logs/extended_log-2026-12-05")" != "$n" ] || [ "$(wc -l <"$lg/logs/extended_log")" != 1 ]; then
+    echo "after the rotation, the new line went to the rotated file, or nowhere"
+    failed=1
+  fi
+  for f in extended_log error_log; do
+    got=$(stat -c '%u:%g %a' "$lg/logs/$f")
+    if [ "$got" != '33:1001 664' ]; then
+      echo "after the rotation, $f is $got, not 33:1001 664 as logrotate made it"
+      failed=1
+    fi
+  done
+
+  # %{ms}T from $request_time, for times a quick test cannot take: the map
+  # itself, its input moved to the query (one line, or the test is not testing
+  # what it says).
+  sed 's/^map \$request_time \$apache_request_ms {$/map $arg_t $apache_request_ms {/' \
+    deploy/nginx/common/logs.conf >"$lg/ms.conf"
+  if [ "$(diff deploy/nginx/common/logs.conf "$lg/ms.conf" | grep -c '^>')" != 1 ]; then
+    echo "logs.conf has no \`map \$request_time \$apache_request_ms {\` line to test"
+    return 1
+  fi
+  printf 'include /test/ms.conf;\nserver {\n  listen 127.0.0.1:8099;\n  location / { return 200 "$apache_request_ms"; }\n}\n' \
+    >"$lg/ms-server.conf"
+  local ms
+  ms=$(docker run -d --network none -v "$lg/ms.conf:/test/ms.conf:ro" \
+    -v "$lg/ms-server.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$ms")
+  for _ in $(seq 50); do
+    docker exec "$ms" curl -s -m 2 -o /dev/null http://127.0.0.1:8099/ 2>/dev/null && break
+    sleep 0.2
+  done
+  while read -r t want; do
+    got=$(docker exec "$ms" curl -s -m 2 "http://127.0.0.1:8099/?t=$t")
+    if [ "$got" != "$want" ]; then
+      echo "%{ms}T for $t s: $got, not $want"
+      failed=1
+    fi
+  done <<EOT
+0.000 0
+0.001 1
+0.027 27
+0.100 100
+1.234 1234
+10.005 10005
+123.000 123000
+EOT
+  return $failed
+}
+
+# With no log files named, nothing changes: the image's own access log goes to
+# the container's output in its own format, and no file is written.
+logs_unchanged() {
+  local image=$1
+  shift
+  local server got
+  server=$(docker run -d --network none "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$server" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/admin/probe 2>/dev/null && break
+    sleep 0.2
+  done
+  sleep 0.5
+  got=$(docker logs "$server" 2>/dev/null | grep -c '"GET /admin/probe HTTP/[0-9.]*" 403 [0-9]* "-" "curl/[^"]*" "-"$' || true)
+  if [ "$got" = 0 ]; then
+    echo "the container's output has no access line in the image's own format"
+    docker logs "$server" 2>&1 | tail -3
+    return 1
+  fi
+  got=$(docker exec "$server" find /var/log/reactome /var/log/reactome-guest-ip -type f)
+  if [ -n "$got" ]; then
+    echo "log files written with none named: $got"
+    return 1
+  fi
+}
+
 status=0
 for env in dev release production; do
   # Every certificate and key the configuration names, made under $work.
@@ -422,6 +619,22 @@ for env in dev release production; do
       echo "ok   $env: /download/ is the download site's, at this address"
     else
       echo "FAIL $env: /download/ through the download site"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = production ]; then
+    if apache_logs "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: the server's log files, as Apache wrote them, and their rotation"
+    else
+      echo "FAIL $env: the server's log files"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+    if logs_unchanged "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: with no log files named, the access log is the container's output, as before"
+    else
+      echo "FAIL $env: with no log files named"
       sed 's/^/     /' "$work/out"
       status=1
     fi

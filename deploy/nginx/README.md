@@ -203,6 +203,23 @@ and how a server uses it in [`deploy/release-server`](../release-server/README.m
 The certbot webroot (`CERTBOT_WEBROOT`) is mounted at `/var/www/certbot`, where every
 configuration serves the challenge path.
 
+## Log files: the old web server's, in its formats
+
+nginx's access log is the container's output. A server whose old web server wrote log
+files that are rotated, uploaded and analysed names them in its site-local `logs/` folder,
+and nginx writes them as that server did (`common/logs.conf`, spec 032 T040): every request,
+http and https, in Apache's `combined_format` (`extended_log`), nginx's own messages from
+warnings up (`error_log`), and the visitor's address for each new guest chat in Apache's
+`minimal_ip_log` (`guest_ip_log`, in a folder of its own). The folders are compose's mounts,
+`NGINX_LOG_DIR` and `NGINX_GUEST_IP_LOG_DIR`; the example, and the logrotate stanza whose
+`postrotate` reopens nginx's logs, are in
+[`site-local-examples/logs/`](site-local-examples/logs). nginx's workers run as uid 33, the
+owner logrotate gives each new file, because a reopen would otherwise hand the file to the
+workers' user. Where nginx's lines still differ from Apache's (escaping, the time of a long
+request, a client that leaves early) is in
+[`documentation/declared-differences.md`](../../documentation/declared-differences.md).
+`test-config.sh` runs it for real: each line compared with Apache's, and a rotation.
+
 ## /download/: the download site at the site's own address
 
 `/download/...` is the download site's (download.reactome.org), on beta and production

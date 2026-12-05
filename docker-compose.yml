@@ -578,6 +578,13 @@ services:
       # The server's own nginx configuration (release.conf includes it). Unset,
       # an empty folder, and the configuration is what the repository says.
       - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}:/etc/nginx/site-local:ro
+      # The server's log files, written only when its site-local folder names
+      # them (logs/*.conf; common/logs.conf, specs/032 T040): the rotated logs,
+      # and the guest chats' addresses, which are kept in a folder of their own.
+      # Unset, volumes nothing writes to, and the access log is the container's
+      # output alone, as before.
+      - ${NGINX_LOG_DIR:-nginx-logs-unset}:/var/log/reactome
+      - ${NGINX_GUEST_IP_LOG_DIR:-nginx-guest-ip-log-unset}:/var/log/reactome-guest-ip
 
 networks:
   # Created by the chatbot's own stack, not by this one -- declared external so
@@ -597,6 +604,10 @@ volumes:
   # content-node's fallbacks when its two folders are unset; never written to.
   psicquic-cache-unset:
   custom-interactors-unset:
+  # nginx's when its two log folders are unset (above); written to only if a
+  # server names log files without setting them.
+  nginx-logs-unset:
+  nginx-guest-ip-log-unset:
   graphdb-release98:
   graphdb-logs:
   graphdb-unused:

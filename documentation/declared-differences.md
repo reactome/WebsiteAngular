@@ -12,7 +12,7 @@ reports the difference as intended and reports its disappearance as news
 
 This page gathers every declared difference into one register. It does not
 replace the sources: each row links to the place the difference is recorded,
-which stays the authority. Compiled 6 Nov 2026, and updated since (SBGN and the website's event PDF, 7 Nov 2026; search, diagram and reaction images, PowerPoint, 8 Nov 2026; the analysis report's comparisons and its routing to pdf-export, 14 Nov 2026; the ORCID claim, as specified, 17 Nov 2026, and its old pages, 2 Dec 2026; the report's human check, 23 Nov 2026; `Accept`, 27 Nov 2026; the PSICQUIC interactors, 30 Nov 2026; multi-byte text, 1 Dec 2026; the custom interactors, 1 Dec 2026; a custom PSICQUIC service's failures as 502 and 504, 1 Dec 2026; a registry PSICQUIC service's and Europe PMC's failures as 502, 503 and 504, 1 Dec 2026).
+which stays the authority. Compiled 6 Nov 2026, and updated since (SBGN and the website's event PDF, 7 Nov 2026; search, diagram and reaction images, PowerPoint, 8 Nov 2026; the analysis report's comparisons and its routing to pdf-export, 14 Nov 2026; the ORCID claim, as specified, 17 Nov 2026, and its old pages, 2 Dec 2026; the report's human check, 23 Nov 2026; `Accept`, 27 Nov 2026; the PSICQUIC interactors, 30 Nov 2026; multi-byte text, 1 Dec 2026; the custom interactors, 1 Dec 2026; a custom PSICQUIC service's failures as 502 and 504, 1 Dec 2026; a registry PSICQUIC service's and Europe PMC's failures as 502, 503 and 504, 1 Dec 2026; the web server's log files, 5 Dec 2026).
 
 **Terms used here**
 
@@ -54,7 +54,8 @@ which stays the authority. Compiled 6 Nov 2026, and updated since (SBGN and the 
 | [SBGN (sbgn-exporter)](#sbgn-sbgn-exporter)                                           |           8 | Website's SBGN merged, routed on beta; bulk file not switched       |
 | [Pathway PDFs (pdf-export spec 001)](#pathway-pdfs-pdf-export-spec-001)               |          19 | Website's PDF live on beta; book not switched                       |
 | [Analysis report PDF (pdf-export spec 002)](#analysis-report-pdf-pdf-export-spec-002) |          21 | Live on beta (spec 010 T066)                                        |
-| **Total**                                                                             |     **186** |                                                                     |
+| [Web server: log files](#web-server-log-files)                                        |           4 | Merged; written once a server names its log files                   |
+| **Total**                                                                             |     **190** |                                                                     |
 
 Then: [things that look like differences but are not](#not-differences),
 and [decisions still open](#decisions-still-open).
@@ -428,6 +429,21 @@ differ by T019, was a bug in the new report and now matches today's.
 | The PDF's `Content-Type`                                                  | `application/pdf;charset=UTF-8`                                      | `application/pdf`                                                             | Bug fix (a PDF has no charset)             |
 | Each report's timing, with the client's address and browser               | Sent to a separate reporting service                                 | Not sent; one log line per report, with no submitted identifier or client     | Design (FR-211)                            |
 | The website's "PDF Result" button                                         | Downloads the address's answer                                       | Opens the address in a new tab, whose page asks again until the PDF downloads | Design (spec 002 plan, step 8; T021)       |
+
+## Web server: log files
+
+On reactome.org nginx replaces Apache, and writes the log files Apache wrote, in
+its formats, so their rotation, upload and analysis go on unchanged (spec 032
+T040; `deploy/nginx/common/logs.conf`). Every field of each line is Apache's,
+compared line by line in `deploy/nginx/test-config.sh`, except as below. Here
+**Java** reads as **Apache** and **New** as **nginx**.
+
+| What                                                                       | Apache                                                                                                     | nginx                                                                                                       | Why                                                                                                                                                                                    | Decided              | Status | Source                                                |
+| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- | ------ | ----------------------------------------------------- |
+| A `"`, `\` or byte outside printable ASCII in the request line or a header | `\"` and `\\`; `\n`, `\r`, `\t`, `\b`, `\v`; any other as `\xhh`, lower case (httpd's `ap_escape_logitem`) | `\x22`, `\x5C`, and every other as `\xHH`, upper case (`say "hi"` is `say \x22hi\x22`; `é` is `\xC3\xA9`)   | Platform: nginx has no Apache escaping; matching it would need a script run on every request (njs). Rare (a request line is percent-encoded), and a parser of quoted fields reads both | T040, 5 Dec 2026     | Merged | [spec 032 T040](../specs/032-release-server/tasks.md) |
+| The time of a line (`%t`, and `guest_ip_log`'s time)                       | When the request arrived                                                                                   | When the line is written, at the end: later by the request's duration (`%{ms}T`), seconds for a long stream | Platform: nginx gives the time only as the line is written                                                                                                                             | T040, 5 Dec 2026     | Merged | [spec 032 T040](../specs/032-release-server/tasks.md) |
+| A client that closes before the answer is sent                             | The status the answer had                                                                                  | `499`, nginx's own code for it                                                                              | Platform: nginx's `$status`                                                                                                                                                            | T040, 5 Dec 2026     | Merged | [spec 032 T040](../specs/032-release-server/tasks.md) |
+| `error_log`                                                                | Apache's format, `LogLevel warn`                                                                           | nginx's own format, from warnings up, in the same folder                                                    | Design: the file is archived, never read by a program                                                                                                                                  | The user, 5 Dec 2026 | Merged | [spec 032 T040](../specs/032-release-server/tasks.md) |
 
 ## Not differences
 
