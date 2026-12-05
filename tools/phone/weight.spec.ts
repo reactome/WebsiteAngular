@@ -95,6 +95,12 @@ describe('the table', () => {
       ].join('\n')
     );
   });
+  it('leaves a line in a code block alone, though it starts with a bar', () => {
+    const fenced = '```sh\n| not a table |\n```\n\n| Page | A |\n| ---- | -: |\n| Home | 1 |\n';
+    expect(setColumn(fenced, 'B', new Map([['Home', '2']]))).toBe(
+      '```sh\n| not a table |\n```\n\n| Page |   A |   B |\n| ---- | --: | --: |\n| Home |   1 |   2 |\n'
+    );
+  });
 });
 
 describe('the command line', () => {

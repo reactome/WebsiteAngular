@@ -29,11 +29,20 @@ accessions) on the site to make the results page's token.
 
 **The instrument, checked (T001).** "5 Dec (design pass)" is the design
 pass's script, whose numbers the spec's table rounds; "Before (main)" is this
-script on 5 Dec, against `main` with one preview change to the page
-background (its tile was already among the design pass's requests). Every page is within 5% of the design
-pass: Home +2.8%, Search +2.9%, the protein +1.4%, the pathway +3.3%, the
-rest within 0.4%. The four that differ differ by one file: jsDelivr sent the
-3D viewer's script (`pdbe-molstar-plugin.js`) as 1.16 MB to those four pages
-in the design pass and as 1.44 MB to all eight here, as it did to the other
-four then. The content delivery network's compression varies, not the site;
-T006 takes that file off every page.
+script on 5 Dec, against `main` with one preview change to the page background
+(its tile was already among the design pass's requests). Every page is within
+5% of the design pass, by bytes: Home +2.8%, Search +2.9%, the protein +1.4%,
+the pathway +3.3%, the diagram +0.5%, the results +0.3%, the other two
+unchanged.
+
+- **Home, Search and the pathway** differ by one file, with the same requests:
+  jsDelivr sent the 3D viewer's script (`pdbe-molstar-plugin.js`) to these
+  pages in the design pass as 1.16 MB, and here as 1.44 MB, as it sent it then
+  to the Pathway Browser's pages. The content delivery network's compression
+  varies, not the site; T006 takes the file off every page.
+- **The protein page** has the same 0.28 MB more for that script, and 0.16 MB
+  and two requests less of something else, not traced: the design pass kept
+  only each page's twelve largest responses, and the difference is not among
+  them.
+- **The diagram and the results** each made one request more (52 KB and 33 KB),
+  not traced either; both are well inside the 5%.

@@ -109,7 +109,12 @@ export function setColumn(
   values: ReadonlyMap<string, string>
 ): string {
   const lines = markdown.split('\n');
-  const start = lines.findIndex((l) => l.trimStart().startsWith('|'));
+  // A line in a fenced code block is never the table, though it starts with a bar.
+  let fenced = false;
+  const start = lines.findIndex((l) => {
+    if (/^\s*(```|~~~)/.test(l)) fenced = !fenced;
+    return !fenced && l.trimStart().startsWith('|');
+  });
   let end = start;
   while (end !== -1 && end < lines.length && (lines[end] ?? '').trimStart().startsWith('|')) end++;
   const table =
