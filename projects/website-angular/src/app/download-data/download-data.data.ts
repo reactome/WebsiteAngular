@@ -259,16 +259,21 @@ export const PATHWAY_DOWNLOADS: DownloadItem[] = [
 
 // ── Diagram Downloads ───────────────────────────────────────────────────────
 
+// From release 99 the release draws these in the website's own style, through
+// its render service, as SVG only: there is no PNG archive. A single diagram can
+// still be downloaded as PNG from the Pathway Browser's download tab.
 export const DIAGRAM_DOWNLOADS: DownloadItem[] = [
   {
     label: 'Human Pathway Diagrams (SVG)',
     file: 'diagrams.svg.tgz',
-    description: 'SVG format pathway diagrams for Homo sapiens.',
+    description:
+      "One SVG per human pathway that has its own diagram or illustration, named {stId}.svg, drawn in the website's current style. A single diagram can also be downloaded as PNG from the Pathway Browser.",
   },
   {
-    label: 'Human Pathway Diagrams (PNG)',
-    file: 'diagrams.png.tgz',
-    description: 'PNG format pathway diagrams for Homo sapiens.',
+    label: 'Pathway Browser Figures (SVG)',
+    file: 'figures.svg.tgz',
+    description:
+      "Every figure The Reactome Book prints for Homo sapiens (about 19,000), one SVG per event ({stId}.svg): each pathway's diagram or illustration, each sub-pathway highlighted in its parent's diagram, and each reaction. Includes figures.jsonl, a manifest giving each figure's kind, the diagram it was drawn from and what is highlighted.",
   },
 ];
 
