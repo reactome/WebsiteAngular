@@ -28,9 +28,11 @@ accessions) on the site to make the results page's token.
 | Analysis results                 |       9.75 MB (119) |  9.78 MB (120) |    2.04 MB (117) |              79% |
 
 "Before (main)" and "After US1 (beta)" are the same script against the same
-kind of deployment (`main` with one preview change to the page background), so
+kind of deployment (`main` with one preview change to the page background;
+the after one also has a change to the About pages, none of the eight), so
 they compare; "Less than before" is the after column against "Before (main)",
-by bytes, and is not rewritten by the script. The two columns T006 measured on
+by bytes. The script does not rewrite it and puts a new column to its right:
+a later run (T039's) updates it or moves it. The two columns T006 measured on
 a local build are kept [below](#t006-the-3d-viewer-on-demand), apart, because
 they compare only with each other.
 
@@ -38,9 +40,8 @@ they compare only with each other.
 
 "After US1 (beta)" is one run on 5 Dec, after T004–T012, T041 and T042 had
 reached the deployment. An earlier run that day gave the same numbers on six
-pages, and 3.09 MB for the protein page and 1.93 MB for the results page: the
-two differ in how much of the structure and of the analysis arrives inside
-the window.
+pages, and 3.09 MB for the protein page and 1.93 MB for the results page,
+the two pages whose loading is still going on when the window closes.
 
 - **SC-001, at least 70% less on Home, the protein page and a diagram: met
   for Home (84% less, 9.64 to 1.56 MB) and the diagram (81% less, 10.81 to
@@ -60,11 +61,14 @@ the window.
   Icons, 128,616 bytes, 5,565,620 together (both fetched again from Google
   Fonts on 5 Dec with the same phone user agent, using the requests `main` made
   before T005). Against the Symbols file alone it is also 97.6% smaller. That
-  no icon shows as its name was checked page by page in T005 (#1202) and is
-  held by `tools/icons/`'s check of the list against the names the site uses.
+  no icon shows as its name rests on `tools/icons/`'s check that every name the
+  site uses, including those built at run time (its `dynamic` list), is in the
+  font's request, and on T005's pictures of the pages whose icons changed; T039
+  checks every page by eye.
 - **The other pages** are 79–88% lighter. Search for TP53 still fetches the
-  site's search index (276 KB), as it must (T012), and the analysis pages carry
-  the analysis's own data.
+  site's search index (0.26 MB), as it must (T012); the analysis form keeps
+  its animation player's WebAssembly (0.37 MB), because it opens on the
+  Qualitative tab (T009); the results page carries the analysis's own data.
 
 ## The instrument, checked (T001)
 
