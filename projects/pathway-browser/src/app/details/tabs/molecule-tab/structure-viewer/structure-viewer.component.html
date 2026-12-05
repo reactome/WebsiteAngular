@@ -23,7 +23,27 @@
             </mat-form-field>
           </div>
         }
-        <div class="structure-container" #viewer [hidden]="!isProtein()"></div>
+        @if (isProtein()) {
+          @switch (viewerState()) {
+            @case ('loading') {
+              <div class="viewer-state" role="status">
+                <mat-progress-spinner
+                  mode="indeterminate"
+                  diameter="32"
+                  aria-label="Loading the 3D viewer"
+                ></mat-progress-spinner>
+              </div>
+            }
+            @case ('failed') {
+              <div class="viewer-state" role="status">
+                <span>The 3D viewer did not load.</span>
+                <button mat-button type="button" (click)="retry()">Try again</button>
+              </div>
+            }
+          }
+        }
+        <!-- Kept in the page when the viewer's files fail, so a retry has somewhere to draw. -->
+        <div class="structure-container" #viewer [hidden]="!isProtein() || viewerState() === 'failed'"></div>
       }
 
       @if (chebiStructureSVGData.value() && isChemical()) {
