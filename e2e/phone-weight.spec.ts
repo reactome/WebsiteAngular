@@ -363,9 +363,29 @@ test.describe('The animation player, on demand (T009)', () => {
     const next = form.locator('button:visible', { hasText: 'Next' });
     await expect(next).toBeEnabled({ timeout: LOAD });
     await next.click();
-    await form.getByRole('checkbox', { name: 'Include Interactors' }).hover();
+    // Still until pointed at: it is built paused, on its first frame.
     const illustration = form.locator('.illustration canvas');
     await expect(illustration).toBeVisible();
+    await expect.poll(() => moving(illustration), { timeout: LOAD }).toBe(false);
+    await form.getByRole('checkbox', { name: 'Include Interactors' }).hover();
     await expect.poll(() => moving(illustration), { timeout: LOAD }).toBe(true);
+  });
+
+  test('a form opened on another tab fetches the player when Qualitative is picked', async ({
+    page,
+  }) => {
+    test.setTimeout(2 * 60 * 1000);
+    const seen = lottieRequests(page);
+    await page.goto('/PathwayBrowser/R-HSA-9679191?analysisTab=species');
+    await expect(page.locator('cr-species-analysis .species-button').last()).toBeVisible({
+      timeout: LOAD,
+    });
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+
+    await page.getByRole('tab', { name: /Qualitative/ }).click();
+    await expect
+      .poll(() => seen.some((url) => /dotlottie/.test(url)), { timeout: LOAD })
+      .toBe(true);
   });
 });
