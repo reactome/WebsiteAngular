@@ -387,3 +387,80 @@ export function problems(list: IconList, uses: Uses, root: string = ROOT): strin
   if (sorted.join() !== list.names.join()) found.push('order: the names are not sorted and unique');
   return found;
 }
+
+/**
+ * The font's axes, cut to the ranges the site draws with (spec 034 T005,
+ * measured in its styles): `opsz` follows an icon's size from 20, the font's
+ * floor, to 48 (the Home page's tool cards); `wght` 300 (those cards), 400
+ * and 500 (the article page's links); `FILL` 0 and 1 (the menu, the tables'
+ * icons); `GRAD` 0 only.
+ */
+const FONT_AXES = 'opsz,wght,FILL,GRAD@20..48,300..500,0..1,0';
+
+/**
+ * Google Fonts' stylesheet for Material Symbols Rounded, with only these icons
+ * and the axes above. The names go in the list's order, sorted: Google refused
+ * this list unsorted (400), though it takes a short one either way.
+ */
+export function fontRequest(names: readonly string[]): string {
+  return (
+    'https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:' +
+    `${FONT_AXES}&icon_names=${names.join(',')}`
+  );
+}
+
+/** The Google Fonts stylesheets a page or a script asks for. */
+export function fontRequests(source: string): string[] {
+  return [...source.matchAll(/https:\/\/fonts\.googleapis\.com\/[^'"\s)<>]+/g)].map((match) =>
+    match[0].replaceAll('&amp;', '&')
+  );
+}
+
+/** Each axis's range in the request: `opsz` → [20, 48], `GRAD` → [0, 0]. */
+function axisRanges(): Map<string, [number, number]> {
+  const [axes = '', ranges = ''] = FONT_AXES.split('@');
+  const found = new Map<string, [number, number]>();
+  const values = ranges.split(',');
+  axes.split(',').forEach((axis, i) => {
+    const [low = '', high = low] = (values[i] ?? '').split('..');
+    found.set(axis, [Number(low), Number(high)]);
+  });
+  return found;
+}
+
+/** The stylesheets the check reads for the variations they ask for. */
+export function styleSources(root: string = ROOT): Map<string, string> {
+  const found = new Map<string, string>();
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+      const rel = path.posix.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (!SKIP_DIRS.has(entry.name)) walk(rel);
+      } else if (/\.(scss|css)$/.test(entry.name)) {
+        found.set(rel, readFileSync(path.join(root, rel), 'utf8'));
+      }
+    }
+  };
+  for (const dir of SOURCES) if (existsSync(path.join(root, dir))) walk(dir);
+  return found;
+}
+
+/**
+ * A variation a stylesheet asks for that the font request cuts away: it would
+ * be clamped to the range's end and draw differently. `opsz` under the font's
+ * own floor (20) was clamped by the whole font too, so it is not one.
+ */
+export function axisProblems(styles: Map<string, string>): string[] {
+  const ranges = axisRanges();
+  const found: string[] = [];
+  for (const [file, source] of styles)
+    for (const match of source.matchAll(/'(wght|opsz|GRAD|FILL)'\s+(-?\d+(?:\.\d+)?)/g)) {
+      const [, axis = '', raw = ''] = match;
+      const value = Number(raw);
+      const [low, high] = ranges.get(axis) ?? [Number.NaN, Number.NaN];
+      const underFloor = axis === 'opsz' && value < low && low === 20;
+      if (!(value >= low && value <= high) && !underFloor)
+        found.push(`axis: ${file} asks for '${axis}' ${raw}, outside the font's ${low}..${high}`);
+    }
+  return found;
+}

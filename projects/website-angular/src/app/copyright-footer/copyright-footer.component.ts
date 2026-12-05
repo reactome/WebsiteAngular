@@ -1,13 +1,12 @@
 import { Component, OnInit } from '@angular/core';
 
-import { MatIcon } from '@angular/material/icon';
 import { NavLink } from '../../types/link';
 import { EXTERNAL_LINKS } from '../../config/external-links'; // NEW import
 
 @Component({
   selector: 'app-copyright-footer',
   standalone: true,
-  imports: [MatIcon],
+  imports: [],
   templateUrl: './copyright-footer.component.html',
   styleUrl: './copyright-footer.component.scss',
 })

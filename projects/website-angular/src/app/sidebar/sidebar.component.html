@@ -14,7 +14,7 @@
       [attr.aria-expanded]="sidebarVisible()"
       [attr.aria-label]="sidebarVisible() ? 'Collapse sidebar' : 'Expand sidebar'"
     >
-      <mat-icon class="material-symbols-outlined">
+      <mat-icon>
         {{ sidebarVisible() ? 'chevron_left' : 'chevron_right' }}
       </mat-icon>
     </button>
@@ -24,7 +24,7 @@
         @if (sectionsMode()) {
           <div class="sidebar-header">
             @if (sectionsIcon()) {
-              <mat-icon class="material-symbols-outlined section-icon">{{ sectionsIcon() }}</mat-icon>
+              <mat-icon class="section-icon">{{ sectionsIcon() }}</mat-icon>
             }
             <h2 class="section-title">{{ sectionsTitle() }}</h2>
           </div>
@@ -40,7 +40,7 @@
         } @else {
           <div class="sidebar-header">
             @if (nav().icon) {
-              <mat-icon class="material-symbols-outlined section-icon">{{ nav().icon }}</mat-icon>
+              <mat-icon class="section-icon">{{ nav().icon }}</mat-icon>
             }
             <h2 class="section-title">{{ nav().title }}</h2>
           </div>
