@@ -79,7 +79,12 @@ function page({
     createElement: (tag) => fakeElement(tag),
     querySelector: () => null,
     // The page's own stylesheet links, and the font faces it has declared.
-    querySelectorAll: () => links.map((href) => ({ href })),
+    // A link is its address, a stylesheet's, or { href, rel, as }.
+    querySelectorAll: () =>
+      links.map((link) => {
+        const { href, rel = 'stylesheet', as } = typeof link === 'string' ? { href: link } : link;
+        return { href, rel, getAttribute: (name) => (name === 'as' ? (as ?? null) : null) };
+      }),
     baseURI: 'https://partner.example/gene/x',
     fonts: { forEach: (fn) => faces.forEach((family) => fn({ family })) },
   };
@@ -140,9 +145,12 @@ describe('the fonts the loader adds', () => {
       [WHOLE],
       [`https://fonts.googleapis.com/css2?family=Roboto&${ICONS}&display=block`],
       ['/fonts.css?family=Material%20Symbols%20Rounded'],
+      ['https://fonts.googleapis.com/css?family=Roboto|Material+Symbols+Rounded'],
+      [{ href: WHOLE, rel: 'preload', as: 'style' }],
+      [{ href: WHOLE, rel: 'alternate Stylesheet' }],
     ]) {
       const fonts = added({ links });
-      expect(fonts, links[0]).toHaveLength(1);
+      expect(fonts, JSON.stringify(links[0])).toHaveLength(1);
       expect(fonts[0]).toContain('family=Roboto');
     }
   });
@@ -159,6 +167,10 @@ describe('the fonts the loader adds', () => {
       { links: ['https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded+Extra'] },
       { links: ['https://fonts.googleapis.com/icon?family=Material+Icons'] },
       { links: [`${WHOLE}&icon_names=pets`] },
+      { links: [`${WHOLE}&text=pets`] },
+      { links: [{ href: WHOLE, rel: 'preconnect' }] },
+      { links: [{ href: WHOLE, rel: 'preload', as: 'font' }] },
+      { links: ['http://[bad'] },
       // A face the page's own cut declared: not the whole font.
       { links: [`${WHOLE}&icon_names=pets`], faces: ['Material Symbols Rounded'] },
       { faces: ['Material Symbols Outlined', 'Roboto'] },

@@ -77,19 +77,27 @@
     var family = 'Material Symbols Rounded';
     var whole = false;
     var cut = false;
-    var links = document.querySelectorAll('link[rel~="stylesheet"][href]');
+    // A stylesheet, or one preloaded to become one (rel=preload as=style).
+    var links = document.querySelectorAll('link[href]');
     for (var i = 0; i < links.length; i++) {
-      var url;
+      var rel = ' ' + (links[i].rel || '').toLowerCase() + ' ';
+      var sheet =
+        rel.indexOf(' stylesheet ') >= 0 ||
+        (rel.indexOf(' preload ') >= 0 && links[i].getAttribute('as') === 'style');
+      if (!sheet) continue;
       try {
-        url = new URL(links[i].href, document.baseURI);
+        var url = new URL(links[i].href, document.baseURI);
+        // icon_names or text: a cut of the font, not the whole of it.
+        var part = url.searchParams.has('icon_names') || url.searchParams.has('text');
+        // Google Fonts' first API listed families in one parameter, with |.
+        var families = url.searchParams.getAll('family').join('|').split('|');
+        for (var j = 0; j < families.length; j++) {
+          if (families[j].split(':')[0] !== family) continue;
+          if (part) cut = true;
+          else whole = true;
+        }
       } catch (e) {
-        continue;
-      }
-      var families = url.searchParams.getAll('family');
-      for (var j = 0; j < families.length; j++) {
-        if (families[j].split(':')[0] !== family) continue;
-        if (url.searchParams.has('icon_names')) cut = true;
-        else whole = true;
+        // An address or a URL this browser cannot read: not the font.
       }
     }
     if (whole || cut || !document.fonts) return whole;
