@@ -51,14 +51,23 @@ async function stubPictures(page: Page) {
   );
 }
 
-/** How far the page reaches past the right of the screen: 0 when it does not scroll sideways. */
+/**
+ * How far the page reaches past the right of the screen: 0 when it does not
+ * scroll sideways. Against `clientWidth`, which leaves out a vertical
+ * scrollbar, so overflow narrower than one is not missed where one is drawn.
+ */
 function sideways(page: Page): Promise<number> {
-  return page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  return page.evaluate(
+    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+  );
 }
 
 test.describe('No page scrolls sideways', () => {
   for (const { path, ready } of PAGES) {
     test(`${path} fits the screen at every width`, async ({ page }) => {
+      // One load per width, each allowed its own LOAD: the run's 60s would end
+      // the test before its waits could.
+      test.setTimeout(WIDTHS.length * LOAD);
       await stubPictures(page);
       const over: string[] = [];
       for (const width of WIDTHS) {

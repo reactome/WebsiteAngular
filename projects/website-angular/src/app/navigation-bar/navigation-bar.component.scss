@@ -275,7 +275,9 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   transform: translateX(0);
 }
 
-// Where the fade in starts from, now that the menu was not laid out before.
+// Where the fade in starts from, now that the menu was not laid out before. The
+// first time a submenu flips, placeSubmenu's measuring has already started it
+// from the right-hand side (no `.flip` yet), so it slides 4px the other way once.
 @starting-style {
   .dropdown-item.has-submenu:hover > .nested-dropdown-menu,
   .dropdown-item.has-submenu:focus-within > .nested-dropdown-menu {
