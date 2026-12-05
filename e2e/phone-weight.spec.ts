@@ -122,7 +122,8 @@ test.describe('The 3D viewer, on demand (T006)', () => {
 // for, and the browser fetched it for the analysis table. The site's build
 // leaves the library's copy out; the table's web-component build keeps it.
 
-const ROBOTO_MONO_TTF = /RobotoMono\.ttf/;
+// Any name the builder gives it: a production build hashes it (RobotoMono-<hash>.ttf).
+const ROBOTO_MONO_TTF = /RobotoMono[^/]*\.ttf/;
 
 test.describe('One Roboto Mono (T007)', () => {
   test("the analysis table is in Google's Roboto Mono, with no RobotoMono.ttf", async ({

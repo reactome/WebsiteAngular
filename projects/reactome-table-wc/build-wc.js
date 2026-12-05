@@ -11,10 +11,9 @@ const build = async () => {
     './dist/reactome-table-wc/browser/styles.css',
     'web-component-demo/reactome-table-styles.css'
   );
-  await fs.copy(
-    './projects/reactome-table/src/assets/fonts/RobotoMono.ttf',
-    'web-component-demo/media/RobotoMono.ttf' // where the stylesheet's url() points
-  );
+  // The font, under the name and in the folder the builder gave it, which is
+  // what the stylesheet's url() points at.
+  await fs.copy('./dist/reactome-table-wc/browser/media', 'web-component-demo/media');
   console.log('Files concatenated successfully!');
 };
 
