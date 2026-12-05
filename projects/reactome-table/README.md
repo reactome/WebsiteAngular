@@ -34,6 +34,8 @@ npm install --save reactome-table
 @use 'reactome-table';
 
 @include reactome-table.configure-table-globals();
+// A page that loads Roboto Mono itself leaves out the table's copy:
+// @include reactome-table.configure-table-globals($roboto-mono: false);
 
 // If You want to use a different symbol version from the default
 body {

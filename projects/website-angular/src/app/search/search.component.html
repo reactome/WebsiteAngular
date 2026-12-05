@@ -233,7 +233,7 @@
           <app-search-answer [query]="query" [askNow]="askNow" />
         }
         @if (loading) {
-          <div class="loading">Searching...</div>
+          <div class="searching">Searching...</div>
         }
         <!-- Above both outcomes: with no data results, the pages are the half
              that might have had some. -->
@@ -427,7 +427,7 @@ NOTE: This is an automatically generated message.
                     @if (!collapsedGroups[group.typeName]) {
                       <div
                         class="group-entries"
-                        [class.loading]="
+                        [class.refreshing]="
                           groupLoading[group.typeName] || (group.typeName === 'Protein' && proteinLoading)
                         "
                       >

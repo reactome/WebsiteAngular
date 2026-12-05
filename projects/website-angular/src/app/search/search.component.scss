@@ -52,7 +52,7 @@ $border-radius: 8px;
   }
 }
 
-.loading {
+.searching {
   text-align: center;
   padding: $spacing * 2;
   color: var(--on-surface-variant);
@@ -264,7 +264,7 @@ $border-radius: 8px;
 .group-entries {
   margin-top: 16px;
 
-  &.loading {
+  &.refreshing {
     opacity: 0.5;
     pointer-events: none;
   }
