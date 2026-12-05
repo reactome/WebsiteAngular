@@ -22,9 +22,9 @@ export const PHONE = '(max-width: 700px)';
 /**
  * The exporter's quality on a wider screen, and on a phone. Its only option
  * that sizes a picture: it takes no width, and every illustration is drawn on
- * the same 1600 x 1000 page, so 3 is 880 x 550 pixels (200-660 KB for these
- * pathways) and 2 is 520 x 325 (90-280 KB), about 1.6 pixels to each of a
- * 390-pixel phone's.
+ * the same 1600 x 1000 page, so 3 is 880 x 550 pixels (540 KB for V98's
+ * featured pathway) and 2 is 520 x 325 (220 KB), about 1.6 pixels to each of
+ * a 390-pixel phone's.
  */
 const QUALITY = 3;
 const PHONE_QUALITY = 2;
