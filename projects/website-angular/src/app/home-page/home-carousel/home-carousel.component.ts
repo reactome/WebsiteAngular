@@ -68,12 +68,15 @@ export class HomeCarouselComponent {
   readonly phone = PHONE;
 
   /**
-   * Slides whose pictures have been asked for: the one on show, and the next
-   * once it may soon be shown. Only the first is fetched as the page loads.
+   * Slides whose pictures have been asked for: the one on show, and the next.
+   * On a wider screen the next comes with it, as it always has; on a phone,
+   * only once it may soon be shown, so the page loads one picture.
    */
   private readonly wanted = signal<ReadonlySet<string>>(new Set());
   /** A finger on it, which may swipe or tap to the next slide. */
   readonly engaged = signal(false);
+  /** A phone's width, kept up to date as the window changes. */
+  private readonly onPhone = signal(false);
 
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly injector = inject(Injector);
@@ -89,15 +92,27 @@ export class HomeCarouselComponent {
     effect(() => {
       const slides = this.shown();
       const r = this.rotation;
-      // The next, before it is shown: when a turn is near, or the reader is at
-      // the controls (the pointer over them, focus in them, a finger on them).
-      const ahead = r.turnNear() || r.hovered() || r.focused() || this.engaged();
+      // The next, before it is shown: on a wider screen at once; on a phone
+      // when a turn is near, or the reader is at the controls (the pointer
+      // over them, focus in them, a finger on them).
+      const ahead = !this.onPhone() || r.turnNear() || r.hovered() || r.focused() || this.engaged();
       const ids = [r.index(), ...(ahead ? [r.next()] : [])].flatMap((i) => slides[i]?.stId ?? []);
       const wanted = this.wanted();
       if (ids.some((id) => !wanted.has(id))) this.wanted.set(new Set([...wanted, ...ids]));
     });
     this.turnOnlyWhenSeen();
+    this.followWidth();
     inject(DestroyRef).onDestroy(() => this.rotation.destroy());
+  }
+
+  /** Whether the screen is a phone's, now and as the window changes. */
+  private followWidth() {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(PHONE);
+    const update = () => this.onPhone.set(query.matches);
+    update();
+    query.addEventListener('change', update);
+    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', update));
   }
 
   /** Held while the tab is hidden or the carousel is scrolled out of view. */

@@ -311,7 +311,7 @@ async function expectRing(loading: Locator) {
 // quality 3 (880 x 550, 200-660 KB each) on every screen, and the next slide's
 // with the first, though hidden. On a phone they are asked for at quality 2
 // (520 x 325), the exporter's only option that sizes them, and the next only
-// when a turn is near or the reader comes to the controls.
+// when a turn is near or the reader comes to the controls. A desktop is unchanged.
 
 const CAROUSEL_PICTURE = /\/ContentService\/exporter\/diagram\/(R-HSA-\d+)\.png\?quality=(\d+)$/;
 
@@ -347,36 +347,57 @@ async function homeWithPicture(page: Page) {
     .toBe(true);
 }
 
-const SCREENS = [
-  { name: 'a 390 px phone', viewport: { width: 390, height: 844 }, touch: true, quality: '2' },
-  { name: 'a 320 px phone', viewport: { width: 320, height: 568 }, touch: true, quality: '2' },
-  { name: 'a 1280 px desktop', viewport: { width: 1280, height: 800 }, touch: false, quality: '3' },
+const PHONES = [
+  { name: 'a 390 px phone', viewport: { width: 390, height: 844 } },
+  { name: 'a 320 px phone', viewport: { width: 320, height: 568 } },
 ];
 
-test.describe('The home carousel, sized for the screen (T010)', () => {
-  for (const { name, viewport, touch, quality } of SCREENS) {
-    test.describe(name, () => {
-      // Not turning by itself, so nothing but a reason the code has asks for
-      // the next picture: a whole turn's interval and more, and only the first.
-      test.use({ viewport, isMobile: touch, hasTouch: touch, reducedMotion: 'reduce' });
+/** The pathway a slide opens, from its picture's link. */
+async function stIdOf(slide: Locator) {
+  const href = await slide.locator('a.home-hero-picture').getAttribute('href');
+  return href?.replace('/PathwayBrowser/', '');
+}
 
-      test(`Home fetches the first slide's picture alone, at quality ${quality}`, async ({
-        page,
-      }) => {
+test.describe('The home carousel, sized for the screen (T010)', () => {
+  for (const { name, viewport } of PHONES) {
+    test.describe(name, () => {
+      // Not turning by itself, so no turn asks for the next picture: only a
+      // reason the code should not have, such as loading it with the page.
+      test.use({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+
+      test("Home fetches the first slide's picture alone, at quality 2", async ({ page }) => {
         test.setTimeout(2 * 60 * 1000);
         const seen = await carouselPictures(page);
         await homeWithPicture(page);
-        await page.waitForTimeout(8_000);
-        const first = await page
-          .locator('.home-carousel-slide--current a.home-hero-picture')
-          .getAttribute('href');
+        // Late requests too: a lazy picture is asked for after the page's load.
+        await page.waitForTimeout(3_000);
+        const first = await stIdOf(page.locator('.home-carousel-slide--current'));
         expect(seen.map(({ stId, quality }) => ({ stId, quality }))).toEqual([
-          { stId: first?.replace('/PathwayBrowser/', ''), quality },
+          { stId: first, quality: '2' },
         ]);
         await expect(page.locator('.home-carousel-slide img')).toHaveCount(1);
       });
     });
   }
+
+  test.describe('a 1280 px desktop', () => {
+    test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+
+    test("Home fetches the first two slides' pictures at quality 3, as before", async ({
+      page,
+    }) => {
+      test.setTimeout(2 * 60 * 1000);
+      const seen = await carouselPictures(page);
+      await homeWithPicture(page);
+      await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
+      await page.waitForTimeout(3_000);
+      const slides = page.locator('.home-carousel-slide');
+      expect(seen.map(({ stId, quality }) => ({ stId, quality }))).toEqual([
+        { stId: await stIdOf(slides.nth(0)), quality: '3' },
+        { stId: await stIdOf(slides.nth(1)), quality: '3' },
+      ]);
+    });
+  });
 
   test.describe('a 390 px phone, turning', () => {
     test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
@@ -412,6 +433,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
     test('a finger on the carousel asks for the next picture before it is shown', async ({
       page,
     }) => {
+      test.setTimeout(2 * 60 * 1000);
       const seen = await carouselPictures(page);
       // Held, so only the finger asks.
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -426,6 +448,11 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
         'aria-label',
         /^1 of /
       );
+      // Asked for ahead, not in the first one's place: lazy, at no high priority.
+      const next = page.locator('.home-carousel-slide img').nth(1);
+      await expect(next).toHaveAttribute('loading', 'lazy');
+      await expect(next).not.toHaveAttribute('fetchpriority', 'high');
+      expect(seen[1]?.stId).toBe(await stIdOf(page.locator('.home-carousel-slide').nth(1)));
     });
   });
 });

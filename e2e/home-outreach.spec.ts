@@ -327,15 +327,14 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
     await expect(other).toHaveAttribute('inert', '');
     await expect(other).toHaveAttribute('aria-hidden', 'true');
   }
-  // The one on show is the page's largest picture, so it is asked for first.
-  // The next has none until a turn is near, or the reader comes to the
-  // controls (e2e/phone-weight.spec.ts, spec 034 T010), and then is not.
+  // Only the first two have pictures yet: the one on show and the next. The
+  // first is the page's largest picture, so it is asked for first; the next is
+  // not. (On a phone the next waits: e2e/phone-weight.spec.ts, spec 034 T010.)
   const pictures = page.locator('.home-carousel-slide img');
+  await expect(pictures).toHaveCount(2);
   await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
   await expect(pictures.first()).toHaveAttribute('loading', 'eager');
-  for (const later of (await pictures.all()).slice(1)) {
-    await expect(later).toHaveAttribute('loading', 'lazy');
-  }
+  await expect(pictures.nth(1)).toHaveAttribute('loading', 'lazy');
   // Pause first in the carousel's order, as the APG has it, then the rest.
   const order = await carousel.evaluate((region) =>
     [...region.querySelectorAll<HTMLElement>('a, button')]
