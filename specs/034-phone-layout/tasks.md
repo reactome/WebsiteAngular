@@ -23,7 +23,7 @@ description: 'Tasks for spec 034: phone layout'
 
 **Purpose**: the instrument that SC-001 and SC-002 are read with.
 
-- [ ] T001 Commit the 5 Dec measurement as `tools/phone/measure-weight.ts` (research, Measuring): Chromium at 390×844, a phone user agent, touch, cache disabled, CDP `encodedDataLength` per response, network idle plus 4 s, MB as 1,048,576 bytes, the eight pages of the spec's table. It takes the site's origin as an argument (and an analysis token for the results page, made by one small qualitative run if none is given), names no host, and writes the table to `specs/034-phone-layout/data-weight.md`. Add `phone` to `SERVICES` and the script to `RUN_ON_LOAD` in `tools/load.spec.ts`. Check the instrument first: run it against `main` and record that its numbers match the spec's 5 Dec table within 5% (or explain each difference) as the "before" column.
+- [x] T001 Commit the 5 Dec measurement as `tools/phone/measure-weight.ts` (research, Measuring): Chromium at 390×844, a phone user agent, touch, cache disabled, CDP `encodedDataLength` per response, network idle plus 4 s, MB as 1,048,576 bytes, the eight pages of the spec's table. It takes the site's origin as an argument (and an analysis token for the results page, made by one small qualitative run if none is given), names no host, and writes the table to `specs/034-phone-layout/data-weight.md`. Add `phone` to `SERVICES` and the script to `RUN_ON_LOAD` in `tools/load.spec.ts`. Check the instrument first: run it against `main` and record that its numbers match the spec's 5 Dec table within 5% (or explain each difference) as the "before" column. (#1200)
 
 ---
 
