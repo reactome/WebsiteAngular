@@ -2,10 +2,8 @@ const fs = require('fs-extra');
 const concat = require('concat');
 
 const build = async () => {
-  const files = [
-    './dist/reactome-table-wc/browser/main.js',
-    './dist/reactome-table-wc/browser/polyfills.js',
-  ];
+  // The build names no polyfills, so it writes no polyfills.js.
+  const files = ['./dist/reactome-table-wc/browser/main.js'];
 
   await fs.ensureDir('web-component-demo');
   await concat(files, 'web-component-demo/reactome-table-wc.js');
@@ -15,7 +13,7 @@ const build = async () => {
   );
   await fs.copy(
     './projects/reactome-table/src/assets/fonts/RobotoMono.ttf',
-    'web-component-demo/RobotoMono.ttf'
+    'web-component-demo/media/RobotoMono.ttf' // where the stylesheet's url() points
   );
   console.log('Files concatenated successfully!');
 };
