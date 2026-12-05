@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>A partner page with icons of its own</title>
+    <!-- With ?font=whole, the page loads the whole Material Symbols Rounded
+         itself, before the diagram's script, as Google Fonts' own snippet
+         does: the diagram must not replace it with its cut of the font. -->
+    <script>
+      window.EMBED = new URLSearchParams(location.search).get('embed') || 'http://localhost:4340/';
+      var axes = {
+        whole: 'opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200',
+        fixed: 'opsz,wght,FILL,GRAD@24,400,0,0',
+        // The diagram's own axes, so the two fonts' faces match in every
+        // descriptor and the later one, the diagram's, would win the family.
+        same: 'opsz,wght,FILL,GRAD@20..48,300..500,0..1,0',
+      }[new URLSearchParams(location.search).get('font')];
+      if (axes) {
+        document.write(
+          '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:' +
+            axes +
+            '" />'
+        );
+      }
+      document.write('<script src="' + EMBED + 'reactome-diagram.js"><\/script>');
+    </script>
+    <style>
+      .icon {
+        font-family: 'Material Symbols Rounded';
+        font-size: 24px;
+        line-height: 1;
+        font-feature-settings: 'liga';
+        white-space: nowrap;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Gene X: pathways</h1>
+    <!-- pets is not one of the diagram's icons; search is. -->
+    <p><span id="partner-icon" class="icon">pets</span> <span id="our-icon" class="icon">search</span></p>
+    <reactome-diagram id="diagram" pathway="R-HSA-69620" style="width: 900px; height: 520px"></reactome-diagram>
+  </body>
+</html>

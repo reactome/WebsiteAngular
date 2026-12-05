@@ -30,6 +30,8 @@ The element carries its own styles, inside its shadow root. What it cannot carry
 
 Without them the diagram still works, in fallback fonts and with its icons as words.
 
+The icon font the script adds is Material Symbols Rounded cut to the diagram's own icons. A page that already loads the whole Material Symbols Rounded (a stylesheet asking for the family without `icon_names`, or a face of the family it declares itself) keeps its own: the script adds no icon font, and the diagram's icons are drawn in the page's font, at the axes the page asked for (outlined, for example, where it fixes `FILL` at 0). Load that font before the script; one added after it still draws every icon, but the diagram's cut has then been downloaded for nothing. With the module form the page adds the fonts itself, so a page with the whole font needs only Roboto.
+
 ## Attributes and properties
 
 | Attribute           | Property           | Type                                                     | Meaning                                                                                                                   |
