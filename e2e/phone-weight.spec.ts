@@ -539,3 +539,61 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
     });
   });
 });
+
+// T012, the site's pages' search index: site-search-index.json is about 270 KB
+// on the wire (870 KB unpacked). Only the search page reads it, to add the
+// website's pages to a search's results, so it is fetched by the first search
+// with words in it: not by Home, not while a reader types in a search box
+// (whose suggestions come from the search service), not by the search page
+// before it has a query.
+
+const SITE_INDEX = /\/site-search-index\.json(\?|$)/;
+
+/** Every request for the site's search index from now on. */
+function siteIndexRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request) => {
+    if (SITE_INDEX.test(request.url())) seen.push(request.url());
+  });
+  return seen;
+}
+
+test.describe("The site's search index, at the first search (T012)", () => {
+  test('Home, typed in, fetches no site-search-index.json', async ({ page }) => {
+    const seen = siteIndexRequests(page);
+    await page.goto('/');
+    await expect(page.locator('app-copyright-footer .socials')).toBeVisible({ timeout: LOAD });
+    const box = page.locator('app-search-bar textarea');
+    await box.click();
+    await box.pressSequentially('apoptosis', { delay: 50 });
+    // The suggestions came: the typing was read.
+    await expect(page.locator('app-search-bar .suggestions-list li').first()).toBeVisible({
+      timeout: LOAD,
+    });
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test('the search page with no query fetches no site-search-index.json', async ({ page }) => {
+    const seen = siteIndexRequests(page);
+    await page.goto('/content/query');
+    await expect(page.locator('app-search-bar textarea')).toBeVisible({ timeout: LOAD });
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test("a search in the address fetches it once, and lists the website's pages", async ({
+    page,
+  }) => {
+    const seen = siteIndexRequests(page);
+    await page.goto('/content/query?q=pathway');
+    await expect(
+      page
+        .locator('.result-group')
+        .filter({ has: page.getByRole('heading', { name: /^Pages\b/ }) })
+        .locator('.search-entry')
+        .first()
+    ).toBeVisible({ timeout: LOAD });
+    expect(seen).toHaveLength(1);
+  });
+});
