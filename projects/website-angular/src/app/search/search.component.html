@@ -44,20 +44,23 @@
       </div>
     }
 
-    <button
-      #filtersToggle
-      class="filters-toggle-btn"
-      type="button"
-      aria-controls="search-filters"
-      [attr.aria-expanded]="filtersVisible"
-      (click)="toggleFilters()"
-    >
-      <span class="material-symbols-rounded">filter_list</span>
-      {{ filtersVisible ? 'Hide' : 'Show' }} filters
-      @if (getActiveFilters().length) {
-        <span class="filters-toggle-count">({{ getActiveFilters().length }})</span>
-      }
-    </button>
+    <!-- Nothing to filter when there are no results: the drawer is hidden then. -->
+    @if (!hasNoResults) {
+      <button
+        #filtersToggle
+        class="filters-toggle-btn"
+        type="button"
+        aria-controls="search-filters"
+        [attr.aria-expanded]="filtersVisible"
+        (click)="toggleFilters()"
+      >
+        <span class="material-symbols-rounded">filter_list</span>
+        {{ filtersVisible ? 'Hide' : 'Show' }} filters
+        @if (getActiveFilters().length) {
+          <span class="filters-toggle-count">({{ getActiveFilters().length }})</span>
+        }
+      </button>
+    }
 
     <div class="search-layout">
       <!-- Facet sidebar -->

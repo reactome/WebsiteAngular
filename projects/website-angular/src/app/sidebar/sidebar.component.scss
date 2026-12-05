@@ -148,6 +148,11 @@ $transition-speed: 0.25s;
   cursor: pointer;
 }
 
+// Shown only while the sidebar is a drawer (below).
+.sidebar-backdrop {
+  display: none;
+}
+
 // Mobile responsiveness
 // A drawer from the left edge. Closed, it is only its toggle, a tab at the
 // screen's edge: the drawer used to slide away with `transform`, and a
@@ -165,6 +170,9 @@ $transition-speed: 0.25s;
 
     &.collapsed {
       top: calc(50% - 22px);
+      // Under the site's header and its menu (998 and 999): the tab is always
+      // on the screen, and over the open menu it took taps meant for a row.
+      z-index: 997;
       width: auto;
       min-width: 0;
       height: auto;
@@ -179,9 +187,21 @@ $transition-speed: 0.25s;
     min-height: 44px;
   }
 
+  // Narrow, to cover as little of the text beside it as it can; tall enough
+  // to be a touch target.
   .sidebar.collapsed .sidebar-toggle {
-    width: 44px;
+    width: 32px;
+    padding: 0;
     border-radius: 0 4px 4px 0;
+  }
+
+  // The open drawer's backdrop, under the drawer and over everything else.
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: rgb(0 0 0 / 32%);
   }
 }
 

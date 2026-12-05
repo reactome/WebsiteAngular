@@ -94,12 +94,70 @@ test.describe('On a phone', () => {
     const box = await boxOf(toggle);
     expect(box.x, 'the toggle starts on the screen').toBeGreaterThanOrEqual(0);
     expect(box.height, 'the toggle is a touch target').toBeGreaterThanOrEqual(44);
+    // Narrow, to hide as little of the text beside it as it can.
+    expect(box.width, 'the toggle is a narrow tab').toBeLessThanOrEqual(32);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await toggle.click();
     const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
     await expect(nav).toBeVisible();
     await expect(nav).toBeInViewport();
-    await expect(page.getByRole('button', { name: 'Collapse sidebar' })).toBeInViewport();
+    const collapse = page.getByRole('button', { name: 'Collapse sidebar' });
+    await expect(collapse).toBeInViewport();
+    await expect(collapse).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('the User Guide drawer closes on choosing a page', async ({ page }) => {
+    await page.goto('/documentation/userguide/analysis');
+    await page.getByRole('button', { name: 'Expand sidebar' }).click({ timeout: LOAD });
+    const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
+    await nav.getByRole('link', { name: 'Pathway Browser' }).click();
+    await expect(page).toHaveURL(/\/documentation\/userguide\/pathway-browser$/);
+    await expect(nav).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+  });
+
+  test('the User Guide drawer closes with Escape and from a tap beside it', async ({ page }) => {
+    await page.goto('/documentation/userguide/analysis');
+    const expand = page.getByRole('button', { name: 'Expand sidebar' });
+    const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
+
+    // Escape, with focus back on the toggle.
+    await expand.click({ timeout: LOAD });
+    await expect(nav).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(nav).toBeHidden();
+    await expect(expand).toBeFocused();
+
+    // A tap on the page beside the open drawer (260px wide).
+    await expand.click();
+    await expect(nav).toBeVisible();
+    await page.touchscreen.tap(340, 400);
+    await expect(nav).toBeHidden();
+  });
+
+  test('a detail page drawer closes on choosing a section', async ({ page }) => {
+    await page.goto('/content/detail/R-HSA-109581');
+    await page.getByRole('button', { name: 'Expand sidebar' }).click({ timeout: LOAD });
+    const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
+    await expect(nav).toBeVisible();
+    await nav.getByRole('button').first().click();
+    await expect(nav).toBeHidden();
+  });
+
+  test('the open menu is over the sidebar tab', async ({ page }) => {
+    await page.goto('/documentation/userguide/analysis');
+    const tab = page.getByRole('button', { name: 'Expand sidebar' });
+    await expect(tab).toBeVisible({ timeout: LOAD });
+    await page.getByRole('button', { name: 'Open the menu' }).click();
+    await expect(page.locator('.nav-list')).toBeVisible();
+    // The tab took taps meant for a menu row.
+    const onTop = await tab.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && hit.closest('.nav-list') !== null;
+    });
+    expect(onTop, 'the menu, not the tab, is under a tap there').toBe(true);
   });
 
   test('the search filters drawer closes from its own button and with Escape', async ({ page }) => {
@@ -107,10 +165,22 @@ test.describe('On a phone', () => {
     const show = page.getByRole('button', { name: /show filters/i });
     await expect(show).toBeVisible({ timeout: LOAD });
     const drawer = page.locator('#search-filters');
+    await expect(show).toHaveAttribute('aria-controls', 'search-filters');
+    await expect(show).toHaveAttribute('aria-expanded', 'false');
+    // Page buttons are touch targets too.
+    const pageButton = page.locator('.group-pagination .page-btn').first();
+    expect(
+      (await boxOf(pageButton)).height,
+      'a page button is a touch target'
+    ).toBeGreaterThanOrEqual(44);
 
     // Its own close button, labelled, a touch target, and not under the header.
     await show.click();
     await expect(drawer).toBeVisible();
+    await expect(page.getByRole('button', { name: /hide filters/i })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
     const close = drawer.getByRole('button', { name: 'Close filters' });
     await expect(close).toBeVisible();
     await expect(close).toBeInViewport();
@@ -129,9 +199,17 @@ test.describe('On a phone', () => {
     await expect(drawer).toBeHidden();
     await expect(show).toBeFocused();
 
-    // Escape closes it too, and gives focus back to the button that opened it.
+    // Escape in the search box is the box's, not the drawer's.
     await show.click();
     await expect(drawer).toBeVisible();
+    const searchBox = page.getByRole('textbox', { name: 'Search query' });
+    await searchBox.focus();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeVisible();
+    await expect(searchBox).toBeFocused();
+
+    // Elsewhere, Escape closes it too, and gives focus back to the button that opened it.
+    await drawer.getByRole('button', { name: 'Close filters' }).focus();
     await page.keyboard.press('Escape');
     await expect(drawer).toBeHidden();
     await expect(page.getByRole('button', { name: /show filters/i })).toBeFocused();
@@ -150,6 +228,14 @@ test.describe('On a phone', () => {
     await expect(page.getByRole('switch', { name: 'Dark mode' })).toBeVisible();
   });
 
+  test('no results: no filters to show', async ({ page }) => {
+    await page.goto('/content/query?q=xyzzy_no_match_99999');
+    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+      timeout: LOAD,
+    });
+    await expect(page.getByRole('button', { name: /filters/i })).toHaveCount(0);
+  });
+
   test('the API page title does not overlap itself', async ({ page }) => {
     await page.goto('/ContentService');
     const title = page.locator('.swagger-ui .info .title');
@@ -162,5 +248,14 @@ test.describe('On a phone', () => {
     if (!Number.isNaN(lineHeight)) {
       expect(lineHeight, 'lines at least as tall as the letters').toBeGreaterThanOrEqual(fontSize);
     }
+  });
+});
+
+test.describe('On a desktop', () => {
+  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+
+  test('the dark-mode switch is named', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.getByRole('switch', { name: 'Dark mode' })).toBeVisible({ timeout: LOAD });
   });
 });

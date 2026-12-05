@@ -1,9 +1,17 @@
 @if (!hasNothing()) {
+  @if (sidebarVisible()) {
+    <!-- Behind the open drawer on narrow screens (hidden on wide ones): a tap
+         beside the drawer closes it. Not focusable: Escape and the toggle are
+         the keyboard's ways out. -->
+    <div class="sidebar-backdrop" aria-hidden="true" (click)="closeDrawer()"></div>
+  }
   <aside class="sidebar" [class.collapsed]="!sidebarVisible()">
     <button
+      #toggle
       type="button"
       class="sidebar-toggle"
       (click)="toggleSidebar()"
+      [attr.aria-expanded]="sidebarVisible()"
       [attr.aria-label]="sidebarVisible() ? 'Collapse sidebar' : 'Expand sidebar'"
     >
       <mat-icon class="material-symbols-outlined">
@@ -23,11 +31,7 @@
           <ul class="sidebar-list">
             @for (item of sections(); track item.key) {
               <li class="sidebar-item" [class.active]="activeSectionKey() === item.key">
-                <button
-                  type="button"
-                  class="sidebar-link sidebar-link--button"
-                  (click)="sectionSelected.emit(item.key)"
-                >
+                <button type="button" class="sidebar-link sidebar-link--button" (click)="chooseSection(item.key)">
                   {{ item.label }}
                 </button>
               </li>
@@ -49,6 +53,7 @@
                   [queryParams]="linkQueryParams(item.value.link)"
                   class="sidebar-link"
                   routerLinkActive="router-active"
+                  (click)="closeDrawer()"
                 >
                   {{ item.value.label }}
                 </a>

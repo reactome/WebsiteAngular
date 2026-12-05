@@ -1,5 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../utils/page-title';
+import { isTypingTarget } from '../../utils/typing-target';
 import {
   SearchResult,
   SearchEntry,
@@ -60,7 +61,7 @@ import { AskAiRequest, type AskNow } from './answer/ask-ai';
   ],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
-  host: { '(document:keydown.escape)': 'onEscape()' },
+  host: { '(document:keydown.escape)': 'onEscape($event)' },
 })
 export class SearchComponent implements OnInit, OnDestroy {
   private icons = inject(IconService);
@@ -189,8 +190,12 @@ export class SearchComponent implements OnInit, OnDestroy {
     setTimeout(() => this.filtersToggle()?.nativeElement.focus());
   }
 
-  /** Escape closes the drawer; on a wide screen the filters are the page's own column, and stay. */
-  onEscape() {
+  /**
+   * Escape closes the drawer; on a wide screen the filters are the page's own
+   * column, and stay. Not while typing: Escape in the search box is the box's.
+   */
+  onEscape(event: Event) {
+    if (isTypingTarget(event.target)) return;
     if (this.filtersVisible && this.filtersAreDrawer()) {
       this.closeFilters();
     }
