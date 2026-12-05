@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  output,
+} from '@angular/core';
 import { MatTab, MatTabGroup, MatTabLabel } from '@angular/material/tabs';
 import { AsyncPipe } from '@angular/common';
 import { QualitativeAnalysisComponent } from './qualitative-analysis/qualitative-analysis.component';
@@ -68,4 +76,19 @@ export class AnalysisFormComponent {
   readonly selectedTabIndex = computed(() =>
     Math.max(0, this.tabs.indexOf(this.state.analysisTab() ?? 'qualitative'))
   );
+
+  /** The tab on screen: the one asked for, until the reader picks another. */
+  readonly shownTab = linkedSignal(() => this.selectedTabIndex());
+
+  /**
+   * Whether the Qualitative tab has been shown with the form open, and from then
+   * on. Its interactors illustration is built then, not at start (spec 034, R6):
+   * the form is on every Pathway Browser page, closed, so building it at start
+   * fetched the animation player on every one. The other tabs' animations need
+   * no gate: they are drawn only once their analysis is launched.
+   */
+  readonly qualitativeShown = linkedSignal<boolean, boolean>({
+    source: () => this.status() === 'open' && this.tabs[this.shownTab()] === 'qualitative',
+    computation: (shown, previous) => shown || (previous?.value ?? false),
+  });
 }
