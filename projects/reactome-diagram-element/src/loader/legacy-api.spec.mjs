@@ -62,6 +62,8 @@ function page({
   readyState = 'loading',
   ready,
   src = 'https://example.org/embed/diagram/v1/reactome-diagram.js',
+  links = [],
+  faces = [],
 } = {}) {
   const holder = fakeElement('div');
   const head = fakeElement('head');
@@ -76,6 +78,10 @@ function page({
     getElementById: (id) => (id === 'holder' ? holder : null),
     createElement: (tag) => fakeElement(tag),
     querySelector: () => null,
+    // The page's own stylesheet links, and the font faces it has declared.
+    querySelectorAll: () => links.map((href) => ({ href })),
+    baseURI: 'https://partner.example/gene/x',
+    fonts: { forEach: (fn) => faces.forEach((family) => fn({ family })) },
   };
   const window = { document, setTimeout, URL };
   if (customElements) window.customElements = { whenDefined: () => defined };
@@ -87,7 +93,9 @@ function page({
   const parsed = () => loadedListeners.forEach((fn) => fn());
   const loads = () =>
     head.children.filter((child) => child.type === 'module').map((child) => child.src);
-  return { window, holder, diagram, define: () => define(), parsed, loads };
+  const fonts = () =>
+    head.children.filter((child) => child.tagName === 'LINK').map((child) => child.href);
+  return { window, holder, diagram, define: () => define(), parsed, loads, fonts };
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -108,6 +116,56 @@ describe('the diagram code the loader loads', () => {
     ]) {
       const origin = new URL(src).origin;
       expect(page({ src }).loads(), src).toEqual([`${origin}/embed/diagram/v1/main.js`]);
+    }
+  });
+});
+
+// The icon font: the diagram's cut of Material Symbols Rounded, unless the page
+// has the whole font already, which would lose its other icons to the cut.
+describe('the fonts the loader adds', () => {
+  const ICONS = 'family=Material+Symbols+Rounded';
+  const isCut = (href) => href.includes(ICONS) && href.includes('&icon_names=');
+  const added = (options) => page(options).fonts();
+  const WHOLE = `https://fonts.googleapis.com/css2?${ICONS}:opsz,wght,FILL,GRAD@24,400,0,0`;
+
+  it('are Roboto and the cut icon font, on a page without an icon font', () => {
+    const fonts = added();
+    expect(fonts).toHaveLength(2);
+    expect(fonts[0]).toContain('family=Roboto');
+    expect(isCut(fonts[1])).toBe(true);
+  });
+
+  it('leave out the icon font when the page links to the whole font', () => {
+    for (const links of [
+      [WHOLE],
+      [`https://fonts.googleapis.com/css2?family=Roboto&${ICONS}&display=block`],
+      ['/fonts.css?family=Material%20Symbols%20Rounded'],
+    ]) {
+      const fonts = added({ links });
+      expect(fonts, links[0]).toHaveLength(1);
+      expect(fonts[0]).toContain('family=Roboto');
+    }
+  });
+
+  it('leave out the icon font when the page has declared a face of the family', () => {
+    for (const family of ['Material Symbols Rounded', '"Material Symbols Rounded"']) {
+      expect(added({ faces: [family] }), family).toHaveLength(1);
+    }
+  });
+
+  it('add the icon font beside another family, a cut of the font, or another icon font', () => {
+    for (const options of [
+      { links: ['https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined'] },
+      { links: ['https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded+Extra'] },
+      { links: ['https://fonts.googleapis.com/icon?family=Material+Icons'] },
+      { links: [`${WHOLE}&icon_names=pets`] },
+      // A face the page's own cut declared: not the whole font.
+      { links: [`${WHOLE}&icon_names=pets`], faces: ['Material Symbols Rounded'] },
+      { faces: ['Material Symbols Outlined', 'Roboto'] },
+    ]) {
+      const fonts = added(options);
+      expect(fonts, JSON.stringify(options)).toHaveLength(2);
+      expect(isCut(fonts[1])).toBe(true);
     }
   });
 });
