@@ -705,7 +705,7 @@ test.describe('the embeddable diagram', () => {
       .locator('mat-icon')
       .first()
       .evaluate((icon) => getComputedStyle(icon).fontFamily);
-    expect(font).toContain('Material Icons');
+    expect(font).toContain('Material Symbols Rounded');
   });
 });
 

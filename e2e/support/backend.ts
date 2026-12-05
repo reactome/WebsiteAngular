@@ -117,7 +117,10 @@ const ALLOWED = new Map<string, string>([
   // and everything else under it -- a wildcard hole in a check whose only job is
   // to notice new third parties.
   ['*-sheets.googleusercontent.com', 'where docs.google.com redirects a published sheet to'],
-  ['fonts.googleapis.com', 'index.html asks for Material Icons, Material Symbols and Roboto'],
+  [
+    'fonts.googleapis.com',
+    'index.html and the diagram embed loader ask for Roboto, Roboto Mono and the one icon font, Material Symbols Rounded, cut to the icons in tools/icons/icon-list.json',
+  ],
   ['fonts.gstatic.com', 'the font files those stylesheets point at'],
   [
     'cdn.jsdelivr.net',

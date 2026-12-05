@@ -74,7 +74,7 @@
         }
       } @else if (analysisError(); as message) {
         <div class="analysis-error" role="alert">
-          <mat-icon class="red">error_outline</mat-icon>
+          <mat-icon fontSet="symbols" class="red">error_outline</mat-icon>
           <p>{{ message }}</p>
           <button mat-stroked-button type="button" (click)="analyse()">Try again</button>
         </div>
