@@ -243,7 +243,7 @@
             "tsConfig": "projects/reactome-table-wc/tsconfig.app.json",
             "inlineStyleLanguage": "scss",
             "assets": [],
-            "styles": ["projects/reactome-table/src/assets/_index.scss"],
+            "styles": ["projects/reactome-table-wc/src/styles.scss"],
             "scripts": [],
             "browser": "projects/reactome-table-wc/src/main.ts"
           },

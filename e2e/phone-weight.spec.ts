@@ -116,3 +116,46 @@ test.describe('The 3D viewer, on demand (T006)', () => {
     ).toBe(2);
   });
 });
+
+// T007, the second Roboto Mono: the table library declared its own copy
+// (RobotoMono.ttf, about 180 KB) beside the one src/index.html asks Google Fonts
+// for, and the browser fetched it for the analysis table. The site's build
+// leaves the library's copy out; the table's web-component build keeps it.
+
+// Any name the builder gives it: a production build hashes it (RobotoMono-<hash>.ttf).
+const ROBOTO_MONO_TTF = /RobotoMono[^/]*\.ttf/;
+
+test.describe('One Roboto Mono (T007)', () => {
+  test("the analysis table is in Google's Roboto Mono, with no RobotoMono.ttf", async ({
+    page,
+  }) => {
+    const seen: string[] = [];
+    page.on('request', (request) => {
+      if (ROBOTO_MONO_TTF.test(request.url())) seen.push(request.url());
+    });
+    await page.goto('/PathwayBrowser?analysisTab=qualitative');
+    const grid = page.locator('reactome-table table.spreadsheet');
+    await expect(grid).toBeVisible({ timeout: LOAD });
+
+    // The grid's text is drawn in Roboto Mono, and the face that drew it loaded.
+    await expect
+      .poll(
+        () =>
+          grid.evaluate(async (table) => {
+            await document.fonts.ready;
+            const family = getComputedStyle(table).fontFamily.split(',')[0].trim();
+            const loaded = [...document.fonts].some(
+              (face) =>
+                face.family.replace(/['"]/g, '') === 'Roboto Mono' && face.status === 'loaded'
+            );
+            return { family, loaded };
+          }),
+        { timeout: LOAD }
+      )
+      .toEqual({ family: '"Roboto Mono"', loaded: true });
+
+    // Late requests too: a face is fetched when text first needs it.
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+});
