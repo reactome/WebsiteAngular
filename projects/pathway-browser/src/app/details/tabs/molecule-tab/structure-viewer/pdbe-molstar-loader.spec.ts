@@ -37,9 +37,8 @@ describe('loadPdbeMolstar', () => {
       'https://cdn.jsdelivr.net/npm/pdbe-molstar@3.5.0/build/pdbe-molstar-light.css'
     );
 
-    const first = loadPdbeMolstar();
-    const second = loadPdbeMolstar();
-    expect(second).toBe(first);
+    void loadPdbeMolstar();
+    void loadPdbeMolstar();
     expect(links().map((l) => l.getAttribute('href'))).toEqual([PDBE_MOLSTAR_STYLESHEET]);
     expect(links()[0]?.getAttribute('rel')).toBe('stylesheet');
     expect(scripts().map((s) => s.getAttribute('src'))).toEqual([PDBE_MOLSTAR_SCRIPT]);
@@ -63,21 +62,37 @@ describe('loadPdbeMolstar', () => {
     expect(scripts()).toHaveLength(1);
   });
 
-  it('fails when either fails, takes both out, and asks afresh when asked again', async () => {
+  it('fails when either fails, and asks again only for the file that failed', async () => {
     const { loadPdbeMolstar } = await fresh();
     const failed = loadPdbeMolstar();
-    fire(links()[0], 'load');
+    const link = links()[0];
+    fire(link, 'load');
     fire(scripts()[0], 'error');
     await expect(failed).rejects.toThrow(/did not load/);
-    expect(links()).toHaveLength(0);
     expect(scripts()).toHaveLength(0);
+    expect(links(), 'the stylesheet that arrived stays').toEqual([link]);
+
+    // A retry asks for the script alone: one that had arrived would run again.
+    const retried = loadPdbeMolstar();
+    expect(links()).toEqual([link]);
+    expect(scripts()).toHaveLength(1);
+    fire(scripts()[0], 'load');
+    await expect(retried).resolves.toBeUndefined();
+  });
+
+  it('takes a failed stylesheet out and asks for it again, keeping the script', async () => {
+    const { loadPdbeMolstar } = await fresh();
+    const failed = loadPdbeMolstar();
+    const script = scripts()[0];
+    fire(links()[0], 'error');
+    fire(script, 'load');
+    await expect(failed).rejects.toThrow(/did not load/);
+    expect(links()).toHaveLength(0);
 
     const retried = loadPdbeMolstar();
-    expect(retried).not.toBe(failed);
+    expect(scripts()).toEqual([script]);
     expect(links()).toHaveLength(1);
-    expect(scripts()).toHaveLength(1);
     fire(links()[0], 'load');
-    fire(scripts()[0], 'load');
     await expect(retried).resolves.toBeUndefined();
   });
 });

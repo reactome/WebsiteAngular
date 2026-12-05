@@ -11,45 +11,62 @@ const BUILD = 'https://cdn.jsdelivr.net/npm/pdbe-molstar@3.5.0/build';
 export const PDBE_MOLSTAR_SCRIPT = `${BUILD}/pdbe-molstar-plugin.js`;
 export const PDBE_MOLSTAR_STYLESHEET = `${BUILD}/pdbe-molstar-light.css`;
 
-/** The page's one load of the viewer's files, while it is pending or once it has worked. */
-let loading: Promise<void> | undefined;
+/**
+ * Each file's one load on this page, while it is pending or once it has
+ * worked. Kept apart, so a retry asks again only for the file that failed: a
+ * script that did arrive is not run a second time.
+ */
+let stylesheet: Promise<void> | undefined;
+let script: Promise<void> | undefined;
 
 /**
  * Adds the viewer's script and stylesheet to the page, once, and settles when
- * both have loaded. A failure is not kept: both elements are taken out again,
- * so the next call (a reader's retry) asks afresh rather than stacking copies.
+ * both have loaded. A failure is not kept: the element that failed is taken
+ * out again, so the next call (a reader's retry) asks for that file afresh
+ * rather than stacking copies.
  */
 export function loadPdbeMolstar(doc: Document = document): Promise<void> {
-  if (loading) return loading;
-
-  const link = doc.createElement('link');
-  link.rel = 'stylesheet';
-  link.href = PDBE_MOLSTAR_STYLESHEET;
-  const script = doc.createElement('script');
-  script.src = PDBE_MOLSTAR_SCRIPT;
-
-  const attempt = Promise.all([settled(link), settled(script)]).then(
-    () => undefined,
-    (error: unknown) => {
-      link.remove();
-      script.remove();
-      loading = undefined;
-      throw error;
-    }
+  stylesheet ??= add(
+    doc,
+    () => {
+      const link = doc.createElement('link');
+      link.rel = 'stylesheet';
+      link.href = PDBE_MOLSTAR_STYLESHEET;
+      return link;
+    },
+    () => (stylesheet = undefined)
   );
-  loading = attempt;
-  doc.head.append(link, script);
-  return attempt;
+  script ??= add(
+    doc,
+    () => {
+      const element = doc.createElement('script');
+      element.src = PDBE_MOLSTAR_SCRIPT;
+      return element;
+    },
+    () => (script = undefined)
+  );
+  return Promise.all([stylesheet, script]).then(() => undefined);
 }
 
-/** Settles on the element's load, or rejects on its error. */
-function settled(element: HTMLLinkElement | HTMLScriptElement): Promise<void> {
-  return new Promise((resolve, reject) => {
+/** Adds the element to `<head>`; settles on its load, or forgets it on its error. */
+function add(
+  doc: Document,
+  make: () => HTMLLinkElement | HTMLScriptElement,
+  forget: () => void
+): Promise<void> {
+  const element = make();
+  const loaded = new Promise<void>((resolve, reject) => {
     element.addEventListener('load', () => resolve(), { once: true });
     element.addEventListener(
       'error',
-      () => reject(new Error(`pdbe-molstar: ${element.tagName.toLowerCase()} did not load`)),
+      () => {
+        element.remove();
+        forget();
+        reject(new Error(`pdbe-molstar: ${element.tagName.toLowerCase()} did not load`));
+      },
       { once: true }
     );
   });
+  doc.head.append(element);
+  return loaded;
 }
