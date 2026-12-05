@@ -8,6 +8,7 @@
 | -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
 | `/etc/nginx/site-local/*.conf`         | http (top level of `release.conf`)                         | whole `server` blocks for the server's other host names |
 | `/etc/nginx/site-local/release/*.conf` | inside the release host's `server { listen 443 ssl; ... }` | `location` blocks on the release host                   |
+| `/etc/nginx/site-local/logs/*.conf`    | http, in every configuration (`common/logs.conf`)          | the server's log files (T040)                           |
 
 An empty folder, or none mounted, is valid: the image creates both folders, and a glob
 that matches nothing loads nothing.
@@ -17,7 +18,15 @@ One file there is not configuration but a value: `download-release.map`, one lin
 release. Read by `release.conf` (`release.reactome.org <release>;`, which redirects there;
 without it, `current`), and by `production.conf` and `dev.conf` (`reactome.org <release>;`
 and `beta.reactome.org <release>;`, which proxy there; without it, or with anything but a
-number, 503), which read nothing else from the folder (T037).
+number, 503), which read nothing else from the folder (T037) but `logs/`.
+
+`logs/*.conf` names the server's log files, in the formats the old web server wrote
+(`combined_format`, `minimal_ip_log`, and `$apache_guest_ip_log` to choose the guest chats'
+requests; all three defined in `common/logs.conf`), in the folders compose mounts at
+`/var/log/reactome` (`NGINX_LOG_DIR`) and `/var/log/reactome-guest-ip`
+(`NGINX_GUEST_IP_LOG_DIR`). nginx's workers run as uid 33, so a file the server's logrotate
+creates for uid 33 keeps its owner when nginx reopens it. With no file there, the access log
+is the container's output alone, as before (T040).
 
 ## What a file there may rely on
 
@@ -46,6 +55,10 @@ number, 503), which read nothing else from the folder (T037).
    `fastcgi_pass` to a PHP-FPM socket on the host, the upload limit the wiki has today,
    denied access to its configuration and data folders.
 3. **A redirect host** (`redirect.conf`): a `server` block answering `301` to the target.
+4. **The old web server's logs** (`logs/apache-logs.conf`): `extended_log` and `error_log`
+   in the rotated folder, `guest_ip_log` in its own; and `logs/logrotate`, not nginx
+   configuration, the stanza for the host's logrotate folder whose `postrotate` reopens
+   nginx's logs and waits until no worker holds a rotated file.
 
 Names, paths and ports in the examples are placeholders (`build.example`, `/build/`,
 `127.0.0.1:PORT`).

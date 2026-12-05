@@ -55,6 +55,9 @@ const PATHS = [
   // The image's CA bundle.
   '/etc/ssl/certs/ca-certificates.crt',
   '/var/www/certbot',
+  // nginx's two log folders inside its container, /var/log/reactome and
+  // /var/log/reactome-guest-ip (common/logs.conf, T040).
+  '/var/log/reactome',
   '/run/php',
   '/run/secrets/',
   '/srv/wiki',
