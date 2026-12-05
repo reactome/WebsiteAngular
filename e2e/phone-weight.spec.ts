@@ -307,6 +307,89 @@ async function expectRing(loading: Locator) {
   });
 }
 
+// T009, the animation player: the analysis form is on every Pathway Browser
+// page, closed, and its Qualitative tab built the interactors illustration when
+// it started, so every page fetched the player (its script, about 390 KB of
+// WebAssembly from jsDelivr, and the illustration). It is built now the first
+// time the tab is shown with the form open.
+
+const LOTTIE = /dotlottie|-animation\.json/;
+
+/** Every request for the animation player or an animation from now on. */
+function lottieRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request) => {
+    if (LOTTIE.test(request.url())) seen.push(request.url());
+  });
+  return seen;
+}
+
+/** Whether the canvas draws a different picture half a second later. */
+function moving(canvas: Locator): Promise<boolean> {
+  return canvas.evaluate(async (element: HTMLCanvasElement) => {
+    const before = element.toDataURL();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return element.toDataURL() !== before;
+  });
+}
+
+test.describe('The animation player, on demand (T009)', () => {
+  test('a Pathway Browser page with the form closed makes no dotlottie request', async ({
+    page,
+  }) => {
+    const seen = lottieRequests(page);
+    await page.goto('/PathwayBrowser/R-HSA-9679191');
+    await expect(page.locator('#cytoscape canvas').first()).toBeVisible({ timeout: LOAD });
+    // Late requests too: the form's tabs start after the diagram's data came.
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test('opening the Qualitative tab plays its animation', async ({ page }) => {
+    test.setTimeout(2 * 60 * 1000);
+    const seen = lottieRequests(page);
+    await page.goto('/PathwayBrowser/R-HSA-9679191');
+    await expect(page.locator('#cytoscape canvas').first()).toBeVisible({ timeout: LOAD });
+    await page.getByRole('button', { name: 'Analyze' }).click();
+
+    // The Qualitative tab is the one shown: the player comes now.
+    const form = page.locator('cr-qualitative-analysis');
+    await expect
+      .poll(() => seen.some((url) => /dotlottie/.test(url)), { timeout: LOAD })
+      .toBe(true);
+
+    // Its second step, past a sample list; the illustration plays while pointed at.
+    await form.getByRole('button', { name: 'UniProt IDs' }).click();
+    const next = form.locator('button:visible', { hasText: 'Next' });
+    await expect(next).toBeEnabled({ timeout: LOAD });
+    await next.click();
+    // Still until pointed at: it is built paused, on its first frame.
+    const illustration = form.locator('.illustration canvas');
+    await expect(illustration).toBeVisible();
+    await expect.poll(() => moving(illustration), { timeout: LOAD }).toBe(false);
+    await form.getByRole('checkbox', { name: 'Include Interactors' }).hover();
+    await expect.poll(() => moving(illustration), { timeout: LOAD }).toBe(true);
+  });
+
+  test('a form opened on another tab fetches the player when Qualitative is picked', async ({
+    page,
+  }) => {
+    test.setTimeout(2 * 60 * 1000);
+    const seen = lottieRequests(page);
+    await page.goto('/PathwayBrowser/R-HSA-9679191?analysisTab=species');
+    await expect(page.locator('cr-species-analysis .species-button').last()).toBeVisible({
+      timeout: LOAD,
+    });
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+
+    await page.getByRole('tab', { name: /Qualitative/ }).click();
+    await expect
+      .poll(() => seen.some((url) => /dotlottie/.test(url)), { timeout: LOAD })
+      .toBe(true);
+  });
+});
+
 // T010, the home carousel: its pictures were asked for at the exporter's
 // quality 3 (880 x 550, 200-660 KB each) on every screen, and the next slide's
 // with the first, though hidden. On a phone they are asked for at quality 2
