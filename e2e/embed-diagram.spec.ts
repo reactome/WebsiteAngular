@@ -1126,3 +1126,97 @@ test.describe('the embeddable diagram, told what to show', () => {
     }
   });
 });
+
+/**
+ * The icon font on a partner's page (spec 034, T042). The loader's font is
+ * Material Symbols Rounded cut to the diagram's icons; a page that loads the
+ * whole font itself would lose every other icon to it, drawn as its name.
+ */
+test.describe('the embeddable diagram, on a page with icons of its own', () => {
+  test.describe.configure({ timeout: 3 * 60_000 });
+
+  test.beforeEach(async ({ page }) => {
+    await recordEvents(page);
+  });
+
+  /**
+   * How wide an icon's text is drawn, against its font size: a ligature is one
+   * glyph an em wide, its name in letters several.
+   */
+  const drawnAsGlyph = (icon: ReturnType<Page['locator']>) =>
+    icon.evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const width = range.getBoundingClientRect().width;
+      return Math.abs(width - parseFloat(getComputedStyle(element).fontSize)) < 1;
+    });
+
+  /** An icon in the diagram's right-click popup. */
+  async function popupIcon(page: Page) {
+    const [node] = await twoNodes(page);
+    await page.mouse.click(node.x, node.y, { button: 'right' });
+    const icon = page.locator('#diagram .entity-popup mat-icon').first();
+    await expect(icon).toBeVisible({ timeout: LOAD });
+    return icon;
+  }
+
+  /**
+   * Every face of the icon font on the page loaded, the diagram's included:
+   * the font an icon is drawn in is settled only then.
+   */
+  const iconFacesLoaded = (page: Page) =>
+    page.evaluate(async () => {
+      await document.fonts.ready;
+      const faces = [...document.fonts].filter((face) =>
+        face.family.includes('Material Symbols Rounded')
+      );
+      await Promise.all(faces.map((face) => face.load()));
+      return faces.length;
+    });
+
+  /** The icon font requests the page made. */
+  function iconFontRequests(page: Page) {
+    const asked: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().includes('family=Material+Symbols+Rounded')) asked.push(r.url());
+    });
+    return asked;
+  }
+
+  // The page's whole font at the diagram's own axes, whose faces would lose the
+  // family to the diagram's cut, added later with the same descriptors; at
+  // Google Fonts' default axes; and at fixed axes, outlined, in which the
+  // diagram's icons are then drawn too (contracts/reactome-diagram-element.md).
+  for (const [font, axes] of [
+    ['same', "the diagram's axes"],
+    ['whole', "Google Fonts' default axes"],
+    ['fixed', 'fixed axes'],
+  ] as const) {
+    test(`leaves the page's own whole icon font at ${axes} alone, and draws both pages' icons in it`, async ({
+      page,
+    }) => {
+      const asked = iconFontRequests(page);
+      await page.goto(`${HOST}/icon-font.html?font=${font}`);
+      await drawn(page);
+      const icon = await popupIcon(page);
+      expect(await iconFacesLoaded(page)).toBeGreaterThan(0);
+      await expect.poll(() => drawnAsGlyph(page.locator('#partner-icon'))).toBe(true);
+      await expect.poll(() => drawnAsGlyph(page.locator('#our-icon'))).toBe(true);
+      await expect.poll(() => drawnAsGlyph(icon)).toBe(true);
+      expect(asked.filter((url) => url.includes('icon_names='))).toEqual([]);
+    });
+  }
+
+  test('adds its cut icon font to a page without one, and draws its icons in it', async ({
+    page,
+  }) => {
+    const asked = iconFontRequests(page);
+    await page.goto(`${HOST}/icon-font.html`);
+    await drawn(page);
+    const icon = await popupIcon(page);
+    expect(await iconFacesLoaded(page)).toBeGreaterThan(0);
+    await expect.poll(() => drawnAsGlyph(page.locator('#our-icon'))).toBe(true);
+    await expect.poll(() => drawnAsGlyph(icon)).toBe(true);
+    expect(asked.filter((url) => url.includes('icon_names='))).toHaveLength(1);
+  });
+});
