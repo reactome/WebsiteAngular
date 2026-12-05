@@ -306,3 +306,126 @@ async function expectRing(loading: Locator) {
     drawn: true,
   });
 }
+
+// T010, the home carousel: its pictures were asked for at the exporter's
+// quality 3 (880 x 550, 200-660 KB each) on every screen, and the next slide's
+// with the first, though hidden. On a phone they are asked for at quality 2
+// (520 x 325), the exporter's only option that sizes them, and the next only
+// when a turn is near or the reader comes to the controls.
+
+const CAROUSEL_PICTURE = /\/ContentService\/exporter\/diagram\/(R-HSA-\d+)\.png\?quality=(\d+)$/;
+
+/** A 16 x 10 picture: what is asked for is the test, not what comes back. */
+const STUB_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGOYf+MZSYhhVMPQ1AAAy1F6MMAAfK4AAAAASUVORK5CYII=',
+  'base64'
+);
+
+/** Every carousel picture the page asks for from now on, with when, each answered with the stub. */
+async function carouselPictures(page: Page) {
+  const seen: { stId: string; quality: string; at: number }[] = [];
+  await page.route('**/ContentService/exporter/diagram/*.png*', (route) => {
+    const [, stId = '', quality = ''] = CAROUSEL_PICTURE.exec(route.request().url()) ?? [];
+    seen.push({ stId, quality, at: Date.now() });
+    return route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG });
+  });
+  return seen;
+}
+
+/** Home, until the slide on show has its picture. */
+async function homeWithPicture(page: Page) {
+  await page.goto('/');
+  const shown = page.locator('.home-carousel-slide--current .home-hero-picture img');
+  await expect
+    .poll(
+      () =>
+        shown.evaluate(
+          (img) => img instanceof HTMLImageElement && img.complete && img.naturalWidth > 0
+        ),
+      { timeout: LOAD }
+    )
+    .toBe(true);
+}
+
+const SCREENS = [
+  { name: 'a 390 px phone', viewport: { width: 390, height: 844 }, touch: true, quality: '2' },
+  { name: 'a 320 px phone', viewport: { width: 320, height: 568 }, touch: true, quality: '2' },
+  { name: 'a 1280 px desktop', viewport: { width: 1280, height: 800 }, touch: false, quality: '3' },
+];
+
+test.describe('The home carousel, sized for the screen (T010)', () => {
+  for (const { name, viewport, touch, quality } of SCREENS) {
+    test.describe(name, () => {
+      // Not turning by itself, so nothing but a reason the code has asks for
+      // the next picture: a whole turn's interval and more, and only the first.
+      test.use({ viewport, isMobile: touch, hasTouch: touch, reducedMotion: 'reduce' });
+
+      test(`Home fetches the first slide's picture alone, at quality ${quality}`, async ({
+        page,
+      }) => {
+        test.setTimeout(2 * 60 * 1000);
+        const seen = await carouselPictures(page);
+        await homeWithPicture(page);
+        await page.waitForTimeout(8_000);
+        const first = await page
+          .locator('.home-carousel-slide--current a.home-hero-picture')
+          .getAttribute('href');
+        expect(seen.map(({ stId, quality }) => ({ stId, quality }))).toEqual([
+          { stId: first?.replace('/PathwayBrowser/', ''), quality },
+        ]);
+        await expect(page.locator('.home-carousel-slide img')).toHaveCount(1);
+      });
+    });
+  }
+
+  test.describe('a 390 px phone, turning', () => {
+    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+    test('the next picture is asked for shortly before the turn, and shown at it', async ({
+      page,
+    }) => {
+      test.setTimeout(2 * 60 * 1000);
+      const seen = await carouselPictures(page);
+      await homeWithPicture(page);
+      const current = page.locator('.home-carousel-slide--current');
+      await expect(current).toHaveAttribute('aria-label', /^1 of /);
+
+      // The second picture, asked for while the first slide is still on show:
+      // well after the first (the turn is 7 s, the asking 2.5 s before it).
+      await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
+      await expect(current).toHaveAttribute('aria-label', /^1 of /);
+      const [first, next] = seen;
+      expect(next?.quality).toBe('2');
+      expect((next?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThan(3_000);
+
+      await expect(current).toHaveAttribute('aria-label', /^2 of /, { timeout: LOAD });
+      expect(await current.locator('a').getAttribute('href')).toBe(
+        `/PathwayBrowser/${next?.stId ?? ''}`
+      );
+      expect(
+        await current
+          .locator('img')
+          .evaluate((img) => img instanceof HTMLImageElement && img.complete)
+      ).toBe(true);
+    });
+
+    test('a finger on the carousel asks for the next picture before it is shown', async ({
+      page,
+    }) => {
+      const seen = await carouselPictures(page);
+      // Held, so only the finger asks.
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await homeWithPicture(page);
+      expect(seen).toHaveLength(1);
+      // A press on Previous, which is a slide away from the next.
+      await page
+        .getByRole('button', { name: 'Previous illustration' })
+        .dispatchEvent('pointerdown');
+      await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
+      await expect(page.locator('.home-carousel-slide--current')).toHaveAttribute(
+        'aria-label',
+        /^1 of /
+      );
+    });
+  });
+});

@@ -123,6 +123,7 @@ test('every news entry has the same form', async ({ page }) => {
 
 test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) => {
   // It sat over the caption of the release's illustration.
+  await stubPictures(page);
   await home(page, 390, 844);
   await expect(page.getByRole('button', { name: 'Cite Us' })).toHaveCSS('opacity', '0');
 });
@@ -326,14 +327,15 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
     await expect(other).toHaveAttribute('inert', '');
     await expect(other).toHaveAttribute('aria-hidden', 'true');
   }
-  // Only the first two have pictures yet: the one on show and the next. The
-  // first is the page's largest picture, so it is asked for first; the next is
-  // not.
+  // The one on show is the page's largest picture, so it is asked for first.
+  // The next has none until a turn is near, or the reader comes to the
+  // controls (e2e/phone-weight.spec.ts, spec 034 T010), and then is not.
   const pictures = page.locator('.home-carousel-slide img');
-  await expect(pictures).toHaveCount(2);
   await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
   await expect(pictures.first()).toHaveAttribute('loading', 'eager');
-  await expect(pictures.nth(1)).toHaveAttribute('loading', 'lazy');
+  for (const later of (await pictures.all()).slice(1)) {
+    await expect(later).toHaveAttribute('loading', 'lazy');
+  }
   // Pause first in the carousel's order, as the APG has it, then the rest.
   const order = await carousel.evaluate((region) =>
     [...region.querySelectorAll<HTMLElement>('a, button')]

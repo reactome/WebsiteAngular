@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { Rotation } from './rotation';
-import type { Slide } from './slides';
+import { PHONE, type Slide } from './slides';
 
 /** How far a finger travels sideways before it counts as a swipe, in pixels. */
 const SWIPE = 40;
@@ -41,6 +41,7 @@ const SWIPE = 40;
     '(mouseleave)': 'rotation.hover(false)',
     '(focusin)': 'rotation.focus(true)',
     '(focusout)': 'focusOut($event)',
+    '(pointerdown)': 'engaged.set(true)',
     '(keydown.arrowleft)': 'back()',
     '(keydown.arrowright)': 'forward()',
   },
@@ -63,8 +64,16 @@ export class HomeCarouselComponent {
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  /** Slides whose pictures have been asked for: the one on show and the next, as they come. */
+  /** The media query under which the smaller pictures are asked for. */
+  readonly phone = PHONE;
+
+  /**
+   * Slides whose pictures have been asked for: the one on show, and the next
+   * once it may soon be shown. Only the first is fetched as the page loads.
+   */
   private readonly wanted = signal<ReadonlySet<string>>(new Set());
+  /** A finger on it, which may swipe or tap to the next slide. */
+  readonly engaged = signal(false);
 
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly injector = inject(Injector);
@@ -79,9 +88,11 @@ export class HomeCarouselComponent {
     });
     effect(() => {
       const slides = this.shown();
-      const ids = [this.rotation.index(), this.rotation.next()].flatMap(
-        (i) => slides[i]?.stId ?? []
-      );
+      const r = this.rotation;
+      // The next, before it is shown: when a turn is near, or the reader is at
+      // the controls (the pointer over them, focus in them, a finger on them).
+      const ahead = r.turnNear() || r.hovered() || r.focused() || this.engaged();
+      const ids = [r.index(), ...(ahead ? [r.next()] : [])].flatMap((i) => slides[i]?.stId ?? []);
       const wanted = this.wanted();
       if (ids.some((id) => !wanted.has(id))) this.wanted.set(new Set([...wanted, ...ids]));
     });
@@ -111,13 +122,9 @@ export class HomeCarouselComponent {
     });
   }
 
-  /** The one on show, the next, and any shown before, which stay loaded. */
+  /** The one on show, and any asked for before, which stay loaded. */
   loads(slide: Slide, index: number) {
-    return (
-      index === this.rotation.index() ||
-      index === this.rotation.next() ||
-      this.wanted().has(slide.stId)
-    );
+    return index === this.rotation.index() || this.wanted().has(slide.stId);
   }
 
   labelOf(index: number) {
