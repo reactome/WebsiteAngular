@@ -8,7 +8,7 @@
  * homepage's carousel at 1024px (its picture as wide as the search card's
  * height made it), the homepage's numbers at 390px (a label kept on one line)
  * and the FAQ's tabs at 390px and 320px (a row that could not wrap). Spec 034
- * (phone layout), T042.
+ * (phone layout), T043.
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';

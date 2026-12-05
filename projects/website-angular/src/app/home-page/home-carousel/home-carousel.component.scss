@@ -31,7 +31,7 @@
   // One column no wider than the stage. An `auto` column grew to the
   // picture's least width, which its 16:10 shape takes from its least height,
   // the search card's: at 1024px that ran 73px past the screen's edge, and the
-  // page scrolled sideways (spec 034, T042).
+  // page scrolled sideways (spec 034, T043).
   grid-template-columns: minmax(0, 1fr);
   opacity: 0;
   visibility: hidden;
