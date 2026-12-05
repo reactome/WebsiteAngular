@@ -5,7 +5,6 @@ import { MatTooltip } from '@angular/material/tooltip';
 import {
   CONTENT_SERVICE,
   RENDER_SERVICE,
-  RESTFUL_API,
 } from '../../../../../../pathway-browser/src/environments/environment';
 import { DatabaseObject } from '../../../../../../pathway-browser/src/app/model/graph/database-object.model';
 import {
@@ -59,11 +58,11 @@ export class DetailDownloadBarComponent {
   );
 
   readonly stId = computed(() => this.obj().stId);
-  readonly dbId = computed(() => this.obj().dbId);
 
   readonly sbmlUrl = computed(() => `${CONTENT_SERVICE}/exporter/event/${this.stId()}.sbml`);
   readonly sbgnUrl = computed(() => `${CONTENT_SERVICE}/exporter/event/${this.stId()}.sbgn`);
-  readonly biopaxUrl = computed(() => `${RESTFUL_API}/biopaxExporter/Level3/${this.dbId()}`);
+  // The content service's own export (spec 015 T054), by stable id.
+  readonly biopaxUrl = computed(() => `${CONTENT_SERVICE}/exporter/event/${this.stId()}.biopax`);
   readonly pdfUrl = computed(() => `${CONTENT_SERVICE}/exporter/document/event/${this.stId()}.pdf`);
 
   readonly svgUrl = computed(() => this.figureUrl('svg'));

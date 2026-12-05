@@ -505,11 +505,14 @@ test.describe('Reaction page downloads', () => {
     // that finds nothing.
     await expect(tools.getByRole('button', { name: /^PNG/ })).toBeVisible();
 
-    // And the one link really is Level 3.
-    expect(
-      await tools.getByText('BioPAX', { exact: true }).getAttribute('href'),
-      'BioPAX means Level 3'
-    ).toContain('Level3');
+    // And the one link is Level 3, from the content service's own export
+    // (the library service, on the graph), by stable id: never the legacy
+    // RESTful service (spec 015 T054).
+    const biopax = (await tools.getByText('BioPAX', { exact: true }).getAttribute('href')) ?? '';
+    expect(biopax, 'BioPAX from the content service, by stable id').toMatch(
+      /\/ContentService\/exporter\/event\/R-[A-Z]{3}-\d+\.biopax$/
+    );
+    expect(biopax).not.toContain('ReactomeRESTfulAPI');
   });
 
   test('a figure format asks the render service for the reaction layout', async ({

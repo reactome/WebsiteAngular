@@ -226,7 +226,9 @@ a check can only be made by eye.
   came from the old server-side exporter, so the picture on the page was in the
   previous site's style while the download beside it was in the new one.
 - **BioPAX** is a single link now, Level 3. Level 2 has been superseded for years,
-  and offering both put a menu in front of the one people want.
+  and offering both put a menu in front of the one people want. Since 5 Dec 2026
+  the file comes from the new exporter, which reads the graph database, and is
+  named by the pathway's stable id (`R-HSA-….biopax`) rather than its number.
 - **The frame around the reaction diagram** no longer has its right border cut
   off, and **the statistics charts** display in full instead of scrolling inside
   their own box.
