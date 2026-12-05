@@ -123,6 +123,7 @@ test('every news entry has the same form', async ({ page }) => {
 
 test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) => {
   // It sat over the caption of the release's illustration.
+  await stubPictures(page);
   await home(page, 390, 844);
   await expect(page.getByRole('button', { name: 'Cite Us' })).toHaveCSS('opacity', '0');
 });
@@ -328,7 +329,7 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
   }
   // Only the first two have pictures yet: the one on show and the next. The
   // first is the page's largest picture, so it is asked for first; the next is
-  // not.
+  // not. (On a phone the next waits: e2e/phone-weight.spec.ts, spec 034 T010.)
   const pictures = page.locator('.home-carousel-slide img');
   await expect(pictures).toHaveCount(2);
   await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
