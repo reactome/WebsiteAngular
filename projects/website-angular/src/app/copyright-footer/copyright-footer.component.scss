@@ -4,6 +4,11 @@
   align-items: center;
   justify-content: left;
   padding: 12px 24px;
+  // Room on the left for the round cite button (CiteUsComponent: 48px wide
+  // with its border, fixed 16px in from the bottom-left corner or the safe
+  // area's edge), which otherwise sat over the start of the copyright line:
+  // "© 2026 Reactome" read as "26 Reactome". 12px clear of it.
+  padding-left: calc(max(16px, env(safe-area-inset-left, 0px)) + 48px + 12px);
   gap: 16px;
   // On a phone the icons go under the copyright: a row that cannot wrap
   // overflows, and this one widened every page to 399px on a phone.

@@ -10,6 +10,8 @@ export interface NavLink extends ExternalLink {
 
 export interface NavOption extends NavLink {
   icon?: string;
+  /** The heading the footer gives this menu, where it differs from the header's `label`. */
+  footerLabel?: string;
 }
 
 // [routerLink] treats its whole input as a path, so a link like

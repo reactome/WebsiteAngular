@@ -1,35 +1,57 @@
+// Columns of one width, so they line up and the space between them is even.
+// They were a centred flex row as wide as each column's longest link: the gaps
+// came out uneven, and a column with no links under it (Download) was pushed
+// against the right edge. Six across on a wide screen, three on a tablet, two
+// on a phone; each its share of a row that stops at the width of the page.
 .info-footer-wrapper {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  justify-content: center;
-  padding: 16px;
-  gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  align-items: start;
+  gap: 24px 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 24px;
 
-  @media (max-width: 768px) {
-    flex-direction: column;
-    align-items: flex-start;
-    justify-content: center;
+  @media (max-width: 1100px) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  @media (max-width: 600px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+    padding: 16px;
   }
 }
 
+// No list indent: the heading and its links start at the column's edge.
 .info-footer-list {
   list-style: none;
+  margin: 0;
+  padding: 0;
+  // A long word wraps rather than widening its column past its share.
+  overflow-wrap: anywhere;
+}
+
+.info-option-item {
+  margin-bottom: 4px;
+  font-weight: 500;
 }
 
 .info-link-container {
   display: flex;
   flex-direction: row;
   align-items: center;
+  gap: 4px;
   cursor: pointer;
 }
 
+// The heading's icon, its left edge on the column's edge like the links under it.
 .info-option-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
   color: var(--primary);
-  font-size: 14px;
 }
 
 .info-option-link {
