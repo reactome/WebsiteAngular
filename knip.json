@@ -22,6 +22,7 @@
     "tools/svg-export-harness/{harness,harness.check,playwright.config}.ts",
     "tools/java-parity/parity.ts",
     "tools/library-update/check-library-update.ts",
+    "tools/phone/measure-weight.ts",
     "projects/contract/routes.ts",
     "projects/contract/graph-core.ts"
   ],
