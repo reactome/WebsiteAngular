@@ -2,7 +2,7 @@
 
 ## The list
 
-- One file under `tools/icons/` (`icon-list.json`) holds the names, sorted and unique, and the names built at run time (`dynamic`), each with the file that builds it. A dynamic name is in `names` too: `names` is what the font is asked for, and `dynamic` only spares a name the unused check. The first list (T004) has none: every name the source draws is read from it.
+- One file under `tools/icons/` (`icon-list.json`) holds the names, sorted and unique, and the names built at run time (`dynamic`), each with the file that builds it. A dynamic name is in `names` too: `names` is what the font is asked for, and `dynamic` only spares a name the unused check. Names drawn where the check cannot read go there: Angular Material's stepper header (`create`, `done`, `warning`, from `node_modules/@angular/material`, in the analysis forms and the GSA form) and a DOM write (`image`, the Icon Library's fallback); a spec checks each is named in the file given.
 - `src/index.html` and `projects/reactome-diagram-element/src/loader/reactome-diagram.js` ask Google Fonts for Material Symbols Rounded with `icon_names=` from that list, and the axes R2 settles. A spec checks both requests are built from the list (the same names, in order).
 
 ## What the check reads

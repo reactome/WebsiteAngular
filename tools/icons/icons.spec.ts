@@ -4,8 +4,11 @@
 // contracts/icon-list.md). The font request is built from the list, so a name
 // it lacks draws as its own text, and a name nothing uses is downloaded for
 // nothing.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ROOT,
   type IconList,
   type Uses,
   collect,
@@ -25,7 +28,9 @@ describe('the icon list', () => {
     expect(problems(list, uses)).toEqual([]);
   });
 
-  it('reads the embed and the libraries too', () => {
+  // The embed (projects/reactome-diagram-element) draws the Pathway Browser's
+  // components and has no icons of its own; it is read all the same.
+  it('reads the Pathway Browser and the libraries too', () => {
     const files = [...uses.values()].flatMap((f) => [...f]);
     for (const dir of [
       'projects/website-angular/',
@@ -34,6 +39,16 @@ describe('the icon list', () => {
       'projects/reactome-table/',
     ])
       expect(files.some((f) => f.startsWith(dir))).toBe(true);
+  });
+
+  // Names drawn by code the check cannot read: Angular Material's stepper
+  // (its header draws 'create', 'done' and 'warning' with the default font
+  // set, in the analysis forms and the GSA form) and a DOM write.
+  it('lists the names drawn where the check cannot read, each named where it is said to be', () => {
+    for (const name of ['create', 'done', 'warning', 'image'])
+      expect(list.dynamic.map((d) => d.name)).toContain(name);
+    for (const { name, from } of list.dynamic)
+      expect(readFileSync(path.join(ROOT, from), 'utf8')).toContain(`'${name}'`);
   });
 });
 
@@ -84,6 +99,9 @@ describe('what the check refuses', () => {
     expect(problems({ ...good, names: ['search', 'menu'] }, uses)).toEqual([
       'order: the names are not sorted and unique',
     ]);
+    expect(problems({ ...good, names: ['menu', 'menu', 'search'] }, uses)).toEqual([
+      'order: the names are not sorted and unique',
+    ]);
   });
 });
 
@@ -93,7 +111,7 @@ describe('what the check reads', () => {
       <mat-icon>home</mat-icon>
       <mat-icon fontSet="symbols">{{ open ? 'expand_less' : 'expand_more' }}</mat-icon>
       <mat-icon>{{ label.icon }}</mat-icon>
-      <mat-icon svgIcon="pathway"></mat-icon>
+      <mat-icon svgIcon="pathway">not_drawn</mat-icon>
       <mat-icon [svgIcon]="x ? 'a-b' : 'c-d'"></mat-icon>
       <mat-icon [fontIcon]="playing ? 'pause' : 'play_arrow'"></mat-icon>
       <mat-icon fontSet="gsa">resume</mat-icon>
@@ -104,6 +122,7 @@ describe('what the check reads', () => {
       <app-download [icon]="{ id: 'image' }" />
       <app-download [icon]="{ id: 'newt', svg: true }" />
       <mat-icon data-icon="remove" />
+      <mat-icon [attr.data-icon]="up ? 'north' : 'south'" />
       @if (on) { <mat-icon>check</mat-icon> }`;
     expect(templateIcons(template, 'fixture.html').sort()).toEqual(
       [
@@ -114,10 +133,12 @@ describe('what the check reads', () => {
         'home',
         'image',
         'list',
+        'north',
         'pause',
         'play_arrow',
         'remove',
         'resume',
+        'south',
       ].sort()
     );
   });
@@ -129,8 +150,11 @@ describe('what the check reads', () => {
       const diagram = { icon: { id: 'newt', svg: true } };
       const ICON_BY_ANCHOR: Record<string, string> = { API: 'code' };
       const ICON_HOST = 'https://example.org';
+      const ICON_BY_KIND = { pdf: 'picture_as_pdf' } as const;
       class A {
         readonly copyIcon = signal('content_copy');
+        // Not read: a computed icon may be an SVG one (the publication's toggleIcon).
+        readonly toggleIcon = computed(() => (this.on ? 'collapse' : 'expand'));
         copied() { this.copyIcon.set('done'); }
         sortIcon(key: string): string {
           if (key === 'name') return 'unfold_more';
@@ -150,6 +174,7 @@ describe('what the check reads', () => {
         'content_copy',
         'done',
         'hub',
+        'picture_as_pdf',
         'table',
         'unfold_more',
       ].sort()

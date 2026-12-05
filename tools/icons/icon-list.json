@@ -40,6 +40,7 @@
     "content_copy",
     "conversion_path",
     "coronavirus",
+    "create",
     "data_object",
     "data_table",
     "database",
@@ -164,5 +165,22 @@
     "visibility",
     "warning"
   ],
-  "dynamic": []
+  "dynamic": [
+    {
+      "name": "create",
+      "from": "node_modules/@angular/material/fesm2022/stepper.mjs"
+    },
+    {
+      "name": "done",
+      "from": "node_modules/@angular/material/fesm2022/stepper.mjs"
+    },
+    {
+      "name": "image",
+      "from": "projects/website-angular/src/app/community/icon-lib/icon-lib.component.ts"
+    },
+    {
+      "name": "warning",
+      "from": "node_modules/@angular/material/fesm2022/stepper.mjs"
+    }
+  ]
 }

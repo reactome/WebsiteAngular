@@ -29,7 +29,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
-const ROOT = path.join(import.meta.dirname, '..', '..');
+export const ROOT = path.join(import.meta.dirname, '..', '..');
 
 /** The list file: every name the font is asked for, and those only built at run time. */
 export type IconList = {
@@ -158,7 +158,9 @@ export function templateIcons(template: string, file: string): string[] {
         found.push(attribute.value.trim());
     }
     override visitBoundAttribute(attribute: TmplAstBoundAttribute): void {
-      if (isIconName(attribute.name)) found.push(...expressionValues(attribute.value));
+      // `[attr.data-icon]` is bound under its attribute's name.
+      if (isIconName(attribute.name) || attribute.name === 'data-icon')
+        found.push(...expressionValues(attribute.value));
       super.visitBoundAttribute(attribute);
     }
   }
@@ -209,6 +211,15 @@ function valueLiterals(node: ts.Node): string[] {
   return [];
 }
 
+/** An expression without its `as`, `satisfies` and parentheses. */
+function bare(node: ts.Expression): ts.Expression {
+  return ts.isAsExpression(node) ||
+    ts.isSatisfiesExpression(node) ||
+    ts.isParenthesizedExpression(node)
+    ? bare(node.expression)
+    : node;
+}
+
 /** The string literals a function returns. */
 function returnedLiterals(body: ts.Node): string[] {
   const found: string[] = [];
@@ -243,8 +254,9 @@ export function typescriptIcons(source: string, file: string): string[] {
       const name = nameOf(node.name);
       if (name && isIconName(name)) found.push(...valueLiterals(node.initializer));
       // A table of names, keyed by what chooses them (`ICON_BY_ANCHOR`).
-      if (name?.startsWith('ICON_') && ts.isObjectLiteralExpression(node.initializer))
-        for (const property of node.initializer.properties)
+      const table = bare(node.initializer);
+      if (name?.startsWith('ICON_') && ts.isObjectLiteralExpression(table))
+        for (const property of table.properties)
           if (ts.isPropertyAssignment(property)) found.push(...valueLiterals(property.initializer));
     }
     // `this.copyIcon.set('done')`.
@@ -324,7 +336,13 @@ export function readList(file: string = LIST_FILE): IconList {
     !Array.isArray(parsed.dynamic)
   )
     throw new Error(`${file}: not an icon list ({ names, dynamic })`);
-  const names = parsed.names.map(String);
+  const names: string[] = [];
+  const raw: unknown[] = parsed.names;
+  for (const name of raw) {
+    if (typeof name !== 'string')
+      throw new Error(`${file}: a name is a string, not ${String(name)}`);
+    names.push(name);
+  }
   const dynamic = parsed.dynamic.map((entry: unknown) => {
     if (
       entry === null ||
