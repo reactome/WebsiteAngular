@@ -16,7 +16,6 @@ import {
   ANALYSIS_SERVICE,
   CONTENT_SERVICE,
   RENDER_SERVICE,
-  RESTFUL_API,
 } from '../../../../environments/environment';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
@@ -146,17 +145,6 @@ export class DownloadTabComponent {
     return undefined;
   });
 
-  // The event's own dbId. The stId's number is the human event's: for a mouse or
-  // a fly pathway, R-MMU-1640170's number named the human pathway, and that is
-  // what the download held.
-  readonly biopaxId = computed(() => {
-    const pathway = this.dataState.currentPathway();
-    const selected = this.selectedElement();
-    if (this.pathwayId()) return pathway?.dbId;
-    if (selected && isPathway(selected)) return selected.dbId;
-    return undefined;
-  });
-
   readonly finalPathwayName = computed(() => {
     const pathway = this.dataState.currentPathway();
     const selected = this.selectedElement();
@@ -241,12 +229,13 @@ export class DownloadTabComponent {
     {
       // One BioPAX, Level 3: Level 2 has been superseded for years, and the
       // detail page's toolbar offers exactly this -- two panels disagreeing about
-      // what the site exports is worse than either choice.
+      // what the site exports is worse than either choice. The content service's
+      // own export, by the event's stable id (spec 015 T054): its library reads
+      // the graph, never the legacy RESTful service.
       name: 'BioPAX',
-      url: computed(() => `${RESTFUL_API}/biopaxExporter/Level3/${this.biopaxId()}`),
-      fileName: computed(() => `${this.biopaxId()}.owl`),
-      // The dbId arrives with the pathway; until then the link read Level3/undefined.
-      ready: computed(() => this.biopaxId() !== undefined),
+      url: computed(() => `${CONTENT_SERVICE}/exporter/event/${this.finalEventId()}.biopax`),
+      fileName: computed(() => `${this.finalEventId()}.biopax`),
+      ready: computed(() => this.finalEventId() !== undefined),
     },
     {
       name: 'PDF',

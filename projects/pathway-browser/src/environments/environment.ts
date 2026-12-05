@@ -132,8 +132,6 @@ export const IDG_SERVICE = 'https://idg.reactome.org/idgpairwise';
 // back, which is the hairpin that took Apache down with 522s once already.
 export const DIGESTER_FOR_BACKEND = 'http://localhost:8080/ExperimentDigester';
 
-export const RESTFUL_API = `${host}/ReactomeRESTfulAPI/RESTfulWS`;
-
 // Diagram/EHLD assets are static files at the site root, not under an app base
 // segment. A profile overrides this only where a proxy serves them locally.
 export const DOWNLOAD = profile.downloadBase ?? `${host}/download/current`;
