@@ -329,11 +329,19 @@ own, neither rotated nor uploaded. Before the switch:
    the old server) with the example's,
    [`logs/logrotate`](../nginx/site-local-examples/logs/logrotate), the container's name
    checked against `docker compose ps nginx`. The rest of the stanza stays as it is.
-4. The files stay owned by uid 33 (`www-data`), mode 664, as logrotate creates them:
-   nginx's workers run as uid 33, so a reopen leaves the owner as logrotate gave it.
+4. Both folders let uid 33 in: nginx's workers, uid 33, reopen the files themselves at each
+   rotation, so a folder they cannot search (a log folder is often `0750` for root) leaves
+   them writing to the rotated file, and the postrotate fails saying so. Check with
+   `sudo -u www-data test -x <folder> && echo ok` for each. The rotated files are owned by
+   uid 33 (`www-data`), mode 664, as logrotate creates them, and a reopen leaves that owner;
+   a file nginx finds already there keeps its owner until it is first rotated, except
+   `guest_ip_log`, never rotated, which nginx's first reopen gives to uid 33.
 5. Bound the container's own output, which still has every request in nginx's format, in
    the override: `logging: {driver: json-file, options: {max-size: 100m, max-file: "3"}}` on
    `nginx`.
+
+Cloudflare must reach nginx over HTTP/1.1, as it reached the old server (its "HTTP/2 to
+Origin" off): over HTTP/2 the request line in `extended_log` would end `HTTP/2.0`.
 
 After the switch, check a new line in each file (`tail -1`), the next morning's rotated
 `extended_log-<date>.gz`, and that the upload took it. What still differs from Apache's

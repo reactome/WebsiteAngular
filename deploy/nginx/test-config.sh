@@ -379,7 +379,8 @@ EOT
       -w '%{http_code} %{size_download} %{size_request}' \
       --resolve "reactome.org:443:$from" --resolve "reactome.org:80:$from" \
       "${header[@]}" "$@" "$url")
-    # size_request: the request line, headers and body, which is %I.
+    # size_request: the request line, headers and body, as nginx counts %I
+    # (Apache counts https's encrypted bytes: a declared difference).
     read -r code bytes sent <<<"$sizes"
     [ "$bytes" != 0 ] || bytes=-
     [ "$visitor" != - ] || visitor=127.0.0.1

@@ -7,6 +7,9 @@
 #
 # The folder is the one NGINX_LOG_DIR names, and GROUP the group that reads the
 # logs; the container's name is compose's, from the checkout's folder name.
+# nginx's workers reopen the files themselves, as uid 33: the folder must let
+# uid 33 in (search permission), or every reopen fails and the postrotate
+# below says so and fails, leaving the day's file uncompressed.
 /path/to/the/log/folder/*_log {
     daily
     dateext
@@ -22,8 +25,8 @@
         # time, so wait until none holds a rotated file any more: the
         # compression that follows must read a file nobody writes to. As uid 33,
         # the workers' own, since only they can read their open files.
-        docker kill --signal USR1 websiteangular-nginx-1 >/dev/null &&
-            docker exec -u 33 websiteangular-nginx-1 sh -c '
+        timeout 30 docker kill --signal USR1 websiteangular-nginx-1 >/dev/null &&
+            timeout 30 docker exec -u 33 websiteangular-nginx-1 sh -c '
                 for i in $(seq 100); do
                     ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q -- "_log-[0-9-]*$" || exit 0
                     sleep 0.1

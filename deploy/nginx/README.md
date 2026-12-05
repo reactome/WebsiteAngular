@@ -216,7 +216,7 @@ warnings up (`error_log`), and the visitor's address for each new guest chat in 
 [`site-local-examples/logs/`](site-local-examples/logs). nginx's workers run as uid 33, the
 owner logrotate gives each new file, because a reopen would otherwise hand the file to the
 workers' user. Where nginx's lines still differ from Apache's (escaping, the time of a long
-request, a client that leaves early) is in
+request, a client that leaves early, the bytes counted over https, and others) is in
 [`documentation/declared-differences.md`](../../documentation/declared-differences.md).
 `test-config.sh` runs it for real: each line compared with Apache's, and a rotation.
 
