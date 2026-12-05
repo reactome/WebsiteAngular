@@ -112,7 +112,7 @@ A student on a phone opens TP53's page. It starts with its name, its type, speci
 3. **Given** an entity with neither, **When** its page opens, **Then** there is no summary and no empty box.
 4. **Given** the page on a phone, **When** shown, **Then** every section the desktop page has is there, in the same order, closed, and opens and closes with a tap; the 3D structure section downloads nothing until it is opened.
 5. **Given** "Other forms" or another long table on a phone, **When** opened, **Then** its rows are stacked cards, filtered by chips (for other forms: all, reference, disease variants, each with its count), and long lists show a first few with "Show N more".
-6. **Given** the pathways an entity is in, **When** shown on a phone, **Then** they are grouped by their top-level pathway, each group's count shown, and the counts add up to the total.
+6. **Given** the pathways an entity is in, **When** shown on a phone, **Then** they are grouped by their top-level pathway, each group's count shown, and the counts add up to the total; each pathway is a card with its stable id and a link to its diagram, and a group shows 3 and then "Show N more".
 7. **Given** the page on a phone, **When** scrolled, **Then** the dock stays at the bottom with View in a pathway, Download, Cite and Share, and Share uses the phone's own share sheet where the browser offers one, copying the link otherwise.
 8. **Given** the page at desktop width, **When** shown, **Then** it is as it is today.
 
@@ -235,7 +235,7 @@ The results open as a ranked list of pathways, each with its FDR and how many of
 **Story 3: search**
 
 - **FR-010**: Every page laid out by the site's header, except Home and the search page, MUST show a search bar in the header on a phone, reusing the site's search bar, opening the search page with the query.
-- **FR-011**: The search page on a phone MUST show the counts by type as one row of chips and the species and other filters as a second, each filter one tap, the first result within the first 300 px.
+- **FR-011**: The search page on a phone MUST show the counts by type as one row of chips and the species and other filters as a second, each filter one tap, the React-to-Me banner cut to one line, and each result a compact row (its type's icon, its name with the match highlighted, its stable id); the first result within the first 300 px.
 - **FR-012** (P3, optional): An exact gene or protein match MUST lead the results as a best-match card (name, accession, first sentence of its function, Details, its pathways with their count).
 
 **Story 4: the details panel**
@@ -257,7 +257,7 @@ The results open as a ranked list of pathways, each with its FDR and how many of
 
 **Story 6: the bottom sheet**
 
-- **FR-024**: On a phone the details panel MUST be a bottom sheet with three heights (peek, half, full), built from the existing panel and its divider, not a modal; at peek the diagram keeps at least 80% of the height.
+- **FR-024**: On a phone the details panel MUST be a bottom sheet with three heights (peek, half, full), built from the existing panel and its divider, not a modal; at peek the diagram keeps at least 80% of the height. At half height it shows the selection's name, type, compartment and id, with Details page and Share as actions, above the panel's own tabs.
 - **FR-025**: A tap that selects MUST outline the element in the diagram's selection colour, move it into view above the sheet, and raise the sheet to half; a tap on empty space MUST clear and lower it; a drag MUST pan and select nothing.
 - **FR-026**: Every action that needs a right-click or double-click with a mouse MUST have a touch way, and no single tap may trigger it twice.
 - **FR-027**: The sheet MUST keep the divider's keyboard and screen-reader behaviour.
