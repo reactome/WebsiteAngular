@@ -36,6 +36,13 @@
     }
   }
 
+  .viewer-state {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 0;
+  }
+
   .structure-container {
     width: 100%;
     position: relative;
