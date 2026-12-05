@@ -54,6 +54,14 @@ describe('mapNavOptions', () => {
     });
   });
 
+  it("reads a menu's footer heading, kept apart from the header's label", () => {
+    expect(
+      mapNavOptions({ download: { label: 'Download', 'footer-label': 'Downloads', link: '/d' } })
+    ).toEqual({
+      download: { label: 'Download', footerLabel: 'Downloads', link: '/d', external: false },
+    });
+  });
+
   it('maps every menu of the real nav-options.json', () => {
     const menus = mapNavOptions(nav);
     expect(Object.keys(menus)).toEqual(Object.keys(nav));

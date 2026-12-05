@@ -10,6 +10,15 @@
   flex-wrap: wrap;
 }
 
+// Room on the left for the round cite button where the page has one (not the
+// curator build): CiteUsComponent's button is 48px wide with its border, fixed
+// 16px in from the bottom-left corner or the safe area's edge, and sat over the
+// start of the copyright line, "© 2026 Reactome" reading "26 Reactome". 12px
+// clear of it; e2e/site-footer.spec.ts measures the two against each other.
+:host(.beside-cite-button) .copyright-wrapper {
+  padding-left: calc(max(16px, env(safe-area-inset-left, 0px)) + 48px + 12px);
+}
+
 .copyright {
   display: flex;
   flex: 1;
