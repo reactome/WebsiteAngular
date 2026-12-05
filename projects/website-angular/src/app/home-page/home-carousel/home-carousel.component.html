@@ -81,9 +81,14 @@
     >
       <a class="home-hero-picture" [href]="'/PathwayBrowser/' + slide.stId">
         @if (loads(slide, i)) {
-          <!-- Smaller on a phone: the browser picks the source by the screen's width. -->
+          <!--
+            A drawing serves every width; a PNG is smaller on a phone, the
+            browser picking the source by the screen's width.
+          -->
           <picture>
-            <source [media]="phone" [srcset]="slide.phoneImage" />
+            @if (slide.phoneImage) {
+              <source [media]="phone" [srcset]="slide.phoneImage" />
+            }
             <img
               [ngSrc]="slide.image"
               [alt]="'Illustration of ' + slide.name"

@@ -395,22 +395,34 @@ test.describe('The animation player, on demand (T009)', () => {
 // with the first, though hidden. On a phone they are asked for at quality 2
 // (520 x 325), the exporter's only option that sizes them, and the next only
 // when a turn is near or the reader comes to the controls. A desktop is unchanged.
+//
+// T041, the illustrations' drawings: the illustrated pathways' slides show the
+// exporter's SVG on every screen (75-265 KB on the wire where their quality-3
+// PNGs were 210-660 KB), so a phone asks for no smaller copy of them; the
+// release's featured pathway, whose drawing may be of any size, keeps its PNGs.
 
-const CAROUSEL_PICTURE = /\/ContentService\/exporter\/diagram\/(R-HSA-\d+)\.png\?quality=(\d+)$/;
+const CAROUSEL_PICTURE =
+  /\/ContentService\/exporter\/diagram\/(R-HSA-\d+)\.(svg|png\?quality=\d+)$/;
 
-/** A 16 x 10 picture: what is asked for is the test, not what comes back. */
+/** A 16 x 10 picture, and drawing: what is asked for is the test, not what comes back. */
 const STUB_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGOYf+MZSYhhVMPQ1AAAy1F6MMAAfK4AAAAASUVORK5CYII=',
   'base64'
 );
+const STUB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"/>';
 
-/** Every carousel picture the page asks for from now on, with when, each answered with the stub. */
+/**
+ * Every carousel picture the page asks for from now on, with when, each answered
+ * with a stub: `as` is `svg` for a drawing, `png?quality=n` for a PNG.
+ */
 async function carouselPictures(page: Page) {
-  const seen: { stId: string; quality: string; at: number }[] = [];
-  await page.route('**/ContentService/exporter/diagram/*.png*', (route) => {
-    const [, stId = '', quality = ''] = CAROUSEL_PICTURE.exec(route.request().url()) ?? [];
-    seen.push({ stId, quality, at: Date.now() });
-    return route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG });
+  const seen: { stId: string; as: string; at: number }[] = [];
+  await page.route('**/ContentService/exporter/diagram/*', (route) => {
+    const [, stId = '', as = ''] = CAROUSEL_PICTURE.exec(route.request().url()) ?? [];
+    seen.push({ stId, as, at: Date.now() });
+    return as === 'svg'
+      ? route.fulfill({ status: 200, contentType: 'image/svg+xml', body: STUB_SVG })
+      : route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG });
   });
   return seen;
 }
@@ -430,6 +442,9 @@ async function homeWithPicture(page: Page) {
     .toBe(true);
 }
 
+/** The recorded news's release (V98) features this pathway, so the first slide is its. */
+const FEATURED = 'R-HSA-9820460';
+
 const PHONES = [
   { name: 'a 390 px phone', viewport: { width: 390, height: 844 } },
   { name: 'a 320 px phone', viewport: { width: 320, height: 568 } },
@@ -448,15 +463,16 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
       // reason the code should not have, such as loading it with the page.
       test.use({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
 
-      test("Home fetches the first slide's picture alone, at quality 2", async ({ page }) => {
+      test("Home fetches the featured pathway's picture alone, at quality 2", async ({ page }) => {
         test.setTimeout(2 * 60 * 1000);
         const seen = await carouselPictures(page);
         await homeWithPicture(page);
         // Late requests too: a lazy picture is asked for after the page's load.
         await page.waitForTimeout(3_000);
         const first = await stIdOf(page.locator('.home-carousel-slide--current'));
-        expect(seen.map(({ stId, quality }) => ({ stId, quality }))).toEqual([
-          { stId: first, quality: '2' },
+        expect(first).toBe(FEATURED);
+        expect(seen.map(({ stId, as }) => ({ stId, as }))).toEqual([
+          { stId: first, as: 'png?quality=2' },
         ]);
         await expect(page.locator('.home-carousel-slide img')).toHaveCount(1);
       });
@@ -466,7 +482,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
   test.describe('a 1280 px desktop', () => {
     test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
 
-    test("Home fetches the first two slides' pictures at quality 3, as before", async ({
+    test("Home fetches the featured pathway's picture at quality 3, and the next slide's drawing", async ({
       page,
     }) => {
       test.setTimeout(2 * 60 * 1000);
@@ -475,10 +491,11 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
       await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
       await page.waitForTimeout(3_000);
       const slides = page.locator('.home-carousel-slide');
-      expect(seen.map(({ stId, quality }) => ({ stId, quality }))).toEqual([
-        { stId: await stIdOf(slides.nth(0)), quality: '3' },
-        { stId: await stIdOf(slides.nth(1)), quality: '3' },
+      expect(seen.map(({ stId, as }) => ({ stId, as }))).toEqual([
+        { stId: FEATURED, as: 'png?quality=3' },
+        { stId: await stIdOf(slides.nth(1)), as: 'svg' },
       ]);
+      expect(await stIdOf(slides.nth(0))).toBe(FEATURED);
     });
   });
 
@@ -499,7 +516,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
       await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
       await expect(current).toHaveAttribute('aria-label', /^1 of /);
       const [first, next] = seen;
-      expect(next?.quality).toBe('2');
+      expect(next?.as).toBe('svg');
       expect((next?.at ?? 0) - (first?.at ?? 0)).toBeGreaterThan(3_000);
 
       await expect(current).toHaveAttribute('aria-label', /^2 of /, { timeout: LOAD });

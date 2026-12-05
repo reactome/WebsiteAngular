@@ -64,7 +64,7 @@ export class HomeCarouselComponent {
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  /** The media query under which the smaller pictures are asked for. */
+  /** The media query under which a featured pathway's smaller picture is asked for. */
   readonly phone = PHONE;
 
   /**

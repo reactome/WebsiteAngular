@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ILLUSTRATED } from './illustrated';
-import { PHONE, slidesWith, type Slide } from './slides';
+import { PHONE, picturesOf, slidesWith, type Slide } from './slides';
 
 const featured: Slide = {
   stId: 'R-HSA-9820460',
@@ -15,12 +15,18 @@ describe("the homepage carousel's slides", () => {
     const slides = slidesWith(featured);
     expect(slides[0]).toBe(featured);
     expect(slides.slice(1).map((s) => s.stId)).toEqual(ILLUSTRATED.map((p) => p.stId));
-    expect(slides[1]?.image).toMatch(/\/exporter\/diagram\/R-HSA-162582\.png\?quality=3$/);
   });
 
-  it("are asked for at a phone's size on a phone, with the option the exporter takes", () => {
+  it("are the illustrations' drawings, one for every width", () => {
     const [slide] = slidesWith(null);
-    expect(slide?.phoneImage).toMatch(/\/exporter\/diagram\/R-HSA-162582\.png\?quality=2$/);
+    expect(slide?.image).toMatch(/\/exporter\/diagram\/R-HSA-162582\.svg$/);
+    expect(slide?.phoneImage).toBeUndefined();
+  });
+
+  it("ask for the featured pathway's PNG, at a phone's size on a phone", () => {
+    const { image, phoneImage } = picturesOf('R-HSA-9820460');
+    expect(image).toMatch(/\/exporter\/diagram\/R-HSA-9820460\.png\?quality=3$/);
+    expect(phoneImage).toMatch(/\/exporter\/diagram\/R-HSA-9820460\.png\?quality=2$/);
     expect(PHONE).toBe('(max-width: 700px)');
   });
 
