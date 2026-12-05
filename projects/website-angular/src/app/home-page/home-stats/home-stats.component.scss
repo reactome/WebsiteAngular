@@ -73,6 +73,9 @@
   align-items: center;
   gap: 6px;
   padding: 2px 0;
+  // A long label wraps inside its column: at its full width ("max-content",
+  // above) it ran 21px past a phone's edge (spec 034, T042).
+  min-width: 0;
 }
 
 .stat-item-icon {

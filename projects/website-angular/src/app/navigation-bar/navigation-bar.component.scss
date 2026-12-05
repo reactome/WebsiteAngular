@@ -239,13 +239,19 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   min-width: 240px;
   border-radius: 8px;
   box-shadow: 0 8px 24px rgb(0 0 0 / 16%);
+  // Not laid out until it opens. Hidden but laid out, Community's submenu sat
+  // past the right edge and made every page 128px wider than the screen,
+  // which then scrolled sideways (spec 034, T042). `allow-discrete` keeps
+  // the fade: shown at once on opening, removed once faded on closing.
+  display: none;
   opacity: 0;
   visibility: hidden;
   transform: translateX(-4px);
   transition:
     opacity 0.15s ease,
     transform 0.15s ease,
-    visibility 0.15s;
+    visibility 0.15s,
+    display 0.15s allow-discrete;
   z-index: 999;
 }
 
@@ -263,9 +269,24 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
 
 .dropdown-item.has-submenu:hover > .nested-dropdown-menu,
 .dropdown-item.has-submenu:focus-within > .nested-dropdown-menu {
+  display: block;
   opacity: 1;
   visibility: visible;
   transform: translateX(0);
+}
+
+// Where the fade in starts from, now that the menu was not laid out before.
+@starting-style {
+  .dropdown-item.has-submenu:hover > .nested-dropdown-menu,
+  .dropdown-item.has-submenu:focus-within > .nested-dropdown-menu {
+    opacity: 0;
+    transform: translateX(-4px);
+  }
+
+  .dropdown-item.flip:hover > .nested-dropdown-menu,
+  .dropdown-item.flip:focus-within > .nested-dropdown-menu {
+    transform: translateX(4px);
+  }
 }
 
 // The row whose submenu is open stays tinted while the pointer is in it.
@@ -285,6 +306,7 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
 // Docs from the page beside it (e2e/header-menus.spec.ts).
 .nested-dropdown-list .nested-dropdown-menu {
   position: static;
+  display: block;
   opacity: 1;
   visibility: inherit;
   transform: none;
@@ -406,9 +428,11 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   // Submenus open in place, under their row, a step in and marked by a rule.
   .nested-dropdown-menu {
     position: static;
+    display: block;
     opacity: 1;
     visibility: visible;
     transform: none;
+    transition: none;
     box-shadow: none;
     border-radius: 0;
     min-width: 0;

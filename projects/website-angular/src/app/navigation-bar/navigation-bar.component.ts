@@ -114,6 +114,9 @@ export class NavigationBarComponent implements AfterViewInit {
    * would run off the screen; under one that opened left, its own submenus
    * keep going left rather than doubling back over it. Measured as it opens:
    * the third level under Docs ran off the right edge from the middle of the bar.
+   * A closed submenu is not laid out (`display: none`), so it adds nothing to the
+   * page's width; by this event the row's `:hover` or `:focus-within` has laid it
+   * out, and its width is there to measure.
    */
   placeSubmenu(event: Event): void {
     const item = event.currentTarget;
