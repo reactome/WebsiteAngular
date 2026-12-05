@@ -1,5 +1,6 @@
 import { test, expect } from './support/backend';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
+import type cytoscape from 'cytoscape';
 
 // Spec 034, User Story 1: every page lighter, for every reader.
 //
@@ -159,3 +160,149 @@ test.describe('One Roboto Mono (T007)', () => {
     expect(seen).toEqual([]);
   });
 });
+
+// T008, the loading picture: ngx-reactome-cytoscape-style gives every `.loading`
+// on the page a 989 KB GIF (loader.gif), and the search page's "Searching..."
+// was one, so a search fetched it. The site's styles take the picture away and,
+// inside a diagram, draw a ring in CSS where a structure is still on its way.
+// The embeddable diagram keeps its GIF (e2e/embed-diagram.spec.ts).
+
+// Any name the builder gives it: a production build may hash it.
+const LOADER_GIF = /\/loader[^/]*\.gif(\?|$)/;
+
+/** Every loader.gif request the page makes from now on. */
+function loaderRequests(page: Page): string[] {
+  const seen: string[] = [];
+  page.on('request', (request) => {
+    if (LOADER_GIF.test(request.url())) seen.push(request.url());
+  });
+  return seen;
+}
+
+/** A request held until `release()` is called: the page shows its loading state meanwhile. */
+function holdable() {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => (release = resolve));
+  return { released, release };
+}
+
+test.describe('The loading picture (T008)', () => {
+  test('the search page says it is searching, with no loader.gif', async ({ page }) => {
+    const seen = loaderRequests(page);
+    const hold = holdable();
+    await page.route('**/ContentService/search/query**', async (route) => {
+      await hold.released;
+      await route.fallback();
+    });
+    await page.goto('/content/query?q=apoptosis');
+
+    const searching = page.getByText('Searching...');
+    await expect(searching).toBeVisible({ timeout: LOAD });
+    // Shown, and not with the library's picture behind it.
+    expect(await searching.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none');
+
+    hold.release();
+    await expect(page.locator('.group-pagination').first()).toBeVisible({ timeout: LOAD });
+    await expect(searching).toHaveCount(0);
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+
+  test("a diagram's structures still on their way show a ring, with no loader.gif", async ({
+    page,
+  }) => {
+    test.setTimeout(2 * 60 * 1000);
+    const seen = loaderRequests(page);
+    // ChEBI's drawings, held: the structures stay loading until they come. Stubbed,
+    // as e2e/diagram-structures.spec.ts does, so no live structure service is asked.
+    const hold = await holdChebi(page);
+    await page.goto('/PathwayBrowser/R-HSA-9679191'); // chemicals, drugs and proteins
+
+    const loading = page.locator('cr-diagram #cytoscape .molecule-structure.loading');
+    await expectRing(loading);
+
+    hold.release();
+    await expect.poll(() => loading.count(), { timeout: LOAD }).toBe(0);
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+
+  // The library styles a reaction's own diagram too (its detail page and the
+  // Description tab). Its molecules have no ChEBI drawings to wait for; its
+  // proteins' videos load once the reader zooms in, and wait with the ring.
+  test("a reaction's diagram shows the ring too, with no loader.gif", async ({ page }) => {
+    test.setTimeout(2 * 60 * 1000);
+    const seen = loaderRequests(page);
+    const hold = holdable();
+    await page.route(/\/structures\/[^/]+\.(mov|webm)$/, async (route) => {
+      await hold.released;
+      await route.abort();
+    });
+    await page.goto('/content/detail/R-HSA-6805479'); // TP53RK phosphorylates TP53
+    const diagram = page.locator('cr-reaction-diagram');
+    await expect(diagram.locator('canvas').first()).toBeAttached({ timeout: LOAD });
+    // In view and zoomed in on a protein, as a reader would: the library asks for
+    // a video only on screen.
+    await diagram.scrollIntoViewIfNeeded();
+    await expect
+      .poll(
+        () =>
+          diagram.evaluate((host) => {
+            const probe = (window as unknown as ReactionProbe).ng;
+            const cy = probe?.getComponent(host)?.cy;
+            if (!cy) return false;
+            cy.zoom(3);
+            cy.center(cy.nodes('.Protein').first());
+            return true;
+          }),
+        { timeout: LOAD }
+      )
+      .toBe(true);
+
+    const loading = diagram.locator('.video > .loading');
+    await expectRing(loading);
+
+    hold.release();
+    await expect.poll(() => loading.count(), { timeout: LOAD }).toBe(0);
+    await page.waitForTimeout(3000);
+    expect(seen).toEqual([]);
+  });
+});
+
+/** The reaction diagram's cytoscape core, through Angular's debugging probe. */
+type ReactionProbe = {
+  ng?: { getComponent(element: Element): { cy?: cytoscape.Core } | null };
+};
+
+/** ChEBI's drawings, held until `release()`: the structures stay loading meanwhile. */
+async function holdChebi(page: Page) {
+  const hold = holdable();
+  await page.route('**/www.ebi.ac.uk/chebi/**', async (route) => {
+    await hold.released;
+    await route.fulfill({
+      contentType: 'image/svg+xml',
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><circle cx="20" cy="20" r="10"/></svg>',
+    });
+  });
+  return hold;
+}
+
+/** The first loading structure has no picture behind it and the CSS ring in it. */
+async function expectRing(loading: Locator) {
+  await expect(loading.first()).toBeAttached({ timeout: LOAD });
+  const ring = await loading.first().evaluate((el) => {
+    const after = getComputedStyle(el, '::after');
+    return {
+      picture: getComputedStyle(el).backgroundImage,
+      content: after.content,
+      animation: after.animationName,
+      drawn: after.backgroundImage.startsWith('conic-gradient('),
+    };
+  });
+  expect(ring).toEqual({
+    picture: 'none',
+    content: '""',
+    animation: 'diagram-loading',
+    drawn: true,
+  });
+}
