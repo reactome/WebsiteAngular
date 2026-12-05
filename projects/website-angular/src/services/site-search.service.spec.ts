@@ -50,4 +50,25 @@ describe('SiteSearchService.search', () => {
     );
     expect(hits).toHaveLength(2);
   });
+
+  // Spec 034, T012: the index (about 270 KB on the wire) is fetched by the
+  // first search with words in it, and by nothing before.
+  it('fetches nothing until a search has words, then the index once', async () => {
+    TestBed.configureTestingModule({
+      providers: [SiteSearchService, provideHttpClient(), provideHttpClientTesting()],
+    });
+    const service = TestBed.inject(SiteSearchService);
+    const http = TestBed.inject(HttpTestingController);
+    http.expectNone('/site-search-index.json');
+    expect(await firstValueFrom(service.search('   '))).toEqual([]);
+    http.expectNone('/site-search-index.json');
+
+    const first = firstValueFrom(service.search('placeholder'));
+    const second = firstValueFrom(service.search('another'));
+    http.expectOne('/site-search-index.json').flush(ITEMS);
+    expect((await first).map((hit) => hit.id)).toEqual([1]);
+    expect((await second).map((hit) => hit.id)).toEqual([2]);
+    expect((await firstValueFrom(service.search('pathways'))).length).toBe(2);
+    http.expectNone('/site-search-index.json');
+  });
 });
