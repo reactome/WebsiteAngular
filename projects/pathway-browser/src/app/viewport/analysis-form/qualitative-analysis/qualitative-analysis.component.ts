@@ -64,6 +64,11 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();
+  /**
+   * True once this tab has been shown with the form open, and from then on: the
+   * interactors illustration is built then, not at start (spec 034, R6).
+   */
+  readonly shown = input(false);
 
   // Drawn unconditionally, in the first step.
   readonly table = viewChild.required<TableComponent>('table');
@@ -103,6 +108,7 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
       // the first await are still tracked, because an async function runs
       // synchronously up to that point.
       void (async () => {
+        if (!this.shown()) return;
         const canvas = this.interactorsIllustrationCanvas();
         if (!canvas || this.interactorsIllustrationLottie !== undefined) return;
         this.interactorsIllustrationLottie = await this.lottieService.buildLottie({
