@@ -15,9 +15,10 @@ interface SiteIndex {
 }
 
 // Loads the static /site-search-index.json once, at the first search with
-// words in it, builds a MiniSearch index over the CMS pages, and exposes a single search() method. Used by the
-// unified search page to merge page hits into the Solr results as a "Pages"
-// group alongside Protein / Pathway / Complex / etc.
+// words in it, builds a MiniSearch index over the CMS pages, and exposes a
+// single search() method. Used by the unified search page to merge page hits
+// into the Solr results as a "Pages" group alongside Protein / Pathway /
+// Complex / etc.
 @Injectable({ providedIn: 'root' })
 export class SiteSearchService {
   private http = inject(HttpClient);
