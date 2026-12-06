@@ -318,17 +318,24 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
     });
   }
 
+  /**
+   * The arrow keys step through the suggestions while they are open, and are
+   * otherwise left to the page. They are heard on the window, and always held
+   * back, which was harmless while the bar was only on Home and the search
+   * page; in the header of every page on a phone-width window (spec 034) it
+   * stopped the arrow keys scrolling any page, or moving in any list on it.
+   */
   onKeyDownArrowDown(event: Event): void {
-    event.preventDefault();
     if (this.suggestions.length > 0 && this.showSuggestions()) {
+      event.preventDefault();
       this.highlightedIndex = (this.highlightedIndex + 1) % this.suggestions.length;
       this.text.set(this.suggestions[this.highlightedIndex] ?? '');
     }
   }
 
   onKeyDownArrowUp(event: Event): void {
-    event.preventDefault();
     if (this.suggestions.length > 0 && this.showSuggestions()) {
+      event.preventDefault();
       this.highlightedIndex =
         (this.highlightedIndex - 1 + this.suggestions.length) % this.suggestions.length;
       this.text.set(this.suggestions[this.highlightedIndex] ?? '');

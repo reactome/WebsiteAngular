@@ -536,3 +536,60 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
 .logo-image {
   transition: opacity 1.2s ease-in-out;
 }
+
+// --- A phone: the search bar in the header (spec 034, FR-010) ---------------
+// Between the logo and the menu button on every page but Home and the search
+// page (`headerSearch` in the component, which decides by the route). The logo
+// shows its mark, a 44px target like the menu button beside the bar; the bar
+// takes the rest of the row.
+.navbar-header.with-search {
+  .navbar-logo {
+    flex: none;
+    padding: 0 0 0 8px;
+  }
+
+  .logo-link {
+    width: 44px;
+    height: 44px;
+    justify-content: center;
+    border-radius: 8px;
+  }
+
+  .navbar-nav {
+    padding-top: 0;
+    padding-right: 8px;
+  }
+}
+
+.logo-mark {
+  height: 40px;
+  width: 40px;
+  display: block;
+}
+
+:host-context(.dark) .logo-mark.dark-only {
+  height: 40px;
+  width: 40px;
+}
+
+.header-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0 8px;
+
+  // The bar keeps a margin under it for the pages it heads; in the header it
+  // would sit the bar 4px above the logo and the menu button.
+  ::ng-deep .search-bar-container {
+    margin-bottom: 0;
+  }
+
+  // One line, scrolling sideways to the caret as an input does. On a page the
+  // box grows with a long query; in the header's 65px row it grew over the top
+  // of the screen and down over the page. The height is capped too, for a
+  // Shift+Enter line break (the least height still wins on a small phone).
+  ::ng-deep .search-input {
+    white-space: pre;
+    overflow-wrap: normal;
+    max-height: 2.1em;
+  }
+}
