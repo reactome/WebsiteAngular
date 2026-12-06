@@ -12,7 +12,8 @@
 
     <!-- Active filter chips -->
     @if (getActiveFilters(); as activeFilters) {
-      @if (activeFilters.length) {
+      <!-- On a phone the chips show what is chosen, while they are there. -->
+      @if (activeFilters.length && !showsChips) {
         <div class="active-filters">
           @for (f of activeFilters; track f.category + f.value) {
             <button type="button" class="filter-chip" (click)="toggleFacet(f.category, f.value)">
@@ -30,7 +31,7 @@
       every other filter the sidebar offers. Each row scrolls sideways inside
       itself. A chosen value leads its kind, as the facets list it first.
     -->
-    @if (isPhone() && !hasNoResults && shownFacets) {
+    @if (showsChips) {
       <div class="phone-chips">
         @if (typeChips.length) {
           <div class="chip-row type-chips" role="group" aria-label="Types">

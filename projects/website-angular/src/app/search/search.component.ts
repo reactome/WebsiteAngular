@@ -210,7 +210,8 @@ export class SearchComponent implements OnInit, OnDestroy {
    */
   onEscape(event: Event) {
     if (isTypingTarget(event.target)) return;
-    if (this.filtersVisible && this.filtersAreDrawer()) {
+    // Not on a phone, which has no drawer: one left open at a wider width is hidden.
+    if (this.filtersVisible && this.filtersAreDrawer() && !this.isPhone()) {
       this.closeFilters();
     }
   }
@@ -824,6 +825,15 @@ export class SearchComponent implements OnInit, OnDestroy {
     return [...(facet.selected || []), ...(facet.available || [])].filter(
       (item): item is NamedFacetCount => !!item.name
     );
+  }
+
+  /**
+   * The phone's chips are drawn: whenever there are facets to offer. Without
+   * them (no results, an error) the row of chosen filters stays, so each can
+   * still be taken off.
+   */
+  get showsChips(): boolean {
+    return this.isPhone() && !this.hasNoResults && !!this.shownFacets;
   }
 
   /** The phone's first row: a chip per type, with its count. */

@@ -954,7 +954,7 @@ $border-radius: 8px;
 // On a phone the page buttons are touch targets (44px); the filters are chips
 // there (below). (The group's row of First, Prev, pages, Next and Last wraps,
 // above, rather than widening the page: it laid the results out 430px wide.)
-@media (max-width: 600px) {
+@media (max-width: phone.$phone-width) {
   .page-btn {
     min-width: 44px;
     min-height: 44px;
@@ -979,8 +979,6 @@ $border-radius: 8px;
     margin-bottom: 8px;
   }
 
-  // The chips say what is chosen, and take it off again.
-  .active-filters,
   .filters-toggle-btn,
   .facet-sidebar {
     display: none;

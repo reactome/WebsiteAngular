@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, expectNoOverflow } from './support/phone';
+import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 
 // The search page on a phone (spec 034, Story 3, FR-011): the counts by type
 // are one row of chips, "All" first, and every other filter a second row, each
@@ -167,6 +167,35 @@ for (const { name, use } of PHONES) {
     });
   });
 }
+
+test.describe('The search page on a 390 px phone, finding nothing', () => {
+  test.use(phone());
+
+  test('a filter still applied can be taken off', async ({ page }) => {
+    // A filter carried over to a search with no results: no facets, so no
+    // chips; the row of chosen filters is the way to take it off.
+    await page.goto('/content/query?q=xyzzy_no_match_99999&species=Mus%20musculus');
+    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+      timeout: LOAD,
+    });
+    await expect(page.locator('.phone-chips')).toHaveCount(0);
+    const chosen = page.locator('.active-filters .filter-chip');
+    await expect(chosen).toHaveText(/Mus musculus/);
+    await chosen.tap();
+    await expect.poll(() => filterOf(page, 'species')).toEqual([]);
+  });
+});
+
+test.describe('The search page on a 650 px phone', () => {
+  test.use(phone({ width: 650, height: 900 }));
+
+  test('has the chips, and page buttons that are touch targets', async ({ page }) => {
+    await openResults(page, APOPTOSIS);
+    await expect(typeRow(page)).toBeVisible();
+    const pageButton = page.locator('.group-pagination .page-btn').first();
+    expect((await box(pageButton)).height, 'a page button').toBeGreaterThanOrEqual(44);
+  });
+});
 
 test.describe('The search page at desktop width', () => {
   test.use(DESKTOP);
