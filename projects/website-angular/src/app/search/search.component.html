@@ -24,6 +24,63 @@
       }
     }
 
+    <!--
+      On a phone the filters are two rows of chips, each a tap, in place of the
+      drawer (spec 034, FR-011): the types with their counts, "All" first; then
+      every other filter the sidebar offers. Each row scrolls sideways inside
+      itself. A chosen value leads its kind, as the facets list it first.
+    -->
+    @if (isPhone() && !hasNoResults && shownFacets) {
+      <div class="phone-chips">
+        @if (typeChips.length) {
+          <div class="chip-row type-chips" role="group" aria-label="Types">
+            <button
+              type="button"
+              class="phone-chip"
+              [attr.aria-pressed]="!filters.types?.length"
+              (click)="clearFacet('types')"
+            >
+              All
+              <span class="phone-chip-count">{{ allTypesCount }}</span>
+            </button>
+            @for (item of typeChips; track item.name) {
+              <button
+                type="button"
+                class="phone-chip"
+                [attr.aria-pressed]="isFacetSelected('types', item.name)"
+                (click)="toggleFacet('types', item.name)"
+              >
+                {{ item.name }}
+                <span class="phone-chip-count">{{ item.count }}</span>
+              </button>
+            }
+          </div>
+        }
+        @if (filterChipGroups; as groups) {
+          @if (groups.length) {
+            <div class="chip-row filter-chips">
+              @for (group of groups; track group.category) {
+                <div class="chip-group" role="group" [attr.aria-label]="group.label">
+                  <span class="chip-kind" aria-hidden="true">{{ group.label }}</span>
+                  @for (item of group.items; track item.name) {
+                    <button
+                      type="button"
+                      class="phone-chip"
+                      [attr.aria-pressed]="isFacetSelected(group.category, item.name)"
+                      (click)="toggleFacet(group.category, item.name)"
+                    >
+                      {{ item.name }}
+                      <span class="phone-chip-count">{{ item.count }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
+
     <!-- Result count + collapse/expand all -->
     @if (results && !loading) {
       <div class="results-toolbar">
@@ -424,7 +481,8 @@ NOTE: This is an automatically generated message.
                       }
                       <span class="group-toggle">{{ collapsedGroups[group.typeName] ? '+' : '−' }}</span>
                     </button>
-                    @if (!collapsedGroups[group.typeName]) {
+                    <!-- A phone has no group headers to reopen a group with: the type chips do their work. -->
+                    @if (!collapsedGroups[group.typeName] || isPhone()) {
                       <div
                         class="group-entries"
                         [class.refreshing]="

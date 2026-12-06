@@ -1,0 +1,181 @@
+import { test, expect } from './support/backend';
+import type { Locator, Page } from '@playwright/test';
+import { DESKTOP, PHONES, expectNoOverflow } from './support/phone';
+
+// The search page on a phone (spec 034, Story 3, FR-011): the counts by type
+// are one row of chips, "All" first, and every other filter a second row, each
+// a tap; "Show filters" is gone; the React-to-Me invitation is one line; each
+// result a compact row (its type's icon, its name, its stable id), the first
+// within 300 px of the page's top. At desktop width the page is as it was.
+
+const LOAD = 90_000;
+
+/** A search the recordings carry, with types, species, compartments, keywords and pages. */
+const APOPTOSIS = '/content/query?q=apoptosis';
+const TP53 = '/content/query?q=TP53';
+
+/**
+ * As a deployment that offers React-to-Me (development, as beta): its
+ * invitation is above the results, the most the phone has to fit above them.
+ */
+async function offeringAnswers(page: Page) {
+  await page.addInitScript(() => {
+    (window as Window & { __APP_ENV?: string }).__APP_ENV = 'development';
+  });
+}
+
+/** An element's box, which a visible element has. */
+async function box(locator: Locator) {
+  const found = await locator.boundingBox();
+  if (!found) throw new Error(`${locator.toString()} has no box`);
+  return found;
+}
+
+const typeRow = (page: Page) => page.getByRole('group', { name: 'Types' });
+const chip = (row: Locator, name: string) =>
+  row.getByRole('button', { name: new RegExp(`^${name} \\d+$`) });
+
+/** The results, in: a search's first row, and its chips. */
+async function openResults(page: Page, url: string) {
+  await offeringAnswers(page);
+  await page.goto(url);
+  await expect(page.locator('.search-entry').first()).toBeVisible({ timeout: LOAD });
+  // The proteins come in a second round: until then their group says so, and
+  // its first row is not yet the page's first.
+  await expect(page.locator('.protein-loading-msg')).toHaveCount(0, { timeout: LOAD });
+}
+
+/** The address's values of one filter. */
+const filterOf = (page: Page, name: string) => new URL(page.url()).searchParams.getAll(name);
+
+for (const { name, use } of PHONES) {
+  test.describe(`The search page on ${name}`, () => {
+    test.use(use);
+
+    test('the first result is near the top, under two rows of chips', async ({ page }) => {
+      await openResults(page, TP53);
+
+      const types = typeRow(page);
+      await expect(types).toBeVisible();
+      const all = types.getByRole('button').first();
+      await expect(all).toHaveText(/^\s*All \d+\s*$/);
+      await expect(all).toHaveAttribute('aria-pressed', 'true');
+      await expect(chip(types, 'Protein')).toHaveAttribute('aria-pressed', 'false');
+      await expect(page.getByRole('group', { name: 'Species' })).toBeVisible();
+
+      // The drawer's button, the result count's row and the open sidebar give way.
+      await expect(page.getByRole('button', { name: /filters/i })).toHaveCount(0);
+      await expect(page.locator('#search-filters')).toBeHidden();
+
+      // The invitation: one line, and still the button that asks.
+      const ask = page.getByRole('button', { name: /^Ask React-to-Me about/ });
+      await expect(ask).toBeVisible();
+      await expect(page.locator('.search-answer__ask-note')).toBeHidden();
+      const askBox = await box(ask);
+      expect(askBox.height, 'the invitation is one line').toBeLessThanOrEqual(44);
+      expect(askBox.height, 'the invitation is a touch target').toBeGreaterThanOrEqual(40);
+
+      // A compact row: its type's icon, its name, its stable id, and no more.
+      const first = page.locator('.search-entry').first();
+      expect((await box(first)).y, "the first result's top").toBeLessThanOrEqual(300);
+      await expect(first.locator('.subject-icon')).toBeVisible();
+      await expect(first.locator('.entry-name')).toBeVisible();
+      await expect(first.locator('.entry-name .highlighting').first()).toBeVisible();
+      await expect(first.locator('.entry-id')).toHaveText(/^R-HSA-\d+$/);
+      await expect(first.locator('.entry-species')).toBeHidden();
+      await expect(first.locator('.entry-reference')).toBeHidden();
+
+      // Every chip, the invitation and each result's link are touch targets.
+      const heights = await page
+        .locator('.phone-chip, .search-entry .entry-name')
+        .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().height));
+      expect(heights.length).toBeGreaterThan(2);
+      expect(Math.min(...heights), 'the shortest target').toBeGreaterThanOrEqual(40);
+
+      await expectNoOverflow(page);
+    });
+
+    test('a type chip filters with one tap, and "All" brings every type back', async ({ page }) => {
+      await openResults(page, APOPTOSIS);
+      const groups = page.locator('.result-group');
+      await expect.poll(() => groups.count()).toBeGreaterThan(1);
+      // A group's page buttons are touch targets too.
+      const pageButton = page.locator('.group-pagination .page-btn').first();
+      expect((await box(pageButton)).height, 'a page button').toBeGreaterThanOrEqual(44);
+
+      const types = typeRow(page);
+      await chip(types, 'Reaction').tap();
+      await expect.poll(() => filterOf(page, 'types')).toEqual(['Reaction']);
+      await expect(chip(types, 'Reaction')).toHaveAttribute('aria-pressed', 'true');
+      await expect(types.getByRole('button').first()).toHaveAttribute('aria-pressed', 'false');
+      // Reactions only: one group, and no website pages beside it.
+      await expect(groups).toHaveCount(1);
+      await expect(page.locator('.search-entry').first()).toBeVisible();
+      await expectNoOverflow(page);
+
+      await types.getByRole('button', { name: /^All \d+$/ }).tap();
+      await expect.poll(() => filterOf(page, 'types')).toEqual([]);
+      await expect(types.getByRole('button').first()).toHaveAttribute('aria-pressed', 'true');
+      await expect.poll(() => groups.count()).toBeGreaterThan(1);
+    });
+
+    test('a species chip filters with one tap', async ({ page }) => {
+      await openResults(page, APOPTOSIS);
+      const species = page.getByRole('group', { name: 'Species' });
+      const mouse = chip(species, 'Mus musculus');
+      // It is further along its row: the row scrolls to it, the page does not.
+      await mouse.tap();
+      await expect.poll(() => filterOf(page, 'species')).toEqual(['Mus musculus']);
+      await expect(chip(species, 'Mus musculus')).toHaveAttribute('aria-pressed', 'true');
+      // The chosen species leads its row.
+      await expect(species.getByRole('button').first()).toHaveText(/^\s*Mus musculus \d+\s*$/);
+      await expect(page.locator('.search-entry').first()).toBeVisible({ timeout: LOAD });
+      await expect(page.locator('.search-entry .entry-id').first()).toHaveText(/^R-MMU-/);
+      await expectNoOverflow(page);
+    });
+
+    test('every filter the desktop offers is a chip', async ({ page }) => {
+      await openResults(page, APOPTOSIS);
+      await expect(page.locator('.chip-group')).not.toHaveCount(0);
+      // The sidebar is still drawn, hidden: its options are the desktop's.
+      const offered = await page.locator('#search-filters .facet-section').evaluateAll((sections) =>
+        sections.flatMap((section) => {
+          const title = section.querySelector('.facet-title span')?.textContent.trim() ?? '';
+          return [...section.querySelectorAll('.facet-name')].map(
+            (option) => `${title}: ${option.textContent.trim()}`
+          );
+        })
+      );
+      const chips = await page.locator('.phone-chips [role="group"]').evaluateAll((groups) =>
+        groups.flatMap((group) => {
+          const kind = group.getAttribute('aria-label') ?? '';
+          return [...group.querySelectorAll('.phone-chip')]
+            .map((button) => button.firstChild?.textContent?.trim() ?? '')
+            .filter((value) => kind !== 'Types' || value !== 'All')
+            .map((value) => `${kind}: ${value}`);
+        })
+      );
+      expect(offered.length).toBeGreaterThan(20);
+      expect(chips.sort()).toEqual(offered.sort());
+    });
+  });
+}
+
+test.describe('The search page at desktop width', () => {
+  test.use(DESKTOP);
+
+  test('is as it was: the sidebar, the count, the headings and the whole results', async ({
+    page,
+  }) => {
+    await openResults(page, APOPTOSIS);
+    await expect(page.locator('.phone-chips')).toHaveCount(0);
+    await expect(page.locator('#search-filters')).toBeVisible();
+    await expect(page.locator('#search-filters .facet-option').first()).toBeVisible();
+    await expect(page.locator('.result-count')).toBeVisible();
+    await expect(page.locator('.group-header').first()).toBeVisible();
+    await expect(page.locator('.search-answer__ask-note')).toBeVisible();
+    await expect(page.locator('.entry-species').first()).toBeVisible();
+    const first = page.locator('.search-entry').first();
+    expect((await box(first)).height, 'a result with its details').toBeGreaterThan(60);
+  });
+});

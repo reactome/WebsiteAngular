@@ -24,7 +24,8 @@ const PAGES: { path: string; ready: (page: Page) => Locator }[] = [
     ready: (page) => page.locator('.home-carousel-slide--current .home-hero-picture img'),
   },
   { path: '/about', ready: (page) => page.locator('app-info-footer li').first() },
-  { path: '/content/query?q=TP53', ready: (page) => page.locator('.result-count') },
+  // A result rather than the count, which a phone leaves to the type chips.
+  { path: '/content/query?q=TP53', ready: (page) => page.locator('.entry-name').first() },
   {
     path: '/content/detail/R-HSA-109581',
     ready: (page) => page.getByRole('button', { name: 'Expand all' }).first(),

@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 $spacing: 24px;
 $border-radius: 8px;
 
@@ -949,14 +951,10 @@ $border-radius: 8px;
   }
 }
 
-// On a phone the page buttons and the filters are touch targets (44px). (The
-// group's row of First, Prev, pages, Next and Last wraps, above, rather than
-// widening the page: it laid the results out 430px wide.)
+// On a phone the page buttons are touch targets (44px); the filters are chips
+// there (below). (The group's row of First, Prev, pages, Next and Last wraps,
+// above, rather than widening the page: it laid the results out 430px wide.)
 @media (max-width: 600px) {
-  .facet-option {
-    min-height: 44px;
-  }
-
   .page-btn {
     min-width: 44px;
     min-height: 44px;
@@ -969,4 +967,155 @@ $border-radius: 8px;
   padding: 8px 12px;
   border-left: 3px solid var(--error);
   color: var(--error);
+}
+
+// --- A phone (spec 034, FR-011) ----------------------------------------------
+// The filters are two rows of chips (in the template only on a phone), each row
+// scrolling sideways inside itself; the drawer and its button give way to them.
+// Each result is a compact row: its type's icon, its name, its stable id. Every
+// target is at least 40px tall.
+@media (max-width: phone.$phone-width) {
+  .search-top {
+    margin-bottom: 8px;
+  }
+
+  // The chips say what is chosen, and take it off again.
+  .active-filters,
+  .filters-toggle-btn,
+  .facet-sidebar {
+    display: none;
+  }
+
+  .phone-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .chip-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .chip-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chip-kind {
+    flex: none;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+
+  .chip-group + .chip-group .chip-kind {
+    margin-left: 8px;
+  }
+
+  .phone-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--outline-variant);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--on-surface);
+    font-size: 0.875rem;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--on-primary);
+
+      .phone-chip-count {
+        color: inherit;
+      }
+    }
+  }
+
+  .phone-chip-count {
+    color: var(--on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+
+  // The count and the chips say as much, a row nearer the top.
+  .results-toolbar {
+    display: none;
+  }
+
+  .results-area app-tile ::ng-deep .tile {
+    padding: 4px 12px;
+  }
+
+  // The type chips are the groups' headings on a phone, and their way to one
+  // type: a heading per group put the first result below the first 300px.
+  .group-header {
+    display: none;
+  }
+
+  .group-entries {
+    margin-top: 0;
+  }
+
+  .search-entry:first-child {
+    border-top: none;
+  }
+
+  .search-entry {
+    gap: 8px;
+    padding: 0;
+    min-height: 48px;
+  }
+
+  .type-icon {
+    align-self: center;
+    padding: 0;
+  }
+
+  .entry-header {
+    row-gap: 0;
+  }
+
+  .entry-name {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
+  }
+
+  // A compact row: the rest is on the result's own page.
+  .entry-species,
+  .entry-compartments,
+  .entry-summation,
+  .entry-reference {
+    display: none;
+  }
+
+  .forms-toggle,
+  .group-toggle-btn {
+    min-height: 40px;
+    margin-top: 0;
+  }
+
+  .icon-preview img {
+    width: 40px;
+    height: 40px;
+  }
 }
