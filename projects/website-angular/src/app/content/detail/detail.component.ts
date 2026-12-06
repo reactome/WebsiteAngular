@@ -11,7 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
-import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
+import { CdkCopyToClipboard, Clipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../utils/page-title';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -50,6 +50,9 @@ import { DetailEntityService } from './providers/detail-entity.provider';
 import { DetailInteractorService } from './providers/detail-interactor.provider';
 import { DetailFigureService } from './providers/detail-figure.provider';
 import { DetailSpeciesService } from './providers/detail-species.provider';
+
+/** How long the dock's Share says the address was copied, in ms (as the first screen's copy buttons). */
+const COPIED_FOR = 2000;
 
 @Component({
   selector: 'app-detail',
@@ -110,6 +113,7 @@ export class DetailComponent implements OnInit {
   private readonly citation = inject(CitationService);
   private readonly document = inject(DOCUMENT);
   private readonly injector = inject(Injector);
+  private readonly clipboard = inject(Clipboard);
 
   readonly docked = computed(() => this.isPhone() && !!this.obj());
 
@@ -127,12 +131,24 @@ export class DetailComponent implements OnInit {
 
   /** The browser's share sheet, where there is one; copying the address otherwise. */
   readonly canShare = typeof navigator !== 'undefined' && 'share' in navigator;
-  /** The address last copied, said on the button while it is this page's. */
-  private readonly copiedUrl = signal<string | undefined>(undefined);
-  readonly copied = computed(() => !!this.shareUrl() && this.copiedUrl() === this.shareUrl());
+  /**
+   * What became of the last copy of this page's address, said on the button
+   * and announced (the live region beside it) for a while, as the first
+   * screen's copy buttons say theirs.
+   */
+  private readonly copy = signal<{ url: string; done: boolean } | undefined>(undefined);
+  private copyTimer?: ReturnType<typeof setTimeout>;
+  readonly copyStatus = computed(() => {
+    const copy = this.copy();
+    if (!copy || copy.url !== this.shareUrl()) return undefined;
+    return copy.done ? 'copied' : 'failed';
+  });
+  readonly copied = computed(() => this.copyStatus() === 'copied');
 
   onCopied(done: boolean, url: string) {
-    if (done) this.copiedUrl.set(url);
+    clearTimeout(this.copyTimer);
+    this.copy.set({ url, done });
+    this.copyTimer = setTimeout(() => this.copy.set(undefined), COPIED_FOR);
   }
 
   /** The Locations section, as the sidebar's "Locations" opens it: its links open the Pathway Browser. */
@@ -151,11 +167,11 @@ export class DetailComponent implements OnInit {
     this.selectTocItem(isRLE(obj) ? 'reactionDiagram' : DataKeys.OVERVIEW);
     afterNextRender(
       () => {
-        const bar = this.document.querySelector<HTMLElement>(
-          'app-detail cr-description-tab .figure-tools'
-        );
-        bar?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        bar?.querySelector<HTMLElement>('.dl-link')?.focus({ preventScroll: true });
+        const bar = this.document.querySelector('app-detail cr-description-tab .figure-tools');
+        if (!(bar instanceof HTMLElement)) return;
+        bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const link = bar.querySelector('.dl-link');
+        if (link instanceof HTMLElement) link.focus({ preventScroll: true });
       },
       { injector: this.injector }
     );
@@ -168,11 +184,16 @@ export class DetailComponent implements OnInit {
       .catch((error: unknown) => console.error('Could not open the citation', error));
   }
 
-  /** The share sheet; a reader who closes it has chosen not to share. */
+  /**
+   * The share sheet. A reader who closes it has chosen not to share; a sheet
+   * that refuses (a web view's, one not allowed here) leaves copying, as where
+   * there is no sheet.
+   */
   share(url: string) {
     navigator.share({ title: this.title.getTitle(), url }).catch((error: unknown) => {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       console.error('Could not share the page', error);
+      this.onCopied(this.clipboard.copy(url), url);
     });
   }
 
@@ -183,7 +204,10 @@ export class DetailComponent implements OnInit {
     // of it (styles.scss, `detail-dock-shown`).
     const body = this.document.body;
     effect(() => body.classList.toggle('detail-dock-shown', this.docked()));
-    this.destroyRef.onDestroy(() => body.classList.remove('detail-dock-shown'));
+    this.destroyRef.onDestroy(() => {
+      body.classList.remove('detail-dock-shown');
+      clearTimeout(this.copyTimer);
+    });
 
     // Sync the section TOC from the embedded cr-description-tab into the
     // local sidebar via an effect (not a computed): an effect runs AFTER

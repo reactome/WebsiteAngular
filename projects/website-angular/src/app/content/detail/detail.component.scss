@@ -166,9 +166,9 @@
 
 // The dock (spec 034, FR-017): rendered only at phone width
 // (DetailComponent.docked), fixed to the bottom of the screen. A fixed box's
-// bottom is the bottom of what is visible, as a phone's toolbars come and go
-// (the dynamic viewport, which 100dvh measures); the home indicator's safe area
-// is padded under the buttons. Its height, `--detail-dock-height`, is set with
+// `bottom: 0` follows the dynamic viewport (what is visible as a phone's
+// toolbars come and go, the height 100dvh is), so no dvh length is needed; the
+// home indicator's safe area is padded under the buttons. Its height, `--detail-dock-height`, is set with
 // the page's padding below it in styles.scss.
 .detail-dock {
   position: fixed;
@@ -234,4 +234,14 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+// Said to a screen reader, not shown: the button says it too.
+.dock-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

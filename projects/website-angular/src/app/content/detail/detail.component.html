@@ -40,7 +40,7 @@
   <!-- The dock (spec 034, FR-017): at phone width, fixed to the bottom of the
        screen, outside the page's card (whose container query would hold it).
        Each button does what its control above phone width does. -->
-  <nav class="detail-dock" aria-label="Page actions">
+  <div class="detail-dock" role="group" aria-label="Page actions">
     <button type="button" class="dock-button" aria-label="View in a pathway" (click)="viewInPathway()">
       <mat-icon fontSet="symbols" aria-hidden="true">account_tree</mat-icon>
       <span class="dock-label">Pathway</span>
@@ -58,8 +58,8 @@
     @if (shareUrl(); as url) {
       @if (canShare) {
         <button type="button" class="dock-button" (click)="share(url)">
-          <mat-icon fontSet="symbols" aria-hidden="true">share</mat-icon>
-          <span class="dock-label">Share</span>
+          <mat-icon fontSet="symbols" aria-hidden="true">{{ copied() ? 'check' : 'share' }}</mat-icon>
+          <span class="dock-label">{{ copied() ? 'Copied' : 'Share' }}</span>
         </button>
       } @else {
         <!-- No share sheet (most desktop browsers): the address is copied. -->
@@ -75,5 +75,8 @@
         </button>
       }
     }
-  </nav>
+    <span class="dock-status" aria-live="polite">{{
+      copyStatus() === 'copied' ? 'Link copied' : copyStatus() === 'failed' ? 'Could not copy the link' : ''
+    }}</span>
+  </div>
 }

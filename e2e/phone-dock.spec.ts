@@ -18,7 +18,7 @@ const PATHWAY = 'R-HSA-69620';
 /** A reaction: its download bar is in its reaction diagram section. */
 const REACTION = 'R-HSA-69685';
 
-const dock = (page: Page) => page.getByRole('navigation', { name: 'Page actions' });
+const dock = (page: Page) => page.getByLabel('Page actions', { exact: true });
 /** The dock's buttons' words, in order. */
 const dockLabels = (page: Page) => dock(page).locator('.dock-label');
 const dockButton = (page: Page, name: string | RegExp) =>
@@ -217,6 +217,31 @@ for (const { name: screen, use } of PHONES) {
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))
         .toBe(`${origin}/content/detail/${TP53}`);
       await expect(dockButton(page, 'Link copied')).toHaveText(/Copied/);
+      // Announced, and said for a while, as the first screen's copy buttons do.
+      await expect(dock(page).locator('[aria-live="polite"]')).toHaveText('Link copied');
+      await expect(share).toHaveText(/Share/, { timeout: 5_000 });
+      await expect(dock(page).locator('[aria-live="polite"]')).toHaveText('');
+    });
+
+    test('TP53: a share sheet that refuses leaves copying the address', async ({
+      page,
+      context,
+    }) => {
+      await page.addInitScript(() => {
+        Object.defineProperty(Navigator.prototype, 'share', {
+          configurable: true,
+          value: () => Promise.reject(new DOMException('Not here', 'NotAllowedError')),
+        });
+      });
+      await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      await openDetail(page, TP53);
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await dockButton(page, 'Share').tap();
+      const origin = new URL(page.url()).origin;
+      await expect
+        .poll(() => page.evaluate(() => navigator.clipboard.readText()))
+        .toBe(`${origin}/content/detail/${TP53}`);
+      await expect(dock(page).locator('[aria-live="polite"]')).toHaveText('Link copied');
     });
 
     test('TP53: Share opens the share sheet where there is one', async ({ page, context }) => {
