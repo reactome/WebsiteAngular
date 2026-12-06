@@ -93,6 +93,16 @@ import { RheaComponent } from '../../common/rhea/rhea.component';
 import { crossReferenceSections } from './cross-references';
 import { InteractorsTableComponent } from '../../common/interactors-table/interactors-table.component';
 import { LocationsTreeComponent } from '../../../../../../website-angular/src/app/content/detail/locations-tree/locations-tree.component';
+import { LocationsService } from '../../../../../../website-angular/src/app/content/detail/locations-tree/locations.service';
+import { FilterChipsComponent } from '../../common/phone-list/filter-chips.component';
+import { ShowMoreComponent } from '../../common/phone-list/show-more.component';
+import {
+  type Chip,
+  FIRST_IN_GROUP,
+  FIRST_ROWS,
+  groupByTopLevel,
+  type PathwayGroup,
+} from '../../common/phone-list/phone-list';
 import { ReactionDiagramComponent } from '../../common/reaction-diagram/reaction-diagram.component';
 import { Pathway } from '../../../model/graph/event/pathway.model';
 import { FirstScreenComponent, type Tile } from './first-screen/first-screen.component';
@@ -102,7 +112,7 @@ import type { Event as ReactomeEvent } from '../../../model/graph/event/event.mo
 @Component({
   selector: 'cr-description-tab',
   templateUrl: './description-tab.component.html',
-  styleUrl: './description-tab.component.scss',
+  styleUrls: ['../../common/phone-list/cards.scss', './description-tab.component.scss'],
   standalone: true,
   imports: [
     NgTemplateOutlet,
@@ -131,6 +141,8 @@ import type { Event as ReactomeEvent } from '../../../model/graph/event/event.mo
     LocationsTreeComponent,
     ReactionDiagramComponent,
     FirstScreenComponent,
+    FilterChipsComponent,
+    ShowMoreComponent,
   ],
 })
 export class DescriptionTabComponent implements OnDestroy {
@@ -142,6 +154,7 @@ export class DescriptionTabComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private species: SpeciesService = inject(SpeciesService);
+  private locations = inject(LocationsService);
   /**
    * At phone width the panel opens with its first screen (spec 034, FR-014,
    * FR-015), and every section, the overview too, is a closed header that
@@ -207,6 +220,46 @@ export class DescriptionTabComponent implements OnDestroy {
 
   /** The list could not be loaded: not the same as an entity in no other pathway. */
   readonly otherPathwaysFailed = computed(() => this._otherPathways.status() === 'error');
+
+  /**
+   * The trees the Locations section draws, for grouping "Other Pathways" by
+   * top-level pathway on a phone (spec 034, FR-016): asked for when that
+   * section is first opened, from the same cached answer the locations tree
+   * reads, so no request the page does not already make.
+   */
+  private readonly pathwayTrees = rxResource({
+    params: () =>
+      this.isPhone() && this.isMade('otherPathways') && this.otherPathways().length > 0
+        ? this.obj().stId
+        : undefined,
+    stream: ({ params }) => this.locations.trees(params),
+  });
+
+  /**
+   * "Other Pathways" on a phone: grouped by top-level pathway, each group a
+   * card list. One group with no root while the trees are loading, or if
+   * they failed.
+   */
+  readonly otherPathwayGroups = computed<PathwayGroup<Pathway>[]>(() =>
+    groupByTopLevel(
+      this.otherPathways(),
+      this.pathwayTrees.hasValue() ? this.pathwayTrees.value() : []
+    )
+  );
+
+  /** How many cards each group shows, by its root's id ('' for none): the first few until more are asked for. */
+  readonly pathwaysShown = linkedSignal<PathwayGroup<Pathway>[], ReadonlyMap<string, number>>({
+    source: this.otherPathwayGroups,
+    computation: () => new Map<string, number>(),
+  });
+
+  shownInGroup(group: PathwayGroup<Pathway>): number {
+    return this.pathwaysShown().get(group.root?.stId ?? '') ?? FIRST_IN_GROUP;
+  }
+
+  showInGroup(group: PathwayGroup<Pathway>, shown: number): void {
+    this.pathwaysShown.update((all) => new Map(all).set(group.root?.stId ?? '', shown));
+  }
 
   _interactors = rxResource({
     params: () => isPhysicalEntity(this.obj()) && this.referenceEntity()?.identifier,
@@ -438,6 +491,20 @@ export class DescriptionTabComponent implements OnDestroy {
   });
 
   readonly filteredOtherFormsList = computed<OtherFormsRow[]>(() => this.rowsFiltered({}));
+
+  /** The phone's chips over the other forms (spec 034, FR-016): all, reference, disease variants. */
+  readonly otherFormsPhoneChips = computed<Chip<OtherFormsDisease>[]>(() => {
+    const facets = this.otherFormsDiseaseFacets();
+    return (['all', 'reference', 'disease'] as const).flatMap((key) =>
+      facets.filter((facet) => facet.key === key)
+    );
+  });
+
+  /** How many other forms the phone shows: the first few again for each filter. */
+  readonly otherFormsShown = linkedSignal<OtherFormsRow[], number>({
+    source: this.filteredOtherFormsList,
+    computation: () => FIRST_ROWS,
+  });
 
   private rowsFiltered(opts: {
     excludeCategory?: boolean;

@@ -1,17 +1,34 @@
 @if (crossReferences() && crossReferences().size > 0) {
-  <div class="element-container">
-    @for (ref of crossReferences() | keyvalue | sortByText: 'key'; track ref) {
-      <div class="row">
-        <div class="label-container">{{ ref.key }}</div>
-        <div class="composition-container">
-          @for (item of ref.value; track item.dbId) {
-            <a [href]="item.url" target="_blank">{{ item.identifier }}</a>
-            @if (item !== ref.value[ref.value.length - 1]) {
-              <span class="margin-right">,</span>
+  @if (isPhone()) {
+    <!-- At phone width (spec 034, FR-016): a card for each identifier, the
+         first few, with chips by database. -->
+    <div class="phone-list">
+      <cr-filter-chips [chips]="chips()" label="Filter cross-references by database" [(selected)]="chip" />
+      <ul class="cards">
+        @for (item of filtered().slice(0, shown()); track item.dbId) {
+          <li class="card xref-card">
+            <span class="database">{{ item.databaseName }}</span>
+            <a class="identifier" [href]="item.url" target="_blank">{{ item.identifier }}</a>
+          </li>
+        }
+      </ul>
+      <cr-show-more [(shown)]="shown" [total]="filtered().length" />
+    </div>
+  } @else {
+    <div class="element-container">
+      @for (ref of crossReferences() | keyvalue | sortByText: 'key'; track ref) {
+        <div class="row">
+          <div class="label-container">{{ ref.key }}</div>
+          <div class="composition-container">
+            @for (item of ref.value; track item.dbId) {
+              <a [href]="item.url" target="_blank">{{ item.identifier }}</a>
+              @if (item !== ref.value[ref.value.length - 1]) {
+                <span class="margin-right">,</span>
+              }
             }
-          }
+          </div>
         </div>
-      </div>
-    }
-  </div>
+      }
+    </div>
+  }
 }

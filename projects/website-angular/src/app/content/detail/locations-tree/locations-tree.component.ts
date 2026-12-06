@@ -1,10 +1,9 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
-import { HttpClient } from '@angular/common/http';
 import { MatIcon } from '@angular/material/icon';
-import { CONTENT_SERVICE } from '../../../../../../pathway-browser/src/environments/environment';
 import { IconService } from '../../../../../../pathway-browser/src/app/services/icon.service';
 import { PathwayBrowserNode } from '../../../../model/locations.model';
+import { LocationsService } from './locations.service';
 
 @Component({
   selector: 'app-locations-tree',
@@ -14,7 +13,7 @@ import { PathwayBrowserNode } from '../../../../model/locations.model';
   styleUrl: './locations-tree.component.scss',
 })
 export class LocationsTreeComponent {
-  private http = inject(HttpClient);
+  private locations = inject(LocationsService);
   private iconService = inject(IconService);
 
   readonly id = input.required<string>();
@@ -90,8 +89,7 @@ export class LocationsTreeComponent {
     this.loading.set(true);
     this.expanded.set(new Set());
     this.selectedSpecies.set(null);
-    const url = `${CONTENT_SERVICE}/data/detail/${id}/locationsInPWB`;
-    this.http.get<PathwayBrowserNode[]>(url).subscribe({
+    this.locations.trees(id).subscribe({
       next: (answer) => {
         const data = answer.map(withBrowserLinks);
         this.trees.set(data);
