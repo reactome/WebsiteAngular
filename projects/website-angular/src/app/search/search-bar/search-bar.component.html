@@ -2,7 +2,7 @@
   <textarea
     #queryInput
     rows="1"
-    placeholder="Search proteins, pathways, complexes"
+    [placeholder]="placeholder()"
     class="search-input"
     [value]="text()"
     (input)="onInput($event)"

@@ -161,9 +161,17 @@ $border-radius: 8px;
 // A phone: the box, the help, the sparkle and the search button share as little as 290px. At
 // 320px the box had 120px, and a one-word query wrapped. Padding gives way
 // rather than the buttons, whose 44px stays a comfortable target for a thumb.
+//
+// The text at 16px, a phone's own size for a field (and the least at which
+// iOS does not zoom in on focus): at 20px no more than "Search" fitted whole at
+// 320px, at 16px "Search Reactome" does, and from 360px "Search proteins,
+// pathways" (PLACEHOLDERS). 44px tall, as the buttons are wide, the line
+// centred in it.
 @media (max-width: 480px) {
   .search-input {
-    padding: 8px 10px;
+    padding: 9.6px 8px;
+    font-size: 16px;
+    min-height: 44px;
   }
 
   .syntax-help-button {

@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 .copyright-wrapper {
   display: flex;
   flex-direction: row;
@@ -73,6 +75,58 @@
 
 .linkedin {
   margin-bottom: 4px;
+}
+
+// A phone: the copyright on one line and the icons on the next, in one row
+// centred between the two round buttons fixed to the bottom corners, which the
+// footer scrolls under: the cite button (48px from the left, see above) and
+// back-to-top, 36px wide 8px in from the right. They wrapped at 375 and 390px,
+// LinkedIn alone on a second line, and narrowed further they went under
+// back-to-top (found in #1214). e2e/home-phone-fit.spec.ts measures them.
+@media (max-width: phone.$phone-width) {
+  .copyright-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-right: calc(8px + 36px + 8px);
+  }
+
+  // The copyright line keeps the 24px right padding it had, so at 320px it
+  // still reads on one line: the room kept for back-to-top is the icons'.
+  .copyright {
+    margin-right: calc(24px - (8px + 36px + 8px));
+  }
+
+  .socials {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    width: 100%;
+    max-width: 288px;
+    margin: 0 auto;
+  }
+}
+
+// Six icons of 36px leave 6px between them at 375px and do not fit at all
+// below about 345px; of 28px (a 20px glyph) they fit down to 320px, still
+// larger than a 24px target.
+@media (max-width: 400px) {
+  .twitter,
+  .facebook,
+  .youtube,
+  .github,
+  .linkedin,
+  .bluesky {
+    width: 20px;
+    height: 20px;
+    padding: 2px;
+  }
+
+  .linkedin svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
 }
 
 // Separates the copyright from the status link without implying a list.

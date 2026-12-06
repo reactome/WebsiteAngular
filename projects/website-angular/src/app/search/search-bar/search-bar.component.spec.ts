@@ -4,7 +4,7 @@ import { ChangeDetectorRef, Component } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { SearchBarComponent } from './search-bar.component';
+import { fittingPlaceholder, PLACEHOLDERS, SearchBarComponent } from './search-bar.component';
 import { AskAiRequest } from '../answer/ask-ai';
 
 /**
@@ -102,5 +102,36 @@ describe('SearchBarComponent and the search already on show', () => {
     sub.unsubscribe();
     expect(heard).toEqual([]);
     expect(request.pending()).toBe('apoptosis');
+  });
+});
+
+/** The hint the box shows: the longest that fits whole (spec 034, T044). */
+describe('fittingPlaceholder', () => {
+  // 10px a character: easy to reason about, and the order is all that matters.
+  const width = (text: string) => text.length * 10;
+
+  it('shows the whole hint where it fits', () => {
+    expect(fittingPlaceholder(1000, width)).toBe('Search proteins, pathways, complexes');
+  });
+
+  it('shows a hint exactly as wide as the room', () => {
+    expect(fittingPlaceholder(width('Search proteins, pathways'), width)).toBe(
+      'Search proteins, pathways'
+    );
+  });
+
+  it('falls back to the next shorter hint, whole, never one cut short', () => {
+    expect(fittingPlaceholder(width('Search proteins, pathways') - 1, width)).toBe(
+      'Search Reactome'
+    );
+  });
+
+  it('says "Search" where nothing fits', () => {
+    expect(fittingPlaceholder(0, width)).toBe('Search');
+  });
+
+  it('lists its hints longest first', () => {
+    const lengths = PLACEHOLDERS.map((hint) => hint.length);
+    expect([...lengths].sort((a, b) => b - a)).toEqual(lengths);
   });
 });
