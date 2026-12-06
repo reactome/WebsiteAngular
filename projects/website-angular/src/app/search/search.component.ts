@@ -841,9 +841,33 @@ export class SearchComponent implements OnInit, OnDestroy {
     return this.getFacetItems(this.shownFacets?.typeFacet);
   }
 
-  /** "All"'s count: every type's, under the other filters. */
+  /**
+   * "All"'s count: the matches the page would show with no type chosen, under
+   * the other filters -- the website's pages among them, which are no type.
+   *
+   * With no type chosen that is the search's own total. With one chosen, the
+   * types' counts still give the entries of every type: the content service
+   * counts each type without the type filter (Solr's tagged filter), and each
+   * entry has one type. The pages are added as the search adds them: none
+   * under another biology filter, only the chosen categories' under a Pages
+   * filter, which leaves out the entries. With nothing searched, the whole
+   * database's types.
+   */
   get allTypesCount(): number {
-    return this.typeChips.reduce((sum, item) => sum + item.count, 0);
+    const everyType = [
+      ...(this.shownFacets?.typeFacet?.selected ?? []),
+      ...(this.shownFacets?.typeFacet?.available ?? []),
+    ].reduce((sum, item) => sum + item.count, 0);
+    if (this.browsing || !this.results) return everyType;
+    if (!this.filters.types?.length) return this.results.numberOfMatches;
+    const { species, compartments, keywords, pageCategories = [] } = this.filters;
+    const otherBiologyFilter = !!(species?.length || compartments?.length || keywords?.length);
+    const pages = otherBiologyFilter
+      ? 0
+      : this.pageCategoryCounts
+          .filter((item) => !pageCategories.length || pageCategories.includes(item.name))
+          .reduce((sum, item) => sum + item.count, 0);
+    return (pageCategories.length ? 0 : everyType) + pages;
   }
 
   /** The phone's second row: every other filter, in the order the sidebar has them. */

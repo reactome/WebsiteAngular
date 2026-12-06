@@ -186,6 +186,48 @@ test.describe('The search page on a 390 px phone, finding nothing', () => {
   });
 });
 
+test.describe('The search page on a 390 px phone, counting', () => {
+  test.use(phone());
+
+  test('"All" counts every match, the website’s pages too, whichever type is chosen', async ({
+    page,
+  }) => {
+    await openResults(page, TP53);
+    const types = typeRow(page);
+    const all = types.getByRole('button').first();
+    const countOf = async (button: Locator) =>
+      Number((await button.locator('.phone-chip-count').textContent())?.trim());
+    const typesTotal = async () => {
+      const counts = await types.locator('.phone-chip-count').allTextContents();
+      return counts.slice(1).reduce((sum, count) => sum + Number(count.trim()), 0);
+    };
+    // What the desktop says the search found; on a phone the line is hidden.
+    const found = async () =>
+      Number(
+        /^\s*(\d+) results found/.exec(
+          (await page.locator('.result-count').textContent()) ?? ''
+        )?.[1]
+      );
+
+    // "TP53" finds website pages besides its entries: the types alone add up to less.
+    const total = await found();
+    expect(total, "the search's total").toBeGreaterThan(await typesTotal());
+    expect(await countOf(all), '"All", no type chosen').toBe(total);
+
+    // A type chosen: "All" still counts what tapping it shows, not the type's.
+    await chip(types, 'Protein').tap();
+    await expect.poll(() => filterOf(page, 'types')).toEqual(['Protein']);
+    await expect.poll(found).toBeLessThan(total);
+    expect(await countOf(all), '"All", Protein chosen').toBe(total);
+
+    // A species as well: no pages are shown under it, and "All" counts none.
+    await chip(page.getByRole('group', { name: 'Species' }), 'Homo sapiens').tap();
+    await expect.poll(() => filterOf(page, 'species')).toEqual(['Homo sapiens']);
+    await expect.poll(() => countOf(all)).toBeLessThan(total);
+    expect(await countOf(all), '"All", Protein and Homo sapiens chosen').toBe(await typesTotal());
+  });
+});
+
 test.describe('The search page on a 650 px phone', () => {
   test.use(phone({ width: 650, height: 900 }));
 
