@@ -42,12 +42,13 @@ const PAGES: { name: string; url: string; ready: (page: Page) => Promise<void> }
     name: 'a detail page',
     url: '/content/detail/R-HSA-109581',
     ready: async (page) => {
+      // Its sections are closed on a phone (spec 034, T019), the Overview with
+      // the diagram too (T020): opened, so their content is measured too, the
+      // locations tree last to come.
+      await openEverySection(page, LOAD);
       await expect(page.getByRole('img', { name: 'Apoptosis diagram' })).toBeVisible({
         timeout: LOAD,
       });
-      // Its sections are closed on a phone (spec 034, T019): opened, so their
-      // content is measured too, the locations tree last to come.
-      await openEverySection(page, LOAD);
       await expect(page.getByRole('button', { name: 'Expand all' }).first()).toBeVisible({
         timeout: LOAD,
       });

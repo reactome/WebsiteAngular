@@ -1,0 +1,54 @@
+<ul class="chips" aria-label="About this">
+  <li class="chip type">{{ type() }}</li>
+  @if (species(); as species) {
+    <li class="chip species">{{ species }}</li>
+  }
+  @for (compartment of compartments(); track compartment) {
+    <li class="chip compartment">{{ compartment }}</li>
+  }
+  @for (disease of diseases(); track disease) {
+    <li class="chip disease">{{ disease }}</li>
+  }
+</ul>
+
+@if (ids().length > 0) {
+  <dl class="ids">
+    @for (item of ids(); track item.id) {
+      @let done = copied() === item.id;
+      <div class="id">
+        <dt class="id-label">{{ item.label }}</dt>
+        <dd class="id-value">
+          <span class="id-text">{{ item.id }}</span>
+          <button
+            type="button"
+            class="copy"
+            [cdkCopyToClipboard]="item.id"
+            (cdkCopyToClipboardCopied)="onCopied(item.id, $event)"
+            [attr.aria-label]="'Copy ' + item.id"
+          >
+            <mat-icon fontSet="symbols" aria-hidden="true">{{ done ? 'check' : 'content_copy' }}</mat-icon>
+          </button>
+        </dd>
+      </div>
+    }
+  </dl>
+  <span class="copied" aria-live="polite">{{ copied() ? 'Copied ' + copied() : '' }}</span>
+}
+
+@if (summary(); as summary) {
+  <section class="summary" aria-labelledby="first-screen-summary-label">
+    <h3 class="summary-label" id="first-screen-summary-label">{{ summaryLabel() }}</h3>
+    <p class="summary-text">{{ summary.text }}</p>
+  </section>
+}
+
+@if (tiles().length > 0) {
+  <div class="tiles">
+    @for (tile of tiles(); track tile.key) {
+      <button type="button" class="tile" [attr.data-section]="tile.key" (click)="openSection.emit(tile.key)">
+        <span class="tile-count">{{ tile.count }}</span>
+        <span class="tile-label">{{ tile.label }}</span>
+      </button>
+    }
+  </div>
+}

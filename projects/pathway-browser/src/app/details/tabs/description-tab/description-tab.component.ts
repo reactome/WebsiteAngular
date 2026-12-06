@@ -21,6 +21,7 @@ import {
   groupAndSortBy,
   isDefined,
   isDefinedAndNotEmpty,
+  isEvent,
   isPhysicalEntity,
   isReferenceSequence,
   isReferenceSummary,
@@ -94,6 +95,8 @@ import { InteractorsTableComponent } from '../../common/interactors-table/intera
 import { LocationsTreeComponent } from '../../../../../../website-angular/src/app/content/detail/locations-tree/locations-tree.component';
 import { ReactionDiagramComponent } from '../../common/reaction-diagram/reaction-diagram.component';
 import { Pathway } from '../../../model/graph/event/pathway.model';
+import { FirstScreenComponent, type Tile } from './first-screen/first-screen.component';
+import { summaryOf } from './summary';
 import type { Event as ReactomeEvent } from '../../../model/graph/event/event.model';
 
 @Component({
@@ -127,6 +130,7 @@ import type { Event as ReactomeEvent } from '../../../model/graph/event/event.mo
     InteractorsTableComponent,
     LocationsTreeComponent,
     ReactionDiagramComponent,
+    FirstScreenComponent,
   ],
 })
 export class DescriptionTabComponent implements OnDestroy {
@@ -138,7 +142,11 @@ export class DescriptionTabComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private species: SpeciesService = inject(SpeciesService);
-  /** At phone width every section but the overview is a closed header that opens on a tap (spec 034, FR-016). */
+  /**
+   * At phone width the panel opens with its first screen (spec 034, FR-014,
+   * FR-015), and every section, the overview too, is a closed header that
+   * opens on a tap (FR-016).
+   */
   readonly isPhone = inject(PhoneService).isPhone;
   icon = rxResource({
     params: () => this.referenceEntity()?.identifier,
@@ -450,6 +458,43 @@ export class DescriptionTabComponent implements OnDestroy {
       return true;
     });
   }
+
+  /**
+   * The few lines the phone's first screen shows (spec 034, FR-014): an
+   * event's own summation; for an entity, the function of the reference entity
+   * the panel shows, as UniProt states it.
+   */
+  readonly summary = computed(() => {
+    const obj = this.obj();
+    return summaryOf(isEvent(obj) ? obj : (this.referenceEntity() ?? obj));
+  });
+
+  /**
+   * The counts the phone's first screen shows as tiles (spec 034, FR-015,
+   * research R8), each from what the panel has already loaded, each opening its
+   * section; one with nothing to count is left out.
+   */
+  readonly tiles = computed<Tile[]>(() => {
+    const pathways = this.otherPathways().length;
+    const forms = this.otherFormsRows().length;
+    const pathwaysLabel = pathways === 1 ? 'Pathway' : 'Pathways';
+    const tiles: Tile[] = [
+      {
+        key: 'otherPathways',
+        // In the Pathway Browser the pathway on screen is not counted.
+        label: this.state.pathwayId() ? `Other ${pathwaysLabel.toLowerCase()}` : pathwaysLabel,
+        count: pathways,
+      },
+      { key: DataKeys.OTHER_FORMS, label: `Other form${forms === 1 ? '' : 's'}`, count: forms },
+      { key: DataKeys.INFERRED_TO, label: 'Species inferred', count: this.inferences().size },
+      {
+        key: DataKeys.ORTHOLOGOUS_EVENT,
+        label: 'Species inferred',
+        count: this.orthologousEvents().size,
+      },
+    ];
+    return tiles.filter((tile) => tile.count > 0);
+  });
 
   readonly interactors = computed(() => this._interactors.value() || []);
   readonly interactorsLength = computed(() => this._interactors.value()?.length || 0);
@@ -810,7 +855,7 @@ export class DescriptionTabComponent implements OnDestroy {
           // Open at once where it is a closed header: a section that comes with
           // its own request (Interactors, Other Pathways) may arrive after the
           // scroll below has stopped waiting for it, and is then open still.
-          if (this.isCollapsible(section)) this.openSection(section);
+          if (this.isPhone()) this.openSection(section);
           this.scrollToSectionWhenRendered(section);
         });
       }
@@ -841,11 +886,6 @@ export class DescriptionTabComponent implements OnDestroy {
     source: this.obj,
     computation: () => new Set<string>(),
   });
-
-  /** Whether a section is a closed-or-open header here: at phone width, every one but the overview. */
-  isCollapsible(key: string): boolean {
-    return this.isPhone() && key !== DataKeys.OVERVIEW;
-  }
 
   isOpen(key: string): boolean {
     return this.openSections().has(key);
@@ -970,7 +1010,7 @@ export class DescriptionTabComponent implements OnDestroy {
   selectItem(key: string): void {
     // A link to a section (the table of contents, an address's #fragment) opens
     // it where it is a closed header.
-    if (this.isCollapsible(key)) this.openSection(key);
+    if (this.isPhone()) this.openSection(key);
     this.manualSelection = true;
     this.selectedKey.set(key);
     // scroll to the section

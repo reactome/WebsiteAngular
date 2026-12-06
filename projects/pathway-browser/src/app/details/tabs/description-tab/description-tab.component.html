@@ -13,7 +13,7 @@
 <div id="details" #details>
   <div class="content">
     <!-- Header -->
-    <div class="header">
+    <div class="header" [class.phone]="isPhone()">
       <div class="label">
         <mat-icon class="custom-icon" [matTooltip]="symbol().tooltip" [svgIcon]="symbol().name"> </mat-icon>
         <span class="name">
@@ -33,9 +33,20 @@
         </a>
       </div>
     </div>
+    @if (isPhone()) {
+      <!-- At phone width (spec 034, FR-014, FR-015): what it is, its ids, a
+           summary and its counts; the overview's full list is its first section. -->
+      <cr-first-screen
+        [obj]="obj()"
+        [reference]="referenceEntity()"
+        [summary]="summary()"
+        [tiles]="tiles()"
+        (openSection)="selectItem($event)"
+      />
+    }
     @for (element of elements; track element.key; let i = $index) {
       @if (element.isPresent ? element.isPresent() : fieldOf(element.key)) {
-        @if (isCollapsible(element.key)) {
+        @if (isPhone()) {
           <!-- At phone width (spec 034, FR-016): a closed header, opened by a tap;
                its content is made when it is first opened. -->
           @let open = isOpen(element.key);
@@ -112,7 +123,12 @@
 
 <ng-template #overviewTemplate>
   <!-- Overview -->
-  <div class="overview" [class.update-layout]="hasIllustration()" [style.--icon-height.px]="overviewHeight()">
+  <div
+    class="overview"
+    [class.update-layout]="hasIllustration() && !isPhone()"
+    [class.phone]="isPhone()"
+    [style.--icon-height.px]="isPhone() ? null : overviewHeight()"
+  >
     <cr-description-overview #overviewText [obj]="obj()" [showSpecies]="true"></cr-description-overview>
     <!-- A caller's figure beside the overview: /content/detail puts the pathway's diagram
          here, the first thing on its page. The Pathway Browser passes none. -->
