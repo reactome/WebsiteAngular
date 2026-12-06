@@ -1,24 +1,51 @@
-<header class="navbar-header">
+<header class="navbar-header" [class.with-search]="headerSearch()">
   <div class="navbar-logo">
     <a routerLink="/" class="logo-link">
-      <img
-        ngSrc="assets/logo/logo.png"
-        width="2126"
-        height="444"
-        priority
-        alt="Reactome Pathway Database"
-        class="logo-image light-only"
-      />
-      <img
-        ngSrc="assets/logo/logo-dark.png"
-        width="2126"
-        height="444"
-        priority
-        alt="Reactome Pathway Database"
-        class="logo-image dark-only"
-      />
+      <!-- Beside the header's search bar on a phone, the mark alone: the whole
+           logo left the bar too little room for its hint at 390px. -->
+      @if (headerSearch()) {
+        <img
+          ngSrc="assets/logo/icon.png"
+          width="492"
+          height="492"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-mark light-only"
+        />
+        <img
+          ngSrc="assets/logo/icon-dark.png"
+          width="492"
+          height="492"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-mark dark-only"
+        />
+      } @else {
+        <img
+          ngSrc="assets/logo/logo.png"
+          width="2126"
+          height="444"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-image light-only"
+        />
+        <img
+          ngSrc="assets/logo/logo-dark.png"
+          width="2126"
+          height="444"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-image dark-only"
+        />
+      }
     </a>
   </div>
+
+  @if (headerSearch()) {
+    <div class="header-search">
+      <app-search-bar />
+    </div>
+  }
 
   <nav class="navbar-nav">
     @if (windowWidth <= hamburgerBreakpoint) {

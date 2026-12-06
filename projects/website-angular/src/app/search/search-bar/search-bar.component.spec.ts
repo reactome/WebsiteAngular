@@ -51,6 +51,57 @@ describe('SearchBarComponent and the Ask AI request', () => {
   });
 });
 
+/**
+ * The arrow keys, heard on the window: the bar holds them back only to step
+ * through its open suggestions. In the header of every page on a phone-width
+ * window (spec 034), holding them back always stopped every page scrolling.
+ */
+describe('SearchBarComponent and the arrow keys', () => {
+  let bar: SearchBarComponent;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ChangeDetectorRef, useValue: { markForCheck: () => undefined } },
+      ],
+    });
+    bar = TestBed.runInInjectionContext(() => new SearchBarComponent());
+  });
+
+  const key = (name: string) => new KeyboardEvent('keydown', { key: name, cancelable: true });
+
+  it('leaves them to the page while no suggestions are open', () => {
+    for (const [press, name] of [
+      [bar.onKeyDownArrowDown.bind(bar), 'ArrowDown'],
+      [bar.onKeyDownArrowUp.bind(bar), 'ArrowUp'],
+    ] as const) {
+      const event = key(name);
+      press(event);
+      expect(event.defaultPrevented, name).toBe(false);
+    }
+    bar.suggestions = ['apoptosis'];
+    const closed = key('ArrowDown');
+    bar.onKeyDownArrowDown(closed);
+    expect(closed.defaultPrevented, 'suggestions loaded but closed').toBe(false);
+  });
+
+  it('steps through the open suggestions, and keeps the page still', () => {
+    bar.suggestions = ['apoptosis', 'autophagy'];
+    bar.showSuggestions.set(true);
+    const down = key('ArrowDown');
+    bar.onKeyDownArrowDown(down);
+    expect(down.defaultPrevented).toBe(true);
+    expect(bar.text()).toBe('apoptosis');
+    const up = key('ArrowUp');
+    bar.onKeyDownArrowUp(up);
+    expect(up.defaultPrevented).toBe(true);
+    expect(bar.text()).toBe('autophagy');
+  });
+});
+
 @Component({ template: '' })
 class SearchPageStub {}
 
