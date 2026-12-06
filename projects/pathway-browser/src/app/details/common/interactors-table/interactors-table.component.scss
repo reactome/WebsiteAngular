@@ -179,3 +179,19 @@ a {
   margin-left: -14px;
   flex-shrink: 0;
 }
+
+// The phone's cards (spec 034, FR-016), made only at phone width.
+.interactor-card {
+  a {
+    text-decoration: underline;
+  }
+
+  .mi-score {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  .score {
+    display: inline-block;
+  }
+}
