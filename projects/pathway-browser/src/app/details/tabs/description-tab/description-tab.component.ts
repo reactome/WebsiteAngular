@@ -10,6 +10,7 @@ import {
   signal,
   Signal,
   TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type * as Analysis from '../../../model/analysis.model';
@@ -805,7 +806,13 @@ export class DescriptionTabComponent implements OnDestroy {
       const section = this.state.section();
       if (section) {
         this.selectedKey.set(section);
-        this.scrollToSectionWhenRendered(section);
+        untracked(() => {
+          // Open at once where it is a closed header: a section that comes with
+          // its own request (Interactors, Other Pathways) may arrive after the
+          // scroll below has stopped waiting for it, and is then open still.
+          if (this.isCollapsible(section)) this.openSection(section);
+          this.scrollToSectionWhenRendered(section);
+        });
       }
     });
 

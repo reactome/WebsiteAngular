@@ -39,7 +39,7 @@
           <!-- At phone width (spec 034, FR-016): a closed header, opened by a tap;
                its content is made when it is first opened. -->
           @let open = isOpen(element.key);
-          <h3 class="phone-section-heading" [id]="element.key">
+          <h2 class="phone-section-heading" [id]="element.key">
             <button
               type="button"
               class="phone-section-toggle"
@@ -51,14 +51,8 @@
               <span class="phone-section-label">{{ element.label }}</span>
               <span class="phone-section-chevron" aria-hidden="true"></span>
             </button>
-          </h3>
-          <div
-            class="phone-section-panel"
-            role="region"
-            [id]="element.key + '-panel'"
-            [attr.aria-labelledby]="element.key + '-toggle'"
-            [hidden]="!open"
-          >
+          </h2>
+          <div class="phone-section-panel" [id]="element.key + '-panel'" [hidden]="!open">
             @if (isMade(element.key)) {
               <!-- The same content as the divider's below -->
               @if (!element.manual) {

@@ -666,10 +666,12 @@
 .phone-section-heading {
   width: 100%;
   margin: 0;
+  font-size: inherit;
   border-bottom: 1px solid var(--outline-variant);
-  // A section opened from a link scrolls its header to the top: clear the
-  // site's header there.
-  scroll-margin-top: 72px;
+  // A section opened from a link scrolls its header to the top: the detail
+  // page sets this to clear the site's header; the Pathway Browser's panel
+  // scrolls on its own, under no header.
+  scroll-margin-top: var(--phone-section-scroll-margin, 0);
 }
 
 .phone-section-toggle {

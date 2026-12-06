@@ -115,8 +115,9 @@ for (const { name: screen, use } of PHONES) {
       page,
     }) => {
       await openDetail(page, TP53.id, 'Interactors');
-      // Late sections too: Other Pathways comes with its own request.
-      await page.waitForTimeout(2000);
+      // Every section there, the late ones too (Other Pathways comes with its own
+      // request): a page still missing some would be shorter.
+      await expect(toggles(page)).toHaveText([...TP53.sections]);
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       expect(height).toBeLessThanOrEqual(TP53_PHONE_HEIGHT_BEFORE / 5);
     });
@@ -144,6 +145,43 @@ for (const { name: screen, use } of PHONES) {
       await expect(panel(page).locator('cr-interactors-table')).toBeVisible({ timeout: LOAD });
       // Only that one.
       await expect(toggle(page, 'Locations')).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    test('a link to a section that arrives late opens it all the same', async ({ page }) => {
+      // Interactors comes with its own request: held past the 3 s the panel
+      // waits for a linked section to appear before it scrolls.
+      await page.route('**/interactors/static/molecule/enhanced/*/details', async (route) => {
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        await route.fallback();
+      });
+      await page.goto(`/content/detail/${TP53.id}#interactors`);
+      const button = toggle(page, 'Interactors');
+      await expect(button).toBeVisible({ timeout: LOAD });
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel(page).locator('cr-interactors-table')).toBeVisible({ timeout: LOAD });
+    });
+
+    test('"On this page" opens a section and brings its header to the top', async ({ page }) => {
+      await openDetail(page, TP53.id, 'Interactors');
+      await expect(toggles(page)).toHaveText([...TP53.sections]);
+      await page.getByRole('button', { name: 'Expand sidebar' }).tap();
+      await page
+        .locator('app-sidebar .sidebar-link')
+        .filter({ hasText: /^\s*Interactors\s*$/ })
+        .tap();
+      const button = toggle(page, 'Interactors');
+      await expect(button).toHaveAttribute('aria-expanded', 'true');
+      await expect(panel(page).locator('cr-interactors-table')).toBeVisible({ timeout: LOAD });
+      // Under the site's sticky header (65 px), not left low on a page that was
+      // too short to scroll it up before its content came.
+      await expect
+        .poll(() => button.evaluate((el) => Math.round(el.getBoundingClientRect().top)), {
+          timeout: 10_000,
+        })
+        .toBeLessThan(100);
+      expect(await button.evaluate((el) => el.getBoundingClientRect().top)).toBeGreaterThanOrEqual(
+        60
+      );
     });
   });
 }
