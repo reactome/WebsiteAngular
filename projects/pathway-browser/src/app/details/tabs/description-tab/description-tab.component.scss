@@ -657,3 +657,77 @@
 :host ::ng-deep .overview > .overview-figure:empty {
   display: none;
 }
+
+/*
+ * Phone sections (spec 034, FR-016). These elements are made only at phone
+ * width (isCollapsible), so the rules need no media query: the desktop has
+ * none of them.
+ */
+.phone-section-heading {
+  width: 100%;
+  margin: 0;
+  font-size: inherit;
+  border-bottom: 1px solid var(--outline-variant);
+  // A section opened from a link scrolls its header to the top: the detail
+  // page sets this to clear the site's header; the Pathway Browser's panel
+  // scrolls on its own, under no header.
+  scroll-margin-top: var(--phone-section-scroll-margin, 0);
+}
+
+.phone-section-toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px; // a finger's target
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.phone-section-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// A chevron drawn in CSS: down when closed, up when open.
+.phone-section-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 4px 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+
+  [aria-expanded='true'] > & {
+    margin-bottom: -4px;
+    transform: rotate(-135deg);
+  }
+}
+
+.phone-section-panel {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-section-chevron {
+    transition: none;
+  }
+}

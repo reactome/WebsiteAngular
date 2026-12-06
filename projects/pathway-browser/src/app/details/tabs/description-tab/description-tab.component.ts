@@ -5,10 +5,12 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   OnDestroy,
   signal,
   Signal,
   TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type * as Analysis from '../../../model/analysis.model';
@@ -56,6 +58,7 @@ import {
 import { SpeciesService } from '../../../services/species.service';
 import { Summation } from '../../../model/graph/summation.model';
 import { FigureService } from './figure/figure.service';
+import { PhoneService } from '../../../shared/phone/phone';
 type HasModifiedResidue = Relationship.HasModifiedResidue;
 
 /** What the controller tree takes: graph objects or relationship entries, one or a list. */
@@ -135,6 +138,8 @@ export class DescriptionTabComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private species: SpeciesService = inject(SpeciesService);
+  /** At phone width every section but the overview is a closed header that opens on a tap (spec 034, FR-016). */
+  readonly isPhone = inject(PhoneService).isPhone;
   icon = rxResource({
     params: () => this.referenceEntity()?.identifier,
     stream: (param) => (param.params ? this.iconService.fetchIcon(param.params) : of(null)),
@@ -801,7 +806,13 @@ export class DescriptionTabComponent implements OnDestroy {
       const section = this.state.section();
       if (section) {
         this.selectedKey.set(section);
-        this.scrollToSectionWhenRendered(section);
+        untracked(() => {
+          // Open at once where it is a closed header: a section that comes with
+          // its own request (Interactors, Other Pathways) may arrive after the
+          // scroll below has stopped waiting for it, and is then open still.
+          if (this.isCollapsible(section)) this.openSection(section);
+          this.scrollToSectionWhenRendered(section);
+        });
       }
     });
 
@@ -809,6 +820,52 @@ export class DescriptionTabComponent implements OnDestroy {
       const ids = this.elements.map((e) => e.key);
       this.observer = observeSections(ids, this.selectedKey, this.manualSelection, false);
     });
+  }
+
+  /**
+   * The sections open at phone width, by key: none until the reader opens one,
+   * and none again for the next object.
+   */
+  readonly openSections = linkedSignal<SelectableObject, ReadonlySet<string>>({
+    source: this.obj,
+    computation: () => new Set<string>(),
+  });
+  /**
+   * The sections opened at least once for this object. Their content is made at
+   * the first opening and kept while closed, so a section's state (a filter, a
+   * scroll, the 3D viewer) survives closing it, and a section never opened
+   * creates nothing: the External Reference section's 3D viewer is loaded only
+   * when it is opened.
+   */
+  readonly madeSections = linkedSignal<SelectableObject, ReadonlySet<string>>({
+    source: this.obj,
+    computation: () => new Set<string>(),
+  });
+
+  /** Whether a section is a closed-or-open header here: at phone width, every one but the overview. */
+  isCollapsible(key: string): boolean {
+    return this.isPhone() && key !== DataKeys.OVERVIEW;
+  }
+
+  isOpen(key: string): boolean {
+    return this.openSections().has(key);
+  }
+
+  isMade(key: string): boolean {
+    return this.madeSections().has(key);
+  }
+
+  toggleSection(key: string): void {
+    if (this.isOpen(key)) {
+      this.openSections.update((open) => new Set([...open].filter((k) => k !== key)));
+    } else {
+      this.openSection(key);
+    }
+  }
+
+  private openSection(key: string): void {
+    this.openSections.update((open) => new Set(open).add(key));
+    this.madeSections.update((made) => new Set(made).add(key));
   }
 
   ngOnDestroy(): void {
@@ -911,6 +968,9 @@ export class DescriptionTabComponent implements OnDestroy {
   }
 
   selectItem(key: string): void {
+    // A link to a section (the table of contents, an address's #fragment) opens
+    // it where it is a closed header.
+    if (this.isCollapsible(key)) this.openSection(key);
     this.manualSelection = true;
     this.selectedKey.set(key);
     // scroll to the section
