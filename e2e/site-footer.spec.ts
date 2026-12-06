@@ -9,6 +9,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
+import { overflow } from './support/phone';
 
 const LOAD = 45_000;
 const PAGE = '/about';
@@ -104,10 +105,7 @@ test.describe('The site footer', () => {
       for (const box of rows.flat())
         expect(box.x + box.width, 'a column off the screen').toBeLessThanOrEqual(width);
       if (width <= 700) {
-        const overflow = await page.evaluate(
-          () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-        );
-        expect(overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0);
+        expect(await overflow(page), 'the page scrolls sideways').toBeLessThanOrEqual(0);
       }
     });
   }
