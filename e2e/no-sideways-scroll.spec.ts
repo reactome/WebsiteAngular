@@ -12,6 +12,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
+import { overflow } from './support/phone';
 
 const LOAD = 90_000;
 const WIDTHS = [1920, 1280, 1024, 768, 390, 320];
@@ -51,17 +52,6 @@ async function stubPictures(page: Page) {
   );
 }
 
-/**
- * How far the page reaches past the right of the screen: 0 when it does not
- * scroll sideways. Against `clientWidth`, which leaves out a vertical
- * scrollbar, so overflow narrower than one is not missed where one is drawn.
- */
-function sideways(page: Page): Promise<number> {
-  return page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth
-  );
-}
-
 test.describe('No page scrolls sideways', () => {
   for (const { path, ready } of PAGES) {
     test(`${path} fits the screen at every width`, async ({ page }) => {
@@ -75,7 +65,7 @@ test.describe('No page scrolls sideways', () => {
         await page.goto(path);
         await expect(ready(page)).toBeVisible({ timeout: LOAD });
         await expect(page.locator('app-info-footer li').first()).toBeVisible({ timeout: LOAD });
-        const by = await sideways(page);
+        const by = await overflow(page);
         if (by > 0) over.push(`${width}px: ${by}px too wide`);
       }
       expect(over, `${path} wider than the screen`).toEqual([]);
@@ -120,7 +110,7 @@ test.describe('The header at 1280px', () => {
             })
           )
           .toBe(true);
-        expect(await sideways(page), `the page with ${name}'s submenu ${i} open`).toBe(0);
+        expect(await overflow(page), `the page with ${name}'s submenu ${i} open`).toBe(0);
       }
     }
   });

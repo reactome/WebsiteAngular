@@ -1,6 +1,7 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
 import type cytoscape from 'cytoscape';
+import { DESKTOP, PHONES, phone } from './support/phone';
 
 // Spec 034, User Story 1: every page lighter, for every reader.
 //
@@ -63,7 +64,7 @@ test.describe('The 3D viewer, on demand (T006)', () => {
 
   test("a protein's structure still draws at desktop width, from one version", async ({ page }) => {
     test.setTimeout(2 * 60 * 1000);
-    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.setViewportSize(DESKTOP.viewport);
     const seen = molstarRequests(page);
     await page.goto('/content/detail/R-HSA-50757'); // BCL2: experimental structures
 
@@ -445,11 +446,6 @@ async function homeWithPicture(page: Page) {
 /** The recorded news's release (V98) features this pathway, so the first slide is its. */
 const FEATURED = 'R-HSA-9820460';
 
-const PHONES = [
-  { name: 'a 390 px phone', viewport: { width: 390, height: 844 } },
-  { name: 'a 320 px phone', viewport: { width: 320, height: 568 } },
-];
-
 /** The pathway a slide opens, from its picture's link. */
 async function stIdOf(slide: Locator) {
   const href = await slide.locator('a.home-hero-picture').getAttribute('href');
@@ -457,11 +453,11 @@ async function stIdOf(slide: Locator) {
 }
 
 test.describe('The home carousel, sized for the screen (T010)', () => {
-  for (const { name, viewport } of PHONES) {
+  for (const { name, use } of PHONES) {
     test.describe(name, () => {
       // Not turning by itself, so no turn asks for the next picture: only a
       // reason the code should not have, such as loading it with the page.
-      test.use({ viewport, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      test.use({ ...use, reducedMotion: 'reduce' });
 
       test("Home fetches the featured pathway's picture alone, at quality 2", async ({ page }) => {
         test.setTimeout(2 * 60 * 1000);
@@ -480,7 +476,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
   }
 
   test.describe('a 1280 px desktop', () => {
-    test.use({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+    test.use({ ...DESKTOP, reducedMotion: 'reduce' });
 
     test("Home fetches the featured pathway's picture at quality 3, and the next slide's drawing", async ({
       page,
@@ -500,7 +496,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
   });
 
   test.describe('a 390 px phone, turning', () => {
-    test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    test.use(phone());
 
     test('the next picture is asked for shortly before the turn, and shown at it', async ({
       page,

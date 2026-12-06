@@ -1,25 +1,18 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
+import { DESKTOP, expectNoOverflow, overflow, phone } from './support/phone';
 
-// The site on a phone: 375px wide, as a phone lays it out (`isMobile` gives the
-// mobile viewport, where content wider than the screen widens the page rather
-// than scrolling inside it) and with touch.
+// The site on a phone: 375px wide, as a phone lays it out, with touch
+// (e2e/support/phone.ts says what that means). These checks came before spec
+// 034's two sizes and keep their own.
 //
 // Each page here was wider than the screen: the Pathway Browser 572px (the
 // release read out in a visually hidden span escaped the top bar's sideways
 // scroll), the search results 430px (a group's pagination did not wrap) and
 // every page with the footer 399px at 320 (its icons did not wrap).
-test.use({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
+test.use(phone({ width: 375, height: 667 }));
 
 const LOAD = 45_000;
-
-/** How far the page is wider than the screen, in px; 0 when it fits. */
-async function overflow(page: Page): Promise<number> {
-  return page.evaluate(() => {
-    const root = document.documentElement;
-    return Math.max(0, root.scrollWidth - root.clientWidth);
-  });
-}
 
 /** The element's box; it fails the test if it has none. */
 async function boxOf(
@@ -80,13 +73,13 @@ test.describe('On a phone', () => {
       await ready(page);
       // Measured after the page settles: late content (the release, a group's
       // pages) is what widened them.
-      await expect.poll(() => overflow(page), { timeout: 5_000 }).toBe(0);
+      await expectNoOverflow(page);
       await page.waitForTimeout(1_000);
       expect(await overflow(page), `${url} scrolls sideways`).toBeLessThanOrEqual(1);
       // And on the narrowest phones in use, 320px wide: search's results once
       // sized to their content there and laid the page out 358px wide.
       await page.setViewportSize({ width: 320, height: 640 });
-      await expect.poll(() => overflow(page), { timeout: 5_000 }).toBe(0);
+      await expectNoOverflow(page);
     });
   }
 
@@ -256,7 +249,7 @@ test.describe('On a phone', () => {
 });
 
 test.describe('On a desktop', () => {
-  test.use({ viewport: { width: 1280, height: 800 }, isMobile: false, hasTouch: false });
+  test.use(DESKTOP);
 
   test('the dark-mode switch is named', async ({ page }) => {
     await page.goto('/');
