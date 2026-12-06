@@ -1,3 +1,5 @@
+import { linkedSignal, type Signal, type WritableSignal } from '@angular/core';
+
 /**
  * The top bar's Layout and Tour controls, as reactome.org's browser has them.
  *
@@ -85,6 +87,35 @@ export function dividerKeyTarget(
 /** The hierarchy's share of the width before any drag: most of a phone's. */
 export function defaultHierarchyShare(narrow: boolean): number {
   return narrow ? 85 : 20;
+}
+
+/**
+ * The panels a width starts with: on a phone the diagram first, the hierarchy
+ * opened from the Layout menu. When the width crosses the phone's (a phone
+ * turned, a window resized), the hierarchy takes the new width's default and
+ * the details panel stays as the reader left it.
+ */
+function panelsFor(phone: boolean, previous?: PanelLayout): PanelLayout {
+  return { ...(previous ?? ALL_PANELS), hierarchy: !phone };
+}
+
+/**
+ * The layout that follows the phone signal (`PhoneService.isPhone`): which
+ * panels show and the hierarchy's share of the width, each settable by the
+ * reader and each put back to the new width's default when it crosses a
+ * phone's.
+ */
+export function followPhone(isPhone: Signal<boolean>): {
+  panels: WritableSignal<PanelLayout>;
+  hierarchyShare: WritableSignal<number>;
+} {
+  return {
+    panels: linkedSignal<boolean, PanelLayout>({
+      source: isPhone,
+      computation: (phone, previous) => panelsFor(phone, previous?.value),
+    }),
+    hierarchyShare: linkedSignal(() => defaultHierarchyShare(isPhone())),
+  };
 }
 
 /** The details panel's share of the height before any drag. */

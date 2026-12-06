@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 // Columns of one width, so they line up and the space between them is even.
 // They were a centred flex row as wide as each column's longest link: the gaps
 // came out uneven, and a column with no links under it (Download) was pushed
@@ -17,7 +19,7 @@
   }
 
   // The width the rest of the site calls a phone (CiteUsComponent, spec 034).
-  @media (max-width: 700px) {
+  @media (max-width: phone.$phone-width) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 20px 16px;
     padding: 16px;

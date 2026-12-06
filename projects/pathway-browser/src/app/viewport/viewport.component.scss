@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../shared/phone/phone' as phone;
 
 #container {
   position: absolute;
@@ -751,7 +752,7 @@ cr-interactor-threshold {
 
 // Proposal: on a phone the top bar's controls scroll sideways rather than run
 // off the screen, and the title gives way to them.
-@media (max-width: 700px) {
+@media (max-width: phone.$phone-width) {
   .right-panel .top {
     // The bar's own box holds its absolutely placed children (the release read
     // out in `.visually-hidden`). Without it they belong to `#container`, out of

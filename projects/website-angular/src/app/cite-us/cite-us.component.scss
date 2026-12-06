@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 .cite-button {
   // Undo the UA button styling; the rules below do the visual work.
   font: inherit;
@@ -28,7 +30,7 @@
     opacity 0.2s ease;
 
   // Out of the way while a phone reader scrolls down (CiteUsComponent.tucked).
-  @media (max-width: 700px) {
+  @media (max-width: phone.$phone-width) {
     &.tucked:not(:focus-visible) {
       transform: translateY(calc(100% + 24px));
       opacity: 0;

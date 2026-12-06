@@ -1,4 +1,5 @@
 import { CONTENT_SERVICE } from '../../../../../pathway-browser/src/environments/environment';
+import { PHONE_QUERY } from '../../../../../pathway-browser/src/app/shared/phone/phone';
 import { ILLUSTRATED } from './illustrated';
 
 /** One slide: a pathway's illustration, opening the pathway in the browser. */
@@ -14,10 +15,10 @@ export interface Slide {
 }
 
 /**
- * A phone: the spec 034 breakpoint (the width the Pathway Browser's viewport
- * already uses), where a featured pathway's picture is asked for at PHONE_QUALITY.
+ * A phone: the spec 034 breakpoint (`PHONE_QUERY`, shared/phone), where a
+ * featured pathway's picture is asked for at PHONE_QUALITY.
  */
-export const PHONE = '(max-width: 700px)';
+export const PHONE = PHONE_QUERY;
 
 /**
  * The exporter's quality on a wider screen, and on a phone. Its only option
