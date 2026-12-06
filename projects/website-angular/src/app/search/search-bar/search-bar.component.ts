@@ -10,6 +10,7 @@ import {
   computed,
   linkedSignal,
   ChangeDetectorRef,
+  DestroyRef,
   input,
   output,
   viewChild,
@@ -35,6 +36,24 @@ import {
  */
 const FILTER_KEYS = ['species', 'types', 'compartments', 'keywords', 'pageCategories'] as const;
 
+/**
+ * The hint in the empty box, longest first. The box shows the first that fits
+ * whole: on a phone the full hint was cut mid-word ("Search proteins, pathw")
+ * beside the sparkle and the search button, and at 1024px it read "Search
+ * proteins, pathways, comple". A textarea's hint is not given an ellipsis.
+ */
+export const PLACEHOLDERS = [
+  'Search proteins, pathways, complexes',
+  'Search proteins, pathways',
+  'Search Reactome',
+  'Search',
+] as const;
+
+/** The longest hint whose width, as `width` measures it, fits in `room` px. */
+export function fittingPlaceholder(room: number, width: (text: string) => number): string {
+  return PLACEHOLDERS.find((hint) => width(hint) <= room) ?? 'Search';
+}
+
 /** The same search: the same page, query and filters. */
 const EXACTLY: IsActiveMatchOptions = {
   paths: 'exact',
@@ -59,6 +78,7 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
   private searchService = inject(SearchService);
   private cdr = inject(ChangeDetectorRef);
   private askAiRequest = inject(AskAiRequest);
+  private destroyRef = inject(DestroyRef);
   /** The query the page is showing; it seeds, and resets, what the bar holds. */
   readonly query = input<string | null | undefined>('');
   /** What the bar holds: the page's query until the reader types or picks one. */
@@ -88,6 +108,11 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
 
   readonly queryInput = viewChild<ElementRef<HTMLTextAreaElement>>('queryInput');
 
+  /** The hint the box has room for; see `PLACEHOLDERS`. */
+  readonly placeholder = signal<string>(PLACEHOLDERS[0]);
+  /** What the hints are measured with, made on first use. */
+  private measure?: CanvasRenderingContext2D | null;
+
   suggestions: string[] = [];
   highlightedIndex: number = -1;
   syntaxHelpOpen = false;
@@ -106,7 +131,44 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
     // one-word query onto a second line just as it is measured -- and the box
     // kept that height after the icons shrank back. (`document.fonts` is
     // missing in some environments, jsdom among them.)
-    if ('fonts' in document) void document.fonts.ready.then(() => this.autoGrow());
+    if ('fonts' in document) {
+      void document.fonts.ready.then(() => {
+        this.autoGrow();
+        this.fitPlaceholder();
+      });
+      // A face that arrives after `ready` (the text font is swapped in when
+      // it loads) changes the hints' widths too.
+      const refit = () => this.fitPlaceholder();
+      document.fonts.addEventListener('loadingdone', refit);
+      this.destroyRef.onDestroy(() => document.fonts.removeEventListener('loadingdone', refit));
+    }
+    this.fitPlaceholder();
+    // The box's width follows the screen's and the page's (the search page's
+    // bar has the help button too), so the hint is chosen again when it changes.
+    const box = this.queryInput()?.nativeElement;
+    if (box && typeof ResizeObserver !== 'undefined') {
+      const observer = new ResizeObserver(() => this.fitPlaceholder());
+      observer.observe(box);
+      this.destroyRef.onDestroy(() => observer.disconnect());
+    }
+  }
+
+  /** Shows the longest hint that fits the box's text area whole. */
+  private fitPlaceholder(): void {
+    const box = this.queryInput()?.nativeElement;
+    if (!box) return;
+    const style = getComputedStyle(box);
+    const room = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    // Not laid out (hidden, or a test's DOM): keep the hint it has.
+    if (!(room > 0)) return;
+    if (this.measure === undefined)
+      this.measure = document.createElement('canvas').getContext('2d');
+    const measure = this.measure;
+    if (!measure) return;
+    measure.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+    // A pixel spare: the canvas and the page's own layout of the text can
+    // differ by a fraction of one.
+    this.placeholder.set(fittingPlaceholder(room - 1, (hint) => measure.measureText(hint).width));
   }
 
   onInput(event: Event): void {

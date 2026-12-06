@@ -85,6 +85,9 @@
   line-height: 20px;
   margin-bottom: 0;
   opacity: 0.85;
+  // Its full 20px beside a label that wraps: at 390px the flex row squeezed
+  // it, Literature References' book to 13px and its glyph cut.
+  flex: none;
 }
 
 .stat-count {
