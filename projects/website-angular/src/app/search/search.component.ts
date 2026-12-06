@@ -143,6 +143,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   suggestedTerms: string[] = [];
   results: ShownResult | null = null;
   facets: FacetResponse | null = null;
+  /**
+   * The filters the results on show were found with: the address's change at
+   * once, and the results only when the next search answers.
+   */
+  private shownFilters: SearchFilters | null = null;
   loading = false;
   error = '';
   hasNoResults = false;
@@ -311,6 +316,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.loading = false;
     this.error = '';
     this.results = null;
+    this.shownFilters = null;
     this.facets = null;
     this.hasNoResults = false;
     this.pagesFailed = false;
@@ -485,6 +491,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         if (!results || !facets) {
           this.error = 'An error occurred while searching. Please try again.';
           this.results = null;
+          this.shownFilters = null;
           this.facets = null;
           this.hasNoResults = false;
         } else {
@@ -585,6 +592,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           // out biology when the user selected a Pages-only filter.
           res.numberOfMatches = (selectedCats.length ? 0 : biologyTotal) + visiblePages.length;
           this.results = res;
+          this.shownFilters = this.filters;
           this.facets = facets;
           this.totalPages = this.totalPages = Math.max(
             ...results.results.map((group) => Math.ceil((group.entriesCount || 0) / this.pageSize)),
@@ -618,6 +626,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.error = 'An error occurred while searching. Please try again.';
         this.hasNoResults = false;
         this.results = null;
+        this.shownFilters = null;
         this.facets = null;
         this.loading = false;
         this.cdr.markForCheck();
@@ -859,8 +868,10 @@ export class SearchComponent implements OnInit, OnDestroy {
       ...(this.shownFacets?.typeFacet?.available ?? []),
     ].reduce((sum, item) => sum + item.count, 0);
     if (this.browsing || !this.results) return everyType;
-    if (!this.filters.types?.length) return this.results.numberOfMatches;
-    const { species, compartments, keywords, pageCategories = [] } = this.filters;
+    // Read by the filters of the results on show, until the next answer.
+    const filters = this.shownFilters ?? this.filters;
+    if (!filters.types?.length) return this.results.numberOfMatches;
+    const { species, compartments, keywords, pageCategories = [] } = filters;
     const otherBiologyFilter = !!(species?.length || compartments?.length || keywords?.length);
     const pages = otherBiologyFilter
       ? 0

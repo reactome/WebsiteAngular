@@ -269,6 +269,27 @@ describe('SearchComponent', () => {
       expect(component.allTypesCount).toBe(4);
     });
 
+    it('"All" counts 0 under a type, a species and a Pages filter, which leave nothing', () => {
+      component.filters = {
+        types: ['Reaction'],
+        species: ['Homo sapiens'],
+        pageCategories: ['News'],
+      };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      expect(component.allTypesCount).toBe(0);
+    });
+
+    it('"All" keeps counting by the search on show while the next one loads', () => {
+      // Reactions only, on show; then "All" is tapped, and the address has no
+      // type before the answer comes: the count stays the one for every type.
+      component.filters = { types: ['Reaction'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      Object.assign(component, { shownFilters: { types: ['Reaction'] } });
+      component.filters = {};
+      component.loading = true;
+      expect(component.allTypesCount).toBe(10);
+    });
+
     it('"All" counts the whole database’s types with nothing searched', () => {
       Object.assign(component, { searchedFor: '' });
       component.allFacets = component.facets;

@@ -218,12 +218,15 @@ test.describe('The search page on a 390 px phone, counting', () => {
     await chip(types, 'Protein').tap();
     await expect.poll(() => filterOf(page, 'types')).toEqual(['Protein']);
     await expect.poll(found).toBeLessThan(total);
+    const proteins = await found();
     expect(await countOf(all), '"All", Protein chosen').toBe(total);
 
     // A species as well: no pages are shown under it, and "All" counts none.
     await chip(page.getByRole('group', { name: 'Species' }), 'Homo sapiens').tap();
     await expect.poll(() => filterOf(page, 'species')).toEqual(['Homo sapiens']);
-    await expect.poll(() => countOf(all)).toBeLessThan(total);
+    // The species' answer in: until then the Protein-only search is on show.
+    await expect.poll(found).toBeLessThan(proteins);
+    expect(await countOf(all)).toBeLessThan(total);
     expect(await countOf(all), '"All", Protein and Homo sapiens chosen').toBe(await typesTotal());
   });
 });
