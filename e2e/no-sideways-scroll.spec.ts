@@ -12,13 +12,20 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
-import { overflow } from './support/phone';
+import { PHONE, overflow } from './support/phone';
 
 const LOAD = 90_000;
 const WIDTHS = [1920, 1280, 1024, 768, 390, 320];
 
-/** Each page, and what shows once its content (the part that could be too wide) is in. */
-const PAGES: { path: string; ready: (page: Page) => Locator }[] = [
+/**
+ * Each page, and what shows once its content (the part that could be too wide)
+ * is in; `phone`, what a page's content needs opened first at phone width.
+ */
+const PAGES: {
+  path: string;
+  ready: (page: Page) => Locator;
+  phone?: (page: Page) => Promise<void>;
+}[] = [
   {
     path: '/',
     ready: (page) => page.locator('.home-carousel-slide--current .home-hero-picture img'),
@@ -28,11 +35,27 @@ const PAGES: { path: string; ready: (page: Page) => Locator }[] = [
   { path: '/content/query?q=TP53', ready: (page) => page.locator('.entry-name').first() },
   {
     path: '/content/detail/R-HSA-109581',
+    // The locations tree's button, in its section; on a phone every section is
+    // a closed header (spec 034, T019), opened here so their content is measured.
     ready: (page) => page.getByRole('button', { name: 'Expand all' }).first(),
+    phone: openEverySection,
   },
   { path: '/download-data', ready: (page) => page.locator('.dl-desc').first() },
   { path: '/documentation/faq', ready: (page) => page.locator('.faq-tab').first() },
 ];
+
+/** A detail page with each of its closed phone sections opened, in order. */
+async function openEverySection(page: Page) {
+  const toggles = page.locator('cr-description-tab .phone-section-toggle');
+  await expect(toggles.first()).toBeVisible({ timeout: LOAD });
+  const count = await toggles.count();
+  for (let i = 0; i < count; i++) {
+    const toggle = toggles.nth(i);
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+  expect(count, 'sections opened').toBeGreaterThan(1);
+}
 
 /**
  * The homepage's pictures as 16 x 10 stubs, as e2e/home-outreach.spec.ts has
@@ -54,7 +77,7 @@ async function stubPictures(page: Page) {
 }
 
 test.describe('No page scrolls sideways', () => {
-  for (const { path, ready } of PAGES) {
+  for (const { path, ready, phone } of PAGES) {
     test(`${path} fits the screen at every width`, async ({ page }) => {
       // One load per width, each allowed its own LOAD: the run's 60s would end
       // the test before its waits could.
@@ -64,6 +87,8 @@ test.describe('No page scrolls sideways', () => {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(path);
+        // The phone widths (390 and 320): the site lays them out as a phone's.
+        if (phone && width <= PHONE.width) await phone(page);
         await expect(ready(page)).toBeVisible({ timeout: LOAD });
         await expect(page.locator('app-info-footer li').first()).toBeVisible({ timeout: LOAD });
         const by = await overflow(page);
