@@ -229,9 +229,72 @@ describe('SearchComponent', () => {
       Object.assign(component, { searchedFor: 'TP53' });
     });
 
-    it('are a chip per named type, chosen first, and "All" counts every type', () => {
+    it('are a chip per named type, chosen first', () => {
       expect(component.typeChips.map((c) => c.name)).toEqual(['Reaction', 'Pathway']);
-      expect(component.allTypesCount).toBe(8);
+    });
+
+    // "TP53" (release 98): its types' counts add up to 3418, and the search found
+    // 3425, the seven website pages with them. "All" said 3418.
+    it('"All" counts what the search found with no type chosen, the website’s pages too', () => {
+      component.facets = {
+        totalNumFount: 9,
+        typeFacet: {
+          available: [{ name: 'Reaction', count: 5 }, { name: 'Pathway', count: 3 }, { count: 1 }],
+        },
+      };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 10 };
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" counts every type and the pages while a type is chosen, as tapping it would show', () => {
+      // Reactions only: the search's total is theirs, and the pages are not shown.
+      component.filters = { types: ['Reaction'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" leaves out the pages under another biology filter, as the search does', () => {
+      component.filters = { types: ['Reaction'], species: ['Homo sapiens'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      expect(component.allTypesCount).toBe(9);
+    });
+
+    it('"All" counts only the chosen pages under a Pages filter, which leaves out the entries', () => {
+      component.pageCategoryCounts = [
+        { name: 'News', count: 1 },
+        { name: 'Documentation', count: 4 },
+      ];
+      component.filters = { types: ['Reaction'], pageCategories: ['Documentation'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      expect(component.allTypesCount).toBe(4);
+    });
+
+    it('"All" counts 0 under a type, a species and a Pages filter, which leave nothing', () => {
+      component.filters = {
+        types: ['Reaction'],
+        species: ['Homo sapiens'],
+        pageCategories: ['News'],
+      };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      expect(component.allTypesCount).toBe(0);
+    });
+
+    it('"All" keeps counting by the search on show while the next one loads', () => {
+      // Reactions only, on show; then "All" is tapped, and the address has no
+      // type before the answer comes: the count stays the one for every type.
+      component.filters = { types: ['Reaction'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      Object.assign(component, { shownFilters: { types: ['Reaction'] } });
+      component.filters = {};
+      component.loading = true;
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" counts the whole database’s types with nothing searched', () => {
+      Object.assign(component, { searchedFor: '' });
+      component.allFacets = component.facets;
+      component.results = null;
+      expect(component.allTypesCount).toBe(9);
     });
 
     it('put every other filter in the second row, in the sidebar’s order, leaving out the empty', () => {

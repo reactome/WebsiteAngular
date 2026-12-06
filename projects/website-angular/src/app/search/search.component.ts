@@ -143,6 +143,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   suggestedTerms: string[] = [];
   results: ShownResult | null = null;
   facets: FacetResponse | null = null;
+  /**
+   * The filters the results on show were found with: the address's change at
+   * once, and the results only when the next search answers.
+   */
+  private shownFilters: SearchFilters | null = null;
   loading = false;
   error = '';
   hasNoResults = false;
@@ -311,6 +316,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.loading = false;
     this.error = '';
     this.results = null;
+    this.shownFilters = null;
     this.facets = null;
     this.hasNoResults = false;
     this.pagesFailed = false;
@@ -485,6 +491,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         if (!results || !facets) {
           this.error = 'An error occurred while searching. Please try again.';
           this.results = null;
+          this.shownFilters = null;
           this.facets = null;
           this.hasNoResults = false;
         } else {
@@ -585,6 +592,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           // out biology when the user selected a Pages-only filter.
           res.numberOfMatches = (selectedCats.length ? 0 : biologyTotal) + visiblePages.length;
           this.results = res;
+          this.shownFilters = this.filters;
           this.facets = facets;
           this.totalPages = this.totalPages = Math.max(
             ...results.results.map((group) => Math.ceil((group.entriesCount || 0) / this.pageSize)),
@@ -618,6 +626,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.error = 'An error occurred while searching. Please try again.';
         this.hasNoResults = false;
         this.results = null;
+        this.shownFilters = null;
         this.facets = null;
         this.loading = false;
         this.cdr.markForCheck();
@@ -841,9 +850,35 @@ export class SearchComponent implements OnInit, OnDestroy {
     return this.getFacetItems(this.shownFacets?.typeFacet);
   }
 
-  /** "All"'s count: every type's, under the other filters. */
+  /**
+   * "All"'s count: the matches the page would show with no type chosen, under
+   * the other filters -- the website's pages among them, which are no type.
+   *
+   * With no type chosen that is the search's own total. With one chosen, the
+   * types' counts still give the entries of every type: the content service
+   * counts each type without the type filter (Solr's tagged filter), and each
+   * entry has one type. The pages are added as the search adds them: none
+   * under another biology filter, only the chosen categories' under a Pages
+   * filter, which leaves out the entries. With nothing searched, the whole
+   * database's types.
+   */
   get allTypesCount(): number {
-    return this.typeChips.reduce((sum, item) => sum + item.count, 0);
+    const everyType = [
+      ...(this.shownFacets?.typeFacet?.selected ?? []),
+      ...(this.shownFacets?.typeFacet?.available ?? []),
+    ].reduce((sum, item) => sum + item.count, 0);
+    if (this.browsing || !this.results) return everyType;
+    // Read by the filters of the results on show, until the next answer.
+    const filters = this.shownFilters ?? this.filters;
+    if (!filters.types?.length) return this.results.numberOfMatches;
+    const { species, compartments, keywords, pageCategories = [] } = filters;
+    const otherBiologyFilter = !!(species?.length || compartments?.length || keywords?.length);
+    const pages = otherBiologyFilter
+      ? 0
+      : this.pageCategoryCounts
+          .filter((item) => !pageCategories.length || pageCategories.includes(item.name))
+          .reduce((sum, item) => sum + item.count, 0);
+    return (pageCategories.length ? 0 : everyType) + pages;
   }
 
   /** The phone's second row: every other filter, in the order the sidebar has them. */
