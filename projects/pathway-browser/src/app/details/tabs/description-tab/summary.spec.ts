@@ -18,9 +18,12 @@ function isRecorded(value: unknown): value is Recorded {
 
 const isList = (value: unknown): value is readonly unknown[] => Array.isArray(value);
 
-/** Every recorded request's path and query, with the file its answer is in. */
-function recordedFiles(): Map<string, string> {
-  const files = new Map<string, string>();
+/**
+ * Every recorded request's path (its query left out: the same object is asked
+ * for with different options), with the files its answers are in.
+ */
+function recordedFiles(): Map<string, Set<string>> {
+  const files = new Map<string, Set<string>>();
   for (const name of readdirSync(HAR).filter((n) => n.endsWith('.har'))) {
     const har: unknown = JSON.parse(readFileSync(join(HAR, name), 'utf8'));
     const log = isRecorded(har) ? har['log'] : undefined;
@@ -32,8 +35,10 @@ function recordedFiles(): Map<string, string> {
       const { url } = entry['request'];
       const { status, content } = entry['response'];
       const file = isRecorded(content) ? content['_file'] : undefined;
-      if (typeof url === 'string' && status === 200 && typeof file === 'string')
-        files.set(new URL(url).pathname.replace(/^\/ContentService/, ''), file);
+      if (typeof url === 'string' && status === 200 && typeof file === 'string') {
+        const path = new URL(url).pathname.replace(/^\/ContentService/, '');
+        files.set(path, (files.get(path) ?? new Set<string>()).add(file));
+      }
     }
   }
   return files;
@@ -41,10 +46,11 @@ function recordedFiles(): Map<string, string> {
 
 const files = recordedFiles();
 
-/** The recorded answer to a ContentService request, by its path. */
+/** The recorded answer to a ContentService request, by its path: one answer, however often asked. */
 function answer(path: string): unknown {
-  const file = files.get(path);
+  const [file, other] = files.get(path) ?? [];
   if (file === undefined) throw new Error(`no recording answers ${path}`);
+  if (other !== undefined) throw new Error(`the recordings answer ${path} differently`);
   return JSON.parse(readFileSync(join(HAR, file), 'utf8'));
 }
 
@@ -159,6 +165,12 @@ describe("a reference entity's summary: UniProt's function", () => {
     expect(summaryOf(molecule(identifier))).toEqual({ source: 'uniprot', text });
   });
 
+  it('gives plain text: an entity written in the line is decoded', () => {
+    expect(summaryOf(molecule('Q13868'))?.text).toMatch(
+      /^Non-catalytic component of the RNA exosome complex which has 3'->5' exoribonuclease activity/
+    );
+  });
+
   it("gives none for a molecule, which has no UniProt comment (ChEBI's zinc)", () => {
     expect(summaryOf(molecule('29105'))).toBeUndefined();
   });
@@ -246,6 +258,29 @@ describe("an event's summary: its summation", () => {
     );
   });
 
+  it.each([
+    // "concerned with <b><i>conjugation</i></b>, that is"
+    ['R-HSA-156580', /concerned with conjugation, that is using/],
+    // "known as the <b>cell cycle</b>. DNA replication"
+    ['R-HSA-1640170', /collectively known as the cell cycle\. DNA replication/],
+  ])('leaves no space where an inline tag stood (%s)', (stId, text) => {
+    expect(summaryOf(event(stId))?.text).toMatch(text);
+  });
+
+  it.each([
+    ['ALK is active (Zamo et al, 2002; Han et al, 2006a, b). Next one.', 'ALK is active.'],
+    ['Signals spread (reviewed in Doe et al). Next one.', 'Signals spread.'],
+  ])('takes out a citation that does not end in a year: %s', (text, first) => {
+    expect(summaryOf({ schemaClass: 'Pathway', summation: [{ text }] })?.text).toBe(
+      `${first} Next one.`
+    );
+  });
+
+  it('keeps a residue in brackets, whose number can look like a year', () => {
+    const text = 'ATM phosphorylates itself (Ser 1981). It then dissociates.';
+    expect(summaryOf({ schemaClass: 'Pathway', summation: [{ text }] })?.text).toBe(text);
+  });
+
   it('reads the text of a summation written in HTML paragraphs', () => {
     expect(summaryOf(subject(answer('/data/query/R-HSA-69620')))?.text).toBe(
       'A hallmark of the human cell cycle in normal somatic cells is its precision. This ' +
@@ -290,6 +325,12 @@ describe('where a sentence ends', () => {
       'As in Doe et al. Figure two.'
     );
     expect(firstSentences('One form, i.e. ATP. Next.', 1)).toBe('One form, i.e. ATP.');
+  });
+
+  it('after a capitalised abbreviation that only looks like "cf." or "vs."', () => {
+    expect(firstSentences('Mutations cause CF. Patients suffer. Third.', 2)).toBe(
+      'Mutations cause CF. Patients suffer.'
+    );
   });
 
   it('after a single capital letter that ends a sentence', () => {

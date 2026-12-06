@@ -61,7 +61,8 @@ export function firstSentences(text: string, count: number): string {
   return text;
 }
 
-const NOT_AN_END = /(?:\be\.g|\bi\.e|\bet al|\bcf|\bvs)\.$/i;
+// Cased as written: "CF." (cystic fibrosis) and "VS." can end a sentence.
+const NOT_AN_END = /(?:\b[Ee]\.g|\b[Ii]\.e|\bet al|\bcf|\bvs)\.$/;
 
 /** The first comment line that states the function: `FUNCTION ` in the graph, `FUNCTION:` in UniProt's own text. */
 function functionComment(comment: unknown): string | undefined {
@@ -85,7 +86,8 @@ const EVIDENCE = [
 function functionSummary(comment: string): string | undefined {
   let text = comment.replace(/^FUNCTION:?\s*/, '');
   for (const evidence of EVIDENCE) text = text.replace(evidence, '');
-  return twoSentences(text);
+  // UniProt's text escapes as the summations do ("3'-&gt;5'"): the summary is plain text.
+  return twoSentences(decodeEntities(text));
 }
 
 function firstSummationText(summation: unknown): string | undefined {
@@ -96,20 +98,35 @@ function firstSummationText(summation: unknown): string | undefined {
 }
 
 /**
- * A summation is HTML (`<p>`, `<br>`) and cites its references in brackets that
- * end in a year: "(Matsuoka et al. 2000, Melchionna et al. 2000)", "(reviewed
- * in Poon 2016)", "(e.g., van Wijk and van Solinge 2005)". The details panel
- * links the citations it can match to the summation's references; here each
- * such bracket goes, whether or not its reference is matched. A bracket with a
- * year but no name ("(residues 1700 to 2000)") is not a citation and stays.
+ * A summation is HTML. A tag that breaks the text (`<p>`, `<br>`) parts the
+ * words either side; one inside a line (`<b>`, `<i>`, `<sup>`) is dropped, so
+ * "<b>cell cycle</b>." stays "cell cycle.".
  */
-const CITATION = /\s*\(([^()]*\b(?:1[5-9]|20)\d{2}[a-z]?)\)/g;
+const BREAKING_TAG = /<\/?(?:p|br|div|li|ul|ol|h[1-6]|table|tr|td|th|blockquote)\b[^>]*>/gi;
+
+/**
+ * Its references are cited in brackets: "(Matsuoka et al. 2000, Melchionna et
+ * al. 2000)", "(reviewed in Poon 2016)", "(e.g., van Wijk and van Solinge
+ * 2005)", "(Han et al, 2006a, b)", "(reviewed in Patterson et al)". The
+ * details panel links the citations it can match to the summation's
+ * references; here each such bracket goes, whether or not its reference is
+ * matched: one with a name that ends in a year, or one that says "et al". A
+ * bracket with a year but no name ("(residues 1700 to 2000)") or a residue
+ * ("(Ser 1981)") is not a citation and stays.
+ */
+const BRACKET = /\s*\(([^()]*)\)/g;
+
+function isCitation(inside: string): boolean {
+  if (/\bet al\b/.test(inside)) return true;
+  if (/^[A-Z][a-z]{2}[\s-]?\d+$/.test(inside)) return false;
+  return /[A-Z][a-z]/.test(inside) && /\b(?:1[5-9]|20)\d{2}[a-z]?(?:,\s*[a-z])*$/.test(inside);
+}
 
 function summationSummary(html: string): string | undefined {
-  const text = decodeEntities(html.replace(/<[^>]*>/g, ' ')).replace(
-    CITATION,
+  const text = decodeEntities(html.replace(BREAKING_TAG, ' ').replace(/<[^>]*>/g, '')).replace(
+    BRACKET,
     (bracket: string, inside: unknown) =>
-      typeof inside === 'string' && /[A-Z][a-z]/.test(inside) ? '' : bracket
+      typeof inside === 'string' && isCitation(inside) ? '' : bracket
   );
   return twoSentences(text);
 }
