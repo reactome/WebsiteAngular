@@ -73,6 +73,7 @@ import { EntityPopupComponent } from './entity-popup/entity-popup.component';
 import type { EntityPopupTab, EntityPopupTarget } from './entity-popup/entity-popup.component';
 import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
+import { FitButtonComponent } from './fit-button/fit-button.component';
 import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
@@ -119,6 +120,7 @@ const FIT_PADDING = 100;
     FlagBannerComponent,
     AnalysisLegendComponent,
     EntityPopupComponent,
+    FitButtonComponent,
   ],
 })
 export class DiagramComponent implements AfterViewInit, OnDestroy {

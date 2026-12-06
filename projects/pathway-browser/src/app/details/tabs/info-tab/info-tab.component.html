@@ -4,10 +4,10 @@
     Explore pathways through beautifully illustrated, textbook-style overviews — designed to show how major biological
     mechanisms fit together.
     @if (touch()) {
-      <!-- Only what a finger can do today (spec 034, FR-009): a pinch does not
-           zoom the illustration and a tap does not select a section yet. -->
+      <!-- Only what a finger can do today (spec 034, FR-009): a tap does not
+           select a section yet. -->
       <ul>
-        <li><b>Drag to move.</b></li>
+        <li><b>Pinch to zoom, drag to move.</b></li>
       </ul>
     } @else {
       <ul>
@@ -54,10 +54,14 @@
   <h3><mat-icon fontSet="symbols" class="heading-icon">search</mat-icon> Explore Reactome Pathways</h3>
   Discover all pathways in a dynamic Voronoi map — each cell scaled by its molecular content.
   @if (touch()) {
-    <!-- Only what a finger can do today (spec 034, FR-009): a pinch zooms the
-         page, not the map, and the way into a pathway's diagram comes later. -->
+    <!-- Only what a finger can do today (spec 034, FR-009): the way back out
+         and into a pathway's diagram come later. Fit is a phone's alone. -->
     <ul>
+      <li><b>Pinch and drag</b> to explore.</li>
       <li><b>Tap</b> a pathway to select it.</li>
+      @if (phone()) {
+        <li><b>Fit</b> resets the view.</li>
+      }
     </ul>
   } @else {
     <ul>

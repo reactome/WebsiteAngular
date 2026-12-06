@@ -1,3 +1,5 @@
+@use '../shared/phone/phone';
+
 :host {
   display: flex;
   height: 100%;
@@ -11,8 +13,18 @@
   //background: var(--primary);
   background: var(--surface);
   flex: 1 1 auto;
+  // A pinch and a drag are the map's (listenForTouch), not the page's.
+  touch-action: none;
 }
 
 .analysis-legend {
   height: 100%;
+}
+
+// The Fit button's place, on a phone only: the map's own box (spec 034,
+// FR-021). Elsewhere the flag banner keeps the box it centres on.
+@media (max-width: phone.$phone-width) {
+  :host {
+    position: relative;
+  }
 }
