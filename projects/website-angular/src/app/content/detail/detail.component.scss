@@ -163,3 +163,75 @@
     }
   }
 }
+
+// The dock (spec 034, FR-017): rendered only at phone width
+// (DetailComponent.docked), fixed to the bottom of the screen. A fixed box's
+// bottom is the bottom of what is visible, as a phone's toolbars come and go
+// (the dynamic viewport, which 100dvh measures); the home indicator's safe area
+// is padded under the buttons. Its height, `--detail-dock-height`, is set with
+// the page's padding below it in styles.scss.
+.detail-dock {
+  position: fixed;
+  inset: auto 0 0;
+  // Under the header and its menu (998, 999) and the sidebar's drawer (1000).
+  z-index: 997;
+  box-sizing: border-box;
+  height: var(--detail-dock-height);
+  padding: 8px max(8px, env(safe-area-inset-right, 0px)) 8px
+    max(8px, env(safe-area-inset-left, 0px));
+  padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  background: var(--surface);
+  box-shadow:
+    0 -1px 0 var(--outline-variant),
+    0 -2px 8px rgb(0 0 0 / 12%);
+}
+
+.dock-button {
+  font: inherit;
+  appearance: none;
+  border: 0;
+  margin: 0;
+  padding: 0 4px;
+  background: transparent;
+  color: var(--primary);
+  min-width: 0;
+  // A touch target: 44 px tall, a quarter of the screen wide.
+  min-height: 44px;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+
+  mat-icon {
+    font-size: 22px;
+    width: 22px;
+    height: 22px;
+  }
+
+  &:hover,
+  &:focus-visible {
+    background: color-mix(in srgb, var(--primary) 10%, transparent);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.dock-label {
+  font-size: 12px;
+  line-height: 14px;
+  font-weight: 600;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

@@ -1,11 +1,24 @@
-import { Component, DestroyRef, effect, inject, OnInit, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../utils/page-title';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer } from '@angular/platform-browser';
-import { MatIconRegistry } from '@angular/material/icon';
+import { MatIcon, MatIconRegistry } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { catchError, EMPTY, filter, map, of, switchMap, tap } from 'rxjs';
 
@@ -24,6 +37,11 @@ import { SpeciesService } from '../../../../../pathway-browser/src/app/services/
 import { DiagramService } from '../../../../../pathway-browser/src/app/services/diagram.service';
 import { ParticipantService } from '../../../../../pathway-browser/src/app/services/participant.service';
 import { IconService } from '../../../../../pathway-browser/src/app/services/icon.service';
+import { CitationService } from '../../../../../pathway-browser/src/app/services/citation.service';
+import { PhoneService } from '../../../../../pathway-browser/src/app/shared/phone/phone';
+import { isEvent, isRLE } from '../../../../../pathway-browser/src/app/services/utils';
+import { DataKeys } from '../../../../../pathway-browser/src/app/constants/constants';
+import { CONTENT_DETAIL } from '../../../../../pathway-browser/src/environments/environment';
 
 import { DetailDataService } from '../../../services/detail-data.service';
 import { DetailUrlState } from './providers/detail-url-state.provider';
@@ -43,6 +61,8 @@ import { DetailSpeciesService } from './providers/detail-species.provider';
     DetailDiagramComponent,
     MatProgressSpinner,
     SidebarComponent,
+    MatIcon,
+    CdkCopyToClipboard,
   ],
   providers: [
     { provide: UrlStateService, useClass: DetailUrlState },
@@ -83,8 +103,87 @@ export class DetailComponent implements OnInit {
     this.descriptionTab()?.selectItem(key);
   }
 
+  // The dock (spec 034, FR-017): at phone width, the page's four ways on, fixed
+  // to the bottom of the screen. Each does what its control above phone width
+  // does; nothing new.
+  private readonly isPhone = inject(PhoneService).isPhone;
+  private readonly citation = inject(CitationService);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+
+  readonly docked = computed(() => this.isPhone() && !!this.obj());
+
+  /** An event has the download bar (DetailDownloadBarComponent shows only for one). */
+  readonly hasDownloads = computed(() => {
+    const obj = this.obj();
+    return !!obj && isEvent(obj);
+  });
+
+  /** The address to share: the page by its stable id, never a dbId; none without one. */
+  readonly shareUrl = computed(() => {
+    const stId = this.obj()?.stId;
+    return stId ? `${CONTENT_DETAIL}/${stId}` : undefined;
+  });
+
+  /** The browser's share sheet, where there is one; copying the address otherwise. */
+  readonly canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+  /** The address last copied, said on the button while it is this page's. */
+  private readonly copiedUrl = signal<string | undefined>(undefined);
+  readonly copied = computed(() => !!this.shareUrl() && this.copiedUrl() === this.shareUrl());
+
+  onCopied(done: boolean, url: string) {
+    if (done) this.copiedUrl.set(url);
+  }
+
+  /** The Locations section, as the sidebar's "Locations" opens it: its links open the Pathway Browser. */
+  viewInPathway() {
+    this.selectTocItem('locationsInPWB');
+  }
+
+  /**
+   * The page's download bar: the section that holds it opened, as the sidebar
+   * opens a section, and the bar brought into view. A reaction's is in its
+   * reaction diagram section, every other event's in the overview.
+   */
+  download() {
+    const obj = this.obj();
+    if (!obj) return;
+    this.selectTocItem(isRLE(obj) ? 'reactionDiagram' : DataKeys.OVERVIEW);
+    afterNextRender(
+      () => {
+        const bar = this.document.querySelector<HTMLElement>(
+          'app-detail cr-description-tab .figure-tools'
+        );
+        bar?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        bar?.querySelector<HTMLElement>('.dl-link')?.focus({ preventScroll: true });
+      },
+      { injector: this.injector }
+    );
+  }
+
+  /** The citation dialog, as the site's "Cite Us" button opens it. */
+  cite() {
+    this.citation
+      .openDialog()
+      .catch((error: unknown) => console.error('Could not open the citation', error));
+  }
+
+  /** The share sheet; a reader who closes it has chosen not to share. */
+  share(url: string) {
+    navigator.share({ title: this.title.getTitle(), url }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      console.error('Could not share the page', error);
+    });
+  }
+
   constructor() {
     this.registerIcons();
+
+    // The page ends above the dock, and the site's floating buttons move clear
+    // of it (styles.scss, `detail-dock-shown`).
+    const body = this.document.body;
+    effect(() => body.classList.toggle('detail-dock-shown', this.docked()));
+    this.destroyRef.onDestroy(() => body.classList.remove('detail-dock-shown'));
 
     // Sync the section TOC from the embedded cr-description-tab into the
     // local sidebar via an effect (not a computed): an effect runs AFTER

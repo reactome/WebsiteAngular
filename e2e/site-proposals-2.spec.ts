@@ -61,12 +61,14 @@ test.describe('On a phone', () => {
   });
 
   test('Cite Us steps aside while scrolling down and returns on scrolling up', async ({ page }) => {
-    // It sat over a line of every page.
-    await page.goto('/content/detail/R-HSA-69488');
+    // It sat over a line of every page. Not a detail page's, where on a phone
+    // the dock's Cite takes its place (spec 034, T022; phone-dock.spec.ts).
+    await page.goto('/about/license');
     const cite = page.getByRole('button', { name: 'Cite Us' });
     await expect(cite).toBeVisible({ timeout: LOAD });
-    // The panel's sections, closed headers on a phone (spec 034).
-    await expect(page.locator('.phone-section-toggle').first()).toBeVisible({ timeout: LOAD });
+    await expect(page.locator('app-page-layout h1, app-page-layout h2').first()).toBeVisible({
+      timeout: LOAD,
+    });
     await page.mouse.wheel(0, 600);
     await expect(cite).toHaveClass(/tucked/);
     await expect(cite).toHaveCSS('opacity', '0');

@@ -12,7 +12,8 @@ Retrieved 2026-01-12, License - CC BY-SA 4.0
   background-color: var(--on-primary);
   padding: 4px;
   border-radius: 10%;
-  bottom: 0;
+  // Above a detail page's dock on a phone (styles.scss); at the bottom elsewhere.
+  bottom: var(--detail-dock-height, 0);
   cursor: pointer;
   margin: 0 8px 12px 0;
   position: fixed;
