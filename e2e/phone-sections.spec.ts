@@ -82,7 +82,8 @@ for (const { name: screen, use } of PHONES) {
     for (const { name, id, sections } of PAGES) {
       test(`${name}: the desktop's sections, in order, all closed`, async ({ page }) => {
         await openDetail(page, id, sections.at(-1) ?? '');
-        await expect(toggles(page)).toHaveText([...sections]);
+        // The Overview too, after the first screen (T020).
+        await expect(toggles(page)).toHaveText(['Overview', ...sections]);
         // Closed, and saying so; each names the panel it opens.
         for (const button of await toggles(page).all()) {
           await expect(button).toHaveAttribute('aria-expanded', 'false');
@@ -90,8 +91,9 @@ for (const { name: screen, use } of PHONES) {
           expect(controls).toBeTruthy();
           await expect(page.locator(`[id="${controls ?? ''}"]`)).toBeHidden();
         }
-        // The overview stays open, as before (T020 does the first screen).
-        await expect(panel(page).locator('cr-description-overview')).toBeVisible();
+        // The first screen above them (T020); the overview's list is in its section.
+        await expect(panel(page).locator('cr-first-screen')).toBeVisible();
+        await expect(panel(page).locator('cr-description-overview')).toHaveCount(0);
         await expectNoOverflow(page);
       });
     }
@@ -117,7 +119,7 @@ for (const { name: screen, use } of PHONES) {
       await openDetail(page, TP53.id, 'Interactors');
       // Every section there, the late ones too (Other Pathways comes with its own
       // request): a page still missing some would be shorter.
-      await expect(toggles(page)).toHaveText([...TP53.sections]);
+      await expect(toggles(page)).toHaveText(['Overview', ...TP53.sections]);
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       expect(height).toBeLessThanOrEqual(TP53_PHONE_HEIGHT_BEFORE / 5);
     });
@@ -163,7 +165,7 @@ for (const { name: screen, use } of PHONES) {
 
     test('"On this page" opens a section and brings its header to the top', async ({ page }) => {
       await openDetail(page, TP53.id, 'Interactors');
-      await expect(toggles(page)).toHaveText([...TP53.sections]);
+      await expect(toggles(page)).toHaveText(['Overview', ...TP53.sections]);
       await page.getByRole('button', { name: 'Expand sidebar' }).tap();
       await page
         .locator('app-sidebar .sidebar-link')

@@ -65,7 +65,8 @@ test.describe('On a phone', () => {
     await page.goto('/content/detail/R-HSA-69488');
     const cite = page.getByRole('button', { name: 'Cite Us' });
     await expect(cite).toBeVisible({ timeout: LOAD });
-    await expect(page.locator('.divider-name-container').first()).toBeVisible({ timeout: LOAD });
+    // The panel's sections, closed headers on a phone (spec 034).
+    await expect(page.locator('.phone-section-toggle').first()).toBeVisible({ timeout: LOAD });
     await page.mouse.wheel(0, 600);
     await expect(cite).toHaveClass(/tucked/);
     await expect(cite).toHaveCSS('opacity', '0');

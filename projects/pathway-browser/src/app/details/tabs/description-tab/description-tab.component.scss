@@ -731,3 +731,31 @@
     transition: none;
   }
 }
+
+/*
+ * The phone's first screen (spec 034, FR-014): the header's name is its title,
+ * whole, over as many lines as it takes, not cut to one. The class is set
+ * only at phone width.
+ */
+.header.phone {
+  height: auto;
+
+  .label .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+}
+
+// The overview's full list, in its section on a phone: the list, then the
+// icon or illustration under it at a size to see, not a thumbnail column
+// beside it.
+.overview.phone {
+  gap: 12px;
+
+  .icon-container {
+    width: min(100%, 220px);
+    height: 160px;
+    margin: 0;
+  }
+}
