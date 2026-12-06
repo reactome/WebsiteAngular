@@ -44,6 +44,15 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
+import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
+
+/** One kind of filter in the phone's second row of chips. */
+export interface FilterChipGroup {
+  /** Its query parameter, as `toggleFacet` takes it. */
+  category: keyof SearchFilters;
+  label: string;
+  items: NamedFacetCount[];
+}
 
 @Component({
   selector: 'app-search',
@@ -80,6 +89,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   // this component rather than a refactor.
   private cdr = inject(ChangeDetectorRef);
   private askAiRequest = inject(AskAiRequest);
+  /**
+   * A phone (spec 034, FR-011): the filters are two rows of chips above the
+   * results instead of the drawer, and each result a compact row.
+   */
+  readonly isPhone = inject(PhoneService).isPhone;
 
   // Optional: the container is drawn only on the no-results form, inside an
   // @if. It was declared `!`, which the query migration read as "required",
@@ -196,7 +210,8 @@ export class SearchComponent implements OnInit, OnDestroy {
    */
   onEscape(event: Event) {
     if (isTypingTarget(event.target)) return;
-    if (this.filtersVisible && this.filtersAreDrawer()) {
+    // Not on a phone, which has no drawer: one left open at a wider width is hidden.
+    if (this.filtersVisible && this.filtersAreDrawer() && !this.isPhone()) {
       this.closeFilters();
     }
   }
@@ -810,6 +825,46 @@ export class SearchComponent implements OnInit, OnDestroy {
     return [...(facet.selected || []), ...(facet.available || [])].filter(
       (item): item is NamedFacetCount => !!item.name
     );
+  }
+
+  /**
+   * The phone's chips are drawn: whenever there are facets to offer. Without
+   * them (no results, an error) the row of chosen filters stays, so each can
+   * still be taken off.
+   */
+  get showsChips(): boolean {
+    return this.isPhone() && !this.hasNoResults && !!this.shownFacets;
+  }
+
+  /** The phone's first row: a chip per type, with its count. */
+  get typeChips(): NamedFacetCount[] {
+    return this.getFacetItems(this.shownFacets?.typeFacet);
+  }
+
+  /** "All"'s count: every type's, under the other filters. */
+  get allTypesCount(): number {
+    return this.typeChips.reduce((sum, item) => sum + item.count, 0);
+  }
+
+  /** The phone's second row: every other filter, in the order the sidebar has them. */
+  get filterChipGroups(): FilterChipGroup[] {
+    const facets = this.shownFacets;
+    const groups: FilterChipGroup[] = [
+      { category: 'species', label: 'Species', items: this.getFacetItems(facets?.speciesFacet) },
+      {
+        category: 'compartments',
+        label: 'Compartments',
+        items: this.getFacetItems(facets?.compartmentFacet),
+      },
+      { category: 'pageCategories', label: 'Pages', items: this.pageCategoryCounts },
+      { category: 'keywords', label: 'Keywords', items: this.getFacetItems(facets?.keywordFacet) },
+    ];
+    return groups.filter((group) => group.items.length);
+  }
+
+  /** Drops every value of one filter: the type row's "All". */
+  clearFacet(category: keyof SearchFilters): void {
+    this.updateQueryParams({ [category]: null, page: null });
   }
 
   getActiveFilters(): { category: string; label: string; value: string }[] {

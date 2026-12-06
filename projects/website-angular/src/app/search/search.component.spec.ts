@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchEntry } from '../../model/search.model';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ActivatedRoute, type Params } from '@angular/router';
 import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { SearchComponent } from './search.component';
@@ -206,6 +206,53 @@ describe('SearchComponent', () => {
 
     it('should return empty array for undefined facet', () => {
       expect(component.getFacetItems(undefined)).toEqual([]);
+    });
+  });
+
+  // Spec 034, FR-011: on a phone the filters are two rows of chips.
+  describe('the phone chips', () => {
+    beforeEach(() => {
+      // A search on show: its facets are the ones offered.
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      component.facets = {
+        totalNumFount: 9,
+        typeFacet: {
+          selected: [{ name: 'Reaction', count: 5 }],
+          available: [{ name: 'Pathway', count: 3 }, { count: 1 }],
+        },
+        speciesFacet: { available: [{ name: 'Homo sapiens', count: 8 }] },
+        keywordFacet: { available: [{ name: 'binds', count: 2 }] },
+        compartmentFacet: {},
+      };
+      component.pageCategoryCounts = [{ name: 'News', count: 1 }];
+      // ngOnInit is not run: the address says "TP53", as a search's would.
+      Object.assign(component, { searchedFor: 'TP53' });
+    });
+
+    it('are a chip per named type, chosen first, and "All" counts every type', () => {
+      expect(component.typeChips.map((c) => c.name)).toEqual(['Reaction', 'Pathway']);
+      expect(component.allTypesCount).toBe(8);
+    });
+
+    it('put every other filter in the second row, in the sidebar’s order, leaving out the empty', () => {
+      expect(component.filterChipGroups.map((g) => [g.category, g.label, g.items.length])).toEqual([
+        ['species', 'Species', 1],
+        ['pageCategories', 'Pages', 1],
+        ['keywords', 'Keywords', 1],
+      ]);
+    });
+
+    it('"All" drops every type, and the page with them', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component.filters = { types: ['Reaction', 'Pathway'], species: ['Homo sapiens'] };
+      component.clearFacet('types');
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { types: null, page: null },
+          queryParamsHandling: 'merge',
+        })
+      );
     });
   });
 });

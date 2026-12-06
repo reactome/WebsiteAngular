@@ -1,3 +1,5 @@
+@use '../../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 // Colours come from the site's Material 3 system tokens, which is what makes
 // this follow the dark theme: `src/styles.scss` redefines --surface, --primary
 // and the rest under `.dark`, and `ngx-reactome-style/_variables.scss` maps the
@@ -384,5 +386,30 @@ button.search-answer__continue {
   &:disabled {
     opacity: 0.6;
     cursor: progress;
+  }
+}
+
+// On a phone the invitation is one line (spec 034, FR-011): its label, cut
+// with an ellipsis where it is long, and still the button that asks. The note
+// on how long it takes gives way; the progress says that once asked.
+@media (max-width: phone.$phone-width) {
+  .search-answer {
+    margin-bottom: 8px;
+  }
+
+  .search-answer__ask {
+    justify-content: center;
+    min-height: 40px;
+    padding: 0 0.75rem;
+  }
+
+  .search-answer__ask-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .search-answer__ask-note {
+    display: none;
   }
 }

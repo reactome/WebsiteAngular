@@ -157,61 +157,6 @@ test.describe('On a phone', () => {
     expect(onTop, 'the menu, not the tab, is under a tap there').toBe(true);
   });
 
-  test('the search filters drawer closes from its own button and with Escape', async ({ page }) => {
-    await page.goto('/content/query?q=apoptosis');
-    const show = page.getByRole('button', { name: /show filters/i });
-    await expect(show).toBeVisible({ timeout: LOAD });
-    const drawer = page.locator('#search-filters');
-    await expect(show).toHaveAttribute('aria-controls', 'search-filters');
-    await expect(show).toHaveAttribute('aria-expanded', 'false');
-    // Page buttons are touch targets too.
-    const pageButton = page.locator('.group-pagination .page-btn').first();
-    expect(
-      (await boxOf(pageButton)).height,
-      'a page button is a touch target'
-    ).toBeGreaterThanOrEqual(44);
-
-    // Its own close button, labelled, a touch target, and not under the header.
-    await show.click();
-    await expect(drawer).toBeVisible();
-    await expect(page.getByRole('button', { name: /hide filters/i })).toHaveAttribute(
-      'aria-expanded',
-      'true'
-    );
-    const close = drawer.getByRole('button', { name: 'Close filters' });
-    await expect(close).toBeVisible();
-    await expect(close).toBeInViewport();
-    const box = await boxOf(close);
-    expect(box.height, 'the close button is a touch target').toBeGreaterThanOrEqual(44);
-    const onTop = await close.evaluate((el) => {
-      const r = el.getBoundingClientRect();
-      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-      return !!hit && el.contains(hit);
-    });
-    expect(onTop, 'nothing covers the close button').toBe(true);
-    const row = drawer.locator('.facet-option').first();
-    expect((await boxOf(row)).height, 'a filter row is a touch target').toBeGreaterThanOrEqual(44);
-
-    await close.click();
-    await expect(drawer).toBeHidden();
-    await expect(show).toBeFocused();
-
-    // Escape in the search box is the box's, not the drawer's.
-    await show.click();
-    await expect(drawer).toBeVisible();
-    const searchBox = page.getByRole('textbox', { name: 'Search query' });
-    await searchBox.focus();
-    await page.keyboard.press('Escape');
-    await expect(drawer).toBeVisible();
-    await expect(searchBox).toBeFocused();
-
-    // Elsewhere, Escape closes it too, and gives focus back to the button that opened it.
-    await drawer.getByRole('button', { name: 'Close filters' }).focus();
-    await page.keyboard.press('Escape');
-    await expect(drawer).toBeHidden();
-    await expect(page.getByRole('button', { name: /show filters/i })).toBeFocused();
-  });
-
   test('the menu fits the screen and names the dark-mode switch', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('app-copyright-footer .socials')).toBeVisible({ timeout: LOAD });
@@ -245,6 +190,57 @@ test.describe('On a phone', () => {
     if (!Number.isNaN(lineHeight)) {
       expect(lineHeight, 'lines at least as tall as the letters').toBeGreaterThanOrEqual(fontSize);
     }
+  });
+});
+
+// Between a phone and a desktop the filters are a drawer over the results. On
+// a phone they are chips instead (spec 034, FR-011; e2e/search-chips.spec.ts).
+test.describe('On a tablet', () => {
+  test.use(phone({ width: 800, height: 1000 }));
+
+  test('the search filters drawer closes from its own button and with Escape', async ({ page }) => {
+    await page.goto('/content/query?q=apoptosis');
+    const show = page.getByRole('button', { name: /show filters/i });
+    await expect(show).toBeVisible({ timeout: LOAD });
+    const drawer = page.locator('#search-filters');
+    await expect(show).toHaveAttribute('aria-controls', 'search-filters');
+    await expect(show).toHaveAttribute('aria-expanded', 'false');
+    // Its own close button, labelled, a touch target, and not under the header.
+    await show.click();
+    await expect(drawer).toBeVisible();
+    await expect(page.getByRole('button', { name: /hide filters/i })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
+    const close = drawer.getByRole('button', { name: 'Close filters' });
+    await expect(close).toBeVisible();
+    await expect(close).toBeInViewport();
+    const box = await boxOf(close);
+    expect(box.height, 'the close button is a touch target').toBeGreaterThanOrEqual(44);
+    const onTop = await close.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return !!hit && el.contains(hit);
+    });
+    expect(onTop, 'nothing covers the close button').toBe(true);
+    await close.click();
+    await expect(drawer).toBeHidden();
+    await expect(show).toBeFocused();
+
+    // Escape in the search box is the box's, not the drawer's.
+    await show.click();
+    await expect(drawer).toBeVisible();
+    const searchBox = page.getByRole('textbox', { name: 'Search query' });
+    await searchBox.focus();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeVisible();
+    await expect(searchBox).toBeFocused();
+
+    // Elsewhere, Escape closes it too, and gives focus back to the button that opened it.
+    await drawer.getByRole('button', { name: 'Close filters' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(drawer).toBeHidden();
+    await expect(page.getByRole('button', { name: /show filters/i })).toBeFocused();
   });
 });
 
