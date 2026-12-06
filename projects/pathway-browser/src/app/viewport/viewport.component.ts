@@ -64,15 +64,16 @@ import { MatRadioButton, MatRadioGroup } from '@angular/material/radio';
 import { DeltaSignalPanelComponent } from '../deltasignal/deltasignal-panel.component';
 import { MatDialog } from '@angular/material/dialog';
 import {
-  ALL_PANELS,
   ANALYSIS_DETAIL_SHARE,
   DEFAULT_DETAIL_SHARE,
   defaultDetailShare,
   defaultHierarchyShare,
+  followPhone,
   type LayoutControl,
   togglePanels,
   TOUR_VIDEO_URL,
 } from './layout';
+import { PhoneService } from '../shared/phone/phone';
 import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
 
@@ -137,18 +138,21 @@ export class ViewportComponent {
    * event tree opened from the Layout menu and then most of the width, as a
    * drawer. Side by side, the tree took half a phone and cut every name short.
    */
-  private readonly narrow =
-    typeof window !== 'undefined' && window.matchMedia('(max-width: 700px)').matches;
+  private readonly isPhone = inject(PhoneService).isPhone;
+  private readonly layout = followPhone(this.isPhone);
 
-  /** Which panels the reader has chosen to show from the Layout menu. */
-  readonly panels = signal(this.narrow ? { ...ALL_PANELS, hierarchy: false } : ALL_PANELS);
+  /**
+   * Which panels the reader has chosen to show from the Layout menu, back to
+   * the width's default when a phone turns or a window crosses a phone's.
+   */
+  readonly panels = this.layout.panels;
 
   /**
    * The hierarchy's share of the width, as last dragged. Bound rather than left
    * to the library, which re-derives both areas' sizes whenever one is hidden
    * and would put a dragged width back to the default.
    */
-  readonly hierarchyShare = signal(defaultHierarchyShare(this.narrow));
+  readonly hierarchyShare = this.layout.hierarchyShare;
   /**
    * Whether the way home is drawn in the hierarchy panel, over its search row.
    * Not when the panel is closed, and not when it has been dragged narrow: the
@@ -177,7 +181,7 @@ export class ViewportComponent {
 
   /** A double-click on the divider beside the hierarchy: its first width again. */
   resetHierarchy() {
-    this.hierarchyShare.set(defaultHierarchyShare(this.narrow));
+    this.hierarchyShare.set(defaultHierarchyShare(this.isPhone()));
   }
 
   toggleLayout(control: LayoutControl) {

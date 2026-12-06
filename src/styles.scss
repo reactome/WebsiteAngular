@@ -4,6 +4,7 @@
 @use '../projects/pathway-browser/src/app/diagram/controls' as diagram-controls;
 @use 'reactome-table';
 @use 'reactome-gsa-form';
+@use '../projects/pathway-browser/src/app/shared/phone/phone' as phone;
 
 @include reactome-cytoscape-style.configure-diagrams();
 
@@ -344,7 +345,7 @@ details.code-block {
 // "External Reference" broke a word to a line and ran into its values. The
 // overview's own rows do the same (description-overview). `body` outweighs a
 // component's own `.row`, which is a row everywhere else.
-@media (max-width: 700px) {
+@media (max-width: phone.$phone-width) {
   body .row:has(> .label-container) {
     flex-direction: column;
     align-items: flex-start;
