@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 $max-content-width: 1400px;
 $spacing: 24px;
 
@@ -58,5 +60,20 @@ $spacing: 24px;
   .page-content {
     padding: 12px;
     border-radius: 6px;
+  }
+}
+
+// A phone (spec 034): the sidebar's way in is a button in the flow (see
+// sidebar.component.scss), under the breadcrumb and above the content. The
+// main column's own box steps aside so the three are one column, in that order.
+@media (max-width: phone.$phone-width) {
+  .page-layout.with-sidebar {
+    > .page-main {
+      display: contents;
+
+      > app-breadcrumb {
+        order: -1;
+      }
+    }
   }
 }
