@@ -57,6 +57,7 @@ import {
 } from '@angular/material/snack-bar';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatButton, MatIconButton } from '@angular/material/button';
+import { MatDivider } from '@angular/material/divider';
 
 import { AnalysisFormComponent } from './analysis-form/analysis-form.component';
 import { FormsModule } from '@angular/forms';
@@ -115,6 +116,7 @@ const DROPDOWN_DURATION = 500;
     InteractorThresholdComponent,
     DeltaSignalPanelComponent,
     DividerDirective,
+    MatDivider,
   ],
 })
 @UntilDestroy()
@@ -138,7 +140,7 @@ export class ViewportComponent {
    * event tree opened from the Layout menu and then most of the width, as a
    * drawer. Side by side, the tree took half a phone and cut every name short.
    */
-  private readonly isPhone = inject(PhoneService).isPhone;
+  protected readonly isPhone = inject(PhoneService).isPhone;
   private readonly layout = followPhone(this.isPhone);
 
   /**
@@ -216,6 +218,65 @@ export class ViewportComponent {
     return (event.ancestors || []).some((ancestor) => isPathway(ancestor) && ancestor.hasDiagram);
   });
   readonly title = computed(() => this.dataState.currentPathway()?.displayName);
+
+  /**
+   * The phone bar's line under the name (spec 034, T023): the species and the
+   * stable id of the pathway on show, or the species alone on the overview.
+   */
+  readonly phoneSpecies = computed(
+    () =>
+      this.dataState.currentPathway()?.speciesName ??
+      this.speciesService.currentSpecies().displayName
+  );
+  readonly phoneId = computed(() => this.dataState.currentPathway()?.stId ?? this.pathwayId());
+
+  /** Whether the phone bar's search is open, under the bar. */
+  readonly phoneSearchOpen = signal(false);
+  // Read as its element: the name alone gives the button's component.
+  private readonly phoneSearchButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'phoneSearchButton',
+    { read: ElementRef }
+  );
+  private readonly phoneSearch = viewChild<SearchComponent>('phoneSearch');
+
+  togglePhoneSearch() {
+    this.phoneSearchOpen.update((open) => !open);
+  }
+
+  /** Escape from inside the search: closed, and the focus back on its button. */
+  closePhoneSearch() {
+    this.phoneSearchOpen.set(false);
+    this.phoneSearchButton()?.nativeElement.focus();
+  }
+
+  /**
+   * The phone bar's hierarchy button: the Layout menu's "Hierarchy panel". The
+   * search closes as the panel, which has its own, opens.
+   */
+  togglePhoneHierarchy() {
+    this.toggleLayout('hierarchy');
+    if (this.panels().hierarchy) this.phoneSearchOpen.set(false);
+  }
+
+  /** The view whose legend tab the phone menu's Legend toggles: none on the overview. */
+  private readonly ehld = viewChild(EhldComponent);
+  readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
+
+  /** The legend tab's toggle, as its own button calls it. */
+  toggleLegend() {
+    this.legendHolder()?.toggleLegendAtItsWidth();
+  }
+
+  /**
+   * The phone menu's Download: the details panel's Download tab, as a click on
+   * that tab selects it, with the panel brought back if the reader hid it or a
+   * dropdown (the analysis form, Perturb) had taken its place.
+   */
+  openDownload() {
+    if (this.dropdown()) this.closeAnalysis();
+    if (!this.panels().details) this.toggleLayout('details');
+    this.state.tab.set('download');
+  }
 
   /**
    * The tab's title follows the pathway on show, "Apoptosis · Pathway Browser ·
@@ -394,17 +455,24 @@ export class ViewportComponent {
         }
       });
     });
-    effect(() => {
+    effect((onCleanup) => {
       if (this.dropdown() === null) {
         this.detailShare.set(this.detailDraggedSize());
         this.detailVisible.set(true);
       } else {
-        setTimeout(() => {
+        // Cancelled when the dropdown closes: a dropdown closed within the
+        // slide left these to hide the details panel after it had come back.
+        let hide: ReturnType<typeof setTimeout> | undefined;
+        const shrink = setTimeout(() => {
           this.detailShare.set(this.detailMinSize());
-          setTimeout(() => {
+          hide = setTimeout(() => {
             this.detailVisible.set(false);
           }, 245);
         }, this.dropdownDuration);
+        onCleanup(() => {
+          clearTimeout(shrink);
+          clearTimeout(hide);
+        });
       }
     });
     effect(() => {
@@ -412,6 +480,16 @@ export class ViewportComponent {
       if (pathway) this.eventService.setDiagramPathway(pathway);
     });
     effect(() => this.sizeObserver.observe(this.content().nativeElement));
+    // The phone bar's search takes the focus as it opens; and it closes when
+    // the width leaves a phone's, with the bar.
+    effect(() => this.phoneSearch()?.query().nativeElement.focus());
+    effect(() => {
+      if (!this.isPhone()) untracked(() => this.phoneSearchOpen.set(false));
+    });
+    // A dropdown (the analysis form, Perturb) opens under the search: it closes.
+    effect(() => {
+      if (this.dropdown() !== null) untracked(() => this.phoneSearchOpen.set(false));
+    });
     // Where the dividers' strips may reach (see .divider in the stylesheet):
     // the tree starts below the search and the species row, which the search's
     // results push down, and the diagram ends where the details panel starts.
