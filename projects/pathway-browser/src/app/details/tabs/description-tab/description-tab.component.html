@@ -535,7 +535,12 @@
                   <span class="card-title">{{ pathway.displayName }}</span>
                   <span class="pathway-id">{{ pathway.stId }}</span>
                 </span>
-                <button type="button" class="pathway-diagram" (click)="openPathway(pathway.stId)">
+                <button
+                  type="button"
+                  class="pathway-diagram"
+                  [attr.aria-label]="'Diagram: ' + pathway.displayName"
+                  (click)="openPathway(pathway.stId)"
+                >
                   <mat-icon fontSet="symbols" class="other-pathway-icon" aria-hidden="true">account_tree</mat-icon>
                   Diagram
                 </button>

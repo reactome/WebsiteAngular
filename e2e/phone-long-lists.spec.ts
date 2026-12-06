@@ -204,6 +204,29 @@ test.describe('a 320 px phone, every section open', () => {
   });
 });
 
+test.describe('a 390 px phone, Other Pathways opened first', () => {
+  test.use(phone());
+
+  test("the Locations section's species stays as chosen, its hierarchy already loaded", async ({
+    page,
+  }) => {
+    // A chemical found in many species' diagrams: its Locations tree has a
+    // species selector. Other Pathways, opened first, has asked for the tree
+    // already, so the Locations section reads the answer kept.
+    await page.goto('/content/detail/R-ALL-1806199');
+    await expect(toggle(page, 'Other Pathways')).toBeVisible({ timeout: LOAD });
+    const pathways = await openSection(page, 'Other Pathways');
+    await expect(pathways.locator('.pathway-group-name').first()).toBeVisible({ timeout: LOAD });
+    const locations = await openSection(page, 'Locations');
+    const select = locations.locator('.species-select');
+    await expect(select).toBeVisible();
+    await select.selectOption('Mus musculus');
+    await page.waitForTimeout(1000);
+    await expect(select).toHaveValue('Mus musculus');
+    await expect(locations.locator('.root-entry').first()).toBeVisible();
+  });
+});
+
 test.describe('a 1280 px desktop', () => {
   test.use(DESKTOP);
 
@@ -224,5 +247,27 @@ test.describe('a 1280 px desktop', () => {
     await expect(page).toHaveURL(OPENED, {
       timeout: LOAD,
     });
+  });
+
+  test("a compartment chosen here does not hide forms once the window is a phone's", async ({
+    page,
+  }) => {
+    await page.goto(`/content/detail/${TP53}`);
+    const cytosol = panel(page).locator('.facet-option', { hasText: /^\s*cytosol/ });
+    await cytosol.click({ timeout: LOAD });
+    await expect(cytosol).toHaveClass(/active/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    const button = toggle(page, 'Other Forms');
+    // The sidebar, open at desktop width, stays open over the page: what is
+    // checked is the list, not who covers it.
+    await button.dispatchEvent('click');
+    const region = page.locator(`[id="${(await button.getAttribute('aria-controls')) ?? ''}"]`);
+    // The phone has no compartment chips: all the forms, as its "All" says.
+    await expect(region.locator('cr-filter-chips button').first()).toHaveText(
+      `All ${FORMS.toLocaleString('en')}`
+    );
+    await expect(region.locator('cr-show-more button')).toHaveText(
+      `Show 20 more of ${(FORMS - 5).toLocaleString('en')}`
+    );
   });
 });

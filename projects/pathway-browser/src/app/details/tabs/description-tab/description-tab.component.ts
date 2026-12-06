@@ -224,8 +224,10 @@ export class DescriptionTabComponent implements OnDestroy {
   /**
    * The trees the Locations section draws, for grouping "Other Pathways" by
    * top-level pathway on a phone (spec 034, FR-016): asked for when that
-   * section is first opened, from the same cached answer the locations tree
-   * reads, so no request the page does not already make.
+   * section is first opened, through the cache the locations tree reads, so
+   * one request for both. The desktop asks for it with the page; a phone,
+   * whose sections are made when opened, asks when Locations or Other
+   * Pathways is first opened: an operation the page already uses (FR-018).
    */
   private readonly pathwayTrees = rxResource({
     params: () =>
@@ -247,9 +249,14 @@ export class DescriptionTabComponent implements OnDestroy {
     )
   );
 
-  /** How many cards each group shows, by its root's id ('' for none): the first few until more are asked for. */
-  readonly pathwaysShown = linkedSignal<PathwayGroup<Pathway>[], ReadonlyMap<string, number>>({
-    source: this.otherPathwayGroups,
+  /**
+   * How many cards each group shows, by its root's id ('' for none): the first
+   * few until more are asked for. Kept for the object, not reset as the groups
+   * are made again (the trees arriving after a tap on the ungrouped list).
+   */
+  readonly pathwaysShown = linkedSignal<SelectableObject, ReadonlyMap<string, number>>({
+    // A function: the input is declared further down.
+    source: () => this.obj(),
     computation: () => new Map<string, number>(),
   });
 
@@ -906,6 +913,16 @@ export class DescriptionTabComponent implements OnDestroy {
   ];
 
   constructor() {
+    // A phone has chips for disease status only: a modification or compartment
+    // chosen at desktop width (a window narrowed, a tablet turned) would
+    // otherwise filter its list with nothing on screen to say so or undo it.
+    effect(() => {
+      if (!this.isPhone()) return;
+      untracked(() => {
+        this.selectedOtherFormsCategory.set('all');
+        this.selectedOtherFormsCompartment.set('all');
+      });
+    });
     // Measure the overview's text as it changes (overviewHeight).
     effect(() => {
       const element = this.overviewText$()?.nativeElement;

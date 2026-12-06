@@ -21,7 +21,12 @@ export class LocationsService {
 
   trees(id: string): Observable<PathwayBrowserNode[]> {
     const kept = this.answers.get(id);
-    if (kept) return kept;
+    if (kept) {
+      // The most recently read last, so the least recently read goes first.
+      this.answers.delete(id);
+      this.answers.set(id, kept);
+      return kept;
+    }
     const url = `${CONTENT_SERVICE}/data/detail/${id}/locationsInPWB`;
     const answer = this.http.get<PathwayBrowserNode[]>(url).pipe(shareReplay(1));
     this.answers.set(id, answer);

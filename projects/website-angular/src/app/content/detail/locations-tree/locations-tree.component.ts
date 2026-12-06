@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { IconService } from '../../../../../../pathway-browser/src/app/services/icon.service';
@@ -81,7 +81,10 @@ export class LocationsTreeComponent {
   constructor() {
     effect(() => {
       const id = this.id();
-      if (id) this.fetchLocations(id);
+      // Untracked: an answer already kept (LocationsService) comes at once,
+      // inside this effect, and what it reads (the species chosen) would then
+      // fetch again on every change of species, undoing the reader's choice.
+      if (id) untracked(() => this.fetchLocations(id));
     });
   }
 
