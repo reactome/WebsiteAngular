@@ -37,8 +37,9 @@ export class PhoneService {
   readonly pointerCoarse: Signal<boolean> = this.live(COARSE_POINTER_QUERY);
 
   private live(query: string): Signal<boolean> {
+    // observe() answers at once with the current state, then each change.
     return toSignal(this.observer.observe(query).pipe(map((state) => state.matches)), {
-      initialValue: this.observer.isMatched(query),
+      requireSync: true,
     });
   }
 }

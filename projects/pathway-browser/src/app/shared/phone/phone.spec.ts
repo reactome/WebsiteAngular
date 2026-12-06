@@ -201,13 +201,19 @@ describe("the viewport's layout, following isPhone", () => {
 
 const ROOT = join(__dirname, '../../../../../..');
 
-/** Every stylesheet of the site and its libraries, as paths from the repository's root. */
-function stylesheets(): string[] {
+/**
+ * Every stylesheet, template and module of the site and its libraries, as paths
+ * from the repository's root; not specs, which may spell the query out to
+ * check it.
+ */
+function sources(): string[] {
   const walk = (dir: string): string[] =>
     readdirSync(join(ROOT, dir), { withFileTypes: true }).flatMap((entry) => {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) return entry.name === 'node_modules' ? [] : walk(path);
-      return /\.s?css$/.test(entry.name) ? [path] : [];
+      return /\.(s?css|html|ts)$/.test(entry.name) && !entry.name.endsWith('.spec.ts')
+        ? [path]
+        : [];
     });
   return [...walk('projects'), ...walk('src')];
 }
@@ -218,11 +224,25 @@ describe('the one phone width', () => {
     expect(scss).toMatch(new RegExp(`^\\$phone-width: ${PHONE_WIDTH_PX}px;$`, 'm'));
   });
 
-  it('is written once: a phone rule asks for $phone-width, not the number', () => {
-    const literal = new RegExp(`width:\\s*${PHONE_WIDTH_PX}px\\s*\\)`);
-    const offenders = stylesheets().filter((path) =>
-      literal.test(readFileSync(join(ROOT, path), 'utf8'))
+  it('is written once: a phone query asks for $phone-width or PHONE_QUERY, not the number', () => {
+    // `(max-width: 700px)` or `(width <= 700px)`, in a stylesheet, a template
+    // or a matchMedia call; a max-width property of 700px is not a query.
+    const literal = new RegExp(`\\(\\s*(max-width:|width\\s*<=?)\\s*${PHONE_WIDTH_PX}px\\s*\\)`);
+    const offenders = sources().filter(
+      (path) =>
+        !path.endsWith(join('shared', 'phone', 'phone.ts')) &&
+        literal.test(readFileSync(join(ROOT, path), 'utf8'))
     );
     expect(offenders).toEqual([]);
+  });
+
+  it('is what the viewport follows, live, and it reads no matchMedia of its own', () => {
+    const viewport = readFileSync(
+      join(ROOT, 'projects/pathway-browser/src/app/viewport/viewport.component.ts'),
+      'utf8'
+    );
+    expect(viewport).toContain('followPhone(this.isPhone)');
+    expect(viewport).toContain('inject(PhoneService).isPhone');
+    expect(viewport).not.toContain('matchMedia');
   });
 });
