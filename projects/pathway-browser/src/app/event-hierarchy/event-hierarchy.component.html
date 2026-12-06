@@ -7,6 +7,7 @@
       matTooltip="Pathways overview"
       aria-label="Pathways overview"
       [queryParams]="{ select: state.pathwayId() }"
+      (click)="chosen.emit()"
     >
       <ng-container class="icon-container">
         <mat-icon class="home-icon custom-icon primary" svgIcon="home"></mat-icon>
@@ -23,7 +24,7 @@
             class="breadcrumb-item"
             queryParamsHandling="preserve"
             [routerLink]="['/PathwayBrowser', this.pathwayId()]"
-            (click)="onBreadcrumbSelect(breadcrumb)"
+            (click)="onBreadcrumbSelect(breadcrumb); chosen.emit()"
           >
             <span>{{ breadcrumb.displayName }}</span>
           </a>
@@ -67,7 +68,7 @@
             <button
               type="button"
               mat-button
-              (click)="onTreeEventSelect(node)"
+              (click)="onTreeEventSelect(node); chosen.emit()"
               [class]="{ selected: node.isSelected, hovered: node.isHovered, hit: node.hit }"
               class="button"
             >
@@ -164,6 +165,7 @@
               mat-button
               class="button"
               [class]="{ selected: node.isSelected, hovered: node.isHovered, hit: node.hit }"
+              (click)="chosen.emit()"
             >
               <mat-icon
                 #eventIcon

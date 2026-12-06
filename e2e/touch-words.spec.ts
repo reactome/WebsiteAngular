@@ -12,6 +12,8 @@ import { DESKTOP, PHONE, phone } from './support/phone';
 // selects nothing; in the overview a tap selects. A pinch and a drag zoom and
 // move the illustration and the overview since T024 (phone-controls.spec.ts),
 // which also gave a phone the Fit button the overview's last sentence names.
+// T025 gave a phone the pathway list's drawer and T023 its menu, which the
+// diagram's last two sentences name.
 // The sentences for the rest come with the stories that make them work.
 
 const LOAD = 90_000;
@@ -31,6 +33,8 @@ const DIAGRAM: View = {
   touch: [
     'Pinch to zoom, drag to move. Zoom in far enough and molecules show their structures.',
     'Tap a molecule or reaction: it is highlighted and its details open in this panel. Tap empty space to clear.',
+    'Open the pathway list to find another pathway, or a reaction in this one.',
+    'Analyse, compare, download are in the menu at the top right.',
   ],
   mouse: [
     'Drag to move around the pathway map.',
@@ -72,6 +76,13 @@ const VIEWS: readonly View[] = [
   },
   OVERVIEW,
 ];
+
+/**
+ * The sentences that name a phone's controls (FR-009): Fit (FR-021), the
+ * pathway list's drawer (FR-022) and the bar's menu (FR-019).
+ */
+const PHONE_CONTROLS = /^(Fit|Open the pathway list|Analyse, compare, download)\b/;
+const wideTouch = (view: View) => view.touch.filter((sentence) => !PHONE_CONTROLS.test(sentence));
 
 /** What a mouse has and a finger has not. */
 const MOUSE_WORDS = /right-click|double-click|hover|\besc\b/i;
@@ -118,18 +129,17 @@ test.describe('The Info tab follows the pointer, not the width', () => {
   test.describe('on a wide touch screen', () => {
     test.use({ ...DESKTOP, hasTouch: true });
 
+    // The drawer and the menu are a phone's controls, so the sentences
+    // naming them are a phone's too (FR-009).
     test('gives touch words', async ({ page }) => {
-      await infoTab(page, DIAGRAM, DIAGRAM.touch);
+      await infoTab(page, DIAGRAM, wideTouch(DIAGRAM));
+      await expect(page.getByRole('button', { name: 'Pathway hierarchy' })).toHaveCount(0);
     });
 
     // Fit is a phone's control (FR-021), so the sentence naming it is a
     // phone's too (FR-009).
     test('names Fit only where there is one', async ({ page }) => {
-      await infoTab(
-        page,
-        OVERVIEW,
-        OVERVIEW.touch.filter((sentence) => !sentence.startsWith('Fit'))
-      );
+      await infoTab(page, OVERVIEW, wideTouch(OVERVIEW));
       await expect(page.getByRole('button', { name: 'Fit' })).toBeHidden();
     });
   });

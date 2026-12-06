@@ -2,6 +2,7 @@ import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../../website-angular/src/utils/page-title';
 import {
   afterNextRender,
+  afterRenderEffect,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -9,6 +10,7 @@ import {
   effect,
   ElementRef,
   inject,
+  Injector,
   linkedSignal,
   model,
   signal,
@@ -77,6 +79,7 @@ import {
 import { PhoneService } from '../shared/phone/phone';
 import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
+import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 const DETAIL_MIN_HEIGHT = 0;
 
@@ -117,6 +120,7 @@ const DROPDOWN_DURATION = 500;
     DeltaSignalPanelComponent,
     DividerDirective,
     MatDivider,
+    CdkTrapFocus,
   ],
 })
 @UntilDestroy()
@@ -162,7 +166,9 @@ export class ViewportComponent {
    * leaving no way home on screen. Below this share of the width it moves to
    * the top bar instead.
    */
-  readonly homeInPanel = computed(() => this.panels().hierarchy && this.hierarchyShare() >= 12);
+  readonly homeInPanel = computed(
+    () => !this.isPhone() && this.panels().hierarchy && this.hierarchyShare() >= 12
+  );
 
   onSideDragEnd($event: SplitGutterInteractionEvent) {
     this.hierarchyShare.set($event.sizes[0] as number);
@@ -230,32 +236,64 @@ export class ViewportComponent {
   );
   readonly phoneId = computed(() => this.dataState.currentPathway()?.stId ?? this.pathwayId());
 
-  /** Whether the phone bar's search is open, under the bar. */
-  readonly phoneSearchOpen = signal(false);
-  // Read as its element: the name alone gives the button's component.
-  private readonly phoneSearchButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
-    'phoneSearchButton',
+  /**
+   * Whether the hierarchy's drawer is open (spec 034, T025): a phone's alone,
+   * and closed whenever the width crosses a phone's.
+   */
+  readonly drawerOpen = linkedSignal({ source: this.isPhone, computation: () => false });
+  /** The bar's button the drawer was opened from, which has the focus back. */
+  private drawerOpener: 'hierarchy' | 'search' = 'hierarchy';
+  // Read as elements: the names alone give the buttons' components.
+  private readonly drawerButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'drawerButton',
     { read: ElementRef }
   );
-  private readonly phoneSearch = viewChild<SearchComponent>('phoneSearch');
+  private readonly searchButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'searchButton',
+    { read: ElementRef }
+  );
+  private readonly drawerClose = viewChild<unknown, ElementRef<HTMLButtonElement>>('drawerClose', {
+    read: ElementRef,
+  });
+  private readonly search = viewChild(SearchComponent);
+  private readonly eventHierarchy = viewChild(EventHierarchyComponent);
+  private readonly injector = inject(Injector);
 
-  togglePhoneSearch() {
-    this.phoneSearchOpen.update((open) => !open);
-  }
-
-  /** Escape from inside the search: closed, and the focus back on its button. */
-  closePhoneSearch() {
-    this.phoneSearchOpen.set(false);
-    this.phoneSearchButton()?.nativeElement.focus();
+  /**
+   * Opens the drawer, on the current pathway: from the hierarchy button with
+   * the focus on its close button, from the search icon with it in the search.
+   * The bar's search is the drawer's: one search, its results kept between
+   * openings, rather than a second under the bar with results of its own.
+   */
+  openDrawer(from: 'hierarchy' | 'search') {
+    this.drawerOpener = from;
+    this.drawerOpen.set(true);
+    afterNextRender(
+      () => {
+        const field = from === 'search' ? this.search()?.query().nativeElement : undefined;
+        (field ?? this.drawerClose()?.nativeElement)?.focus();
+        this.eventHierarchy()?.revealCurrent();
+      },
+      { injector: this.injector }
+    );
   }
 
   /**
-   * The phone bar's hierarchy button: the Layout menu's "Hierarchy panel". The
-   * search closes as the panel, which has its own, opens.
+   * Closes the drawer, the focus back on the button it was opened from: on the
+   * close button, the scrim, Escape, and a choice in it (a pathway or a
+   * reaction in the tree, a result in the search).
    */
-  togglePhoneHierarchy() {
-    this.toggleLayout('hierarchy');
-    if (this.panels().hierarchy) this.phoneSearchOpen.set(false);
+  closeDrawer() {
+    if (!this.drawerOpen()) return;
+    this.drawerOpen.set(false);
+    const opener = this.drawerOpener === 'search' ? this.searchButton() : this.drawerButton();
+    opener?.nativeElement.focus();
+  }
+
+  /** Escape in the drawer, unless a panel in it (the species') took it first. */
+  onDrawerEscape(event: Event) {
+    if (event.defaultPrevented) return;
+    this.closeDrawer();
   }
 
   /** The view whose legend tab the phone menu's Legend toggles: none on the overview. */
@@ -378,7 +416,8 @@ export class ViewportComponent {
   private readonly viewArea = viewChild.required<unknown, ElementRef<HTMLElement>>('view', {
     read: ElementRef,
   });
-  readonly interactors = viewChild.required(InteractorsComponent);
+  /** The Overlay panel, which the diagram asks for interactors (in the panel's template). */
+  readonly interactors = viewChild(InteractorsComponent);
   readonly darkToggle = viewChild.required<MatSlideToggle>('darkToggle');
 
   currentInteractorResource = this.interactorService.currentResource;
@@ -480,24 +519,19 @@ export class ViewportComponent {
       if (pathway) this.eventService.setDiagramPathway(pathway);
     });
     effect(() => this.sizeObserver.observe(this.content().nativeElement));
-    // The phone bar's search takes the focus as it opens; and it closes when
-    // the width leaves a phone's, with the bar.
-    effect(() => this.phoneSearch()?.query().nativeElement.focus());
-    effect(() => {
-      if (!this.isPhone()) untracked(() => this.phoneSearchOpen.set(false));
-    });
-    // A dropdown (the analysis form, Perturb) opens under the search: it closes.
-    effect(() => {
-      if (this.dropdown() !== null) untracked(() => this.phoneSearchOpen.set(false));
-    });
     // Where the dividers' strips may reach (see .divider in the stylesheet):
     // the tree starts below the search and the species row, which the search's
     // results push down, and the diagram ends where the details panel starts.
+    // Followed into the drawer and back, as the width crosses a phone's.
     const placeStrips = new ResizeObserver(() => this.placeDividerStrips());
-    afterNextRender(() => {
-      for (const element of [this.leftTop(), this.speciesRow(), this.viewArea()]) {
-        placeStrips.observe(element.nativeElement);
-      }
+    afterRenderEffect((onCleanup) => {
+      const elements = [this.leftTop(), this.speciesRow(), this.viewArea()].map(
+        (element) => element.nativeElement
+      );
+      for (const element of elements) placeStrips.observe(element);
+      onCleanup(() => {
+        for (const element of elements) placeStrips.unobserve(element);
+      });
     });
     inject(DestroyRef).onDestroy(() => placeStrips.disconnect());
     effect(() => {
@@ -546,8 +580,9 @@ export class ViewportComponent {
    * kind: every other disclosure on the page closes this way, so a reader will
    * try it and be surprised when nothing happens.
    */
-  closePanels() {
+  closePanels(event?: Event) {
     // Which one was open, before it is not.
+    const wasOpen = this.visibility.species || this.visibility.interactor;
     const control = this.visibility.species
       ? this.speciesControl()
       : this.visibility.interactor
@@ -556,6 +591,8 @@ export class ViewportComponent {
 
     this.visibility.species = false;
     this.visibility.interactor = false;
+    // Taken: the Escape that closed a panel in the drawer leaves the drawer open.
+    if (wasOpen) event?.preventDefault();
 
     // Focus goes back to the control that opened it. Without this it falls to
     // <body> -- measured -- and a reader who closed the panel from inside has
