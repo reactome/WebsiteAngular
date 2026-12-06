@@ -6,6 +6,7 @@ import { getProperty } from '../../../../services/utils';
 import type { SelectableObject } from '../../../../services/event.service';
 import type { ReferenceEntity } from '../../../../model/graph/reference-entity/reference-entity.model';
 import type { Summary } from '../summary';
+import { accessionOf } from './accession';
 
 /** A count the panel has already loaded, and the section it opens. */
 export interface Tile {
@@ -81,8 +82,9 @@ export class FirstScreenComponent implements OnDestroy {
     const stId = this.obj().stId;
     if (stId) ids.push({ label: 'Reactome', id: stId });
     const reference = this.reference();
-    if (reference?.identifier)
-      ids.push({ label: reference.databaseName ?? 'Reference', id: reference.identifier });
+    const accession = reference && accessionOf(reference);
+    if (reference && accession)
+      ids.push({ label: reference.databaseName ?? 'Reference', id: accession });
     return ids;
   });
 

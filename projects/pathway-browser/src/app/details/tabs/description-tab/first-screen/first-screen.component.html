@@ -36,8 +36,8 @@
 }
 
 @if (summary(); as summary) {
-  <section class="summary" aria-labelledby="first-screen-summary-label">
-    <h3 class="summary-label" id="first-screen-summary-label">{{ summaryLabel() }}</h3>
+  <section class="summary">
+    <p class="summary-label">{{ summaryLabel() }}</p>
     <p class="summary-text">{{ summary.text }}</p>
   </section>
 }

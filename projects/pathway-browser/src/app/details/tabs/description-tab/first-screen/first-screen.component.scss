@@ -80,9 +80,9 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 40px;
-  height: 40px;
-  margin: -4px 0;
+  width: 44px;
+  height: 44px;
+  margin: -6px 0;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -132,7 +132,7 @@
 
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(88px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
   gap: 8px;
 }
 

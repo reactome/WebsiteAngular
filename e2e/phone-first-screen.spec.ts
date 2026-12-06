@@ -74,6 +74,10 @@ for (const { name: screen, use } of PHONES) {
       const text = await first(page).locator('.summary-text').innerText();
       expect(text).toMatch(/^The replication of the genome and the subsequent segregation/);
       expect(sentences(text)).toHaveLength(2);
+      // An event has no Other Pathways list to count: its one tile is the
+      // species its events were predicted in.
+      await expect(first(page).locator('.tile-label')).toHaveText(['Species inferred']);
+      await expect(first(page).locator('.tile-count')).toHaveText('14');
     });
 
     test('an entity with neither summary has no empty box', async ({ page }) => {
@@ -115,6 +119,11 @@ for (const { name: screen, use } of PHONES) {
       await openDetail(page, TP53, 'Interactors');
       const section = toggle(page, 'Inferences');
       await expect(section).toHaveAttribute('aria-expanded', 'false');
+      // Every tile there first: one arriving late would move the section after the scroll.
+      await expect(first(page).locator('.tile-label')).toHaveText(
+        ['Pathways', 'Other forms', 'Species inferred'],
+        { timeout: LOAD }
+      );
       await tile(page, 'Species inferred').tap();
       await expect(section).toHaveAttribute('aria-expanded', 'true');
       await expect(page.locator('cr-description-tab .inferences')).toBeVisible({ timeout: LOAD });
