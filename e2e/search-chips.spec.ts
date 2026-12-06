@@ -111,6 +111,13 @@ for (const { name, use } of PHONES) {
       // Reactions only: one group, and no website pages beside it.
       await expect(groups).toHaveCount(1);
       await expect(page.locator('.search-entry').first()).toBeVisible();
+      // A long name wraps as text, its match inline in it: a flex box laid the
+      // match out as a column of its own beside the rest of the name.
+      const layouts = await page
+        .locator('.search-entry .entry-name')
+        .evaluateAll((names) => names.map((name) => getComputedStyle(name).display));
+      expect(layouts.length).toBeGreaterThan(1);
+      expect(layouts.filter((display) => display.includes('flex'))).toEqual([]);
       await expectNoOverflow(page);
 
       await types.getByRole('button', { name: /^All \d+$/ }).tap();

@@ -1094,10 +1094,12 @@ $border-radius: 8px;
     row-gap: 0;
   }
 
+  // A touch target 42px tall on one line. Not a flex box: the name's markup
+  // (its highlighted match) is inline text, and a long name wraps.
   .entry-name {
-    display: inline-flex;
-    align-items: center;
-    min-height: 40px;
+    display: inline-block;
+    padding: 10px 0;
+    line-height: 22px;
   }
 
   // A compact row: the rest is on the result's own page.
