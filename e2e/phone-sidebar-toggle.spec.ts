@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, expectNoOverflow } from './support/phone';
+import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 
 // The sidebar's way in on a phone (spec 034, T045). Closed, the drawer was a
 // tab on the screen's left edge, 32 x 44 px half way down, over the start of
@@ -139,10 +139,38 @@ for (const { name: screen, use } of PHONES) {
         await page.keyboard.press('Escape');
         await expect(nav).toBeHidden();
         await expect(button).toBeFocused();
+
+        // So does the drawer's own button: the tab it is drawn on is not drawn
+        // on a phone once the drawer is closed, and the focus fell to the page.
+        await button.tap();
+        await expect(nav).toBeVisible();
+        await page.getByRole('button', { name: 'Collapse sidebar' }).tap();
+        await expect(nav).toBeHidden();
+        await expect(button).toBeFocused();
       });
     }
   });
 }
+
+// Above phone width, the tab on the screen's edge is the way in, as it was.
+test.describe('a 768 px tablet', () => {
+  test.use(phone({ width: 768, height: 1024 }));
+
+  for (const { name, url, label, ready } of PAGES) {
+    test(`${name}: the tab opens the sidebar, with no phone button`, async ({ page }) => {
+      await page.goto(url);
+      await ready(page);
+      const tab = page.getByRole('button', { name: 'Expand sidebar' });
+      await expect(tab).toBeVisible({ timeout: LOAD });
+      await expect(page.getByRole('button', { name: label, exact: true })).toBeHidden();
+      const box = await boxOf(tab);
+      expect(box.x, "on the screen's left edge").toBe(0);
+      expect(box.width, 'a narrow tab').toBeLessThanOrEqual(32);
+      await tab.tap();
+      await expect(page.locator('app-sidebar nav[aria-label="Section navigation"]')).toBeVisible();
+    });
+  }
+});
 
 test.describe('the desktop', () => {
   test.use(DESKTOP);

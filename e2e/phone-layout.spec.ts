@@ -150,13 +150,14 @@ test.describe('On a phone', () => {
     await expect(nav).toBeHidden();
   });
 
-  test('the open menu is over the sidebar tab', async ({ page }) => {
+  test('the open menu is over the way into the sidebar', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
     const tab = page.getByRole('button', { name: 'Docs', exact: true });
     await expect(tab).toBeVisible({ timeout: LOAD });
     await page.getByRole('button', { name: 'Open the menu' }).click();
     await expect(page.locator('.nav-list')).toBeVisible();
-    // The tab took taps meant for a menu row.
+    // The tab on the screen's edge took taps meant for a menu row; on a phone
+    // the way in is now the button above the content (T045), under the menu too.
     const onTop = await tab.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);

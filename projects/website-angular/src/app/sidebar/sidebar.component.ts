@@ -251,7 +251,11 @@ export class SidebarComponent {
   }
 
   toggleSidebar() {
+    const closing = this.sidebarVisible();
     this.sidebarVisible.update((visible) => !visible);
+    // On a phone the drawer's own button is not drawn once it is closed: the
+    // focus goes to the button that opens it, not to the page.
+    if (closing && this.isDrawer()) setTimeout(() => this.shownToggle()?.focus());
   }
 
   /** Whether the sidebar is a drawer over the page (the scss's 1024px). */
