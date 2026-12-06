@@ -22,6 +22,14 @@ const NORMAL = 'R-HSA-2142845';
 // Each test boots the Pathway Browser and waits for a view to draw.
 test.describe.configure({ timeout: 3 * 60 * 1000 });
 
+// The development profile, which offers DeltaSignal (Perturb), named rather
+// than left to the build's default (as deltasignal-toggle.spec.ts does).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as Window & { __APP_ENV?: string }).__APP_ENV = 'development';
+  });
+});
+
 const bar = (page: Page) => page.locator('.phone-bar');
 const menuButton = (page: Page) => bar(page).getByRole('button', { name: 'More actions' });
 const menu = (page: Page) => page.getByRole('menu');
@@ -179,8 +187,7 @@ for (const { name: screen, use } of PHONES) {
       await expect(search).toBeVisible();
       const input = search.getByPlaceholder('Search protein, gene, pathway, reaction');
       await expect(input).toBeFocused();
-      const close = bar(page).getByRole('button', { name: 'Close the search' });
-      await expect(close).toHaveAttribute('aria-expanded', 'true');
+      await expect(icon).toHaveAttribute('aria-expanded', 'true');
 
       // It searches as the hierarchy panel's does: this pathway first.
       await input.fill('CDK1');
@@ -198,6 +205,15 @@ for (const { name: screen, use } of PHONES) {
       await page.keyboard.press('Escape');
       await expect(search).toBeHidden();
       await expect(icon).toBeFocused();
+
+      // A dropdown from the menu closes it rather than opening under it.
+      await icon.click();
+      await expect(search).toBeVisible();
+      await openMenu(page);
+      await item(page, 'Analyse').click();
+      await expect(page.locator('.dropdown:has(cr-analysis-form)')).toHaveClass(/\bopen\b/);
+      await expect(search).toBeHidden();
+      await expect(icon).toHaveAttribute('aria-expanded', 'false');
     });
   });
 }
@@ -210,7 +226,10 @@ test.describe('a 390 px phone', () => {
   }) => {
     await openDiagram(page, DISEASE);
     await openMenu(page);
-    await item(page, 'Compare with the normal pathway').click();
+    // The toolbar's "Compare ✓": checked, and a tap goes back to the normal pathway.
+    const compare = menu(page).getByRole('menuitemcheckbox', { name: 'Compare' });
+    await expect(compare).toHaveAttribute('aria-checked', 'true');
+    await compare.click();
     await expect(page).toHaveURL(new RegExp(`/PathwayBrowser/${NORMAL}(\\?|$)`));
     await expect(bar(page).locator('.phone-meta')).toHaveText(`Homo sapiens · ${NORMAL}`, {
       timeout: LOAD,
@@ -238,6 +257,39 @@ test.describe('a 390 px phone', () => {
     await expect(item(page, 'Legend')).toBeDisabled();
     await expect(item(page, 'Perturb')).toBeDisabled();
     await expectNoOverflow(page);
+  });
+
+  test('a dropdown closed at once leaves the details panel showing', async ({ page }) => {
+    await openDiagram(page, DIAGRAM);
+    const details = page.locator('cr-details-panel');
+    await expect(details).toBeVisible();
+    // Analyse opened and closed from the keyboard (the menu focuses Analyse),
+    // quickly enough to close before the panel's hiding (the 500 ms slide and
+    // 245 ms after it). Not the page's clock: held, it holds the menu too. A
+    // loaded machine can be slower, so up to five tries for one quick enough.
+    const analysis = page.locator('.dropdown:has(cr-analysis-form)');
+    let quick = false;
+    for (let attempt = 0; attempt < 5 && !quick; attempt++) {
+      const started = Date.now();
+      await menuButton(page).focus();
+      for (const open of [true, false]) {
+        await page.keyboard.press('Enter');
+        await expect(item(page, 'Analyse')).toBeFocused();
+        await page.keyboard.press('Enter');
+        if (open) await expect(analysis).toHaveClass(/\bopen\b/);
+        else await expect(analysis).not.toHaveClass(/\bopen\b/);
+      }
+      quick = Date.now() - started < 700;
+      await page.waitForTimeout(1_500);
+      if (!quick) await expect(details).toBeVisible();
+    }
+    expect(quick, 'opened and closed within the slide').toBe(true);
+    await expect(details).toBeVisible();
+    expect((await boxOf(details)).height, 'the panel its height again').toBeGreaterThan(50);
+    // And Download shows its tab in it.
+    await openMenu(page);
+    await item(page, 'Download').click();
+    await expect(page.locator('cr-download-tab')).toBeVisible();
   });
 
   test('the hierarchy button opens and closes the hierarchy', async ({ page }) => {

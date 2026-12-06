@@ -455,17 +455,24 @@ export class ViewportComponent {
         }
       });
     });
-    effect(() => {
+    effect((onCleanup) => {
       if (this.dropdown() === null) {
         this.detailShare.set(this.detailDraggedSize());
         this.detailVisible.set(true);
       } else {
-        setTimeout(() => {
+        // Cancelled when the dropdown closes: a dropdown closed within the
+        // slide left these to hide the details panel after it had come back.
+        let hide: ReturnType<typeof setTimeout> | undefined;
+        const shrink = setTimeout(() => {
           this.detailShare.set(this.detailMinSize());
-          setTimeout(() => {
+          hide = setTimeout(() => {
             this.detailVisible.set(false);
           }, 245);
         }, this.dropdownDuration);
+        onCleanup(() => {
+          clearTimeout(shrink);
+          clearTimeout(hide);
+        });
       }
     });
     effect(() => {
@@ -478,6 +485,10 @@ export class ViewportComponent {
     effect(() => this.phoneSearch()?.query().nativeElement.focus());
     effect(() => {
       if (!this.isPhone()) untracked(() => this.phoneSearchOpen.set(false));
+    });
+    // A dropdown (the analysis form, Perturb) opens under the search: it closes.
+    effect(() => {
+      if (this.dropdown() !== null) untracked(() => this.phoneSearchOpen.set(false));
     });
     // Where the dividers' strips may reach (see .divider in the stylesheet):
     // the tree starts below the search and the species row, which the search's

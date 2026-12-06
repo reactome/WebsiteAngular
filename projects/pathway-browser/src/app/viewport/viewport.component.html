@@ -33,7 +33,7 @@
           mat-icon-button
           class="phone-bar-button"
           aria-controls="phone-search"
-          [attr.aria-label]="phoneSearchOpen() ? 'Close the search' : 'Search'"
+          aria-label="Search"
           [attr.aria-expanded]="phoneSearchOpen()"
           (click)="togglePhoneSearch()"
         >
@@ -50,16 +50,25 @@
         <mat-icon>more_vert</mat-icon>
       </button>
     </div>
-    <mat-menu #phoneMenu="matMenu" xPosition="before" class="phone-menu">
+    <mat-menu #phoneMenu="matMenu" xPosition="before">
       @if (!isCurator) {
         <button type="button" mat-menu-item (click)="toggleAnalysis()">
           <mat-icon>query_stats</mat-icon>
           <span>Analyse</span>
         </button>
         @if (normalPathway(); as normal) {
-          <button type="button" mat-menu-item (click)="compareWith(normal.stId)">
+          <!-- The toolbar's "Compare ✓": this is the comparison, and a tap goes
+               back to the normal pathway. -->
+          <button
+            type="button"
+            mat-menu-item
+            role="menuitemcheckbox"
+            aria-checked="true"
+            (click)="compareWith(normal.stId)"
+          >
             <mat-icon>compare</mat-icon>
-            <span>Compare with the normal pathway</span>
+            <span>Compare</span>
+            <mat-icon>check</mat-icon>
           </button>
         } @else {
           <button
@@ -92,7 +101,7 @@
         <mat-icon>list_alt</mat-icon>
         <span>Legend</span>
       </button>
-      <!-- The rest of what the hidden toolbar offers, so a phone loses none of it. -->
+      <!-- Most of the rest of what the hidden toolbar offers. -->
       <mat-divider />
       @if (hasMultipleProfile()) {
         <button type="button" mat-menu-item [disabled]="isFirstProfile()" (click)="previousProfile()">
