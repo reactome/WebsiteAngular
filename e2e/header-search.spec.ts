@@ -74,6 +74,22 @@ for (const { name, use } of PHONES) {
       }
     });
 
+    test('a long query stays one line in the header, the bar inside it', async ({ page }) => {
+      await page.goto(DETAIL);
+      const area = headerBar(page).getByRole('textbox', { name: 'Search query' });
+      await expect(area).toBeVisible({ timeout: LOAD });
+      const long = 'apoptosis AND (autophagy OR mitochondrial membrane permeabilization)';
+      await area.tap();
+      await area.fill(long);
+      // The box grows to what it holds on a page; in the header's row it
+      // grew over the top of the screen and down over the page.
+      const row = await box(header(page));
+      const bar = await box(area);
+      expect(bar.y, 'the box top').toBeGreaterThanOrEqual(row.y);
+      expect(bar.y + bar.height, 'the box bottom').toBeLessThanOrEqual(row.y + row.height);
+      await expect(area).toHaveValue(long);
+    });
+
     test('the logo, the search bar and the menu button fit, each a 40 px target', async ({
       page,
     }) => {

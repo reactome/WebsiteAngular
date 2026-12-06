@@ -582,4 +582,14 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   ::ng-deep .search-bar-container {
     margin-bottom: 0;
   }
+
+  // One line, scrolling sideways to the caret as an input does. On a page the
+  // box grows with a long query; in the header's 65px row it grew over the top
+  // of the screen and down over the page. The height is capped too, for a
+  // Shift+Enter line break (the least height still wins on a small phone).
+  ::ng-deep .search-input {
+    white-space: pre;
+    overflow-wrap: normal;
+    max-height: 2.1em;
+  }
 }
