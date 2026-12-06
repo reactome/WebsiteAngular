@@ -8,10 +8,11 @@ import { DESKTOP, PHONE, phone } from './support/phone';
 //
 // The touch words are only what a finger can do today (FR-009). Measured on a
 // touch phone: in the diagram a pinch zooms, a drag moves, a tap selects and a
-// tap on empty space clears; in the illustration a drag moves, but a pinch does
-// not zoom and a tap selects nothing; in the overview a tap selects, a pinch
-// zooms the page rather than the map, and a drag does nothing. The sentences
-// for the rest come with the stories that make them work.
+// tap on empty space clears; in the illustration a drag moves, but a tap
+// selects nothing; in the overview a tap selects. A pinch and a drag zoom and
+// move the illustration and the overview since T024 (phone-controls.spec.ts),
+// which also gave a phone the Fit button the overview's last sentence names.
+// The sentences for the rest come with the stories that make them work.
 
 const LOAD = 90_000;
 
@@ -40,13 +41,27 @@ const DIAGRAM: View = {
   ],
 };
 
+const OVERVIEW: View = {
+  name: 'the overview',
+  url: '/PathwayBrowser?tab=info',
+  heading: 'Explore Reactome Pathways',
+  touch: ['Pinch and drag to explore.', 'Tap a pathway to select it.', 'Fit resets the view.'],
+  mouse: [
+    'Drag & zoom to explore.',
+    'Click to select a pathway.',
+    'Right-click to move up a level.',
+    'Double-click to see how the pathway works — a detailed, step-by-step molecular view.',
+    'Press Esc to reset.',
+  ],
+};
+
 const VIEWS: readonly View[] = [
   DIAGRAM,
   {
     name: 'an illustration',
     url: '/PathwayBrowser/R-HSA-1640170?tab=info',
     heading: 'EHLD: The Big Picture of Biology',
-    touch: ['Drag to move.'],
+    touch: ['Pinch to zoom, drag to move.'],
     mouse: [
       'Drag to navigate across the biological landscape.',
       'Zoom in to focus on specific mechanisms or sub-pathways.',
@@ -55,19 +70,7 @@ const VIEWS: readonly View[] = [
       'Use the toolbar to search, and overlay experimental data.',
     ],
   },
-  {
-    name: 'the overview',
-    url: '/PathwayBrowser?tab=info',
-    heading: 'Explore Reactome Pathways',
-    touch: ['Tap a pathway to select it.'],
-    mouse: [
-      'Drag & zoom to explore.',
-      'Click to select a pathway.',
-      'Right-click to move up a level.',
-      'Double-click to see how the pathway works — a detailed, step-by-step molecular view.',
-      'Press Esc to reset.',
-    ],
-  },
+  OVERVIEW,
 ];
 
 /** What a mouse has and a finger has not. */
@@ -117,6 +120,17 @@ test.describe('The Info tab follows the pointer, not the width', () => {
 
     test('gives touch words', async ({ page }) => {
       await infoTab(page, DIAGRAM, DIAGRAM.touch);
+    });
+
+    // Fit is a phone's control (FR-021), so the sentence naming it is a
+    // phone's too (FR-009).
+    test('names Fit only where there is one', async ({ page }) => {
+      await infoTab(
+        page,
+        OVERVIEW,
+        OVERVIEW.touch.filter((sentence) => !sentence.startsWith('Fit'))
+      );
+      await expect(page.getByRole('button', { name: 'Fit' })).toBeHidden();
     });
   });
 

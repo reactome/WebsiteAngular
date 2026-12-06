@@ -32,6 +32,8 @@ import { MatDialog } from '@angular/material/dialog';
 import { BlockingLoaderComponent } from './blocking-loader/blocking-loader.component';
 import { SvgExporterService } from './svg-exporter.service';
 import { FlagBannerComponent } from '../diagram/flag-banner/flag-banner.component';
+import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
+import { ClientPoint, listenForTouchGestures } from '../shared/touch/touch-gestures';
 
 /** How long a group takes to expose, in milliseconds. */
 const EXPOSE_DURATION = 500;
@@ -44,7 +46,7 @@ export const LABEL_FONT = { family: 'Roboto', weight: '400' } as const;
 
 @Component({
   selector: 'cr-reacfoam',
-  imports: [AnalysisLegendComponent, FlagBannerComponent],
+  imports: [AnalysisLegendComponent, FlagBannerComponent, FitButtonComponent],
   templateUrl: './reacfoam.component.html',
   styleUrl: './reacfoam.component.scss',
 })
@@ -283,6 +285,7 @@ export class ReacfoamComponent implements OnDestroy {
       })().catch((error) => console.error('Reacfoam selection update failed', error));
     });
     effect(() => this.sizeObserver.observe(this.container().nativeElement));
+    effect((onCleanup) => onCleanup(this.listenForTouch(this.container().nativeElement)));
     effect(() => {
       // Update colors upon analysis column switching
       this.analysis.sampleIndex(); // Update colors on expression column shifting
@@ -466,6 +469,40 @@ export class ReacfoamComponent implements OnDestroy {
     // every overview drawn stayed in memory, about 17 MB of heap each, until
     // the page closed (spec 018 T007).
     this.made?.dispose();
+  }
+
+  /**
+   * A pinch zooms the map and a drag moves it (spec 034, FR-021). FoamTree
+   * takes touches only through Hammer.js 1, which the site does not load, so
+   * a pinch zoomed the page and a drag did nothing; the gestures are handed to
+   * it as the events its `trigger` takes, in px from the map's top left. A tap
+   * is left to the click it already makes.
+   */
+  private listenForTouch(element: HTMLElement): () => void {
+    let last = { x: 0, y: 0, scale: 1 };
+    const at = (point: ClientPoint, scale = last.scale) => {
+      const box = element.getBoundingClientRect();
+      return (last = { x: point.x - box.left, y: point.y - box.top, scale });
+    };
+    const foamTree = () => untracked(this.foamTree);
+    return listenForTouchGestures(element, {
+      pinchStart: (centre) =>
+        foamTree().trigger('transformstart', { ...at(centre, 1), touches: 2 }),
+      pinch: (scale, centre) =>
+        foamTree().trigger('transform', { ...at(centre, scale), touches: 2 }),
+      pinchEnd: () => foamTree().trigger('transformend', { ...last, touches: 2 }),
+      dragStart: (from) => foamTree().trigger('dragstart', at(from)),
+      drag: (to) => foamTree().trigger('drag', at(to)),
+      dragEnd: () => foamTree().trigger('dragend', last),
+    });
+  }
+
+  /**
+   * The whole map again, after a pinch and a drag: the phone's Fit. FoamTree's
+   * reset, which leaves the selection as it is.
+   */
+  fitScreen() {
+    this.foamTree().reset();
   }
 
   exportRaster(format: DownloadFormat, params: FoamTree.ImageFormat) {

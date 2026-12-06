@@ -1,4 +1,6 @@
 <div class="container" #container></div>
+<!-- On a phone (spec 034, FR-021): the overview's only control. -->
+<cr-fit-button (fit)="fitScreen()" />
 <cr-flag-banner />
 @if (analysis.result()) {
   <div class="analysis-legend">

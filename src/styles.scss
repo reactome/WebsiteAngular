@@ -429,6 +429,7 @@ p:first-child {
 
 // navigation control for diagram and EHLD
 @include diagram-controls.diagram-controls();
+@include diagram-controls.phone-controls();
 
 body {
   --structure-opacity: [[130, 0], [150, 100]];

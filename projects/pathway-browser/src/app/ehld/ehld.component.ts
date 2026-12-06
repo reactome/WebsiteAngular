@@ -38,13 +38,23 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { AnalysisLegendComponent } from '../legend/analysis-legend/analysis-legend.component';
 import { parseEhldSvg } from './ehld-svg';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
+import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
+import { ClientPoint, listenForTouchGestures } from '../shared/touch/touch-gestures';
 
 @Component({
   selector: 'cr-ehld',
   templateUrl: './ehld.component.html',
   styleUrls: ['./ehld.component.scss'],
   standalone: true,
-  imports: [CdkDrag, CdkDragHandle, MatSlider, MatSliderThumb, MatTooltip, AnalysisLegendComponent],
+  imports: [
+    CdkDrag,
+    CdkDragHandle,
+    MatSlider,
+    MatSliderThumb,
+    MatTooltip,
+    AnalysisLegendComponent,
+    FitButtonComponent,
+  ],
 })
 @UntilDestroy()
 export class EhldComponent implements AfterViewInit, OnDestroy {
@@ -255,6 +265,39 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
     this.style = new Style(this.ehldContainer().nativeElement);
 
     this.resizeObserver.observe(this.ehldContainer().nativeElement);
+    this.stopGestures = listenForTouchGestures(this.ehldContainer().nativeElement, {
+      pinchStart: (centre) => this.pinchStart(centre),
+      pinch: (scale, centre) => this.pinch(scale, centre),
+      pinchEnd: () => (this.pinching = undefined),
+    });
+  }
+
+  /** Stops listening for a pinch. */
+  private stopGestures: (() => void) | undefined;
+  /** The zoom a pinch began at, and where its centre last was. */
+  private pinching: { readonly zoom: number; centre: ClientPoint } | undefined;
+
+  /**
+   * A pinch zooms the illustration (spec 034, FR-021). svg-pan-zoom takes one
+   * finger as a mouse, so it panned by the first of two and never zoomed;
+   * the pinch's touches are now this view's alone (`listenForTouchGestures`),
+   * and a drag of one finger is still svg-pan-zoom's.
+   */
+  private pinchStart(centre: ClientPoint) {
+    const zoom = this.panZoomInstance?.getZoom();
+    this.pinching = zoom === undefined ? undefined : { zoom, centre };
+  }
+
+  /** Zooms about the fingers, and moves with them. */
+  private pinch(scale: number, centre: ClientPoint) {
+    const panZoom = this.panZoomInstance;
+    const pinching = this.pinching;
+    if (!panZoom || !pinching) return;
+    // In the svg's own px, which are the page's from its top left.
+    const box = this.ehldContainer().nativeElement.getBoundingClientRect();
+    panZoom.zoomAtPoint(pinching.zoom * scale, { x: centre.x - box.left, y: centre.y - box.top });
+    panZoom.panBy({ x: centre.x - pinching.centre.x, y: centre.y - pinching.centre.y });
+    pinching.centre = centre;
   }
 
   readonly legendPosition = signal<Point>({ x: 0, y: 0 });
@@ -424,6 +467,7 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.resizeObserver.disconnect();
+    this.stopGestures?.();
     this.download.figureGone(this);
     if (this.panZoomInstance) {
       this.panZoomInstance.destroy();
