@@ -1849,6 +1849,17 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     setTimeout(() => this.animateLegend.set(false), 500);
   }
 
+  /** The view, whose height sizes the legend (the template's `legendWidth`). */
+  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
+
+  /**
+   * The legend tab's own toggle, at the width its button passes, for a control
+   * outside this view: the Pathway Browser's menu on a phone (spec 034, T023).
+   */
+  toggleLegendAtItsWidth() {
+    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
+  }
+
   // ----- Event Syncing -----
   private _reactomeEvents$: Subject<ReactomeEvent> = new Subject<ReactomeEvent>();
 

@@ -49,18 +49,17 @@ test.describe('The Pathway Browser on a phone', () => {
   test('opens on the diagram, the tree closed', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/PathwayBrowser/R-HSA-109581');
-    await expect(page.getByRole('button', { name: 'Layout' })).toBeVisible({
+    // The phone's top bar (spec 034, T023), which has the tree's button.
+    await expect(page.getByRole('button', { name: 'Pathway hierarchy' })).toBeVisible({
       timeout: BROWSER_LOAD,
     });
     await expect(page.locator('cr-event-hierarchy')).toBeHidden();
   });
 
-  test('opens the tree from the Layout menu as a wide drawer', async ({ page }) => {
+  test('opens the tree from the top bar as a wide drawer', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/PathwayBrowser/R-HSA-109581');
-    await page.getByRole('button', { name: 'Layout' }).click({ timeout: BROWSER_LOAD });
-    await page.getByRole('menuitemcheckbox', { name: /Hierarchy panel/ }).click();
-    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Pathway hierarchy' }).click({ timeout: BROWSER_LOAD });
     const tree = page.locator('cr-event-hierarchy');
     await expect(tree).toBeVisible({ timeout: LOAD });
     const box = await tree.boundingBox();

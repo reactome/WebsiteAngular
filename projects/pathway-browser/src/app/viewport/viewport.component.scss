@@ -750,26 +750,102 @@ cr-interactor-threshold {
   white-space: nowrap;
 }
 
-// Proposal: on a phone the top bar's controls scroll sideways rather than run
-// off the screen, and the title gives way to them.
+// A phone (spec 034, T023): one bar over the panels, in place of the toolbar,
+// whose pills and controls ran off the screen and scrolled sideways.
 @media (max-width: phone.$phone-width) {
-  .right-panel .top {
-    // The bar's own box holds its absolutely placed children (the release read
-    // out in `.visually-hidden`). Without it they belong to `#container`, out of
-    // reach of this overflow, and their place at the end of the bar widened the
-    // whole page to 572px on every phone.
-    position: relative;
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 8px;
+  #container {
+    display: flex;
+    flex-direction: column;
 
-    .title {
-      display: none;
+    > as-split {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: auto;
+    }
+  }
+
+  .right-panel .top {
+    display: none;
+  }
+
+  // The bar is over the panels, not in the column above the diagram.
+  .content {
+    max-height: 100%;
+  }
+
+  // DeltaSignal's panel, fixed to the screen below 900px, starts under the
+  // bar rather than over it, so the bar's menu can close it again.
+  .deltasignal-dropdown {
+    top: var(--top-bar-height);
+  }
+}
+
+.phone-bar {
+  flex: 0 0 var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  background: light-dark(var(--primary), var(--primary-container));
+  color: light-dark(var(--on-primary), var(--on-primary-container));
+
+  // Touch targets of 48px, over the 44px a finger needs.
+  .phone-bar-button {
+    flex: 0 0 auto;
+    @include mat.icon-button-overrides(
+      (
+        icon-color: light-dark(var(--on-primary), var(--on-primary-container)),
+        state-layer-size: 48px,
+      )
+    );
+  }
+}
+
+.phone-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .phone-title {
+    font: var(--mat-sys-title-medium);
+  }
+
+  // As the release's label on the desktop's bar: 85% keeps it above WCAG AA's
+  // 4.5:1 on the bar in both themes.
+  .phone-meta {
+    font: var(--mat-sys-body-small);
+    opacity: 0.85;
+    display: flex;
+
+    .phone-species {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .top-left,
-    .top-right {
+    .phone-id {
       flex: 0 0 auto;
     }
   }
+}
+
+// The search, under the bar and over the diagram, the bar's width.
+.phone-search {
+  position: absolute;
+  inset: var(--top-bar-height) 0 auto 0;
+  max-height: calc(100% - var(--top-bar-height));
+  overflow-y: auto;
+  // Over the diagram's dropdowns and controls (998, 999) and the dividers.
+  z-index: 1001;
+  background: var(--surface);
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--shadow) 20%, transparent);
 }
