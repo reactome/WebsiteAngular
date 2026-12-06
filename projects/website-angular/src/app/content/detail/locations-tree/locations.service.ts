@@ -27,8 +27,7 @@ export class LocationsService {
       this.answers.set(id, kept);
       return kept;
     }
-    const url = `${CONTENT_SERVICE}/data/detail/${id}/locationsInPWB`;
-    const answer = this.http.get<PathwayBrowserNode[]>(url).pipe(shareReplay(1));
+    const answer = this.fetchLocations(id).pipe(shareReplay(1));
     this.answers.set(id, answer);
     answer.subscribe({ error: () => this.answers.delete(id) });
     while (this.answers.size > KEEP) {
@@ -37,5 +36,11 @@ export class LocationsService {
       this.answers.delete(oldest);
     }
     return answer;
+  }
+
+  private fetchLocations(id: string): Observable<PathwayBrowserNode[]> {
+    return this.http.get<PathwayBrowserNode[]>(
+      `${CONTENT_SERVICE}/data/detail/${id}/locationsInPWB`
+    );
   }
 }
