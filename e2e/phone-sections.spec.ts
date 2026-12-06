@@ -166,7 +166,7 @@ for (const { name: screen, use } of PHONES) {
     test('"On this page" opens a section and brings its header to the top', async ({ page }) => {
       await openDetail(page, TP53.id, 'Interactors');
       await expect(toggles(page)).toHaveText(['Overview', ...TP53.sections]);
-      await page.getByRole('button', { name: 'Expand sidebar' }).tap();
+      await page.getByRole('button', { name: 'On this page', exact: true }).tap();
       await page
         .locator('app-sidebar .sidebar-link')
         .filter({ hasText: /^\s*Interactors\s*$/ })

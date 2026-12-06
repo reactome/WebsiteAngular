@@ -92,14 +92,14 @@ test.describe('On a phone', () => {
 
   test('the User Guide sidebar opens from its toggle', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    const toggle = page.getByRole('button', { name: 'Expand sidebar' });
+    // On a phone, a button in the page's flow named for the section (spec 034,
+    // T045), not the tab on the screen's edge, which lay over the text.
+    const toggle = page.getByRole('button', { name: 'Docs', exact: true });
     await expect(toggle).toBeVisible({ timeout: LOAD });
     // On the screen, not only drawn: it was at x = -260.
     const box = await boxOf(toggle);
     expect(box.x, 'the toggle starts on the screen').toBeGreaterThanOrEqual(0);
     expect(box.height, 'the toggle is a touch target').toBeGreaterThanOrEqual(44);
-    // Narrow, to hide as little of the text beside it as it can.
-    expect(box.width, 'the toggle is a narrow tab').toBeLessThanOrEqual(32);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
 
     await toggle.click();
@@ -113,17 +113,18 @@ test.describe('On a phone', () => {
 
   test('the User Guide drawer closes on choosing a page', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    await page.getByRole('button', { name: 'Expand sidebar' }).click({ timeout: LOAD });
+    const expand = page.getByRole('button', { name: 'Docs', exact: true });
+    await expand.click({ timeout: LOAD });
     const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
     await nav.getByRole('link', { name: 'Pathway Browser' }).click();
     await expect(page).toHaveURL(/\/documentation\/userguide\/pathway-browser$/);
     await expect(nav).toBeHidden();
-    await expect(page.getByRole('button', { name: 'Expand sidebar' })).toBeVisible();
+    await expect(expand).toHaveAttribute('aria-expanded', 'false');
   });
 
   test('the User Guide drawer closes with Escape and from a tap beside it', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    const expand = page.getByRole('button', { name: 'Expand sidebar' });
+    const expand = page.getByRole('button', { name: 'Docs', exact: true });
     const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
 
     // Escape, with focus back on the toggle.
@@ -142,7 +143,7 @@ test.describe('On a phone', () => {
 
   test('a detail page drawer closes on choosing a section', async ({ page }) => {
     await page.goto('/content/detail/R-HSA-109581');
-    await page.getByRole('button', { name: 'Expand sidebar' }).click({ timeout: LOAD });
+    await page.getByRole('button', { name: 'On this page', exact: true }).click({ timeout: LOAD });
     const nav = page.locator('app-sidebar nav[aria-label="Section navigation"]');
     await expect(nav).toBeVisible();
     await nav.getByRole('button').first().click();
@@ -151,7 +152,7 @@ test.describe('On a phone', () => {
 
   test('the open menu is over the sidebar tab', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    const tab = page.getByRole('button', { name: 'Expand sidebar' });
+    const tab = page.getByRole('button', { name: 'Docs', exact: true });
     await expect(tab).toBeVisible({ timeout: LOAD });
     await page.getByRole('button', { name: 'Open the menu' }).click();
     await expect(page.locator('.nav-list')).toBeVisible();
