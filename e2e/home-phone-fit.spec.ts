@@ -149,7 +149,10 @@ for (const viewport of [SMALL_PHONE, { width: 375, height: 812 }, PHONE]) {
       });
 
       await test.step('the search hint is whole', async () => {
-        await expectWholeHint(page, viewport.width);
+        const { hint } = await expectWholeHint(page, viewport.width);
+        // The longest that fits, not merely one that does: "Search" alone
+        // would fit everywhere.
+        expect(hint).toBe(viewport.width < 360 ? 'Search Reactome' : 'Search proteins, pathways');
       });
 
       await test.step("the numbers' icons keep their size", async () => {

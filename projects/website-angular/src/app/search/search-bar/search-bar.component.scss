@@ -34,12 +34,13 @@ $border-radius: 8px;
     outline: none;
   }
 
-  // One line, cut short, rather than a box three lines tall around a hint
-  // on a phone: the box takes its height from what it holds, the hint too.
+  // One line rather than a box three lines tall around a hint on a phone:
+  // the box takes its height from what it holds, the hint too. Chrome draws
+  // no ellipsis in a textarea, so the bar picks a hint that fits whole
+  // (PLACEHOLDERS in the component).
   &::placeholder {
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 

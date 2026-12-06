@@ -58,6 +58,9 @@
     grid-template-columns: 96px 1fr;
     column-gap: 16px;
     align-items: center;
+    // The logo's height before it has loaded, so the row does not grow when
+    // it arrives.
+    min-height: 56px;
   }
 
   // Its logo, text and link become the grid's own items.

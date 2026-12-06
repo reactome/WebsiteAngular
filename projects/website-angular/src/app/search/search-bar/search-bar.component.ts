@@ -131,11 +131,17 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
     // one-word query onto a second line just as it is measured -- and the box
     // kept that height after the icons shrank back. (`document.fonts` is
     // missing in some environments, jsdom among them.)
-    if ('fonts' in document)
+    if ('fonts' in document) {
       void document.fonts.ready.then(() => {
         this.autoGrow();
         this.fitPlaceholder();
       });
+      // A face that arrives after `ready` (the text font is swapped in when
+      // it loads) changes the hints' widths too.
+      const refit = () => this.fitPlaceholder();
+      document.fonts.addEventListener('loadingdone', refit);
+      this.destroyRef.onDestroy(() => document.fonts.removeEventListener('loadingdone', refit));
+    }
     this.fitPlaceholder();
     // The box's width follows the screen's and the page's (the search page's
     // bar has the help button too), so the hint is chosen again when it changes.
@@ -160,7 +166,9 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
     const measure = this.measure;
     if (!measure) return;
     measure.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-    this.placeholder.set(fittingPlaceholder(room, (hint) => measure.measureText(hint).width));
+    // A pixel spare: the canvas and the page's own layout of the text can
+    // differ by a fraction of one.
+    this.placeholder.set(fittingPlaceholder(room - 1, (hint) => measure.measureText(hint).width));
   }
 
   onInput(event: Event): void {
