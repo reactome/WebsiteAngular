@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, expectNoOverflow, overflow, phone } from './support/phone';
+import { DESKTOP, expectNoOverflow, openEverySection, overflow, phone } from './support/phone';
 
 // The site on a phone: 375px wide, as a phone lays it out, with touch
 // (e2e/support/phone.ts says what that means). These checks came before spec
@@ -43,6 +43,12 @@ const PAGES: { name: string; url: string; ready: (page: Page) => Promise<void> }
     url: '/content/detail/R-HSA-109581',
     ready: async (page) => {
       await expect(page.getByRole('img', { name: 'Apoptosis diagram' })).toBeVisible({
+        timeout: LOAD,
+      });
+      // Its sections are closed on a phone (spec 034, T019): opened, so their
+      // content is measured too, the locations tree last to come.
+      await openEverySection(page, LOAD);
+      await expect(page.getByRole('button', { name: 'Expand all' }).first()).toBeVisible({
         timeout: LOAD,
       });
       await expect(page.locator('app-copyright-footer .socials')).toBeVisible({ timeout: LOAD });

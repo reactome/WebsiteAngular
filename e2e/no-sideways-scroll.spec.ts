@@ -12,7 +12,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
-import { PHONE, overflow } from './support/phone';
+import { PHONE_LAYOUT_MAX, openEverySection, overflow } from './support/phone';
 
 const LOAD = 90_000;
 const WIDTHS = [1920, 1280, 1024, 768, 390, 320];
@@ -44,19 +44,6 @@ const PAGES: {
   { path: '/documentation/faq', ready: (page) => page.locator('.faq-tab').first() },
 ];
 
-/** A detail page with each of its closed phone sections opened, in order. */
-async function openEverySection(page: Page) {
-  const toggles = page.locator('cr-description-tab .phone-section-toggle');
-  await expect(toggles.first()).toBeVisible({ timeout: LOAD });
-  const count = await toggles.count();
-  for (let i = 0; i < count; i++) {
-    const toggle = toggles.nth(i);
-    await toggle.click();
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  }
-  expect(count, 'sections opened').toBeGreaterThan(1);
-}
-
 /**
  * The homepage's pictures as 16 x 10 stubs, as e2e/home-outreach.spec.ts has
  * them: the carousel's box is what is measured, not the picture in it, and the
@@ -87,8 +74,7 @@ test.describe('No page scrolls sideways', () => {
       for (const width of WIDTHS) {
         await page.setViewportSize({ width, height: 800 });
         await page.goto(path);
-        // The phone widths (390 and 320): the site lays them out as a phone's.
-        if (phone && width <= PHONE.width) await phone(page);
+        if (phone && width <= PHONE_LAYOUT_MAX) await phone(page);
         await expect(ready(page)).toBeVisible({ timeout: LOAD });
         await expect(page.locator('app-info-footer li').first()).toBeVisible({ timeout: LOAD });
         const by = await overflow(page);

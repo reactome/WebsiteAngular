@@ -136,3 +136,32 @@ export async function expectBottomInView(
   await expect(locator).toBeVisible({ timeout });
   await expect.poll(where, { message, timeout }).toBe('in view');
 }
+
+/**
+ * The widest viewport laid out as a phone's: `PHONE_WIDTH_PX` in
+ * projects/pathway-browser/src/app/shared/phone/phone.ts (not imported: it
+ * brings Angular with it).
+ */
+export const PHONE_LAYOUT_MAX = 700;
+
+/**
+ * A detail page with every closed phone section opened (spec 034, T019), so
+ * a check reads their content as a desktop's open page has it. Opens until
+ * none is left closed, so a section that came late is opened too.
+ */
+export async function openEverySection(page: Page, timeout = 90_000): Promise<void> {
+  const toggles = page.locator('cr-description-tab .phone-section-toggle');
+  const closed = page.locator('cr-description-tab .phone-section-toggle[aria-expanded="false"]');
+  await expect(toggles.first()).toBeVisible({ timeout });
+  for (let opened = 0; (await closed.count()) > 0; opened++) {
+    if (opened > 100) throw new Error('sections keep closing');
+    const toggle = closed.first();
+    const id = await toggle.getAttribute('id');
+    await toggle.click();
+    await expect(page.locator(`[id="${id ?? ''}"]`)).toHaveAttribute('aria-expanded', 'true');
+  }
+  // Every one open, still a moment later: none closed again, none new and closed.
+  await page.waitForTimeout(500);
+  await expect(closed, 'sections left closed').toHaveCount(0);
+  expect(await toggles.count(), 'sections opened').toBeGreaterThan(1);
+}
