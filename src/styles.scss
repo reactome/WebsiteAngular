@@ -360,6 +360,21 @@ details.code-block {
   }
 }
 
+// A detail page's dock on a phone (detail.component.scss, spec 034 FR-017):
+// the page, its footer too, ends above it, so the dock covers none of it; the
+// back-to-top button sits above it; and the floating "Cite Us" gives way to the
+// dock's own Cite, the same dialog. DetailComponent sets the class only while
+// the dock is shown.
+body.detail-dock-shown {
+  // 44 px buttons and 8 px above and below them, then the home indicator's area.
+  --detail-dock-height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--detail-dock-height);
+
+  app-cite-us {
+    display: none;
+  }
+}
+
 // Shared with tree detail components, molecule tree and entity tree
 .details-content-container {
   border: 2px solid var(--primary);
