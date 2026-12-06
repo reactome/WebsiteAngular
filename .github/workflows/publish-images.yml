@@ -285,7 +285,14 @@ jobs:
             if [ "$forward" != yes ]; then continue; fi
             docker buildx imagetools create --prefer-index=false \
               --tag "$REGISTRY/$name:main" "$REGISTRY/$name:$SHA"
-            got=$(digest_of "$REGISTRY/$name:main")
+            # The registry answers a read with the old tag for a while after
+            # the push (seen for a few seconds on ECR Public), so read again
+            # before calling it wrong.
+            for _ in $(seq 1 "${READBACK_TRIES:-12}"); do
+              got=$(digest_of "$REGISTRY/$name:main")
+              if [ "$got" = "$want" ]; then break; fi
+              sleep "${READBACK_WAIT:-10}"
+            done
             if [ "$got" != "$want" ]; then
               echo "$name: main names $got, not the commit's $want" >&2
               exit 1
