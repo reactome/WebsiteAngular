@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Page } from '@playwright/test';
-import { DESKTOP, phone } from './support/phone';
+import { DESKTOP, PHONE, phone } from './support/phone';
 
 // The Pathway Browser's Info tab says how to use each view (spec 034, Story 2).
 // A reader who points with a finger gets touch words; a reader with a mouse
@@ -23,23 +23,25 @@ interface View {
   readonly mouse: readonly string[];
 }
 
+const DIAGRAM: View = {
+  name: 'a diagram',
+  url: '/PathwayBrowser/R-HSA-109606?tab=info',
+  heading: 'Dive into the Details: Pathway Diagram View',
+  touch: [
+    'Pinch to zoom, drag to move. Zoom in far enough and molecules show their structures.',
+    'Tap a molecule or reaction: it is highlighted and its details open in this panel. Tap empty space to clear.',
+  ],
+  mouse: [
+    'Drag to move around the pathway map.',
+    'Zoom in to reveal more detail — down to the molecular structure.',
+    'Hover over molecules and reactions to highlight them — get close enough, and you’ll see structures come to life.',
+    'Click for in-depth info on participants and processes.',
+    'Use the toolbar to search, compare to variation of the pathway, and overlay experimental data.',
+  ],
+};
+
 const VIEWS: readonly View[] = [
-  {
-    name: 'a diagram',
-    url: '/PathwayBrowser/R-HSA-109606?tab=info',
-    heading: 'Dive into the Details: Pathway Diagram View',
-    touch: [
-      'Pinch to zoom, drag to move. Zoom in far enough and molecules show their structures.',
-      'Tap a molecule or reaction: it is highlighted and its details open in this panel. Tap empty space to clear.',
-    ],
-    mouse: [
-      'Drag to move around the pathway map.',
-      'Zoom in to reveal more detail — down to the molecular structure.',
-      'Hover over molecules and reactions to highlight them — get close enough, and you’ll see structures come to life.',
-      'Click for in-depth info on participants and processes.',
-      'Use the toolbar to search, compare to variation of the pathway, and overlay experimental data.',
-    ],
-  },
+  DIAGRAM,
   {
     name: 'an illustration',
     url: '/PathwayBrowser/R-HSA-1640170?tab=info',
@@ -105,4 +107,24 @@ test.describe('The Info tab with a mouse', () => {
       await infoTab(page, view, view.mouse);
     });
   }
+});
+
+// The words follow the pointer, not the width (R4): a tablet or a touch laptop
+// is wide, and a narrow desktop window still has a mouse.
+test.describe('The Info tab follows the pointer, not the width', () => {
+  test.describe('on a wide touch screen', () => {
+    test.use({ ...DESKTOP, hasTouch: true });
+
+    test('gives touch words', async ({ page }) => {
+      await infoTab(page, DIAGRAM, DIAGRAM.touch);
+    });
+  });
+
+  test.describe('in a narrow window with a mouse', () => {
+    test.use({ ...DESKTOP, viewport: PHONE });
+
+    test("gives today's words", async ({ page }) => {
+      await infoTab(page, DIAGRAM, DIAGRAM.mouse);
+    });
+  });
 });

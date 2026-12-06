@@ -230,7 +230,7 @@ The results open as a ranked list of pathways, each with its FDR and how many of
   - _Pathway diagram:_ "**Pinch to zoom, drag to move.** Zoom in far enough and molecules show their structures." · "**Tap a molecule or reaction**: it is highlighted and its details open in this panel. Tap empty space to clear." · "**Swipe this panel** up for everything about the selection, down to see the whole diagram." · "**Open the pathway list** to find another pathway, or a reaction in this one." · "**Analyse, compare, download** are in the menu at the top right."
   - _Illustration (EHLD):_ "**Pinch to zoom, drag to move.**" · "**Tap a section** to see what it does." · "**Tap it again**, or **Open diagram** in the panel, to dive into the detailed diagram."
   - _Overview (Reacfoam):_ "**Pinch and drag** to explore." · "**Tap** a pathway to select it." · "**Up a level** in the panel takes you back out." · "**Open diagram**, or tap the selected pathway again, for the step-by-step view." · "**Fit** resets the view."
-- **FR-009**: Words that name a control (the panel's swipe, "Up a level", "Open diagram", "Fit", the menu) MUST name one that exists when they are shown; until Stories 5 and 6 provide it, the sentence is left out.
+- **FR-009**: Words that name a control (the panel's swipe, "Up a level", "Open diagram", "Fit", the menu) MUST name one that exists when they are shown; until Stories 5 and 6 provide it, the sentence is left out. Likewise a sentence that describes a gesture that does not work yet on a touch screen (measured for T014: a pinch in the illustration and the overview, a tap on an illustration's section) is left out until the story that makes it work adds it.
 
 **Story 3: search**
 
