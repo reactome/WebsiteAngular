@@ -40,6 +40,9 @@
   // card surface; leave the pill/container tones alone.
   --mat-tree-container-background-color: transparent;
   --mat-table-background-color: transparent;
+  // A phone section opened from a link scrolls its header clear of the site's
+  // sticky header (65 px, navigation-bar.component.scss).
+  --phone-section-scroll-margin: 72px;
 
   // The website detail card has far more horizontal space than the
   // pathway-browser's narrow details panel, so widen the rich-row layout

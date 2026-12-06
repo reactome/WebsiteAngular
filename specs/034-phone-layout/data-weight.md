@@ -123,3 +123,26 @@ those tags and nothing else.
 - **The protein page** still loads the viewer, as it should, now when its
   structure is shown: about the same, and this time the structure itself (a
   138 KB file from PDBe) arrived within the window.
+
+## T019, the protein page's sections closed
+
+Measured as T006 was, on this machine: two production builds served by
+`serve-prod.js` (uncompressed), the second with T019's change and the first
+with `description-tab.component.*` as `main` has them, so the pair differs by
+that change alone. Only the protein page moved; the other seven were within
+the window's noise.
+
+| Page                          | T019 before (local) | T019 after (local) |
+| ----------------------------- | ------------------: | -----------------: |
+| Detail page, a protein (TP53) |        5.76 MB (88) |       3.46 MB (68) |
+
+- **The protein page** is 2,413,244 bytes (2.30 MB) and 20 requests lighter on
+  a phone: the viewer's script (1,440,779 bytes) and the WebAssembly it
+  injects (707,751 bytes) are no longer fetched, nor what the closed sections'
+  own components ask for (the structure viewer's lists of structures, the
+  locations tree's hierarchy); they come when a section is opened. A desktop
+  is unchanged: its External Reference section is open, and loads the viewer
+  with the page, as the spec's decision 7 and its Story 1, scenario 4 have it.
+  Against the "After US1 (beta)" column's 3.35 MB, of which 2.18 MB was the
+  viewer and its structure, the deployed page should come to about 1.2 MB,
+  about 86% less than before; T039 measures it there.

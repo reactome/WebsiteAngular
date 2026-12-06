@@ -44,6 +44,15 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
+import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
+
+/** One kind of filter in the phone's second row of chips. */
+export interface FilterChipGroup {
+  /** Its query parameter, as `toggleFacet` takes it. */
+  category: keyof SearchFilters;
+  label: string;
+  items: NamedFacetCount[];
+}
 
 @Component({
   selector: 'app-search',
@@ -80,6 +89,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   // this component rather than a refactor.
   private cdr = inject(ChangeDetectorRef);
   private askAiRequest = inject(AskAiRequest);
+  /**
+   * A phone (spec 034, FR-011): the filters are two rows of chips above the
+   * results instead of the drawer, and each result a compact row.
+   */
+  readonly isPhone = inject(PhoneService).isPhone;
 
   // Optional: the container is drawn only on the no-results form, inside an
   // @if. It was declared `!`, which the query migration read as "required",
@@ -129,6 +143,11 @@ export class SearchComponent implements OnInit, OnDestroy {
   suggestedTerms: string[] = [];
   results: ShownResult | null = null;
   facets: FacetResponse | null = null;
+  /**
+   * The filters the results on show were found with: the address's change at
+   * once, and the results only when the next search answers.
+   */
+  private shownFilters: SearchFilters | null = null;
   loading = false;
   error = '';
   hasNoResults = false;
@@ -196,7 +215,8 @@ export class SearchComponent implements OnInit, OnDestroy {
    */
   onEscape(event: Event) {
     if (isTypingTarget(event.target)) return;
-    if (this.filtersVisible && this.filtersAreDrawer()) {
+    // Not on a phone, which has no drawer: one left open at a wider width is hidden.
+    if (this.filtersVisible && this.filtersAreDrawer() && !this.isPhone()) {
       this.closeFilters();
     }
   }
@@ -296,6 +316,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.loading = false;
     this.error = '';
     this.results = null;
+    this.shownFilters = null;
     this.facets = null;
     this.hasNoResults = false;
     this.pagesFailed = false;
@@ -470,6 +491,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         if (!results || !facets) {
           this.error = 'An error occurred while searching. Please try again.';
           this.results = null;
+          this.shownFilters = null;
           this.facets = null;
           this.hasNoResults = false;
         } else {
@@ -570,6 +592,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           // out biology when the user selected a Pages-only filter.
           res.numberOfMatches = (selectedCats.length ? 0 : biologyTotal) + visiblePages.length;
           this.results = res;
+          this.shownFilters = this.filters;
           this.facets = facets;
           this.totalPages = this.totalPages = Math.max(
             ...results.results.map((group) => Math.ceil((group.entriesCount || 0) / this.pageSize)),
@@ -603,6 +626,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         this.error = 'An error occurred while searching. Please try again.';
         this.hasNoResults = false;
         this.results = null;
+        this.shownFilters = null;
         this.facets = null;
         this.loading = false;
         this.cdr.markForCheck();
@@ -810,6 +834,72 @@ export class SearchComponent implements OnInit, OnDestroy {
     return [...(facet.selected || []), ...(facet.available || [])].filter(
       (item): item is NamedFacetCount => !!item.name
     );
+  }
+
+  /**
+   * The phone's chips are drawn: whenever there are facets to offer. Without
+   * them (no results, an error) the row of chosen filters stays, so each can
+   * still be taken off.
+   */
+  get showsChips(): boolean {
+    return this.isPhone() && !this.hasNoResults && !!this.shownFacets;
+  }
+
+  /** The phone's first row: a chip per type, with its count. */
+  get typeChips(): NamedFacetCount[] {
+    return this.getFacetItems(this.shownFacets?.typeFacet);
+  }
+
+  /**
+   * "All"'s count: the matches the page would show with no type chosen, under
+   * the other filters -- the website's pages among them, which are no type.
+   *
+   * With no type chosen that is the search's own total. With one chosen, the
+   * types' counts still give the entries of every type: the content service
+   * counts each type without the type filter (Solr's tagged filter), and each
+   * entry has one type. The pages are added as the search adds them: none
+   * under another biology filter, only the chosen categories' under a Pages
+   * filter, which leaves out the entries. With nothing searched, the whole
+   * database's types.
+   */
+  get allTypesCount(): number {
+    const everyType = [
+      ...(this.shownFacets?.typeFacet?.selected ?? []),
+      ...(this.shownFacets?.typeFacet?.available ?? []),
+    ].reduce((sum, item) => sum + item.count, 0);
+    if (this.browsing || !this.results) return everyType;
+    // Read by the filters of the results on show, until the next answer.
+    const filters = this.shownFilters ?? this.filters;
+    if (!filters.types?.length) return this.results.numberOfMatches;
+    const { species, compartments, keywords, pageCategories = [] } = filters;
+    const otherBiologyFilter = !!(species?.length || compartments?.length || keywords?.length);
+    const pages = otherBiologyFilter
+      ? 0
+      : this.pageCategoryCounts
+          .filter((item) => !pageCategories.length || pageCategories.includes(item.name))
+          .reduce((sum, item) => sum + item.count, 0);
+    return (pageCategories.length ? 0 : everyType) + pages;
+  }
+
+  /** The phone's second row: every other filter, in the order the sidebar has them. */
+  get filterChipGroups(): FilterChipGroup[] {
+    const facets = this.shownFacets;
+    const groups: FilterChipGroup[] = [
+      { category: 'species', label: 'Species', items: this.getFacetItems(facets?.speciesFacet) },
+      {
+        category: 'compartments',
+        label: 'Compartments',
+        items: this.getFacetItems(facets?.compartmentFacet),
+      },
+      { category: 'pageCategories', label: 'Pages', items: this.pageCategoryCounts },
+      { category: 'keywords', label: 'Keywords', items: this.getFacetItems(facets?.keywordFacet) },
+    ];
+    return groups.filter((group) => group.items.length);
+  }
+
+  /** Drops every value of one filter: the type row's "All". */
+  clearFacet(category: keyof SearchFilters): void {
+    this.updateQueryParams({ [category]: null, page: null });
   }
 
   getActiveFilters(): { category: string; label: string; value: string }[] {

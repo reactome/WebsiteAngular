@@ -35,24 +35,59 @@
     </div>
     @for (element of elements; track element.key; let i = $index) {
       @if (element.isPresent ? element.isPresent() : fieldOf(element.key)) {
-        <div class="divider-container" [id]="element.key">
-          <div class="divider-name-container">
-            <ng-container *ngTemplateOutlet="dividerTemplate; context: { $implicit: element.label }"></ng-container>
+        @if (isCollapsible(element.key)) {
+          <!-- At phone width (spec 034, FR-016): a closed header, opened by a tap;
+               its content is made when it is first opened. -->
+          @let open = isOpen(element.key);
+          <h2 class="phone-section-heading" [id]="element.key">
+            <button
+              type="button"
+              class="phone-section-toggle"
+              [id]="element.key + '-toggle'"
+              [attr.aria-expanded]="open"
+              [attr.aria-controls]="element.key + '-panel'"
+              (click)="toggleSection(element.key)"
+            >
+              <span class="phone-section-label">{{ element.label }}</span>
+              <span class="phone-section-chevron" aria-hidden="true"></span>
+            </button>
+          </h2>
+          <div class="phone-section-panel" [id]="element.key + '-panel'" [hidden]="!open">
+            @if (isMade(element.key)) {
+              <!-- The same content as the divider's below -->
+              @if (!element.manual) {
+                <cr-controller-tree
+                  [type]="element.key"
+                  [data]="treeData(element.key) ?? []"
+                  [depthControl]="element.hasDepthControl ?? false"
+                  [scope]="element.scope || 'entity'"
+                  [disableNavigation]="element.disableNavigation?.() ?? false"
+                />
+              } @else if (element.template) {
+                <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+              }
+            }
           </div>
-          <div class="divider-line-container">
-            <mat-divider class="divider"></mat-divider>
+        } @else {
+          <div class="divider-container" [id]="element.key">
+            <div class="divider-name-container">
+              <ng-container *ngTemplateOutlet="dividerTemplate; context: { $implicit: element.label }"></ng-container>
+            </div>
+            <div class="divider-line-container">
+              <mat-divider class="divider"></mat-divider>
+            </div>
           </div>
-        </div>
-        @if (!element.manual) {
-          <cr-controller-tree
-            [type]="element.key"
-            [data]="treeData(element.key) ?? []"
-            [depthControl]="element.hasDepthControl ?? false"
-            [scope]="element.scope || 'entity'"
-            [disableNavigation]="element.disableNavigation?.() ?? false"
-          />
-        } @else if (element.template) {
-          <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+          @if (!element.manual) {
+            <cr-controller-tree
+              [type]="element.key"
+              [data]="treeData(element.key) ?? []"
+              [depthControl]="element.hasDepthControl ?? false"
+              [scope]="element.scope || 'entity'"
+              [disableNavigation]="element.disableNavigation?.() ?? false"
+            />
+          } @else if (element.template) {
+            <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+          }
         }
       }
     }

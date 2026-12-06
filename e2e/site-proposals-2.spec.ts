@@ -80,6 +80,10 @@ test.describe('On a phone', () => {
     // In a column the width of "Overview", "External Reference" broke a word to a
     // line and ran into its values; gene names were "TP53,P53".
     await page.goto('/content/detail/R-HSA-69488');
+    // A closed section on a phone (spec 034, T019): opened, as a reader would.
+    const section = page.getByRole('button', { name: 'External Reference', exact: true });
+    await section.click({ timeout: LOAD });
+    await expect(section).toHaveAttribute('aria-expanded', 'true');
     const row = page
       .locator('cr-external-reference .row')
       .filter({ has: page.locator('.label-container', { hasText: /^\s*Gene Names\s*$/ }) });
