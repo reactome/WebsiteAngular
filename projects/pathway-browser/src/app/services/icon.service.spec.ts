@@ -5,7 +5,7 @@ import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
-import { IconService } from './icon.service';
+import { IconService, iconArtworkBase, iconPngUrl } from './icon.service';
 
 // The icon for an identifier is the first Icon hit of a search, and a search
 // that finds nothing is an answer: no icon, not an error.
@@ -51,14 +51,40 @@ describe('IconService.fetchIcon', () => {
     await expect(icon).resolves.toBeNull();
   });
 
-  it('loads the first icon found', async () => {
+  const version = () => http.expectOne((request) => request.url.endsWith('/data/database/version'));
+  /** Effects run, and what they started has settled. */
+  const settle = async () => {
+    TestBed.tick();
+    await new Promise((resolve) => setTimeout(resolve));
+    TestBed.tick();
+  };
+
+  it('loads the first icon found, from the release the site serves', async () => {
     const icon = firstValueFrom(service.fetchIcon('CSK'));
     search().flush({
       results: [{ typeName: 'Icon', entries: [iconEntry('R-ICO-013624', 'CSK')] }],
     });
-    http.expectOne((request) => request.url.includes('R-ICO-013624')).flush('<svg/>');
+    await settle();
+    version().flush(98);
+    await settle();
+    http.expectOne('https://download.reactome.org/98/icons/svg/R-ICO-013624.svg').flush('<svg/>');
     await expect(icon).resolves.toBe('<svg/>');
     expect(service.currentIcon()?.stId).toBe('R-ICO-013624');
+  });
+
+  // Until the release is known the icon used to come from another
+  // deployment's host, which answered for its own release, not this site's.
+  it('asks for no icon until the release is known, and no other host meanwhile', async () => {
+    const icon = firstValueFrom(service.fetchIcon('CSK'));
+    search().flush({
+      results: [{ typeName: 'Icon', entries: [iconEntry('R-ICO-013624', 'CSK')] }],
+    });
+    await settle();
+    expect(http.match((request) => request.url.includes('R-ICO-013624'))).toEqual([]);
+    version().flush(98);
+    await settle();
+    http.expectOne((request) => request.url.includes('R-ICO-013624')).flush('<svg/>');
+    await expect(icon).resolves.toBe('<svg/>');
   });
 
   it('gives no icon for a deleted one, though its group is named Icon', async () => {
@@ -72,6 +98,18 @@ describe('IconService.fetchIcon', () => {
     });
     await expect(icon).resolves.toBeNull();
     expect(service.currentIcon()).toBeUndefined();
+  });
+});
+
+describe('where an icon comes from', () => {
+  it('is the release’s files once the release is known, and nowhere before', () => {
+    expect(iconArtworkBase(undefined)).toBeNull();
+    expect(iconArtworkBase(98)).toBe('https://download.reactome.org/98/icons/svg');
+  });
+
+  // The release publishes no PNG: the render service draws it from the SVG.
+  it('takes an icon’s PNG from the render service', () => {
+    expect(iconPngUrl('R-ICO-013624')).toMatch(/\/RenderService\/render\/icon\/R-ICO-013624\.png$/);
   });
 });
 

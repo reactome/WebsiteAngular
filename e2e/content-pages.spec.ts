@@ -145,7 +145,17 @@ test.describe('Content pages render backend data', () => {
     await expect(page.locator('.detail-summation')).not.toBeEmpty();
     // The image's address, not its loading: it comes from the release's
     // files, which the replay does not serve to an <img>.
-    await expect(page.locator('.detail-preview img')).toHaveAttribute('src', /R-ICO-012449/);
+    // From the release's files, in the release the site serves: never another
+    // host, which is where it came from before the release was known.
+    await expect(page.locator('.detail-preview img')).toHaveAttribute(
+      'src',
+      /^https:\/\/download\.reactome\.org\/\d+\/icons\/svg\/R-ICO-012449\.svg$/
+    );
+    // Its PNG beside the SVG, drawn by the render service: the release has none.
+    await expect(page.locator('.download-btn', { hasText: 'PNG' })).toHaveAttribute(
+      'href',
+      /\/RenderService\/render\/icon\/R-ICO-012449\.png$/
+    );
   });
 
   test('a CMS article page renders its body', async ({ page }) => {

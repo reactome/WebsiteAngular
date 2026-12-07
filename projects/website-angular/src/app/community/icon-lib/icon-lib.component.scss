@@ -540,6 +540,12 @@
   }
 }
 
+.download-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .download-btn {
   display: inline-flex;
   align-items: center;

@@ -1,7 +1,13 @@
 import type * as Search from '../model/search.model';
 import { computed, Injectable, signal, inject } from '@angular/core';
-import { map, Observable, of, switchMap } from 'rxjs';
-import { CONTENT_SERVICE, ICON_BASE, environment } from '../../environments/environment';
+import { filter, map, Observable, of, switchMap, take } from 'rxjs';
+import { toObservable } from '@angular/core/rxjs-interop';
+import {
+  CONTENT_SERVICE,
+  IS_CURATOR,
+  RENDER_SERVICE,
+  environment,
+} from '../../environments/environment';
 import { GeneralService } from './general.service';
 import { HttpClient } from '@angular/common/http';
 import { type Classed, isExactlyCellLineagePath, isRLE, textField } from './utils';
@@ -17,22 +23,34 @@ function isIcon(entry: Search.Entry): entry is Search.Entry & Search.IconEntry {
 }
 
 /**
- * Where an icon's artwork comes from, given the release the site is serving.
+ * Where an icon's artwork comes from, given the release the site is serving:
+ * null until the release is known.
  *
  * The release bucket publishes icons at <version>/icons/svg -- the same place
- * every other released file comes from, and reachable from any origin. The
- * alternative was a hardcoded backend host: icons are not proxied on beta or
- * release, so the site's own icons were fetched cross-origin from
- * dev.reactome.org. Until the release resolves, and on curator (whose database
- * is not versioned), that host is still the answer.
+ * every other released file comes from, and reachable from any origin. Until
+ * the release resolved, icons used to come from a hardcoded backend host
+ * instead, another deployment's, which answered for a release that was not
+ * necessarily this site's; now nothing is asked for until the release is
+ * known. A curator deployment takes its assets from its own host, whose
+ * database is not versioned.
  *
  * Exported because two IconServices build icon URLs -- this one and the
  * website's -- and they must not disagree about where icons live.
  */
-export function iconArtworkBase(version: number | undefined) {
-  return !environment.assetsFromHost && version
-    ? `${environment.s3}/${version}/icons/svg`
-    : `${ICON_BASE}/icon`;
+export function iconArtworkBase(version: number | undefined): string | null {
+  if (environment.assetsFromHost || IS_CURATOR) return `${environment.host}/icon`;
+  return version ? `${environment.s3}/${version}/icons/svg` : null;
+}
+
+/**
+ * An icon's PNG. The release publishes only SVG, so the render service draws
+ * the PNG from it (tools/render/icon.ts), in the release it serves; a curator
+ * deployment's host serves its own, beside its SVGs, as it always has.
+ */
+export function iconPngUrl(stId: string): string {
+  return environment.assetsFromHost || IS_CURATOR
+    ? `${environment.host}/icon/${stId}.png`
+    : `${RENDER_SERVICE}/render/icon/${stId}.png`;
 }
 
 @Injectable({
@@ -44,10 +62,11 @@ export class IconService {
 
   private readonly iconBase = computed(() => iconArtworkBase(this.general.current()));
 
-  /** The URL of an icon's SVG, wherever icons are being served from. */
-  iconUrl(stId: string) {
-    return `${this.iconBase()}/${stId}.svg`;
-  }
+  /** The base, once it is known: the first that is not null. */
+  private readonly iconBase$ = toObservable(this.iconBase).pipe(
+    filter((base): base is string => base !== null),
+    take(1)
+  );
 
   readonly currentIcon = signal<Search.IconEntry | undefined>(undefined);
 
@@ -256,8 +275,11 @@ export class IconService {
     return this.connectors;
   }
 
+  /** An icon's SVG, asked for once the release it belongs to is known. */
   loadIcon(id: string): Observable<string> {
-    return this.http.get(this.iconUrl(id), { responseType: 'text' });
+    return this.iconBase$.pipe(
+      switchMap((base) => this.http.get(`${base}/${id}.svg`, { responseType: 'text' }))
+    );
   }
 
   fetchIcon(identifier: string): Observable<string | null> {

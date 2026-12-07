@@ -619,16 +619,18 @@ NOTE: This is an automatically generated message.
                             </div>
                             @if (entry.exactType === 'Icon') {
                               <div class="icon-preview">
-                                <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-                                <img
-                                  [src]="iconSvgUrl(entry)"
-                                  [alt]="entry.id"
-                                  loading="lazy"
-                                  (error)="onImgError($event)"
-                                  width="100"
-                                  height="auto"
-                                />
-                                <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+                                @if (iconSvgUrl(entry); as svg) {
+                                  <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
+                                  <img
+                                    [src]="svg"
+                                    [alt]="entry.id"
+                                    loading="lazy"
+                                    (error)="onImgError($event)"
+                                    width="100"
+                                    height="auto"
+                                  />
+                                  <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+                                }
                               </div>
                             }
                           </div>

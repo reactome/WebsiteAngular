@@ -728,7 +728,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     return getSubjectIcon(entry.exactType || entry.type);
   }
 
-  iconSvgUrl(entry: SearchEntry): string {
+  iconSvgUrl(entry: SearchEntry): string | null {
     // `id` is the stId, never highlighted: a search for the id itself wraps
     // `stId` in markup.
     return this.icons.iconUrl(entry.id);

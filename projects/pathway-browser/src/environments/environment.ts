@@ -71,16 +71,6 @@ export const environment = {
   assetsFromHost: profile.assetsFromHost === true,
 };
 
-// Icon image files (.svg/.png under /icon/) are static reference assets served
-// by the Reactome backend, not by the Angular app. Unlike /ContentService they
-// are NOT reverse-proxied on every front-end origin (beta.reactome.org returns
-// 404), so the main variant builds their URLs from the dev backend. The assets
-// send Access-Control-Allow-Origin: *, so cross-origin <img> loads work from any
-// front end. The curator host serves its own icon assets and needs no such
-// detour.
-const ICON_HOST = 'https://dev.reactome.org';
-export const ICON_BASE = IS_CURATOR ? host : ICON_HOST;
-
 // Absolute only where the graph API is not on `host` at all (a locally run
 // curator-service answers at its own root); otherwise a path on this host.
 export const CONTENT_SERVICE = (
