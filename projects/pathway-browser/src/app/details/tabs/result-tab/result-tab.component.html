@@ -4,25 +4,34 @@
     <!-- At phone width (spec 034, FR-030): what was run and what it found, in a
          line, over the List / Overview switch, the FDR chip and the filters. -->
     <div class="phone-head">
-      <p class="phone-summary">
-        <strong>{{ analysisType() }} analysis</strong>
-        @if (analysis.summary()?.sampleName; as sample) {
-          of <span class="phone-sample">{{ sample }}</span>
-        }
-        @if (analysis.species(); as species) {
-          of {{ species.displayName }}
-        }
-        @if (state.resourceFilter(); as resource) {
-          on {{ resource }} entities
-        }
-        <span class="phone-counts">
-          @let found = identifiersFound();
-          @if (found !== null) {
-            <span class="phone-found">{{ counted(found, 'identifier') }} found</span>
+      <div class="phone-summary-line">
+        <p class="phone-summary">
+          <strong>{{ analysisType() }} analysis</strong>
+          @if (analysis.summary()?.sampleName; as sample) {
+            of <span class="phone-sample">{{ sample }}</span>
           }
-          <span class="phone-matched">{{ counted(analysis.result()?.pathwaysFound ?? 0, 'pathway') }} matched</span>
-        </span>
-      </p>
+          @if (analysis.species(); as species) {
+            of {{ species.displayName }}
+          }
+          @if (state.resourceFilter(); as resource) {
+            on {{ resource }} entities
+          }
+          <span class="phone-counts">
+            @let found = identifiersFound();
+            @if (found !== null) {
+              <span class="phone-found">{{ counted(found, 'identifier') }} found</span>
+            }
+            <span class="phone-matched">{{ counted(analysis.result()?.pathwaysFound ?? 0, 'pathway') }} matched</span>
+          </span>
+        </p>
+        <!-- The result's address, to send to oneself and open on a computer
+           (FR-031). -->
+        @if (analysis.summary()?.token) {
+          <button type="button" mat-icon-button class="phone-share" aria-label="Share link" (click)="openShare()">
+            <mat-icon fontSet="symbols">share</mat-icon>
+          </button>
+        }
+      </div>
       @if (analysis.samples().length > 1) {
         <mat-form-field class="phone-sample-select" appearance="outline" subscriptSizing="dynamic">
           <mat-select [(value)]="state.sample" aria-label="Sample">

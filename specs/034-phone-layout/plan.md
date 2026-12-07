@@ -119,7 +119,7 @@ e2e/phone-*.spec.ts                               # one per story
 
 ## Order of work
 
-The stories' order is the owner's build order. Story 1 goes first, alone: it saves about 7 MB a page and changes nothing a reader sees but the icons' look. Story 2 can ship any time. Story 4 comes before Story 6, whose sheet shows its panel; Story 5 before Story 6. Story 8's share sheet waits for the owner's wording on how long a result is kept (spec, Open items); the rest of Story 8 does not.
+The stories' order is the owner's build order. Story 1 goes first, alone: it saves about 7 MB a page and changes nothing a reader sees but the icons' look. Story 2 can ship any time. Story 4 comes before Story 6, whose sheet shows its panel; Story 5 before Story 6. Story 8's share sheet waited for the owner's wording on how long a result is kept, confirmed on 7 Dec 2026 (spec, FR-031 and Open items); the rest of Story 8 did not.
 
 ## Complexity Tracking
 

@@ -179,7 +179,7 @@ description: 'Tasks for spec 034: phone layout'
 - **US5:** T023 → T024, T025, T026; T027 last.
 - **US6:** needs T019–T021 and T023; T028 → T029 → T030.
 - **US7:** T031 → T032 → T033 → T034.
-- **US8:** T035 → T036 (and the owner's wording); T037 last.
+- **US8:** T035 → T036 (the owner's wording confirmed on 7 Dec 2026); T037 last.
 - **Polish:** after the stories.
 
 ## Parallel opportunities
@@ -194,5 +194,5 @@ description: 'Tasks for spec 034: phone layout'
 - **MVP: User Story 1.** It saves about 7 MB on every page for every reader, phone or not, and changes nothing a reader sees but the icons' look.
 - **Then the small, independent stories:** US2 (the Info tab) and US3 (search).
 - **Then the shared panel (US4),** which both the detail page and the sheet need, then the Pathway Browser (US5, US6).
-- **Analysis (US7, US8)** can run beside US4–US6; T036 waits for the owner's wording.
+- **Analysis (US7, US8)** can run beside US4–US6; T036 waited for the owner's wording, confirmed on 7 Dec 2026.
 - **Optional extras** (T017, T027, T037) come last and can be dropped.

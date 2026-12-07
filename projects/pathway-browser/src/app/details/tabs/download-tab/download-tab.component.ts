@@ -34,6 +34,7 @@ import { AnimatedDownloadFormComponent } from './animated-download-form/animated
 import { MatCheckbox } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import { analysisReportUrl } from './analysis-report-url';
+import { pathwayCsvUrl } from './pathway-csv-url';
 
 /**
  * An analysis token in its raw form.
@@ -256,9 +257,8 @@ export class DownloadTabComponent {
     {
       title: 'CSV Result',
       description: 'Download the pathway analysis results in CSV format for selected resource',
-      url: computed(
-        () =>
-          `${ANALYSIS_SERVICE}/download/${this.token()}/pathways/${this.currentAnalysisResource()}/result.csv`
+      url: computed(() =>
+        pathwayCsvUrl(ANALYSIS_SERVICE, this.token(), this.currentAnalysisResource())
       ),
       icon: { id: 'table' },
       isShown: computed(() => !this.analysis.isGSA()),

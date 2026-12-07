@@ -20,7 +20,7 @@ import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import type * as Analysis from '../../../model/analysis.model';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule, Sort } from '@angular/material/sort';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, DOCUMENT } from '@angular/common';
 import { ScientificNumberPipe } from '../../../pipes/scientific-number.pipe';
 import { UrlStateService } from '../../../services/url-state.service';
 import { MatIconModule } from '@angular/material/icon';
@@ -46,6 +46,14 @@ import { MatFormField, MatOption, MatSelect } from '@angular/material/select';
 import { PhoneService } from '../../../shared/phone/phone';
 import { counted, identifiersFound, rankOf, SIGNIFICANT_FDR } from './phone-results';
 import { isResultsView, ResultsViewService } from './results-view.service';
+import { MatBottomSheet } from '@angular/material/bottom-sheet';
+import {
+  ShareSheetComponent,
+  type ShareSheetData,
+} from '../../../shared/share-sheet/share-sheet.component';
+import { resultAddress } from '../../../shared/share-sheet/share-address';
+import { pathwayCsvUrl } from '../download-tab/pathway-csv-url';
+import { ANALYSIS_SERVICE } from '../../../../environments/environment';
 
 /**
  * A pathway's value for one sample. Out of range it compares false, as reading
@@ -98,6 +106,8 @@ export class ResultTabComponent {
   /** At phone width the results are a ranked list (spec 034, FR-030). */
   readonly isPhone = inject(PhoneService).isPhone;
   private readonly resultsView = inject(ResultsViewService);
+  private readonly bottomSheet = inject(MatBottomSheet);
+  private readonly document = inject(DOCUMENT);
   /** The phone's List / Overview switch. */
   readonly view = this.resultsView.view;
 
@@ -498,6 +508,30 @@ export class ResultTabComponent {
   /** The List / Overview switch's choice, a toggle's value (typed `any` by Material). */
   showView(view: unknown) {
     if (isResultsView(view)) this.view.set(view);
+  }
+
+  /**
+   * The phone's "Share link" (FR-031): the share sheet, with the result's
+   * address (the pathway open, by its stable id) and the Download tab's
+   * pathway CSV, which a ReactomeGSA result does not have.
+   */
+  openShare() {
+    const token = this.analysis.summary()?.token;
+    if (!token) return;
+    // The pathway open: by the address's stable id, or for one opened by a
+    // dbId, the stable id it was found under.
+    const open = this.state.pathwayId();
+    const pathway = open && /^\d+$/.test(open) ? this.data.currentPathway()?.stId : open;
+    const resource = this.analysis.resourceFilterActive() ? this.analysis.resourceFilter() : null;
+    const data: ShareSheetData = {
+      address: resultAddress(this.document.baseURI, token, pathway),
+      csv: this.analysis.isGSA() ? undefined : pathwayCsvUrl(ANALYSIS_SERVICE, token, resource),
+      title: `Reactome: ${this.analysisType()} analysis results`,
+    };
+    this.bottomSheet.open<ShareSheetComponent, ShareSheetData>(ShareSheetComponent, {
+      data,
+      ariaLabel: 'Share this result',
+    });
   }
 
   /** The "FDR < 0.05" chip: the FDR filter at 0.05, or off. */
