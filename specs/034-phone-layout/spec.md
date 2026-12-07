@@ -180,13 +180,13 @@ The results open as a ranked list of pathways, each with its FDR and how many of
 
 **Why this priority**: it is the end of the analysis journey; a phone is where many people look, and a computer is where many finish.
 
-**Independent Test**: run an analysis on a phone; read the list; filter it to FDR < 0.05; open a pathway from it; share the link and open it in another browser.
+**Independent Test**: run an analysis on a phone; read the list; filter it to FDR ≤ 0.05; open a pathway from it; share the link and open it in another browser.
 
 **Acceptance Scenarios**:
 
 1. **Given** results on a phone, **When** shown, **Then** the first screen gives the sample's name, the analysis type, how many identifiers were found and how many pathways matched, then the list, ranked; the overview picture is behind a "List / Overview" switch.
 2. **Given** each row, **When** shown, **Then** it gives its rank, the pathway's name, the FDR and "N of M found"; a tap opens the pathway with the analysis overlaid, as the table's row does today.
-3. **Given** the list, **When** the "FDR < 0.05" chip is tapped, **Then** only those rows remain, and the paginator is in the list's flow, not over it.
+3. **Given** the list, **When** the "FDR ≤ 0.05" chip is tapped, **Then** only those rows remain, and the paginator is in the list's flow, not over it.
 4. **Given** "Share link", **When** tapped, **Then** a sheet gives the result's address (the Pathway Browser with `?analysis=<token>`), "Copy link", and "Share…", which uses the phone's share sheet where the browser offers one and copies otherwise; and it says how long the result is kept, in words that match the service's setting (FR-031).
 5. **Given** the sheet, **When** "Download results (CSV)" is tapped, **Then** it downloads the same file as the Download tab's pathway CSV.
 6. **Given** this phone has run analyses before (P3, optional), **When** the form opens, **Then** "Recent analyses on this phone" lists them by sample name, kept only in this browser and holding only tokens and names.
@@ -269,7 +269,7 @@ The results open as a ranked list of pathways, each with its FDR and how many of
 
 **Story 8: results and sharing**
 
-- **FR-030**: On a phone the results MUST be a ranked list (rank, name, FDR, found of total) under a summary of the run, with the overview behind a List / Overview switch, an "FDR < 0.05" chip, and the paginator in the list's flow; a row's tap MUST do what the table row's does today.
+- **FR-030**: On a phone the results MUST be a ranked list (rank, name, FDR, found of total) under a summary of the run, with the overview behind a List / Overview switch, an "FDR ≤ 0.05" chip, and the paginator in the list's flow; a row's tap MUST do what the table row's does today.
 - **FR-031**: A share sheet MUST give the result's address, Copy link, Share… (the browser's share sheet or a copy) and Download results (CSV), and MUST say how long a result is kept in words that match the analysis service's setting: every stored result is cleared when Reactome publishes a new release; between releases a result is removed only once the store passes about 2 GB, and then only results not opened for a week, least recently read first (spec 010, R4 and FR-010). The sentence is "Reactome keeps this result until its next release, every few months. Before then, if space runs low, results not opened for a week are removed first.", confirmed by the owner on 7 Dec 2026.
 - **FR-032** (P3, optional): "Recent analyses on this phone": a list in this browser's storage only, holding tokens and sample names, nothing else, cleared by the reader.
 

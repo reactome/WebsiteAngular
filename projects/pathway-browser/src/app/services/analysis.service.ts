@@ -724,14 +724,17 @@ export class AnalysisService {
   }
 
   /**
-   * The identifier mapping CSV of every resource, the Download tab's
-   * "Identifier Mapping CSV" at TOTAL: the one place the analysis service
-   * says which submitted identifiers it found (`phone-results.ts` counts them).
+   * How many of the submitted identifiers were found, and how many nowhere:
+   * the analysis gateway's count (spec 034), made on the server. The phone
+   * once downloaded the whole identifier mapping to count it, a file that
+   * grows with every identifier found and everything it maps to.
    */
-  identifierMapping(token: string): Observable<string> {
-    return this.http.get(
-      `${environment.host}/AnalysisService/download/${token}/entities/found/TOTAL/mapping.csv`,
-      { responseType: 'text' }
+  identifierCounts(
+    token: string,
+    resource: Analysis.Resource = 'TOTAL'
+  ): Observable<Analysis.IdentifierCounts> {
+    return this.http.get<Analysis.IdentifierCounts>(
+      `${environment.host}/AnalysisService/token/${token}/counts/${resource}`
     );
   }
 

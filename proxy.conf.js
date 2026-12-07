@@ -49,6 +49,18 @@ const apiPage = (context) => [
   },
 ];
 
+/**
+ * The analysis gateway (tools/analysis-gateway), for the one answer of its own:
+ * how many of an analysis's identifiers were found (spec 034). On beta nginx
+ * sends all of /AnalysisService/ to the gateway; here the rest goes to Tomcat
+ * as before, and only this route goes to the gateway.
+ */
+const analysisGateway = {
+  target: process.env.ANALYSIS_GATEWAY_TARGET || 'http://127.0.0.1:4350',
+  secure: false,
+  changeOrigin: true,
+};
+
 /** The node content service (tools/content-node), for the paths it answers. */
 const contentNode = {
   target: process.env.CONTENT_NODE_TARGET || 'http://127.0.0.1:4400',
@@ -234,6 +246,10 @@ module.exports = {
     contentNode,
   // A reaction's layout, the reaction page's figure (spec 006 T092).
   '^/ContentService/exporter/reaction/[^/?]+/diagram/?(\\?|$)': contentNode,
+  // How many of an analysis's identifiers were found: the gateway's own answer,
+  // which the AnalysisService does not have. Before the general rule, which
+  // would send it to Tomcat's 404.
+  '^/AnalysisService/token/[^/?]+/counts(/[^/?]+)?/?(\\?|$)': analysisGateway,
   ...Object.fromEntries([
     apiPage('/ContentService'),
     apiPage('/AnalysisService'),

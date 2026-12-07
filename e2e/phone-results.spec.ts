@@ -9,11 +9,15 @@ import path from 'node:path';
 // a ranked list under a line saying what was run and what it found: each row
 // its rank, the pathway's name, the FDR and "N of M found", in the table's
 // order. The overview picture is behind a List / Overview switch, an
-// "FDR < 0.05" chip filters the list, and the paginator is under the last
+// "FDR ≤ 0.05" chip filters the list, and the paginator is under the last
 // row, not over the rows. A row's tap selects the pathway, as the table row's
 // click does, and shows it in the overview; a second tap, or "Open the
 // pathway", opens it, as the row's double-click does. At 1280 px the table is
 // as it was.
+//
+// T035a: the summary's "N of M identifiers found" is the analysis gateway's
+// count, asked for once; the phone never downloads the identifier mapping it
+// is counted from, and the desktop asks for neither.
 
 const LOAD = 90_000;
 /**
@@ -48,6 +52,18 @@ async function answered(response: Response): Promise<Answered[]> {
       total: Number(entities['total']),
     };
   });
+}
+
+/** The analysis gateway's count of the identifiers found (spec 034, T035a). */
+const COUNTS = /\/AnalysisService\/token\/[^/?]+\/counts\/TOTAL(\?|$)/;
+/** The identifier mapping, which the phone once downloaded to count. */
+const MAPPING = /\/mapping\.csv(\?|$)/;
+
+/** Every request the page makes from now on, by URL. */
+function requested(page: Page): string[] {
+  const urls: string[] = [];
+  page.on('request', (request) => urls.push(request.url()));
+  return urls;
 }
 
 const HAR_DIR = path.join(__dirname, 'har');
@@ -97,7 +113,7 @@ async function openResults(page: Page): Promise<Answered[]> {
 const tab = (page: Page) => page.locator('cr-result-tab');
 const rows = (page: Page) => tab(page).locator('.phone-row');
 const summary = (page: Page) => tab(page).locator('.phone-summary');
-const chip = (page: Page) => tab(page).getByRole('button', { name: 'FDR < 0.05' });
+const chip = (page: Page) => tab(page).getByRole('button', { name: 'FDR ≤ 0.05' });
 const paginator = (page: Page) => tab(page).locator('mat-paginator');
 const range = (page: Page) => paginator(page).locator('.mat-mdc-paginator-range-label');
 const detailsPanel = (page: Page) => page.locator('#bottom-panel');
@@ -157,11 +173,15 @@ for (const { name, use } of PHONES) {
 
     test('the results are a ranked list under a line of what was run', async ({ page }) => {
       await answerReversed(page);
+      const urls = requested(page);
       const pathways = await openResults(page);
 
-      // What was run and what it found, before the rows.
+      // What was run and what it found, before the rows: the gateway's count,
+      // asked once, and no identifier mapping downloaded to count.
       await expect(summary(page)).toContainText('Overrepresentation analysis');
-      await expect(summary(page)).toContainText('20 identifiers found');
+      await expect(tab(page).locator('.phone-found')).toHaveText('20 of 20 identifiers found');
+      expect(urls.filter((url) => COUNTS.test(url))).toHaveLength(1);
+      expect(urls.filter((url) => MAPPING.test(url))).toEqual([]);
       await expect(summary(page)).toContainText(`${pathways.length} pathways matched`);
       expect((await boxOf(summary(page))).y).toBeLessThan((await boxOf(rows(page).first())).y);
 
@@ -194,6 +214,26 @@ for (const { name, use } of PHONES) {
         expect(box.height, `${target.toString()} for a finger`).toBeGreaterThanOrEqual(44);
       }
       await expectNoOverflow(page);
+    });
+
+    test('none found says what to check', async ({ page }) => {
+      // The recorded analysis found every identifier; an answer of none found
+      // is the gateway's for a list of the wrong identifier type.
+      await page.route(COUNTS, (route) => route.fulfill({ json: { found: 0, notFound: 20 } }));
+      await openResults(page);
+      await expect(tab(page).locator('.phone-found')).toHaveText(
+        '0 of 20 identifiers found. Check the identifier type'
+      );
+      await expectNoOverflow(page);
+    });
+
+    test('a failed count leaves the count out, and the rest of the line', async ({ page }) => {
+      await page.route(COUNTS, (route) =>
+        route.fulfill({ status: 502, json: { code: 502, reason: 'Bad Gateway', messages: [] } })
+      );
+      const pathways = await openResults(page);
+      await expect(summary(page)).toContainText(`${pathways.length} pathways matched`);
+      await expect(tab(page).locator('.phone-found')).toHaveCount(0);
     });
 
     test('the switch shows the overview, and the list again', async ({ page }) => {
@@ -363,7 +403,7 @@ test.describe('a 320 px phone: nothing overlaps', () => {
 
   test('the summary, the controls, the rows and the paginator', async ({ page }) => {
     await openResults(page);
-    await expect(summary(page)).toContainText('identifiers found');
+    await expect(summary(page)).toContainText('20 of 20 identifiers found');
     await rows(page).first().locator('.expand-button').tap();
     await expect(rows(page).first().locator('.phone-found li').first()).toBeVisible({
       timeout: LOAD,
@@ -376,12 +416,23 @@ test.describe('a 320 px phone: nothing overlaps', () => {
       .toEqual({ overlapping: [], sideways: [] });
     await expectNoOverflow(page);
   });
+
+  test('the longer line of none found', async ({ page }) => {
+    await page.route(COUNTS, (route) => route.fulfill({ json: { found: 0, notFound: 20 } }));
+    await openResults(page);
+    await expect(summary(page)).toContainText('Check the identifier type');
+    await expect
+      .poll(() => laidOut(page), { message: "parts that overlap or are off the screen's sides" })
+      .toEqual({ overlapping: [], sideways: [] });
+    await expectNoOverflow(page);
+  });
 });
 
 test.describe('a desktop', () => {
   test.use(DESKTOP);
 
   test('the results are the table, as they were', async ({ page }) => {
+    const urls = requested(page);
     await page.goto(RESULTS);
     const table = tab(page).locator('table#result-table');
     await expect(table).toBeVisible({ timeout: LOAD });
@@ -392,5 +443,7 @@ test.describe('a desktop', () => {
     // The panel at an analysis's share, under the overview: not the phone's list.
     await expect(overview(page)).toBeVisible();
     await expect.poll(() => panelShare(page)).toBeLessThan(0.6);
+    // The summary's count is the phone's alone.
+    expect(urls.filter((url) => COUNTS.test(url) || MAPPING.test(url))).toEqual([]);
   });
 });
