@@ -2,6 +2,8 @@ import { test, expect } from './support/backend';
 import type { Locator, Page, Response } from '@playwright/test';
 import { DESKTOP, PHONES, SMALL_PHONE, expectNoOverflow, phone } from './support/phone';
 import { isArray, isRecord } from './support/json';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 
 // Spec 034, User Story 8, T035 (FR-030): on a phone an analysis's results are
 // a ranked list under a line saying what was run and what it found: each row
@@ -48,12 +50,44 @@ async function answered(response: Response): Promise<Answered[]> {
   });
 }
 
+const HAR_DIR = path.join(__dirname, 'har');
+const ANSWER = /\/AnalysisService\/token\/[^/?]+(\?|$)/;
+
+/** The analysis's answer as these tests recorded it. */
+function recordedAnswer(): Record<string, unknown> {
+  for (const name of readdirSync(HAR_DIR)) {
+    if (!name.startsWith('phone-results--') || !name.endsWith('.har')) continue;
+    const har: unknown = JSON.parse(readFileSync(path.join(HAR_DIR, name), 'utf8'));
+    const log = isRecord(har) && isRecord(har['log']) ? har['log'] : {};
+    for (const entry of isArray(log['entries']) ? log['entries'].filter(isRecord) : []) {
+      const request = isRecord(entry['request']) ? entry['request'] : {};
+      const response = isRecord(entry['response']) ? entry['response'] : {};
+      const content = isRecord(response['content']) ? response['content'] : {};
+      const file = content['_file'];
+      if (!ANSWER.test(String(request['url'])) || typeof file !== 'string') continue;
+      const body: unknown = JSON.parse(readFileSync(path.join(HAR_DIR, file), 'utf8'));
+      if (isRecord(body)) return body;
+    }
+  }
+  throw new Error("no recorded copy of the analysis's answer");
+}
+
+/**
+ * The analysis's answer with its pathways the other way round: the service
+ * sends them in FDR order already, so a list that kept the answer's order
+ * would pass for one sorted.
+ */
+async function answerReversed(page: Page) {
+  const body = recordedAnswer();
+  const pathways = isArray(body['pathways']) ? body['pathways'] : [];
+  await page.route(ANSWER, (route) =>
+    route.fulfill({ json: { ...body, pathways: [...pathways].reverse() } })
+  );
+}
+
 /** The results, opened on a phone, and the analysis's answer they were made from. */
 async function openResults(page: Page): Promise<Answered[]> {
-  const answer = page.waitForResponse(
-    (response) => /\/AnalysisService\/token\/[^/?]+(\?|$)/.test(response.url()),
-    { timeout: LOAD }
-  );
+  const answer = page.waitForResponse((response) => ANSWER.test(response.url()), { timeout: LOAD });
   await page.goto(RESULTS);
   const pathways = await answered(await answer);
   await expect(rows(page).first()).toBeVisible({ timeout: LOAD });
@@ -122,6 +156,7 @@ for (const { name, use } of PHONES) {
     test.use(use);
 
     test('the results are a ranked list under a line of what was run', async ({ page }) => {
+      await answerReversed(page);
       const pathways = await openResults(page);
 
       // What was run and what it found, before the rows.
@@ -133,6 +168,7 @@ for (const { name, use } of PHONES) {
       // The rows: rank, name, FDR and found of total, in the table's order
       // (sort-rows.ts: FDR ascending, ties in the answer's order).
       const ranked = [...pathways].sort((a, b) => a.fdr - b.fdr).slice(0, 20);
+      expect(pathways[0]?.stId, 'the answer in another order').not.toBe(ranked[0]?.stId);
       await expect(rows(page)).toHaveCount(20);
       for (const [i, pathway] of ranked.entries()) {
         const row = rows(page).nth(i);
@@ -229,7 +265,7 @@ for (const { name, use } of PHONES) {
       await row.locator('.phone-row-main').tap();
       await expect(page).toHaveURL(new RegExp(`[?&]select=${first.stId}(&|$)`));
       await expect(row).toHaveClass(/selected/);
-      await expect(row.locator('.phone-row-main')).toHaveAttribute('aria-pressed', 'true');
+      await expect(row.locator('.phone-row-main')).toHaveAttribute('aria-current', 'true');
       await expect.poll(() => panelShare(page)).toBeLessThan(0.6);
       await expect(page).toHaveURL(/\/PathwayBrowser\/?\?/);
 
@@ -239,6 +275,19 @@ for (const { name, use } of PHONES) {
       await expect(page).toHaveURL(
         new RegExp(`/PathwayBrowser/${first.stId}\\?.*analysis=${ANALYSIS}`)
       );
+    });
+
+    test('"Open the pathway" from the list shows the pathway, not the list over it', async ({
+      page,
+    }) => {
+      await openResults(page);
+      const row = rows(page).first();
+      await row.locator('.phone-row-main').tap();
+      await tab(page).getByRole('radio', { name: 'List' }).tap();
+      await expect.poll(() => panelShare(page)).toBeGreaterThan(0.95);
+      await row.getByRole('button', { name: 'Open the pathway' }).tap();
+      await expect(page).toHaveURL(/\/PathwayBrowser\/R-HSA-\d+\?/);
+      await expect.poll(() => panelShare(page)).toBeLessThan(0.6);
     });
 
     test("a row's matches open under it", async ({ page }) => {

@@ -6,7 +6,7 @@
        matched, a line each, in place of a table wider than the screen. -->
   @if (pathwayFoundEntities.status() !== 'error') {
     <ul class="phone-found" aria-label="Identifiers found">
-      @for (found of foundEntities(); track found.id) {
+      @for (found of foundEntities(); track $index) {
         <li>
           <span class="phone-found-id">{{ found.id }}</span>
           @if (found.interactors) {

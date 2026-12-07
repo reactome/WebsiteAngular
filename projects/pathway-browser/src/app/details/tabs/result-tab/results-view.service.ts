@@ -24,6 +24,16 @@ export class ResultsViewService {
   /** Whether the Results tab is shown at phone width. */
   readonly shownOnPhone = signal(false);
 
+  /** The analysis the view was chosen for. */
+  private token: string | undefined;
+
+  /** The results of an analysis shown: the list again when it is another analysis's. */
+  showing(token: string | undefined) {
+    if (token === this.token) return;
+    this.token = token;
+    this.view.set('list');
+  }
+
   /** Whether the details panel takes the whole height for the list. */
   readonly listFills = computed(() => this.shownOnPhone() && this.view() === 'list');
 }

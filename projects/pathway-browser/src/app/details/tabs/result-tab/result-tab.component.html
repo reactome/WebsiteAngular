@@ -58,7 +58,7 @@
           mat-icon-button
           class="phone-filters"
           aria-label="Filters"
-          [class.filter-active]="fdrFilterActive() && !significantOnly()"
+          [class.filter-active]="otherFiltersActive()"
           [matMenuTriggerFor]="filterMenu"
         >
           <mat-icon fontSet="symbols">filter_alt</mat-icon>
@@ -158,7 +158,12 @@
             [crReveal]="selected"
           >
             <div class="phone-row-line">
-              <button type="button" class="phone-row-main" [attr.aria-pressed]="selected" (click)="tapPathway(pathway)">
+              <button
+                type="button"
+                class="phone-row-main"
+                [attr.aria-current]="selected ? 'true' : null"
+                (click)="tapPathway(pathway)"
+              >
                 <span class="phone-rank">{{ row.rank }}</span>
                 <span class="phone-row-text">
                   <span class="phone-name">{{ pathway.name }}</span>
@@ -197,7 +202,7 @@
               </button>
             </div>
             @if (selected) {
-              <button type="button" mat-stroked-button class="phone-open" (click)="visitPathway(pathway)">
+              <button type="button" mat-stroked-button class="phone-open" (click)="openPathway(pathway)">
                 Open the pathway
               </button>
             }

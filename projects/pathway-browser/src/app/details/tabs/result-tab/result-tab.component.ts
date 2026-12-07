@@ -206,6 +206,22 @@ export class ResultTabComponent {
   );
   readonly counted = counted;
 
+  /**
+   * Whether the filter menu filters the list by more than the phone's chip
+   * does, for the Filters button to say so.
+   */
+  readonly otherFiltersActive = computed(
+    () =>
+      (this.fdrFilterActive() && !this.significantOnly()) ||
+      this.sizeFilterActive() ||
+      this.expressionFilterActive() ||
+      this.gsaFilterActive() ||
+      !this.includeGrouping() ||
+      !this.includeDisease() ||
+      this.analysis.resourceFilterActive() ||
+      this.analysis.speciesFilterActive()
+  );
+
   /** The phone's "FDR < 0.05" chip: on when the FDR filter is at 0.05, as the desktop's slider sets it. */
   readonly significantOnly = computed(() => this.fdrValues[this.fdrIndex()] === SIGNIFICANT_FDR);
 
@@ -347,6 +363,8 @@ export class ResultTabComponent {
   constructor() {
     // The viewport sizes the details panel by the phone's List / Overview.
     effect(() => this.resultsView.shownOnPhone.set(this.isPhone()));
+    // Each analysis opens on its list.
+    effect(() => this.resultsView.showing(this.analysis.summary()?.token));
     inject(DestroyRef).onDestroy(() => this.resultsView.shownOnPhone.set(false));
     this.dataSource.sortData = (rows, sort) =>
       sortRows(rows, sort, (row, columnId) => sortKey(valueAtPath(row, columnId)));
@@ -464,11 +482,17 @@ export class ResultTabComponent {
    */
   tapPathway(pathway: Analysis.Pathway) {
     if (pathway.stId === this.data.selectedPathwayStId()) {
-      this.visitPathway(pathway);
+      this.openPathway(pathway);
       return;
     }
     this.selectPathway(pathway);
     this.view.set('overview');
+  }
+
+  /** A pathway opened from the phone's list: its picture shown, not the list over it. */
+  openPathway(pathway: Analysis.Pathway) {
+    this.view.set('overview');
+    this.visitPathway(pathway);
   }
 
   /** The List / Overview switch's choice, a toggle's value (typed `any` by Material). */
