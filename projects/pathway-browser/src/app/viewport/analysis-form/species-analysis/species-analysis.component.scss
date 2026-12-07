@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../../../shared/phone/phone';
 
 :host {
   padding: 20px;
@@ -222,5 +223,36 @@
     width: 32px;
     height: 32px;
     font-size: 32px;
+  }
+}
+
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
+  }
+
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .stepper {
+    flex-shrink: 0;
+    min-height: min(100cqh, 440px);
   }
 }

@@ -33,10 +33,12 @@ import { AbstractControl, FormBuilder, FormControl } from '@angular/forms';
 import { UrlStateService } from '../../../services/url-state.service';
 import { DarkService } from '../../../services/dark.service';
 import { describeAnalysisFailure } from '../analysis-failure';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
 
 @Component({
   selector: 'cr-tissue-analysis',
   imports: [
+    TypeDescriptionComponent,
     MatSelect,
     MatProgressSpinner,
     MatOption,

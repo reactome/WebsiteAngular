@@ -24,10 +24,12 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { DarkService } from '../../../services/dark.service';
 import { IconService } from '../../../services/icon.service';
 import { describeAnalysisFailure } from '../analysis-failure';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
 
 @Component({
   selector: 'cr-species-analysis',
   imports: [
+    TypeDescriptionComponent,
     MatStep,
     MatStepper,
     MatButton,

@@ -6,10 +6,11 @@ import { GsaFormComponent, GsaFormModule } from 'reactome-gsa-form';
 import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
 
 @Component({
   selector: 'cr-quantitative-analysis',
-  imports: [GsaFormModule, MatButton, MatIcon, MatTooltip],
+  imports: [TypeDescriptionComponent, GsaFormModule, MatButton, MatIcon, MatTooltip],
   templateUrl: './quantitative-analysis.component.html',
   styleUrl: './quantitative-analysis.component.scss',
 })
