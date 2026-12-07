@@ -1,6 +1,5 @@
 import { test, expect } from './support/backend';
 import type { Browser, Locator, Page } from '@playwright/test';
-import { readFileSync } from 'node:fs';
 import { RESULT_KEPT } from '../projects/pathway-browser/src/app/shared/share-sheet/share-address';
 import {
   DESKTOP,
@@ -289,9 +288,11 @@ for (const { name, use } of PHONES) {
       await link.tap();
       const file = await download;
       expect(file.suggestedFilename()).toMatch(/\.csv$/);
-      expect(readFileSync(await file.path(), 'utf8').split('\n')[0]).toContain(
-        'Pathway identifier'
-      );
+      // The file the address serves: read through the page, so from the
+      // recording. (Not the saved copy: in CI the browser cancelled it, its
+      // answer replayed by a route, before it reached the disk.)
+      const csv = await page.evaluate(async (url) => (await fetch(url)).text(), sheetCsv ?? '');
+      expect(csv.split('\n')[0]).toContain('Pathway identifier');
 
       // The Download tab's "CSV Result" links the same file.
       await sheet(page).getByRole('button', { name: 'Close' }).tap();
