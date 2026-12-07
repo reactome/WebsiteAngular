@@ -52,8 +52,12 @@ export class DetailsComponent {
 
   obj = this.dataState.selectedElement;
 
-  /** A phone's width, where the legend is a tab of this panel (spec 034, T026). */
-  protected readonly phone = inject(PhoneService).isPhone;
+  /**
+   * The phone's controls, where the legend is a tab of this panel (spec 034,
+   * T026): a phone's width and a finger. A mouse in a narrow window keeps the
+   * legend on the view's edge.
+   */
+  protected readonly phone = inject(PhoneService).phoneControls;
   /** The view's legend, for that tab: none on the overview. */
   protected readonly viewLegend = inject(ViewLegendService).legend;
 
@@ -86,8 +90,8 @@ export class DetailsComponent {
    * The tab names, in the order the template renders them.
    *
    * This has to be derived rather than a fixed list: Results, Expression and
-   * Download are only rendered outside the curator build, and Legend only at a
-   * phone's width, last so that it moves no other. A static array puts
+   * Download are only rendered outside the curator build, and Legend only with
+   * the phone's controls, last so that it moves no other. A static array puts
    * the wrong name against an index as soon as one is absent. It was already
    * wrong that way once -- clicking Results wrote ?tab=expression -- and adding
    * the Expression tab back broke it again, so the ordering here has to mirror
@@ -123,7 +127,7 @@ export class DetailsComponent {
       // Only the fallback itself: a different tab is the reader's click, even
       // when the address had no tab, and that adds a step.
       // So is a tab the panel does not have (Legend, the width now wider than
-      // a phone's; spec 034, T026), which it falls back from.
+      // a phone's or the pointer a mouse; spec 034, T026), which it falls back from.
       const current = untracked(this.state.tab);
       const fallback = current === null ? tab === 'info' : !this.tabs().includes(current);
       if (fallback) this.state.settle(() => this.state.tab.set(tab));

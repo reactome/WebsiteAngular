@@ -129,10 +129,10 @@ A researcher on a phone opens a pathway. The diagram fills the screen under one 
 **Acceptance Scenarios**:
 
 1. **Given** a pathway on a phone, **When** opened, **Then** the diagram takes the screen below one top bar, and no control runs off the screen at 320 px.
-2. **Given** a phone, **When** the diagram is shown, **Then** there is no direction pad, zoom slider or minimap; pinch and drag zoom and move it; one Fit button stays in reach.
+2. **Given** a phone (a phone's width and a finger), **When** the diagram is shown, **Then** there is no direction pad, zoom slider or minimap; pinch and drag zoom and move it; one Fit button stays in reach.
 3. **Given** the top bar's overflow menu, **When** opened, **Then** it holds Analyse, Compare, Perturb, Download and Legend, each doing what its desktop control does.
 4. **Given** the menu button, **When** tapped, **Then** the hierarchy opens from the left over a scrim, with the species, a close button and a search for pathways and reactions; it opens on the current pathway; choosing a pathway closes it and shows that pathway.
-5. **Given** the legend, **When** asked for, **Then** it opens in the details sheet, and nothing sits on the diagram's edge.
+5. **Given** the legend on a phone (a phone's width and a finger), **When** asked for, **Then** it opens in the details sheet, and nothing sits on the diagram's edge. With a mouse at a phone's width the legend stays on the edge, and the menu's Legend slides it out and back.
 6. **Given** a first visit on a phone (P3, optional), **When** the diagram is first shown, **Then** a one-time hint says "Pinch to zoom · tap a molecule", and does not come back once dismissed.
 
 ---
@@ -251,7 +251,7 @@ The results open as a ranked list of pathways, each with its FDR and how many of
 
 - **FR-019**: On a phone the Pathway Browser MUST show the diagram under one top bar (hierarchy button, the pathway's name with species and id, search, overflow menu), with Analyse, Compare, Perturb, Download and Legend in the overflow menu.
 - **FR-020**: The top bar's search icon MUST open the diagram search the toolbar has today.
-- **FR-021**: On a phone the direction pad, zoom slider and minimap MUST be hidden, one Fit button kept, and pinch and drag MUST zoom and move the diagram, the illustration and the overview.
+- **FR-021**: On a phone whose primary pointer is coarse (a phone's width and `pointer: coarse`) the direction pad, zoom slider, minimap and the legend's tab on the view's edge MUST be hidden, one Fit button kept, and pinch and drag MUST zoom and move the diagram, the illustration and the overview. At a phone's width with a fine pointer (a desktop window made narrow, or a page zoomed to 400%, WCAG 1.4.10) the views MUST keep the desktop's controls and edge legend, and have no Fit button: such a reader has no pinch. The rest of the phone layout (top bar, drawer, details) follows the width alone.
 - **FR-022**: The hierarchy MUST open as a drawer from the left over a scrim, with the species, a close button and a search for pathways and reactions, open on the current pathway, and close when a pathway is chosen.
 - **FR-023** (P3, optional): A one-time hint, remembered in the browser only.
 

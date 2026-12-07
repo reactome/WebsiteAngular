@@ -6,8 +6,8 @@ import { Component, output } from '@angular/core';
  * Its corners are the Fit at the centre of the desktop's direction pad.
  *
  * Shown only where the page asks for the phone's controls: hidden by
- * `diagram/_controls.scss`, shown at phone width by its `phone-controls`, which
- * the site includes and the embeddable diagram does not.
+ * `diagram/_controls.scss`, shown at phone width to a finger by its
+ * `phone-controls`, which the site includes and the embeddable diagram does not.
  */
 @Component({
   selector: 'cr-fit-button',

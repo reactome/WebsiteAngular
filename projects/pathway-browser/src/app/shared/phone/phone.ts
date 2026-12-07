@@ -20,6 +20,16 @@ export const PHONE_QUERY = `(max-width: ${PHONE_WIDTH_PX}px)`;
 export const COARSE_POINTER_QUERY = '(pointer: coarse)';
 
 /**
+ * Where the views have the phone's controls (spec 034, FR-021): a phone's width
+ * and a finger. A desktop reader in a narrow window, or zoomed to 400% (WCAG
+ * 1.4.10), points with a mouse and keeps the direction pad, the zoom slider,
+ * the minimap and the legend's tab on the view's edge; a pinch and a drag, and
+ * so a lone Fit button, are a finger's. `_controls.scss`'s `phone-controls`
+ * asks the same.
+ */
+export const PHONE_CONTROLS_QUERY = `${PHONE_QUERY} and ${COARSE_POINTER_QUERY}`;
+
+/**
  * The two signals the phone layout decides by, read live: they change as a
  * phone turns or a window is resized, where a one-time `matchMedia` read kept
  * whatever the page started with. Through the CDK's `BreakpointObserver`, which
@@ -35,6 +45,14 @@ export class PhoneService {
 
   /** Whether the reader points with a finger (`COARSE_POINTER_QUERY`). */
   readonly pointerCoarse: Signal<boolean> = this.live(COARSE_POINTER_QUERY);
+
+  /**
+   * Whether the views have the phone's controls (`PHONE_CONTROLS_QUERY`): Fit
+   * in place of the pad, slider and minimap, and the legend in the details
+   * panel's Legend tab in place of the view's edge. Everything else a phone
+   * changes (the top bar, the drawer, the details' layout) follows `isPhone`.
+   */
+  readonly phoneControls: Signal<boolean> = this.live(PHONE_CONTROLS_QUERY);
 
   private live(query: string): Signal<boolean> {
     // observe() answers at once with the current state, then each change.

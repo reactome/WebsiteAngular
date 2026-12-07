@@ -64,7 +64,7 @@ Each item: the decision, why, and what else was weighed. File paths were checked
 - **Sheet:** the details area of the vertical `angular-split`, given three sizes at phone width (peek: the header's height; half: 50% of the visible height; full: the visible height less the top bar). A drag on its handle moves it and settles at the nearest height; `divider.directive.ts` keeps its keys and ARIA (Home, End, arrows step between the heights). Not `MatBottomSheet`: it is modal and has no heights.
 - **Tap:** cytoscape's `tap` selects as `click` does today; the selection's handler pans the element to the centre of the space above the sheet (`cy.animate` on `pan`) and sets the sheet to half. A tap on the background clears and lowers it. Cytoscape distinguishes a tap from a drag itself; a spec checks a drag selects nothing.
 - **Right-click and double-click:** `cxttap` (the entity popup) gets `taphold` as its touch way; `dblclick` on a sub-pathway and the illustration's `dblclick` become "tap the selected element again" or the sheet's **Open diagram** button; FoamTree's right-click becomes the sheet's **Up a level**. A double tap is never used: the browser zooms on it.
-- **Legend:** at phone width, a tab of the sheet; the right-edge tab is hidden.
+- **Legend:** at phone width with a coarse pointer, a tab of the sheet; the right-edge tab is hidden (FR-021; with a mouse the edge tab stays).
 
 ## R10. Analysis form, results and sharing
 

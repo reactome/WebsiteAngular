@@ -29,7 +29,7 @@ What the end-to-end specs hold the phone layout to. "Phone" is a viewport of 700
 ## Pathway Browser (Stories 5 and 6)
 
 - Top bar: hierarchy button, name (species · stable id), search icon, overflow menu (Analyse, Compare, Perturb, Download, Legend).
-- Hidden: the toolbar's pills, the direction pad, the zoom slider, the minimap, the legend's edge tab.
+- Hidden: the toolbar's pills; and with a coarse pointer only (FR-021), the direction pad, the zoom slider, the minimap and the legend's edge tab, with one Fit button in their place and the legend a tab of the details panel.
 - Drawer: from the left, over a scrim, closes on the scrim, on Escape, on its close button and on choosing a pathway.
 - Sheet heights: `peek` (the panel's header only; the diagram keeps ≥ 80% of the visible height), `half` (50%), `full` (the visible height less the top bar).
 

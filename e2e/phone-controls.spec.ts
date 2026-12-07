@@ -1,12 +1,14 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, expectNoOverflow } from './support/phone';
+import { DESKTOP, PHONE, PHONES, expectNoOverflow } from './support/phone';
 
 // Spec 034, User Story 5, T024 (FR-021): on a phone the Pathway Browser's
 // views have no direction pad, zoom slider or minimap, which covered a third
 // of the diagram; one Fit button stays, and a pinch and a drag zoom and move
 // the diagram, the illustration and the overview, not the page. The Info tab
-// says so. At 1280 px the controls are as they were.
+// says so. At 1280 px the controls are as they were, and so they are at a
+// phone's width with a mouse (a narrow window, or a page zoomed to 400%: WCAG
+// 1.4.10), which has no pinch: the phone's controls are a finger's.
 //
 // The touches are the browser's own (CDP's Input.dispatchTouchEvent), so a
 // pinch the page does not take is one the browser zooms the page with, as a
@@ -202,6 +204,11 @@ async function drag(page: Page, at: Point, by: Point): Promise<void> {
   await cdp.detach();
 }
 
+/** Whether the browser says the reader points with a finger: the emulation, checked. */
+function pointsWithAFinger(page: Page): Promise<boolean> {
+  return page.evaluate(() => matchMedia('(pointer: coarse)').matches);
+}
+
 /** The parts a phone has no room for, in `host`. */
 function desktopControls(host: Locator) {
   return {
@@ -224,6 +231,7 @@ for (const { name: screen, use } of PHONES) {
       }) => {
         await page.goto(view.url);
         await view.ready(page);
+        expect(await pointsWithAFinger(page), 'a finger, as the browser has it').toBe(true);
         const host = page.locator(view.host);
 
         // No pad, slider or minimap: hidden, where the view has them.
@@ -307,6 +315,34 @@ test.describe('a desktop', () => {
       }
       if (view.host === 'cr-diagram') await expect(minimap, 'the minimap').toBeVisible();
       await expect(host.getByRole('button', { name: 'Fit' })).toBeHidden();
+    }
+  });
+});
+
+// A desktop reader in a narrow window, or zoomed to 400% (WCAG 1.4.10): a phone's
+// width, but a mouse, and so the desktop's controls (spec 034, FR-021).
+test.describe('a 390 px window with a mouse', () => {
+  test.use({ ...DESKTOP, viewport: PHONE });
+
+  test('each view keeps its pad, slider, minimap and edge legend, and has no Fit button', async ({
+    page,
+  }) => {
+    for (const view of VIEWS) {
+      await page.goto(view.url);
+      await view.ready(page);
+      expect(await pointsWithAFinger(page), 'a mouse, as the browser has it').toBe(false);
+      const host = page.locator(view.host);
+      const { slider, pad, minimap } = desktopControls(host);
+      if (view.host !== 'cr-reacfoam') {
+        await expect(slider, `${view.name}'s slider`).toBeVisible();
+        await expect(pad, `${view.name}'s pad`).toBeVisible();
+        await expect(host.locator('#legend-handle'), `${view.name}'s edge legend`).toBeVisible();
+      }
+      if (view.host === 'cr-diagram') await expect(minimap, 'the minimap').toBeVisible();
+      await expect(host.getByRole('button', { name: 'Fit' })).toBeHidden();
+      // Nor a sentence naming Fit (FR-009). A guard: the sentence is among the
+      // touch words, which a mouse does not get either way.
+      await expect(page.locator('cr-info-tab')).not.toContainText('Fit resets the view');
     }
   });
 });

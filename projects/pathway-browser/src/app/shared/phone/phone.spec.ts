@@ -3,7 +3,8 @@
  * or a window resized changes them, and the viewport's layout with them.
  *
  * jsdom has no `matchMedia`, so a small one stands in: it answers the two kinds
- * of query these signals ask, `(max-width: Npx)` and `(pointer: coarse)`, for
+ * of query these signals ask, `(max-width: Npx)` and `(pointer: coarse)`, and
+ * the two joined by `and`, for
  * a window whose width and pointer the test sets, and tells each query's
  * listeners when its answer changes, as a browser does.
  */
@@ -12,7 +13,13 @@ import { join } from 'node:path';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { followPhone } from '../../viewport/layout';
-import { COARSE_POINTER_QUERY, PHONE_QUERY, PHONE_WIDTH_PX, PhoneService } from './phone';
+import {
+  COARSE_POINTER_QUERY,
+  PHONE_CONTROLS_QUERY,
+  PHONE_QUERY,
+  PHONE_WIDTH_PX,
+  PhoneService,
+} from './phone';
 
 type Listener = (this: MediaQueryList, event: MediaQueryListEvent) => unknown;
 
@@ -62,6 +69,8 @@ class FakeWindow {
   ) {}
 
   private answer(media: string): boolean {
+    const both = media.split(' and ');
+    if (both.length > 1) return both.every((part) => this.answer(part));
     const maxWidth = /^\(max-width: (\d+)px\)$/.exec(media);
     if (maxWidth) return this.width <= Number(maxWidth[1]);
     if (media === '(pointer: coarse)') return this.coarse;
@@ -160,6 +169,38 @@ describe('pointerCoarse', () => {
     fake.point(false);
     await changes();
     expect(phone.pointerCoarse()).toBe(false);
+  });
+});
+
+describe('phoneControls', () => {
+  it("asks for a phone's width and a finger, both", () => {
+    expect(PHONE_CONTROLS_QUERY).toBe('(max-width: 700px) and (pointer: coarse)');
+  });
+
+  it('is a narrow window with a finger, not a narrow one with a mouse or a wide one with a finger', () => {
+    expect(start(390, true).phoneControls()).toBe(true);
+    TestBed.resetTestingModule();
+    const mouse = start(390, false);
+    expect(mouse.phoneControls()).toBe(false);
+    expect(mouse.isPhone()).toBe(true);
+    TestBed.resetTestingModule();
+    expect(start(1024, true).phoneControls()).toBe(false);
+  });
+
+  it('follows a change of pointer and of width', async () => {
+    const phone = start(390, false);
+    expect(phone.phoneControls()).toBe(false);
+    fake.point(true);
+    await changes();
+    expect(phone.phoneControls()).toBe(true);
+    fake.resize(1024);
+    await changes();
+    expect(phone.phoneControls()).toBe(false);
+  });
+
+  it('is what the stylesheet asks of phone-controls', () => {
+    const scss = readFileSync(join(__dirname, '../../diagram/_controls.scss'), 'utf8');
+    expect(scss).toContain('@media (max-width: phone.$phone-width) and (pointer: coarse)');
   });
 });
 

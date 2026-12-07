@@ -1879,6 +1879,18 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     legend.zoomingEnabled(false);
   }
 
+  /** The view, whose height sizes the legend (the template's `legendWidth`). */
+  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
+
+  /**
+   * The legend tab's own toggle, at the width its button passes, for a control
+   * outside this view: the Pathway Browser's menu at a phone's width with a
+   * mouse (spec 034, T023, FR-021), where the legend stays on the edge.
+   */
+  toggleLegendAtItsWidth() {
+    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
+  }
+
   toggleLegend(legendWidth: number) {
     this.animateLegend.set(true);
     if (this.legendPosition().x <= -legendWidth + 5) this.legendPosition.set({ x: 0, y: 0 });

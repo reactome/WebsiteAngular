@@ -64,7 +64,7 @@
   }
 
   // The phone's one control (spec 034, FR-021), hidden until `phone-controls`
-  // below shows it: the embeddable diagram, whose controls are its partner's
+  // below shows it to a finger: the embeddable diagram, whose controls are its partner's
   // page's to size, keeps those it has.
   cr-fit-button {
     display: none;
@@ -75,8 +75,11 @@
 // which covered a third of a diagram on a phone's screen; a pinch and a drag do
 // their work, and one Fit button (`cr-fit-button`) stays. The site's, after
 // `diagram-controls`; not the embeddable diagram's.
+// A phone's width and a finger, as `PhoneService.phoneControls` asks
+// (`PHONE_CONTROLS_QUERY`): a desktop reader in a narrow window or zoomed to
+// 400% (WCAG 1.4.10) has no pinch, and keeps the desktop's controls.
 @mixin phone-controls() {
-  @media (max-width: phone.$phone-width) {
+  @media (max-width: phone.$phone-width) and (pointer: coarse) {
     cr-diagram,
     cr-ehld {
       #controls {

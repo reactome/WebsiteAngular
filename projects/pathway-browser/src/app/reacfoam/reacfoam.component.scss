@@ -21,9 +21,10 @@
   height: 100%;
 }
 
-// The Fit button's place, on a phone only: the map's own box (spec 034,
-// FR-021). Elsewhere the flag banner keeps the box it centres on.
-@media (max-width: phone.$phone-width) {
+// The Fit button's place, where there is one (a phone's width and a finger,
+// as `phone-controls` asks): the map's own box (spec 034, FR-021). Elsewhere
+// the flag banner keeps the box it centres on.
+@media (max-width: phone.$phone-width) and (pointer: coarse) {
   :host {
     position: relative;
   }
