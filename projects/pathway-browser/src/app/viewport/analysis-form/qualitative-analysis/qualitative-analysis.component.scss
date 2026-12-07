@@ -1,5 +1,6 @@
 @use '@angular/material' as mat;
 @use '../../../shared/phone/phone';
+@use '../phone-steps';
 
 :host {
   padding: 20px;
@@ -535,6 +536,117 @@
 
       &:active {
         background: var(--surface5);
+      }
+    }
+  }
+}
+
+// A phone's footer and steps' header (spec 034, T033).
+@media (max-width: phone.$phone-width) {
+  @include phone-steps.steps;
+}
+
+// A phone's options step (spec 034, T033): a note on what will be analysed,
+// then the options as cards one above the other, each a switch, its sentence
+// and "Explanation", which shows the desktop card's explanation under it.
+@media (max-width: phone.$phone-width) {
+  .phone-options {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .analysed-note {
+    margin: 0;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface1);
+    color: var(--on-surface);
+    font: var(--mat-sys-body-medium);
+  }
+
+  .option-card {
+    padding: 4px 16px;
+    border: 1px solid var(--outline);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--on-surface);
+
+    &.checked {
+      border-color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+      background: var(--surface5);
+    }
+
+    // The switch and its name across the card, the name first
+    // (`labelPosition="before"`), the whole row a finger's target.
+    .option-switch {
+      display: block;
+
+      ::ng-deep .mdc-form-field {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+        width: 100%;
+
+        label {
+          flex: 1 1 auto;
+          padding: 0;
+          font: var(--mat-sys-title-medium);
+          cursor: pointer;
+        }
+      }
+    }
+
+    .option-sentence {
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+      color: var(--on-surface-variant);
+    }
+
+    .explanation-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 4px;
+      margin-inline-start: -4px;
+      border: 0;
+      background: none;
+      color: var(--primary);
+      font: var(--mat-sys-label-large);
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+    }
+
+    // As "More about this" draws it: down when closed, up when open.
+    .chevron {
+      width: 7px;
+      height: 7px;
+      margin-bottom: 4px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+    }
+
+    .explanation-toggle[aria-expanded='true'] > .chevron {
+      margin-bottom: -4px;
+      transform: rotate(-135deg);
+    }
+
+    .explanation {
+      padding-bottom: 8px;
+      font: var(--mat-sys-body-medium);
+
+      p {
+        margin: 0 0 8px;
       }
     }
   }

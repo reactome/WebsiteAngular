@@ -19,7 +19,7 @@
   </cr-type-description>
 </div>
 
-<mat-stepper linear class="stepper">
+<mat-stepper linear class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step [stepControl]="dataStepForm">
     <ng-template matStepLabel>Data</ng-template>
     @let rows = (table.dataRowCount$ | async) ?? 0;
@@ -129,98 +129,175 @@
 
   <mat-step>
     <ng-template matStepLabel>Options</ng-template>
-    <div class="options-wrapper">
-      <div class="options-container">
-        <div
-          class="card-checkbox flex-one"
-          role="checkbox"
-          tabindex="0"
-          aria-labelledby="option-project-to-human"
-          aria-describedby="option-project-to-human-description"
-          [attr.aria-checked]="projectToHuman()"
-          [class.checked]="projectToHuman()"
-          (click)="toggle(projectToHuman)"
-          (keydown.space)="toggleByKey($event, projectToHuman)"
-          (keydown.enter)="toggleByKey($event, projectToHuman)"
-        >
-          <div class="card-content">
-            <div class="header">
-              <p class="title" id="option-project-to-human">Project to Human</p>
-              <p class="description" id="option-project-to-human-description">
-                All non-human identifiers are converted to their human equivalents
-              </p>
+    <!-- Each option's sentence and explanation, the desktop's cards' and a phone's alike. -->
+    <ng-template #projectToHumanSentence
+      >All non-human identifiers are converted to their human equivalents</ng-template
+    >
+    <ng-template #projectToHumanExplanation>
+      <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).</p>
+      <p>
+        Reactome curates human pathways and <u>infers</u> their existence in other species using orthology information
+        from the <u>PANTHER knowledge base</u>.
+      </p>
+      <p>
+        When this option is selected, all non-human identifiers in your sample are mapped to their human equivalents
+        before the analysis is performed.
+      </p>
+    </ng-template>
+    <ng-template #includeInteractorsSentence
+      >IntAct interactors are used to increase the analysis background</ng-template
+    >
+    <ng-template #includeInteractorsExplanation>
+      <p>Selecting this option will take interactors into account when performing the analysis.</p>
+      <p>Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to identify interactors.</p>
+      <p>
+        Curated entities and interactors backgrounds may overlap (e.g. entities can interact with themselves (dimers) or
+        with other entities in the diagram).
+      </p>
+      <p>
+        The analysis result uses the union of both backgrounds. Entities in the overlapping area are only counted once.
+      </p>
+    </ng-template>
+    @if (isPhone()) {
+      <!-- A phone (spec 034, T033): the options as cards one above the other,
+           each a switch, its sentence and its explanation behind "Explanation". -->
+      @let identifiers = (table.dataRowCount$ | async) ?? 0;
+      <div class="phone-options">
+        <p class="analysed-note" role="status">{{ analysedNote(identifiers) }}</p>
+        <section class="option-card" [class.checked]="projectToHuman()">
+          <mat-slide-toggle
+            id="phone-option-project-to-human"
+            class="option-switch"
+            labelPosition="before"
+            [checked]="projectToHuman()"
+            (change)="projectToHuman.set($event.checked)"
+            aria-describedby="phone-option-project-to-human-sentence"
+            >Project to Human</mat-slide-toggle
+          >
+          <p class="option-sentence" id="phone-option-project-to-human-sentence">
+            <ng-container [ngTemplateOutlet]="projectToHumanSentence" />
+          </p>
+          <button
+            type="button"
+            class="explanation-toggle"
+            aria-controls="phone-option-project-to-human-explanation"
+            [attr.aria-expanded]="projectToHumanExplained()"
+            (click)="toggle(projectToHumanExplained)"
+          >
+            Explanation
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+          <div class="explanation" id="phone-option-project-to-human-explanation" [hidden]="!projectToHumanExplained()">
+            <ng-container [ngTemplateOutlet]="projectToHumanExplanation" />
+          </div>
+        </section>
+        <section class="option-card" [class.checked]="includeInteractors()">
+          <mat-slide-toggle
+            id="phone-option-include-interactors"
+            class="option-switch"
+            labelPosition="before"
+            [checked]="includeInteractors()"
+            (change)="includeInteractors.set($event.checked)"
+            aria-describedby="phone-option-include-interactors-sentence"
+            >Include Interactors</mat-slide-toggle
+          >
+          <p class="option-sentence" id="phone-option-include-interactors-sentence">
+            <ng-container [ngTemplateOutlet]="includeInteractorsSentence" />
+          </p>
+          <button
+            type="button"
+            class="explanation-toggle"
+            aria-controls="phone-option-include-interactors-explanation"
+            [attr.aria-expanded]="includeInteractorsExplained()"
+            (click)="toggle(includeInteractorsExplained)"
+          >
+            Explanation
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+          <div
+            class="explanation"
+            id="phone-option-include-interactors-explanation"
+            [hidden]="!includeInteractorsExplained()"
+          >
+            <ng-container [ngTemplateOutlet]="includeInteractorsExplanation" />
+          </div>
+        </section>
+      </div>
+    } @else {
+      <div class="options-wrapper">
+        <div class="options-container">
+          <div
+            class="card-checkbox flex-one"
+            role="checkbox"
+            tabindex="0"
+            aria-labelledby="option-project-to-human"
+            aria-describedby="option-project-to-human-description"
+            [attr.aria-checked]="projectToHuman()"
+            [class.checked]="projectToHuman()"
+            (click)="toggle(projectToHuman)"
+            (keydown.space)="toggleByKey($event, projectToHuman)"
+            (keydown.enter)="toggleByKey($event, projectToHuman)"
+          >
+            <div class="card-content">
+              <div class="header">
+                <p class="title" id="option-project-to-human">Project to Human</p>
+                <p class="description" id="option-project-to-human-description">
+                  <ng-container [ngTemplateOutlet]="projectToHumanSentence" />
+                </p>
+              </div>
+              <div class="illustration" [innerHTML]="projectToHumanIllustration | async | safe: 'html' : true"></div>
+              <div class="explanations">
+                <p class="title">Explanations</p>
+                <ng-container [ngTemplateOutlet]="projectToHumanExplanation" />
+              </div>
             </div>
-            <div class="illustration" [innerHTML]="projectToHumanIllustration | async | safe: 'html' : true"></div>
-            <div class="explanations">
-              <p class="title">Explanations</p>
-              <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).</p>
-              <p>
-                Reactome curates human pathways and <u>infers</u> their existence in other species using orthology
-                information from the <u>PANTHER knowledge base</u>.
-              </p>
-              <p>
-                When this option is selected, all non-human identifiers in your sample are mapped to their human
-                equivalents before the analysis is performed.
-              </p>
+            <div class="selection-indicator" [class.checked]="projectToHuman()">
+              @if (projectToHuman()) {
+                <mat-icon>check</mat-icon>
+              }
             </div>
           </div>
-          <div class="selection-indicator" [class.checked]="projectToHuman()">
-            @if (projectToHuman()) {
-              <mat-icon>check</mat-icon>
-            }
-          </div>
-        </div>
-        <div
-          class="card-checkbox flex-one"
-          role="checkbox"
-          tabindex="0"
-          aria-labelledby="option-include-interactors"
-          aria-describedby="option-include-interactors-description"
-          [attr.aria-checked]="includeInteractors()"
-          [class.checked]="includeInteractors()"
-          (click)="toggle(includeInteractors)"
-          (keydown.space)="toggleByKey($event, includeInteractors)"
-          (keydown.enter)="toggleByKey($event, includeInteractors)"
-          (mouseenter)="interactorsIllustrationLottie?.play()"
-          (focusin)="interactorsIllustrationLottie?.play()"
-          (mouseleave)="interactorsIllustrationLottie?.pause()"
-          (focusout)="interactorsIllustrationLottie?.pause()"
-        >
-          <div class="card-content">
-            <div class="header">
-              <p class="title" id="option-include-interactors">Include Interactors</p>
-              <p class="description" id="option-include-interactors-description">
-                IntAct interactors are used to increase the analysis background
-              </p>
-            </div>
+          <div
+            class="card-checkbox flex-one"
+            role="checkbox"
+            tabindex="0"
+            aria-labelledby="option-include-interactors"
+            aria-describedby="option-include-interactors-description"
+            [attr.aria-checked]="includeInteractors()"
+            [class.checked]="includeInteractors()"
+            (click)="toggle(includeInteractors)"
+            (keydown.space)="toggleByKey($event, includeInteractors)"
+            (keydown.enter)="toggleByKey($event, includeInteractors)"
+            (mouseenter)="interactorsIllustrationLottie?.play()"
+            (focusin)="interactorsIllustrationLottie?.play()"
+            (mouseleave)="interactorsIllustrationLottie?.pause()"
+            (focusout)="interactorsIllustrationLottie?.pause()"
+          >
+            <div class="card-content">
+              <div class="header">
+                <p class="title" id="option-include-interactors">Include Interactors</p>
+                <p class="description" id="option-include-interactors-description">
+                  <ng-container [ngTemplateOutlet]="includeInteractorsSentence" />
+                </p>
+              </div>
 
-            <div class="illustration">
-              <canvas #interactorsIllustration></canvas>
+              <div class="illustration">
+                <canvas #interactorsIllustration></canvas>
+              </div>
+              <div class="explanations">
+                <p class="title">Explanations</p>
+                <ng-container [ngTemplateOutlet]="includeInteractorsExplanation" />
+              </div>
             </div>
-            <div class="explanations">
-              <p class="title">Explanations</p>
-              <p>Selecting this option will take interactors into account when performing the analysis.</p>
-              <p>
-                Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to identify interactors.
-              </p>
-              <p>
-                Curated entities and interactors backgrounds may overlap (e.g. entities can interact with themselves
-                (dimers) or with other entities in the diagram).
-              </p>
-              <p>
-                The analysis result uses the union of both backgrounds. Entities in the overlapping area are only
-                counted once.
-              </p>
+            <div class="selection-indicator" [class.checked]="includeInteractors()">
+              @if (includeInteractors()) {
+                <mat-icon>check</mat-icon>
+              }
             </div>
-          </div>
-          <div class="selection-indicator" [class.checked]="includeInteractors()">
-            @if (includeInteractors()) {
-              <mat-icon>check</mat-icon>
-            }
           </div>
         </div>
       </div>
-    </div>
+    }
 
     <div class="stepper-controls">
       <button type="button" mat-stroked-button matStepperPrevious>Previous</button>
