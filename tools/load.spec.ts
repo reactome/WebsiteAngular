@@ -30,6 +30,7 @@ const SERVICES = [
   'orcid-stub',
   'phone',
   'icons',
+  'har-check',
 ];
 
 /**

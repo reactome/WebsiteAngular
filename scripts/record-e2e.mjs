@@ -1,5 +1,6 @@
 /**
- * Record the e2e backend fixtures, then drop what nothing references.
+ * Record the e2e backend fixtures, then drop what nothing references and put
+ * placeholder people in place of real ones (tools/har-check/people.ts).
  *
  * Playwright writes each response body beside the HAR as a content-addressed
  * file, and writes the HAR index when the browser context closes. A test that
@@ -20,6 +21,14 @@ const run = spawnSync('npx', ['playwright', 'test', '--project=code', ...process
 });
 
 spawnSync('node', [path.join(import.meta.dirname, 'trim-har.mjs')], { stdio: 'inherit' });
+// Placeholder people for real ones, before anything is committed: the
+// recordings are real answers, and this repository is public. A failure here
+// fails the recording, and tools/har-check/people.spec.ts refuses one anyway.
+const people = spawnSync(
+  'node',
+  [path.join(import.meta.dirname, '..', 'tools', 'har-check', 'scrub-people.ts')],
+  { stdio: 'inherit' }
+);
 // Says at once if this recording caught an answer cut off mid-response, rather
 // than leaving it for CI.
 const check = spawnSync('node', [path.join(import.meta.dirname, 'check-har.mjs')], {
@@ -28,4 +37,4 @@ const check = spawnSync('node', [path.join(import.meta.dirname, 'check-har.mjs')
 
 // The recording's failure first; a killed recording (no status) is a failure too.
 const recorded = run.status ?? 1;
-process.exit(recorded || (check.status ?? 1));
+process.exit(recorded || (people.status ?? 1) || (check.status ?? 1));

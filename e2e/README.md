@@ -50,8 +50,28 @@ so check what is there, or point at your own:
 
 ```bash
 npx ng serve --port 4253 --host 127.0.0.1
-E2E_RECORD=1 E2E_BASE_URL=http://127.0.0.1:4253 npx playwright test --project=code
+E2E_BASE_URL=http://127.0.0.1:4253 node scripts/record-e2e.mjs
 ```
+
+Record through `scripts/record-e2e.mjs` (which `npm run e2e:record` runs, and
+which passes its arguments on to Playwright), not `E2E_RECORD=1 npx playwright
+test` by hand: after recording it trims the HARs, checks them, and puts
+**placeholder people** in place of real ones.
+
+## Placeholder people
+
+The recordings are real answers, and real answers name real people: the
+authors of every cited paper, the curators and reviewers of every event, the
+contributors the contents pages list, an icon's curator. This repository is
+public, so its test data names placeholder people only.
+`tools/har-check/scrub-people.ts` (run by the recorder, and safe to run again)
+makes each person `Person <dbId>`, firstname `Placeholder`, initial `P`, with a
+placeholder ORCID iD and project; rebuilds each InstanceEdit's name from its
+authors' placeholders; and renames each changed body to its new hash.
+`tools/har-check/people.spec.ts`, in the unit tests, refuses a recording with a
+name field that is not a placeholder. A test asserts the placeholder
+(`Person 69596, P`), never a real name. Free text that cites people
+(summations, paper titles) is left as recorded.
 
 ## Running less than all of it
 

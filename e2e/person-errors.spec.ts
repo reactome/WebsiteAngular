@@ -67,7 +67,7 @@ test.describe('The person page', () => {
     const thrown = collectThrown(page);
     await answer(page, person(AUTHOR, 'reviewedReactions'), 500);
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
+    await expect(heading(page)).toHaveText('Person 69596, P', { timeout: LOAD });
     await expect(page.locator('.event-section', { hasText: 'Authored Pathways' })).toBeVisible({
       timeout: LOAD,
     });
@@ -93,8 +93,8 @@ test.describe('The person page', () => {
 
   test('names the contributor in the breadcrumb', async ({ page }) => {
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
-    await expect(page.locator('app-breadcrumb')).toContainText('Hoffmann, I');
+    await expect(heading(page)).toHaveText('Person 69596, P', { timeout: LOAD });
+    await expect(page.locator('app-breadcrumb')).toContainText('Person 69596, P');
   });
 
   test("shows the contributor navigated to, not the previous one's late answers", async ({
@@ -121,7 +121,7 @@ test.describe('The person page', () => {
       history.pushState({}, '', `/content/detail/person/${id}`);
       dispatchEvent(new PopStateEvent('popstate', { state: {} }));
     }, AUTHOR);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
+    await expect(heading(page)).toHaveText('Person 69596, P', { timeout: LOAD });
     const authored = page.locator('.event-section', { hasText: 'Authored Pathways' });
     await expect(authored).toBeVisible({ timeout: LOAD });
 
@@ -135,10 +135,10 @@ test.describe('The person page', () => {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     );
-    await expect(heading(page)).toHaveText('Hoffmann, I');
+    await expect(heading(page)).toHaveText('Person 69596, P');
     await expect(authored).toBeVisible();
     // Nor is the first contributor's name added to the breadcrumb.
-    await expect(page.locator('app-breadcrumb')).toContainText('Hoffmann, I');
-    await expect(page.locator('app-breadcrumb')).not.toContainText('Wang, X');
+    await expect(page.locator('app-breadcrumb')).toContainText('Person 69596, P');
+    await expect(page.locator('app-breadcrumb')).not.toContainText('Person 9613781, P');
   });
 });

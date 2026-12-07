@@ -17,7 +17,7 @@ test('Cite us opens the citation for the pathway on screen, and closes', async (
       contentType: 'application/json',
       body: JSON.stringify({
         pathwayCitation:
-          "Yen, T.J. ,Khanna, K.K. ,Hoffmann, I. ,Walworth, N. & O'Donnell, M. (2005). Cell Cycle Checkpoints. Reactome, 97, https://reactome.org/content/detail/R-HSA-69620",
+          'Person 8856116, P., Person 5682172, P., Person 69596, P., Person 68872, P. & Person 68866, P. (2005). Cell Cycle Checkpoints. Reactome, 97, https://reactome.org/content/detail/R-HSA-69620',
         imageCitation:
           'Image Citation for Cell Cycle Checkpoints. Reactome, 97, https://reactome.org/content/detail/R-HSA-69620',
       }),
