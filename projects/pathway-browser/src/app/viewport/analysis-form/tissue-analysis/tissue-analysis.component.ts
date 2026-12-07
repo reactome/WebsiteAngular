@@ -99,10 +99,11 @@ export class TissueAnalysisComponent {
   }
 
   /**
-   * On a phone a tissue is dragged after a press and hold, so a finger can
-   * scroll the form across the lists; a tap still moves it, as a click does.
+   * On a phone a finger drags a tissue after a press and hold, so it can scroll
+   * the form across the lists; a tap still moves it, as a click does. A mouse
+   * drags at once, at any width.
    */
-  readonly dragDelay = computed(() => (this.isPhone() ? 400 : 0));
+  readonly dragDelay = computed(() => (this.isPhone() ? { touch: 400, mouse: 0 } : 0));
 
   readonly lottieCanvas = viewChild<ElementRef<HTMLCanvasElement>>('lottie');
   readonly theme = computed(() => (this.darkService.isDark() ? 'dark' : 'light'));
@@ -251,12 +252,19 @@ export class TissueAnalysisComponent {
     const toAvailable = event.container === this.availableList();
     const from = [...(fromAvailable ? this.availableTissues() : this.selectedTissues())];
     const tissue = from[event.previousIndex];
+    // A phone's list showing its first rows: dropped past them, a tissue would
+    // land out of sight, so it lands on the last row shown.
+    const shownAll = toAvailable ? this.allAvailable() : this.allSelected();
+    const currentIndex =
+      this.isPhone() && !shownAll
+        ? Math.min(event.currentIndex, PREVIEW_ROWS - 1)
+        : event.currentIndex;
     if (event.previousContainer === event.container) {
-      moveItemInArray(from, event.previousIndex, event.currentIndex);
+      moveItemInArray(from, event.previousIndex, currentIndex);
       (toAvailable ? this.availableTissues : this.selectedTissues).set(from);
     } else {
       const to = [...(toAvailable ? this.availableTissues() : this.selectedTissues())];
-      transferArrayItem(from, to, event.previousIndex, event.currentIndex);
+      transferArrayItem(from, to, event.previousIndex, currentIndex);
       (fromAvailable ? this.availableTissues : this.selectedTissues).set(from);
       (toAvailable ? this.availableTissues : this.selectedTissues).set(to);
     }

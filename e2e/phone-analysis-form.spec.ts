@@ -455,10 +455,12 @@ for (const { name: screen, use } of PHONES) {
       expect(opened.height, 'the table as high as the list, to 200 rows').toBeGreaterThanOrEqual(
         (Math.min(rows.length + 1, 200) + 1) * 25
       );
-      const hundredth = cell(page, 1, 100);
-      await expect(hundredth).toHaveText(rows[99] ?? '');
-      const row = await boxOf(hundredth);
-      expect(row.y + row.height, 'the hundredth row shown').toBeLessThanOrEqual(
+      // Each row drawn to the last shown, not only those near the top.
+      const shownRows = Math.min(rows.length, 200);
+      const last = cell(page, 1, shownRows);
+      await expect(last).toHaveText(rows[shownRows - 1] ?? '');
+      const row = await boxOf(last);
+      expect(row.y + row.height, 'the last shown row inside the table').toBeLessThanOrEqual(
         opened.y + opened.height
       );
       await button.tap();
@@ -498,18 +500,33 @@ for (const { name: screen, use } of PHONES) {
       await expect(cell(page, 1, 1)).toHaveText('');
       await expect(next).toBeDisabled();
 
-      // Paste: the clipboard's thirty lines from the first cell down.
+      // Paste: the clipboard's lines from the first cell down, the count right.
       await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+      const older = Array.from({ length: 32 }, (_, i) => `OLD${i + 1}`);
+      await page.evaluate((text) => navigator.clipboard.writeText(text), older.join('\n'));
+      await toolbar(page).getByRole('button', { name: 'Paste' }).tap();
+      await expectFirstCells(page, older);
+      await expect(moreRows(page)).toHaveText('27 more rows');
+      await expect(next).toBeEnabled();
+      // Again, at the selection the first paste left: the thirty over the first
+      // thirty, and the line break that ends them blanking nothing under them.
       await page.evaluate((text) => navigator.clipboard.writeText(text), PASTED);
       await toolbar(page).getByRole('button', { name: 'Paste' }).tap();
       await expectFirstCells(page, THIRTY);
-      await expect(moreRows(page)).toHaveText('25 more rows');
-      await expect(dataStep(page).locator('.paste-hint')).toHaveCount(0);
-      await expect(next).toBeEnabled();
+      await expect(dataStep(page).locator('.paste-hint')).toBeEmpty();
       await moreRows(page).tap();
-      // The line break that ends the text blanks nothing under the list.
       await expect(cell(page, 1, 30)).toHaveText('GENE30');
-      await expect(cell(page, 1, 31)).toHaveText('');
+      await expect(cell(page, 1, 31)).toHaveText('OLD31');
+      await expect(moreRows(page)).toHaveText('Show the first 5 rows');
+      await moreRows(page).tap();
+      await expect(moreRows(page)).toHaveText('27 more rows');
+
+      // An empty clipboard pastes nothing, and says so.
+      await page.evaluate(() => navigator.clipboard.writeText(''));
+      await toolbar(page).getByRole('button', { name: 'Paste' }).tap();
+      await expect(dataStep(page).locator('.paste-hint')).toHaveText(/no text/);
+      await expect(cell(page, 1, 1)).toHaveText('GENE1');
+      await expect(moreRows(page)).toHaveText('27 more rows');
       await expectNoOverflow(page);
     });
 
@@ -549,7 +566,12 @@ for (const { name: screen, use } of PHONES) {
         expect(box.height, `species ${i + 1}, a touch target`).toBeGreaterThanOrEqual(44);
         const name = chip.locator('.species-name');
         expect(
-          await name.evaluate((e) => e.getClientRects().length),
+          // The lines its text is laid out on, not the boxes of its element.
+          await name.evaluate((e) => {
+            const range = document.createRange();
+            range.selectNodeContents(e);
+            return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+          }),
           `species ${i + 1}'s name on one line`
         ).toBe(1);
       }

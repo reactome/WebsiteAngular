@@ -1,4 +1,5 @@
 import {
+  afterRenderEffect,
   AfterViewInit,
   Component,
   computed,
@@ -14,6 +15,7 @@ import {
   TrackByFunction,
   viewChild,
   inject,
+  untracked,
 } from '@angular/core';
 import { Settings } from '../../model/table.model';
 import { Clipboard } from '@angular/cdk/clipboard';
@@ -232,6 +234,14 @@ export class TableComponent implements OnInit, OnChanges, AfterViewInit, OnDestr
       ],
     });
     this.settings = toSignal(this.tableStore.settings$);
+    // The virtual scroll measures its viewport only when made and when the
+    // window is resized. A height changed by an input (maxHeight, a phone's
+    // "N more rows") is measured again here, or the rows past the old height's
+    // buffer were never drawn.
+    afterRenderEffect(() => {
+      this.height();
+      untracked(() => this.viewport().checkViewportSize());
+    });
   }
 
   // Cleared on destroy: the viewport query is required and the table sits

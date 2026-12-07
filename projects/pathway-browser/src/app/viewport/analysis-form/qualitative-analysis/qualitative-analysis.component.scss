@@ -484,6 +484,12 @@
     border-top: 1px solid var(--outline);
     font: var(--mat-sys-body-small);
     color: var(--on-surface-variant);
+
+    // Drawn, but nothing to see, until there is a note.
+    &:empty {
+      padding: 0;
+      border: none;
+    }
   }
 
   .example-chips {

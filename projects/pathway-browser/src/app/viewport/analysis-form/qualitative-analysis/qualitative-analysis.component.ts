@@ -25,7 +25,7 @@ import { HttpClient } from '@angular/common/http';
 import { describeAnalysisFailure } from '../analysis-failure';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
-import { map, switchMap, take } from 'rxjs';
+import { map, skip, switchMap, take } from 'rxjs';
 import { AsyncPipe } from '@angular/common';
 import { SafePipe } from '../../../pipes/safe.pipe';
 import { AnalysisService } from '../../../services/analysis.service';
@@ -138,8 +138,11 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
     return moreRowsLabel(rows, this.allRows());
   }
 
-  /** Shown once the clipboard could not be read, saying how to paste instead. */
-  readonly pasteHint = signal(false);
+  /**
+   * What a phone's Paste could not do, and what to do instead; empty
+   * otherwise. Its live region is always drawn, so a change is announced.
+   */
+  readonly pasteNote = signal('');
 
   /**
    * A phone's table, as high as the column names and the first rows, or, with
@@ -160,25 +163,37 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
    * phone's own menu, which the table takes as it always has.
    */
   async paste() {
-    this.pasteHint.set(false);
+    this.pasteNote.set('');
     const text = await readClipboard();
     if (text === undefined) {
-      this.pasteHint.set(true);
+      this.pasteNote.set(
+        'This browser did not let the page read the clipboard. Press and hold the selected cell, then choose Paste.'
+      );
       this.table().focusForPaste();
       return;
     }
+    // Nothing, or no text (a picture): pasting it would blank the first cell.
+    if (text === '') {
+      this.pasteNote.set('The clipboard holds no text to paste.');
+      return;
+    }
+    this.allRows.set(false);
     this.table().pasteText(text);
   }
 
-  clear() {
-    this.pasteHint.set(false);
+  /** A new list: shown from its first rows, with no note on the last paste. */
+  private startAfresh() {
+    this.pasteNote.set('');
     this.allRows.set(false);
+  }
+
+  clear() {
+    this.startAfresh();
     this.table().clear();
   }
 
   loadExample(exampleId: string) {
-    this.pasteHint.set(false);
-    this.allRows.set(false);
+    this.startAfresh();
     this.http
       .get(`assets/data/analysis-examples/${exampleId}.tsv`, { responseType: 'text' })
       .subscribe((res) => {
@@ -271,11 +286,17 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
       )
     );
     this.dataStepForm.updateValueAndValidity();
+    // A paste from the phone's own menu, after the note on how to make one.
+    this.table()
+      .dataRowCount$.pipe(skip(1), untilDestroyed(this))
+      .subscribe(() => this.pasteNote.set(''));
   }
 
   uploadFile(input: HTMLInputElement) {
     const file = input.files?.[0];
-    if (file) this.table().importFile(file, true);
+    if (!file) return;
+    this.startAfresh();
+    this.table().importFile(file, true);
   }
 
   downloadFile() {

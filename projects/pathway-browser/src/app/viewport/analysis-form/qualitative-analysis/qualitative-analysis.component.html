@@ -73,11 +73,7 @@
               {{ moreRows(rows) }}
             </button>
           }
-          @if (pasteHint()) {
-            <p class="paste-hint" role="status">
-              This browser did not let the page read the clipboard. Press and hold the selected cell, then choose Paste.
-            </p>
-          }
+          <p class="paste-hint" role="status">{{ pasteNote() }}</p>
         } @else {
           <div class="table-controls">
             <button type="button" mat-button (click)="fileUpload.click()">

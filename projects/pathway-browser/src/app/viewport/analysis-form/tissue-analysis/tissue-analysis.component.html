@@ -58,6 +58,7 @@
                 cdkDropList
                 #availableList="cdkDropList"
                 id="available-tissues"
+                role="list"
                 [attr.aria-labelledby]="isPhone() ? 'available-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="available"
@@ -68,6 +69,7 @@
                 @for (tissue of shown(available, allAvailable()); track tissue) {
                   <div
                     class="tissue-box"
+                    role="listitem"
                     cdkDrag
                     [cdkDragStartDelay]="dragDelay()"
                     [class.no-animate]="dropped().has(tissue)"
@@ -141,6 +143,7 @@
                 cdkDropList
                 #selectedList="cdkDropList"
                 id="selected-tissues"
+                role="list"
                 [attr.aria-labelledby]="isPhone() ? 'selected-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="selected"
@@ -151,6 +154,7 @@
                 @for (tissue of shown(selected, allSelected()); track tissue) {
                   <div
                     class="tissue-box"
+                    role="listitem"
                     cdkDrag
                     [cdkDragStartDelay]="dragDelay()"
                     [class.no-animate]="dropped().has(tissue)"
