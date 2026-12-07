@@ -21,11 +21,13 @@ list, or an item here whose row is not marked **human**, fails the build.
    verification** workflow (Actions → Release verification → Run workflow) with
    the address of the site being released as its input; or, from a checkout,
    `E2E_BASE_URL=https://<site> npm run e2e:release`. Do it after the release's
-   announcement is in the repository, because the checks read the new and
-   updated pathways from it. They cover: every top-level pathway draws, every
+   announcement is in the repository, and run it from a branch that has it
+   (`main`), because the checks read the new and updated pathways from it. They cover: every top-level pathway draws, every
    pathway the announcement names opens, every download link works, and the
    version, news and statistics name the release being served. Right: the run
-   is green. A red run names the check that failed; ask a developer if the
+   is green, and its log says `Checking N pathways linked from` this release's
+   announcement (if that check was skipped, or names an older announcement, the
+   new pathways were not opened). A red run names the check that failed; ask a developer if the
    reason is not clear.
 
 ### For the curator
@@ -46,7 +48,7 @@ list, or an item here whose row is not marked **human**, fails the build.
 4. **[A DOI new in this release](#check-new-doi).** How: on `/content/doi`,
    choose **NEW** and pick a pathway. Search the site for its name; open its
    page, `/content/detail/<stable id>`, and its diagram,
-   `/PathwayBrowser/<stable id>` (the stable id is in the DOI: `10.3180/R-HSA-123456.2`
+   `/PathwayBrowser/<stable id>` (the stable id is in the DOI: a DOI such as `10.3180/R-HSA-123456.2`
    is `R-HSA-123456`). Right: the search finds it, and both pages open on it.
 5. **[NEW and UPDATED flags in the Table of Contents](#check-toc-flags).** How:
    `/content/toc`. Right: the pathways marked NEW and UPDATED are the ones
@@ -59,19 +61,25 @@ list, or an item here whose row is not marked **human**, fails the build.
    the illustration shows, not the plain diagram.
 8. **[Hovering a sub-pathway lights up its reactions](#check-subpathway-hover).**
    How: open a diagram with coloured sub-pathways (Cell Cycle Checkpoints,
-   `/PathwayBrowser/R-HSA-69620`); hover a sub-pathway, then click it. Right:
+   `/PathwayBrowser/R-HSA-69620`); hover a sub-pathway in the diagram itself,
+   then click it. Right:
    hovering lights up its reactions, and clicking keeps it highlighted.
 9. **[PowerPoint download opens in PowerPoint](#check-pptx).** How: download a
-   diagram as **PPTX** and open it in PowerPoint itself. Right: it opens, and
+   pathway that has a plain diagram, not an illustration (Cell Cycle
+   Checkpoints, `/PathwayBrowser/R-HSA-69620`), as **PPTX** and open it in PowerPoint itself. Right: it opens, and
    every compartment, connector, entity and sub-pathway tint is a shape of its
    own that you can select and move.
 10. **[The animated SVG's timeline](#check-svg-timeline).** How: with an
-    expression analysis on (the Microarray example), download the diagram as an
-    animated SVG and open the file in a browser. Right: play and pause work,
+    expression analysis on (the Microarray example), open a pathway that has an
+    illustration (Cell Cycle, `/PathwayBrowser/R-HSA-1640170`), or the overview
+    with nothing selected, and choose **Animated SVG** in the Download tab (it
+    is offered only there, and only with more than one sample). Open the file in
+    a browser. Right: play and pause work,
     clicking a part of the timeline jumps to that sample, and hovering it shows
     the sample's name.
 11. **[A mistyped email in the analysis options](#check-analysis-email).** How:
-    Analyse → Quantitative; on the options step, type `someone@` as the email.
+    Analyse → Quantitative; choose a method, load and save an example dataset,
+    and on the options step type `someone@` as the email.
     Right: the field says what is wrong, and Continue (Next on a phone) stays
     disabled.
 12. **[The Expression tab's heatmap appears quickly](#check-expression-speed).**
@@ -87,8 +95,8 @@ list, or an item here whose row is not marked **human**, fails the build.
 14. **[The editorial calendar shows](#check-editorial-calendar).** How:
     `/about/editorial-calendar`. Right: it lists the pathways in curation and in
     the pipeline, not "Unable to load editorial data".
-15. **[ORCID claiming](#check-orcid).** Waiting on a change to the content
-    service (see `CURATOR-REPORT.md`); until then there is nothing to check.
+15. **[ORCID claiming](#check-orcid).** Waiting on a backend deployment and a
+    new ORCID key (see `CURATOR-REPORT.md`); until then there is nothing to check.
     Once it is on: claim a work from your own person page. Right: the claim
     reaches your ORCID record.
 16. **[A partner's page still shows its diagram](#check-partner-page).** Only
@@ -100,11 +108,14 @@ list, or an item here whose row is not marked **human**, fails the build.
 17. **[The content service and the analysis service are on the same release](#check-database-info).**
     How: compare `/ContentService/data/database/info` with
     `/AnalysisService/database/name` and `/AnalysisService/database/version`.
-    Right: the same name and the same release number, the new one.
+    Right: the same name and the same release number, the new one. Only the
+    content service reports a checksum, so there is none to compare.
 18. **[`/download/current` is the release that was published](#check-download-current).**
-    How: fetch a file under `/download/current/` (`ReactomePathways.txt`, say)
-    and the same file under `/download/<release number>/`. Right: they are the
-    same file, from the new release's folder.
+    How: fetch a file that changes every release under `/download/current/`
+    (`ReactomePathways.txt` usually does) and the same file under
+    `/download/<release number>/`. Right: they are the same file, from the new
+    release's folder. "This server names no release for /download/current/" is
+    the other way it can be wrong.
 19. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
     once the content service reports the new release (restart it on the new
     graph first), purge the edge cache by the prefix `/ContentService/`, then
@@ -169,7 +180,8 @@ floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
 These four numbers are counted from the rows below. If they disagree with the
-rows, the rows are right: this line has drifted twice from being edited by hand.
+rows, the rows are right: this line drifted three times from being edited by
+hand, so `tools/release-testing.spec.ts` now fails when it disagrees.
 
 > Where the old document says "clear your browser cache before testing", note that
 > figures are served `private, no-cache` now and the app's own assets are
