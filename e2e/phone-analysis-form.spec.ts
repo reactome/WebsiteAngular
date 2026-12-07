@@ -730,18 +730,28 @@ const stepHeader = (page: Page, name: string) =>
  * whole form up the screen.
  */
 async function tapInForm(control: Locator) {
+  await tapWhereItIs(control, true);
+}
+
+/**
+ * Taps a control at its centre, where it is on the screen (the footer's
+ * buttons, the strip's tabs), or, `inForm`, with the form scrolled first to
+ * bring it to the form's middle.
+ */
+async function tapWhereItIs(control: Locator, inForm = false) {
   await expect(control).toBeVisible();
   // Polled: a step slides in from the side.
   let point = { x: 0, y: 0 };
   await expect
     .poll(async () => {
-      await control.evaluate((element) => {
-        const form = element.closest('.mat-mdc-tab-body-content > *');
-        if (!form) throw new Error('not in a form');
-        const at = element.getBoundingClientRect();
-        const shown = form.getBoundingClientRect();
-        form.scrollTop += at.top + at.height / 2 - (shown.top + shown.height / 2);
-      });
+      if (inForm)
+        await control.evaluate((element) => {
+          const form = element.closest('.mat-mdc-tab-body-content > *');
+          if (!form) throw new Error('not in a form');
+          const at = element.getBoundingClientRect();
+          const shown = form.getBoundingClientRect();
+          form.scrollTop += at.top + at.height / 2 - (shown.top + shown.height / 2);
+        });
       const box = await boxOf(control);
       point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
       return control.evaluate(
@@ -767,10 +777,12 @@ async function openOptions(page: Page, chips = '.example-chips') {
 /**
  * The shown step's footer at the bottom of what is visible: its bottom edge in
  * view and at the visible bottom (not above it), with the form at its top, half
- * way and at its end.
+ * way and at its end. `scrolls`: the form is longer than the screen, so the
+ * three are three places (a step that fits is checked where it is).
  */
-async function expectFooterAtBottom(page: Page, what: string) {
+async function expectFooterAtBottom(page: Page, what: string, scrolls = true) {
   const end = await scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
+  if (scrolls) expect(end, `${what}: the form longer than the screen`).toBeGreaterThan(100);
   for (const [where, y] of [
     ['top', 0],
     ['middle', end / 2],
@@ -787,6 +799,27 @@ async function expectFooterAtBottom(page: Page, what: string) {
       .toBe(0);
   }
   await scroller(page).evaluate((form) => form.scrollTo(0, 0));
+  // Each button's words whole: three share a 320 px screen. Read from its
+  // words' own lines (the button's box holds Material's wider touch target).
+  for (const button of await footer(page).getByRole('button').all()) {
+    const name = (await button.textContent())?.trim() ?? '';
+    const words = await button.locator('.mdc-button__label').evaluate((label) => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      const lines = [...range.getClientRects()];
+      const box = label.closest('button')?.getBoundingClientRect();
+      return {
+        lines: new Set(lines.map((r) => Math.round(r.top))).size,
+        inside:
+          box !== undefined &&
+          lines.every((r) => r.left >= box.left - 0.5 && r.right <= box.right + 0.5),
+      };
+    });
+    expect(words, `${what}: "${name}" whole in its button, on one line`).toEqual({
+      lines: 1,
+      inside: true,
+    });
+  }
 }
 
 /** The steps' header: each step's name whole, none over another or a line between them. */
@@ -923,7 +956,7 @@ for (const { name: screen, use } of PHONES) {
         asked.push(route.request().url());
         return route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
       });
-      await footer(page).getByRole('button', { name: 'Next' }).tap();
+      await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
       await expect.poll(() => asked.length, 'one analysis asked for').toBe(1);
       const url = new URL(asked[0] ?? '');
       expect(url.pathname, 'not projected to human').toMatch(/\/identifiers\/$/);
@@ -932,7 +965,7 @@ for (const { name: screen, use } of PHONES) {
       // The analysis step, its error shown: its footer at the bottom too.
       await expect(stepHeader(page, 'Analysis')).toHaveAttribute('aria-selected', 'true');
       await expect(dataStep(page).getByRole('alert')).toBeVisible();
-      await expectFooterAtBottom(page, 'the analysis step');
+      await expectFooterAtBottom(page, 'the analysis step', false);
     });
 
     test('Previous, Close and Next stay at the visible bottom on every step, scrolled or not', async ({
@@ -948,22 +981,24 @@ for (const { name: screen, use } of PHONES) {
       await expect(moreRows(page)).toHaveAttribute('aria-expanded', 'true');
       await expectFooterAtBottom(page, 'the data step, a long list opened');
 
-      await footer(page).getByRole('button', { name: 'Next' }).tap();
+      await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
       await expect(stepHeader(page, 'Options')).toHaveAttribute('aria-selected', 'true');
-      await expectFooterAtBottom(page, 'the options step');
+      await expectFooterAtBottom(page, 'the options step', false);
       for (const button of await dataStep(page).getByRole('button', { name: 'Explanation' }).all())
         await tapInForm(button);
       await expectFooterAtBottom(page, 'the options step, the explanations opened');
       await expectStepNamesWhole(page, 'Qualitative, on its options');
 
-      await tab(page, 'Species').tap();
+      await strip(page).evaluate((shown) => shown.scrollTo({ left: shown.scrollWidth }));
+      await tapWhereItIs(tab(page, 'Species'));
       await expect(dataStep(page).locator('.species-button').first()).toBeVisible({
         timeout: LOAD,
       });
       await expectFooterAtBottom(page, "species' data step");
       await expectStepNamesWhole(page, 'Species');
 
-      await tab(page, 'Tissue').tap();
+      await strip(page).evaluate((shown) => shown.scrollTo({ left: shown.scrollWidth }));
+      await tapWhereItIs(tab(page, 'Tissue'));
       await expect(dataStep(page).locator('#available-tissues-caption')).toBeVisible({
         timeout: LOAD,
       });
@@ -976,6 +1011,55 @@ for (const { name: screen, use } of PHONES) {
       expect(await footerClearsSafeArea(page), "the footer's padding clears the safe area").toBe(
         true
       );
+      await expectNoOverflow(page);
+    });
+  });
+}
+
+for (const { name: screen, use } of PHONES) {
+  test.describe(`${screen}: the last step of Species and Tissue`, () => {
+    test.use(use);
+
+    test('the footer at the visible bottom, See results whole', async ({ page }) => {
+      // Each analysis asked for is answered here, refused: none is run.
+      const asked: string[] = [];
+      await page.route(/\/AnalysisService\/(species|identifiers)\//, (route) => {
+        asked.push(route.request().url());
+        return route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
+      });
+
+      await openForm(page, TYPES[2]);
+      const chip = dataStep(page).locator('.species-button:not(.center-grid)').first();
+      await expect(chip).toBeVisible({ timeout: LOAD });
+      await tapInForm(chip);
+      await expect(chip, 'the species chosen').toHaveClass(/\bselected\b/);
+      await expect(footer(page).getByRole('button', { name: 'Next' })).toBeEnabled();
+      await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
+      await expect(stepHeader(page, 'Analysis')).toHaveAttribute('aria-selected', 'true');
+      await expect(dataStep(page).getByRole('alert')).toBeVisible();
+      await expect(footer(page).getByRole('button')).toHaveText([
+        'Previous',
+        /Close/,
+        'See results',
+      ]);
+      await expectFooterAtBottom(page, "species' analysis step", false);
+
+      // The strip swiped to its end, as a finger would, to show Tissue.
+      await strip(page).evaluate((shown) => shown.scrollTo({ left: shown.scrollWidth }));
+      await tapWhereItIs(tab(page, 'Tissue'));
+      const tissue = dataStep(page).locator('#available-tissues .tissue-box').first();
+      await expect(tissue).toBeVisible({ timeout: LOAD });
+      await tapInForm(tissue);
+      await expect(
+        dataStep(page).locator('#selected-tissues .tissue-box'),
+        'the tissue chosen'
+      ).toHaveCount(1);
+      await expect(footer(page).getByRole('button', { name: 'Next' })).toBeEnabled();
+      await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
+      await expect(stepHeader(page, 'Analysis')).toHaveAttribute('aria-selected', 'true');
+      await expect(dataStep(page).getByRole('alert')).toBeVisible();
+      await expectFooterAtBottom(page, "tissue's analysis step", false);
+      expect(asked, 'one analysis asked for by each').toHaveLength(2);
       await expectNoOverflow(page);
     });
   });
@@ -1088,6 +1172,28 @@ test.describe('1280 px: unchanged', () => {
       /mat-stepper-label-position-bottom/
     );
     await expect(footer(page)).toHaveCSS('position', 'static');
+  });
+
+  test("the interactors' picture drawn again after the window has been a phone's width", async ({
+    page,
+  }) => {
+    await openOptions(page, '.data-example-column');
+    const canvas = dataStep(page).locator('.card-checkbox .illustration canvas');
+    // Drawn: not the blank canvas of its size.
+    const drawn = () =>
+      canvas.evaluate((element) => {
+        if (!(element instanceof HTMLCanvasElement) || element.width === 0) return false;
+        const blank = document.createElement('canvas');
+        blank.width = element.width;
+        blank.height = element.height;
+        return element.toDataURL() !== blank.toDataURL();
+      });
+    await expect.poll(drawn, { message: 'drawn at first', timeout: 20_000 }).toBe(true);
+    await page.setViewportSize(PHONE);
+    await expect(dataStep(page).locator('.option-card').first()).toBeVisible();
+    await page.setViewportSize(DESKTOP.viewport);
+    await expect(canvas).toBeVisible();
+    await expect.poll(drawn, { message: 'drawn again', timeout: 20_000 }).toBe(true);
   });
 
   test('the types a column of pictures, each description in full', async ({ page }) => {

@@ -6,17 +6,15 @@
 //   stuck to the bottom of the type's scrolling form, whose bottom is the
 //   visible screen's (the form is no taller than `100dvh` under the top bar,
 //   analysis-form.component.scss), and padded clear of the home indicator.
-//   Their background, across the form's side padding, hides what scrolls
-//   under them. The form leaves out its own bottom padding, so the footer
+//   Their background hides what scrolls under them; the form's side padding
+//   beside them holds nothing. The form leaves out its own bottom padding, so the footer
 //   sits in the same place scrolled or not, and the steps fill the form, so
 //   it is at the bottom of a short step too.
 // - The steps' header: each step's name under its number
 //   (`labelPosition="bottom"` on the `mat-stepper`), the steps sharing the
 //   width with little room around them, so "Options" and "Analysis" are whole
 //   at 320 px rather than cut short or run into the lines between them.
-//
-// `$gutter` is the type's own padding.
-@mixin steps($gutter: 20px) {
+@mixin steps {
   :host {
     padding-bottom: 0;
   }
@@ -27,8 +25,11 @@
     ::ng-deep {
       // Nothing between the form, which scrolls, and the footer may be a
       // scroller: Material's steps hide their overflow (a slide's), which
-      // would make them the footer's. `clip` cuts the slide off without that.
+      // would make them the footer's. `clip` cuts the slide off without that;
+      // a browser without it (Safari before 16) shows the slide uncut rather
+      // than losing the sticky footer.
       .mat-horizontal-content-container {
+        overflow: visible;
         overflow: clip;
       }
 
@@ -56,15 +57,20 @@
     align-self: stretch;
     width: auto;
     flex: none;
-    margin: 12px (-$gutter) 0;
-    padding: 8px $gutter;
+    margin-top: 12px;
+    padding: 8px 0;
     // A longhand of its own: a shorthand holding env() reads back empty.
     padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
     border-top: 1px solid var(--outline-variant);
     background: var(--surface);
 
-    > button {
-      flex: 1 1 0;
+    // Sized by their words, the room left shared: "See results" needs more
+    // than a third of a 320 px screen. The first and last named too, over the
+    // desktop's widths for them (Species' and Tissue's 100%).
+    > button,
+    > button:first-child,
+    > button:last-child {
+      flex: 1 1 auto;
       width: auto;
       min-width: 0;
       min-height: 48px; // a finger's target

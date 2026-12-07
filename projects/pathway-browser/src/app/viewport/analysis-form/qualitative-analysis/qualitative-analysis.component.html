@@ -168,6 +168,7 @@
           <mat-slide-toggle
             id="phone-option-project-to-human"
             class="option-switch"
+            labelPosition="before"
             [checked]="projectToHuman()"
             (change)="projectToHuman.set($event.checked)"
             aria-describedby="phone-option-project-to-human-sentence"
@@ -194,6 +195,7 @@
           <mat-slide-toggle
             id="phone-option-include-interactors"
             class="option-switch"
+            labelPosition="before"
             [checked]="includeInteractors()"
             (change)="includeInteractors.set($event.checked)"
             aria-describedby="phone-option-include-interactors-sentence"

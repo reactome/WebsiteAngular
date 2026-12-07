@@ -580,14 +580,13 @@
       background: var(--surface5);
     }
 
-    // The switch and its name across the card, the name first, the whole row
-    // a finger's target.
+    // The switch and its name across the card, the name first
+    // (`labelPosition="before"`), the whole row a finger's target.
     .option-switch {
       display: block;
 
       ::ng-deep .mdc-form-field {
         display: flex;
-        flex-direction: row-reverse;
         justify-content: space-between;
         gap: 12px;
         min-height: 48px;

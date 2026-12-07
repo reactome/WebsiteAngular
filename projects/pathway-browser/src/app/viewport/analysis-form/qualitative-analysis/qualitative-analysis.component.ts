@@ -208,6 +208,8 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
   readonly interactorsIllustrationCanvas =
     viewChild<ElementRef<HTMLCanvasElement>>('interactorsIllustration');
   interactorsIllustrationLottie?: DotLottie;
+  /** The canvas the interactors' picture is drawn on, or being drawn on. */
+  private interactorsIllustrationDrawing?: HTMLCanvasElement;
 
   constructor() {
     effect(() => {
@@ -217,8 +219,11 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
       void (async () => {
         if (!this.shown()) return;
         const canvas = this.interactorsIllustrationCanvas();
-        if (!canvas || this.interactorsIllustrationLottie !== undefined) return;
-        this.interactorsIllustrationLottie = await this.lottieService.buildLottie({
+        // The canvas is the desktop card's alone (spec 034, T033): a window
+        // that has been a phone's width has a new one, drawn afresh.
+        if (!canvas || this.interactorsIllustrationDrawing === canvas.nativeElement) return;
+        this.interactorsIllustrationDrawing = canvas.nativeElement;
+        const lottie = await this.lottieService.buildLottie({
           renderConfig: {
             autoResize: true,
             freezeOnOffscreen: true,
@@ -228,6 +233,13 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
           canvas: canvas.nativeElement,
           src: 'assets/animations/light/interactors-animation.json',
         });
+        // Its canvas replaced while this built: the newer one is drawn instead.
+        if (this.interactorsIllustrationDrawing !== canvas.nativeElement) {
+          lottie.destroy();
+          return;
+        }
+        this.interactorsIllustrationLottie?.destroy();
+        this.interactorsIllustrationLottie = lottie;
       })().catch((error) => console.error('Could not build animation', error));
     });
     effect(() => {
