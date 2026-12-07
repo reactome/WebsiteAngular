@@ -285,8 +285,11 @@
       box-sizing: border-box;
       border-radius: 16px;
 
-      // On one line: the narrowest chip, 112 px, holds the longest name.
+      // On one line and inside the chip: two columns at 320 px leave each chip
+      // 136 px, the longest name about 100 (the spec checks both).
       .species-name {
+        width: auto;
+        max-width: 100%;
         font-size: 13px;
         white-space: nowrap;
       }

@@ -574,6 +574,15 @@ for (const { name: screen, use } of PHONES) {
           }),
           `species ${i + 1}'s name on one line`
         ).toBe(1);
+        expect(
+          await chip.evaluate((e) => e.scrollWidth <= e.clientWidth),
+          `species ${i + 1}'s name inside its chip`
+        ).toBe(true);
+        const named = await boxOf(name);
+        expect(
+          named.x + named.width,
+          `species ${i + 1}'s name inside its chip`
+        ).toBeLessThanOrEqual(box.x + box.width);
       }
       const next = dataStep(page).getByRole('button', { name: 'Next' });
       await expect(next).toBeDisabled();
