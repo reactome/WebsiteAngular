@@ -11,17 +11,47 @@
  * is kept, once per token and resource.
  *
  * `notFound` is the result's `identifiersNotFound`, read from the token's
- * answer with no pathways in it. On four recorded analyses it equals the rows
- * of the not-found download (46, 1063, 4 and 46), and for the gene-name
- * example (231 lines, one repeated) found and not found are 184 and 46: every
- * distinct identifier submitted, each counted once.
+ * answer with no pathways in it; on the recorded analyses it equals the rows
+ * of the not-found download. An analysis run with interactors finds some
+ * identifiers through an interactor alone, and the mapping leaves those out:
+ * for the UniProt example (184 distinct identifiers) the mapping has 167, 4
+ * were not found, and the 13 others are only in the pathways download's
+ * "Submitted entities hit interactor" column. So with interactors the count
+ * is of that download's two submitted columns, which hold the mapping's 167
+ * and those 13.
  */
 import { request as httpRequest, type IncomingMessage, type ServerResponse } from 'node:http';
 
-import type { AnalysisIdentifierCounts } from '../../projects/contract/analysis.ts';
+import type {
+  AnalysisIdentifierCounts,
+  AnalysisResource,
+} from '../../projects/contract/analysis.ts';
 
-/** The route: the token as sent (still percent-encoded), and the resource, TOTAL if none. */
-const ROUTE = /^\/AnalysisService\/token\/([A-Za-z0-9%_.~=-]+)\/counts(?:\/([A-Za-z0-9_]+))?\/?$/;
+/**
+ * The resources a count is asked for by: the contract's, and no other, so a
+ * request cannot make the service read a token's files under any name it
+ * likes, each a count of its own pushing real ones out of the cache.
+ */
+const RESOURCES: Record<AnalysisResource, true> = {
+  TOTAL: true,
+  UNIPROT: true,
+  ENSEMBL: true,
+  CHEBI: true,
+  IUPHAR: true,
+  MIRBASE: true,
+  NCBI_PROTEIN: true,
+  EMBL: true,
+  COMPOUND: true,
+  PUBCHEM_COMPOUND: true,
+};
+
+/**
+ * The route: a token as the service writes one (base64 of letters and digits,
+ * its padding as `=` or `%3D`), so nothing a request sends becomes another
+ * path on the service, and the resource, TOTAL if none.
+ */
+const ROUTE =
+  /^\/AnalysisService\/token\/([A-Za-z0-9]+(?:=|%3[Dd]){0,2})\/counts(?:\/([A-Za-z_]+))?\/?$/;
 
 /** The token and resource a request asks for, or undefined for any other request. */
 export function countsRequest(
@@ -31,40 +61,75 @@ export function countsRequest(
   if (method !== 'GET' && method !== 'HEAD') return undefined;
   const match = ROUTE.exec(String(url).split('?')[0] ?? '');
   if (!match) return undefined;
-  return { token: match[1] as string, resource: (match[2] ?? 'TOTAL').toUpperCase() };
+  const resource = (match[2] ?? 'TOTAL').toUpperCase();
+  if (!Object.hasOwn(RESOURCES, resource)) return undefined;
+  return { token: match[1] as string, resource };
 }
 
 /**
- * Counts the distinct submitted identifiers of an identifier mapping CSV, fed
- * in pieces as it arrives: a header, `Submitted identifier,Found identifier…`,
- * then a row per identifier found and per identifier it maps to, the
- * submitted one first. Only the first column's values are kept, never the file.
+ * Counts the distinct values of some of a CSV's columns, fed in pieces as it
+ * arrives, `separator` splitting a field into several. Fields may be quoted
+ * (a pathway's name with a comma in it). Only the values are kept, never the
+ * file. Null for an answer without those columns in its header.
  */
-export function submittedCounter(): { push(text: string): void; end(): number | null } {
-  const submitted = new Set<string>();
-  let rest = '';
-  /** Undefined until the first line is whole; then whether it is the mapping's header. */
-  let isMapping: boolean | undefined;
-  const line = (text: string) => {
-    const row = text.endsWith('\r') ? text.slice(0, -1) : text;
-    if (isMapping === undefined) {
-      isMapping = row.startsWith('Submitted identifier,');
+export function columnCounter(
+  columns: readonly string[],
+  separator?: string
+): { push(text: string): void; end(): number | null } {
+  const values = new Set<string>();
+  /** The wanted columns' places, once the header is read; null if it lacks one. */
+  let wanted: number[] | null | undefined;
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  /** Just past a closing quote: another quote is an escaped one. */
+  let closed = false;
+  const endRow = () => {
+    row.push(field);
+    field = '';
+    const cells = row;
+    row = [];
+    if (cells.length === 1 && cells[0] === '') return;
+    if (wanted === undefined) {
+      const places = columns.map((name) => cells.indexOf(name));
+      wanted = places.includes(-1) ? null : places;
       return;
     }
-    if (!isMapping || row === '') return;
-    const comma = row.indexOf(',');
-    submitted.add(comma === -1 ? row : row.slice(0, comma));
+    if (wanted === null) return;
+    for (const place of wanted) {
+      const cell = cells[place] ?? '';
+      for (const value of separator === undefined ? [cell] : cell.split(separator))
+        if (value !== '') values.add(value);
+    }
   };
   return {
     push(text) {
-      const lines = (rest + text).split('\n');
-      rest = lines.pop() ?? '';
-      for (const each of lines) line(each);
+      for (const c of text) {
+        if (quoted) {
+          if (c === '"') {
+            quoted = false;
+            closed = true;
+          } else field += c;
+          continue;
+        }
+        if (closed && c === '"') {
+          field += '"';
+          quoted = true;
+          closed = false;
+          continue;
+        }
+        closed = false;
+        if (c === '"' && field === '') quoted = true;
+        else if (c === ',') {
+          row.push(field);
+          field = '';
+        } else if (c === '\n') endRow();
+        else if (c !== '\r') field += c;
+      }
     },
     end() {
-      if (rest !== '') line(rest);
-      rest = '';
-      return isMapping ? submitted.size : null;
+      if (field !== '' || row.length > 0) endRow();
+      return wanted ? values.size : null;
     },
   };
 }
@@ -93,8 +158,8 @@ class Refused extends Error {
   }
 }
 
-/** An error body the service writes is a few hundred bytes; more is not one. */
-const REFUSAL_BYTES = 64 * 1024;
+/** An error body the service writes is a few hundred characters; more is not one. */
+const REFUSAL_LENGTH = 64 * 1024;
 
 /**
  * GET `path` from the service and hand each piece of its 200's body to
@@ -120,7 +185,7 @@ function fetchText(
           let body = '';
           answer.on('data', (text: string) => {
             body += text;
-            if (body.length > REFUSAL_BYTES) call.destroy(new Failed(502, 'refusal too long'));
+            if (body.length > REFUSAL_LENGTH) call.destroy(new Failed(502, 'refusal too long'));
           });
           answer.on('end', () =>
             reject(
@@ -149,22 +214,39 @@ function fetchText(
   });
 }
 
-/** Counts the mapping's submitted identifiers as it streams. */
-async function foundIn(upstream: URL, token: string, resource: string, timeoutMs: number) {
-  const counter = submittedCounter();
+/**
+ * The distinct submitted identifiers found, counted as the file streams: the
+ * mapping's first column, or with interactors the pathways download's two
+ * submitted columns (see the top of this file).
+ */
+async function foundIn(
+  upstream: URL,
+  token: string,
+  resource: string,
+  interactors: boolean,
+  timeoutMs: number
+) {
+  const counter = interactors
+    ? columnCounter(['Submitted entities found', 'Submitted entities hit interactor'], ';')
+    : columnCounter(['Submitted identifier']);
   await fetchText(
     upstream,
-    `/AnalysisService/download/${token}/entities/found/${resource}/mapping.csv`,
+    interactors
+      ? `/AnalysisService/download/${token}/pathways/${resource}/result.csv`
+      : `/AnalysisService/download/${token}/entities/found/${resource}/mapping.csv`,
     timeoutMs,
     (text) => counter.push(text)
   );
   const found = counter.end();
-  if (found === null) throw new Failed(502, 'not an identifier mapping');
+  if (found === null) throw new Failed(502, 'not the download asked for');
   return found;
 }
 
-/** The result's identifiersNotFound, from its answer with no pathways in it. */
-async function notFoundIn(upstream: URL, token: string, timeoutMs: number) {
+/**
+ * The result's identifiersNotFound, and whether it ran with interactors, from
+ * its answer with no pathways in it.
+ */
+async function resultOf(upstream: URL, token: string, timeoutMs: number) {
   let text = '';
   await fetchText(upstream, `/AnalysisService/token/${token}?pageSize=0&page=1`, timeoutMs, (t) => {
     text += t;
@@ -175,13 +257,17 @@ async function notFoundIn(upstream: URL, token: string, timeoutMs: number) {
   } catch {
     throw new Failed(502, 'not a result');
   }
-  const value =
-    typeof answer === 'object' && answer !== null && 'identifiersNotFound' in answer
-      ? answer.identifiersNotFound
+  const record = typeof answer === 'object' && answer !== null ? answer : {};
+  const notFound = 'identifiersNotFound' in record ? record.identifiersNotFound : undefined;
+  const summary = 'summary' in record ? record.summary : undefined;
+  const interactors =
+    typeof summary === 'object' && summary !== null && 'interactors' in summary
+      ? summary.interactors
       : undefined;
-  if (typeof value !== 'number' || !Number.isInteger(value) || value < 0)
+  if (typeof notFound !== 'number' || !Number.isInteger(notFound) || notFound < 0)
     throw new Failed(502, 'no identifiersNotFound');
-  return value;
+  if (typeof interactors !== 'boolean') throw new Failed(502, 'no summary.interactors');
+  return { notFound, interactors };
 }
 
 export interface CountsSettings {
@@ -190,6 +276,8 @@ export interface CountsSettings {
   timeoutMs: number;
   /** Counts kept, the least recently asked for dropped first. */
   cacheSize: number;
+  /** Counts being asked of the service at once; past it, 503. */
+  concurrent: number;
 }
 
 /**
@@ -197,17 +285,17 @@ export interface CountsSettings {
  * by requests that arrive while it is being asked. Only counts are kept; a
  * refusal or a failure is asked again next time.
  */
-export function identifierCounts({ upstream, timeoutMs, cacheSize }: CountsSettings) {
+export function identifierCounts({ upstream, timeoutMs, cacheSize, concurrent }: CountsSettings) {
   const target = new URL(upstream);
   const kept = new Map<string, AnalysisIdentifierCounts>();
   const asking = new Map<string, Promise<Outcome>>();
 
   async function ask(token: string, resource: string): Promise<Outcome> {
     try {
-      const [found, notFound] = await Promise.all([
-        foundIn(target, token, resource, timeoutMs),
-        notFoundIn(target, token, timeoutMs),
-      ]);
+      // The result first: an unknown token is refused there, and it says
+      // which download holds what was found.
+      const { notFound, interactors } = await resultOf(target, token, timeoutMs);
+      const found = await foundIn(target, token, resource, interactors, timeoutMs);
       return { kind: 'counts', counts: { found, notFound } };
     } catch (error) {
       if (error instanceof Refused) return error.outcome;
@@ -235,6 +323,9 @@ export function identifierCounts({ upstream, timeoutMs, cacheSize }: CountsSetti
         return { kind: 'counts', counts };
       }
       let pending = asking.get(key);
+      // A large analysis's download takes the service a while to write: only
+      // so many at once, whoever asks.
+      if (!pending && asking.size >= concurrent) return { kind: 'failed', status: 503 };
       if (!pending) {
         pending = ask(token, resource).finally(() => asking.delete(key));
         asking.set(key, pending);
@@ -282,7 +373,9 @@ export function answerCounts(
       messages: [
         outcome.status === 504
           ? 'The analysis service did not answer in time'
-          : 'The analysis service cannot be reached',
+          : outcome.status === 503
+            ? `The analysis service is busy or cannot be reached; try again in ${retryAfter} seconds`
+            : 'The analysis service gave no answer that could be counted',
       ],
     });
     headers['Content-Type'] = 'application/json';

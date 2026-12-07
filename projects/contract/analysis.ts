@@ -156,7 +156,10 @@ export interface NotFoundIdentifier {
  * Java's: the AnalysisService has no such operation.
  */
 export interface AnalysisIdentifierCounts {
-  /** Distinct submitted identifiers found in the resource asked for. */
+  /**
+   * Distinct submitted identifiers found in the resource asked for: through
+   * an interactor too, where the analysis ran with interactors.
+   */
   found: number;
   /**
    * Submitted identifiers found in no resource: the result's

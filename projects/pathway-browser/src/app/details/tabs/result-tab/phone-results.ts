@@ -12,9 +12,10 @@ export const SIGNIFICANT_FDR = 0.05;
  * What the summary says of the identifiers: "184 of 230 identifiers found",
  * from the analysis gateway's counts at TOTAL, where every distinct
  * identifier submitted is either found or not. With none found, it says what
- * to check first.
+ * to check first. Null with nothing counted at all, which says nothing.
  */
-export function foundOfSubmitted({ found, notFound }: Analysis.IdentifierCounts): string {
+export function foundOfSubmitted({ found, notFound }: Analysis.IdentifierCounts): string | null {
+  if (found + notFound === 0) return null;
   const line = `${found.toLocaleString('en')} of ${counted(found + notFound, 'identifier')} found`;
   return found === 0 ? `${line}. Check the identifier type` : line;
 }

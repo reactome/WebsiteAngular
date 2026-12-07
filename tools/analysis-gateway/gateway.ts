@@ -47,6 +47,7 @@
  *   COUNT_TIMEOUT_MS    silence from the service before counting identifiers is given
  *                       up (504), default 60000
  *   COUNT_CACHE         identifier counts kept, by token and resource, default 1000
+ *   COUNT_CONCURRENT    identifier counts asked of the service at once, default 4
  *
  * And one answer of its own: how many of an analysis's identifiers were found,
  * `/AnalysisService/token/{token}/counts/{resource}` (spec 034,
@@ -114,7 +115,7 @@ export interface Health {
   refused: number;
   left: number;
   failed: number;
-  /** Identifier counts answered, and those kept. */
+  /** Identifier counts asked for, and those kept. */
   counted: number;
   countsKept: number;
 }
@@ -134,6 +135,8 @@ export interface GatewaySettings {
   countTimeoutMs?: number;
   /** Identifier counts kept, by token and resource. */
   countCacheSize?: number;
+  /** Identifier counts asked of the service at once; past it, 503. */
+  countConcurrent?: number;
   /**
    * The site's identity secret, which signs its human pass (spec 031, FR-016).
    * Empty: no report is made for anyone (FR-020).
@@ -350,6 +353,7 @@ export function gateway({
   upstreamTimeoutMs = 300_000,
   countTimeoutMs = 60_000,
   countCacheSize = 1000,
+  countConcurrent = 4,
   identitySecret = '',
   siteKey = '',
   now = Date.now,
@@ -372,6 +376,7 @@ export function gateway({
     upstream,
     timeoutMs: countTimeoutMs,
     cacheSize: countCacheSize,
+    concurrent: countConcurrent,
   });
   let held = 0;
   /** Each client's computations running or waiting, in all lanes. */
@@ -610,12 +615,15 @@ export function gateway({
     }
     const asked = countsRequest(req.method, req.url);
     if (asked) {
-      // Not queued: two quick reads of a finished analysis, not a computation.
+      // Not queued with the computations: reads of a finished analysis,
+      // limited on their own (identifier-counts.ts).
       counts.counted++;
       req.resume();
-      void identifiers
+      identifiers
         .get(asked.token, asked.resource)
-        .then((outcome) => answerCounts(res, outcome, { head: req.method === 'HEAD', retryAfter }));
+        .then((outcome) => answerCounts(res, outcome, { head: req.method === 'HEAD', retryAfter }))
+        // Never a rejection left unhandled, which would stop the gateway.
+        .catch(() => res.destroy());
       return;
     }
     const name = classify(req.method, req.url);
@@ -710,6 +718,7 @@ if (startedDirectly()) {
     upstreamTimeoutMs: number('UPSTREAM_TIMEOUT_MS', 300_000),
     countTimeoutMs: number('COUNT_TIMEOUT_MS', 60_000),
     countCacheSize: number('COUNT_CACHE', 1000),
+    countConcurrent: number('COUNT_CONCURRENT', 4),
     identitySecret: identitySecretOf(env),
     siteKey: siteKeyOf(env),
   });

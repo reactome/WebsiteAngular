@@ -17,6 +17,10 @@ describe('foundOfSubmitted', () => {
       '0 of 20 identifiers found. Check the identifier type'
     );
   });
+
+  it('says nothing when nothing was counted', () => {
+    expect(foundOfSubmitted({ found: 0, notFound: 0 })).toBeNull();
+  });
 });
 
 describe('counted', () => {
