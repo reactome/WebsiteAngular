@@ -512,8 +512,9 @@ export class ResultTabComponent {
 
   /**
    * The phone's "Share link" (FR-031): the share sheet, with the result's
-   * address (the pathway open, by its stable id) and the Download tab's
-   * pathway CSV, which a ReactomeGSA result does not have.
+   * address (the pathway open, by its stable id; the resource and sample
+   * shown) and the Download tab's pathway CSV, which a ReactomeGSA result
+   * does not have.
    */
   openShare() {
     const token = this.analysis.summary()?.token;
@@ -524,7 +525,10 @@ export class ResultTabComponent {
     const pathway = open && /^\d+$/.test(open) ? this.data.currentPathway()?.stId : open;
     const resource = this.analysis.resourceFilterActive() ? this.analysis.resourceFilter() : null;
     const data: ShareSheetData = {
-      address: resultAddress(this.document.baseURI, token, pathway),
+      address: resultAddress(this.document.baseURI, token, pathway, {
+        resource,
+        sample: this.analysis.samples().length > 1 ? this.state.sample() : null,
+      }),
       csv: this.analysis.isGSA() ? undefined : pathwayCsvUrl(ANALYSIS_SERVICE, token, resource),
       title: `Reactome: ${this.analysisType()} analysis results`,
     };

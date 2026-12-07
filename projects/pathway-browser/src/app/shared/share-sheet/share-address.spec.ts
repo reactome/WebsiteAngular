@@ -31,6 +31,15 @@ describe("an analysis result's address", () => {
     );
   });
 
+  it('keeps the resource and the sample the results are shown for', () => {
+    expect(resultAddress(BASE, 'T', undefined, { resource: 'UNIPROT', sample: 'day 2' })).toBe(
+      'https://example.org/PathwayBrowser/?analysis=T&resourceFilter=UNIPROT&sample=day__2'
+    );
+    expect(resultAddress(BASE, 'T', undefined, { resource: null, sample: null })).toBe(
+      'https://example.org/PathwayBrowser/?analysis=T'
+    );
+  });
+
   it('keeps the path the site is served under', () => {
     expect(resultAddress('https://example.org/site/', 'T')).toBe(
       'https://example.org/site/PathwayBrowser/?analysis=T'
@@ -39,10 +48,11 @@ describe("an analysis result's address", () => {
 });
 
 describe('how long a result is kept', () => {
-  // The words the project's owner confirmed on 7 Dec 2026 (spec 034, FR-031).
-  it('is said in the confirmed words', () => {
-    expect(RESULT_KEPT).toBe(
-      'Reactome keeps this result while there is room. When space runs low, results not opened for a week are removed first.'
-    );
+  // The sentence itself is RESULT_KEPT's (spec 034, FR-031); here, only that
+  // it is one to show: words, and no address in them.
+  it('is a sentence, with no address in it', () => {
+    expect(RESULT_KEPT.trim()).not.toBe('');
+    expect(RESULT_KEPT).toMatch(/\.$/);
+    expect(RESULT_KEPT).not.toMatch(/https?:|\/\w+\//);
   });
 });

@@ -52,7 +52,7 @@ const ABANDONED = [
     why: 'the overlay forkJoins it with found/all, which the test fails; that unsubscribes this mid-stream',
   },
   {
-    recording: /^phone-results--/,
+    recording: /^phone-(results|share)--/,
     request: /\/data\/eventsHierarchy\/9606\?pathwaysOnly=true&token=[^&]+&view=nested-aggregated$/,
     why: "the overview asks for the hierarchy before the analysis's answer says whether it has interactors, and asks again once it does, dropping the first",
   },

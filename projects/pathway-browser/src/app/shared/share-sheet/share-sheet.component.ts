@@ -1,9 +1,16 @@
-import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Clipboard, CdkCopyToClipboard } from '@angular/cdk/clipboard';
 import { MAT_BOTTOM_SHEET_DATA, MatBottomSheetRef } from '@angular/material/bottom-sheet';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
-import { ManagedDownloadDirective } from '../../services/managed-download.directive';
 import { RESULT_KEPT } from './share-address';
 
 /** What the sheet shares: the result's address, and its pathways as CSV where there is such a file. */
@@ -27,7 +34,7 @@ const COPIED_FOR = 2000;
  */
 @Component({
   selector: 'cr-share-sheet',
-  imports: [CdkCopyToClipboard, MatButtonModule, MatIconModule, ManagedDownloadDirective],
+  imports: [CdkCopyToClipboard, MatButtonModule, MatIconModule],
   templateUrl: './share-sheet.component.html',
   styleUrl: './share-sheet.component.scss',
 })
@@ -56,9 +63,20 @@ export class ShareSheetComponent {
     inject(DestroyRef).onDestroy(() => clearTimeout(this.copyTimer));
   }
 
+  private readonly address = viewChild.required<ElementRef<HTMLInputElement>>('address');
+
+  /**
+   * Copy link's, and Share…'s where it copies. A refused copy leaves the
+   * address selected, for the reader to copy (spec 034, edge cases).
+   */
   onCopied(done: boolean) {
     clearTimeout(this.copyTimer);
     this.copy.set(done ? 'copied' : 'failed');
+    if (!done) {
+      const address = this.address().nativeElement;
+      address.focus();
+      address.select();
+    }
     this.copyTimer = setTimeout(() => this.copy.set(undefined), COPIED_FOR);
   }
 

@@ -33,7 +33,9 @@
       Share…
     </button>
     @if (data.csv; as csv) {
-      <a mat-stroked-button class="share-csv" crManagedDownload [href]="csv" download>
+      <!-- The browser's own download: in a sheet, a fetch in the page would
+           have nowhere to say how it is going. -->
+      <a mat-stroked-button class="share-csv" [href]="csv" download>
         <mat-icon fontSet="symbols" aria-hidden="true">download</mat-icon>
         Download results (CSV)
       </a>

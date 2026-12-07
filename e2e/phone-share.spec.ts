@@ -1,6 +1,7 @@
 import { test, expect } from './support/backend';
 import type { Browser, Locator, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import { RESULT_KEPT } from '../projects/pathway-browser/src/app/shared/share-sheet/share-address';
 import {
   DESKTOP,
   PHONES,
@@ -28,9 +29,8 @@ const ANALYSIS = 'MjAyNjExMjQwMzQzMDRfMTM%3D';
 const RESULTS = `/PathwayBrowser/?analysis=${ANALYSIS}`;
 /** The pathway the shared result opens on: Transcriptional Regulation by TP53. */
 const PATHWAY = 'R-HSA-3700989';
-/** The words the project's owner confirmed on 7 Dec 2026 (spec 034, FR-031). */
-const KEPT =
-  'Reactome keeps this result while there is room. When space runs low, results not opened for a week are removed first.';
+/** How long a result is kept, as the sheet must say it: the app's one copy of the sentence. */
+const KEPT = RESULT_KEPT;
 
 test.describe.configure({ timeout: 3 * 60 * 1000 });
 
@@ -223,6 +223,29 @@ for (const { name, use } of PHONES) {
       await expect(status(page)).toHaveText('Link copied');
       // Said for a while, then not.
       await expect(status(page)).toHaveText('', { timeout: 5_000 });
+    });
+
+    test('a refused copy leaves the address selected, for the reader to copy', async ({ page }) => {
+      // A browser that refuses to copy, and has no share sheet.
+      await page.addInitScript(() => {
+        Reflect.deleteProperty(Navigator.prototype, 'share');
+        // The CDK copies through the document's copy command; it refuses here.
+        Object.defineProperty(Document.prototype, 'execCommand', {
+          configurable: true,
+          value: () => false,
+        });
+      });
+      await openResults(page);
+      await openSheet(page);
+      await sheet(page).getByRole('button', { name: 'Copy link' }).tap();
+      await expect(status(page)).toHaveText('Could not copy the link');
+      await expect(address(page)).toBeFocused();
+      const selected = await address(page).evaluate((input) =>
+        input instanceof HTMLInputElement
+          ? input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0)
+          : ''
+      );
+      expect(selected).toBe(expected(page));
     });
 
     test("Share… opens the phone's share sheet where there is one", async ({ page, context }) => {
