@@ -1,0 +1,79 @@
+@use '@angular/material' as mat;
+
+// The sheet sits at the visible bottom (Material's bottom sheet); its last
+// line keeps clear of a phone's home indicator.
+.share-sheet {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+  color: var(--on-surface);
+}
+
+.share-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.share-title {
+  flex: 1 1 auto;
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.share-close {
+  flex: none;
+  @include mat.icon-button-overrides(
+    (
+      state-layer-size: 48px,
+    )
+  );
+}
+
+.share-label {
+  font: var(--mat-sys-label-medium);
+  color: var(--on-surface-variant);
+}
+
+.share-address {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  background: var(--surface-container-low, var(--surface));
+  color: var(--on-surface);
+  font: var(--mat-sys-body-medium);
+  text-overflow: ellipsis;
+}
+
+.share-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .share-copy,
+  .share-send,
+  .share-csv {
+    width: 100%;
+    min-height: 48px;
+  }
+}
+
+.share-kept {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--on-surface-variant);
+}
+
+// Read out, not shown: Copy link's own words say "Copied".
+.share-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
