@@ -47,8 +47,9 @@ export class LegendTabComponent {
         resized?.disconnect();
         element.classList.remove(IN_LEGEND_TAB);
         // Back to its place at the view's edge, where it is laid out again
-        // when next opened.
-        portalOutlet.dispose();
+        // when next opened. Detached, not disposed: disposing removes the
+        // outlet too, where the next view's legend may be put.
+        portalOutlet.detach();
       });
     });
   }

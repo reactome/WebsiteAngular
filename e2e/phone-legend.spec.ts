@@ -349,6 +349,26 @@ test.describe('a 390 px phone, from one view to another', () => {
   });
 });
 
+test.describe('a 390 px phone turned wider than a phone', () => {
+  test.use(phone());
+
+  test('with the Legend tab open, the legend goes back to the edge, the address settled', async ({
+    page,
+  }) => {
+    await openDiagram(page, `${DIAGRAM}?tab=legend`);
+    await expect(shown(page).locator('#legend')).toBeVisible();
+    const steps = await page.evaluate(() => history.length);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect(legendTab(page)).toHaveCount(0);
+    await expect(edgeTab(page).locator('#legend')).toHaveCount(1);
+    await expect(edgeTab(page)).toBeVisible();
+    // The panel falls back to a tab of its own, as for any tab it does not
+    // have: a default, not the reader's choice, so no step for Back to undo.
+    await expect(page).not.toHaveURL(/[?&]tab=legend\b/);
+    expect(await page.evaluate(() => history.length)).toBe(steps);
+  });
+});
+
 test.describe('the desktop', () => {
   test.use(DESKTOP);
 

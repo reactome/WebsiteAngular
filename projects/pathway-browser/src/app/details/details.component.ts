@@ -122,8 +122,11 @@ export class DetailsComponent {
       // (#168). A tab the reader clicks still adds a step.
       // Only the fallback itself: a different tab is the reader's click, even
       // when the address had no tab, and that adds a step.
-      if (untracked(this.state.tab) === null && tab === 'info')
-        this.state.settle(() => this.state.tab.set(tab));
+      // So is a tab the panel does not have (Legend, the width now wider than
+      // a phone's; spec 034, T026), which it falls back from.
+      const current = untracked(this.state.tab);
+      const fallback = current === null ? tab === 'info' : !this.tabs().includes(current);
+      if (fallback) this.state.settle(() => this.state.tab.set(tab));
       else this.state.tab.set(tab);
     });
 
