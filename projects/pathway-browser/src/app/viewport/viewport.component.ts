@@ -303,6 +303,24 @@ export class ViewportComponent {
    */
   protected readonly viewLegend = inject(ViewLegendService).legend;
 
+  /** Whether the views have the phone's controls, the Legend tab among them (FR-021). */
+  private readonly phoneControls = inject(PhoneService).phoneControls;
+
+  /** The view whose edge legend the menu's Legend slides with a mouse: none on the overview. */
+  private readonly ehld = viewChild(EhldComponent);
+  private readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
+
+  /**
+   * The phone menu's Legend. With a finger the legend is the details panel's
+   * Legend tab, which it selects; with a mouse in a narrow window the legend
+   * stays on the view's edge (the tab is not there), which it slides out or
+   * back as the edge tab's own button does.
+   */
+  openLegend() {
+    if (this.phoneControls()) this.openTab('legend');
+    else this.legendHolder()?.toggleLegendAtItsWidth();
+  }
+
   /**
    * The phone menu's Download and Legend: the details panel's tab, as a click on
    * that tab selects it, with the panel brought back if the reader hid it or a

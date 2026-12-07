@@ -11,7 +11,7 @@ const IN_LEGEND_TAB = 'in-legend-tab';
 /**
  * The legend on a phone (spec 034, T026): the details panel's Legend tab, in
  * place of the tab on the view's right edge, which covered the diagram and is
- * hidden at a phone's width (`diagram/_controls.scss`). It shows what that tab
+ * hidden at a phone's width with a finger (`diagram/_controls.scss`). It shows what that tab
  * shows: the analysis's colour scale, with an analysis, and the view's own
  * legend, moved here from the edge while this tab is open and given back when
  * it closes. The overview has no legend, as on a desktop.

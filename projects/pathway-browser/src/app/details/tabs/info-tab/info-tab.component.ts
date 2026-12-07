@@ -23,9 +23,14 @@ export class InfoTabComponent {
    */
   readonly touch = this.phones.pointerCoarse;
   /**
-   * Whether the views have the phone's controls, the Fit button among them
-   * (spec 034, FR-021): a sentence naming Fit names it only where it is
-   * (FR-009), which is by the width.
+   * Whether the viewport is a phone's, with the drawer and the top bar's menu
+   * (spec 034, FR-009): a sentence naming them names them only where they are.
    */
   readonly phone = this.phones.isPhone;
+  /**
+   * Whether the views have the phone's controls, the Fit button among them
+   * (spec 034, FR-021): a phone's width and a finger. "Fit resets the view"
+   * only where Fit is (FR-009).
+   */
+  readonly phoneControls = this.phones.phoneControls;
 }

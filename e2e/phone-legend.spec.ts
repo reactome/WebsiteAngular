@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
+import { DESKTOP, PHONE, PHONES, expectNoOverflow, phone } from './support/phone';
 
 // Spec 034, User Story 5, T026: on a phone the legend is a tab of the details
 // panel, beside Details, Molecules, Info and Download, and the legend's tab on
@@ -8,7 +8,9 @@ import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 // the legend the edge shows for the view on screen -- a diagram's, an
 // illustration's, with an analysis its colour scale -- and none on the
 // overview. The top bar's Legend selects it. At 1280 px the edge tab is as it
-// was, and the panel has no Legend tab.
+// was, and the panel has no Legend tab; so too at a phone's width with a
+// mouse (FR-021: the phone's controls are a finger's), where the top bar's
+// Legend slides the edge's legend out and back.
 
 const LOAD = 90_000;
 /** Cell Cycle Checkpoints: a diagram. */
@@ -31,6 +33,13 @@ const shown = (page: Page) => page.locator('cr-legend-tab');
 const edgeTab = (page: Page) => page.locator('#legend-boundary');
 const bar = (page: Page) => page.locator('.phone-bar');
 const menu = (page: Page) => page.getByRole('menu');
+
+/** How far the edge's legend has slid out: 0 when it is in. */
+const edgeOffset = (page: Page) =>
+  page.locator('#legend-container').evaluate((element) => {
+    const { transform } = getComputedStyle(element);
+    return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
+  });
 
 /** The box of a part on the screen; it fails the test if it has none. */
 async function boxOf(locator: Locator) {
@@ -209,6 +218,8 @@ for (const { name: screen, use } of PHONES) {
       page,
     }) => {
       await openDiagram(page, `${DIAGRAM}?tab=info`);
+      // A finger, as the browser has it: the edge tab is hidden for that.
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);
       await expect(edgeTab(page)).toBeHidden();
       await expect(page.locator('#legend-handle')).toBeHidden();
       await tapLegendTab(page);
@@ -366,6 +377,41 @@ test.describe('a 390 px phone turned wider than a phone', () => {
     // have: a default, not the reader's choice, so no step for Back to undo.
     await expect(page).not.toHaveURL(/[?&]tab=legend\b/);
     expect(await page.evaluate(() => history.length)).toBe(steps);
+  });
+});
+
+// A desktop reader in a narrow window, or zoomed to 400% (WCAG 1.4.10): the
+// phone's top bar, as for the width, but the legend on the edge, as for the
+// mouse; the top bar's Legend slides it, as the edge tab's own button does.
+test.describe('a 390 px window with a mouse', () => {
+  test.use({ ...DESKTOP, viewport: PHONE });
+
+  test("the legend stays on the edge, and the menu's Legend slides it out and back", async ({
+    page,
+  }) => {
+    for (const open of [
+      () => openDiagram(page, `${DIAGRAM}?tab=info`),
+      () => openIllustration(page, `${ILLUSTRATION}?tab=info`),
+    ]) {
+      await open();
+      expect(await page.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(false);
+      await expect(bar(page)).toBeVisible();
+      await expect(page.locator('#legend-handle')).toBeVisible();
+      await expect(panel(page).getByRole('tab', { name: 'Info' })).toBeVisible();
+      await expect(legendTab(page)).toHaveCount(0);
+      expect(await edgeOffset(page)).toBe(0);
+
+      for (const out of [true, false]) {
+        await bar(page).getByRole('button', { name: 'More actions' }).click();
+        await menu(page).getByRole('menuitem', { name: 'Legend' }).click();
+        if (out) await expect.poll(() => edgeOffset(page)).toBeLessThan(-100);
+        else await expect.poll(() => edgeOffset(page)).toBe(0);
+        await expect(edgeTab(page).locator('#legend')).toHaveCount(1);
+        await expect(shown(page)).toHaveCount(0);
+        await expect(page).not.toHaveURL(/[?&]tab=legend\b/);
+      }
+      await expectNoOverflow(page);
+    }
   });
 });
 
