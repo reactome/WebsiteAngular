@@ -1,6 +1,6 @@
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, expectNoOverflow } from './support/phone';
+import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 
 // Spec 034, User Story 5, T025 (FR-022): on a phone the Pathway Browser's
 // hierarchy is a drawer from the left, over a scrim, opened from the top bar's
@@ -18,6 +18,8 @@ const DIAGRAM = 'R-HSA-69620';
  * Programmed Cell Death and Apoptosis, out of sight unless the tree scrolls.
  */
 const DEEP = 'R-HSA-109606';
+/** A complex drawn in Intrinsic Pathway for Apoptosis: selected, it has no row in the tree. */
+const COMPLEX = 'R-HSA-114268';
 /** G1/S DNA Damage Checkpoints: a branch of Cell Cycle Checkpoints. */
 const BRANCH = 'R-HSA-69615';
 /** Cell Cycle: an illustration, Cell Cycle Checkpoints' top-level pathway. */
@@ -223,6 +225,21 @@ for (const { name: screen, use } of PHONES) {
     });
   });
 }
+
+test.describe('a 390 px phone with a molecule selected', () => {
+  test.use(phone());
+
+  test('the drawer opens on the pathway, the molecule having no row', async ({ page }) => {
+    await openDiagram(page, `${DEEP}?select=${COMPLEX}`);
+    await openDrawer(page);
+    const current = row(page, DEEP);
+    await expect(current.locator('.button.selected')).toBeAttached({ timeout: LOAD });
+    const tree = await boxOf(drawer(page).locator('#events-container'));
+    const at = await boxOf(current);
+    expect(at.y, 'below the tree top').toBeGreaterThanOrEqual(tree.y);
+    expect(at.y + at.height, 'above the tree bottom').toBeLessThanOrEqual(tree.y + tree.height);
+  });
+});
 
 test.describe('a desktop', () => {
   test.use(DESKTOP);

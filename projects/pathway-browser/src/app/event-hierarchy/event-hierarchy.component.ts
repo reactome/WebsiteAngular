@@ -90,8 +90,9 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
 
   /**
    * A pathway or a reaction chosen by its name, or a place in the breadcrumb:
-   * the phone's drawer closes on it (spec 034, T025). Not the arrow that only
-   * opens a branch.
+   * the phone's drawer closes on it (spec 034, T025). Not the arrow beside a
+   * pathway, which opens its branch: the node's click still selects that
+   * pathway behind the drawer, as on a desktop, and the drawer stays open.
    */
   readonly chosen = output<void>();
 
@@ -518,19 +519,23 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
   }
 
   /**
-   * Scrolls the tree to the current pathway, or to the selection within it,
-   * centred, as the phone's drawer opens. Its own scroller only: the drawer
-   * slides in, and scrollIntoView would move every scrollable ancestor too.
+   * Scrolls the tree to the selection, or to the current pathway when the
+   * selection has no row (a molecule), centred, as the phone's drawer opens.
+   * Its own scroller only: the drawer slides in, and scrollIntoView would move
+   * every scrollable ancestor too.
    */
   revealCurrent(): void {
     const scroller = this.eventsContainer()?.nativeElement;
-    const target = this.revealTarget();
-    if (!scroller || !target) return;
-    const rows = Array.from(
-      scroller.querySelectorAll<HTMLElement>(`[st-id="${CSS.escape(target)}"] > .tree-node`)
-    );
-    // One the path runs through, where the event sits in more than one place.
-    const row = rows.find((candidate) => candidate.querySelector('.button.selected')) ?? rows[0];
+    if (!scroller) return;
+    const rowOf = (stId: string | null | undefined): HTMLElement | undefined => {
+      if (!stId) return undefined;
+      const rows = Array.from(
+        scroller.querySelectorAll<HTMLElement>(`[st-id="${CSS.escape(stId)}"] > .tree-node`)
+      );
+      // One the path runs through, where the event sits in more than one place.
+      return rows.find((candidate) => candidate.querySelector('.button.selected')) ?? rows[0];
+    };
+    const row = rowOf(this.state.select()) ?? rowOf(this.pathwayId());
     if (!row) return;
     const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
     scroller.scrollTop += offset - (scroller.clientHeight - row.offsetHeight) / 2;

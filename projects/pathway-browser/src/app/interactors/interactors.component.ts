@@ -132,8 +132,9 @@ export class InteractorsComponent implements AfterViewInit {
   /**
    * Whether the reader has this panel open.
    *
-   * This component is never destroyed -- the viewport hides it with
-   * `[style.display]` -- so without this the prefetch below ran on every
+   * This component lives as long as the viewport (made again only when the
+   * width crosses a phone's, moving the panel into or out of the drawer) and
+   * the viewport hides it with `[style.display]` -- so without this the prefetch below ran on every
    * pathway anyone opened, sending thirteen requests to third-party PSICQUIC
    * servers for a panel most readers never open. Found by reading the
    * viewport's template rather than from any failure, because there is no
