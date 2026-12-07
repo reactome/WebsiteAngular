@@ -254,8 +254,13 @@ export class IconLibComponent implements OnInit, OnDestroy {
     this.loadIcons();
   }
 
-  iconSvgUrl(icon: IconEntry): string {
+  /** Null until the release the icon belongs to is known. */
+  iconSvgUrl(icon: IconEntry): string | null {
     return this.iconService.iconUrl(icon.id);
+  }
+
+  iconPngUrl(icon: IconEntry): string {
+    return this.iconService.pngUrl(icon.id);
   }
 
   formatCategoryName(name: string): string {

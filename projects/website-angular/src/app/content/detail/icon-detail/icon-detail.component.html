@@ -17,28 +17,24 @@
             <div class="summary-row">
               <dt>Preview</dt>
               <dd>
-                <a
-                  class="download-link"
-                  [href]="getPngUrl()"
-                  download="{{ icon()!.name }}.png"
-                  title="Click to download PNG"
-                >
-                  <span class="material-symbols-rounded">download</span>
-                  PNG
-                </a>
-                <a
-                  class="download-link"
-                  [href]="getSvgUrl()"
-                  download="{{ icon()!.name }}.svg"
-                  title="Click to download SVG"
-                >
-                  <span class="material-symbols-rounded">download</span>
-                  SVG
-                </a>
+                @if (getPngUrl(); as png) {
+                  <a class="download-link" [href]="png" download="{{ icon()!.name }}.png" title="Click to download PNG">
+                    <span class="material-symbols-rounded">download</span>
+                    PNG
+                  </a>
+                }
+                @if (getSvgUrl(); as svg) {
+                  <a class="download-link" [href]="svg" download="{{ icon()!.name }}.svg" title="Click to download SVG">
+                    <span class="material-symbols-rounded">download</span>
+                    SVG
+                  </a>
+                }
               </dd>
               <div class="icon-preview">
-                <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-                <img [src]="getSvgUrl()" [alt]="icon()!.name" />
+                @if (getSvgUrl(); as svg) {
+                  <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
+                  <img [src]="svg" [alt]="icon()!.name" />
+                }
               </div>
             </div>
             <div class="summary-row">
