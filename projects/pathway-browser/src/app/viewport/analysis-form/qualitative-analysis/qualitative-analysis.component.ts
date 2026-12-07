@@ -25,7 +25,7 @@ import { HttpClient } from '@angular/common/http';
 import { describeAnalysisFailure } from '../analysis-failure';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
-import { map, switchMap, take } from 'rxjs';
+import { map, skip, switchMap, take } from 'rxjs';
 import { AsyncPipe } from '@angular/common';
 import { SafePipe } from '../../../pipes/safe.pipe';
 import { AnalysisService } from '../../../services/analysis.service';
@@ -34,8 +34,40 @@ import { UrlStateService } from '../../../services/url-state.service';
 import { LottieService } from '../../../services/lottie.service';
 import { DarkService } from '../../../services/dark.service';
 import { TypeDescriptionComponent } from '../type-description/type-description.component';
+import { PhoneService } from '../../../shared/phone/phone';
+import { moreRowsLabel, PREVIEW_ROWS } from '../../../shared/phone/more-rows';
 
 const DEFAULT_COLUMN_NAME = 'Genes';
+
+/** The sample lists under `assets/data/analysis-examples/`, by file name, and their labels. */
+const EXAMPLES = [
+  { id: 'uniprot', label: 'UniProt IDs' },
+  { id: 'gene-name', label: 'Gene Name' },
+  { id: 'gene-ncbi', label: 'Gene NCBI/Entrez' },
+  { id: 'chebi', label: 'ChEBI IDs' },
+  { id: 'kegg', label: 'KEGG IDs' },
+  { id: 'microarray', label: 'Microarray' },
+  { id: 'metabolomics', label: 'Metabolomics' },
+  { id: 'cancer-gene-census', label: 'Cancer Gene Census' },
+  { id: 'tissue', label: 'Tissue Expression' },
+] as const;
+
+/** The table's rows on a phone, in px: the reactome-table default. */
+const ROW_HEIGHT = 25;
+/** The most rows a phone's table opens to before it scrolls inside itself. */
+const MOST_ROWS = 200;
+
+/**
+ * The clipboard's text, or undefined where the browser does not let a page read
+ * it: no Clipboard API, a permission refused, or a page not in focus.
+ */
+async function readClipboard(): Promise<string | undefined> {
+  try {
+    return await navigator.clipboard.readText();
+  } catch {
+    return undefined;
+  }
+}
 
 @UntilDestroy()
 @Component({
@@ -63,6 +95,7 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
   private state: UrlStateService = inject(UrlStateService);
   private lottieService: LottieService = inject(LottieService);
   private darkService: DarkService = inject(DarkService);
+  readonly isPhone = inject(PhoneService).isPhone;
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();
@@ -91,7 +124,76 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
     downloadButton: false,
   };
 
+  readonly examples = EXAMPLES;
+
+  // A phone's data step (spec 034, T032): the table the screen's width, its
+  // first rows and "N more rows" for a long list, a toolbar with Paste, and the
+  // examples as chips under it.
+
+  /** How many rows of data a phone's table shows until "N more rows" is tapped. */
+  readonly previewRows = PREVIEW_ROWS;
+  /** Whether a phone's table shows all of a long list ("N more rows" tapped). */
+  readonly allRows = signal(false);
+  moreRows(rows: number): string {
+    return moreRowsLabel(rows, this.allRows());
+  }
+
+  /**
+   * What a phone's Paste could not do, and what to do instead; empty
+   * otherwise. Its live region is always drawn, so a change is announced.
+   */
+  readonly pasteNote = signal('');
+
+  /**
+   * A phone's table, as high as the column names and the first rows, or, with
+   * all rows asked for, as the list and an empty row to add to it (up to
+   * MOST_ROWS, past which the table scrolls inside itself).
+   */
+  phoneTableHeight(rows: number): number {
+    const shown = this.allRows()
+      ? Math.min(Math.max(rows + 1, this.previewRows), MOST_ROWS)
+      : this.previewRows;
+    return (shown + 1) * ROW_HEIGHT;
+  }
+
+  /**
+   * A phone's Paste: the clipboard's text into the table, as a paste into the
+   * table does. Where the browser will not let the page read the clipboard,
+   * the first cell is selected and focused instead, for a paste from the
+   * phone's own menu, which the table takes as it always has.
+   */
+  async paste() {
+    this.pasteNote.set('');
+    const text = await readClipboard();
+    if (text === undefined) {
+      this.pasteNote.set(
+        'This browser did not let the page read the clipboard. Press and hold the selected cell, then choose Paste.'
+      );
+      this.table().focusForPaste();
+      return;
+    }
+    // Nothing, or no text (a picture): pasting it would blank the first cell.
+    if (text === '') {
+      this.pasteNote.set('The clipboard holds no text to paste.');
+      return;
+    }
+    this.allRows.set(false);
+    this.table().pasteText(text);
+  }
+
+  /** A new list: shown from its first rows, with no note on the last paste. */
+  private startAfresh() {
+    this.pasteNote.set('');
+    this.allRows.set(false);
+  }
+
+  clear() {
+    this.startAfresh();
+    this.table().clear();
+  }
+
   loadExample(exampleId: string) {
+    this.startAfresh();
     this.http
       .get(`assets/data/analysis-examples/${exampleId}.tsv`, { responseType: 'text' })
       .subscribe((res) => {
@@ -184,11 +286,17 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
       )
     );
     this.dataStepForm.updateValueAndValidity();
+    // A paste from the phone's own menu, after the note on how to make one.
+    this.table()
+      .dataRowCount$.pipe(skip(1), untilDestroyed(this))
+      .subscribe(() => this.pasteNote.set(''));
   }
 
   uploadFile(input: HTMLInputElement) {
     const file = input.files?.[0];
-    if (file) this.table().importFile(file, true);
+    if (!file) return;
+    this.startAfresh();
+    this.table().importFile(file, true);
   }
 
   downloadFile() {
