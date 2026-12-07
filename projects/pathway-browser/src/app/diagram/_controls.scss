@@ -82,6 +82,12 @@
       #controls {
         display: none;
       }
+
+      // Nor the legend's tab on the right edge, which covered the diagram
+      // too: the legend is the details panel's Legend tab (spec 034, T026).
+      #legend-boundary {
+        display: none;
+      }
     }
 
     cr-diagram .thumbnail {

@@ -36,6 +36,7 @@ import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
 import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatTooltip } from '@angular/material/tooltip';
 import { AnalysisLegendComponent } from '../legend/analysis-legend/analysis-legend.component';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { parseEhldSvg } from './ehld-svg';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
 import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
@@ -65,8 +66,10 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
   private download: DownloadService = inject(DownloadService);
   private svgExporter: SvgExporterService = inject(SvgExporterService);
   private hierarchyHover = inject(HierarchyHoverService);
+  private readonly viewLegend = inject(ViewLegendService);
 
   readonly ehldContainer = viewChild.required<ElementRef<HTMLDivElement>>('ehld');
+  private readonly legendElement = viewChild.required<ElementRef<HTMLDivElement>>('legend');
   readonly pathwayId = model.required<string>();
   readonly hovering = signal(false);
   /**
@@ -270,6 +273,8 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
       pinch: (scale, centre) => this.pinch(scale, centre),
       pinchEnd: () => (this.pinching = undefined),
     });
+    // For the details panel's Legend tab on a phone (spec 034, T026).
+    this.viewLegend.offer(this, { element: this.legendElement().nativeElement });
   }
 
   /** Stops listening for a pinch. */
@@ -308,17 +313,6 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
     if (this.legendPosition().x <= -legendWidth + 5) this.legendPosition.set({ x: 0, y: 0 });
     else this.legendPosition.set({ x: -legendWidth, y: 0 });
     setTimeout(() => this.animateLegend.set(false), 500);
-  }
-
-  /** The view, whose height sizes the legend (the template's `legendWidth`). */
-  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
-
-  /**
-   * The legend tab's own toggle, at the width its button passes, for a control
-   * outside this view: the Pathway Browser's menu on a phone (spec 034, T023).
-   */
-  toggleLegendAtItsWidth() {
-    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
   }
 
   // Example of zooming: https://stackblitz.com/edit/svg-pan-zoom?file=src%2Fapp%2Fapp.component.html,src%2Fapp%2Fapp.component.ts,src%2Fapp%2Fapp.module.ts
@@ -469,6 +463,7 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
     this.resizeObserver.disconnect();
     this.stopGestures?.();
     this.download.figureGone(this);
+    this.viewLegend.withdraw(this);
     if (this.panZoomInstance) {
       this.panZoomInstance.destroy();
     }

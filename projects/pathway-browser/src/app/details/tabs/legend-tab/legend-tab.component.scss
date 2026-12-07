@@ -1,0 +1,36 @@
+:host {
+  display: block;
+  height: 100%;
+}
+
+// The scale on the left, kept in view while the legend scrolls past it.
+.legend-tab {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 8px 16px;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.analysis-legend {
+  position: sticky;
+  top: 0;
+  flex: none;
+  height: 240px;
+}
+
+// The view's legend, as wide as the tab allows; the view sets its height.
+.outlet {
+  flex: 1;
+  min-width: 0;
+  max-width: 400px;
+  margin: 0 auto;
+}
+
+.none {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}

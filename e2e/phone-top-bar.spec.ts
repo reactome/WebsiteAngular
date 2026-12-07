@@ -69,34 +69,16 @@ async function openMenu(page: Page) {
   await expect(menu(page)).toBeVisible();
 }
 
-/** Where the legend has been slid to, in px from its place at rest (0). */
-function legendOffset(page: Page): Promise<number> {
-  return page.locator('#legend-container').evaluate((element) => {
-    const { transform } = getComputedStyle(element);
-    return transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m41;
-  });
-}
-
-/** The legend's width as its own tab slides it: the boundary's `--legend-width`. */
-function legendWidth(page: Page): Promise<number> {
-  return page
-    .locator('#legend-boundary')
-    .evaluate((element) =>
-      parseFloat(getComputedStyle(element).getPropertyValue('--legend-width'))
-    );
-}
-
-/** The menu's Legend slides the legend out and back, as its tab does. */
-async function expectLegendToggles(page: Page) {
-  expect(await legendOffset(page), 'the legend at rest').toBe(0);
-  const width = await legendWidth(page);
-  expect(width).toBeGreaterThan(0);
+/**
+ * The menu's Legend: the details panel's Legend tab, as a tap on that tab
+ * selects it, the legend's tab on the edge being hidden on a phone (T026,
+ * phone-legend.spec.ts).
+ */
+async function expectLegendOpens(page: Page) {
   await openMenu(page);
   await item(page, 'Legend').click();
-  await expect.poll(() => legendOffset(page)).toBeCloseTo(-width, 0);
-  await openMenu(page);
-  await item(page, 'Legend').click();
-  await expect.poll(() => legendOffset(page)).toBe(0);
+  await expect(page).toHaveURL(/[?&]tab=legend\b/);
+  await expect(page.locator('cr-legend-tab #legend')).toBeVisible();
 }
 
 for (const { name: screen, use } of PHONES) {
@@ -175,8 +157,8 @@ for (const { name: screen, use } of PHONES) {
       await expect(page).toHaveURL(/[?&]tab=download\b/);
       await expect(page.locator('cr-download-tab')).toBeVisible();
 
-      // Legend: the legend's tab slides it out, and back.
-      await expectLegendToggles(page);
+      // Legend: the details panel's Legend tab.
+      await expectLegendOpens(page);
     });
 
     test('the search icon opens the diagram search', async ({ page }) => {
@@ -232,7 +214,7 @@ test.describe('a 390 px phone', () => {
     });
   });
 
-  test('an illustration: its name, species and id; Legend slides its legend', async ({ page }) => {
+  test('an illustration: its name, species and id; Legend opens its legend', async ({ page }) => {
     await openIllustration(page, ILLUSTRATION);
     await expect(bar(page).locator('.phone-title')).toHaveText('Cell Cycle');
     await expect(bar(page).locator('.phone-meta')).toHaveText(`Homo sapiens · ${ILLUSTRATION}`);
@@ -240,11 +222,11 @@ test.describe('a 390 px phone', () => {
     // As the toolbar's: DeltaSignal works on a diagram only.
     await expect(item(page, 'Perturb')).toBeDisabled();
     await page.keyboard.press('Escape');
-    await expectLegendToggles(page);
+    await expectLegendOpens(page);
     await expectNoOverflow(page);
   });
 
-  test('the overview: the species alone, and no legend to slide', async ({ page }) => {
+  test('the overview: the species alone, and no legend', async ({ page }) => {
     await page.goto('/PathwayBrowser');
     await expect(page.locator('cr-reacfoam')).toBeVisible({ timeout: LOAD });
     await expect(bar(page).locator('.phone-title')).toHaveText('Pathway Browser');
