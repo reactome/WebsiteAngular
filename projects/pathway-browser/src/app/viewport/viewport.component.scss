@@ -754,6 +754,9 @@ cr-interactor-threshold {
 // whose pills and controls ran off the screen and scrolled sideways.
 @media (max-width: phone.$phone-width) {
   #container {
+    // The drawer's layers are the page's own: the menus and tooltips, in the
+    // overlay above the page, stay above them too.
+    isolation: isolate;
     display: flex;
     flex-direction: column;
 
@@ -838,14 +841,102 @@ cr-interactor-threshold {
   }
 }
 
-// The search, under the bar and over the diagram, the bar's width.
-.phone-search {
+// The hierarchy's drawer (spec 034, T025): from the left, over a scrim and the
+// bar, 336px or the screen less 54px, which leaves a strip of the diagram to
+// tap. Closed, it is not displayed, so nothing in it is reached or revealed.
+.drawer-scrim {
   position: absolute;
-  inset: var(--top-bar-height) 0 auto 0;
-  max-height: calc(100% - var(--top-bar-height));
-  overflow-y: auto;
-  // Over the diagram's dropdowns and controls (998, 999) and the dividers.
+  inset: 0;
   z-index: 1001;
+  // As the site's drawers' backdrop.
+  background: rgb(0 0 0 / 32%);
+  display: none;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    display 200ms allow-discrete;
+
+  &.open {
+    display: block;
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+.drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(336px, 100% - 54px);
+  z-index: 1002;
+  flex-direction: column;
   background: var(--surface);
-  box-shadow: 0 6px 16px color-mix(in srgb, var(--shadow) 20%, transparent);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--shadow) 30%, transparent);
+  display: none;
+  transform: translateX(-100%);
+  transition:
+    transform 200ms ease-out,
+    display 200ms allow-discrete;
+
+  &.open {
+    display: flex;
+    transform: none;
+
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+
+  .left-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+  }
+
+  // The species and Overlay row inside the drawer's width, 266px on the
+  // narrowest phone: narrower icons, and the names giving way.
+  .species,
+  .interactor,
+  .species-content,
+  .overlay-content {
+    min-width: 0;
+  }
+
+  .species-interactor-container .custom-icon {
+    width: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawer-scrim {
+    transition: none;
+  }
+}
+
+// The drawer's name and close button, in the bar's colours, the bar's height.
+.drawer-head {
+  flex: 0 0 var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 16px;
+  background: light-dark(var(--primary), var(--primary-container));
+  color: light-dark(var(--on-primary), var(--on-primary-container));
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-medium);
+  }
+
+  button {
+    @include mat.icon-button-overrides(
+      (
+        icon-color: light-dark(var(--on-primary), var(--on-primary-container)),
+        state-layer-size: 48px,
+      )
+    );
+  }
 }

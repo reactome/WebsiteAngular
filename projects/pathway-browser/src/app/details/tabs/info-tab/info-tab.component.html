@@ -32,6 +32,11 @@
           <b>Tap a molecule or reaction</b>: it is highlighted and its details open in this panel. Tap empty space to
           clear.
         </li>
+        <!-- The drawer and the menu are a phone's alone (FR-009). -->
+        @if (phone()) {
+          <li><b>Open the pathway list</b> to find another pathway, or a reaction in this one.</li>
+          <li><b>Analyse, compare, download</b> are in the menu at the top right.</li>
+        }
       </ul>
     } @else {
       <ul>

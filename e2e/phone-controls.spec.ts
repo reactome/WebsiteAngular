@@ -85,6 +85,9 @@ const VIEWS: readonly View[] = [
     words: [
       'Pinch to zoom, drag to move. Zoom in far enough and molecules show their structures.',
       'Tap a molecule or reaction: it is highlighted and its details open in this panel. Tap empty space to clear.',
+      // The drawer's and the menu's, which a phone has (T025).
+      'Open the pathway list to find another pathway, or a reaction in this one.',
+      'Analyse, compare, download are in the menu at the top right.',
     ],
   },
   {

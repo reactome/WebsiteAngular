@@ -5,7 +5,8 @@ import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 // Spec 034, User Story 5, T023 (FR-019, FR-020): on a phone the Pathway
 // Browser has one top bar, in place of a toolbar whose pills ran off the
 // screen: the hierarchy button, the pathway's name over its species and stable
-// id, a search icon that opens the search the hierarchy panel has, and a menu
+// id, a search icon that opens the hierarchy's search (in its drawer since
+// T025, phone-drawer.spec.ts), and a menu
 // with Analyse, Compare, Perturb, Download and Legend, each doing what its
 // desktop control does. At 1280 px there is no such bar.
 
@@ -183,8 +184,11 @@ for (const { name: screen, use } of PHONES) {
       const icon = bar(page).getByRole('button', { name: 'Search', exact: true });
       await expect(icon).toHaveAttribute('aria-expanded', 'false');
       await icon.click();
-      const search = page.locator('#phone-search cr-search');
-      await expect(search).toBeVisible();
+      // The hierarchy's drawer, on its search: one search, not a second.
+      const drawer = page.getByRole('dialog', { name: 'Pathway hierarchy' });
+      await expect(drawer).toBeVisible();
+      await expect(page.locator('cr-search')).toHaveCount(1);
+      const search = drawer.locator('cr-search');
       const input = search.getByPlaceholder('Search protein, gene, pathway, reaction');
       await expect(input).toBeFocused();
       await expect(icon).toHaveAttribute('aria-expanded', 'true');
@@ -197,22 +201,14 @@ for (const { name: screen, use } of PHONES) {
       const width = page.viewportSize()?.width ?? 0;
       const box = await boxOf(search);
       expect(box.x).toBe(0);
-      expect(box.width).toBe(width);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
       await expectNoOverflow(page);
 
       // Escape closes it, the focus back on its button.
       await input.focus();
       await page.keyboard.press('Escape');
-      await expect(search).toBeHidden();
+      await expect(drawer).toBeHidden();
       await expect(icon).toBeFocused();
-
-      // A dropdown from the menu closes it rather than opening under it.
-      await icon.click();
-      await expect(search).toBeVisible();
-      await openMenu(page);
-      await item(page, 'Analyse').click();
-      await expect(page.locator('.dropdown:has(cr-analysis-form)')).toHaveClass(/\bopen\b/);
-      await expect(search).toBeHidden();
       await expect(icon).toHaveAttribute('aria-expanded', 'false');
     });
   });
@@ -300,7 +296,8 @@ test.describe('a 390 px phone', () => {
     await button.click();
     await expect(button).toHaveAttribute('aria-expanded', 'true');
     await expect(page.locator('cr-event-hierarchy')).toBeVisible();
-    await button.click();
+    // Closed from the drawer, whose scrim covers the bar (T025).
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect(page.locator('cr-event-hierarchy')).toBeHidden();
   });
@@ -331,6 +328,6 @@ test.describe('a desktop', () => {
     await expect(page.locator('.right-panel > .top')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Analyze' })).toBeVisible();
     await expect(page.locator('.phone-bar')).toHaveCount(0);
-    await expect(page.locator('#phone-search')).toHaveCount(0);
+    await expect(page.locator('#hierarchy-drawer')).toHaveCount(0);
   });
 });
