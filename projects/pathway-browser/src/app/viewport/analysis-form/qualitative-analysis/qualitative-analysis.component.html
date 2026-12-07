@@ -22,54 +22,103 @@
 <mat-stepper linear class="stepper">
   <mat-step [stepControl]="dataStepForm">
     <ng-template matStepLabel>Data</ng-template>
+    @let rows = (table.dataRowCount$ | async) ?? 0;
     <div class="data-input">
       <div class="data-table-column">
+        @if (isPhone()) {
+          <!-- A phone (spec 034, T032): the table's controls in one toolbar above it. -->
+          <div class="phone-toolbar" role="toolbar" aria-label="Table">
+            <button type="button" mat-button (click)="phoneUpload.click()">
+              <mat-icon>cloud_upload</mat-icon>
+              Import
+              <input #phoneUpload (change)="uploadFile(phoneUpload)" class="file-input" type="file" />
+            </button>
+            <button type="button" mat-button (click)="paste()">
+              <mat-icon>content_paste</mat-icon>
+              Paste
+            </button>
+            <button type="button" mat-button (click)="clear()">
+              <mat-icon>delete</mat-icon>
+              Clear
+            </button>
+            <button type="button" mat-button (click)="downloadFile()">
+              <mat-icon>cloud_download</mat-icon>
+              Export
+            </button>
+          </div>
+        }
         <div class="space-filler">
           <reactome-table
             #table
+            id="reactome-analysis-data-table"
             [numberOfRows]="1000"
             [numberOfColumns]="27"
             [userSettings]="settings"
             [minColWidth]="100"
             [name]="'reactome-analysis-data'"
+            [maxHeight]="isPhone() ? phoneTableHeight(rows) : undefined"
           ></reactome-table>
         </div>
 
-        <div class="table-controls">
-          <button type="button" mat-button (click)="fileUpload.click()">
-            <mat-icon>cloud_upload</mat-icon>
-            Import table
-            <input #fileUpload (change)="uploadFile(fileUpload)" class="file-input" type="file" />
-          </button>
+        @if (isPhone()) {
+          @if (rows > previewRows) {
+            <button
+              type="button"
+              mat-button
+              class="more-rows"
+              aria-controls="reactome-analysis-data-table"
+              [attr.aria-expanded]="allRows()"
+              (click)="allRows.set(!allRows())"
+            >
+              {{ moreRows(rows) }}
+            </button>
+          }
+          @if (pasteHint()) {
+            <p class="paste-hint" role="status">
+              This browser did not let the page read the clipboard. Press and hold the selected cell, then choose Paste.
+            </p>
+          }
+        } @else {
+          <div class="table-controls">
+            <button type="button" mat-button (click)="fileUpload.click()">
+              <mat-icon>cloud_upload</mat-icon>
+              Import table
+              <input #fileUpload (change)="uploadFile(fileUpload)" class="file-input" type="file" />
+            </button>
 
-          <button type="button" mat-button (click)="table.clear()">
-            <mat-icon>delete</mat-icon>
-            Clear
-          </button>
-          <button type="button" mat-button (click)="downloadFile()">
-            <mat-icon>cloud_download</mat-icon>
-            Export table
-          </button>
-        </div>
+            <button type="button" mat-button (click)="table.clear()">
+              <mat-icon>delete</mat-icon>
+              Clear
+            </button>
+            <button type="button" mat-button (click)="downloadFile()">
+              <mat-icon>cloud_download</mat-icon>
+              Export table
+            </button>
+          </div>
+        }
       </div>
-      <div class="data-example-column">
-        <span class="title">Examples</span>
-        <p class="example-hint">Load a sample list to see how the analysis works</p>
-        <div class="example-buttons">
-          <button type="button" mat-raised-button (click)="loadExample('uniprot')">UniProt IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('gene-name')">Gene Name</button>
-          <button type="button" mat-raised-button (click)="loadExample('gene-ncbi')">Gene NCBI/Entrez</button>
-          <button type="button" mat-raised-button (click)="loadExample('chebi')">ChEBI IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('kegg')">KEGG IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('microarray')">Microarray</button>
-          <button type="button" mat-raised-button (click)="loadExample('metabolomics')">Metabolomics</button>
-          <button type="button" mat-raised-button (click)="loadExample('cancer-gene-census')">
-            Cancer Gene Census
-          </button>
-          <button type="button" mat-raised-button (click)="loadExample('tissue')">Tissue Expression</button>
+      @if (isPhone()) {
+        <div class="example-chips">
+          <span class="title">Examples</span>
+          <p class="example-hint">Load a sample list to see how the analysis works</p>
+          <div class="chips">
+            @for (example of examples; track example.id) {
+              <button type="button" class="chip" (click)="loadExample(example.id)">{{ example.label }}</button>
+            }
+          </div>
         </div>
-        <span class="space-holder"></span>
-      </div>
+      } @else {
+        <div class="data-example-column">
+          <span class="title">Examples</span>
+          <p class="example-hint">Load a sample list to see how the analysis works</p>
+          <div class="example-buttons">
+            @for (example of examples; track example.id) {
+              <button type="button" mat-raised-button (click)="loadExample(example.id)">{{ example.label }}</button>
+            }
+          </div>
+          <span class="space-holder"></span>
+        </div>
+      }
     </div>
 
     <div class="stepper-controls">

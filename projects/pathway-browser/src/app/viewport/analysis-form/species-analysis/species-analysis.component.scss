@@ -256,3 +256,93 @@
     min-height: min(100cqh, 440px);
   }
 }
+
+// A phone's data step (spec 034, T032): in place of a square of tiles around
+// the comparison, whose names broke mid-word ("D. melanog aster"), the
+// comparison across the top and the species as chips under it, in rows, each
+// name whole and each chip a finger's target.
+@media (max-width: phone.$phone-width) {
+  .wrapper {
+    container-type: normal;
+    flex: none;
+  }
+
+  .species-selector-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    grid-template-rows: none;
+    gap: 8px;
+    aspect-ratio: auto;
+    width: 100%;
+    flex: none;
+
+    .species-button,
+    .species-button:nth-last-child(-n + 4) {
+      grid-column: auto;
+      grid-row: auto;
+      container-type: normal;
+      min-height: 64px;
+      padding: 6px 4px;
+      box-sizing: border-box;
+      border-radius: 16px;
+
+      .species-name {
+        font-size: 13px;
+        overflow-wrap: normal;
+      }
+
+      .mat-icon {
+        width: 28px;
+        height: 28px;
+      }
+    }
+
+    .center-grid {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      flex-direction: row;
+      justify-content: flex-start;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      min-height: 56px;
+      padding: 8px 16px;
+
+      .title {
+        margin: 0;
+
+        // The empty one that balanced the square.
+        &:last-child {
+          display: none;
+        }
+      }
+
+      .comparison-container {
+        width: auto;
+        flex: 1;
+        gap: 8px;
+
+        .comparison {
+          container-type: normal;
+          flex: none;
+          height: auto;
+
+          .flex-column {
+            flex-direction: row;
+            gap: 6px;
+            width: auto;
+          }
+
+          .mat-icon {
+            width: 32px;
+            height: 32px;
+          }
+
+          .species-name {
+            margin: 0;
+            width: auto;
+            white-space: nowrap;
+          }
+        }
+      }
+    }
+  }
+}

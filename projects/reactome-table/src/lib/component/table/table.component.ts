@@ -34,6 +34,7 @@ import {
   tap,
 } from 'rxjs';
 import { isDefined } from '../../model/utils.model';
+import { parseClipboardText } from '../../utils/table.util';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { settingsInput, tableInput } from '../../utils/web-component-utils';
 import { outputFromObservable, toSignal } from '@angular/core/rxjs-interop';
@@ -152,6 +153,8 @@ export class TableComponent implements OnInit, OnChanges, AfterViewInit, OnDestr
   readonly settings: Signal<Settings | undefined>;
   data$: Observable<Cell[][]> = this.tableStore.data$;
   hasData$: Observable<boolean> = this.tableStore.hasData$;
+  /** How many rows of data the table holds, the column names' row left out. */
+  dataRowCount$: Observable<number> = this.tableStore.dataRowCount$;
   cleanData$: Observable<string[][]> = this.tableStore.cleanData$;
   start$: Observable<Coords> = this.tableStore.start$;
   stop$: Observable<Coords> = this.tableStore.stop$;
@@ -361,11 +364,28 @@ export class TableComponent implements OnInit, OnChanges, AfterViewInit, OnDestr
 
   pasteValues($event: ClipboardEvent) {
     $event.preventDefault();
-    const pastedData = $event.clipboardData
-      ?.getData('text')
-      .split('\n')
-      .map((row) => row.split('\t'));
-    if (pastedData) this.tableStore.paste({ table: pastedData });
+    const text = $event.clipboardData?.getData('text');
+    if (text !== undefined) this.tableStore.paste({ table: parseClipboardText(text) });
+  }
+
+  /**
+   * Pastes text read from outside the table, as a Paste button does (spec 034,
+   * T032): at the selection, or at the first cell of data when nothing is
+   * selected. Rows and cells as a paste into the table splits them.
+   */
+  pasteText(text: string): void {
+    this.tableStore.pasteIntoData({ table: parseClipboardText(text) });
+  }
+
+  /**
+   * Selects the first cell of data unless a cell is selected, and focuses the
+   * table's input: where a paste from the system's own menu lands.
+   */
+  focusForPaste(): void {
+    this.tableStore.start$.pipe(first()).subscribe((start) => {
+      if (start.x === 0 && start.y === 0) this.selectCell(1, 1);
+      else this.focusInput();
+    });
   }
 
   copyValues() {

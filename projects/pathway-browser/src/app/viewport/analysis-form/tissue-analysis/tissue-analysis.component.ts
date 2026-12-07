@@ -34,6 +34,8 @@ import { UrlStateService } from '../../../services/url-state.service';
 import { DarkService } from '../../../services/dark.service';
 import { describeAnalysisFailure } from '../analysis-failure';
 import { TypeDescriptionComponent } from '../type-description/type-description.component';
+import { PhoneService } from '../../../shared/phone/phone';
+import { firstRows, moreRowsLabel, PREVIEW_ROWS } from '../../../shared/phone/more-rows';
 
 @Component({
   selector: 'cr-tissue-analysis',
@@ -65,6 +67,7 @@ export class TissueAnalysisComponent {
   private lottieService = inject(LottieService);
   private fb = inject(FormBuilder);
   private darkService = inject(DarkService);
+  readonly isPhone = inject(PhoneService).isPhone;
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();
@@ -79,6 +82,27 @@ export class TissueAnalysisComponent {
     source: this.tissuesMap,
     computation: () => [],
   });
+
+  // A phone's data step (spec 034, T032): the lists one above the other, each
+  // a long list's first rows and "N more rows".
+  readonly previewRows = PREVIEW_ROWS;
+  readonly allAvailable = signal(false);
+  readonly allSelected = signal(false);
+
+  /** A list as shown: on a phone, its first rows unless all are asked for. */
+  shown(list: string[], all: boolean): string[] {
+    return this.isPhone() && !all ? firstRows(list) : list;
+  }
+
+  moreRows(count: number, all: boolean): string {
+    return moreRowsLabel(count, all);
+  }
+
+  /**
+   * On a phone a tissue is dragged after a press and hold, so a finger can
+   * scroll the form across the lists; a tap still moves it, as a click does.
+   */
+  readonly dragDelay = computed(() => (this.isPhone() ? 400 : 0));
 
   readonly lottieCanvas = viewChild<ElementRef<HTMLCanvasElement>>('lottie');
   readonly theme = computed(() => (this.darkService.isDark() ? 'dark' : 'light'));

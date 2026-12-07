@@ -49,19 +49,27 @@
 
           <div class="tissue-selector-wrapper">
             <div class="tissue-columns">
+              @if (isPhone()) {
+                <div class="list-caption" id="available-tissues-caption">
+                  Available tissues ({{ available.length }})
+                </div>
+              }
               <div
                 cdkDropList
                 #availableList="cdkDropList"
+                id="available-tissues"
+                [attr.aria-labelledby]="isPhone() ? 'available-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="available"
                 [cdkDropListConnectedTo]="[selectedList]"
                 class="tissue-list"
                 (cdkDropListDropped)="drop($event)"
               >
-                @for (tissue of available; track tissue) {
+                @for (tissue of shown(available, allAvailable()); track tissue) {
                   <div
                     class="tissue-box"
                     cdkDrag
+                    [cdkDragStartDelay]="dragDelay()"
                     [class.no-animate]="dropped().has(tissue)"
                     (click)="moveRight(tissue)"
                   >
@@ -70,43 +78,100 @@
                 }
               </div>
 
-              <div class="controls">
-                <button
-                  type="button"
-                  mat-icon-button
-                  (click)="addAll()"
-                  [disabled]="available.length === 0 || interval() !== undefined"
-                  matTooltip="Select all"
-                >
-                  <mat-icon>fast_forward</mat-icon>
-                </button>
-                <button
-                  type="button"
-                  mat-icon-button
-                  (click)="removeAll()"
-                  [disabled]="selected.length === 0 || interval() !== undefined"
-                  matTooltip="Unselect all"
-                >
-                  <mat-icon>fast_rewind</mat-icon>
-                  <span></span>
-                </button>
-              </div>
+              @if (isPhone()) {
+                @if (available.length > previewRows) {
+                  <button
+                    type="button"
+                    mat-button
+                    class="more-rows"
+                    aria-controls="available-tissues"
+                    [attr.aria-expanded]="allAvailable()"
+                    (click)="allAvailable.set(!allAvailable())"
+                  >
+                    {{ moreRows(available.length, allAvailable()) }}
+                  </button>
+                }
+                <!-- A phone (spec 034, T032): the controls named, in a row between the lists. -->
+                <div class="phone-controls">
+                  <button
+                    type="button"
+                    mat-button
+                    (click)="addAll()"
+                    [disabled]="available.length === 0 || interval() !== undefined"
+                  >
+                    <mat-icon>fast_forward</mat-icon>
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    mat-button
+                    (click)="removeAll()"
+                    [disabled]="selected.length === 0 || interval() !== undefined"
+                  >
+                    <mat-icon>fast_rewind</mat-icon>
+                    Unselect all
+                  </button>
+                </div>
+                <div class="list-caption" id="selected-tissues-caption">Selected tissues ({{ selected.length }})</div>
+              } @else {
+                <div class="controls">
+                  <button
+                    type="button"
+                    mat-icon-button
+                    (click)="addAll()"
+                    [disabled]="available.length === 0 || interval() !== undefined"
+                    matTooltip="Select all"
+                  >
+                    <mat-icon>fast_forward</mat-icon>
+                  </button>
+                  <button
+                    type="button"
+                    mat-icon-button
+                    (click)="removeAll()"
+                    [disabled]="selected.length === 0 || interval() !== undefined"
+                    matTooltip="Unselect all"
+                  >
+                    <mat-icon>fast_rewind</mat-icon>
+                    <span></span>
+                  </button>
+                </div>
+              }
 
               <div
                 cdkDropList
                 #selectedList="cdkDropList"
+                id="selected-tissues"
+                [attr.aria-labelledby]="isPhone() ? 'selected-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="selected"
                 [cdkDropListConnectedTo]="[availableList]"
                 class="tissue-list"
                 (cdkDropListDropped)="drop($event)"
               >
-                @for (tissue of selected; track tissue) {
-                  <div class="tissue-box" cdkDrag [class.no-animate]="dropped().has(tissue)" (click)="moveLeft(tissue)">
+                @for (tissue of shown(selected, allSelected()); track tissue) {
+                  <div
+                    class="tissue-box"
+                    cdkDrag
+                    [cdkDragStartDelay]="dragDelay()"
+                    [class.no-animate]="dropped().has(tissue)"
+                    (click)="moveLeft(tissue)"
+                  >
                     {{ tissue }}
                   </div>
                 }
               </div>
+              @if (isPhone() && selected.length > previewRows) {
+                <button
+                  type="button"
+                  mat-button
+                  class="more-rows"
+                  aria-controls="selected-tissues"
+                  [attr.aria-expanded]="allSelected()"
+                  (click)="allSelected.set(!allSelected())"
+                >
+                  {{ moreRows(selected.length, allSelected()) }}
+                </button>
+              }
             </div>
           </div>
         }

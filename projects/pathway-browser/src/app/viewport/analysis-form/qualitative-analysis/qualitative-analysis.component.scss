@@ -90,8 +90,12 @@
               left: var(--sticky-offset-left, 0);
             }
 
-            .cdk-virtual-scrollable {
-              height: 100% !important;
+            // The space-filler's height, above a phone's width. A phone's
+            // table is as high as its rows (T032): the height the table gives.
+            @media not all and (max-width: phone.$phone-width) {
+              .cdk-virtual-scrollable {
+                height: 100% !important;
+              }
             }
 
             .virtual-placeholder {
@@ -401,5 +405,131 @@
   .stepper {
     flex-shrink: 0;
     min-height: min(100cqh, 440px);
+  }
+}
+
+// A phone's data step (spec 034, T032): a toolbar, then the table the screen's
+// width and as high as its first rows ("N more rows" opens the rest), then the
+// examples as chips. The page scrolls; the table only sideways, and down
+// inside itself only past its last shown row.
+@media (max-width: phone.$phone-width) {
+  .data-input {
+    flex-direction: column;
+    flex: none;
+
+    .data-table-column {
+      width: 100%;
+      height: auto;
+
+      .space-filler {
+        flex: none;
+        padding: 0;
+        display: block;
+
+        reactome-table {
+          position: static;
+          display: block;
+        }
+      }
+    }
+  }
+
+  .phone-toolbar {
+    display: flex;
+    border-bottom: 1px solid var(--outline);
+
+    .file-input {
+      display: none;
+    }
+
+    // Icon over word: four in a row on a 320 px screen, each a finger's width.
+    button {
+      flex: 1 1 0;
+      min-width: 0;
+      height: auto;
+      min-height: 56px;
+      padding: 4px 0;
+      border-radius: 0;
+      flex-direction: column;
+      gap: 2px;
+
+      mat-icon {
+        margin: 0;
+      }
+
+      &:first-child {
+        border-radius: 20px 0 0 0;
+      }
+
+      &:last-child {
+        border-radius: 0 20px 0 0;
+      }
+
+      &:not(:last-child) {
+        border-right: 1px solid var(--outline);
+      }
+    }
+  }
+
+  .more-rows {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 0;
+    border-top: 1px solid var(--outline);
+  }
+
+  .paste-hint {
+    margin: 0;
+    padding: 8px 12px;
+    border-top: 1px solid var(--outline);
+    font: var(--mat-sys-body-small);
+    color: var(--on-surface-variant);
+  }
+
+  .example-chips {
+    border-top: 1px solid var(--outline);
+    border-radius: 0 0 20px 20px;
+    background: var(--surface1);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    .title {
+      font: var(--mat-sys-title-small);
+    }
+
+    .example-hint {
+      margin: 0 0 8px;
+      font: var(--mat-sys-body-small);
+      color: var(--on-surface-variant);
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    // Each label whole, each a finger's target.
+    .chip {
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1px solid var(--outline);
+      border-radius: 22px;
+      background: var(--surface);
+      color: var(--primary);
+      font: var(--mat-sys-label-large);
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
+      &:active {
+        background: var(--surface5);
+      }
+    }
   }
 }
