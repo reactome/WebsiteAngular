@@ -35,6 +35,11 @@ export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
+  // A recording names real people until they are replaced: however the run
+  // was started, they are replaced before it ends (e2e/README.md).
+  ...(process.env['E2E_RECORD'] === '1'
+    ? { globalTeardown: './e2e/support/placeholder-people.ts' }
+    : {}),
   retries: process.env['CI'] ? 2 : 0,
   workers: process.env['CI'] ? 1 : undefined,
   // html for a person, json for `scripts/check-flaky.mjs`. Flakiness is

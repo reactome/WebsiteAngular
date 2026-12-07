@@ -76,7 +76,9 @@ for (const name of readdirSync(HAR_DIR).filter((f) => f.endsWith('.stubs'))) {
 
 let freed = 0;
 let dropped = 0;
-for (const name of readdirSync(HAR_DIR).filter((f) => f.endsWith('.json'))) {
+// Every body, whatever its type: a .pdf or .sbml no HAR points at is as dead
+// as a .json one, and 36 of them had piled up, people's names in some.
+for (const name of readdirSync(HAR_DIR).filter((f) => !f.endsWith('.har'))) {
   // `<test>.api.json` is a probe recording written by e2e/support/backend.ts, not
   // a response body, and no HAR references it. Without this it looked exactly
   // like an orphan and was deleted on every record -- silently removing the thing

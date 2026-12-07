@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Page, type Response } from '@playwright/test';
 import { test, expect } from './support/backend';
 
 /**
@@ -40,6 +40,21 @@ function collectThrown(page: Page) {
 
 const heading = (page: Page) => page.locator('h1.person-name');
 
+/**
+ * The name a person's answer gave, which the page shows. Read from the answer,
+ * not written here: the recordings hold placeholder people ("Person 69596, P",
+ * e2e/README.md), and a recording run is answered with the real ones.
+ */
+async function nameIn(response: Promise<Response>): Promise<string> {
+  const body: unknown = await (await response).json();
+  const name =
+    typeof body === 'object' && body !== null && 'displayName' in body
+      ? body.displayName
+      : undefined;
+  if (typeof name !== 'string') throw new Error('the person answer has no displayName');
+  return name;
+}
+
 test.describe('The person page', () => {
   test('says a contributor who does not exist was not found', async ({ page }) => {
     await answer(page, person(NO_EVENTS), 404);
@@ -66,8 +81,9 @@ test.describe('The person page', () => {
   test('says when some contributions could not be loaded, and shows the rest', async ({ page }) => {
     const thrown = collectThrown(page);
     await answer(page, person(AUTHOR, 'reviewedReactions'), 500);
+    const name = nameIn(page.waitForResponse(person(AUTHOR)));
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
+    await expect(heading(page)).toHaveText(await name, { timeout: LOAD });
     await expect(page.locator('.event-section', { hasText: 'Authored Pathways' })).toBeVisible({
       timeout: LOAD,
     });
@@ -92,9 +108,10 @@ test.describe('The person page', () => {
   });
 
   test('names the contributor in the breadcrumb', async ({ page }) => {
+    const name = nameIn(page.waitForResponse(person(AUTHOR)));
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
-    await expect(page.locator('app-breadcrumb')).toContainText('Hoffmann, I');
+    await expect(heading(page)).toHaveText(await name, { timeout: LOAD });
+    await expect(page.locator('app-breadcrumb')).toContainText(await name);
   });
 
   test("shows the contributor navigated to, not the previous one's late answers", async ({
@@ -117,11 +134,12 @@ test.describe('The person page', () => {
     await page.goto(`/content/detail/person/${NO_EVENTS}`);
     // Only once the page is waiting for the first contributor.
     await askedFirst;
+    const name = nameIn(page.waitForResponse(person(AUTHOR)));
     await page.evaluate((id) => {
       history.pushState({}, '', `/content/detail/person/${id}`);
       dispatchEvent(new PopStateEvent('popstate', { state: {} }));
     }, AUTHOR);
-    await expect(heading(page)).toHaveText('Hoffmann, I', { timeout: LOAD });
+    await expect(heading(page)).toHaveText(await name, { timeout: LOAD });
     const authored = page.locator('.event-section', { hasText: 'Authored Pathways' });
     await expect(authored).toBeVisible({ timeout: LOAD });
 
@@ -131,14 +149,14 @@ test.describe('The person page', () => {
     release();
     // Every held answer, then two frames for them to be drawn.
     await expect.poll(() => waiting, { timeout: LOAD }).toBe(0);
-    await lateName;
+    const late = await nameIn(lateName);
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
     );
-    await expect(heading(page)).toHaveText('Hoffmann, I');
+    await expect(heading(page)).toHaveText(await name);
     await expect(authored).toBeVisible();
     // Nor is the first contributor's name added to the breadcrumb.
-    await expect(page.locator('app-breadcrumb')).toContainText('Hoffmann, I');
-    await expect(page.locator('app-breadcrumb')).not.toContainText('Wang, X');
+    await expect(page.locator('app-breadcrumb')).toContainText(await name);
+    await expect(page.locator('app-breadcrumb')).not.toContainText(late);
   });
 });
