@@ -13,7 +13,7 @@
 <div id="details" #details>
   <div class="content">
     <!-- Header -->
-    <div class="header">
+    <div class="header" [class.phone]="isPhone()">
       <div class="label">
         <mat-icon class="custom-icon" [matTooltip]="symbol().tooltip" [svgIcon]="symbol().name"> </mat-icon>
         <span class="name">
@@ -33,26 +33,72 @@
         </a>
       </div>
     </div>
+    @if (isPhone()) {
+      <!-- At phone width (spec 034, FR-014, FR-015): what it is, its ids, a
+           summary and its counts; the overview's full list is its first section. -->
+      <cr-first-screen
+        [obj]="obj()"
+        [reference]="referenceEntity()"
+        [summary]="summary()"
+        [tiles]="tiles()"
+        (openSection)="selectItem($event)"
+      />
+    }
     @for (element of elements; track element.key; let i = $index) {
       @if (element.isPresent ? element.isPresent() : fieldOf(element.key)) {
-        <div class="divider-container" [id]="element.key">
-          <div class="divider-name-container">
-            <ng-container *ngTemplateOutlet="dividerTemplate; context: { $implicit: element.label }"></ng-container>
+        @if (isPhone()) {
+          <!-- At phone width (spec 034, FR-016): a closed header, opened by a tap;
+               its content is made when it is first opened. -->
+          @let open = isOpen(element.key);
+          <h2 class="phone-section-heading" [id]="element.key">
+            <button
+              type="button"
+              class="phone-section-toggle"
+              [id]="element.key + '-toggle'"
+              [attr.aria-expanded]="open"
+              [attr.aria-controls]="element.key + '-panel'"
+              (click)="toggleSection(element.key)"
+            >
+              <span class="phone-section-label">{{ element.label }}</span>
+              <span class="phone-section-chevron" aria-hidden="true"></span>
+            </button>
+          </h2>
+          <div class="phone-section-panel" [id]="element.key + '-panel'" [hidden]="!open">
+            @if (isMade(element.key)) {
+              <!-- The same content as the divider's below -->
+              @if (!element.manual) {
+                <cr-controller-tree
+                  [type]="element.key"
+                  [data]="treeData(element.key) ?? []"
+                  [depthControl]="element.hasDepthControl ?? false"
+                  [scope]="element.scope || 'entity'"
+                  [disableNavigation]="element.disableNavigation?.() ?? false"
+                />
+              } @else if (element.template) {
+                <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+              }
+            }
           </div>
-          <div class="divider-line-container">
-            <mat-divider class="divider"></mat-divider>
+        } @else {
+          <div class="divider-container" [id]="element.key">
+            <div class="divider-name-container">
+              <ng-container *ngTemplateOutlet="dividerTemplate; context: { $implicit: element.label }"></ng-container>
+            </div>
+            <div class="divider-line-container">
+              <mat-divider class="divider"></mat-divider>
+            </div>
           </div>
-        </div>
-        @if (!element.manual) {
-          <cr-controller-tree
-            [type]="element.key"
-            [data]="treeData(element.key) ?? []"
-            [depthControl]="element.hasDepthControl ?? false"
-            [scope]="element.scope || 'entity'"
-            [disableNavigation]="element.disableNavigation?.() ?? false"
-          />
-        } @else if (element.template) {
-          <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+          @if (!element.manual) {
+            <cr-controller-tree
+              [type]="element.key"
+              [data]="treeData(element.key) ?? []"
+              [depthControl]="element.hasDepthControl ?? false"
+              [scope]="element.scope || 'entity'"
+              [disableNavigation]="element.disableNavigation?.() ?? false"
+            />
+          } @else if (element.template) {
+            <ng-container *ngTemplateOutlet="element.template() ?? null"></ng-container>
+          }
         }
       }
     }
@@ -77,7 +123,12 @@
 
 <ng-template #overviewTemplate>
   <!-- Overview -->
-  <div class="overview" [class.update-layout]="hasIllustration()" [style.--icon-height.px]="overviewHeight()">
+  <div
+    class="overview"
+    [class.update-layout]="hasIllustration() && !isPhone()"
+    [class.phone]="isPhone()"
+    [style.--icon-height.px]="isPhone() ? null : overviewHeight()"
+  >
     <cr-description-overview #overviewText [obj]="obj()" [showSpecies]="true"></cr-description-overview>
     <!-- A caller's figure beside the overview: /content/detail puts the pathway's diagram
          here, the first thing on its page. The Pathway Browser passes none. -->
@@ -185,96 +236,133 @@
 
 <!-- Other forms-->
 <ng-template #otherFormsTemplate>
-  <div class="other-forms">
-    <aside class="other-forms-facets" aria-label="Filter other forms">
-      @if (otherFormsCategories().length > 2) {
-        <section class="facet-group">
-          <h4 class="facet-group-title">Modification</h4>
-          <ul class="facet-options">
-            @for (cat of otherFormsCategories(); track cat.key) {
-              <li>
-                <button
-                  type="button"
-                  class="facet-option"
-                  [class.active]="selectedOtherFormsCategory() === cat.key"
-                  [disabled]="cat.count === 0 && selectedOtherFormsCategory() !== cat.key"
-                  (click)="selectedOtherFormsCategory.set(cat.key)"
-                >
-                  <span class="facet-option-label">{{ cat.label }}</span>
-                  <span class="facet-option-count">{{ cat.count }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        </section>
-      }
-      @if (otherFormsCompartmentFacets().length > 2) {
-        <section class="facet-group">
-          <h4 class="facet-group-title">Compartment</h4>
-          <ul class="facet-options">
-            @for (comp of otherFormsCompartmentFacets(); track comp.key) {
-              <li>
-                <button
-                  type="button"
-                  class="facet-option"
-                  [class.active]="selectedOtherFormsCompartment() === comp.key"
-                  [disabled]="comp.count === 0 && selectedOtherFormsCompartment() !== comp.key"
-                  (click)="selectedOtherFormsCompartment.set(comp.key)"
-                >
-                  <span class="facet-option-label">{{ comp.label }}</span>
-                  <span class="facet-option-count">{{ comp.count }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        </section>
-      }
+  @if (isPhone()) {
+    <!-- At phone width (spec 034, FR-016): a card for each form, the first
+         few, with chips for reference and disease forms. -->
+    <div class="phone-list">
       @if (hasMixedDiseaseStatus()) {
-        <section class="facet-group">
-          <h4 class="facet-group-title">Disease status</h4>
-          <ul class="facet-options">
-            @for (d of otherFormsDiseaseFacets(); track d.key) {
-              <li>
-                <button
-                  type="button"
-                  class="facet-option"
-                  [class.active]="selectedOtherFormsDisease() === d.key"
-                  [disabled]="d.count === 0 && selectedOtherFormsDisease() !== d.key"
-                  (click)="selectedOtherFormsDisease.set(d.key)"
-                >
-                  <span class="facet-option-label">{{ d.label }}</span>
-                  <span class="facet-option-count">{{ d.count }}</span>
-                </button>
-              </li>
-            }
-          </ul>
-        </section>
+        <cr-filter-chips
+          [chips]="otherFormsPhoneChips()"
+          label="Filter other forms"
+          [(selected)]="selectedOtherFormsDisease"
+        />
       }
-    </aside>
-    <div class="other-forms-list">
-      @for (row of filteredOtherFormsList(); track row?.entity?.dbId ?? $index) {
-        <div class="other-forms-row">
-          <a class="other-forms-name" [routerLink]="[CONTENT_DETAIL_PATH, row.entity.stId]">
-            {{ row.entity.name?.[0] }}
-          </a>
-          <div class="other-forms-meta">
-            <span class="other-forms-compartment">{{ row.compartment }}</span>
-            <!-- Coordinates are a sequence entity's, read by the key that class has. -->
-            @if (coordinate(row.entity, 'startCoordinate') || coordinate(row.entity, 'endCoordinate')) {
-              <span class="other-forms-coords">
-                {{ coordinate(row.entity, 'startCoordinate') }}&ndash;{{ coordinate(row.entity, 'endCoordinate') }}
-              </span>
-            }
-            @if (row.entity.inDisease) {
-              <span class="other-forms-disease">disease</span>
-            }
-          </div>
-        </div>
-      } @empty {
-        <div class="other-forms-empty">No matching forms.</div>
-      }
+      <ul class="cards">
+        @for (row of filteredOtherFormsList().slice(0, otherFormsShown()); track row?.entity?.dbId ?? $index) {
+          <li class="card other-form-card">
+            <a class="card-title" [routerLink]="[CONTENT_DETAIL_PATH, row.entity.stId]">
+              {{ row.entity.name?.[0] }}
+            </a>
+            <span class="card-facts">
+              <span class="other-forms-compartment">{{ row.compartment }}</span>
+              @if (coordinate(row.entity, 'startCoordinate') || coordinate(row.entity, 'endCoordinate')) {
+                <span class="other-forms-coords">
+                  {{ coordinate(row.entity, 'startCoordinate') }}&ndash;{{ coordinate(row.entity, 'endCoordinate') }}
+                </span>
+              }
+              @if (row.entity.inDisease) {
+                <span class="other-forms-disease">disease</span>
+              }
+            </span>
+          </li>
+        } @empty {
+          <li class="card-empty">No matching forms.</li>
+        }
+      </ul>
+      <cr-show-more [(shown)]="otherFormsShown" [total]="filteredOtherFormsList().length" />
     </div>
-  </div>
+  } @else {
+    <div class="other-forms">
+      <aside class="other-forms-facets" aria-label="Filter other forms">
+        @if (otherFormsCategories().length > 2) {
+          <section class="facet-group">
+            <h4 class="facet-group-title">Modification</h4>
+            <ul class="facet-options">
+              @for (cat of otherFormsCategories(); track cat.key) {
+                <li>
+                  <button
+                    type="button"
+                    class="facet-option"
+                    [class.active]="selectedOtherFormsCategory() === cat.key"
+                    [disabled]="cat.count === 0 && selectedOtherFormsCategory() !== cat.key"
+                    (click)="selectedOtherFormsCategory.set(cat.key)"
+                  >
+                    <span class="facet-option-label">{{ cat.label }}</span>
+                    <span class="facet-option-count">{{ cat.count }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        @if (otherFormsCompartmentFacets().length > 2) {
+          <section class="facet-group">
+            <h4 class="facet-group-title">Compartment</h4>
+            <ul class="facet-options">
+              @for (comp of otherFormsCompartmentFacets(); track comp.key) {
+                <li>
+                  <button
+                    type="button"
+                    class="facet-option"
+                    [class.active]="selectedOtherFormsCompartment() === comp.key"
+                    [disabled]="comp.count === 0 && selectedOtherFormsCompartment() !== comp.key"
+                    (click)="selectedOtherFormsCompartment.set(comp.key)"
+                  >
+                    <span class="facet-option-label">{{ comp.label }}</span>
+                    <span class="facet-option-count">{{ comp.count }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+        @if (hasMixedDiseaseStatus()) {
+          <section class="facet-group">
+            <h4 class="facet-group-title">Disease status</h4>
+            <ul class="facet-options">
+              @for (d of otherFormsDiseaseFacets(); track d.key) {
+                <li>
+                  <button
+                    type="button"
+                    class="facet-option"
+                    [class.active]="selectedOtherFormsDisease() === d.key"
+                    [disabled]="d.count === 0 && selectedOtherFormsDisease() !== d.key"
+                    (click)="selectedOtherFormsDisease.set(d.key)"
+                  >
+                    <span class="facet-option-label">{{ d.label }}</span>
+                    <span class="facet-option-count">{{ d.count }}</span>
+                  </button>
+                </li>
+              }
+            </ul>
+          </section>
+        }
+      </aside>
+      <div class="other-forms-list">
+        @for (row of filteredOtherFormsList(); track row?.entity?.dbId ?? $index) {
+          <div class="other-forms-row">
+            <a class="other-forms-name" [routerLink]="[CONTENT_DETAIL_PATH, row.entity.stId]">
+              {{ row.entity.name?.[0] }}
+            </a>
+            <div class="other-forms-meta">
+              <span class="other-forms-compartment">{{ row.compartment }}</span>
+              <!-- Coordinates are a sequence entity's, read by the key that class has. -->
+              @if (coordinate(row.entity, 'startCoordinate') || coordinate(row.entity, 'endCoordinate')) {
+                <span class="other-forms-coords">
+                  {{ coordinate(row.entity, 'startCoordinate') }}&ndash;{{ coordinate(row.entity, 'endCoordinate') }}
+                </span>
+              }
+              @if (row.entity.inDisease) {
+                <span class="other-forms-disease">disease</span>
+              }
+            </div>
+          </div>
+        } @empty {
+          <div class="other-forms-empty">No matching forms.</div>
+        }
+      </div>
+    </div>
+  }
 </ng-template>
 
 <!-- Inferences(Inferred To)-->
@@ -427,16 +515,58 @@
         Couldn't load the other pathways this takes part in. Please try again later.
       </p>
     }
-    <ul class="other-pathways">
-      @for (pathway of otherPathways(); track pathway.stId) {
-        <li>
-          <button type="button" class="other-pathway" (click)="openPathway(pathway.stId)">
-            <mat-icon fontSet="symbols" class="other-pathway-icon">account_tree</mat-icon>
-            <span class="other-pathway-name">{{ pathway.displayName }}</span>
-          </button>
-        </li>
+    @if (isPhone()) {
+      <!-- At phone width (spec 034, FR-016): grouped by top-level pathway, from
+           the trees the Locations section draws; a card for each pathway. -->
+      @let groups = otherPathwayGroups();
+      @for (group of groups; track group.root?.stId ?? '') {
+        @let shown = shownInGroup(group);
+        <section class="pathway-group">
+          @if (group.root || groups.length > 1) {
+            <h3 class="pathway-group-title">
+              <span class="pathway-group-name">{{ group.root?.name ?? 'Elsewhere' }}</span>
+              <span class="pathway-group-count">{{ group.pathways.length }}</span>
+            </h3>
+          }
+          <ul class="cards">
+            @for (pathway of group.pathways.slice(0, shown); track pathway.stId) {
+              <li class="card pathway-card">
+                <span class="pathway-text">
+                  <span class="card-title">{{ pathway.displayName }}</span>
+                  <span class="pathway-id">{{ pathway.stId }}</span>
+                </span>
+                <button
+                  type="button"
+                  class="pathway-diagram"
+                  [attr.aria-label]="'Diagram: ' + pathway.displayName"
+                  (click)="openPathway(pathway.stId)"
+                >
+                  <mat-icon fontSet="symbols" class="other-pathway-icon" aria-hidden="true">account_tree</mat-icon>
+                  Diagram
+                </button>
+              </li>
+            }
+          </ul>
+          <cr-show-more
+            [shown]="shown"
+            (shownChange)="showInGroup(group, $event)"
+            [total]="group.pathways.length"
+            [step]="10"
+          />
+        </section>
       }
-    </ul>
+    } @else {
+      <ul class="other-pathways">
+        @for (pathway of otherPathways(); track pathway.stId) {
+          <li>
+            <button type="button" class="other-pathway" (click)="openPathway(pathway.stId)">
+              <mat-icon fontSet="symbols" class="other-pathway-icon">account_tree</mat-icon>
+              <span class="other-pathway-name">{{ pathway.displayName }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+    }
   </div>
 </ng-template>
 

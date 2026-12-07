@@ -34,3 +34,25 @@
 .margin-right {
   margin-right: var(--margin-right);
 }
+
+// The phone's cards (spec 034, FR-016), made only at phone width: the
+// database, then its identifier, on one line where they fit.
+.xref-card {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 12px;
+
+  .database {
+    color: var(--on-surface-variant);
+    font-size: 13px;
+    overflow-wrap: anywhere;
+  }
+
+  .identifier {
+    min-width: 0;
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+}

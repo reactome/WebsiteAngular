@@ -1,71 +1,120 @@
 <div class="header">
   <span class="title">Qualitative Entity Enrichment Analysis</span>
 
-  <div class="description">
-    <div>
-      Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented
-      (enriched) in the submitted data. It answers the question ‘Does my list contain more proteins for pathway X than
-      would be expected by chance?’
+  <cr-type-description
+    summary="Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented (enriched) in the submitted data."
+  >
+    <div class="description">
+      <div>
+        Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented
+        (enriched) in the submitted data. It answers the question ‘Does my list contain more proteins for pathway X than
+        would be expected by chance?’
+      </div>
+      <div>
+        You can provide a simple list of entities (genes, proteins, chemicals, ...) of interest to see which pathways
+        are enriched using this method, but you can also provide numerical data associated to those names so that the
+        enriched pathways are coloured according to their average value.
+      </div>
     </div>
-    <div>
-      You can provide a simple list of entities (genes, proteins, chemicals, ...) of interest to see which pathways are
-      enriched using this method, but you can also provide numerical data associated to those names so that the enriched
-      pathways are coloured according to their average value.
-    </div>
-  </div>
+  </cr-type-description>
 </div>
 
-<mat-stepper linear class="stepper">
+<mat-stepper linear class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step [stepControl]="dataStepForm">
     <ng-template matStepLabel>Data</ng-template>
+    @let rows = (table.dataRowCount$ | async) ?? 0;
     <div class="data-input">
       <div class="data-table-column">
+        @if (isPhone()) {
+          <!-- A phone (spec 034, T032): the table's controls in one toolbar above it. -->
+          <div class="phone-toolbar" role="toolbar" aria-label="Table">
+            <button type="button" mat-button (click)="phoneUpload.click()">
+              <mat-icon>cloud_upload</mat-icon>
+              Import
+              <input #phoneUpload (change)="uploadFile(phoneUpload)" class="file-input" type="file" />
+            </button>
+            <button type="button" mat-button (click)="paste()">
+              <mat-icon>content_paste</mat-icon>
+              Paste
+            </button>
+            <button type="button" mat-button (click)="clear()">
+              <mat-icon>delete</mat-icon>
+              Clear
+            </button>
+            <button type="button" mat-button (click)="downloadFile()">
+              <mat-icon>cloud_download</mat-icon>
+              Export
+            </button>
+          </div>
+        }
         <div class="space-filler">
           <reactome-table
             #table
+            id="reactome-analysis-data-table"
             [numberOfRows]="1000"
             [numberOfColumns]="27"
             [userSettings]="settings"
             [minColWidth]="100"
             [name]="'reactome-analysis-data'"
+            [maxHeight]="isPhone() ? phoneTableHeight(rows) : undefined"
           ></reactome-table>
         </div>
 
-        <div class="table-controls">
-          <button type="button" mat-button (click)="fileUpload.click()">
-            <mat-icon>cloud_upload</mat-icon>
-            Import table
-            <input #fileUpload (change)="uploadFile(fileUpload)" class="file-input" type="file" />
-          </button>
+        @if (isPhone()) {
+          @if (rows > previewRows) {
+            <button
+              type="button"
+              mat-button
+              class="more-rows"
+              aria-controls="reactome-analysis-data-table"
+              [attr.aria-expanded]="allRows()"
+              (click)="allRows.set(!allRows())"
+            >
+              {{ moreRows(rows) }}
+            </button>
+          }
+          <p class="paste-hint" role="status">{{ pasteNote() }}</p>
+        } @else {
+          <div class="table-controls">
+            <button type="button" mat-button (click)="fileUpload.click()">
+              <mat-icon>cloud_upload</mat-icon>
+              Import table
+              <input #fileUpload (change)="uploadFile(fileUpload)" class="file-input" type="file" />
+            </button>
 
-          <button type="button" mat-button (click)="table.clear()">
-            <mat-icon>delete</mat-icon>
-            Clear
-          </button>
-          <button type="button" mat-button (click)="downloadFile()">
-            <mat-icon>cloud_download</mat-icon>
-            Export table
-          </button>
-        </div>
+            <button type="button" mat-button (click)="table.clear()">
+              <mat-icon>delete</mat-icon>
+              Clear
+            </button>
+            <button type="button" mat-button (click)="downloadFile()">
+              <mat-icon>cloud_download</mat-icon>
+              Export table
+            </button>
+          </div>
+        }
       </div>
-      <div class="data-example-column">
-        <span class="title">Examples</span>
-        <p class="example-hint">Load a sample list to see how the analysis works</p>
-        <div class="example-buttons">
-          <button type="button" mat-raised-button (click)="loadExample('uniprot')">UniProt IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('gene-name')">Gene Name</button>
-          <button type="button" mat-raised-button (click)="loadExample('gene-ncbi')">Gene NCBI/Entrez</button>
-          <button type="button" mat-raised-button (click)="loadExample('chebi')">ChEBI IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('kegg')">KEGG IDs</button>
-          <button type="button" mat-raised-button (click)="loadExample('microarray')">Microarray</button>
-          <button type="button" mat-raised-button (click)="loadExample('metabolomics')">Metabolomics</button>
-          <button type="button" mat-raised-button (click)="loadExample('cancer-gene-census')">
-            Cancer Gene Census
-          </button>
-          <button type="button" mat-raised-button (click)="loadExample('tissue')">Tissue Expression</button>
+      @if (isPhone()) {
+        <div class="example-chips">
+          <span class="title">Examples</span>
+          <p class="example-hint">Load a sample list to see how the analysis works</p>
+          <div class="chips">
+            @for (example of examples; track example.id) {
+              <button type="button" class="chip" (click)="loadExample(example.id)">{{ example.label }}</button>
+            }
+          </div>
         </div>
-        <span class="space-holder"></span>
-      </div>
+      } @else {
+        <div class="data-example-column">
+          <span class="title">Examples</span>
+          <p class="example-hint">Load a sample list to see how the analysis works</p>
+          <div class="example-buttons">
+            @for (example of examples; track example.id) {
+              <button type="button" mat-raised-button (click)="loadExample(example.id)">{{ example.label }}</button>
+            }
+          </div>
+          <span class="space-holder"></span>
+        </div>
+      }
     </div>
 
     <div class="stepper-controls">
@@ -80,98 +129,175 @@
 
   <mat-step>
     <ng-template matStepLabel>Options</ng-template>
-    <div class="options-wrapper">
-      <div class="options-container">
-        <div
-          class="card-checkbox flex-one"
-          role="checkbox"
-          tabindex="0"
-          aria-labelledby="option-project-to-human"
-          aria-describedby="option-project-to-human-description"
-          [attr.aria-checked]="projectToHuman()"
-          [class.checked]="projectToHuman()"
-          (click)="toggle(projectToHuman)"
-          (keydown.space)="toggleByKey($event, projectToHuman)"
-          (keydown.enter)="toggleByKey($event, projectToHuman)"
-        >
-          <div class="card-content">
-            <div class="header">
-              <p class="title" id="option-project-to-human">Project to Human</p>
-              <p class="description" id="option-project-to-human-description">
-                All non-human identifiers are converted to their human equivalents
-              </p>
+    <!-- Each option's sentence and explanation, the desktop's cards' and a phone's alike. -->
+    <ng-template #projectToHumanSentence
+      >All non-human identifiers are converted to their human equivalents</ng-template
+    >
+    <ng-template #projectToHumanExplanation>
+      <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).</p>
+      <p>
+        Reactome curates human pathways and <u>infers</u> their existence in other species using orthology information
+        from the <u>PANTHER knowledge base</u>.
+      </p>
+      <p>
+        When this option is selected, all non-human identifiers in your sample are mapped to their human equivalents
+        before the analysis is performed.
+      </p>
+    </ng-template>
+    <ng-template #includeInteractorsSentence
+      >IntAct interactors are used to increase the analysis background</ng-template
+    >
+    <ng-template #includeInteractorsExplanation>
+      <p>Selecting this option will take interactors into account when performing the analysis.</p>
+      <p>Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to identify interactors.</p>
+      <p>
+        Curated entities and interactors backgrounds may overlap (e.g. entities can interact with themselves (dimers) or
+        with other entities in the diagram).
+      </p>
+      <p>
+        The analysis result uses the union of both backgrounds. Entities in the overlapping area are only counted once.
+      </p>
+    </ng-template>
+    @if (isPhone()) {
+      <!-- A phone (spec 034, T033): the options as cards one above the other,
+           each a switch, its sentence and its explanation behind "Explanation". -->
+      @let identifiers = (table.dataRowCount$ | async) ?? 0;
+      <div class="phone-options">
+        <p class="analysed-note" role="status">{{ analysedNote(identifiers) }}</p>
+        <section class="option-card" [class.checked]="projectToHuman()">
+          <mat-slide-toggle
+            id="phone-option-project-to-human"
+            class="option-switch"
+            labelPosition="before"
+            [checked]="projectToHuman()"
+            (change)="projectToHuman.set($event.checked)"
+            aria-describedby="phone-option-project-to-human-sentence"
+            >Project to Human</mat-slide-toggle
+          >
+          <p class="option-sentence" id="phone-option-project-to-human-sentence">
+            <ng-container [ngTemplateOutlet]="projectToHumanSentence" />
+          </p>
+          <button
+            type="button"
+            class="explanation-toggle"
+            aria-controls="phone-option-project-to-human-explanation"
+            [attr.aria-expanded]="projectToHumanExplained()"
+            (click)="toggle(projectToHumanExplained)"
+          >
+            Explanation
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+          <div class="explanation" id="phone-option-project-to-human-explanation" [hidden]="!projectToHumanExplained()">
+            <ng-container [ngTemplateOutlet]="projectToHumanExplanation" />
+          </div>
+        </section>
+        <section class="option-card" [class.checked]="includeInteractors()">
+          <mat-slide-toggle
+            id="phone-option-include-interactors"
+            class="option-switch"
+            labelPosition="before"
+            [checked]="includeInteractors()"
+            (change)="includeInteractors.set($event.checked)"
+            aria-describedby="phone-option-include-interactors-sentence"
+            >Include Interactors</mat-slide-toggle
+          >
+          <p class="option-sentence" id="phone-option-include-interactors-sentence">
+            <ng-container [ngTemplateOutlet]="includeInteractorsSentence" />
+          </p>
+          <button
+            type="button"
+            class="explanation-toggle"
+            aria-controls="phone-option-include-interactors-explanation"
+            [attr.aria-expanded]="includeInteractorsExplained()"
+            (click)="toggle(includeInteractorsExplained)"
+          >
+            Explanation
+            <span class="chevron" aria-hidden="true"></span>
+          </button>
+          <div
+            class="explanation"
+            id="phone-option-include-interactors-explanation"
+            [hidden]="!includeInteractorsExplained()"
+          >
+            <ng-container [ngTemplateOutlet]="includeInteractorsExplanation" />
+          </div>
+        </section>
+      </div>
+    } @else {
+      <div class="options-wrapper">
+        <div class="options-container">
+          <div
+            class="card-checkbox flex-one"
+            role="checkbox"
+            tabindex="0"
+            aria-labelledby="option-project-to-human"
+            aria-describedby="option-project-to-human-description"
+            [attr.aria-checked]="projectToHuman()"
+            [class.checked]="projectToHuman()"
+            (click)="toggle(projectToHuman)"
+            (keydown.space)="toggleByKey($event, projectToHuman)"
+            (keydown.enter)="toggleByKey($event, projectToHuman)"
+          >
+            <div class="card-content">
+              <div class="header">
+                <p class="title" id="option-project-to-human">Project to Human</p>
+                <p class="description" id="option-project-to-human-description">
+                  <ng-container [ngTemplateOutlet]="projectToHumanSentence" />
+                </p>
+              </div>
+              <div class="illustration" [innerHTML]="projectToHumanIllustration | async | safe: 'html' : true"></div>
+              <div class="explanations">
+                <p class="title">Explanations</p>
+                <ng-container [ngTemplateOutlet]="projectToHumanExplanation" />
+              </div>
             </div>
-            <div class="illustration" [innerHTML]="projectToHumanIllustration | async | safe: 'html' : true"></div>
-            <div class="explanations">
-              <p class="title">Explanations</p>
-              <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).</p>
-              <p>
-                Reactome curates human pathways and <u>infers</u> their existence in other species using orthology
-                information from the <u>PANTHER knowledge base</u>.
-              </p>
-              <p>
-                When this option is selected, all non-human identifiers in your sample are mapped to their human
-                equivalents before the analysis is performed.
-              </p>
+            <div class="selection-indicator" [class.checked]="projectToHuman()">
+              @if (projectToHuman()) {
+                <mat-icon>check</mat-icon>
+              }
             </div>
           </div>
-          <div class="selection-indicator" [class.checked]="projectToHuman()">
-            @if (projectToHuman()) {
-              <mat-icon>check</mat-icon>
-            }
-          </div>
-        </div>
-        <div
-          class="card-checkbox flex-one"
-          role="checkbox"
-          tabindex="0"
-          aria-labelledby="option-include-interactors"
-          aria-describedby="option-include-interactors-description"
-          [attr.aria-checked]="includeInteractors()"
-          [class.checked]="includeInteractors()"
-          (click)="toggle(includeInteractors)"
-          (keydown.space)="toggleByKey($event, includeInteractors)"
-          (keydown.enter)="toggleByKey($event, includeInteractors)"
-          (mouseenter)="interactorsIllustrationLottie?.play()"
-          (focusin)="interactorsIllustrationLottie?.play()"
-          (mouseleave)="interactorsIllustrationLottie?.pause()"
-          (focusout)="interactorsIllustrationLottie?.pause()"
-        >
-          <div class="card-content">
-            <div class="header">
-              <p class="title" id="option-include-interactors">Include Interactors</p>
-              <p class="description" id="option-include-interactors-description">
-                IntAct interactors are used to increase the analysis background
-              </p>
-            </div>
+          <div
+            class="card-checkbox flex-one"
+            role="checkbox"
+            tabindex="0"
+            aria-labelledby="option-include-interactors"
+            aria-describedby="option-include-interactors-description"
+            [attr.aria-checked]="includeInteractors()"
+            [class.checked]="includeInteractors()"
+            (click)="toggle(includeInteractors)"
+            (keydown.space)="toggleByKey($event, includeInteractors)"
+            (keydown.enter)="toggleByKey($event, includeInteractors)"
+            (mouseenter)="interactorsIllustrationLottie?.play()"
+            (focusin)="interactorsIllustrationLottie?.play()"
+            (mouseleave)="interactorsIllustrationLottie?.pause()"
+            (focusout)="interactorsIllustrationLottie?.pause()"
+          >
+            <div class="card-content">
+              <div class="header">
+                <p class="title" id="option-include-interactors">Include Interactors</p>
+                <p class="description" id="option-include-interactors-description">
+                  <ng-container [ngTemplateOutlet]="includeInteractorsSentence" />
+                </p>
+              </div>
 
-            <div class="illustration">
-              <canvas #interactorsIllustration></canvas>
+              <div class="illustration">
+                <canvas #interactorsIllustration></canvas>
+              </div>
+              <div class="explanations">
+                <p class="title">Explanations</p>
+                <ng-container [ngTemplateOutlet]="includeInteractorsExplanation" />
+              </div>
             </div>
-            <div class="explanations">
-              <p class="title">Explanations</p>
-              <p>Selecting this option will take interactors into account when performing the analysis.</p>
-              <p>
-                Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to identify interactors.
-              </p>
-              <p>
-                Curated entities and interactors backgrounds may overlap (e.g. entities can interact with themselves
-                (dimers) or with other entities in the diagram).
-              </p>
-              <p>
-                The analysis result uses the union of both backgrounds. Entities in the overlapping area are only
-                counted once.
-              </p>
+            <div class="selection-indicator" [class.checked]="includeInteractors()">
+              @if (includeInteractors()) {
+                <mat-icon>check</mat-icon>
+              }
             </div>
-          </div>
-          <div class="selection-indicator" [class.checked]="includeInteractors()">
-            @if (includeInteractors()) {
-              <mat-icon>check</mat-icon>
-            }
           </div>
         </div>
       </div>
-    </div>
+    }
 
     <div class="stepper-controls">
       <button type="button" mat-stroked-button matStepperPrevious>Previous</button>
@@ -194,7 +320,7 @@
         }
       } @else if (analysisError(); as message) {
         <div class="analysis-error" role="alert">
-          <mat-icon class="red">error_outline</mat-icon>
+          <mat-icon fontSet="symbols" class="red">error_outline</mat-icon>
           <p>{{ message }}</p>
           <button type="button" mat-stroked-button (click)="launchAnalysis()">Try again</button>
         </div>

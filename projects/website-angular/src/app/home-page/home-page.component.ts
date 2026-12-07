@@ -25,7 +25,7 @@ import { ContentService } from '../../services/content.service';
 import { RouterLink } from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
 import { HomeCarouselComponent } from './home-carousel/home-carousel.component';
-import { pictureOf, slidesWith, type Slide } from './home-carousel/slides';
+import { picturesOf, slidesWith, type Slide } from './home-carousel/slides';
 
 @Component({
   selector: 'app-home-page',
@@ -147,6 +147,6 @@ function featuredIn(markdown: string, release: string): Slide | null {
     release,
     name: link[1].trim(),
     stId,
-    image: pictureOf(stId),
+    ...picturesOf(stId),
   };
 }

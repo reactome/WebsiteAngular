@@ -1,12 +1,29 @@
-import { Component, computed, inject, input, output, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  computed,
+  inject,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { KeyValuePipe } from '@angular/common';
-import { catchError, map, of, switchMap } from 'rxjs';
+import { catchError, filter, map, of, switchMap } from 'rxjs';
 import { NavOptionsService } from '../../services/nav-options.service';
 import { NavLink, NavOption, linkPath, linkQueryParams } from '../../types/link';
-import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
+import {
+  ActivatedRoute,
+  NavigationEnd,
+  Router,
+  RouterLink,
+  RouterLinkActive,
+} from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
 import { ContentService } from '../../services/content.service';
+import { isTypingTarget } from '../../utils/typing-target';
 
 /** What the sidebar shows for one address. */
 interface SidebarNav {
@@ -119,6 +136,7 @@ function navFor(segments: string[], navOptions: Record<string, NavOption>): Side
   imports: [KeyValuePipe, MatIcon, RouterLink, RouterLinkActive],
   templateUrl: './sidebar.component.html',
   styleUrl: './sidebar.component.scss',
+  host: { '(document:keydown.escape)': 'onEscape($event)' },
 })
 export class SidebarComponent {
   readonly linkPath = linkPath;
@@ -202,6 +220,14 @@ export class SidebarComponent {
       Object.keys(this.nav().items).length === 0
   );
 
+  /** The phone's button names what the drawer holds: "On this page", or the section. */
+  readonly phoneLabel = computed(
+    () => (this.sectionsMode() ? this.sectionsTitle() : this.nav().title) || 'In this section'
+  );
+  readonly phoneIcon = computed(
+    () => (this.sectionsMode() ? this.sectionsIcon() : this.nav().icon) || 'list'
+  );
+
   // Sidebar drawer breakpoint -- below this, the sidebar overlays the
   // content as a slide-in drawer and starts collapsed so it doesn't bury
   // the page. Kept in sync with the @media query in sidebar.component.scss.
@@ -210,8 +236,60 @@ export class SidebarComponent {
     typeof window !== 'undefined' ? window.innerWidth > SidebarComponent.NARROW_BREAKPOINT_PX : true
   );
 
+  private readonly toggle = viewChild<ElementRef<HTMLButtonElement>>('toggle');
+  private readonly phoneToggle = viewChild<ElementRef<HTMLButtonElement>>('phoneToggle');
+
+  constructor() {
+    // A page chosen in the drawer is a page the reader wants to see: the
+    // drawer closes on arriving, wherever the navigation came from.
+    inject(Router)
+      .events.pipe(
+        filter((event) => event instanceof NavigationEnd),
+        takeUntilDestroyed()
+      )
+      .subscribe(() => this.closeDrawer());
+  }
+
   toggleSidebar() {
+    const closing = this.sidebarVisible();
     this.sidebarVisible.update((visible) => !visible);
+    // On a phone the drawer's own button is not drawn once it is closed: the
+    // focus goes to the button that opens it, not to the page.
+    if (closing && this.isDrawer()) setTimeout(() => this.shownToggle()?.focus());
+  }
+
+  /** Whether the sidebar is a drawer over the page (the scss's 1024px). */
+  private isDrawer(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      window.matchMedia(`(max-width: ${SidebarComponent.NARROW_BREAKPOINT_PX}px)`).matches
+    );
+  }
+
+  /** Closes the drawer, if it is one and open; on a wide screen the sidebar is the page's own column, and stays. */
+  closeDrawer(focusToggle = false) {
+    if (!this.sidebarVisible() || !this.isDrawer()) return;
+    this.sidebarVisible.set(false);
+    if (focusToggle) setTimeout(() => this.shownToggle()?.focus());
+  }
+
+  /** The way in that is drawn: the phone's button on a phone, the tab otherwise. */
+  private shownToggle(): HTMLButtonElement | undefined {
+    const phone = this.phoneToggle()?.nativeElement;
+    if (phone && phone.getClientRects().length > 0) return phone;
+    return this.toggle()?.nativeElement;
+  }
+
+  /** A section chosen on a detail page: the page scrolls to it, so the drawer gets out of the way. */
+  chooseSection(key: string) {
+    this.sectionSelected.emit(key);
+    this.closeDrawer();
+  }
+
+  /** Escape closes the drawer and gives focus back to the button that opens it; not while typing in a box. */
+  onEscape(event: Event) {
+    if (isTypingTarget(event.target)) return;
+    this.closeDrawer(true);
   }
 
   preserveOrder = () => 0;

@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SearchEntry } from '../../model/search.model';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
 import { ActivatedRoute, type Params } from '@angular/router';
 import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
 import { SearchComponent } from './search.component';
@@ -206,6 +206,116 @@ describe('SearchComponent', () => {
 
     it('should return empty array for undefined facet', () => {
       expect(component.getFacetItems(undefined)).toEqual([]);
+    });
+  });
+
+  // Spec 034, FR-011: on a phone the filters are two rows of chips.
+  describe('the phone chips', () => {
+    beforeEach(() => {
+      // A search on show: its facets are the ones offered.
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      component.facets = {
+        totalNumFount: 9,
+        typeFacet: {
+          selected: [{ name: 'Reaction', count: 5 }],
+          available: [{ name: 'Pathway', count: 3 }, { count: 1 }],
+        },
+        speciesFacet: { available: [{ name: 'Homo sapiens', count: 8 }] },
+        keywordFacet: { available: [{ name: 'binds', count: 2 }] },
+        compartmentFacet: {},
+      };
+      component.pageCategoryCounts = [{ name: 'News', count: 1 }];
+      // ngOnInit is not run: the address says "TP53", as a search's would.
+      Object.assign(component, { searchedFor: 'TP53' });
+    });
+
+    it('are a chip per named type, chosen first', () => {
+      expect(component.typeChips.map((c) => c.name)).toEqual(['Reaction', 'Pathway']);
+    });
+
+    // "TP53" (release 98): its types' counts add up to 3418, and the search found
+    // 3425, the seven website pages with them. "All" said 3418.
+    it('"All" counts what the search found with no type chosen, the website’s pages too', () => {
+      component.facets = {
+        totalNumFount: 9,
+        typeFacet: {
+          available: [{ name: 'Reaction', count: 5 }, { name: 'Pathway', count: 3 }, { count: 1 }],
+        },
+      };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 10 };
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" counts every type and the pages while a type is chosen, as tapping it would show', () => {
+      // Reactions only: the search's total is theirs, and the pages are not shown.
+      component.filters = { types: ['Reaction'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" leaves out the pages under another biology filter, as the search does', () => {
+      component.filters = { types: ['Reaction'], species: ['Homo sapiens'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      expect(component.allTypesCount).toBe(9);
+    });
+
+    it('"All" counts only the chosen pages under a Pages filter, which leaves out the entries', () => {
+      component.pageCategoryCounts = [
+        { name: 'News', count: 1 },
+        { name: 'Documentation', count: 4 },
+      ];
+      component.filters = { types: ['Reaction'], pageCategories: ['Documentation'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      expect(component.allTypesCount).toBe(4);
+    });
+
+    it('"All" counts 0 under a type, a species and a Pages filter, which leave nothing', () => {
+      component.filters = {
+        types: ['Reaction'],
+        species: ['Homo sapiens'],
+        pageCategories: ['News'],
+      };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 0 };
+      expect(component.allTypesCount).toBe(0);
+    });
+
+    it('"All" keeps counting by the search on show while the next one loads', () => {
+      // Reactions only, on show; then "All" is tapped, and the address has no
+      // type before the answer comes: the count stays the one for every type.
+      component.filters = { types: ['Reaction'] };
+      component.results = { results: [], rowCount: 0, numberOfMatches: 5 };
+      Object.assign(component, { shownFilters: { types: ['Reaction'] } });
+      component.filters = {};
+      component.loading = true;
+      expect(component.allTypesCount).toBe(10);
+    });
+
+    it('"All" counts the whole database’s types with nothing searched', () => {
+      Object.assign(component, { searchedFor: '' });
+      component.allFacets = component.facets;
+      component.results = null;
+      expect(component.allTypesCount).toBe(9);
+    });
+
+    it('put every other filter in the second row, in the sidebar’s order, leaving out the empty', () => {
+      expect(component.filterChipGroups.map((g) => [g.category, g.label, g.items.length])).toEqual([
+        ['species', 'Species', 1],
+        ['pageCategories', 'Pages', 1],
+        ['keywords', 'Keywords', 1],
+      ]);
+    });
+
+    it('"All" drops every type, and the page with them', () => {
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      component.filters = { types: ['Reaction', 'Pathway'], species: ['Homo sapiens'] };
+      component.clearFacet('types');
+      expect(navigate).toHaveBeenCalledWith(
+        [],
+        expect.objectContaining({
+          queryParams: { types: null, page: null },
+          queryParamsHandling: 'merge',
+        })
+      );
     });
   });
 });

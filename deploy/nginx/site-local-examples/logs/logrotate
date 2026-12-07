@@ -1,0 +1,37 @@
+# The rotation of the logs logs/apache-logs.conf writes: not nginx
+# configuration (nothing includes it), but the stanza for the host's own
+# logrotate folder, where the old web server's stanza was. The rotation is the
+# one that server had: daily at midnight UTC, each day's file named with its
+# date (extended_log-2026-12-05) and compressed at once, which the upload that
+# follows expects (*_log-YYYY-MM-DD.gz). Only the postrotate is new.
+#
+# The folder is the one NGINX_LOG_DIR names, and GROUP the group that reads the
+# logs; the container's name is compose's, from the checkout's folder name.
+# nginx's workers reopen the files themselves, as uid 33: the folder must let
+# uid 33 in (search permission), or every reopen fails and the postrotate
+# below says so and fails, leaving the day's file uncompressed.
+/path/to/the/log/folder/*_log {
+    daily
+    dateext
+    dateformat -%Y-%m-%d
+    compress
+    missingok
+    notifempty
+    create 664 www-data GROUP
+    sharedscripts
+    postrotate
+        # nginx's master is the container's first process, and USR1 makes it
+        # and its workers reopen their logs. The workers reopen on their own
+        # time, so wait until none holds a rotated file any more: the
+        # compression that follows must read a file nobody writes to. As uid 33,
+        # the workers' own, since only they can read their open files.
+        timeout 30 docker kill --signal USR1 websiteangular-nginx-1 >/dev/null &&
+            timeout 30 docker exec -u 33 websiteangular-nginx-1 sh -c '
+                for i in $(seq 100); do
+                    ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q -- "_log-[0-9-]*$" || exit 0
+                    sleep 0.1
+                done
+                echo "nginx still writes to a rotated log" >&2
+                exit 1'
+    endscript
+}

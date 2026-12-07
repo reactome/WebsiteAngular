@@ -7,9 +7,9 @@
  * fictitious example and iDs outside ORCID's ranges, each with a valid
  * check digit.
  *
- * Not covered: the site's hash-named recordings (e2e/har), which hold
- * Reactome's own public Person pages, iDs included; an ORCID recording
- * goes under a name or folder beginning `orcid`. An iD written without its
+ * Not covered: the site's hash-named recordings (e2e/har), whose people
+ * tools/har-check/people.spec.ts holds to placeholders, iDs included; an
+ * ORCID recording goes under a name or folder beginning `orcid`. An iD written without its
  * hyphens or split across lines is not found.
  */
 import { readdirSync, readFileSync } from 'node:fs';

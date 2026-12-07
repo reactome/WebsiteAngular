@@ -1,4 +1,183 @@
 <div id="container" class="variables" #container>
+  <!-- A phone's one top bar (spec 034, T023), in place of the toolbar below,
+       which is hidden at a phone's width: the hierarchy, the pathway's name,
+       the search and a menu of what the toolbar's buttons do. Each control
+       calls what its desktop counterpart calls. -->
+  @if (isPhone()) {
+    <div class="phone-bar">
+      <button
+        #drawerButton
+        type="button"
+        mat-icon-button
+        class="phone-bar-button"
+        aria-label="Pathway hierarchy"
+        aria-controls="hierarchy-drawer"
+        aria-haspopup="dialog"
+        [attr.aria-expanded]="drawerOpen()"
+        (click)="openDrawer('hierarchy')"
+      >
+        <mat-icon>menu</mat-icon>
+      </button>
+      <div class="phone-name">
+        <span class="phone-title">{{ title() ?? 'Pathway Browser' }}</span>
+        <!-- The species gives way on a narrow phone; the id is kept whole. -->
+        <span class="phone-meta"
+          ><span class="phone-species">{{ phoneSpecies() }}</span>
+          @if (phoneId(); as id) {
+            <span class="phone-id">&nbsp;· {{ id }}</span>
+          }
+        </span>
+      </div>
+      @if (!isCurator) {
+        <!-- The drawer's search, opened with the drawer: one search, not a
+             second one under the bar with results of its own. -->
+        <button
+          #searchButton
+          type="button"
+          mat-icon-button
+          class="phone-bar-button"
+          aria-controls="hierarchy-drawer"
+          aria-haspopup="dialog"
+          aria-label="Search"
+          [attr.aria-expanded]="drawerOpen()"
+          (click)="openDrawer('search')"
+        >
+          <mat-icon>search</mat-icon>
+        </button>
+      }
+      <button
+        type="button"
+        mat-icon-button
+        class="phone-bar-button"
+        aria-label="More actions"
+        [matMenuTriggerFor]="phoneMenu"
+      >
+        <mat-icon>more_vert</mat-icon>
+      </button>
+    </div>
+    <mat-menu #phoneMenu="matMenu" xPosition="before">
+      @if (!isCurator) {
+        <button type="button" mat-menu-item (click)="toggleAnalysis()">
+          <mat-icon>query_stats</mat-icon>
+          <span>Analyse</span>
+        </button>
+        @if (normalPathway(); as normal) {
+          <!-- The toolbar's "Compare ✓": this is the comparison, and a tap goes
+               back to the normal pathway. -->
+          <button
+            type="button"
+            mat-menu-item
+            role="menuitemcheckbox"
+            aria-checked="true"
+            (click)="compareWith(normal.stId)"
+          >
+            <mat-icon>compare</mat-icon>
+            <span>Compare</span>
+            <mat-icon>check</mat-icon>
+          </button>
+        } @else {
+          <button
+            type="button"
+            mat-menu-item
+            [disabled]="diseasePathways().length === 0"
+            [matMenuTriggerFor]="phoneCompare"
+          >
+            <mat-icon>compare</mat-icon>
+            <span>Compare</span>
+          </button>
+        }
+        @if (showDeltaSignal) {
+          <button
+            type="button"
+            mat-menu-item
+            [disabled]="!pathwayId() || hasEHLD() || !!analysis.result()"
+            (click)="toggleDeltaSignal()"
+          >
+            <mat-icon>conversion_path</mat-icon>
+            <span>Perturb</span>
+          </button>
+        }
+        <button type="button" mat-menu-item (click)="openTab('download')">
+          <mat-icon>download</mat-icon>
+          <span>Download</span>
+        </button>
+      }
+      <button type="button" mat-menu-item [disabled]="!viewLegend()" (click)="openLegend()">
+        <mat-icon>list_alt</mat-icon>
+        <span>Legend</span>
+      </button>
+      <!-- Most of the rest of what the hidden toolbar offers. -->
+      <mat-divider />
+      @if (hasMultipleProfile()) {
+        <button type="button" mat-menu-item [disabled]="isFirstProfile()" (click)="previousProfile()">
+          <mat-icon>skip_previous</mat-icon>
+          <span>Previous sample</span>
+        </button>
+        <button type="button" mat-menu-item (click)="toggleIterate()">
+          <mat-icon>{{ interval ? 'pause' : 'play_arrow' }}</mat-icon>
+          <span>{{ interval ? 'Pause samples' : 'Play samples' }}</span>
+        </button>
+        <button type="button" mat-menu-item [disabled]="isLastProfile()" (click)="nextProfile()">
+          <mat-icon>skip_next</mat-icon>
+          <span>Next sample</span>
+        </button>
+      }
+      @if (analysis.result()) {
+        <button type="button" mat-menu-item (click)="clear()">
+          <mat-icon>close</mat-icon>
+          <span>Clear the analysis</span>
+        </button>
+      }
+      <button
+        type="button"
+        mat-menu-item
+        role="menuitemcheckbox"
+        [attr.aria-checked]="dark.isDark()"
+        (click)="dark.isDark.set(!dark.isDark())"
+      >
+        <mat-icon>{{ dark.isDark() ? 'check_box' : 'check_box_outline_blank' }}</mat-icon>
+        <span>Dark mode</span>
+      </button>
+      <button type="button" mat-menu-item (click)="openCitationDialog()">
+        <mat-icon>format_quote</mat-icon>
+        <span>Cite us</span>
+      </button>
+      <a mat-menu-item [href]="isCurator ? '' : '/'">
+        <mat-icon>home</mat-icon>
+        <span>Reactome home</span>
+      </a>
+    </mat-menu>
+    <mat-menu #phoneCompare="matMenu">
+      @for (comparablePathway of diseasePathways(); track comparablePathway.stId) {
+        <button type="button" mat-menu-item (click)="compareWith(comparablePathway.stId)">
+          {{ comparablePathway.displayName }}
+        </button>
+      }
+    </mat-menu>
+    <!-- The hierarchy as a drawer from the left, over a scrim (spec 034, T025):
+         the desktop's panel, with its search, species and tree, under a head
+         with a close button. A choice in it, the scrim and Escape close it. -->
+    <div class="drawer-scrim" [class.open]="drawerOpen()" aria-hidden="true" (click)="closeDrawer()"></div>
+    <div
+      id="hierarchy-drawer"
+      class="drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drawer-title"
+      [class.open]="drawerOpen()"
+      [attr.inert]="drawerOpen() ? null : ''"
+      [cdkTrapFocus]="drawerOpen()"
+      (keydown.escape)="onDrawerEscape($event)"
+    >
+      <div class="drawer-head">
+        <h2 id="drawer-title">Pathway hierarchy</h2>
+        <button #drawerClose type="button" mat-icon-button aria-label="Close" (click)="closeDrawer()">
+          <mat-icon>close</mat-icon>
+        </button>
+      </div>
+      <ng-container [ngTemplateOutlet]="hierarchyContent" />
+    </div>
+  }
   <!--A third party library Angular split helps to build resize layout, more details are : https://angular-split.github.io/-->
   <as-split
     direction="horizontal"
@@ -34,122 +213,10 @@
       [visible]="panels().hierarchy"
       [attr.inert]="panels().hierarchy ? null : ''"
     >
-      <div class="left-panel">
-        <div class="left-top" [class.with-home]="homeInPanel()" #leftTop>
-          @if (homeInPanel()) {
-            <ng-container [ngTemplateOutlet]="homeLink" />
-          }
-          <!-- Hidden from the curator build rather than from everyone: it was
-               commented out wholesale in "Remove Overlay feature, feedback, and
-               revert to old site", which took it off the public site too. -->
-          @if (!isCurator) {
-            <div class="search">
-              <cr-search />
-            </div>
-          }
-        </div>
-        <!--        <div class="sidebar">-->
-
-        <div class="species-interactor-container" #speciesRow>
-          <!--
-            A div with a click handler was unreachable without a mouse: no role,
-            no tabindex, nothing announced. Given the two attributes and the key
-            handler that make it behave as the button it already looks like,
-            rather than being rewritten as one -- these carry layout the
-            surrounding flex rules depend on, and a <button> would bring its own
-            (#211).
-          -->
-          <div
-            #speciesControl
-            class="species"
-            role="button"
-            tabindex="0"
-            [attr.aria-expanded]="visibility.species"
-            aria-controls="species-panel"
-            aria-label="Choose a species"
-            (click)="toggleVisibility('species')"
-            (keydown.enter)="toggleVisibility('species')"
-            (keydown.space)="toggleVisibility('species'); $event.preventDefault()"
-            (keydown.escape)="closePanels()"
-            [class.selected]="visibility.species"
-          >
-            <mat-icon class="custom-icon" svgIcon="species"></mat-icon>
-            <div class="species-content">
-              <span>Species</span>
-              <span>{{ speciesService.currentSpecies().shortName }}</span>
-            </div>
-            <mat-icon class="custom-icon">arrow_drop_down</mat-icon>
-          </div>
-          @if (!isCurator) {
-            <div
-              #interactorControl
-              class="interactor"
-              role="button"
-              tabindex="0"
-              [attr.aria-expanded]="visibility.interactor"
-              aria-controls="interactor-panel"
-              aria-label="Choose an interactor overlay"
-              (click)="toggleVisibility('interactor')"
-              (keydown.enter)="toggleVisibility('interactor')"
-              (keydown.space)="toggleVisibility('interactor'); $event.preventDefault()"
-              (keydown.escape)="closePanels()"
-              [class.selected]="visibility.interactor"
-            >
-              <mat-icon class="custom-icon" svgIcon="overlay"></mat-icon>
-              <div class="overlay-content">
-                <!--
-                  "Overlay" is deliberate: the name and this position were both
-                  decided at EBI, and production uses them. It was briefly renamed
-                  to "Interactors" (#208) on the argument that readers could not
-                  find the feature under a category name -- reverted once the
-                  provenance was known. #200 has the reasoning and why it was
-                  dropped; do not rename this without EBI.
-                -->
-                <span>Overlay</span>
-                <!--todo: fix the space for long name-->
-                @if (currentInteractorResource().name) {
-                  <span>{{ currentInteractorResource().name }}</span>
-                }
-              </div>
-              <mat-icon class="custom-icon">arrow_drop_down</mat-icon>
-            </div>
-          }
-        </div>
-
-        <!--
-          Escape closes it, from anywhere inside. A panel that opens with a key
-          and can only be closed by shift-tabbing back to the control and
-          pressing it again is a trap of a mild kind -- every other disclosure on
-          the page closes this way, and a reader will try it.
-        -->
-        <div
-          id="species-panel"
-          [style.display]="visibility.species ? 'block' : 'none'"
-          (keydown.escape)="closePanels()"
-        >
-          <cr-species [(pathwayId)]="pathwayId" [visibility]="visibility"></cr-species>
-        </div>
-
-        <div
-          id="interactor-panel"
-          [style.display]="visibility.interactor ? 'block' : 'none'"
-          (keydown.escape)="closePanels()"
-        >
-          <cr-interactors
-            #interactors
-            [cy]="diagram()?.cy"
-            [cys]="diagram()?.cys"
-            [panelOpen]="visibility.interactor"
-            [hasEHLD]="hasEHLD()"
-            (initialiseReplaceElements)="diagram()?.initialiseReplaceElements()"
-          ></cr-interactors>
-        </div>
-
-        <div class="event-hierarchy">
-          <cr-event-hierarchy [(pathwayId)]="pathwayId" [eventSplit]="sideSplit"></cr-event-hierarchy>
-        </div>
-      </div>
-      <!--      </div>-->
+      <!-- On a phone the panel's content is in the drawer instead. -->
+      @if (!isPhone()) {
+        <ng-container [ngTemplateOutlet]="hierarchyContent" />
+      }
     </as-split-area>
 
     <as-split-area [size]="panels().hierarchy ? 100 - hierarchyShare() : 100">
@@ -410,7 +477,7 @@
                   @if (hasEHLD()) {
                     <cr-ehld [(pathwayId)]="pathwayId" />
                   } @else if (hasDiagram()) {
-                    <cr-diagram [(pathwayId)]="pathwayId" #diagram [interactor]="interactors" />
+                    <cr-diagram [(pathwayId)]="pathwayId" #diagram [interactor]="interactors()" />
                   } @else if (dataState.pathwayNotFound()) {
                     <div class="no-diagram">
                       <mat-icon>search_off</mat-icon>
@@ -486,6 +553,130 @@
     </as-split-area>
   </as-split>
 </div>
+
+<!-- The hierarchy panel's content: in the split beside the diagram on a
+     desktop, in the drawer on a phone. -->
+<ng-template #hierarchyContent>
+  <div class="left-panel">
+    <div class="left-top" [class.with-home]="homeInPanel()" #leftTop>
+      @if (homeInPanel()) {
+        <ng-container [ngTemplateOutlet]="homeLink" />
+      }
+      <!-- Hidden from the curator build rather than from everyone: it was
+           commented out wholesale in "Remove Overlay feature, feedback, and
+           revert to old site", which took it off the public site too. -->
+      @if (!isCurator) {
+        <div class="search">
+          <cr-search (chosen)="closeDrawer()" />
+        </div>
+      }
+    </div>
+    <!--        <div class="sidebar">-->
+
+    <div class="species-interactor-container" #speciesRow>
+      <!--
+        A div with a click handler was unreachable without a mouse: no role,
+        no tabindex, nothing announced. Given the two attributes and the key
+        handler that make it behave as the button it already looks like,
+        rather than being rewritten as one -- these carry layout the
+        surrounding flex rules depend on, and a <button> would bring its own
+        (#211).
+      -->
+      <div
+        #speciesControl
+        class="species"
+        role="button"
+        tabindex="0"
+        [attr.aria-expanded]="visibility.species"
+        aria-controls="species-panel"
+        aria-label="Choose a species"
+        (click)="toggleVisibility('species')"
+        (keydown.enter)="toggleVisibility('species')"
+        (keydown.space)="toggleVisibility('species'); $event.preventDefault()"
+        (keydown.escape)="closePanels($event)"
+        [class.selected]="visibility.species"
+      >
+        <mat-icon class="custom-icon" svgIcon="species"></mat-icon>
+        <div class="species-content">
+          <span>Species</span>
+          <span>{{ speciesService.currentSpecies().shortName }}</span>
+        </div>
+        <mat-icon class="custom-icon">arrow_drop_down</mat-icon>
+      </div>
+      @if (!isCurator) {
+        <div
+          #interactorControl
+          class="interactor"
+          role="button"
+          tabindex="0"
+          [attr.aria-expanded]="visibility.interactor"
+          aria-controls="interactor-panel"
+          aria-label="Choose an interactor overlay"
+          (click)="toggleVisibility('interactor')"
+          (keydown.enter)="toggleVisibility('interactor')"
+          (keydown.space)="toggleVisibility('interactor'); $event.preventDefault()"
+          (keydown.escape)="closePanels($event)"
+          [class.selected]="visibility.interactor"
+        >
+          <mat-icon class="custom-icon" svgIcon="overlay"></mat-icon>
+          <div class="overlay-content">
+            <!--
+              "Overlay" is deliberate: the name and this position were both
+              decided at EBI, and production uses them. It was briefly renamed
+              to "Interactors" (#208) on the argument that readers could not
+              find the feature under a category name -- reverted once the
+              provenance was known. #200 has the reasoning and why it was
+              dropped; do not rename this without EBI.
+            -->
+            <span>Overlay</span>
+            <!--todo: fix the space for long name-->
+            @if (currentInteractorResource().name) {
+              <span>{{ currentInteractorResource().name }}</span>
+            }
+          </div>
+          <mat-icon class="custom-icon">arrow_drop_down</mat-icon>
+        </div>
+      }
+    </div>
+
+    <!--
+      Escape closes it, from anywhere inside. A panel that opens with a key
+      and can only be closed by shift-tabbing back to the control and
+      pressing it again is a trap of a mild kind -- every other disclosure on
+      the page closes this way, and a reader will try it.
+    -->
+    <div
+      id="species-panel"
+      [style.display]="visibility.species ? 'block' : 'none'"
+      (keydown.escape)="closePanels($event)"
+    >
+      <cr-species [(pathwayId)]="pathwayId" [visibility]="visibility"></cr-species>
+    </div>
+
+    <div
+      id="interactor-panel"
+      [style.display]="visibility.interactor ? 'block' : 'none'"
+      (keydown.escape)="closePanels($event)"
+    >
+      <cr-interactors
+        #interactors
+        [cy]="diagram()?.cy"
+        [cys]="diagram()?.cys"
+        [panelOpen]="visibility.interactor"
+        [hasEHLD]="hasEHLD()"
+        (initialiseReplaceElements)="diagram()?.initialiseReplaceElements()"
+      ></cr-interactors>
+    </div>
+
+    <div class="event-hierarchy">
+      <cr-event-hierarchy
+        [(pathwayId)]="pathwayId"
+        [eventSplit]="sideSplit"
+        (chosen)="closeDrawer()"
+      ></cr-event-hierarchy>
+    </div>
+  </div>
+</ng-template>
 
 <!-- The way home, top left as readers expect it: over the search row while
      the hierarchy panel is open and wide enough, at the start of the top bar

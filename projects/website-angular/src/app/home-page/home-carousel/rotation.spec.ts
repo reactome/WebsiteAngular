@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Rotation, SLIDE_MS } from './rotation';
+import { AHEAD_MS, Rotation, SLIDE_MS } from './rotation';
 
 const label = (i: number) => `${i + 1} of 3`;
 
@@ -106,6 +106,29 @@ describe('the homepage carousel', () => {
     r.go(2);
     r.setCount(2);
     expect(r.index()).toBe(0);
+  });
+
+  it('says a turn is near AHEAD_MS before each one, and not while held', () => {
+    const r = rotation();
+    vi.advanceTimersByTime(SLIDE_MS - AHEAD_MS - 1);
+    expect(r.turnNear()).toBe(false);
+    vi.advanceTimersByTime(1);
+    expect(r.turnNear()).toBe(true);
+    expect(r.index()).toBe(0);
+    vi.advanceTimersByTime(AHEAD_MS);
+    expect(r.index()).toBe(1);
+    expect(r.turnNear()).toBe(false);
+    vi.advanceTimersByTime(SLIDE_MS - AHEAD_MS);
+    expect(r.turnNear()).toBe(true);
+    // Held, no turn is near; nor after a move, which stops the turning.
+    r.hover(true);
+    expect(r.turnNear()).toBe(false);
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(r.turnNear()).toBe(false);
+    r.hover(false);
+    r.forward();
+    vi.advanceTimersByTime(SLIDE_MS * 2);
+    expect(r.turnNear()).toBe(false);
   });
 
   it('stops for good when destroyed', () => {

@@ -58,6 +58,8 @@ const box = (page: Page) => page.getByRole('textbox', { name: 'Search query' });
 const askButton = (page: Page) => page.getByRole('button', { name: /Ask React-to-Me/ });
 const waiting = (page: Page) => page.locator('.search-answer__waiting');
 const results = (page: Page) => page.locator('.result-count');
+/** A result: on a phone the count is left to the type chips (spec 034, FR-011). */
+const firstResult = (page: Page) => page.locator('.entry-name').first();
 const panel = (page: Page) => page.locator('.search-answer__panel');
 const noResults = (page: Page) => page.getByRole('heading', { name: /No results found/ });
 
@@ -297,7 +299,7 @@ test.describe('Ask AI sparkle', () => {
       await route.fallback();
     });
     await page.goto(`/content/query?q=${QUERY}`, { waitUntil: 'domcontentloaded' });
-    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    await expect(firstResult(page)).toBeVisible({ timeout: BOOT });
     await expect(sparkle(page)).toBeVisible();
 
     // Measured before the icon font had loaded, the box wrapped the query onto
@@ -319,7 +321,7 @@ test.describe('Ask AI sparkle', () => {
     // at least 100px for the words, and still one line for this one.
     await page.setViewportSize({ width: 320, height: 640 });
     await page.reload({ waitUntil: 'domcontentloaded' });
-    await expect(results(page)).toBeVisible({ timeout: BOOT });
+    await expect(firstResult(page)).toBeVisible({ timeout: BOOT });
     const room = await box(page).evaluate((el) => {
       const style = getComputedStyle(el);
       return el.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);

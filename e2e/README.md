@@ -50,8 +50,37 @@ so check what is there, or point at your own:
 
 ```bash
 npx ng serve --port 4253 --host 127.0.0.1
-E2E_RECORD=1 E2E_BASE_URL=http://127.0.0.1:4253 npx playwright test --project=code
+E2E_BASE_URL=http://127.0.0.1:4253 node scripts/record-e2e.mjs
 ```
+
+Record through `scripts/record-e2e.mjs` (which `npm run e2e:record` runs, and
+which passes its arguments on to Playwright): after recording it trims the
+HARs, checks them, and puts **placeholder people** in place of real ones. A run
+started by hand (`E2E_RECORD=1 npx playwright test`) puts the placeholders in
+too, as its last step (`e2e/support/placeholder-people.ts`), but is not trimmed
+or checked.
+
+## Placeholder people
+
+The recordings are real answers, and real answers name real people: the
+authors of every cited paper, the curators and reviewers of every event, the
+contributors the contents pages list, an icon's curator, an SBML file's
+creators, the authors in a citation. This repository is public, so its test
+data names placeholder people only. `tools/har-check/scrub-people.ts` (run
+after every recording, and safe to run again) makes each person
+`Person <dbId>`, firstname `Placeholder`, initial `P`, with an ORCID-shaped iD
+made from the dbId and a placeholder project; rebuilds each InstanceEdit's and
+Book's name from its authors' placeholders; replaces an event's PDF with a
+placeholder PDF; and renames each changed body to its new hash.
+`tools/har-check/people.ts` lists everything it replaces.
+`tools/har-check/people.spec.ts`, in the unit tests, refuses a recording with a
+name that is not a placeholder. Free text that cites people (summations, paper
+titles) is left as recorded.
+
+The placeholders go in after a recording, so while a test is being recorded it
+sees the real names. A test that checks a person's name therefore reads it from
+the answer the page got (as `e2e/person-errors.spec.ts` does), rather than
+writing either name into the test.
 
 ## Running less than all of it
 

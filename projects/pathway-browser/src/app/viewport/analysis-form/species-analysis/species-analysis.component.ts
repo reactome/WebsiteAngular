@@ -24,10 +24,13 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { DarkService } from '../../../services/dark.service';
 import { IconService } from '../../../services/icon.service';
 import { describeAnalysisFailure } from '../analysis-failure';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
+import { PhoneService } from '../../../shared/phone/phone';
 
 @Component({
   selector: 'cr-species-analysis',
   imports: [
+    TypeDescriptionComponent,
     MatStep,
     MatStepper,
     MatButton,
@@ -47,6 +50,7 @@ export class SpeciesAnalysisComponent {
   private lottieService = inject(LottieService);
   private darkService = inject(DarkService);
   private iconService = inject(IconService);
+  readonly isPhone = inject(PhoneService).isPhone;
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();

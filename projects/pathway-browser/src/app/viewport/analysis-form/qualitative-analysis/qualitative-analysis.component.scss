@@ -1,4 +1,6 @@
 @use '@angular/material' as mat;
+@use '../../../shared/phone/phone';
+@use '../phone-steps';
 
 :host {
   padding: 20px;
@@ -89,8 +91,12 @@
               left: var(--sticky-offset-left, 0);
             }
 
-            .cdk-virtual-scrollable {
-              height: 100% !important;
+            // The space-filler's height, above a phone's width. A phone's
+            // table is as high as its rows (T032): the height the table gives.
+            @media not all and (max-width: phone.$phone-width) {
+              .cdk-virtual-scrollable {
+                height: 100% !important;
+              }
             }
 
             .virtual-placeholder {
@@ -369,5 +375,279 @@
     width: 32px;
     height: 32px;
     font-size: 32px;
+  }
+}
+
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
+  }
+
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .stepper {
+    flex-shrink: 0;
+    min-height: min(100cqh, 440px);
+  }
+}
+
+// A phone's data step (spec 034, T032): a toolbar, then the table the screen's
+// width and as high as its first rows ("N more rows" opens the rest), then the
+// examples as chips. The page scrolls; the table only sideways, and down
+// inside itself only past its last shown row.
+@media (max-width: phone.$phone-width) {
+  .data-input {
+    flex-direction: column;
+    flex: none;
+
+    .data-table-column {
+      width: 100%;
+      height: auto;
+
+      .space-filler {
+        flex: none;
+        padding: 0;
+        display: block;
+
+        reactome-table {
+          position: static;
+          display: block;
+        }
+      }
+    }
+  }
+
+  .phone-toolbar {
+    display: flex;
+    border-bottom: 1px solid var(--outline);
+
+    .file-input {
+      display: none;
+    }
+
+    // Icon over word: four in a row on a 320 px screen, each a finger's width.
+    button {
+      flex: 1 1 0;
+      min-width: 0;
+      height: auto;
+      min-height: 56px;
+      padding: 4px 0;
+      border-radius: 0;
+      flex-direction: column;
+      gap: 2px;
+
+      mat-icon {
+        margin: 0;
+      }
+
+      &:first-child {
+        border-radius: 20px 0 0 0;
+      }
+
+      &:last-child {
+        border-radius: 0 20px 0 0;
+      }
+
+      &:not(:last-child) {
+        border-right: 1px solid var(--outline);
+      }
+    }
+  }
+
+  .more-rows {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 0;
+    border-top: 1px solid var(--outline);
+  }
+
+  .paste-hint {
+    margin: 0;
+    padding: 8px 12px;
+    border-top: 1px solid var(--outline);
+    font: var(--mat-sys-body-small);
+    color: var(--on-surface-variant);
+
+    // Drawn, but nothing to see, until there is a note.
+    &:empty {
+      padding: 0;
+      border: none;
+    }
+  }
+
+  .example-chips {
+    border-top: 1px solid var(--outline);
+    border-radius: 0 0 20px 20px;
+    background: var(--surface1);
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+
+    .title {
+      font: var(--mat-sys-title-small);
+    }
+
+    .example-hint {
+      margin: 0 0 8px;
+      font: var(--mat-sys-body-small);
+      color: var(--on-surface-variant);
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    // Each label whole, each a finger's target.
+    .chip {
+      min-height: 44px;
+      padding: 0 16px;
+      border: 1px solid var(--outline);
+      border-radius: 22px;
+      background: var(--surface);
+      color: var(--primary);
+      font: var(--mat-sys-label-large);
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
+      &:active {
+        background: var(--surface5);
+      }
+    }
+  }
+}
+
+// A phone's footer and steps' header (spec 034, T033).
+@media (max-width: phone.$phone-width) {
+  @include phone-steps.steps;
+}
+
+// A phone's options step (spec 034, T033): a note on what will be analysed,
+// then the options as cards one above the other, each a switch, its sentence
+// and "Explanation", which shows the desktop card's explanation under it.
+@media (max-width: phone.$phone-width) {
+  .phone-options {
+    flex: 1 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 12px;
+  }
+
+  .analysed-note {
+    margin: 0;
+    padding: 12px;
+    border-radius: 12px;
+    background: var(--surface1);
+    color: var(--on-surface);
+    font: var(--mat-sys-body-medium);
+  }
+
+  .option-card {
+    padding: 4px 16px;
+    border: 1px solid var(--outline);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--on-surface);
+
+    &.checked {
+      border-color: var(--primary);
+      box-shadow: inset 0 0 0 1px var(--primary);
+      background: var(--surface5);
+    }
+
+    // The switch and its name across the card, the name first
+    // (`labelPosition="before"`), the whole row a finger's target.
+    .option-switch {
+      display: block;
+
+      ::ng-deep .mdc-form-field {
+        display: flex;
+        justify-content: space-between;
+        gap: 12px;
+        min-height: 48px;
+        width: 100%;
+
+        label {
+          flex: 1 1 auto;
+          padding: 0;
+          font: var(--mat-sys-title-medium);
+          cursor: pointer;
+        }
+      }
+    }
+
+    .option-sentence {
+      margin: 0;
+      font: var(--mat-sys-body-medium);
+      color: var(--on-surface-variant);
+    }
+
+    .explanation-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 0 4px;
+      margin-inline-start: -4px;
+      border: 0;
+      background: none;
+      color: var(--primary);
+      font: var(--mat-sys-label-large);
+      cursor: pointer;
+
+      &:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: -2px;
+      }
+    }
+
+    // As "More about this" draws it: down when closed, up when open.
+    .chevron {
+      width: 7px;
+      height: 7px;
+      margin-bottom: 4px;
+      border-right: 2px solid currentColor;
+      border-bottom: 2px solid currentColor;
+      transform: rotate(45deg);
+    }
+
+    .explanation-toggle[aria-expanded='true'] > .chevron {
+      margin-bottom: -4px;
+      transform: rotate(-135deg);
+    }
+
+    .explanation {
+      padding-bottom: 8px;
+      font: var(--mat-sys-body-medium);
+
+      p {
+        margin: 0 0 8px;
+      }
+    }
   }
 }

@@ -14,10 +14,11 @@ interface SiteIndex {
   items: ReadonlyMap<number, SiteSearchIndexItem>;
 }
 
-// Loads the static /site-search-index.json once, lazily builds a MiniSearch
-// index over the CMS pages, and exposes a single search() method. Used by the
-// unified search page to merge page hits into the Solr results as a "Pages"
-// group alongside Protein / Pathway / Complex / etc.
+// Loads the static /site-search-index.json once, at the first search with
+// words in it, builds a MiniSearch index over the CMS pages, and exposes a
+// single search() method. Used by the unified search page to merge page hits
+// into the Solr results as a "Pages" group alongside Protein / Pathway /
+// Complex / etc.
 @Injectable({ providedIn: 'root' })
 export class SiteSearchService {
   private http = inject(HttpClient);
@@ -26,12 +27,14 @@ export class SiteSearchService {
   private loaded = false;
 
   search(query: string, limit = 25): Observable<SitePageHit[]> {
+    const trimmed = query.trim();
+    if (!trimmed) return of([]);
+    // Fetched by the first search, never before: the index is about 270 KB on
+    // the wire, and only the search page with a query reads it (spec 034, T012).
     if (!this.loaded) {
       this.loaded = true;
       this.loadIndex();
     }
-    const trimmed = query.trim();
-    if (!trimmed) return of([]);
     // take(1) so the returned observable completes after the first emission.
     // Without it, forkJoin in the consumer would wait forever for the
     // long-lived ReplaySubject to complete.

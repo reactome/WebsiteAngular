@@ -25,17 +25,22 @@ async function home(page: Page, width = 1440, height = 900) {
 }
 
 /**
- * The pathways' pictures as a 16 x 10 stub: the carousel's tests are about the
- * carousel, and its eight pictures recorded were 2 MB. A later route wins, so a
- * test can still refuse one picture after this.
+ * The pathways' pictures as a 16 x 10 stub, the featured one's PNG and the
+ * illustrations' drawings: the carousel's tests are about the carousel, and its
+ * eight pictures recorded were 2 MB. A later route wins, so a test can still
+ * refuse one picture after this.
  */
 const STUB_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGOYf+MZSYhhVMPQ1AAAy1F6MMAAfK4AAAAASUVORK5CYII=',
   'base64'
 );
+const STUB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"/>';
 async function stubPictures(page: Page) {
   await page.route('**/ContentService/exporter/diagram/*.png*', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG })
+  );
+  await page.route('**/ContentService/exporter/diagram/*.svg', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: STUB_SVG })
   );
 }
 
@@ -123,6 +128,7 @@ test('every news entry has the same form', async ({ page }) => {
 
 test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) => {
   // It sat over the caption of the release's illustration.
+  await stubPictures(page);
   await home(page, 390, 844);
   await expect(page.getByRole('button', { name: 'Cite Us' })).toHaveCSS('opacity', '0');
 });
@@ -328,7 +334,7 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
   }
   // Only the first two have pictures yet: the one on show and the next. The
   // first is the page's largest picture, so it is asked for first; the next is
-  // not.
+  // not. (On a phone the next waits: e2e/phone-weight.spec.ts, spec 034 T010.)
   const pictures = page.locator('.home-carousel-slide img');
   await expect(pictures).toHaveCount(2);
   await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
@@ -567,7 +573,7 @@ test("a picture that does not load leaves its slide out, and focus stays on the 
   // Signal Transduction's picture, the second slide's, fails when the test says.
   let refuse!: () => void;
   const refused = new Promise<void>((resolve) => (refuse = resolve));
-  await page.route('**/exporter/diagram/R-HSA-162582.png*', async (route) => {
+  await page.route('**/exporter/diagram/R-HSA-162582.svg', async (route) => {
     await refused;
     await route.abort();
   });

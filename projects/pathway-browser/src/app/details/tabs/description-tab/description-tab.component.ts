@@ -5,10 +5,12 @@ import {
   ElementRef,
   inject,
   input,
+  linkedSignal,
   OnDestroy,
   signal,
   Signal,
   TemplateRef,
+  untracked,
   viewChild,
 } from '@angular/core';
 import type * as Analysis from '../../../model/analysis.model';
@@ -19,6 +21,7 @@ import {
   groupAndSortBy,
   isDefined,
   isDefinedAndNotEmpty,
+  isEvent,
   isPhysicalEntity,
   isReferenceSequence,
   isReferenceSummary,
@@ -56,6 +59,7 @@ import {
 import { SpeciesService } from '../../../services/species.service';
 import { Summation } from '../../../model/graph/summation.model';
 import { FigureService } from './figure/figure.service';
+import { PhoneService } from '../../../shared/phone/phone';
 type HasModifiedResidue = Relationship.HasModifiedResidue;
 
 /** What the controller tree takes: graph objects or relationship entries, one or a list. */
@@ -89,14 +93,26 @@ import { RheaComponent } from '../../common/rhea/rhea.component';
 import { crossReferenceSections } from './cross-references';
 import { InteractorsTableComponent } from '../../common/interactors-table/interactors-table.component';
 import { LocationsTreeComponent } from '../../../../../../website-angular/src/app/content/detail/locations-tree/locations-tree.component';
+import { LocationsService } from '../../../../../../website-angular/src/app/content/detail/locations-tree/locations.service';
+import { FilterChipsComponent } from '../../common/phone-list/filter-chips.component';
+import { ShowMoreComponent } from '../../common/phone-list/show-more.component';
+import {
+  type Chip,
+  FIRST_IN_GROUP,
+  FIRST_ROWS,
+  groupByTopLevel,
+  type PathwayGroup,
+} from '../../common/phone-list/phone-list';
 import { ReactionDiagramComponent } from '../../common/reaction-diagram/reaction-diagram.component';
 import { Pathway } from '../../../model/graph/event/pathway.model';
+import { FirstScreenComponent, type Tile } from './first-screen/first-screen.component';
+import { summaryOf } from './summary';
 import type { Event as ReactomeEvent } from '../../../model/graph/event/event.model';
 
 @Component({
   selector: 'cr-description-tab',
   templateUrl: './description-tab.component.html',
-  styleUrl: './description-tab.component.scss',
+  styleUrls: ['../../common/phone-list/cards.scss', './description-tab.component.scss'],
   standalone: true,
   imports: [
     NgTemplateOutlet,
@@ -124,6 +140,9 @@ import type { Event as ReactomeEvent } from '../../../model/graph/event/event.mo
     InteractorsTableComponent,
     LocationsTreeComponent,
     ReactionDiagramComponent,
+    FirstScreenComponent,
+    FilterChipsComponent,
+    ShowMoreComponent,
   ],
 })
 export class DescriptionTabComponent implements OnDestroy {
@@ -135,6 +154,13 @@ export class DescriptionTabComponent implements OnDestroy {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private species: SpeciesService = inject(SpeciesService);
+  private locations = inject(LocationsService);
+  /**
+   * At phone width the panel opens with its first screen (spec 034, FR-014,
+   * FR-015), and every section, the overview too, is a closed header that
+   * opens on a tap (FR-016).
+   */
+  readonly isPhone = inject(PhoneService).isPhone;
   icon = rxResource({
     params: () => this.referenceEntity()?.identifier,
     stream: (param) => (param.params ? this.iconService.fetchIcon(param.params) : of(null)),
@@ -194,6 +220,53 @@ export class DescriptionTabComponent implements OnDestroy {
 
   /** The list could not be loaded: not the same as an entity in no other pathway. */
   readonly otherPathwaysFailed = computed(() => this._otherPathways.status() === 'error');
+
+  /**
+   * The trees the Locations section draws, for grouping "Other Pathways" by
+   * top-level pathway on a phone (spec 034, FR-016): asked for when that
+   * section is first opened, through the cache the locations tree reads, so
+   * one request for both. The desktop asks for it with the page; a phone,
+   * whose sections are made when opened, asks when Locations or Other
+   * Pathways is first opened: an operation the page already uses (FR-018).
+   */
+  private readonly pathwayTrees = rxResource({
+    params: () =>
+      this.isPhone() && this.isMade('otherPathways') && this.otherPathways().length > 0
+        ? this.obj().stId
+        : undefined,
+    stream: ({ params }) => this.locations.trees(params),
+  });
+
+  /**
+   * "Other Pathways" on a phone: grouped by top-level pathway, each group a
+   * card list. One group with no root while the trees are loading, or if
+   * they failed.
+   */
+  readonly otherPathwayGroups = computed<PathwayGroup<Pathway>[]>(() =>
+    groupByTopLevel(
+      this.otherPathways(),
+      this.pathwayTrees.hasValue() ? this.pathwayTrees.value() : []
+    )
+  );
+
+  /**
+   * How many cards each group shows, by its root's id ('' for none): the first
+   * few until more are asked for. Kept for the object, not reset as the groups
+   * are made again (the trees arriving after a tap on the ungrouped list).
+   */
+  readonly pathwaysShown = linkedSignal<SelectableObject, ReadonlyMap<string, number>>({
+    // A function: the input is declared further down.
+    source: () => this.obj(),
+    computation: () => new Map<string, number>(),
+  });
+
+  shownInGroup(group: PathwayGroup<Pathway>): number {
+    return this.pathwaysShown().get(group.root?.stId ?? '') ?? FIRST_IN_GROUP;
+  }
+
+  showInGroup(group: PathwayGroup<Pathway>, shown: number): void {
+    this.pathwaysShown.update((all) => new Map(all).set(group.root?.stId ?? '', shown));
+  }
 
   _interactors = rxResource({
     params: () => isPhysicalEntity(this.obj()) && this.referenceEntity()?.identifier,
@@ -426,6 +499,20 @@ export class DescriptionTabComponent implements OnDestroy {
 
   readonly filteredOtherFormsList = computed<OtherFormsRow[]>(() => this.rowsFiltered({}));
 
+  /** The phone's chips over the other forms (spec 034, FR-016): all, reference, disease variants. */
+  readonly otherFormsPhoneChips = computed<Chip<OtherFormsDisease>[]>(() => {
+    const facets = this.otherFormsDiseaseFacets();
+    return (['all', 'reference', 'disease'] as const).flatMap((key) =>
+      facets.filter((facet) => facet.key === key)
+    );
+  });
+
+  /** How many other forms the phone shows: the first few again for each filter. */
+  readonly otherFormsShown = linkedSignal<OtherFormsRow[], number>({
+    source: this.filteredOtherFormsList,
+    computation: () => FIRST_ROWS,
+  });
+
   private rowsFiltered(opts: {
     excludeCategory?: boolean;
     excludeCompartment?: boolean;
@@ -445,6 +532,43 @@ export class DescriptionTabComponent implements OnDestroy {
       return true;
     });
   }
+
+  /**
+   * The few lines the phone's first screen shows (spec 034, FR-014): an
+   * event's own summation; for an entity, the function of the reference entity
+   * the panel shows, as UniProt states it.
+   */
+  readonly summary = computed(() => {
+    const obj = this.obj();
+    return summaryOf(isEvent(obj) ? obj : (this.referenceEntity() ?? obj));
+  });
+
+  /**
+   * The counts the phone's first screen shows as tiles (spec 034, FR-015,
+   * research R8), each from what the panel has already loaded, each opening its
+   * section; one with nothing to count is left out.
+   */
+  readonly tiles = computed<Tile[]>(() => {
+    const pathways = this.otherPathways().length;
+    const forms = this.otherFormsRows().length;
+    const pathwaysLabel = pathways === 1 ? 'Pathway' : 'Pathways';
+    const tiles: Tile[] = [
+      {
+        key: 'otherPathways',
+        // In the Pathway Browser the pathway on screen is not counted.
+        label: this.state.pathwayId() ? `Other ${pathwaysLabel.toLowerCase()}` : pathwaysLabel,
+        count: pathways,
+      },
+      { key: DataKeys.OTHER_FORMS, label: `Other form${forms === 1 ? '' : 's'}`, count: forms },
+      { key: DataKeys.INFERRED_TO, label: 'Species inferred', count: this.inferences().size },
+      {
+        key: DataKeys.ORTHOLOGOUS_EVENT,
+        label: 'Species inferred',
+        count: this.orthologousEvents().size,
+      },
+    ];
+    return tiles.filter((tile) => tile.count > 0);
+  });
 
   readonly interactors = computed(() => this._interactors.value() || []);
   readonly interactorsLength = computed(() => this._interactors.value()?.length || 0);
@@ -789,6 +913,16 @@ export class DescriptionTabComponent implements OnDestroy {
   ];
 
   constructor() {
+    // A phone has chips for disease status only: a modification or compartment
+    // chosen at desktop width (a window narrowed, a tablet turned) would
+    // otherwise filter its list with nothing on screen to say so or undo it.
+    effect(() => {
+      if (!this.isPhone()) return;
+      untracked(() => {
+        this.selectedOtherFormsCategory.set('all');
+        this.selectedOtherFormsCompartment.set('all');
+      });
+    });
     // Measure the overview's text as it changes (overviewHeight).
     effect(() => {
       const element = this.overviewText$()?.nativeElement;
@@ -801,7 +935,13 @@ export class DescriptionTabComponent implements OnDestroy {
       const section = this.state.section();
       if (section) {
         this.selectedKey.set(section);
-        this.scrollToSectionWhenRendered(section);
+        untracked(() => {
+          // Open at once where it is a closed header: a section that comes with
+          // its own request (Interactors, Other Pathways) may arrive after the
+          // scroll below has stopped waiting for it, and is then open still.
+          if (this.isPhone()) this.openSection(section);
+          this.scrollToSectionWhenRendered(section);
+        });
       }
     });
 
@@ -809,6 +949,47 @@ export class DescriptionTabComponent implements OnDestroy {
       const ids = this.elements.map((e) => e.key);
       this.observer = observeSections(ids, this.selectedKey, this.manualSelection, false);
     });
+  }
+
+  /**
+   * The sections open at phone width, by key: none until the reader opens one,
+   * and none again for the next object.
+   */
+  readonly openSections = linkedSignal<SelectableObject, ReadonlySet<string>>({
+    source: this.obj,
+    computation: () => new Set<string>(),
+  });
+  /**
+   * The sections opened at least once for this object. Their content is made at
+   * the first opening and kept while closed, so a section's state (a filter, a
+   * scroll, the 3D viewer) survives closing it, and a section never opened
+   * creates nothing: the External Reference section's 3D viewer is loaded only
+   * when it is opened.
+   */
+  readonly madeSections = linkedSignal<SelectableObject, ReadonlySet<string>>({
+    source: this.obj,
+    computation: () => new Set<string>(),
+  });
+
+  isOpen(key: string): boolean {
+    return this.openSections().has(key);
+  }
+
+  isMade(key: string): boolean {
+    return this.madeSections().has(key);
+  }
+
+  toggleSection(key: string): void {
+    if (this.isOpen(key)) {
+      this.openSections.update((open) => new Set([...open].filter((k) => k !== key)));
+    } else {
+      this.openSection(key);
+    }
+  }
+
+  private openSection(key: string): void {
+    this.openSections.update((open) => new Set(open).add(key));
+    this.madeSections.update((made) => new Set(made).add(key));
   }
 
   ngOnDestroy(): void {
@@ -911,6 +1092,9 @@ export class DescriptionTabComponent implements OnDestroy {
   }
 
   selectItem(key: string): void {
+    // A link to a section (the table of contents, an address's #fragment) opens
+    // it where it is a closed header.
+    if (this.isPhone()) this.openSection(key);
     this.manualSelection = true;
     this.selectedKey.set(key);
     // scroll to the section

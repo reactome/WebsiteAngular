@@ -1,12 +1,35 @@
 @if (!hasNothing()) {
+  @if (sidebarVisible()) {
+    <!-- Behind the open drawer on narrow screens (hidden on wide ones): a tap
+         beside the drawer closes it. Not focusable: Escape and the toggle are
+         the keyboard's ways out. -->
+    <div class="sidebar-backdrop" aria-hidden="true" (click)="closeDrawer()"></div>
+  }
+  <!-- On a phone, the way in: a button in the page's flow above the content,
+       named for what the drawer holds. The tab on the screen's edge (in the
+       aside, below) lay over the start of the content's lines there. Hidden
+       above phone width, where the tab is unchanged. -->
+  <button
+    #phoneToggle
+    type="button"
+    class="sidebar-phone-toggle"
+    (click)="toggleSidebar()"
+    [attr.aria-expanded]="sidebarVisible()"
+  >
+    <mat-icon class="phone-toggle-icon" aria-hidden="true">{{ phoneIcon() }}</mat-icon>
+    <span class="phone-toggle-label">{{ phoneLabel() }}</span>
+    <mat-icon class="phone-toggle-chevron" aria-hidden="true">chevron_right</mat-icon>
+  </button>
   <aside class="sidebar" [class.collapsed]="!sidebarVisible()">
     <button
+      #toggle
       type="button"
       class="sidebar-toggle"
       (click)="toggleSidebar()"
+      [attr.aria-expanded]="sidebarVisible()"
       [attr.aria-label]="sidebarVisible() ? 'Collapse sidebar' : 'Expand sidebar'"
     >
-      <mat-icon class="material-symbols-outlined">
+      <mat-icon>
         {{ sidebarVisible() ? 'chevron_left' : 'chevron_right' }}
       </mat-icon>
     </button>
@@ -16,18 +39,14 @@
         @if (sectionsMode()) {
           <div class="sidebar-header">
             @if (sectionsIcon()) {
-              <mat-icon class="material-symbols-outlined section-icon">{{ sectionsIcon() }}</mat-icon>
+              <mat-icon class="section-icon">{{ sectionsIcon() }}</mat-icon>
             }
             <h2 class="section-title">{{ sectionsTitle() }}</h2>
           </div>
           <ul class="sidebar-list">
             @for (item of sections(); track item.key) {
               <li class="sidebar-item" [class.active]="activeSectionKey() === item.key">
-                <button
-                  type="button"
-                  class="sidebar-link sidebar-link--button"
-                  (click)="sectionSelected.emit(item.key)"
-                >
+                <button type="button" class="sidebar-link sidebar-link--button" (click)="chooseSection(item.key)">
                   {{ item.label }}
                 </button>
               </li>
@@ -36,7 +55,7 @@
         } @else {
           <div class="sidebar-header">
             @if (nav().icon) {
-              <mat-icon class="material-symbols-outlined section-icon">{{ nav().icon }}</mat-icon>
+              <mat-icon class="section-icon">{{ nav().icon }}</mat-icon>
             }
             <h2 class="section-title">{{ nav().title }}</h2>
           </div>
@@ -49,6 +68,7 @@
                   [queryParams]="linkQueryParams(item.value.link)"
                   class="sidebar-link"
                   routerLinkActive="router-active"
+                  (click)="closeDrawer()"
                 >
                   {{ item.value.label }}
                 </a>

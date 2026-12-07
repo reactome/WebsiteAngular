@@ -69,10 +69,12 @@ import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { AnalysisLegendComponent } from '../legend/analysis-legend/analysis-legend.component';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { EntityPopupComponent } from './entity-popup/entity-popup.component';
 import type { EntityPopupTab, EntityPopupTarget } from './entity-popup/entity-popup.component';
 import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
+import { FitButtonComponent } from './fit-button/fit-button.component';
 import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
@@ -119,6 +121,7 @@ const FIT_PADDING = 100;
     FlagBannerComponent,
     AnalysisLegendComponent,
     EntityPopupComponent,
+    FitButtonComponent,
   ],
 })
 export class DiagramComponent implements AfterViewInit, OnDestroy {
@@ -135,6 +138,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   analysis = inject(AnalysisService);
   private event = inject(EventService);
   private download = inject(DownloadService);
+  private readonly viewLegend = inject(ViewLegendService);
   private data = inject(DataStateService);
   private deltaSignal = inject(DeltaSignalService);
 
@@ -146,6 +150,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   /** The disease layer: slides to set where the normal pathway ends. */
   readonly compareLayer = viewChild<ElementRef<HTMLDivElement>>('compareLayer');
   readonly legendContainer = viewChild.required<ElementRef<HTMLDivElement>>('legend');
+  private readonly legendPlace = viewChild.required<ElementRef<HTMLDivElement>>('legendPlace');
   readonly thumbnailRef = viewChild<ElementRef<HTMLImageElement>>('thumbnail');
 
   readonly interactor = input<InteractorsComponent>();
@@ -713,6 +718,38 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.legend.panningEnabled(false);
         this.legend.minZoom(0);
       });
+    // For the details panel's Legend tab on a phone (spec 034, T026).
+    const legendPlace = this.legendPlace().nativeElement;
+    const inTab = () => !legendPlace.closest('#legend-boundary');
+    // There, a finger's swipe scrolls the tab: cytoscape takes a touch that
+    // starts on any of the legend's elements as the start of a drag, and stops
+    // the page scrolling, so a legend made of little else could not be
+    // scrolled past. A tap still selects, as the click the browser makes of
+    // it. At the edge, as it was.
+    legendPlace.addEventListener(
+      'touchstart',
+      (event) => {
+        if (inTab()) event.stopPropagation();
+      },
+      { capture: true, passive: true }
+    );
+    // And there it moves on the page without cytoscape knowing, which keeps
+    // where its box was: the tab scrolls, the panel is resized. A tap after a
+    // scroll selected the kind drawn above the one tapped. So it is told
+    // before each pointer reaches it.
+    for (const type of ['pointerdown', 'pointerover']) {
+      legendPlace.addEventListener(
+        type,
+        () => {
+          if (inTab()) this.legend?.resize();
+        },
+        { capture: true, passive: true }
+      );
+    }
+    this.viewLegend.offer(this, {
+      element: legendPlace,
+      fit: () => this.updateLegend(),
+    });
 
     this.sizeObserver = new ResizeObserver((entries) => {
       entries.forEach((entry) => {
@@ -832,6 +869,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.sizeObserver.disconnect();
     this.download.figureGone(this);
+    this.viewLegend.withdraw(this);
     // Cytoscape binds resize, scroll and pointer listeners on window, and only
     // destroy() removes them. A new instance in the same container destroys the
     // old one itself, so this is only for the last: without it, every diagram
@@ -1839,6 +1877,18 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     legend.fit(legend.elements(), 2);
     legend.panningEnabled(false);
     legend.zoomingEnabled(false);
+  }
+
+  /** The view, whose height sizes the legend (the template's `legendWidth`). */
+  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
+
+  /**
+   * The legend tab's own toggle, at the width its button passes, for a control
+   * outside this view: the Pathway Browser's menu at a phone's width with a
+   * mouse (spec 034, T023, FR-021), where the legend stays on the edge.
+   */
+  toggleLegendAtItsWidth() {
+    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
   }
 
   toggleLegend(legendWidth: number) {

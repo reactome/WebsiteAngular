@@ -723,6 +723,21 @@ export class AnalysisService {
     );
   }
 
+  /**
+   * How many of the submitted identifiers were found, and how many nowhere:
+   * the analysis gateway's count (spec 034), made on the server. The phone
+   * once downloaded the whole identifier mapping to count it, a file that
+   * grows with every identifier found and everything it maps to.
+   */
+  identifierCounts(
+    token: string,
+    resource: Analysis.Resource = 'TOTAL'
+  ): Observable<Analysis.IdentifierCounts> {
+    return this.http.get<Analysis.IdentifierCounts>(
+      `${environment.host}/AnalysisService/token/${token}/counts/${resource}`
+    );
+  }
+
   foundEntities(
     pathway: string,
     token?: string,

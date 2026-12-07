@@ -9,7 +9,10 @@ import {
   untracked,
   viewChild,
   inject,
+  DestroyRef,
 } from '@angular/core';
+import { rxResource, toSignal } from '@angular/core/rxjs-interop';
+import { map } from 'rxjs';
 import { AnalysisService } from '../../../services/analysis.service';
 import { AnalysisSummaryComponent } from '../../../analysis-summary/analysis-summary.component';
 import { RevealDirective } from '../../../utils/reveal.directive';
@@ -17,7 +20,7 @@ import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import type * as Analysis from '../../../model/analysis.model';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule, Sort } from '@angular/material/sort';
-import { DecimalPipe } from '@angular/common';
+import { DecimalPipe, DOCUMENT } from '@angular/common';
 import { ScientificNumberPipe } from '../../../pipes/scientific-number.pipe';
 import { UrlStateService } from '../../../services/url-state.service';
 import { MatIconModule } from '@angular/material/icon';
@@ -40,6 +43,17 @@ import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDivider } from '@angular/material/divider';
 import { sortKey, sortRows, valueAtPath } from './sort-rows';
 import { MatFormField, MatOption, MatSelect } from '@angular/material/select';
+import { PhoneService } from '../../../shared/phone/phone';
+import { counted, foundOfSubmitted, rankOf, SIGNIFICANT_FDR } from './phone-results';
+import { isResultsView, ResultsViewService } from './results-view.service';
+import { MatBottomSheet } from '@angular/material/bottom-sheet';
+import {
+  ShareSheetComponent,
+  type ShareSheetData,
+} from '../../../shared/share-sheet/share-sheet.component';
+import { resultAddress } from '../../../shared/share-sheet/share-address';
+import { pathwayCsvUrl } from '../download-tab/pathway-csv-url';
+import { ANALYSIS_SERVICE } from '../../../../environments/environment';
 
 /**
  * A pathway's value for one sample. Out of range it compares false, as reading
@@ -88,6 +102,14 @@ export class ResultTabComponent {
   analysis = inject(AnalysisService);
   state = inject(UrlStateService);
   data = inject(DataStateService);
+
+  /** At phone width the results are a ranked list (spec 034, FR-030). */
+  readonly isPhone = inject(PhoneService).isPhone;
+  private readonly resultsView = inject(ResultsViewService);
+  private readonly bottomSheet = inject(MatBottomSheet);
+  private readonly document = inject(DOCUMENT);
+  /** The phone's List / Overview switch. */
+  readonly view = this.resultsView.view;
 
   readonly analysisType = computed(
     () =>
@@ -161,8 +183,63 @@ export class ResultTabComponent {
 
   dataSource = new MatTableDataSource<Analysis.Pathway>();
 
-  readonly paginator = viewChild.required(MatPaginator);
-  readonly sort = viewChild.required(MatSort);
+  /**
+   * The phone's rows (spec 034, FR-030): the page shown, in the table's order
+   * (`sort-rows.ts`, through the data source, which pages and sorts with the
+   * phone's paginator and sort as with the table's), each with its rank in the
+   * whole list.
+   */
+  readonly phoneRows = toSignal(
+    this.dataSource.connect().pipe(
+      map((rows) => {
+        const paginator = this.dataSource.paginator;
+        return rows.map((pathway, i) => ({
+          pathway,
+          rank: paginator ? rankOf(paginator.pageIndex, paginator.pageSize, i) : i + 1,
+        }));
+      })
+    ),
+    { initialValue: [] }
+  );
+
+  /**
+   * How many of the submitted identifiers were found, for the phone's summary:
+   * the analysis gateway's count, asked on a phone only. Null while it loads,
+   * or if it fails, when the summary leaves it out.
+   */
+  private readonly identifierCounts = rxResource({
+    params: () => (this.isPhone() ? this.analysis.summary()?.token : undefined),
+    stream: ({ params }) => this.analysis.identifierCounts(params).pipe(map(foundOfSubmitted)),
+  });
+  readonly identifiersLine = computed(() =>
+    this.identifierCounts.hasValue() ? this.identifierCounts.value() : null
+  );
+  readonly counted = counted;
+
+  /**
+   * Whether the filter menu filters the list by more than the phone's chip
+   * does, for the Filters button to say so.
+   */
+  readonly otherFiltersActive = computed(
+    () =>
+      (this.fdrFilterActive() && !this.significantOnly()) ||
+      this.sizeFilterActive() ||
+      this.expressionFilterActive() ||
+      this.gsaFilterActive() ||
+      !this.includeGrouping() ||
+      !this.includeDisease() ||
+      this.analysis.resourceFilterActive() ||
+      this.analysis.speciesFilterActive()
+  );
+
+  /** The phone's "FDR ≤ 0.05" chip: on when the FDR filter is at 0.05, as the desktop's slider sets it. */
+  readonly significantOnly = computed(() => this.fdrValues[this.fdrIndex()] === SIGNIFICANT_FDR);
+
+  // The table's, or on a phone the list's: each made in a branch of the
+  // template, so none until that branch is, and another when the width
+  // crosses a phone's.
+  readonly paginator = viewChild(MatPaginator);
+  readonly sort = viewChild(MatSort);
   readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
 
   readonly headerRowHeight = signal('56px');
@@ -294,38 +371,52 @@ export class ResultTabComponent {
   });
 
   constructor() {
+    // The viewport sizes the details panel by the phone's List / Overview.
+    effect(() => this.resultsView.shownOnPhone.set(this.isPhone()));
+    // Each analysis opens on its list.
+    effect(() => this.resultsView.showing(this.analysis.summary()?.token));
+    inject(DestroyRef).onDestroy(() => this.resultsView.shownOnPhone.set(false));
     this.dataSource.sortData = (rows, sort) =>
       sortRows(rows, sort, (row, columnId) => sortKey(valueAtPath(row, columnId)));
     effect(() => {
       this.sizeObserver.observe(this.container().nativeElement);
     });
     effect(() => {
-      this.dataSource.paginator = this.paginator();
-      this.dataSource.sort = this.sort();
+      const paginator = this.paginator();
+      const sort = this.sort();
+      if (!paginator || !sort) return;
+      this.dataSource.paginator = paginator;
+      this.dataSource.sort = sort;
     });
     effect(() => (this.dataSource.data = this.filteredData()));
     // Read to follow the sort: a new sort starts at the first page.
     effect(() => {
       this.currentSort();
-      this.paginator().firstPage();
+      this.paginator()?.firstPage();
     });
     effect(() => {
       this.currentSort();
-      setTimeout(() => (this.dataSource.sort = this.sort()));
+      setTimeout(() => {
+        const sort = this.sort();
+        if (sort) this.dataSource.sort = sort;
+      });
     });
     effect(() => {
       const stId = this.data.selectedPathwayStId();
       if (!stId) return;
       setTimeout(() => {
+        const paginator = this.paginator();
+        const sort = this.sort();
+        if (!paginator || !sort) return;
         const index = this.dataSource
-          .sortData(this.dataSource.filteredData, this.sort())
+          .sortData(this.dataSource.filteredData, sort)
           .findIndex((p) => p.stId === stId);
-        const pageSize = this.paginator().pageSize || this.paginator().pageSizeOptions[0] || 20;
+        const pageSize = paginator.pageSize || paginator.pageSizeOptions[0] || 20;
         const pageIndex = Math.floor(index / pageSize);
 
-        this.paginator().pageIndex = pageIndex;
-        this.paginator().page.emit({
-          length: this.paginator().length,
+        paginator.pageIndex = pageIndex;
+        paginator.page.emit({
+          length: paginator.length,
           pageSize,
           pageIndex,
         });
@@ -392,6 +483,66 @@ export class ResultTabComponent {
       queryParamsHandling: 'preserve',
       preserveFragment: true,
     });
+  }
+
+  /**
+   * A row tapped on a phone: the table row's click, which selects the pathway,
+   * and then the overview, where the selection is shown; a tap on the row
+   * already selected opens it, as the table row's double-click does.
+   */
+  tapPathway(pathway: Analysis.Pathway) {
+    if (pathway.stId === this.data.selectedPathwayStId()) {
+      this.openPathway(pathway);
+      return;
+    }
+    this.selectPathway(pathway);
+    this.view.set('overview');
+  }
+
+  /** A pathway opened from the phone's list: its picture shown, not the list over it. */
+  openPathway(pathway: Analysis.Pathway) {
+    this.view.set('overview');
+    this.visitPathway(pathway);
+  }
+
+  /** The List / Overview switch's choice, a toggle's value (typed `any` by Material). */
+  showView(view: unknown) {
+    if (isResultsView(view)) this.view.set(view);
+  }
+
+  /**
+   * The phone's "Share link" (FR-031): the share sheet, with the result's
+   * address (the pathway open, by its stable id; the resource and sample
+   * shown) and the Download tab's pathway CSV, which a ReactomeGSA result
+   * does not have.
+   */
+  openShare() {
+    const token = this.analysis.summary()?.token;
+    if (!token) return;
+    // The pathway open: by the address's stable id, or for one opened by a
+    // dbId, the stable id it was found under.
+    const open = this.state.pathwayId();
+    const pathway = open && /^\d+$/.test(open) ? this.data.currentPathway()?.stId : open;
+    const resource = this.analysis.resourceFilterActive() ? this.analysis.resourceFilter() : null;
+    const data: ShareSheetData = {
+      address: resultAddress(this.document.baseURI, token, pathway, {
+        resource,
+        sample: this.analysis.samples().length > 1 ? this.state.sample() : null,
+      }),
+      csv: this.analysis.isGSA() ? undefined : pathwayCsvUrl(ANALYSIS_SERVICE, token, resource),
+      title: `Reactome: ${this.analysisType()} analysis results`,
+    };
+    this.bottomSheet.open<ShareSheetComponent, ShareSheetData>(ShareSheetComponent, {
+      data,
+      ariaLabel: 'Share this result',
+    });
+  }
+
+  /** The "FDR ≤ 0.05" chip: the FDR filter at 0.05, or off. */
+  toggleSignificant() {
+    this.fdrIndex.set(
+      this.significantOnly() ? this.fdrValues.length - 1 : this.fdrValues.indexOf(SIGNIFICANT_FDR)
+    );
   }
 
   onTogglableFilterClick(event: MouseEvent, checkbox: MatCheckbox) {

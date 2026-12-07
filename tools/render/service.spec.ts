@@ -346,6 +346,85 @@ describe('the request handler runs at all', () => {
   });
 });
 
+describe("an icon's PNG, /render/icon/<id>.png (icon.ts)", () => {
+  // The service's own requests go to the stand-in; the test's to the service.
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  /** The content service and the download site, answering as `answers` says. */
+  const standIn = (answers: (url: string) => Response | Promise<Response>) =>
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.startsWith(base)) return realFetch(input, init);
+      asked.push(url);
+      return answers(url);
+    });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    asked.length = 0;
+  });
+
+  it('refuses what is not an icon id before anything else is asked', async () => {
+    standIn(() => new Response('', { status: 500 }));
+    for (const file of [
+      '..%2F..%2Fsecret.png',
+      'R-ICO-1%2F..%2Fx.png',
+      '..png',
+      'R-HSA-73857.png',
+    ]) {
+      const response = await fetch(`${base}/render/icon/${file}`);
+      expect(response.status, file).toBe(404);
+      expect((await json(response)).error, file).toMatch(/^no such icon: /);
+    }
+    expect(asked).toEqual([]);
+  });
+
+  it('refuses a height out of bounds, a parameter it does not take, and a format other than PNG', async () => {
+    standIn(() => new Response('', { status: 500 }));
+    for (const query of [
+      'height=15',
+      'height=2049',
+      'height=abc',
+      'height=64&height=128',
+      'scale=2',
+    ]) {
+      const response = await fetch(`${base}/render/icon/R-ICO-000001.png?${query}`);
+      expect(response.status, query).toBe(400);
+    }
+    const svg = await fetch(`${base}/render/icon/R-ICO-000001.svg`);
+    expect([svg.status, (await json(svg)).formats]).toEqual([400, ['png']]);
+    expect(asked).toEqual([]);
+  });
+
+  it('answers 502 while the content service cannot say the release, never 500', async () => {
+    standIn(() => new Response('', { status: 500 }));
+    const response = await fetch(`${base}/render/icon/R-ICO-000001.png`);
+    expect(response.status).toBe(502);
+    expect(response.headers.get('cache-control')).toBeNull();
+    expect(asked).toEqual([expect.stringMatching(/\/ContentService\/data\/database\/version$/)]);
+  });
+
+  it('answers 404 for an icon the release does not have, asking only the download site', async () => {
+    standIn((url) =>
+      url.endsWith('/database/version') ? new Response('98') : new Response('', { status: 403 })
+    );
+    const response = await fetch(`${base}/render/icon/R-ICO-999999.png`);
+    expect(response.status).toBe(404);
+    expect((await json(response)).error).toBe('no such icon: R-ICO-999999');
+    expect(asked.filter((url) => !url.endsWith('/database/version'))).toEqual([
+      'https://download.reactome.org/98/icons/svg/R-ICO-999999.svg',
+    ]);
+  });
+
+  it('answers 504 for a download site that did not answer in time', async () => {
+    standIn((url) =>
+      url.endsWith('/database/version')
+        ? new Response('98')
+        : Promise.reject(Object.assign(new Error('slow'), { name: 'TimeoutError' }))
+    );
+    expect((await fetch(`${base}/render/icon/R-ICO-000001.png`)).status).toBe(504);
+  });
+});
+
 describe('isModule, what /health hashes', () => {
   it('takes modules, .mjs or .ts, and no specs or notes (spec 013)', () => {
     expect(

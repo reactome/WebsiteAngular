@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 $spacing: 24px;
 $border-radius: 8px;
 
@@ -52,7 +54,7 @@ $border-radius: 8px;
   }
 }
 
-.loading {
+.searching {
   text-align: center;
   padding: $spacing * 2;
   color: var(--on-surface-variant);
@@ -264,7 +266,7 @@ $border-radius: 8px;
 .group-entries {
   margin-top: 16px;
 
-  &.loading {
+  &.refreshing {
     opacity: 0.5;
     pointer-events: none;
   }
@@ -386,6 +388,10 @@ $border-radius: 8px;
 
 .entry-info {
   flex: 1;
+  // Shrinks below its content on a narrow phone, and breaks a long id or link
+  // rather than widening the page.
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .entry-header {
@@ -876,10 +882,34 @@ $border-radius: 8px;
   }
 }
 
+// The drawer's way out, shown only while the filters are a drawer.
+.facet-close {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 12px auto;
+  min-height: 44px;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+  border: 1px solid var(--primary);
+  border-radius: 4px;
+  color: var(--primary);
+  font-size: 0.9rem;
+  cursor: pointer;
+
+  &:hover {
+    background: color-mix(in srgb, var(--primary) 18%, transparent);
+  }
+}
+
 // Responsive
 @media (max-width: 1024px) {
+  // Stacked, the results take the column's width: the desktop row's
+  // align-items: flex-start sized them to their content instead, which laid a
+  // 320px phone's page out 358px wide.
   .search-layout {
     flex-direction: column;
+    align-items: stretch;
   }
 
   // Below 1024px the sidebar floats as an overlay drawer instead of
@@ -896,11 +926,17 @@ $border-radius: 8px;
     box-shadow: -4px 0 16px rgba(0, 0, 0, 0.18);
     padding: 16px;
     overflow-y: auto;
-    z-index: 20;
+    // Over the site's sticky header (998), from the top of the screen: under
+    // it, the drawer's first rows were hidden behind the header.
+    z-index: 1000;
 
     &.collapsed {
       display: none;
     }
+  }
+
+  .facet-close {
+    display: flex;
   }
 
   .filters-toggle-btn {
@@ -909,8 +945,19 @@ $border-radius: 8px;
 }
 
 @media (max-width: 768px) {
-  .pagination {
+  .pagination,
+  .group-pagination {
     flex-wrap: wrap;
+  }
+}
+
+// On a phone the page buttons are touch targets (44px); the filters are chips
+// there (below). (The group's row of First, Prev, pages, Next and Last wraps,
+// above, rather than widening the page: it laid the results out 430px wide.)
+@media (max-width: phone.$phone-width) {
+  .page-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 }
 
@@ -920,4 +967,155 @@ $border-radius: 8px;
   padding: 8px 12px;
   border-left: 3px solid var(--error);
   color: var(--error);
+}
+
+// --- A phone (spec 034, FR-011) ----------------------------------------------
+// The filters are two rows of chips (in the template only on a phone), each row
+// scrolling sideways inside itself; the drawer and its button give way to them.
+// Each result is a compact row: its type's icon, its name, its stable id. Every
+// target is at least 40px tall.
+@media (max-width: phone.$phone-width) {
+  .search-top {
+    margin-bottom: 8px;
+  }
+
+  .filters-toggle-btn,
+  .facet-sidebar {
+    display: none;
+  }
+
+  .phone-chips {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+  }
+
+  .chip-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+
+    &::-webkit-scrollbar {
+      display: none;
+    }
+  }
+
+  .chip-group {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .chip-kind {
+    flex: none;
+    font-size: 0.75rem;
+    font-weight: 600;
+    color: var(--on-surface-variant);
+  }
+
+  .chip-group + .chip-group .chip-kind {
+    margin-left: 8px;
+  }
+
+  .phone-chip {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1px solid var(--outline-variant);
+    border-radius: 20px;
+    background: var(--surface);
+    color: var(--on-surface);
+    font-size: 0.875rem;
+    white-space: nowrap;
+    cursor: pointer;
+
+    &[aria-pressed='true'] {
+      border-color: var(--primary);
+      background: var(--primary);
+      color: var(--on-primary);
+
+      .phone-chip-count {
+        color: inherit;
+      }
+    }
+  }
+
+  .phone-chip-count {
+    color: var(--on-surface-variant);
+    font-variant-numeric: tabular-nums;
+  }
+
+  // The count and the chips say as much, a row nearer the top.
+  .results-toolbar {
+    display: none;
+  }
+
+  .results-area app-tile ::ng-deep .tile {
+    padding: 4px 12px;
+  }
+
+  // The type chips are the groups' headings on a phone, and their way to one
+  // type: a heading per group put the first result below the first 300px.
+  .group-header {
+    display: none;
+  }
+
+  .group-entries {
+    margin-top: 0;
+  }
+
+  .search-entry:first-child {
+    border-top: none;
+  }
+
+  .search-entry {
+    gap: 8px;
+    padding: 0;
+    min-height: 48px;
+  }
+
+  .type-icon {
+    align-self: center;
+    padding: 0;
+  }
+
+  .entry-header {
+    row-gap: 0;
+  }
+
+  // A touch target 42px tall on one line. Not a flex box: the name's markup
+  // (its highlighted match) is inline text, and a long name wraps.
+  .entry-name {
+    display: inline-block;
+    padding: 10px 0;
+    line-height: 22px;
+  }
+
+  // A compact row: the rest is on the result's own page.
+  .entry-species,
+  .entry-compartments,
+  .entry-summation,
+  .entry-reference {
+    display: none;
+  }
+
+  .forms-toggle,
+  .group-toggle-btn {
+    min-height: 40px;
+    margin-top: 0;
+  }
+
+  .icon-preview img {
+    width: 40px;
+    height: 40px;
+  }
 }

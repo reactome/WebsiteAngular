@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../shared/phone/phone';
 
 #details-container {
   color: var(--on-surface);
@@ -64,5 +65,21 @@
     --size: min(50cqh, 50cqw);
     width: var(--size) !important;
     height: var(--size) !important;
+  }
+}
+
+// On a phone, tabs a finger can hit (spec 034, T026, which adds the Legend
+// tab): 44 px tall, not the desktop's 30.
+@media (max-width: phone.$phone-width) {
+  #details-container {
+    --bottom-panel-tabs-header-height: 45px;
+
+    .custom-tab-group {
+      @include mat.tabs-overrides(
+        (
+          container-height: 44px,
+        )
+      );
+    }
   }
 }

@@ -36,15 +36,26 @@ import { CdkDrag, CdkDragHandle } from '@angular/cdk/drag-drop';
 import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatTooltip } from '@angular/material/tooltip';
 import { AnalysisLegendComponent } from '../legend/analysis-legend/analysis-legend.component';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { parseEhldSvg } from './ehld-svg';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
+import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
+import { ClientPoint, listenForTouchGestures } from '../shared/touch/touch-gestures';
 
 @Component({
   selector: 'cr-ehld',
   templateUrl: './ehld.component.html',
   styleUrls: ['./ehld.component.scss'],
   standalone: true,
-  imports: [CdkDrag, CdkDragHandle, MatSlider, MatSliderThumb, MatTooltip, AnalysisLegendComponent],
+  imports: [
+    CdkDrag,
+    CdkDragHandle,
+    MatSlider,
+    MatSliderThumb,
+    MatTooltip,
+    AnalysisLegendComponent,
+    FitButtonComponent,
+  ],
 })
 @UntilDestroy()
 export class EhldComponent implements AfterViewInit, OnDestroy {
@@ -55,8 +66,10 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
   private download: DownloadService = inject(DownloadService);
   private svgExporter: SvgExporterService = inject(SvgExporterService);
   private hierarchyHover = inject(HierarchyHoverService);
+  private readonly viewLegend = inject(ViewLegendService);
 
   readonly ehldContainer = viewChild.required<ElementRef<HTMLDivElement>>('ehld');
+  private readonly legendElement = viewChild.required<ElementRef<HTMLDivElement>>('legend');
   readonly pathwayId = model.required<string>();
   readonly hovering = signal(false);
   /**
@@ -255,10 +268,57 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
     this.style = new Style(this.ehldContainer().nativeElement);
 
     this.resizeObserver.observe(this.ehldContainer().nativeElement);
+    this.stopGestures = listenForTouchGestures(this.ehldContainer().nativeElement, {
+      pinchStart: (centre) => this.pinchStart(centre),
+      pinch: (scale, centre) => this.pinch(scale, centre),
+      pinchEnd: () => (this.pinching = undefined),
+    });
+    // For the details panel's Legend tab on a phone (spec 034, T026).
+    this.viewLegend.offer(this, { element: this.legendElement().nativeElement });
+  }
+
+  /** Stops listening for a pinch. */
+  private stopGestures: (() => void) | undefined;
+  /** The zoom a pinch began at, and where its centre last was. */
+  private pinching: { readonly zoom: number; centre: ClientPoint } | undefined;
+
+  /**
+   * A pinch zooms the illustration (spec 034, FR-021). svg-pan-zoom takes one
+   * finger as a mouse, so it panned by the first of two and never zoomed;
+   * the pinch's touches are now this view's alone (`listenForTouchGestures`),
+   * and a drag of one finger is still svg-pan-zoom's.
+   */
+  private pinchStart(centre: ClientPoint) {
+    const zoom = this.panZoomInstance?.getZoom();
+    this.pinching = zoom === undefined ? undefined : { zoom, centre };
+  }
+
+  /** Zooms about the fingers, and moves with them. */
+  private pinch(scale: number, centre: ClientPoint) {
+    const panZoom = this.panZoomInstance;
+    const pinching = this.pinching;
+    if (!panZoom || !pinching) return;
+    // In the svg's own px, which are the page's from its top left.
+    const box = this.ehldContainer().nativeElement.getBoundingClientRect();
+    panZoom.zoomAtPoint(pinching.zoom * scale, { x: centre.x - box.left, y: centre.y - box.top });
+    panZoom.panBy({ x: centre.x - pinching.centre.x, y: centre.y - pinching.centre.y });
+    pinching.centre = centre;
   }
 
   readonly legendPosition = signal<Point>({ x: 0, y: 0 });
   readonly animateLegend = signal(false);
+
+  /** The view, whose height sizes the legend (the template's `legendWidth`). */
+  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
+
+  /**
+   * The legend tab's own toggle, at the width its button passes, for a control
+   * outside this view: the Pathway Browser's menu at a phone's width with a
+   * mouse (spec 034, T023, FR-021), where the legend stays on the edge.
+   */
+  toggleLegendAtItsWidth() {
+    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
+  }
 
   toggleLegend(legendWidth: number) {
     this.animateLegend.set(true);
@@ -413,7 +473,9 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.resizeObserver.disconnect();
+    this.stopGestures?.();
     this.download.figureGone(this);
+    this.viewLegend.withdraw(this);
     if (this.panZoomInstance) {
       this.panZoomInstance.destroy();
     }

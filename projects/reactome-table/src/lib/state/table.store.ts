@@ -85,6 +85,43 @@ function addRow(state: TableState) {
   return y;
 }
 
+/** Writes a pasted block at the selection's top-left cell, as Ctrl+V into the table does. */
+function pasteInto(state: TableState, table: string[][]): TableState {
+  const range = Ranges.minMax(state.start, state.stop);
+  const colsToGetMax = new Set<number>();
+  const isGenerated = state.numberOfColumns && state.numberOfRows;
+
+  for (const [yFrom, pastedRow] of table.entries()) {
+    const yTo = range.y.min + yFrom;
+    if (isGenerated && yTo >= state.dataset.length) addRow(state);
+    for (const [xFrom, pasted] of pastedRow.entries()) {
+      const xTo = range.x.min + xFrom;
+      if (isGenerated && xTo >= rowAt(state.dataset, 0).length) addColumn(state);
+      const target = state.dataset[yTo]?.[xTo];
+      if (target) {
+        const value = pasted.trim();
+        const maxCol = maxAt(state, xTo);
+        target.value = value;
+        if (
+          value.length > maxCol.value.length ||
+          Ranges.equals(maxCol.coords, {
+            x: xTo,
+            y: yTo,
+          })
+        )
+          colsToGetMax.add(xTo);
+      }
+    }
+  }
+  colsToGetMax.forEach((x) => (state.maxCols[x] = Ranges.findMaximumOfColumn(state, x)));
+  state.start = { x: range.x.min, y: range.y.min };
+  state.stop = Ranges.limitCoords(
+    { x: range.x.min + width(table), y: range.y.min + height(table) },
+    state
+  ); // Make selection range equal to the pasted region
+  return Cells.select({ ...state, dataset: [...state.dataset], maxCols: [...state.maxCols] });
+}
+
 @Injectable()
 export class TableStore extends ComponentStore<TableState> {
   constructor() {
@@ -151,6 +188,13 @@ export class TableStore extends ComponentStore<TableState> {
   readonly settings$ = this.select((state) => state.settings);
   readonly hasFocus$ = this.select((state) => state.hasFocus);
   readonly maxColumns$ = this.select((state) => state.maxCols);
+  /**
+   * How many rows of data the table holds: the rows cleanData$ gives, less the
+   * column names' row when the first row is one.
+   */
+  readonly dataRowCount$ = this.select(this.cleanData$, this.settings$, (data, settings) =>
+    Math.max(0, data.length - (settings.renameCols ? 1 : 0))
+  );
 
   readonly value$ = this.select(
     (state) => cellAt(state.dataset, state.start.x, state.start.y).value
@@ -330,40 +374,22 @@ export class TableStore extends ComponentStore<TableState> {
     return { ...state, dataset: [...state.dataset], maxCols: [...state.maxCols] };
   });
 
-  readonly paste = this.updater((state, { table }: { table: string[][] }) => {
-    const range = Ranges.minMax(state.start, state.stop);
-    const colsToGetMax = new Set<number>();
-    const isGenerated = state.numberOfColumns && state.numberOfRows;
+  readonly paste = this.updater((state, { table }: { table: string[][] }) =>
+    pasteInto(state, table)
+  );
 
-    for (const [yFrom, pastedRow] of table.entries()) {
-      const yTo = range.y.min + yFrom;
-      if (isGenerated && yTo >= state.dataset.length) addRow(state);
-      for (const [xFrom, pasted] of pastedRow.entries()) {
-        const xTo = range.x.min + xFrom;
-        if (isGenerated && xTo >= rowAt(state.dataset, 0).length) addColumn(state);
-        const target = state.dataset[yTo]?.[xTo];
-        if (target) {
-          const value = pasted.trim();
-          const maxCol = maxAt(state, xTo);
-          target.value = value;
-          if (
-            value.length > maxCol.value.length ||
-            Ranges.equals(maxCol.coords, {
-              x: xTo,
-              y: yTo,
-            })
-          )
-            colsToGetMax.add(xTo);
-        }
-      }
-    }
-    colsToGetMax.forEach((x) => (state.maxCols[x] = Ranges.findMaximumOfColumn(state, x)));
-    state.start = { x: range.x.min, y: range.y.min };
-    state.stop = Ranges.limitCoords(
-      { x: range.x.min + width(table), y: range.y.min + height(table) },
-      state
-    ); // Make selection range equal to the pasted region
-    return Cells.select({ ...state, dataset: [...state.dataset], maxCols: [...state.maxCols] });
+  /**
+   * A paste from outside the table, such as a Paste button (spec 034, T032):
+   * at the selection, as a paste into the table is, or at the first cell of
+   * data when nothing is selected -- the corner, where the table starts and
+   * where a clear leaves it, holds no data.
+   */
+  readonly pasteIntoData = this.updater((state, { table }: { table: string[][] }) => {
+    if (!Ranges.equals(state.start, { x: 0, y: 0 }) || !Ranges.equals(state.stop, { x: 0, y: 0 }))
+      return pasteInto(state, table);
+    const first = { x: 1, y: 1 };
+    if (!state.dataset[first.y]?.[first.x]) return pasteInto(state, table);
+    return pasteInto({ ...state, start: first, stop: first }, table);
   });
 
   readonly clear = this.updater((state) => {

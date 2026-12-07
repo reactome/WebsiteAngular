@@ -476,10 +476,22 @@ declare module '@carrotsearch/foamtree' {
      */
     trigger<E extends FoamTree.LowLevelEventType>(
       type: E,
-      event: Omit<
-        FoamTree.LowLevelEventValue<E, D>,
-        'preventDefault' | 'allowOriginalEventDefault' | 'preventOriginalEventDefault'
-      >
+      // What FoamTree 3.5 reads of it: where, in px from the element's top
+      // left, and the gesture's state. It works out the groups itself.
+      event: Pick<FoamTree.LowLevelEventValue<E, D>, 'x' | 'y'> &
+        Partial<
+          Pick<
+            FoamTree.LowLevelEventValue<E, D>,
+            | 'scale'
+            | 'touches'
+            | 'delta'
+            | 'secondary'
+            | 'ctrlKey'
+            | 'altKey'
+            | 'metaKey'
+            | 'shiftKey'
+          >
+        >
     ): void;
 
     /**

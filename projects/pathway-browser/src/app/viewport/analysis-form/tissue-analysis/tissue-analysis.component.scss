@@ -1,4 +1,6 @@
 @use '@angular/material' as mat;
+@use '../../../shared/phone/phone';
+@use '../phone-steps';
 
 :host {
   padding: 20px;
@@ -288,4 +290,132 @@
     height: 32px;
     font-size: 32px;
   }
+}
+
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
+  }
+
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .stepper {
+    flex-shrink: 0;
+    min-height: min(100cqh, 440px);
+  }
+}
+
+// A phone's data step (spec 034, T032): the two lists one above the other, the
+// screen's width, each named, each a long list's first rows and "N more rows",
+// with Select all and Unselect all named between them. The form scrolls, not
+// the lists.
+@media (max-width: phone.$phone-width) {
+  .experiment {
+    flex: none;
+
+    .headers {
+      display: none;
+    }
+
+    .experiment-selector-wrapper .experiment-selector {
+      border-radius: 20px;
+      border-bottom: 1px solid var(--outline);
+      margin-bottom: 12px;
+    }
+
+    .tissue-selector-wrapper {
+      flex: none;
+
+      .tissue-columns {
+        position: static;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--outline);
+        border-radius: 20px;
+        overflow: clip;
+        background: var(--surface);
+
+        .tissue-list,
+        .tissue-list:first-child,
+        .tissue-list:last-child {
+          height: auto;
+          overflow: visible;
+          border: none;
+          border-radius: 0;
+          padding: 0;
+
+          .tissue-box {
+            justify-content: flex-start;
+          }
+        }
+      }
+    }
+  }
+
+  .list-caption {
+    background: var(--primary);
+    color: var(--on-primary);
+    padding: 12px 16px;
+    font: var(--mat-sys-title-small);
+  }
+
+  .tissue-box {
+    min-height: 48px;
+    padding: 12px 16px;
+  }
+
+  // A tissue list's empty state: room to drop one in.
+  .tissue-list:empty {
+    min-height: 48px;
+  }
+
+  .more-rows {
+    width: 100%;
+    min-height: 48px;
+    border-radius: 0;
+    border-top: 1px solid var(--outline-variant);
+  }
+
+  .phone-controls {
+    display: flex;
+    border-top: 1px solid var(--outline);
+    background: var(--primary-container);
+
+    button {
+      flex: 1 1 0;
+      min-height: 48px;
+      border-radius: 0;
+
+      &:first-child {
+        border-right: 1px solid var(--outline);
+      }
+
+      &:not([disabled]) {
+        color: var(--primary);
+      }
+    }
+  }
+}
+
+// A phone's footer and steps' header (spec 034, T033).
+@media (max-width: phone.$phone-width) {
+  @include phone-steps.steps;
 }

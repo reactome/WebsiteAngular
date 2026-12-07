@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 .copyright-wrapper {
   display: flex;
   flex-direction: row;
@@ -5,16 +7,27 @@
   justify-content: left;
   padding: 12px 24px;
   gap: 16px;
+  // On a phone the icons go under the copyright: a row that cannot wrap
+  // overflows, and this one widened every page to 399px on a phone.
+  flex-wrap: wrap;
+}
+
+// Room on the left for the round cite button where the page has one (not the
+// curator build): CiteUsComponent's button is 48px wide with its border, fixed
+// 16px in from the bottom-left corner or the safe area's edge, and sat over the
+// start of the copyright line, "© 2026 Reactome" reading "26 Reactome". 12px
+// clear of it; e2e/site-footer.spec.ts measures the two against each other.
+:host(.beside-cite-button) .copyright-wrapper {
+  padding-left: calc(max(16px, env(safe-area-inset-left, 0px)) + 48px + 12px);
 }
 
 .copyright {
   display: flex;
   flex: 1;
   flex-direction: row;
-  // Wraps, because this row is no longer two words and a link. There is no
-  // media query in this file: the bar was narrow enough never to need one, and
-  // adding the status link is what makes it possible to run out of room on a
-  // phone. A row that cannot wrap does not shrink, it overflows.
+  // Wraps, because this row is no longer two words and a link: adding the
+  // status link is what makes it possible to run out of room on a phone. A row
+  // that cannot wrap does not shrink, it overflows.
   flex-wrap: wrap;
   align-items: center;
   justify-content: flex-start;
@@ -27,8 +40,13 @@
   display: flex;
   align-items: center;
   justify-content: flex-start;
+  flex-wrap: wrap;
   gap: 16px;
   margin-right: 10%;
+
+  @media (max-width: 600px) {
+    margin-right: 0;
+  }
 }
 
 .twitter,
@@ -57,6 +75,58 @@
 
 .linkedin {
   margin-bottom: 4px;
+}
+
+// A phone: the copyright on one line and the icons on the next, in one row
+// centred between the two round buttons fixed to the bottom corners, which the
+// footer scrolls under: the cite button (48px wide, 16px in from the left, see above) and
+// back-to-top, 36px wide 8px in from the right. They wrapped at 375 and 390px,
+// LinkedIn alone on a second line, and narrowed further they went under
+// back-to-top (found in #1214). e2e/home-phone-fit.spec.ts measures them.
+@media (max-width: phone.$phone-width) {
+  .copyright-wrapper {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding-right: calc(8px + 36px + 8px);
+  }
+
+  // The copyright line keeps the 24px right padding it had, so at 320px it
+  // still reads on one line: the room kept for back-to-top is the icons'.
+  .copyright {
+    margin-right: calc(24px - (8px + 36px + 8px));
+  }
+
+  .socials {
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    gap: 0;
+    width: 100%;
+    max-width: 288px;
+    margin: 0 auto;
+  }
+}
+
+// Six icons of 36px leave 6px between them at 375px and do not fit at all
+// below about 345px; of 28px (a 20px glyph) they fit down to 320px, still
+// larger than a 24px target.
+@media (max-width: 400px) {
+  .twitter,
+  .facebook,
+  .youtube,
+  .github,
+  .linkedin,
+  .bluesky {
+    width: 20px;
+    height: 20px;
+    padding: 2px;
+  }
+
+  .linkedin svg {
+    display: block;
+    width: 20px;
+    height: 20px;
+  }
 }
 
 // Separates the copyright from the status link without implying a list.

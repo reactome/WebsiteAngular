@@ -657,3 +657,201 @@
 :host ::ng-deep .overview > .overview-figure:empty {
   display: none;
 }
+
+/*
+ * Phone sections (spec 034, FR-016). These elements are made only at phone
+ * width (isCollapsible), so the rules need no media query: the desktop has
+ * none of them.
+ */
+.phone-section-heading {
+  width: 100%;
+  margin: 0;
+  font-size: inherit;
+  border-bottom: 1px solid var(--outline-variant);
+  // A section opened from a link scrolls its header to the top: the detail
+  // page sets this to clear the site's header; the Pathway Browser's panel
+  // scrolls on its own, under no header.
+  scroll-margin-top: var(--phone-section-scroll-margin, 0);
+}
+
+.phone-section-toggle {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px; // a finger's target
+  padding: 8px 4px;
+  border: 0;
+  background: none;
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.phone-section-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+// A chevron drawn in CSS: down when closed, up when open.
+.phone-section-chevron {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 4px 0;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+  transition: transform 150ms ease;
+
+  [aria-expanded='true'] > & {
+    margin-bottom: -4px;
+    transform: rotate(-135deg);
+  }
+}
+
+.phone-section-panel {
+  width: 100%;
+  min-width: 0;
+  padding: 4px 0 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .phone-section-chevron {
+    transition: none;
+  }
+}
+
+/*
+ * The phone's first screen (spec 034, FR-014): the header's name is its title,
+ * whole, over as many lines as it takes, not cut to one. The class is set
+ * only at phone width.
+ */
+.header.phone {
+  height: auto;
+
+  .label .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+}
+
+// The overview's full list, in its section on a phone: the list, then the
+// icon or illustration under it at a size to see, not a thumbnail column
+// beside it.
+.overview.phone {
+  gap: 12px;
+
+  .icon-container {
+    width: min(100%, 220px);
+    height: 160px;
+    margin: 0;
+  }
+}
+
+/*
+ * The phone's long lists (spec 034, FR-016): the other forms and "Other
+ * Pathways" as cards (common/phone-list/cards.scss). Made only at phone width.
+ */
+.phone-list {
+  width: 100%;
+  min-width: 0;
+}
+
+.other-form-card {
+  .other-forms-disease {
+    font-size: 11px;
+  }
+}
+
+.pathway-group {
+  width: 100%;
+  min-width: 0;
+
+  & + & {
+    margin-top: 14px;
+  }
+}
+
+.pathway-group-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pathway-group-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pathway-group-count {
+  flex: none;
+  color: var(--on-surface-variant);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+// The name and id at the left, the Diagram button at the right.
+.pathway-card {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 12px;
+}
+
+.pathway-text {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pathway-id {
+  color: var(--on-surface-variant);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pathway-diagram {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  min-height: 32px;
+  padding: 2px 10px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 999px;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+
+  .other-pathway-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+}

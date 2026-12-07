@@ -49,18 +49,17 @@ test.describe('The Pathway Browser on a phone', () => {
   test('opens on the diagram, the tree closed', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/PathwayBrowser/R-HSA-109581');
-    await expect(page.getByRole('button', { name: 'Layout' })).toBeVisible({
+    // The phone's top bar (spec 034, T023), which has the tree's button.
+    await expect(page.getByRole('button', { name: 'Pathway hierarchy' })).toBeVisible({
       timeout: BROWSER_LOAD,
     });
     await expect(page.locator('cr-event-hierarchy')).toBeHidden();
   });
 
-  test('opens the tree from the Layout menu as a wide drawer', async ({ page }) => {
+  test('opens the tree from the top bar as a wide drawer', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/PathwayBrowser/R-HSA-109581');
-    await page.getByRole('button', { name: 'Layout' }).click({ timeout: BROWSER_LOAD });
-    await page.getByRole('menuitemcheckbox', { name: /Hierarchy panel/ }).click();
-    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Pathway hierarchy' }).click({ timeout: BROWSER_LOAD });
     const tree = page.locator('cr-event-hierarchy');
     await expect(tree).toBeVisible({ timeout: LOAD });
     const box = await tree.boundingBox();
@@ -92,10 +91,11 @@ test.describe('A pathway page on a phone', () => {
   });
 
   // The word, centred in a column narrower than itself, lost its first letter.
+  // On a phone it is now a closed section's header (spec 034, T020).
   test('"Overview" is whole', async ({ page }) => {
-    const word = page.locator('.divider-name .text', { hasText: 'Overview' }).first();
+    const word = page.locator('.phone-section-label', { hasText: 'Overview' }).first();
     await expect(word).toBeVisible({ timeout: LOAD });
-    const container = page.locator('.divider-container').first();
+    const container = page.locator('.phone-section-heading').first();
     const [w, c] = await Promise.all([word.boundingBox(), container.boundingBox()]);
     expect(w && c && w.x >= c.x).toBe(true);
   });
@@ -106,6 +106,12 @@ test.describe('A pathway page on a phone', () => {
 test("the browser's details on a phone put each label over its value", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/PathwayBrowser/R-HSA-109581');
+  // The Overview is a closed section on a phone (spec 034, T020): opened first.
+  const overview = page
+    .locator('cr-description-tab')
+    .getByRole('button', { name: 'Overview', exact: true });
+  await overview.click({ timeout: BROWSER_LOAD });
+  await expect(overview).toHaveAttribute('aria-expanded', 'true');
   const label = page
     .locator('cr-description-overview .label', { hasText: 'Stable identifier' })
     .first();

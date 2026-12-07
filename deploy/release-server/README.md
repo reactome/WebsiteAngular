@@ -313,7 +313,40 @@ saying so, and the numbered
 paths still work. It moves with the graph: `next-release.sh switch` names the release it
 switched to and reloads nginx, and `rollback` the release it went back to (deploy/nginx's
 README, `/download/`), reading the folder from `.env`. `production.conf` includes nothing
-else from the folder.
+else from the folder but the log files below.
+
+**Log files.** The old web server's logs are rotated at midnight, uploaded and analysed as
+it wrote them, so nginx writes the same files in the same formats (spec 032 T040;
+`deploy/nginx/common/logs.conf`): `extended_log` (every request, http and https) and
+`error_log` in the rotated folder, `guest_ip_log` (each new guest chat's address) in its
+own, neither rotated nor uploaded. Before the switch:
+
+1. In `.env`, `NGINX_LOG_DIR` names the folder the old server's `extended_log` is in, and
+   `NGINX_GUEST_IP_LOG_DIR` the folder of its `guest_ip_log`.
+2. Copy [`deploy/nginx/site-local-examples/logs/apache-logs.conf`](../nginx/site-local-examples/logs/apache-logs.conf)
+   into the site-local folder's `logs/`.
+3. In the host's logrotate stanza for those logs, replace the `postrotate` (which reloaded
+   the old server) with the example's,
+   [`logs/logrotate`](../nginx/site-local-examples/logs/logrotate), the container's name
+   checked against `docker compose ps nginx`. The rest of the stanza stays as it is.
+4. Both folders let uid 33 in: nginx's workers, uid 33, reopen the files themselves at each
+   rotation, so a folder they cannot search (a log folder is often `0750` for root) leaves
+   them writing to the rotated file, and the postrotate fails saying so. Check with
+   `sudo -u www-data test -x <folder> && echo ok` for each. The rotated files are owned by
+   uid 33 (`www-data`), mode 664, as logrotate creates them, and a reopen leaves that owner;
+   a file nginx finds already there keeps its owner until it is first rotated, except
+   `guest_ip_log`, never rotated, which nginx's first reopen gives to uid 33.
+5. Bound the container's own output, which still has every request in nginx's format, in
+   the override: `logging: {driver: json-file, options: {max-size: 100m, max-file: "3"}}` on
+   `nginx`.
+
+Cloudflare must reach nginx over HTTP/1.1, as it reached the old server (its "HTTP/2 to
+Origin" off): over HTTP/2 the request line in `extended_log` would end `HTTP/2.0`.
+
+After the switch, check a new line in each file (`tail -1`), the next morning's rotated
+`extended_log-<date>.gz`, and that the upload took it. What still differs from Apache's
+lines is in
+[`documentation/declared-differences.md`](../../documentation/declared-differences.md).
 
 **The graph.** `graphdb` is the project's published graph image for the release that
 `docker-compose.yml` names, made read-only and built here, like java-library: its image

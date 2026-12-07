@@ -1,3 +1,5 @@
+@use '../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 $sidebar-width: 260px;
 $sidebar-collapsed-width: 40px;
 $transition-speed: 0.25s;
@@ -61,7 +63,7 @@ $transition-speed: 0.25s;
     background: var(--primary-dark);
   }
 
-  .material-symbols-outlined {
+  mat-icon {
     font-size: 1.25rem;
   }
 }
@@ -148,7 +150,21 @@ $transition-speed: 0.25s;
   cursor: pointer;
 }
 
+// The phone's way in (below): not drawn above phone width.
+.sidebar-phone-toggle {
+  display: none;
+}
+
+// Shown only while the sidebar is a drawer (below).
+.sidebar-backdrop {
+  display: none;
+}
+
 // Mobile responsiveness
+// A drawer from the left edge. Closed, it is only its toggle, a tab at the
+// screen's edge: the drawer used to slide away with `transform`, and a
+// transformed box holds its `position: fixed` children, so the toggle went
+// off the screen with it and the drawer could not be opened.
 @media (max-width: 1024px) {
   .sidebar {
     position: fixed;
@@ -158,25 +174,41 @@ $transition-speed: 0.25s;
     max-height: 100vh;
     z-index: 1000;
     border-radius: 0;
-    transform: translateX(0);
-    transition: transform $transition-speed ease;
 
     &.collapsed {
-      transform: translateX(-100%);
-      width: $sidebar-width;
-      min-width: $sidebar-width;
+      top: calc(50% - 22px);
+      // Under the site's header and its menu (998 and 999): the tab is always
+      // on the screen, and over the open menu it took taps meant for a row.
+      z-index: 997;
+      width: auto;
+      min-width: 0;
+      height: auto;
+      max-height: none;
+      overflow: visible;
+      background: transparent;
+      box-shadow: none;
     }
   }
 
   .sidebar-toggle {
-    position: fixed;
-    top: 50%;
-    left: 0;
-    transform: translateY(-50%);
-    width: auto;
-    padding: 0.5rem;
+    min-height: 44px;
+  }
+
+  // Narrow, to cover as little of the text beside it as it can; tall enough
+  // to be a touch target.
+  .sidebar.collapsed .sidebar-toggle {
+    width: 32px;
+    padding: 0;
     border-radius: 0 4px 4px 0;
-    z-index: 1001;
+  }
+
+  // The open drawer's backdrop, under the drawer and over everything else.
+  .sidebar-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    background: rgb(0 0 0 / 32%);
   }
 }
 
@@ -192,5 +224,58 @@ $transition-speed: 0.25s;
   .sidebar-link {
     padding: 0.5rem 0.75rem;
     font-size: 0.8125rem;
+  }
+}
+
+// A phone (spec 034): the closed drawer's tab on the screen's edge lay over the
+// start of the content's lines, so here the way in is a button in the page's
+// flow, above the content (page-layout puts it under the breadcrumb), named for
+// what the drawer holds. It stays in place while the drawer is open, behind the
+// backdrop, so the page does not move under it. The open drawer is as on a
+// tablet, closed from its own tab, Escape or a tap beside it.
+@media (max-width: phone.$phone-width) {
+  // An address with nothing to list leaves the host empty: no gap for it.
+  :host:empty {
+    display: none;
+  }
+
+  .sidebar.collapsed {
+    display: none;
+  }
+
+  .sidebar-phone-toggle {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 44px;
+    padding: 0 12px;
+    background: white;
+    color: var(--primary);
+    border: none;
+    border-radius: 6px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+    font: inherit;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+
+    :host-context(.dark) & {
+      background-color: var(--surface);
+      box-shadow: 0 2px 8px rgba(255, 255, 255, 0.08);
+    }
+
+    .phone-toggle-label {
+      flex: 1;
+      min-width: 0;
+    }
+
+    mat-icon {
+      flex: none;
+      font-size: 1.25rem;
+      width: 1.25rem;
+      height: 1.25rem;
+    }
   }
 }

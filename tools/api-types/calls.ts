@@ -158,7 +158,7 @@ export const CALLS: Call[] = [
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'ngOnInit', http: 'GET', route: '/interactors/static/molecule/{acc}/withEntities', type: 'InteractionWithEntities[]' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/search/query', type: 'SearchResult' },
-  { file: `${WEB}/app/content/detail/locations-tree/locations-tree.component.ts`, method: 'fetchLocations', http: 'GET', route: '/data/detail/{id}/locationsInPWB', type: 'PathwayBrowserNode[]' },
+  { file: `${WEB}/app/content/detail/locations-tree/locations.service.ts`, method: 'fetchLocations', http: 'GET', route: '/data/detail/{id}/locationsInPWB', type: 'PathwayBrowserNode[]' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'person', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'fetchEvents', http: 'GET', route: '/data/person/{id}/{list}', type: 'SimpleEvent[] | null' },
   { file: `${WEB}/app/content/detail/providers/detail-data-state.provider.ts`, method: 'fetchEnhancedData', http: 'GET', route: '/data/query/enhanced/v2/{id}', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<T>' },

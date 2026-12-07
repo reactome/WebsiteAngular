@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
   inject,
+  untracked,
 } from '@angular/core';
 import { DatabaseIdentifier } from '../../../../model/graph/database-identifier.model';
 import { MatFormField, MatLabel } from '@angular/material/form-field';
@@ -24,7 +25,9 @@ import { SelectableObject } from '../../../../services/event.service';
 import { MoleculeType } from '../../../../model/molecule-type.model';
 import { StructureService } from '../../../../services/structure.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
+import { MatButton } from '@angular/material/button';
 import { getProperty } from '../../../../services/utils';
+import { loadPdbeMolstar } from './pdbe-molstar-loader';
 
 export interface StructureEntry {
   pdb_id: string;
@@ -99,7 +102,8 @@ export enum Source {
 }
 
 /**
- * PDBe Molstar's plugin, a global its script defines; only what is used here.
+ * PDBe Molstar's plugin, a global its script defines once `loadPdbeMolstar`
+ * has added it; only what is used here.
  * https://github.com/molstar/pdbe-molstar/wiki/1.-PDBe-Molstar-as-JS-plugin
  */
 declare const PDBeMolstarPlugin: new () => {
@@ -126,6 +130,7 @@ interface PdbeMolstarOptions {
     MatOption,
     SafePipe,
     MatProgressSpinner,
+    MatButton,
   ],
   styleUrl: './structure-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -307,7 +312,24 @@ export class StructureViewerComponent {
     });
   }
 
+  /**
+   * Where the viewer's files are: being fetched, in, or failed to arrive (a
+   * reader can retry). Null before a viewer is first wanted.
+   */
+  readonly viewerState = signal<'loading' | 'ready' | 'failed' | null>(null);
+
+  /** Bumped by a retry, so the effect that draws the viewer runs again. */
+  private readonly attempt = signal(0);
+
+  /** The latest draw asked for; an older one that finishes loading later is dropped. */
+  private draws = 0;
+
+  retry() {
+    this.attempt.update((n) => n + 1);
+  }
+
   getProteinStructure() {
+    this.attempt(); // a retry asks again
     const viewerRef = this.viewer(); // signal value
     if (!viewerRef?.nativeElement) return;
 
@@ -315,7 +337,6 @@ export class StructureViewerComponent {
     if (!selected) return;
 
     // A PDB widget =>  https://github.com/molstar/pdbe-molstar/wiki/1.-PDBe-Molstar-as-JS-plugin
-    const viewerInstance = new PDBeMolstarPlugin();
     const options = {
       bgColor: this.bgColor(),
       hideControls: true,
@@ -349,7 +370,24 @@ export class StructureViewerComponent {
     }
 
     const finalOptions = selected.startsWith('AF-') ? alphaFoldOptions : pdbOptions;
-    viewerInstance.render(viewerRef.nativeElement, finalOptions);
+
+    // Everything the effect depends on is read above, before the wait: a
+    // signal read after an `await` is not tracked.
+    const draw = ++this.draws;
+    // Untracked: the effect must not run again because the state it sets changed.
+    untracked(() => {
+      if (this.viewerState() !== 'ready') this.viewerState.set('loading');
+    });
+    loadPdbeMolstar().then(
+      () => {
+        if (draw !== this.draws) return;
+        this.viewerState.set('ready');
+        new PDBeMolstarPlugin().render(viewerRef.nativeElement, finalOptions);
+      },
+      () => {
+        if (draw === this.draws) this.viewerState.set('failed');
+      }
+    );
   }
 
   getPDBIdentifiers(xRefs: DatabaseIdentifier[]) {

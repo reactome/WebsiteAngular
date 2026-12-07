@@ -1,70 +1,25 @@
 @if (pathwayFoundEntities.status() === 'error') {
   <p class="found-error" role="alert">Couldn't load the identifiers found in this pathway. Try again in a moment.</p>
 }
-<table
-  mat-table
-  [dataSource]="dataSource"
-  recycleRows
-  id="result-table"
-  [style.display]="pathwayFoundEntities.status() === 'error' ? 'none' : null"
-  matSort
-  [style.--header-row-height]="headerRowHeight()"
-  [style.--row-height]="parentRowHeight()"
->
-  <ng-container matColumnDef="id">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header>Identifier</th>
-    <td mat-cell *matCellDef="let found; dataSource: dataSource">
-      {{ found.id }}
-    </td>
-  </ng-container>
-
-  <ng-container matColumnDef="interactors">
-    <th mat-header-cell *matHeaderCellDef mat-sort-header class="interactor">Interactor match</th>
-    <td mat-cell *matCellDef="let found; dataSource: dataSource">
-      @if (found.interactors) {
-        <mat-icon class="intact-icon" svgIcon="intact"></mat-icon>
-        @for (inter of found.interactors; track inter) {
-          <span class="interactor">{{ inter }}</span>
-          @if (!$last) {
-            &
+@if (isPhone()) {
+  <!-- At phone width (spec 034, FR-030): each identifier found and what it
+       matched, a line each, in place of a table wider than the screen. -->
+  @if (pathwayFoundEntities.status() !== 'error') {
+    <ul class="phone-found" aria-label="Identifiers found">
+      @for (found of foundEntities(); track $index) {
+        <li>
+          <span class="phone-found-id">{{ found.id }}</span>
+          @if (found.interactors) {
+            <span class="interactor">Interactor {{ found.interactors.join(' & ') }}</span>
           }
-        }
-      }
-    </td>
-  </ng-container>
-
-  @for (resource of resources(); track resource) {
-    @let resourceColumn = resourceColumnIds()[$index] ?? 'entities-' + resource;
-    @let prefix = resourceToIdentifiersPrefix.get(resource)!;
-    <ng-container [matColumnDef]="resourceColumn">
-      <th mat-header-cell *matHeaderCellDef mat-sort-header class="curated">{{ resource | titlecase }} entities</th>
-      <td mat-cell *matCellDef="let found; dataSource: dataSource" class="resource-match">
-        <div class="found-entity matching">
-          @for (match of found.entities[resource]; track match) {
-            <cr-flag-button class="mini-flag" #flag [id]="prefix + ':' + match" />
-            <span [class.curated]="!found.interactors" (click)="flag.toggle()">{{ match }}</span>
-            @if (!$last) {
-              &
+          @for (resource of resources(); track resource) {
+            @if (found.entities[resource]; as matches) {
+              <span
+                ><span class="phone-found-resource">{{ resource | titlecase }}</span> {{ matches.join(', ') }}</span
+              >
             }
           }
-        </div>
-      </td>
-    </ng-container>
-  }
-
-  @for (expression of expressionColumnIds(); track expression; let i = $index) {
-    <ng-container [matColumnDef]="expression">
-      <th
-        mat-header-cell
-        *matHeaderCellDef
-        mat-sort-header
-        [class.selected-expression]="state.sample() === expressionColumnNames()[i]"
-      >
-        {{ expressionColumnNames()[i] }}
-      </th>
-      <td mat-cell *matCellDef="let found; dataSource: dataSource">
-        <div class="found-entity expression">
-          @let value = found.exp[i];
+          @let value = found.exp[analysis.sampleIndex()];
           @if (value !== undefined) {
             <cr-expression-tag
               [value]="value"
@@ -73,11 +28,89 @@
               [format]="undefined"
             />
           }
-        </div>
-      </td> </ng-container
-    >>
+        </li>
+      }
+    </ul>
   }
+} @else {
+  <table
+    mat-table
+    [dataSource]="dataSource"
+    recycleRows
+    id="result-table"
+    [style.display]="pathwayFoundEntities.status() === 'error' ? 'none' : null"
+    matSort
+    [style.--header-row-height]="headerRowHeight()"
+    [style.--row-height]="parentRowHeight()"
+  >
+    <ng-container matColumnDef="id">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header>Identifier</th>
+      <td mat-cell *matCellDef="let found; dataSource: dataSource">
+        {{ found.id }}
+      </td>
+    </ng-container>
 
-  <tr mat-header-row *matHeaderRowDef="expandedColumns(); sticky: true"></tr>
-  <tr mat-row *matRowDef="let found; columns: expandedColumns(); dataSource: dataSource"></tr>
-</table>
+    <ng-container matColumnDef="interactors">
+      <th mat-header-cell *matHeaderCellDef mat-sort-header class="interactor">Interactor match</th>
+      <td mat-cell *matCellDef="let found; dataSource: dataSource">
+        @if (found.interactors) {
+          <mat-icon class="intact-icon" svgIcon="intact"></mat-icon>
+          @for (inter of found.interactors; track inter) {
+            <span class="interactor">{{ inter }}</span>
+            @if (!$last) {
+              &
+            }
+          }
+        }
+      </td>
+    </ng-container>
+
+    @for (resource of resources(); track resource) {
+      @let resourceColumn = resourceColumnIds()[$index] ?? 'entities-' + resource;
+      @let prefix = resourceToIdentifiersPrefix.get(resource)!;
+      <ng-container [matColumnDef]="resourceColumn">
+        <th mat-header-cell *matHeaderCellDef mat-sort-header class="curated">{{ resource | titlecase }} entities</th>
+        <td mat-cell *matCellDef="let found; dataSource: dataSource" class="resource-match">
+          <div class="found-entity matching">
+            @for (match of found.entities[resource]; track match) {
+              <cr-flag-button class="mini-flag" #flag [id]="prefix + ':' + match" />
+              <span [class.curated]="!found.interactors" (click)="flag.toggle()">{{ match }}</span>
+              @if (!$last) {
+                &
+              }
+            }
+          </div>
+        </td>
+      </ng-container>
+    }
+
+    @for (expression of expressionColumnIds(); track expression; let i = $index) {
+      <ng-container [matColumnDef]="expression">
+        <th
+          mat-header-cell
+          *matHeaderCellDef
+          mat-sort-header
+          [class.selected-expression]="state.sample() === expressionColumnNames()[i]"
+        >
+          {{ expressionColumnNames()[i] }}
+        </th>
+        <td mat-cell *matCellDef="let found; dataSource: dataSource">
+          <div class="found-entity expression">
+            @let value = found.exp[i];
+            @if (value !== undefined) {
+              <cr-expression-tag
+                [value]="value"
+                [isRegulation]="analysis.isGSARegulation()"
+                [scientificFormat]="analysis.expressionScientificFormat()"
+                [format]="undefined"
+              />
+            }
+          </div>
+        </td> </ng-container
+      >>
+    }
+
+    <tr mat-header-row *matHeaderRowDef="expandedColumns(); sticky: true"></tr>
+    <tr mat-row *matRowDef="let found; columns: expandedColumns(); dataSource: dataSource"></tr>
+  </table>
+}

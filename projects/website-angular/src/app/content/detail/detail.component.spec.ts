@@ -9,6 +9,7 @@ import { DetailComponent } from './detail.component';
 import { DetailDataService } from '../../../services/detail-data.service';
 import { DataStateService } from '../../../../../pathway-browser/src/app/services/data-state.service';
 import { IconService } from '../../../../../pathway-browser/src/app/services/icon.service';
+import { CitationService } from '../../../../../pathway-browser/src/app/services/citation.service';
 
 // A reader who arrives on a dbId -- an old link, a bookmark from the GWT site --
 // is moved to the stable id, which is the address worth keeping: a dbId is not
@@ -33,6 +34,8 @@ describe('DetailComponent addresses', () => {
         { provide: Router, useValue: { navigate } },
         { provide: DetailDataService, useValue: { fetchEnhancedData: fetch } },
         { provide: DataStateService, useValue: { selectedElement: signal(undefined) } },
+        // The dock's Cite; the citation itself is not under test here.
+        { provide: CitationService, useValue: { openDialog: () => Promise.resolve() } },
         {
           provide: IconService,
           useValue: {

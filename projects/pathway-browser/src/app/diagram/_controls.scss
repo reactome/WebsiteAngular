@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../shared/phone/phone';
 
 // The diagram's zoom slider and navigation wheel. A mixin so the site's global
 // stylesheet and the embeddable diagram's shadow root get the same rules -- no
@@ -59,6 +60,45 @@
           filter: brightness(1.2);
         }
       }
+    }
+  }
+
+  // The phone's one control (spec 034, FR-021), hidden until `phone-controls`
+  // below shows it to a finger: the embeddable diagram, whose controls are its partner's
+  // page's to size, keeps those it has.
+  cr-fit-button {
+    display: none;
+  }
+}
+
+// On a phone (spec 034, FR-021): no direction pad, zoom slider or minimap,
+// which covered a third of a diagram on a phone's screen; a pinch and a drag do
+// their work, and one Fit button (`cr-fit-button`) stays. The site's, after
+// `diagram-controls`; not the embeddable diagram's.
+// A phone's width and a finger, as `PhoneService.phoneControls` asks
+// (`PHONE_CONTROLS_QUERY`): a desktop reader in a narrow window or zoomed to
+// 400% (WCAG 1.4.10) has no pinch, and keeps the desktop's controls.
+@mixin phone-controls() {
+  @media (max-width: phone.$phone-width) and (pointer: coarse) {
+    cr-diagram,
+    cr-ehld {
+      #controls {
+        display: none;
+      }
+
+      // Nor the legend's tab on the right edge, which covered the diagram
+      // too: the legend is the details panel's Legend tab (spec 034, T026).
+      #legend-boundary {
+        display: none;
+      }
+    }
+
+    cr-diagram .thumbnail {
+      display: none;
+    }
+
+    cr-fit-button {
+      display: block;
     }
   }
 }

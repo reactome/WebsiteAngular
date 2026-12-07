@@ -335,6 +335,7 @@
   "download": {
     "icon": "cloud_download",
     "label": "Download",
+    "footer-label": "Downloads",
     "link": "/download-data",
     "dropdown-links": {}
   }

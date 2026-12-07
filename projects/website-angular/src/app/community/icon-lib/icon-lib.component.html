@@ -94,16 +94,18 @@
         @for (icon of icons; track icon.id) {
           <button type="button" class="icon-card" [title]="icon.iconName || icon.name" (click)="openDetail(icon)">
             <div class="icon-preview">
-              <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-              <img
-                [src]="iconSvgUrl(icon)"
-                [alt]="icon.iconName || icon.name"
-                loading="lazy"
-                (error)="onImgError($event)"
-                width="250"
-                height="auto"
-              />
-              <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+              @if (iconSvgUrl(icon); as svg) {
+                <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
+                <img
+                  [src]="svg"
+                  [alt]="icon.iconName || icon.name"
+                  loading="lazy"
+                  (error)="onImgError($event)"
+                  width="250"
+                  height="auto"
+                />
+                <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+              }
             </div>
             <span class="icon-name">{{ icon.iconName || icon.name }}</span>
           </button>
@@ -144,13 +146,11 @@
       @if (!detailLoading && selectedIcon) {
         <div class="icon-detail">
           <div class="detail-preview">
-            <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-            <img
-              [src]="iconSvgUrl(selectedIcon)"
-              [alt]="selectedIcon.iconName || selectedIcon.name"
-              (error)="onImgError($event)"
-            />
-            <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+            @if (iconSvgUrl(selectedIcon); as svg) {
+              <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
+              <img [src]="svg" [alt]="selectedIcon.iconName || selectedIcon.name" (error)="onImgError($event)" />
+              <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+            }
           </div>
 
           <div class="detail-info">
@@ -214,10 +214,18 @@
 
             <div class="detail-section">
               <h3>Download</h3>
-              <a class="download-btn" [href]="iconSvgUrl(selectedIcon)" target="_blank" rel="noopener" download>
-                <span class="material-symbols-rounded">download</span>
-                Download SVG
-              </a>
+              <div class="download-buttons">
+                @if (iconSvgUrl(selectedIcon); as svg) {
+                  <a class="download-btn" [href]="svg" target="_blank" rel="noopener" download>
+                    <span class="material-symbols-rounded">download</span>
+                    Download SVG
+                  </a>
+                }
+                <a class="download-btn" [href]="iconPngUrl(selectedIcon)" download>
+                  <span class="material-symbols-rounded">download</span>
+                  Download PNG
+                </a>
+              </div>
             </div>
           </div>
         </div>

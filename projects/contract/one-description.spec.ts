@@ -303,6 +303,7 @@ const READER_ALIASES = [
   'ShownGroup',
   // The analysis service's answers (T027), by the names the pathway browser reads them as.
   'Analysis.FoundEntities',
+  'Analysis.IdentifierCounts',
   'Analysis.NotFoundIdentifier',
   'Analysis.Pathway',
   'Analysis.Resource',

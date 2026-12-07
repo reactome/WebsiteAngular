@@ -41,3 +41,45 @@
   display: flex;
   flex-direction: column;
 }
+
+// Stacked (a phone, a narrow window): each logo centred in a column of one
+// width, its text and "Learn More" beside it, so the three read as one list. Each logo kept its
+// own width, 64px to 129px, and the text started wherever its logo ended. The
+// logos load when the reader nears them (NgOptimizedImage's `loading="lazy"`):
+// a capture of the whole page without scrolling shows their boxes empty.
+@media (max-width: 768px) {
+  .related-wrapper {
+    align-items: stretch;
+    gap: 24px;
+  }
+
+  .related-link {
+    display: grid;
+    grid-template-columns: 96px 1fr;
+    column-gap: 16px;
+    align-items: center;
+    // The logo's height before it has loaded, so the row does not grow when
+    // it arrives.
+    min-height: 56px;
+  }
+
+  // Its logo, text and link become the grid's own items.
+  .releated-logo-info {
+    display: contents;
+  }
+
+  // Scaled to fit 96 x 56 in its own shape: both sizes `auto`, so the limits
+  // keep its aspect ratio (NgOptimizedImage warns of a stretched one).
+  .related-logo {
+    grid-row: 1 / span 2;
+    justify-self: center;
+    width: auto;
+    height: auto;
+    max-width: 96px;
+    max-height: 56px;
+  }
+
+  .learn-more {
+    grid-column: 2;
+  }
+}

@@ -40,6 +40,10 @@ test.describe("an entity's overview", () => {
     // Joined with bare commas and justified, they spread into gaps wider than the words.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/content/detail/R-HSA-69488');
+    // In the Overview, a closed section on a phone (spec 034, T020): opened, as a reader would.
+    const overview = page.getByRole('button', { name: 'Overview', exact: true });
+    await overview.click({ timeout: LOAD });
+    await expect(overview).toHaveAttribute('aria-expanded', 'true');
     const synonyms = page
       .locator('.row', { has: page.locator('.label', { hasText: 'Synonyms' }) })
       .locator('.value');

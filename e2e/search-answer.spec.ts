@@ -118,6 +118,37 @@ test.describe('Search page React-to-Me answer', () => {
     await expect(source).toHaveAttribute('href', '/content/detail/R-HSA-8862803');
   });
 
+  // Reported from use: a source opened in the same tab, and going back meant
+  // asking for the answer again.
+  test("opens its sources and links in a new tab, under React-to-Me's disclaimer", async ({
+    page,
+  }) => {
+    await asDevelopmentProfile(page);
+    await stubAnswer(
+      page,
+      stream([
+        'event: start\ndata: {"release": 98, "answered": true}',
+        'event: token\ndata: {"text": "CDK5 phosphorylates [tau](https://reactome.org/content/detail/R-HSA-8862803)."}',
+        'event: citation\ndata: {"st_id": "R-HSA-8862803", "display_name": "Deregulated CDK5 triggers tau hyperphosphorylation"}',
+        'event: done\ndata: {"state": "answered", "seconds": 8.4}',
+      ])
+    );
+    await openSearch(page);
+    await askButton(page).click();
+    await expect(panel(page)).toBeVisible({ timeout: 20_000 });
+
+    for (const link of [
+      panel(page).locator('.search-answer__chip', { hasText: /Deregulated CDK5/ }),
+      panel(page).locator('.search-answer__prose a', { hasText: 'tau' }),
+    ]) {
+      await expect(link).toHaveAttribute('target', '_blank');
+      await expect(link).toHaveAttribute('rel', 'noopener');
+    }
+    await expect(panel(page).locator('.search-answer__disclaimer')).toHaveText(
+      'Disclaimer: Our chatbot uses AI to assist you. Responses are generated automatically and may not always be accurate. Do not share sensitive, personal or confidential information.'
+    );
+  });
+
   test("shows one source list, linked, not the model's plain-text copy as well", async ({
     page,
   }) => {

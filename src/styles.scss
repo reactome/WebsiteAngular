@@ -4,10 +4,61 @@
 @use '../projects/pathway-browser/src/app/diagram/controls' as diagram-controls;
 @use 'reactome-table';
 @use 'reactome-gsa-form';
+@use '../projects/pathway-browser/src/app/shared/phone/phone' as phone;
 
 @include reactome-cytoscape-style.configure-diagrams();
+
+// The loading picture (spec 034, T008). The library's rule above gives every
+// `.loading` on the page a 989 KB GIF, whatever it is, so any page with a
+// `.loading` in it fetched it. None here; where the library marks a molecule's
+// structure or a protein's video still on its way, in any diagram it styles (a
+// pathway's, a reaction's), a ring drawn in CSS instead. The embeddable diagram
+// keeps its GIF: its rules are in its own shadow root, which this sheet does
+// not reach.
+.loading {
+  background-image: none;
+}
+
+.molecule-structure.loading::after,
+.video > .loading::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  // A share of the node's height, so it scales with the diagram's zoom.
+  height: 50%;
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: conic-gradient(
+    var(--primary) 0 30%,
+    color-mix(in srgb, var(--primary) 20%, transparent) 0
+  );
+  mask: radial-gradient(farthest-side, transparent 72%, #000 74%);
+  animation: diagram-loading 0.9s linear infinite;
+  pointer-events: none;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 3s;
+  }
+}
+
+// The library inverts the molecule layer in the dark theme; invert the ring
+// back, so it stays in the theme's colour.
+.dark .molecule .molecule-structure.loading::after {
+  filter: invert(1) hue-rotate(180deg);
+}
+
+@keyframes diagram-loading {
+  to {
+    rotate: 1turn;
+  }
+}
+
 @include ngx-reactome-style.theme();
-@include reactome-table.configure-table-globals();
+// Roboto Mono comes from Google Fonts (src/index.html), not the table's own copy
+// (spec 034, T007).
+@include reactome-table.configure-table-globals($roboto-mono: false);
 @include reactome-gsa-form.configure-gsa-form();
 
 cr-quantitative-analysis {
@@ -48,6 +99,14 @@ body {
   --reactome-symbols-font-family: 'Material Symbols Rounded';
   margin: 0;
   padding: 0;
+}
+
+// A <mat-icon> without a fontSet was drawn in Material Icons, a filled set; in
+// Material Symbols, the one icon font now (spec 034), it is drawn filled too
+// (the default font set's classes, app.component.ts). With no specificity, so
+// a component's own variations win.
+:where(.icon-filled) {
+  font-variation-settings: 'FILL' 1;
 }
 
 a {
@@ -286,7 +345,7 @@ details.code-block {
 // "External Reference" broke a word to a line and ran into its values. The
 // overview's own rows do the same (description-overview). `body` outweighs a
 // component's own `.row`, which is a row everywhere else.
-@media (max-width: 700px) {
+@media (max-width: phone.$phone-width) {
   body .row:has(> .label-container) {
     flex-direction: column;
     align-items: flex-start;
@@ -298,6 +357,21 @@ details.code-block {
     margin: 0;
     position: static;
     text-align: left;
+  }
+}
+
+// A detail page's dock on a phone (detail.component.scss, spec 034 FR-017):
+// the page, its footer too, ends above it, so the dock covers none of it; the
+// back-to-top button sits above it; and the floating "Cite Us" gives way to the
+// dock's own Cite, the same dialog. DetailComponent sets the class only while
+// the dock is shown.
+body.detail-dock-shown {
+  // 44 px buttons and 8 px above and below them, then the home indicator's area.
+  --detail-dock-height: calc(60px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: var(--detail-dock-height);
+
+  app-cite-us {
+    display: none;
   }
 }
 
@@ -355,6 +429,7 @@ p:first-child {
 
 // navigation control for diagram and EHLD
 @include diagram-controls.diagram-controls();
+@include diagram-controls.phone-controls();
 
 body {
   --structure-opacity: [[130, 0], [150, 100]];

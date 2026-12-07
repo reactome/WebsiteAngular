@@ -7,8 +7,10 @@
             <mat-icon class="info-option-icon">
               {{ item.value.icon }}
             </mat-icon>
+            <!-- The footer's own heading where it has one: "Downloads" heads a
+                 column, where the header's button says "Download". -->
             <a [href]="item.value.link" class="info-option-link">
-              {{ item.value.label }}
+              {{ item.value.footerLabel ?? item.value.label }}
             </a>
           </div>
         </li>

@@ -5,7 +5,6 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { PageLayoutComponent } from '../../../page-layout/page-layout.component';
 import { TileComponent } from '../../../reactome-components/tile/tile.component';
 import { IconService } from '../../../../services/icon.service';
-import { ICON_BASE } from '../../../../../../pathway-browser/src/environments/environment';
 
 @Component({
   selector: 'app-icon-detail',
@@ -42,14 +41,15 @@ export class IconDetailComponent implements OnInit {
     });
   }
 
-  getSvgUrl(): string {
+  /** The icon's SVG, null until the release it belongs to is known. */
+  getSvgUrl(): string | null {
     const stId = this.icon()?.stId;
-    return stId ? this.iconService.iconUrl(stId) : '';
+    return stId ? this.iconService.iconUrl(stId) : null;
   }
 
-  getPngUrl(): string {
+  getPngUrl(): string | null {
     const stId = this.icon()?.stId;
-    return stId ? `${ICON_BASE}/icon/${stId}.png` : '';
+    return stId ? this.iconService.pngUrl(stId) : null;
   }
 
   getUniProtReferences(): string[] {

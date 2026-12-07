@@ -49,6 +49,9 @@
  *   RENDER_OUTSIDE      `allow`: the page's requests to other hosts go to them;
  *                       unset, answered here (outside.ts, spec 018 T018)
  *
+ * An icon's PNG, drawn from the release's SVG (icon.ts):
+ *   curl -o icon.png 'http://127.0.0.1:4310/render/icon/R-ICO-012449.png?height=512'
+ *
  * Query parameters: token, scale, subpathways=false, dark=true, select=<stId>,
  * highlight=<stId>,<stId>...,
  * layout=reaction,
@@ -86,6 +89,7 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
+import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
 import type { Format } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
 
@@ -202,14 +206,24 @@ function clamp(value: unknown, low: number, high: number, fallback: number) {
 // compared figure for figure with fresh ones (tools/render/reuse-compare.ts)
 // before reuse is turned on. RENDER_REUSE off is a fresh page per render.
 let browser: Browser | undefined;
+// One launch however many ask at once: figures and icons both ask, and two
+// launches at once left the first browser running, owned by nothing.
+let launching: Promise<Browser> | undefined;
 async function getBrowser() {
-  if (!browser?.isConnected()) {
-    browser = await chromium.launch();
-    // Every held page was the old browser's: given one, a figure would fail
-    // where a fresh page draws it (spec 018, data-model Replacement).
-    if (REUSE) browser.on('disconnected', () => void pages.replaceAll('browser'));
-  }
-  return browser;
+  if (browser?.isConnected()) return browser;
+  launching ??= chromium
+    .launch()
+    .then((launched) => {
+      browser = launched;
+      // Every held page was the old browser's: given one, a figure would fail
+      // where a fresh page draws it (spec 018, data-model Replacement).
+      if (REUSE) launched.on('disconnected', () => void pages.replaceAll('browser'));
+      return launched;
+    })
+    .finally(() => {
+      launching = undefined;
+    });
+  return launching;
 }
 
 const VIEWPORT = { width: 1600, height: 1000 };
@@ -901,6 +915,61 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
     return refuse(res, status, { error: publicMessage(error) });
   }
 };
+
+// ---- icons ---------------------------------------------------------------
+// An icon's PNG (icon.ts): from the release's SVG, which the folder holds
+// under RENDER_FILES and the download site otherwise, in the release the
+// site's content service names. Drawn apart from the figures' queue: an icon
+// takes a fraction of a second, and should not wait behind a diagram.
+const drawIcon = limiter(2, 16);
+const icons = new IconPngs({
+  version: releaseVersion(BASE),
+  svg: (version, id) => releaseSvg(version, id, FILES),
+  draw: (svg, size) => drawIcon(async () => rasterise(await getBrowser(), svg, size)),
+  cache: {
+    get: (key) => fromCache(key, 'png'),
+    put: (key, bytes) => toCache(key, 'png', bytes),
+  },
+  local: Boolean(FILES),
+});
+
+const iconRoute = async (req: Request<{ file: string }>, res: Response) => {
+  const asked = iconRequest(req.params.file, req.query);
+  if ('status' in asked) {
+    const { status, ...body } = asked;
+    return refuse(res, status, body);
+  }
+  const { id, height } = asked;
+  try {
+    const match = /^"([0-9a-f]{64})"$/.exec(req.headers['if-none-match'] ?? '');
+    const { bytes, cached, key } = await icons.png(id, height, match?.[1]);
+    res.setHeader('ETag', `"${key}"`);
+    // An hour, and public: a PNG is the same for everyone and changes only
+    // with the release, and an icon at the wrong release for an hour after
+    // one is published is no harm. A figure's `no-cache` (above) is for files
+    // that cost seconds to make and change when the renderer does.
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Render-Cache');
+    if (bytes === null) return res.status(304).end();
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('X-Render-Cache', cached ? 'hit' : 'miss');
+    res.setHeader('Content-Disposition', `inline; filename="${id}.png"`);
+    return res.end(bytes);
+  } catch (error) {
+    const status = statusOf(error);
+    if (status === 503) res.setHeader('Retry-After', '5');
+    // Headers for a PNG are not headers for a refusal.
+    res.removeHeader('ETag');
+    res.removeHeader('Cache-Control');
+    if (status >= 500) console.error(`failed icon ${id}.png: ${messageOf(error)}`);
+    return refuse(res, status, { error: publicMessage(error) });
+  }
+};
+
+// Before the figures' route, though the two cannot meet: a figure's name has
+// no `/` in it.
+app.get('/render/icon/:file', iconRoute);
 
 // The handler answers every failure of its own (its catch above); anything
 // past that is Express 5's to answer, which waits on the handler's promise.

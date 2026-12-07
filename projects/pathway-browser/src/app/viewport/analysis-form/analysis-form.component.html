@@ -1,5 +1,10 @@
 <div class="container">
-  <mat-tab-group [selectedIndex]="selectedTabIndex()">
+  <mat-tab-group
+    [selectedIndex]="selectedTabIndex()"
+    (selectedIndexChange)="shownTab.set($event)"
+    (focusChange)="inView.set({ index: $event.index })"
+    [disablePagination]="isPhone()"
+  >
     <mat-tab>
       <ng-template mat-tab-label>
         <div class="analysis-type-header">
@@ -10,7 +15,7 @@
           </div>
         </div>
       </ng-template>
-      <cr-qualitative-analysis (closed)="closed.emit($event)" [status]="status()" />
+      <cr-qualitative-analysis (closed)="closed.emit($event)" [status]="status()" [shown]="qualitativeShown()" />
     </mat-tab>
     @if (!isCurator) {
       <mat-tab>

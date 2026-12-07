@@ -263,6 +263,18 @@ jobs:
           digest_of() {
             docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
           }
+          # The digest tag $1 names once it names $2, or its last answer. The
+          # registry answers with the old digest for a few seconds after a push
+          # (seen on ECR Public), so one read straight after is not the answer.
+          digest_after_move() {
+            local got="" tries="${READBACK_TRIES:-12}" i
+            for ((i = 1; i <= tries; i++)); do
+              got=$(digest_of "$1")
+              if [ "$got" = "$2" ] || [ "$i" -eq "$tries" ]; then break; fi
+              sleep "${READBACK_WAIT:-10}"
+            done
+            echo "$got"
+          }
           moving=()
           for name in "${images[@]}"; do
             check_forward "$name"
@@ -285,7 +297,7 @@ jobs:
             if [ "$forward" != yes ]; then continue; fi
             docker buildx imagetools create --prefer-index=false \
               --tag "$REGISTRY/$name:main" "$REGISTRY/$name:$SHA"
-            got=$(digest_of "$REGISTRY/$name:main")
+            got=$(digest_after_move "$REGISTRY/$name:main" "$want")
             if [ "$got" != "$want" ]; then
               echo "$name: main names $got, not the commit's $want" >&2
               exit 1

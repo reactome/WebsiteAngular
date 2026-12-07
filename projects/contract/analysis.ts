@@ -147,3 +147,24 @@ export interface NotFoundIdentifier {
   id: string;
   exp: number[];
 }
+
+/**
+ * How many of an analysis's submitted identifiers it found, and how many it
+ * found nowhere: the analysis gateway's answer at
+ * `/AnalysisService/token/{token}/counts/{resource}` (spec 034), counted from
+ * the service's own files on the server, so a phone never downloads them. Not
+ * Java's: the AnalysisService has no such operation.
+ */
+export interface AnalysisIdentifierCounts {
+  /**
+   * Distinct submitted identifiers found in the resource asked for: through
+   * an interactor too, where the analysis ran with interactors.
+   */
+  found: number;
+  /**
+   * Submitted identifiers found in no resource: the result's
+   * `identifiersNotFound`, the same whatever resource is asked for. With
+   * TOTAL, `found + notFound` is every distinct identifier submitted.
+   */
+  notFound: number;
+}

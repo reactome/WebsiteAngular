@@ -431,3 +431,217 @@ mat-expansion-panel {
     max-width: none;
   }
 }
+
+// The results on a phone (spec 034, FR-030): made only at phone width, so no
+// media query. A line of what was run and found, the List / Overview switch,
+// the FDR chip and the filters, then the pathways ranked, a page at a time,
+// the paginator under the last row.
+.phone-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 8px;
+}
+
+.phone-summary-line {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+
+  .phone-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .phone-share {
+    flex: none;
+    margin-top: -4px;
+  }
+}
+
+.phone-summary {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--on-surface);
+  overflow-wrap: anywhere;
+
+  .phone-counts {
+    display: block;
+    color: var(--on-surface-variant);
+  }
+
+  .phone-found::after {
+    content: ' · ';
+  }
+}
+
+.phone-sample-select {
+  max-width: 100%;
+}
+
+.phone-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+
+  .phone-view {
+    flex: none;
+    @include mat.button-toggle-overrides(
+      (
+        height: 44px,
+      )
+    );
+  }
+
+  .phone-filters {
+    margin-left: auto;
+  }
+}
+
+// As the details panel's other filter chips (phone-list/filter-chips).
+.phone-chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--on-surface);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &[aria-pressed='true'] {
+    border-color: var(--primary-container);
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+    font-weight: 500;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 1px;
+  }
+}
+
+.phone-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--outline-variant);
+}
+
+.phone-row {
+  border-bottom: 1px solid var(--outline-variant);
+  scroll-margin-top: 8px;
+
+  &.selected {
+    background: var(--primary-container);
+    color: var(--on-primary-container);
+  }
+
+  cr-found-table {
+    display: block;
+    padding: 0 8px 12px;
+  }
+}
+
+.phone-row-line {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+// A finger's size, 48 px, for the icon buttons a desktop has at 40.
+.phone-row-line .expand-button,
+.phone-filters,
+.phone-share,
+.phone-paginator {
+  @include mat.icon-button-overrides(
+    (
+      state-layer-size: 48px,
+    )
+  );
+}
+
+.phone-row-main {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 10px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 8px 4px;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.phone-rank {
+  flex: none;
+  min-width: 2ch;
+  padding-top: 1px;
+  color: var(--on-surface-variant);
+  font: var(--mat-sys-label-large);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+
+  .selected & {
+    color: inherit;
+  }
+}
+
+.phone-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.phone-name {
+  font: var(--mat-sys-body-medium);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.phone-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-size: 13px;
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+}
+
+.phone-open {
+  margin: 0 0 10px 40px;
+  min-height: 44px;
+}
+
+// Under the last row, in the list's flow: a desktop's floats over the rows.
+.phone-paginator {
+  margin: 8px 0 16px;
+  background: transparent;
+
+  @include mat.paginator-overrides(
+    (
+      container-size: 48px,
+    )
+  );
+}

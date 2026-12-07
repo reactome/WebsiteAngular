@@ -1,3 +1,5 @@
+@use '../../../shared/phone/phone';
+
 *:has(.fill-height) {
   flex: 1;
   flex-direction: column;
@@ -85,4 +87,68 @@ svg.background {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
+  }
+
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    // The guided tour (T034) beside the title where both fit, else under it,
+    // its name on one line.
+    .title-row {
+      flex-wrap: wrap;
+
+      .title {
+        flex: 1 1 12rem;
+      }
+
+      button {
+        flex: none;
+        white-space: nowrap;
+      }
+    }
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .form-wrapper {
+    display: flex;
+    flex: 1 0 auto;
+  }
+}
+
+// The GSA form on a phone (spec 034, T034, FR-029): told it is on one, it lays
+// each step out the screen's width with Previous, Close and Next in a footer,
+// which sticks to the bottom of this form as T033's do (`_phone-steps.scss`):
+// the form scrolls, the GSA form in its flow rather than over the wrapper, and
+// its steps no longer scroll inside themselves (the library's `in-flow`
+// overrides their height above, the desktop's). The form leaves out its bottom
+// padding, so the footer is at the visible bottom scrolled or not.
+@media (max-width: phone.$phone-width) {
+  :host {
+    padding-bottom: 0;
+  }
+
+  gsa-form {
+    position: static;
+    min-height: min(100cqh, 440px);
+  }
 }

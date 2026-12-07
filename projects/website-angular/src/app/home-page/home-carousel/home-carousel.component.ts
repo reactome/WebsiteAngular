@@ -15,7 +15,7 @@ import {
 } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { Rotation } from './rotation';
-import type { Slide } from './slides';
+import { PHONE, type Slide } from './slides';
 
 /** How far a finger travels sideways before it counts as a swipe, in pixels. */
 const SWIPE = 40;
@@ -41,6 +41,7 @@ const SWIPE = 40;
     '(mouseleave)': 'rotation.hover(false)',
     '(focusin)': 'rotation.focus(true)',
     '(focusout)': 'focusOut($event)',
+    '(pointerdown)': 'engaged.set(true)',
     '(keydown.arrowleft)': 'back()',
     '(keydown.arrowright)': 'forward()',
   },
@@ -63,8 +64,19 @@ export class HomeCarouselComponent {
     typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
   );
 
-  /** Slides whose pictures have been asked for: the one on show and the next, as they come. */
+  /** The media query under which a featured pathway's smaller picture is asked for. */
+  readonly phone = PHONE;
+
+  /**
+   * Slides whose pictures have been asked for: the one on show, and the next.
+   * On a wider screen the next comes with it, as it always has; on a phone,
+   * only once it may soon be shown, so the page loads one picture.
+   */
   private readonly wanted = signal<ReadonlySet<string>>(new Set());
+  /** A finger on it, which may swipe or tap to the next slide. */
+  readonly engaged = signal(false);
+  /** A phone's width, kept up to date as the window changes. */
+  private readonly onPhone = signal(false);
 
   private readonly stage = viewChild.required<ElementRef<HTMLElement>>('stage');
   private readonly injector = inject(Injector);
@@ -79,14 +91,28 @@ export class HomeCarouselComponent {
     });
     effect(() => {
       const slides = this.shown();
-      const ids = [this.rotation.index(), this.rotation.next()].flatMap(
-        (i) => slides[i]?.stId ?? []
-      );
+      const r = this.rotation;
+      // The next, before it is shown: on a wider screen at once; on a phone
+      // when a turn is near, or the reader is at the controls (the pointer
+      // over them, focus in them, a finger on them).
+      const ahead = !this.onPhone() || r.turnNear() || r.hovered() || r.focused() || this.engaged();
+      const ids = [r.index(), ...(ahead ? [r.next()] : [])].flatMap((i) => slides[i]?.stId ?? []);
       const wanted = this.wanted();
       if (ids.some((id) => !wanted.has(id))) this.wanted.set(new Set([...wanted, ...ids]));
     });
     this.turnOnlyWhenSeen();
+    this.followWidth();
     inject(DestroyRef).onDestroy(() => this.rotation.destroy());
+  }
+
+  /** Whether the screen is a phone's, now and as the window changes. */
+  private followWidth() {
+    if (typeof matchMedia !== 'function') return;
+    const query = matchMedia(PHONE);
+    const update = () => this.onPhone.set(query.matches);
+    update();
+    query.addEventListener('change', update);
+    inject(DestroyRef).onDestroy(() => query.removeEventListener('change', update));
   }
 
   /** Held while the tab is hidden or the carousel is scrolled out of view. */
@@ -111,13 +137,9 @@ export class HomeCarouselComponent {
     });
   }
 
-  /** The one on show, the next, and any shown before, which stay loaded. */
+  /** The one on show, and any asked for before, which stay loaded. */
   loads(slide: Slide, index: number) {
-    return (
-      index === this.rotation.index() ||
-      index === this.rotation.next() ||
-      this.wanted().has(slide.stId)
-    );
+    return index === this.rotation.index() || this.wanted().has(slide.stId);
   }
 
   labelOf(index: number) {
