@@ -10,6 +10,9 @@ $max-content-width: 1200px;
 
 .article-page {
   width: 100%;
+  // Its padding inside that width, not beyond it: the list ran 8px past a
+  // phone's screen.
+  box-sizing: border-box;
 }
 
 .page-header {
