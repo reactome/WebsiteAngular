@@ -1,3 +1,5 @@
+@use '../../../shared/phone/phone';
+
 *:has(.fill-height) {
   flex: 1;
   flex-direction: column;
@@ -85,4 +87,41 @@ svg.background {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
+  }
+
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    // The guided tour stays off a phone, as it was while this header was
+    // hidden there: the GSA form's phone layout is T034's.
+    .title-row button {
+      display: none;
+    }
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
+  }
+
+  .form-wrapper {
+    flex-shrink: 0;
+    min-height: min(100cqh, 440px);
+  }
 }

@@ -1,0 +1,12 @@
+@if (isPhone() && !open()) {
+  <p class="summary">{{ summary() }}</p>
+}
+<div class="full" [id]="textId" [class.phone]="isPhone()" [class.closed]="isPhone() && !open()">
+  <ng-content />
+</div>
+@if (isPhone()) {
+  <button type="button" class="more" [attr.aria-expanded]="open()" [attr.aria-controls]="textId" (click)="toggle()">
+    More about this
+    <span class="chevron" aria-hidden="true"></span>
+  </button>
+}

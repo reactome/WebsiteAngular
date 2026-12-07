@@ -1,5 +1,10 @@
 <div class="container">
-  <mat-tab-group [selectedIndex]="selectedTabIndex()" (selectedIndexChange)="shownTab.set($event)">
+  <mat-tab-group
+    [selectedIndex]="selectedTabIndex()"
+    (selectedIndexChange)="shownTab.set($event)"
+    (focusChange)="inView.set({ index: $event.index })"
+    [disablePagination]="isPhone()"
+  >
     <mat-tab>
       <ng-template mat-tab-label>
         <div class="analysis-type-header">

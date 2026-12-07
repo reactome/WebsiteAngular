@@ -1,18 +1,22 @@
 <div class="header">
   <span class="title">Qualitative Entity Enrichment Analysis</span>
 
-  <div class="description">
-    <div>
-      Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented
-      (enriched) in the submitted data. It answers the question ‘Does my list contain more proteins for pathway X than
-      would be expected by chance?’
+  <cr-type-description
+    summary="Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented (enriched) in the submitted data."
+  >
+    <div class="description">
+      <div>
+        Enrichment analysis is a statistical test that determines whether certain Reactome pathways are over-represented
+        (enriched) in the submitted data. It answers the question ‘Does my list contain more proteins for pathway X than
+        would be expected by chance?’
+      </div>
+      <div>
+        You can provide a simple list of entities (genes, proteins, chemicals, ...) of interest to see which pathways
+        are enriched using this method, but you can also provide numerical data associated to those names so that the
+        enriched pathways are coloured according to their average value.
+      </div>
     </div>
-    <div>
-      You can provide a simple list of entities (genes, proteins, chemicals, ...) of interest to see which pathways are
-      enriched using this method, but you can also provide numerical data associated to those names so that the enriched
-      pathways are coloured according to their average value.
-    </div>
-  </div>
+  </cr-type-description>
 </div>
 
 <mat-stepper linear class="stepper">

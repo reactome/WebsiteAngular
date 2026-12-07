@@ -33,6 +33,7 @@ import type { DotLottie } from '@lottiefiles/dotlottie-web';
 import { UrlStateService } from '../../../services/url-state.service';
 import { LottieService } from '../../../services/lottie.service';
 import { DarkService } from '../../../services/dark.service';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
 
 const DEFAULT_COLUMN_NAME = 'Genes';
 
@@ -40,6 +41,7 @@ const DEFAULT_COLUMN_NAME = 'Genes';
 @Component({
   selector: 'cr-qualitative-analysis',
   imports: [
+    TypeDescriptionComponent,
     MatStepper,
     MatStep,
     MatStepLabel,
