@@ -97,12 +97,12 @@
             <span>Perturb</span>
           </button>
         }
-        <button type="button" mat-menu-item (click)="openDownload()">
+        <button type="button" mat-menu-item (click)="openTab('download')">
           <mat-icon>download</mat-icon>
           <span>Download</span>
         </button>
       }
-      <button type="button" mat-menu-item [disabled]="!legendHolder()" (click)="toggleLegend()">
+      <button type="button" mat-menu-item [disabled]="!viewLegend()" (click)="openTab('legend')">
         <mat-icon>list_alt</mat-icon>
         <span>Legend</span>
       </button>

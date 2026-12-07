@@ -154,6 +154,20 @@
   }
 }
 
+// The legend in the details panel's Legend tab on a phone (spec 034, T026),
+// moved there out of the boundary with its place: the tab's width, and as tall
+// as the edge's proportions make it (the component's `ratio`), the tab
+// scrolling.
+// No box of its own: the legend lays out as `#legend-container`'s child.
+.legend-place {
+  display: contents;
+}
+
+.in-legend-tab #legend {
+  width: 100%;
+  aspect-ratio: 0.384;
+}
+
 .drag-container {
   position: absolute;
   // Where the disease layer begins. 0 -- the disease diagram alone -- until the

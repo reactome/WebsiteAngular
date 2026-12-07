@@ -12,6 +12,9 @@ import { ResultTabComponent } from './tabs/result-tab/result-tab.component';
 import { ExpressionTabComponent } from './tabs/expression-tab/expression-tab.component';
 import { InfoTabComponent } from './tabs/info-tab/info-tab.component';
 import { DownloadTabComponent } from './tabs/download-tab/download-tab.component';
+import { LegendTabComponent } from './tabs/legend-tab/legend-tab.component';
+import { PhoneService } from '../shared/phone/phone';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { IS_CURATOR } from '../../environments/environment';
 import type { SelectableObject } from '../services/event.service';
 
@@ -33,6 +36,7 @@ import type { SelectableObject } from '../services/event.service';
     ExpressionTabComponent,
     InfoTabComponent,
     DownloadTabComponent,
+    LegendTabComponent,
   ],
 })
 @UntilDestroy()
@@ -47,6 +51,11 @@ export class DetailsComponent {
   public state: UrlStateService = inject(UrlStateService);
 
   obj = this.dataState.selectedElement;
+
+  /** A phone's width, where the legend is a tab of this panel (spec 034, T026). */
+  protected readonly phone = inject(PhoneService).isPhone;
+  /** The view's legend, for that tab: none on the overview. */
+  protected readonly viewLegend = inject(ViewLegendService).legend;
 
   /**
    * The molecule tab's object: the selection, and while a new one loads, the
@@ -77,7 +86,8 @@ export class DetailsComponent {
    * The tab names, in the order the template renders them.
    *
    * This has to be derived rather than a fixed list: Results, Expression and
-   * Download are only rendered outside the curator build, so a static array puts
+   * Download are only rendered outside the curator build, and Legend only at a
+   * phone's width, last so that it moves no other. A static array puts
    * the wrong name against an index as soon as one is absent. It was already
    * wrong that way once -- clicking Results wrote ?tab=expression -- and adding
    * the Expression tab back broke it again, so the ordering here has to mirror
@@ -89,6 +99,7 @@ export class DetailsComponent {
     ...(this.isCurator ? [] : ['results', 'expression']),
     'info',
     ...(this.isCurator ? [] : ['download']),
+    ...(this.phone() ? ['legend'] : []),
   ]);
 
   readonly selectedTabIndex = linkedSignal<number>(() =>

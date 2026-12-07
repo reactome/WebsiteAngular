@@ -136,7 +136,13 @@
         }
       </div>
 
-      <div id="legend" #legend></div>
+      <!-- What the details panel's Legend tab moves on a phone (spec 034, T026):
+           the legend's parent, as cytoscape gives up drawing a graph whose
+           container is taken from its parent. Boxless, so the legend lays out
+           as the container's own child. -->
+      <div class="legend-place" #legendPlace>
+        <div id="legend" #legend></div>
+      </div>
     </div>
   </div>
 

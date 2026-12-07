@@ -1,0 +1,13 @@
+<div class="legend-tab">
+  @if (analysis.result()) {
+    <!-- The colour scale beside the edge tab's handle on a desktop. -->
+    <div class="analysis-legend">
+      <cr-analysis-legend [floating]="false" />
+    </div>
+  }
+  @if (legend()) {
+    <div class="outlet" #outlet></div>
+  } @else if (!state.pathwayId()) {
+    <p class="none">The overview has no legend.</p>
+  }
+</div>

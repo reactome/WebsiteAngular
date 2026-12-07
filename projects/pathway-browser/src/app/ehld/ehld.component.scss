@@ -110,30 +110,49 @@
       left: -1px;
       z-index: 4;
     }
+  }
+}
 
-    .legend-group span {
-      display: flex;
-      justify-content: center;
-      font-weight: 400;
-      font-size: 15px;
-      padding-top: 5px;
+// The legend's groups, at the edge and in the details panel's Legend tab on a
+// phone (spec 034, T026), where the legend is moved out of the boundary.
+#legend {
+  .legend-group span {
+    display: flex;
+    justify-content: center;
+    font-weight: 400;
+    font-size: 15px;
+    padding-top: 5px;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    text-align: center;
+    flex-direction: column;
+
+    span {
+      font-size: 12px;
     }
 
-    .legend-item {
-      display: flex;
-      align-items: center;
-      text-align: center;
-      flex-direction: column;
-
-      span {
-        font-size: 12px;
-      }
-
-      img {
-        width: 55%;
-      }
+    img {
+      width: 55%;
     }
   }
+
+  // In the tab: a list in the tab's flow, the groups one after another.
+  &.in-legend-tab {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding-bottom: 16px;
+    color: var(--on-surface);
+  }
+}
+
+// Dark mode's inversion of the arrows, which `:host` no longer reaches once the
+// legend is in the tab.
+::ng-deep body.dark #legend.in-legend-tab img {
+  filter: invert(1) hue-rotate(195deg);
 }
 
 body.dark :host ::ng-deep {

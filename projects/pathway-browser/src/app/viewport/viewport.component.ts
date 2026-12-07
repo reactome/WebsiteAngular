@@ -43,6 +43,7 @@ import { FigureService } from '../details/tabs/description-tab/figure/figure.ser
 // shape ({gutterNum, sizes}).
 import { SplitGutterInteractionEvent, AngularSplitModule } from 'angular-split';
 import { EhldComponent } from '../ehld/ehld.component';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { ReacfoamComponent } from '../reacfoam/reacfoam.component';
 import { SpeciesComponent } from '../species/species.component';
 import { EventHierarchyComponent } from '../event-hierarchy/event-hierarchy.component';
@@ -296,24 +297,21 @@ export class ViewportComponent {
     this.closeDrawer();
   }
 
-  /** The view whose legend tab the phone menu's Legend toggles: none on the overview. */
-  private readonly ehld = viewChild(EhldComponent);
-  readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
-
-  /** The legend tab's toggle, as its own button calls it. */
-  toggleLegend() {
-    this.legendHolder()?.toggleLegendAtItsWidth();
-  }
+  /**
+   * The view's legend, which the phone menu's Legend opens in the details
+   * panel's Legend tab (spec 034, T026): none on the overview.
+   */
+  protected readonly viewLegend = inject(ViewLegendService).legend;
 
   /**
-   * The phone menu's Download: the details panel's Download tab, as a click on
+   * The phone menu's Download and Legend: the details panel's tab, as a click on
    * that tab selects it, with the panel brought back if the reader hid it or a
    * dropdown (the analysis form, Perturb) had taken its place.
    */
-  openDownload() {
+  openTab(tab: 'download' | 'legend') {
     if (this.dropdown()) this.closeAnalysis();
     if (!this.panels().details) this.toggleLayout('details');
-    this.state.tab.set('download');
+    this.state.tab.set(tab);
   }
 
   /**
