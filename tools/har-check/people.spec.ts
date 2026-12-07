@@ -225,6 +225,11 @@ describe('placeholder people', () => {
     expect(realPeopleInText(scrubText(JSON.stringify(classless)))).toEqual([]);
   });
 
+  it('let a Person field with no value through', () => {
+    const empty = { dbId: 7, schemaClass: 'Person', surname: 'Person 7', orcidId: null };
+    expect(realPeopleInText(JSON.stringify(empty))).toEqual([]);
+  });
+
   it("refuse anything shaped like an edit's name, wherever it is", () => {
     const loose = { note: { text: 'Madeup, A, 2001-02-03' } };
     expect(realPeopleInText(JSON.stringify(loose))).toEqual(['$.note.text']);
@@ -260,6 +265,19 @@ describe('placeholder people outside JSON', () => {
     );
   });
 
+  it('replace vCard fields in any case, with attributes, and full names too', () => {
+    const url = 'http://h/ContentService/exporter/event/R-HSA-1.sbml';
+    const sbml = Buffer.from(
+      '<vcard:FN>Alma Madeup</vcard:FN><vCard:Family xml:lang="en">Madeup</vCard:Family>'
+    );
+    expect(realPeopleInBody(url, sbml)).toEqual(['vCard:FN', 'vCard:Family']);
+    const scrubbed = scrubBody(url, sbml);
+    expect(scrubbed.toString()).toBe(
+      '<vcard:FN>Placeholder Person</vcard:FN><vCard:Family xml:lang="en">Person 1</vCard:Family>'
+    );
+    expect(realPeopleInBody(url, scrubbed)).toEqual([]);
+  });
+
   it("replace a static citation's authors, keeping the rest", () => {
     const url = 'http://h/ContentService/citation/static/123';
     const cited = Buffer.from('Madeup A, Otherone BC. A title. A journal. 2001;1(2) 3-4.');
@@ -276,7 +294,7 @@ describe('placeholder people outside JSON', () => {
     const scrubbed = scrubBody(url, pdf);
     expect(scrubbed.toString('latin1')).toBe(PLACEHOLDER_PDF);
     expect(scrubbed.subarray(0, 4).toString()).toBe('%PDF');
-    expect(scrubbed.length).toBeGreaterThan(1000);
+    expect(scrubbed.length).toBeGreaterThan(1050);
     expect(realPeopleInBody(url, scrubbed)).toEqual([]);
   });
 

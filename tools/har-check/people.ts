@@ -286,6 +286,7 @@ function placeholderPdf(): string {
     'the event, and this repository is public, so the recording keeps this',
     'in its place (tools/har-check/people.ts). A test of the download sees',
     'a PDF of its own size; one that reads the document has to stub it.',
+    'It is kept well over the 1000 bytes the download test asks of a PDF.',
   ];
   const text = lines.map((line, i) => `BT /F1 11 Tf 72 ${720 - i * 16} Td (${line}) Tj ET`);
   const stream = text.join('\n');
@@ -316,7 +317,14 @@ const EVENT_DOCUMENT = /\/ContentService\/exporter\/document\//;
 /** A static citation: "Surname AB, Surname CD. Title. Journal …". */
 const STATIC_CITATION = /\/ContentService\/citation\/static\//;
 const CITED_AUTHORS = /^Person \d+ P(, Person \d+ P)*$/;
-const VCARD = /<vCard:(Family|Given|EMAIL)>([^<]*)<\/vCard:\1>/g;
+/** A vCard name or address, any case, attributes and all: `<vCard:Family>…</vCard:Family>`. */
+const VCARD = /<(vcard):(family|given|fn|email)(\s[^>]*)?>([^<]*)<\/\1:\2>/gi;
+/** What a vCard field holds once it is a placeholder; Family is numbered. */
+const VCARD_PLACEHOLDER: Record<string, string> = {
+  given: PLACEHOLDER_FIRSTNAME,
+  fn: 'Placeholder Person',
+  email: PLACEHOLDER_EMAIL,
+};
 
 /** A static citation with its authors, up to the first ". ", as placeholders. */
 function scrubCitation(text: string): string {
@@ -332,15 +340,15 @@ function scrubCitation(text: string): string {
 /** An SBML file's creators (vCard), numbered in the order they are written. */
 function scrubVcards(text: string): string {
   let family = 0;
-  return text.replace(VCARD, (_, field: string) => {
-    const value =
-      field === 'Family'
-        ? `Person ${++family}`
-        : field === 'Given'
-          ? PLACEHOLDER_FIRSTNAME
-          : PLACEHOLDER_EMAIL;
-    return `<vCard:${field}>${value}</vCard:${field}>`;
-  });
+  return text.replace(
+    VCARD,
+    (_, prefix: string, field: string, attributes: string | undefined) =>
+      `<${prefix}:${field}${attributes ?? ''}>${
+        field.toLowerCase() === 'family'
+          ? `Person ${++family}`
+          : (VCARD_PLACEHOLDER[field.toLowerCase()] ?? PLACEHOLDER_FIRSTNAME)
+      }</${prefix}:${field}>`
+  );
 }
 
 /**
@@ -398,7 +406,8 @@ function realPeople(doc: Json): string[] {
     const dbId = value['dbId'];
     const id = typeof dbId === 'number' ? dbId : Number(dbId) || 0;
     for (const [key, one] of Object.entries(value)) {
-      if (person && !PERSON_KEYS_KEPT.has(key)) {
+      // A field with no value names nobody.
+      if (person && !PERSON_KEYS_KEPT.has(key) && one !== null) {
         const allowed =
           key === 'orcidId'
             ? (orcid: string) => orcid === placeholderOrcid(id)
@@ -454,11 +463,10 @@ export function realPeopleInBody(url: string, body: Buffer): string[] {
   if (STATIC_CITATION.test(url) && !CITED_AUTHORS.test(text.slice(0, text.indexOf('. ')))) {
     found.push('authors');
   }
-  for (const [, field, value] of text.matchAll(VCARD)) {
+  for (const [, , field = '', , value = ''] of text.matchAll(VCARD)) {
+    const kind = field.toLowerCase();
     const placeholder =
-      field === 'Family'
-        ? /^Person \d+$/.test(value ?? '')
-        : value === (field === 'Given' ? PLACEHOLDER_FIRSTNAME : PLACEHOLDER_EMAIL);
+      kind === 'family' ? /^Person \d+$/.test(value) : value === VCARD_PLACEHOLDER[kind];
     if (!placeholder) found.push(`vCard:${field}`);
   }
   return found;

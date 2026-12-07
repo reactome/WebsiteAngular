@@ -9,13 +9,14 @@ endobj
 << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
 endobj
 4 0 obj
-<< /Length 476 >>
+<< /Length 576 >>
 stream
 BT /F1 11 Tf 72 720 Td (A placeholder for a recorded event document.) Tj ET
 BT /F1 11 Tf 72 704 Td (The document the service sent names the people who wrote and reviewed) Tj ET
 BT /F1 11 Tf 72 688 Td (the event, and this repository is public, so the recording keeps this) Tj ET
 BT /F1 11 Tf 72 672 Td (in its place (tools/har-check/people.ts). A test of the download sees) Tj ET
 BT /F1 11 Tf 72 656 Td (a PDF of its own size; one that reads the document has to stub it.) Tj ET
+BT /F1 11 Tf 72 640 Td (It is kept well over the 1000 bytes the download test asks of a PDF.) Tj ET
 endstream
 endobj
 5 0 obj
@@ -28,9 +29,9 @@ xref
 0000000058 00000 n 
 0000000115 00000 n 
 0000000241 00000 n 
-0000000768 00000 n 
+0000000868 00000 n 
 trailer
 << /Size 6 /Root 1 0 R >>
 startxref
-838
+938
 %%EOF
