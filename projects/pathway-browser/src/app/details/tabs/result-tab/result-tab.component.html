@@ -17,9 +17,9 @@
             on {{ resource }} entities
           }
           <span class="phone-counts">
-            @let found = identifiersFound();
+            @let found = identifiersLine();
             @if (found !== null) {
-              <span class="phone-found">{{ counted(found, 'identifier') }} found</span>
+              <span class="phone-found">{{ found }}</span>
             }
             <span class="phone-matched">{{ counted(analysis.result()?.pathwaysFound ?? 0, 'pathway') }} matched</span>
           </span>
@@ -59,7 +59,7 @@
             [attr.aria-pressed]="significantOnly()"
             (click)="toggleSignificant()"
           >
-            FDR &lt; 0.05
+            FDR ≤ 0.05
           </button>
         }
         <button

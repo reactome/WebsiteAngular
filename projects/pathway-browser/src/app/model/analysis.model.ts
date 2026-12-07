@@ -105,3 +105,4 @@ export type Pathway = Contract.AnalysisPathway;
 export type Result = Contract.AnalysisResult;
 export type FoundEntities = Contract.FoundEntities;
 export type NotFoundIdentifier = Contract.NotFoundIdentifier;
+export type IdentifierCounts = Contract.AnalysisIdentifierCounts;

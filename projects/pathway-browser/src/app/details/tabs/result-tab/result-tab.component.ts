@@ -44,7 +44,7 @@ import { MatDivider } from '@angular/material/divider';
 import { sortKey, sortRows, valueAtPath } from './sort-rows';
 import { MatFormField, MatOption, MatSelect } from '@angular/material/select';
 import { PhoneService } from '../../../shared/phone/phone';
-import { counted, identifiersFound, rankOf, SIGNIFICANT_FDR } from './phone-results';
+import { counted, foundOfSubmitted, rankOf, SIGNIFICANT_FDR } from './phone-results';
 import { isResultsView, ResultsViewService } from './results-view.service';
 import { MatBottomSheet } from '@angular/material/bottom-sheet';
 import {
@@ -204,15 +204,15 @@ export class ResultTabComponent {
 
   /**
    * How many of the submitted identifiers were found, for the phone's summary:
-   * read from the identifier mapping, fetched on a phone only. Null while it
-   * loads, or if it fails, when the summary leaves it out.
+   * the analysis gateway's count, asked on a phone only. Null while it loads,
+   * or if it fails, when the summary leaves it out.
    */
-  private readonly mapping = rxResource({
+  private readonly identifierCounts = rxResource({
     params: () => (this.isPhone() ? this.analysis.summary()?.token : undefined),
-    stream: ({ params }) => this.analysis.identifierMapping(params).pipe(map(identifiersFound)),
+    stream: ({ params }) => this.analysis.identifierCounts(params).pipe(map(foundOfSubmitted)),
   });
-  readonly identifiersFound = computed(() =>
-    this.mapping.hasValue() ? this.mapping.value() : null
+  readonly identifiersLine = computed(() =>
+    this.identifierCounts.hasValue() ? this.identifierCounts.value() : null
   );
   readonly counted = counted;
 
@@ -232,7 +232,7 @@ export class ResultTabComponent {
       this.analysis.speciesFilterActive()
   );
 
-  /** The phone's "FDR < 0.05" chip: on when the FDR filter is at 0.05, as the desktop's slider sets it. */
+  /** The phone's "FDR ≤ 0.05" chip: on when the FDR filter is at 0.05, as the desktop's slider sets it. */
   readonly significantOnly = computed(() => this.fdrValues[this.fdrIndex()] === SIGNIFICANT_FDR);
 
   // The table's, or on a phone the list's: each made in a branch of the
@@ -538,7 +538,7 @@ export class ResultTabComponent {
     });
   }
 
-  /** The "FDR < 0.05" chip: the FDR filter at 0.05, or off. */
+  /** The "FDR ≤ 0.05" chip: the FDR filter at 0.05, or off. */
   toggleSignificant() {
     this.fdrIndex.set(
       this.significantOnly() ? this.fdrValues.length - 1 : this.fdrValues.indexOf(SIGNIFICANT_FDR)

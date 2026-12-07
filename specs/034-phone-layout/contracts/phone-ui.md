@@ -47,5 +47,5 @@ What the end-to-end specs hold the phone layout to. "Phone" is a viewport of 700
 ## Analysis (Stories 7 and 8)
 
 - Form: tab strip of four types; table full width; examples as chips below it; option cards stacked; Previous / Close / Next sticky.
-- Results: summary line; List / Overview toggle; "FDR < 0.05" chip; rows of rank, name, FDR, "N of M found"; paginator in the flow.
+- Results: summary line; List / Overview toggle; "FDR ≤ 0.05" chip; rows of rank, name, FDR, "N of M found"; paginator in the flow.
 - Share sheet: the address, Copy link, Share…, Download results (CSV), and the sentence on how long a result is kept.

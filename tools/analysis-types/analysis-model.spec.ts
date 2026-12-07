@@ -35,6 +35,8 @@ const READ_AS: [method: string, pattern: RegExp, type: string][] = [
   ['POST', /^\/AnalysisService\/token\/[^/]+\/filter\/pathways$/, 'AnalysisPathway[]'],
   ['GET', /^\/AnalysisService\/token\/[^/]+\/reactions\/[^/]+$/, 'number[]'],
   ['GET', /^\/AnalysisService\/token\/[^/]+\/notFound$/, 'NotFoundIdentifier[]'],
+  // the analysis gateway's count of the identifiers found (spec 034, T035a)
+  ['GET', /^\/AnalysisService\/token\/[^/]+\/counts\/[^/]+$/, 'AnalysisIdentifierCounts'],
   // pdf-export's 202 while the report is made (spec 031), which report-download.ts reads
   ['GET', /^\/AnalysisService\/report\/[^/]+\/[^/]+\/[^/]+\.pdf$/, 'AnalysisReportAccepted'],
 ];
@@ -89,7 +91,7 @@ function recordedAnswers(dir = HARS): Answer[] {
 const typeProblems = (answers: Answer[]) =>
   compileAnswers(
     answers,
-    `import type { AnalysisPathway, AnalysisResult, FoundEntities, NotFoundIdentifier } from ${JSON.stringify(CONTRACT)};\n` +
+    `import type { AnalysisIdentifierCounts, AnalysisPathway, AnalysisResult, FoundEntities, NotFoundIdentifier } from ${JSON.stringify(CONTRACT)};\n` +
       `import type { AnalysisReportAccepted } from ${JSON.stringify(REPORT_CONTRACT)};`
   ).map(describeProblem);
 

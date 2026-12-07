@@ -1,33 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { counted, identifiersFound, rankOf } from './phone-results';
+import { counted, foundOfSubmitted, rankOf } from './phone-results';
 
-describe('identifiersFound', () => {
-  it('counts each submitted identifier once, however many it maps to', () => {
-    // The head of the mapping the analysis service wrote for a 20-gene list.
-    const csv = [
-      'Submitted identifier,Found identifier,Resource',
-      'RB1,P06400,UNIPROT',
-      'CDKN1A,ENST00000244741,ENSEMBL',
-      'CDKN1A,ENSG00000124762,ENSEMBL',
-      'CDKN1A,P38936,UNIPROT',
-      '',
-    ].join('\n');
-    expect(identifiersFound(csv)).toBe(2);
+describe('foundOfSubmitted', () => {
+  it('says how many of the identifiers submitted were found', () => {
+    // The gene-name example: 230 distinct identifiers, 184 found, 46 not.
+    expect(foundOfSubmitted({ found: 184, notFound: 46 })).toBe('184 of 230 identifiers found');
+    expect(foundOfSubmitted({ found: 20, notFound: 0 })).toBe('20 of 20 identifiers found');
+    expect(foundOfSubmitted({ found: 1, notFound: 0 })).toBe('1 of 1 identifier found');
+    expect(foundOfSubmitted({ found: 2961, notFound: 1063 })).toBe(
+      '2,961 of 4,024 identifiers found'
+    );
   });
 
-  it('reads Windows line ends and a last line without one', () => {
-    const csv =
-      'Submitted identifier,Found identifier,Resource\r\nTP53,P04637,UNIPROT\r\nMDM2,Q00987,UNIPROT';
-    expect(identifiersFound(csv)).toBe(2);
+  it('says what to check when none was found', () => {
+    expect(foundOfSubmitted({ found: 0, notFound: 20 })).toBe(
+      '0 of 20 identifiers found. Check the identifier type'
+    );
   });
 
-  it('is 0 for a mapping with nothing found', () => {
-    expect(identifiersFound('Submitted identifier,Found identifier,Resource\n')).toBe(0);
-  });
-
-  it('is null for an answer that is not the mapping', () => {
-    expect(identifiersFound('')).toBeNull();
-    expect(identifiersFound('<html>Not found</html>')).toBeNull();
+  it('says nothing when nothing was counted', () => {
+    expect(foundOfSubmitted({ found: 0, notFound: 0 })).toBeNull();
   });
 });
 

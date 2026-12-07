@@ -3,27 +3,21 @@
  * say, worked out without a page so the counts are checked on their own.
  */
 
+import type * as Analysis from '../../../model/analysis.model';
+
 /** The FDR the phone's chip filters to: the desktop's FDR slider at 0.05. */
 export const SIGNIFICANT_FDR = 0.05;
 
 /**
- * How many of the submitted identifiers were found, from the analysis
- * service's identifier mapping CSV (`/download/<token>/entities/found/TOTAL/…`,
- * the Download tab's "Identifier Mapping CSV"): a header, then a row for each
- * identifier found and each identifier it maps to, the submitted identifier
- * first. So the count is of the first column's distinct values. Null for an
- * answer that is not that file.
+ * What the summary says of the identifiers: "184 of 230 identifiers found",
+ * from the analysis gateway's counts at TOTAL, where every distinct
+ * identifier submitted is either found or not. With none found, it says what
+ * to check first. Null with nothing counted at all, which says nothing.
  */
-export function identifiersFound(csv: string): number | null {
-  const [header, ...rows] = csv.split(/\r?\n/);
-  if (!header?.startsWith('Submitted identifier,')) return null;
-  const submitted = new Set<string>();
-  for (const row of rows) {
-    if (row === '') continue;
-    const comma = row.indexOf(',');
-    submitted.add(comma === -1 ? row : row.slice(0, comma));
-  }
-  return submitted.size;
+export function foundOfSubmitted({ found, notFound }: Analysis.IdentifierCounts): string | null {
+  if (found + notFound === 0) return null;
+  const line = `${found.toLocaleString('en')} of ${counted(found + notFound, 'identifier')} found`;
+  return found === 0 ? `${line}. Check the identifier type` : line;
 }
 
 /** A count and its noun, the noun plural but for one: "1 pathway", "564 pathways". */

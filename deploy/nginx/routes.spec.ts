@@ -837,3 +837,41 @@ describe("beta's BioPAX download (dev.conf)", () => {
       expect([url, route(url)]).toEqual([url, 'none']);
   });
 });
+
+/**
+ * How many of an analysis's identifiers were found (spec 034): the analysis
+ * gateway's own answer, which the AnalysisService does not have. nginx sends
+ * it, with the rest of /AnalysisService/, to the `analysis` upstream, so it
+ * is answered only where that upstream is the gateway; elsewhere Tomcat's 404
+ * leaves the phone's summary without the count. The dev proxy sends it to the
+ * gateway (proxy-order.spec.ts).
+ */
+describe("the analysis gateway's identifier counts", () => {
+  const COUNTS = [
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL',
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL/',
+  ];
+  /** The gateway's port, as its image sets it (deploy/analysis-gateway/Dockerfile). */
+  const gatewayPort = /^ENV GATEWAY_PORT=(\d+)$/m.exec(
+    readFileSync(join(__dirname, '../analysis-gateway/Dockerfile'), 'utf8')
+  )?.[1];
+  const analysisAt = (file: string) =>
+    /^upstream analysis \{[^}]*?^\s*server\s+([^\s;]+)/m.exec(
+      readFileSync(join(__dirname, file), 'utf8')
+    )?.[1];
+  /** Where `analysis` is still Tomcat, so the count is not answered yet. */
+  const NOT_YET = new Set(['release.conf', 'production.conf', 'local.conf']);
+
+  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf']) {
+    it(`sends the count to the analysis upstream in ${file}`, () => {
+      for (const url of COUNTS) {
+        const location = nginxLocation(url, deployment(file));
+        expect([url, upstreamName(location?.body ?? '')]).toEqual([url, 'analysis']);
+      }
+    });
+    it(`has ${NOT_YET.has(file) ? 'not yet ' : ''}the gateway behind it in ${file}`, () => {
+      expect(gatewayPort).toBeDefined();
+      expect(analysisAt(file)?.endsWith(`:${gatewayPort}`)).toBe(!NOT_YET.has(file));
+    });
+  }
+});
