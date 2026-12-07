@@ -28,6 +28,15 @@ test('an inner page draws the light surface, and the News page has no panel over
   expect(drawn.outlines).toContain('voronoi-hsa-tile.svg');
   // It was white (`--on-primary`), hiding the surface behind the list.
   await expect(page.locator('app-article-page')).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  // The cards keep their white over the surface: the page's body and its sidebar.
+  await expect(page.locator('.page-content').first()).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)'
+  );
+  await expect(page.locator('app-sidebar .sidebar').first()).toHaveCSS(
+    'background-color',
+    'rgb(255, 255, 255)'
+  );
 });
 
 test('the surface stays from one inner page to the next and goes with the layout', async ({
