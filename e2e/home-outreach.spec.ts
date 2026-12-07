@@ -274,13 +274,14 @@ test('the Voronoi layout runs behind the whole homepage, to the foot of the foot
   await expect.poll(heroTop).toBeGreaterThan(was + 30);
   await expect.poll(startOf).toBe(`${await heroTop()}px`);
 
-  // The homepage's alone: another page has none of it.
+  // The homepage's alone: another page has none of it. The search page, laid
+  // out by app-page-layout, draws the inner pages' surface instead (7 Dec
+  // 2026, page-background.spec.ts), from the top of the page, not the hero's.
   await page.locator('.home-hero-example', { hasText: 'BRCA1' }).click();
   await expect(page).toHaveURL(/\/content\/query/);
   await expect(body).not.toHaveClass(/\bhome-voronoi\b/);
-  expect(await page.evaluate(() => getComputedStyle(document.body, '::before').content)).toBe(
-    'none'
-  );
+  await expect(body).toHaveClass(/\bpage-voronoi\b/);
+  expect(await startOf()).toBe('');
 });
 
 test('the search card is as tall as the picture beside it', async ({ page }) => {
