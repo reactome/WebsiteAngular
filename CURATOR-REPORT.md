@@ -525,8 +525,8 @@ which reads the new and updated pathways from the release announcement.
 - **Announcements**: `npm run import:news -- --missing` brings over anything
   published on the current site, verbatim, and refuses to write a file whose text
   does not match the source word for word. It does not write prose.
-- **Figures**: `~/publish-figures.sh add` on the dev host publishes new figures to
-  the bucket. Needs sudo; the credentials belong to `s3bot`.
+- **Figures**: new figures are published to the release's file store with the
+  team's own release tooling, which is documented outside this repository.
 - **Verifying a release**: the first item of the list at the top of
   `RELEASE-TESTING.md`. `E2E_BASE_URL=https://<site> npm run e2e:release`
   runs the checks that only a finished release can answer — every top-level pathway
