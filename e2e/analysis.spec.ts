@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { type Page } from '@playwright/test';
 import { test, expect } from './support/backend';
 import { bodyOf, isArray, isRecord } from './support/json';
+import { answerGsaExample } from './support/gsa';
 
 // GSAServer is a shared production service, and no test calls it: the harness
 // (support/backend.ts) answers the reads the form makes on load from captured
@@ -216,25 +217,6 @@ test.describe('Analysis options without a mouse', () => {
 test.describe('Quantitative analysis: adding a dataset', () => {
   test.describe.configure({ timeout: 3 * 60 * 1000 });
 
-  // Captured once from the shared GSA service, so no test here loads a dataset
-  // on it: the example list, the load and its status, and the dataset summary.
-  const gsa = JSON.parse(
-    readFileSync(join(__dirname, 'fixtures', 'gsa-melanoma-example.json'), 'utf8')
-  ) as Record<string, { status: number; body: unknown }>;
-
-  async function stubGsa(page: Page) {
-    for (const [path, reply] of Object.entries(gsa)) {
-      const glob = `**/GSAServer/0.1/${path}${path === 'data/status' || path === 'data/summary' ? '/**' : ''}`;
-      await page.route(glob, (route) =>
-        route.fulfill({
-          status: reply.status,
-          contentType: typeof reply.body === 'string' ? 'text/plain' : 'application/json',
-          body: typeof reply.body === 'string' ? reply.body : JSON.stringify(reply.body),
-        })
-      );
-    }
-  }
-
   /** Camera on the melanoma example, through to Step 4, which submits it. */
   async function submitCameraOnMelanoma(page: Page) {
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
@@ -266,7 +248,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   ]) {
     test(`Continue stays on screen at ${width}x${height} while it waits`, async ({ page }) => {
       await page.setViewportSize({ width, height });
-      await stubGsa(page);
+      await answerGsaExample(page);
       await page.goto('/PathwayBrowser?analysisTab=quantitative');
       await page.locator('gsa-method', { hasText: 'Camera' }).click({ timeout: BOOT_TIMEOUT });
       await page.locator('button.mat-mdc-fab').first().click();
@@ -288,7 +270,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   // their stepper is inside an @if on the dataset, and the harness fails any
   // test that sees an Angular error such as NG0951.
   test('a dataset can be deleted, and its form goes with it', async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
     await page.locator('gsa-method', { hasText: 'Camera' }).click({ timeout: BOOT_TIMEOUT });
     await page.locator('button.mat-mdc-fab').first().click();
@@ -309,7 +291,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   // "Every dataset is saved" was true of no datasets at all, so a reader who
   // deleted every card could Continue with nothing to analyse (#308).
   test('will not continue with no dataset, and says to add one', async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
     await page.locator('gsa-method', { hasText: 'Camera' }).click({ timeout: BOOT_TIMEOUT });
     await page.locator('button.mat-mdc-fab').first().click();
@@ -329,7 +311,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   // "Continue" -- so a reader who had chosen a dataset saw a dead button, with
   // the Save button several steps down inside the dataset card.
   test('says what it is waiting for, and continues once the dataset is saved', async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
     await page.locator('gsa-method', { hasText: 'Camera' }).click({ timeout: BOOT_TIMEOUT });
     await page.locator('button.mat-mdc-fab').first().click();
@@ -365,7 +347,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   }
 
   test('closes the progress dialog and says so when the summary fails', async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.route('**/GSAServer/0.1/data/summary/**', (route) =>
       route.fulfill({ status: 500, contentType: 'text/plain', body: 'summary failed' })
     );
@@ -378,7 +360,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   });
 
   test('closes the progress dialog and says so when an upload fails', async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.route('**/GSAServer/upload', (route) =>
       route.fulfill({ status: 500, contentType: 'text/plain', body: 'upload failed' })
     );
@@ -401,7 +383,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   // was open by then, so a reader who cancelled and started another load lost
   // that load's progress dialog while it was still running.
   test("a failure's late close leaves the next load's dialog open", async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.route('**/GSAServer/upload', (route) =>
       route.fulfill({ status: 500, contentType: 'text/plain', body: 'upload failed' })
     );
@@ -451,7 +433,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
   // nothing read it, so every deployment asked for `production`, and beta could
   // show none of its own results (curator review, item 3b).
   test("asks ReactomeGSA to deliver to this deployment's server", async ({ page }) => {
-    await stubGsa(page);
+    await answerGsaExample(page);
     // Held in an object: the type checker does not see a callback's assignment
     // to a local, and would read it below as still null.
     const seen: { submitted: Record<string, unknown> | null } = { submitted: null };
@@ -490,7 +472,7 @@ test.describe('Quantitative analysis: adding a dataset', () => {
           parameter['default'] = 'True';
       }
     }
-    await stubGsa(page);
+    await answerGsaExample(page);
     await page.route('**/GSAServer/**/methods', (route) =>
       route.fulfill({ contentType: 'application/json', body: JSON.stringify(methods) })
     );

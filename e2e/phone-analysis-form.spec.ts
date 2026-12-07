@@ -12,6 +12,7 @@ import {
   expectNoOverflow,
   phone,
 } from './support/phone';
+import { answerGsaExample } from './support/gsa';
 
 // Spec 034, User Story 7, T031 (FR-028): on a phone the analysis form's four
 // types are a strip across the top, in place of a column of pictures that took
@@ -25,7 +26,8 @@ import {
 // the options as cards one above the other, each a switch, its sentence and its
 // explanation behind "Explanation"; Previous, Close and Next stuck to the
 // visible bottom on every step, and each step's name whole in the steps'
-// header. The GSA form is T034's.
+// header. The GSA form (T034): its steps the screen's width, the same footer,
+// the steps' names under their numbers, and its guided tour back on a phone.
 
 const LOAD = 90_000;
 /** Cell Cycle Checkpoints: a diagram. */
@@ -144,10 +146,21 @@ async function parts(page: Page): Promise<{ name: string; box: Box }[]> {
   await add('sentence', summary(page));
   await add('paragraph', description(page).locator('> div'));
   await add('More about this', more(page));
+  await add('tour button', typeHeader(page).locator('.title-row button'));
   const step = panel(page).locator('.mat-horizontal-stepper-content-current');
   if ((await panel(page).locator('.stepper').count()) === 0) {
-    // The GSA form, T034's: its steps one box.
-    await add('the steps', panel(page).locator('.form-wrapper').first());
+    // The GSA form's own (T034): its steps' header, each step's parts, and
+    // its footer.
+    await add('step header', panel(page).locator('.mat-horizontal-stepper-header-container'));
+    await add('step heading', step.locator('h1'));
+    await add('method', step.locator('gsa-method'));
+    await add('dataset', step.locator('gsa-dataset-form'));
+    await add('add dataset', step.getByRole('button', { name: 'Add Dataset' }));
+    await add('options', step.locator('gsa-options'));
+    await add('analysis', step.locator('gsa-analysis'));
+    // In the footer, over what scrolls under it, as its buttons are.
+    await add(`${FOOTER}'s note`, step.locator('.footer-note'));
+    await add(FOOTER, step.locator('.stepper-controls button'));
     return found;
   }
   // The data step's own parts (T032), each a box of its own.
@@ -852,13 +865,21 @@ async function expectStepNamesWhole(page: Page, what: string) {
   }
 }
 
-/** Whether a style rule for the footer pads its bottom by the safe area. */
-function footerClearsSafeArea(page: Page): Promise<boolean> {
-  return page.evaluate(() => {
+/**
+ * Whether a style rule for the footer pads its bottom by the safe area: the
+ * types' shared one (`_phone-steps.scss`), or, `gsa`, the GSA form's own, which
+ * its phone class scopes.
+ */
+function footerClearsSafeArea(page: Page, gsa = false): Promise<boolean> {
+  const footerRule = gsa
+    ? '^\\.phone\\[_nghost-[\\w-]+\\] \\.stepper-controls\\b'
+    : '^\\.stepper-controls';
+  return page.evaluate((pattern) => {
+    const footer = new RegExp(pattern);
     const padded = (rules: CSSRuleList): boolean =>
       Array.from(rules).some((rule) =>
         rule instanceof CSSStyleRule
-          ? rule.selectorText.startsWith('.stepper-controls') &&
+          ? footer.test(rule.selectorText) &&
             rule.style.getPropertyValue('padding-bottom').includes('safe-area-inset-bottom')
           : rule instanceof CSSGroupingRule && padded(rule.cssRules)
       );
@@ -869,7 +890,7 @@ function footerClearsSafeArea(page: Page): Promise<boolean> {
         return false; // another origin's (the fonts'), which it cannot read
       }
     });
-  });
+  }, footerRule);
 }
 
 for (const { name: screen, use } of PHONES) {
@@ -1065,6 +1086,151 @@ for (const { name: screen, use } of PHONES) {
   });
 }
 
+/** A GSA method's card, by its name: tapped on its header, it is chosen. */
+const gsaMethod = (page: Page, name: string) =>
+  dataStep(page).locator('gsa-method', { hasText: name }).locator('mat-expansion-panel-header');
+
+/**
+ * The GSA form (T034) through to its analysis: Camera on the melanoma example,
+ * from the captured copies (support/gsa.ts); the analysis it asks for is
+ * answered here, running, never sent.
+ */
+async function answerGsaAnalysis(page: Page) {
+  await answerGsaExample(page);
+  await page.route('**/GSAServer/0.1/analysis', (route) =>
+    route.fulfill({ contentType: 'text/plain', body: 'test-analysis-id' })
+  );
+  await page.route('**/GSAServer/0.1/status/test-analysis-id', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify({ id: 'test-analysis-id', status: 'running', completed: 0.4 }),
+    })
+  );
+}
+
+/** The GSA form's dataset step, the melanoma example loaded and not yet saved. */
+async function loadGsaExample(page: Page) {
+  await tapInForm(dataStep(page).getByText('Melanoma RNA-seq example').first());
+  await expect(dataStep(page).getByRole('button', { name: 'Upload table' })).toBeVisible({
+    timeout: 30_000,
+  });
+}
+
+/** Its annotation and statistical design taken as the example has them, then saved. */
+async function saveGsaExample(page: Page) {
+  for (const shown of [
+    dataStep(page).locator('gsa-statistical-design'),
+    dataStep(page).getByRole('button', { name: 'Save Dataset' }),
+  ]) {
+    await tapInForm(
+      dataStep(page)
+        .locator('gsa-dataset-form button.mat-mdc-fab:visible', { hasText: 'keyboard_arrow_down' })
+        .last()
+    );
+    await expect(shown).toBeVisible();
+  }
+  await tapInForm(dataStep(page).getByRole('button', { name: 'Save Dataset' }));
+}
+
+for (const { name: screen, use } of PHONES) {
+  test.describe(`${screen}: the GSA form`, () => {
+    test.use(use);
+
+    test("each step the screen's width, Previous, Close and Next at the visible bottom", async ({
+      page,
+    }) => {
+      await answerGsaAnalysis(page);
+      await openForm(page, TYPES[1]);
+      await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
+      await expectStepNamesWhole(page, 'Quantitative');
+      // The desktop's round buttons and step headings are a phone's footer
+      // and the steps' header.
+      await expect(dataStep(page).locator('button.mat-mdc-fab, h1')).toHaveCount(0);
+      const next = footer(page).getByRole('button', { name: 'Next' });
+      await expect(footer(page).getByRole('button')).toHaveText(['Previous', /Close/, 'Next']);
+      await expect(next).toBeDisabled();
+      await expectFooterAtBottom(page, 'the method step');
+      const width = page.viewportSize()?.width ?? 0;
+      const card = await boxOf(gsaMethod(page, 'Camera'));
+      expect(card.width, "a method's card most of the screen's width").toBeGreaterThan(width * 0.8);
+
+      await tapInForm(gsaMethod(page, 'Camera'));
+      await expect(next).toBeEnabled();
+      await tapWhereItIs(next);
+      await expect(stepHeader(page, 'Add datasets')).toHaveAttribute('aria-selected', 'true');
+      await loadGsaExample(page);
+      // Why Next waits, as the desktop says under its Continue.
+      await expect(footer(page).locator('.footer-note')).toHaveText('Save the dataset to continue');
+      await expect(next).toBeDisabled();
+      await expectFooterAtBottom(page, 'the dataset step');
+      await saveGsaExample(page);
+      await expect(footer(page).locator('.footer-note')).toHaveCount(0);
+      await expect(next).toBeEnabled();
+      await expectStepNamesWhole(page, 'Quantitative, a dataset saved');
+
+      await tapWhereItIs(next);
+      await expect(stepHeader(page, 'Options')).toHaveAttribute('aria-selected', 'true');
+      await expect(dataStep(page).locator('gsa-options')).toBeVisible();
+      await expectFooterAtBottom(page, 'the options step', false);
+
+      await tapWhereItIs(next);
+      await expect(stepHeader(page, 'Analysis')).toHaveAttribute('aria-selected', 'true');
+      await expect(dataStep(page).getByText('Analysis loading: 40%')).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(footer(page).getByRole('button')).toHaveText(['Previous', /Close/]);
+      await expectFooterAtBottom(page, 'the analysis step', false);
+      expect(
+        await footerClearsSafeArea(page, true),
+        "the footer's padding clears the safe area"
+      ).toBe(true);
+      await expectNoOverflow(page);
+    });
+
+    test('Close in the footer closes the form', async ({ page }) => {
+      await openForm(page, TYPES[1]);
+      await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
+      await tapWhereItIs(footer(page).getByRole('button', { name: 'Close' }));
+      await expect(page.locator('.dropdown:has(cr-analysis-form)')).not.toHaveClass(/\bopen\b/);
+    });
+  });
+}
+
+test.describe("a 390 px phone: the GSA form's guided tour", () => {
+  test.use(phone(PHONE));
+
+  test("the tour starts from the title, points at the footer's Next, and leaves the page where it was", async ({
+    page,
+  }) => {
+    await openForm(page, TYPES[1]);
+    await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
+    const start = typeHeader(page).getByRole('button', { name: 'Guided tour' });
+    await expect(start).toBeVisible();
+    await tapWhereItIs(start);
+    const card = page.locator('.tour-step');
+    await expect(card.getByText('Select method')).toBeVisible();
+    await tapInForm(gsaMethod(page, 'Camera'));
+    // The phone's Continue is the footer's Next, and the tour says so.
+    await expect(card.getByText('Click "Next" button to go to the next step')).toBeVisible();
+    const next = footer(page).getByRole('button', { name: 'Next' });
+    await expect(next).toHaveClass(/touranchor--is-active/);
+    // Not under the tour's backdrop: tapped where it is, it is what is tapped.
+    await tapWhereItIs(next);
+    await expect(stepHeader(page, 'Add datasets')).toHaveAttribute('aria-selected', 'true');
+    await expect(start, 'the tour from step 1 only').toBeDisabled();
+    // Bringing a step's anchor into view scrolled the form only: the page's
+    // hidden overflow (the split under the top bar) stayed where it was.
+    expect(
+      await page.evaluate(() =>
+        Array.from(document.querySelectorAll('as-split'))
+          .map((split) => split.scrollTop)
+          .filter((top) => top !== 0)
+      ),
+      'the page moved under the top bar'
+    ).toEqual([]);
+  });
+});
+
 test.describe('a 390 px phone laid out taller than what is visible', () => {
   test.use(phone(PHONE));
 
@@ -1101,6 +1267,26 @@ test.describe('a 320 px phone: nothing overlaps', () => {
     for (const button of await dataStep(page).getByRole('button', { name: 'Explanation' }).all())
       await tapInForm(button);
     await expectLaidOut(page, 'the options step, the explanations opened');
+  });
+  test("the GSA form's steps, each with its parts", async ({ page }) => {
+    await answerGsaAnalysis(page);
+    await openForm(page, TYPES[1]);
+    await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
+    await expectLaidOut(page, 'the method step');
+    await tapInForm(gsaMethod(page, 'Camera'));
+    await expectLaidOut(page, 'the method step, Camera chosen and opened');
+    await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
+    await loadGsaExample(page);
+    await expectLaidOut(page, 'the dataset step, the example loaded');
+    await saveGsaExample(page);
+    await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
+    await expect(dataStep(page).locator('gsa-options')).toBeVisible();
+    await expectLaidOut(page, 'the options step');
+    await tapWhereItIs(footer(page).getByRole('button', { name: 'Next' }));
+    await expect(dataStep(page).getByText('Analysis loading: 40%')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expectLaidOut(page, 'the analysis step');
   });
 });
 
@@ -1194,6 +1380,29 @@ test.describe('1280 px: unchanged', () => {
     await page.setViewportSize(DESKTOP.viewport);
     await expect(canvas).toBeVisible();
     await expect.poll(drawn, { message: 'drawn again', timeout: 20_000 }).toBe(true);
+  });
+
+  test('the GSA form as it was: round buttons either side, no footer', async ({ page }) => {
+    await openForm(page, TYPES[1]);
+    await expect(dataStep(page).locator('gsa-method').first()).toBeVisible({ timeout: LOAD });
+    await expect(
+      dataStep(page).getByRole('heading', {
+        name: 'Step 1: Select one of the available analysis methods',
+      })
+    ).toBeVisible();
+    await expect(dataStep(page).locator('.nav-button-container')).toHaveCount(2);
+    await expect(dataStep(page).locator('button.mat-mdc-fab')).toHaveCount(1);
+    await expect(panel(page).locator('gsa-form .stepper-controls')).toHaveCount(0);
+    await expect(panel(page).locator('gsa-form')).not.toHaveClass(/\bphone\b/);
+    await expect(panel(page).locator('gsa-form')).toHaveCSS('position', 'absolute');
+    await expect(panel(page).locator('mat-horizontal-stepper')).not.toHaveClass(
+      /mat-stepper-label-position-bottom/
+    );
+    // Each step scrolls inside itself, as before.
+    await expect(dataStep(page).locator('#scroll-container-method')).toHaveCSS(
+      'overflow-y',
+      'auto'
+    );
   });
 
   test('the types a column of pictures, each description in full', async ({ page }) => {
