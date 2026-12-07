@@ -865,13 +865,21 @@ async function expectStepNamesWhole(page: Page, what: string) {
   }
 }
 
-/** Whether a style rule for the footer pads its bottom by the safe area. */
-function footerClearsSafeArea(page: Page): Promise<boolean> {
-  return page.evaluate(() => {
+/**
+ * Whether a style rule for the footer pads its bottom by the safe area: the
+ * types' shared one (`_phone-steps.scss`), or, `gsa`, the GSA form's own, which
+ * its phone class scopes.
+ */
+function footerClearsSafeArea(page: Page, gsa = false): Promise<boolean> {
+  const footerRule = gsa
+    ? '^\\.phone\\[_nghost-[\\w-]+\\] \\.stepper-controls\\b'
+    : '^\\.stepper-controls';
+  return page.evaluate((pattern) => {
+    const footer = new RegExp(pattern);
     const padded = (rules: CSSRuleList): boolean =>
       Array.from(rules).some((rule) =>
         rule instanceof CSSStyleRule
-          ? rule.selectorText.startsWith('.stepper-controls') &&
+          ? footer.test(rule.selectorText) &&
             rule.style.getPropertyValue('padding-bottom').includes('safe-area-inset-bottom')
           : rule instanceof CSSGroupingRule && padded(rule.cssRules)
       );
@@ -882,7 +890,7 @@ function footerClearsSafeArea(page: Page): Promise<boolean> {
         return false; // another origin's (the fonts'), which it cannot read
       }
     });
-  });
+  }, footerRule);
 }
 
 for (const { name: screen, use } of PHONES) {
@@ -1172,9 +1180,10 @@ for (const { name: screen, use } of PHONES) {
       });
       await expect(footer(page).getByRole('button')).toHaveText(['Previous', /Close/]);
       await expectFooterAtBottom(page, 'the analysis step', false);
-      expect(await footerClearsSafeArea(page), "the footer's padding clears the safe area").toBe(
-        true
-      );
+      expect(
+        await footerClearsSafeArea(page, true),
+        "the footer's padding clears the safe area"
+      ).toBe(true);
       await expectNoOverflow(page);
     });
 

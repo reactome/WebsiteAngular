@@ -184,7 +184,8 @@ const ONWARD = new Set(['method.done', 'dataset.done', 'options.done']);
 /**
  * The tour's steps on a phone (the form's `phone` layout). Its steps do not
  * scroll inside themselves there, so each step is left to find what scrolls
- * its anchor (the host's form), which it then keeps still and follows; the
+ * its anchor (the host's form), whose scrolling the card then follows (the
+ * form is not locked while a step shows, as a step's own scroller is); the
  * anchor is brought into view rather than to the middle, which on a phone
  * also scrolled the page's hidden overflow and moved the form up the screen;
  * and Continue is the footer's Next.

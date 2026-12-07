@@ -139,9 +139,9 @@ svg.background {
 // each step out the screen's width with Previous, Close and Next in a footer,
 // which sticks to the bottom of this form as T033's do (`_phone-steps.scss`):
 // the form scrolls, the GSA form in its flow rather than over the wrapper, and
-// its steps no longer scroll inside themselves (their height above, by the
-// container's, is the desktop's). The form leaves out its bottom padding, so
-// the footer is at the visible bottom scrolled or not.
+// its steps no longer scroll inside themselves (the library's `in-flow`
+// overrides their height above, the desktop's). The form leaves out its bottom
+// padding, so the footer is at the visible bottom scrolled or not.
 @media (max-width: phone.$phone-width) {
   :host {
     padding-bottom: 0;
@@ -150,9 +150,5 @@ svg.background {
   gsa-form {
     position: static;
     min-height: min(100cqh, 440px);
-
-    ::ng-deep .center-vertical {
-      height: auto;
-    }
   }
 }
