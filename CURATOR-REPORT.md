@@ -3,9 +3,13 @@
 Running list for the next round with the curators. What is in here: things we
 need **them** to check, what has been **fixed** since their last pass and is
 worth re-testing, decisions we have **made** that they should know about, things
-we need them to **decide**, what is **waiting on someone else**, and the checks a
-machine cannot make. Fixed-and-confirmed items get deleted rather than
-accumulating — git history is the record of what was fixed.
+we need them to **decide**, and what is **waiting on someone else**.
+Fixed-and-confirmed items get deleted rather than accumulating — git history is
+the record of what was fixed.
+
+**What a person checks before every release** is one list, at the top of
+`RELEASE-TESTING.md` ("Before every release: checked by a person"). It is not
+repeated here.
 
 **Found something?** Add it to the beta QA spreadsheet you have been using, or
 open an issue on the WebsiteAngular repository — either reaches us. A screenshot
@@ -464,7 +468,7 @@ not yet carry your question with it.
 If it says nothing after you ask, that is a real answer too — it means nothing
 in Reactome matched, and the search results are unaffected.
 
-**A mistyped address in the analysis options is now caught.** `adam@` used to be
+**A mistyped address in the analysis options is now caught.** `someone@` used to be
 accepted: the form knew it was malformed — the box turned red — but no message
 said why, and the analysis was submitted with it anyway, so no mail ever
 arrived. The box now explains itself and Continue waits until the address is
@@ -508,19 +512,11 @@ also a note explaining the format it expects, which nothing said before.
 
 ## Honest limits: what a machine cannot judge
 
-Seven checklist items cannot be automated and still need a person each release —
-the list and the reasoning are in `RELEASE-TESTING.md`. The ones curators will
-notice:
-
-- **PPTX has to be opened in PowerPoint.** Nothing here can prove a file converts
-  to editable shapes; the test only proves it is a presentation.
-- **Sub-pathway hover, and the animated SVG timeline.** Both are canvas
-  behaviours with nothing to assert but pixels, and a screenshot comparison there
-  fails on font rendering rather than on behaviour.
-- **"Check that a pathway added in this release renders."** Which pathways are new
-  changes every release, so no test can name them in advance. For now someone
-  picks one from the release announcement — which is also how we could automate
-  it, since that announcement lists the new and updated pathways as links.
+The checks a person makes before every release, and why a machine cannot make
+each one, are the list at the top of `RELEASE-TESTING.md` ("Before every
+release: checked by a person"). One thing that list no longer has: a pathway
+added in the release is opened by `e2e/release/new-in-this-release.spec.ts`,
+which reads the new and updated pathways from the release announcement.
 
 ---
 
@@ -531,7 +527,8 @@ notice:
   does not match the source word for word. It does not write prose.
 - **Figures**: `~/publish-figures.sh add` on the dev host publishes new figures to
   the bucket. Needs sudo; the credentials belong to `s3bot`.
-- **Verifying a release**: `E2E_BASE_URL=https://<site> npm run e2e:release`
+- **Verifying a release**: the first item of the list at the top of
+  `RELEASE-TESTING.md`. `E2E_BASE_URL=https://<site> npm run e2e:release`
   runs the checks that only a finished release can answer — every top-level pathway
   draws, every download link resolves, the version and news and statistics match
   what is being served. Run it against a site a release has just been published to;
