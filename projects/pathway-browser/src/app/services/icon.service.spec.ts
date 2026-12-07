@@ -87,6 +87,22 @@ describe('IconService.fetchIcon', () => {
     await expect(icon).resolves.toBe('<svg/>');
   });
 
+  it('gives no icon, rather than waiting for good, when the release cannot be read', async () => {
+    const icon = firstValueFrom(service.fetchIcon('CSK'));
+    search().flush({
+      results: [{ typeName: 'Icon', entries: [iconEntry('R-ICO-013624', 'CSK')] }],
+    });
+    await settle();
+    version().flush('', { status: 500, statusText: 'Server Error' });
+    await settle();
+    // The fallback the site asks when its own content service cannot say.
+    http
+      .match(() => true)
+      .forEach((request) => request.flush('', { status: 500, statusText: 'x' }));
+    await settle();
+    await expect(icon).resolves.toBeNull();
+  });
+
   it('gives no icon for a deleted one, though its group is named Icon', async () => {
     // The indexer never deletes an icon; this holds the check that makes the
     // entry the contract's icon kind, should a deleted one ever be indexed.

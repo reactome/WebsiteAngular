@@ -174,6 +174,26 @@ describe('releaseSvg, the release’s SVG of an icon', () => {
         releaseSvg('99', 'R-ICO-1', undefined, throwing(new TypeError('fetch failed')))
       )
     ).toBe(502);
+    // A body that fails after its headers: the same answers, never a 500.
+    const failingBody = (name: string) => async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.error(Object.assign(new Error('cut'), { name }));
+          },
+        })
+      );
+    expect(
+      await statusOf(releaseSvg('99', 'R-ICO-1', undefined, failingBody('TimeoutError')))
+    ).toBe(504);
+    expect(await statusOf(releaseSvg('99', 'R-ICO-1', undefined, failingBody('TypeError')))).toBe(
+      502
+    );
+    expect(await statusOf(releaseVersion('http://site', failingBody('TimeoutError'))())).toBe(504);
+    expect(await statusOf(releaseVersion('http://site', failingBody('TypeError'))())).toBe(502);
+    const said = async () =>
+      new Response('<svg/>', { headers: { 'content-length': String(3 * 1024 ** 2) } });
+    expect(await statusOf(releaseSvg('99', 'R-ICO-1', undefined, said))).toBe(502);
     const huge = async () => new Response(new Uint8Array(3 * 1024 ** 2));
     expect(await statusOf(releaseSvg('99', 'R-ICO-1', undefined, huge))).toBe(502);
   });
@@ -265,7 +285,7 @@ describe('IconPngs, the PNGs drawn and kept', () => {
     const { icons, drawn } = pngs();
     const answers = await Promise.all([1, 2, 3].map(() => icons.png('R-ICO-000001', 64)));
     expect(drawn).toHaveLength(1);
-    expect(new Set(answers.map(({ bytes }) => bytes.toString()))).toEqual(new Set(['png 96x64']));
+    expect(new Set(answers.map(({ bytes }) => String(bytes)))).toEqual(new Set(['png 96x64']));
   });
 
   it('keys a PNG by the release, the icon and the height, so a new release is drawn again', async () => {
@@ -274,11 +294,27 @@ describe('IconPngs, the PNGs drawn and kept', () => {
     expect(iconKey('99', 'R-ICO-1', 256)).not.toBe(iconKey('99', 'R-ICO-1', 257));
     let release = '99';
     const { icons, drawn } = pngs({ version: async () => release });
-    expect(await icons.key('R-ICO-000001', 256)).toBe(iconKey('99', 'R-ICO-000001', 256));
-    await icons.png('R-ICO-000001', 256);
+    expect((await icons.png('R-ICO-000001', 256)).key).toBe(iconKey('99', 'R-ICO-000001', 256));
     release = '100';
     expect(await icons.png('R-ICO-000001', 256)).toMatchObject({ cached: false });
     expect(drawn).toHaveLength(2);
+  });
+
+  it('keys a PNG drawn from a folder apart from one drawn from the download site', () => {
+    expect(iconKey('99', 'R-ICO-1', 256, true)).not.toBe(iconKey('99', 'R-ICO-1', 256));
+    expect(iconKey('99', 'R-ICO-1', 256, false)).toBe(iconKey('99', 'R-ICO-1', 256));
+  });
+
+  it('reads and draws nothing for a browser that holds the PNG already, in one release', async () => {
+    let calls = 0;
+    const { icons, drawn } = pngs({
+      version: async () => (++calls === 1 ? '99' : '100'),
+    });
+    const key = iconKey('99', 'R-ICO-000001', 256);
+    expect(await icons.png('R-ICO-000001', 256, key)).toEqual({ bytes: null, cached: true, key });
+    expect(drawn).toHaveLength(0);
+    // The release is asked once a request: the key and the bytes are one release's.
+    expect(calls).toBe(1);
   });
 
   it('answers 404 for an icon the release does not have, and keeps nothing for it', async () => {

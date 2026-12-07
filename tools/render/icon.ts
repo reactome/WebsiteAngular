@@ -197,13 +197,19 @@ export async function rasterise(
         } catch {
           return null;
         }
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const context2d = canvas.getContext('2d');
-        if (!context2d) return null;
-        context2d.drawImage(image, 0, 0, width, height);
-        return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+        // A canvas that cannot be drawn on or read back (one a file taints) is
+        // the file's failure too, not the service's.
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const context2d = canvas.getContext('2d');
+          if (!context2d) return null;
+          context2d.drawImage(image, 0, 0, width, height);
+          return canvas.toDataURL('image/png').replace(/^data:image\/png;base64,/, '');
+        } catch {
+          return null;
+        }
       },
       { source: Buffer.from(svg, 'utf8').toString('base64'), ...size }
     );
@@ -218,8 +224,13 @@ export async function rasterise(
 const timedOut = (error: unknown) =>
   error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
 
-/** Above this a file is not an icon, and is not read into memory to be drawn. */
+/**
+ * Above this a file is not an icon, and is not drawn. One that says its length
+ * is refused before it is read; one that does not, once read.
+ */
 const ICON_MAX_BYTES = 2 * 1024 ** 2;
+
+const tooLarge = () => iconError(502, 'the icon file is too large to be an icon');
 
 /**
  * The release's SVG of an icon: from the folder when one is given (laid out
@@ -237,7 +248,9 @@ export async function releaseSvg(
   const url = new URL(`${DOWNLOAD_ORIGIN}/${version}/icons/svg/${id}.svg`);
   if (files) {
     const answer = await localAnswer(files, url);
-    return answer.status === 200 ? answer.body.toString() : null;
+    if (answer.status !== 200) return null;
+    if (answer.body.length > ICON_MAX_BYTES) throw tooLarge();
+    return answer.body.toString();
   }
   let response: Response;
   try {
@@ -254,9 +267,18 @@ export async function releaseSvg(
       `the download site answered ${response.status}`
     );
   }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  if (bytes.length > ICON_MAX_BYTES)
-    throw iconError(502, 'the icon file is too large to be an icon');
+  if (Number(response.headers.get('content-length') ?? 0) > ICON_MAX_BYTES) throw tooLarge();
+  // The body is read under the same timeout as the headers, and can fail after
+  // them: the same answers, not a 500.
+  let bytes: Buffer;
+  try {
+    bytes = Buffer.from(await response.arrayBuffer());
+  } catch (error) {
+    throw timedOut(error)
+      ? iconError(504, 'the download site did not answer in time')
+      : iconError(502, 'the download site could not be read');
+  }
+  if (bytes.length > ICON_MAX_BYTES) throw tooLarge();
   return bytes.toString('utf8');
 }
 
@@ -288,7 +310,13 @@ export function releaseVersion(
         ? iconError(504, 'the content service did not say the release in time')
         : iconError(502, 'the content service could not be reached for the release');
     }
-    const text = response.ok ? (await response.text()).trim() : '';
+    let text = '';
+    try {
+      text = response.ok ? (await response.text()).trim() : '';
+    } catch (error) {
+      if (timedOut(error))
+        throw iconError(504, 'the content service did not say the release in time');
+    }
     if (!/^\d{1,4}$/.test(text)) {
       throw iconError(502, 'the content service did not say which release it serves');
     }
@@ -325,12 +353,16 @@ export interface IconDeps {
     get(key: string): Promise<Buffer | null>;
     put(key: string, bytes: Buffer): Promise<void>;
   };
+  /** Whether the SVGs come from a folder rather than the download site. */
+  local?: boolean;
 }
 
 /** The key of an icon's PNG: what decides its bytes, and so its ETag too. */
-export const iconKey = (version: string, id: string, height: number) =>
+export const iconKey = (version: string, id: string, height: number, local = false) =>
   createHash('sha256')
-    .update(JSON.stringify([ICON_KEY, version, id, height]))
+    // Where the SVG came from too, as a figure's key has it: a PNG drawn from
+    // a folder is not served as one drawn from the download site.
+    .update(JSON.stringify([ICON_KEY, version, id, height, ...(local ? ['files'] : [])]))
     .digest('hex');
 
 /** Icons' PNGs: from the cache, or drawn once however many ask at once. */
@@ -342,14 +374,20 @@ export class IconPngs {
     this.deps = deps;
   }
 
-  /** The key the PNG of `id` at `height` has today: its ETag. */
-  async key(id: string, height: number): Promise<string> {
-    return iconKey(await this.deps.version(), id, height);
-  }
-
-  async png(id: string, height: number): Promise<{ bytes: Buffer; cached: boolean; key: string }> {
+  /**
+   * The PNG of `id` at `height`, and its key, which is its ETag. Null bytes
+   * when `unless` is that key already: a browser holding the PNG is answered
+   * before anything is read or drawn. One release throughout, so the key
+   * cannot be one release's and the bytes another's.
+   */
+  async png(
+    id: string,
+    height: number,
+    unless?: string
+  ): Promise<{ bytes: Buffer | null; cached: boolean; key: string }> {
     const version = await this.deps.version();
-    const key = iconKey(version, id, height);
+    const key = iconKey(version, id, height, this.deps.local);
+    if (unless === key) return { bytes: null, cached: true, key };
     const cached = await this.deps.cache.get(key);
     if (cached) {
       return { bytes: cached, cached: true, key };

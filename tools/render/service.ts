@@ -206,14 +206,24 @@ function clamp(value: unknown, low: number, high: number, fallback: number) {
 // compared figure for figure with fresh ones (tools/render/reuse-compare.ts)
 // before reuse is turned on. RENDER_REUSE off is a fresh page per render.
 let browser: Browser | undefined;
+// One launch however many ask at once: figures and icons both ask, and two
+// launches at once left the first browser running, owned by nothing.
+let launching: Promise<Browser> | undefined;
 async function getBrowser() {
-  if (!browser?.isConnected()) {
-    browser = await chromium.launch();
-    // Every held page was the old browser's: given one, a figure would fail
-    // where a fresh page draws it (spec 018, data-model Replacement).
-    if (REUSE) browser.on('disconnected', () => void pages.replaceAll('browser'));
-  }
-  return browser;
+  if (browser?.isConnected()) return browser;
+  launching ??= chromium
+    .launch()
+    .then((launched) => {
+      browser = launched;
+      // Every held page was the old browser's: given one, a figure would fail
+      // where a fresh page draws it (spec 018, data-model Replacement).
+      if (REUSE) launched.on('disconnected', () => void pages.replaceAll('browser'));
+      return launched;
+    })
+    .finally(() => {
+      launching = undefined;
+    });
+  return launching;
 }
 
 const VIEWPORT = { width: 1600, height: 1000 };
@@ -920,6 +930,7 @@ const icons = new IconPngs({
     get: (key) => fromCache(key, 'png'),
     put: (key, bytes) => toCache(key, 'png', bytes),
   },
+  local: Boolean(FILES),
 });
 
 const iconRoute = async (req: Request<{ file: string }>, res: Response) => {
@@ -930,10 +941,9 @@ const iconRoute = async (req: Request<{ file: string }>, res: Response) => {
   }
   const { id, height } = asked;
   try {
-    // The key is the ETag, and is known from the release alone: a browser
-    // holding this PNG is answered before anything is read or drawn.
-    const etag = `"${await icons.key(id, height)}"`;
-    res.setHeader('ETag', etag);
+    const match = /^"([0-9a-f]{64})"$/.exec(req.headers['if-none-match'] ?? '');
+    const { bytes, cached, key } = await icons.png(id, height, match?.[1]);
+    res.setHeader('ETag', `"${key}"`);
     // An hour, and public: a PNG is the same for everyone and changes only
     // with the release, and an icon at the wrong release for an hour after
     // one is published is no harm. A figure's `no-cache` (above) is for files
@@ -941,8 +951,7 @@ const iconRoute = async (req: Request<{ file: string }>, res: Response) => {
     res.setHeader('Cache-Control', 'public, max-age=3600');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Disposition, X-Render-Cache');
-    if (req.headers['if-none-match'] === etag) return res.status(304).end();
-    const { bytes, cached } = await icons.png(id, height);
+    if (bytes === null) return res.status(304).end();
     res.setHeader('Content-Type', 'image/png');
     res.setHeader('X-Render-Cache', cached ? 'hit' : 'miss');
     res.setHeader('Content-Disposition', `inline; filename="${id}.png"`);

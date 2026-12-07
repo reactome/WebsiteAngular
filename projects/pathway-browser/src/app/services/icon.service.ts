@@ -62,9 +62,18 @@ export class IconService {
 
   private readonly iconBase = computed(() => iconArtworkBase(this.general.current()));
 
-  /** The base, once it is known: the first that is not null. */
-  private readonly iconBase$ = toObservable(this.iconBase).pipe(
-    filter((base): base is string => base !== null),
+  /**
+   * The base, once it is known; false when it cannot be, the release having
+   * failed to resolve: an icon is then no icon rather than a wait without end.
+   */
+  private readonly iconBase$ = toObservable(
+    computed(() => {
+      const base = this.iconBase();
+      if (base !== null) return base;
+      return this.general.version.status() === 'error' ? false : null;
+    })
+  ).pipe(
+    filter((base): base is string | false => base !== null),
     take(1)
   );
 
@@ -276,9 +285,11 @@ export class IconService {
   }
 
   /** An icon's SVG, asked for once the release it belongs to is known. */
-  loadIcon(id: string): Observable<string> {
+  loadIcon(id: string): Observable<string | null> {
     return this.iconBase$.pipe(
-      switchMap((base) => this.http.get(`${base}/${id}.svg`, { responseType: 'text' }))
+      switchMap((base) =>
+        base === false ? of(null) : this.http.get(`${base}/${id}.svg`, { responseType: 'text' })
+      )
     );
   }
 
