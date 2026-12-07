@@ -39,6 +39,7 @@ import { of } from 'rxjs';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { IS_CURATOR, SHOW_DELTASIGNAL } from '../../environments/environment';
 import { FigureService } from '../details/tabs/description-tab/figure/figure.service';
+import { ResultsViewService } from '../details/tabs/result-tab/results-view.service';
 // angular-split 20 renamed IOutputData -> SplitGutterInteractionEvent; same
 // shape ({gutterNum, sizes}).
 import { SplitGutterInteractionEvent, AngularSplitModule } from 'angular-split';
@@ -129,6 +130,12 @@ export class ViewportComponent {
   public speciesService: SpeciesService = inject(SpeciesService);
   private interactorService: InteractorService = inject(InteractorService);
   private figure: FigureService = inject(FigureService);
+  /** The analysis results' List / Overview on a phone (spec 034, FR-030). */
+  private readonly resultsView = inject(ResultsViewService);
+  /** The details panel fills the content for the results' list on a phone. */
+  private readonly resultsListFills = computed(
+    () => this.isPhone() && this.resultsView.listFills()
+  );
   public analysis: AnalysisService = inject(AnalysisService);
   private readonly snackBar = inject(MatSnackBar);
   private loadFailureNotice: MatSnackBarRef<TextOnlySnackBar> | undefined;
@@ -497,7 +504,11 @@ export class ViewportComponent {
       });
     });
     inject(DestroyRef).onDestroy(() => this.loadFailureNotice?.dismiss());
-    effect(() => this.detailShare.set(this.figure.expanded() ? 100 : this.detailDraggedSize()));
+    effect(() =>
+      this.detailShare.set(
+        this.figure.expanded() || this.resultsListFills() ? 100 : this.detailDraggedSize()
+      )
+    );
     // An analysis's results get room: at a fifth of a laptop's height its
     // table showed its header and one row (second UI review). Not when the
     // reader has sized the panel. A phone too: its panel is the same split, and
@@ -512,7 +523,7 @@ export class ViewportComponent {
     });
     effect((onCleanup) => {
       if (this.dropdown() === null) {
-        this.detailShare.set(this.detailDraggedSize());
+        this.detailShare.set(untracked(this.resultsListFills) ? 100 : this.detailDraggedSize());
         this.detailVisible.set(true);
       } else {
         // Cancelled when the dropdown closes: a dropdown closed within the
@@ -697,6 +708,8 @@ export class ViewportComponent {
   onDetailMoved(share: number) {
     this.detailDragged = true;
     this.detailDraggedSize.set(share);
+    // A drag down from the results' list on a phone is a turn to the picture.
+    if (this.resultsListFills()) this.resultsView.view.set('overview');
   }
 
   /**

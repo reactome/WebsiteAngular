@@ -723,6 +723,18 @@ export class AnalysisService {
     );
   }
 
+  /**
+   * The identifier mapping CSV of every resource, the Download tab's
+   * "Identifier Mapping CSV" at TOTAL: the one place the analysis service
+   * says which submitted identifiers it found (`phone-results.ts` counts them).
+   */
+  identifierMapping(token: string): Observable<string> {
+    return this.http.get(
+      `${environment.host}/AnalysisService/download/${token}/entities/found/TOTAL/mapping.csv`,
+      { responseType: 'text' }
+    );
+  }
+
   foundEntities(
     pathway: string,
     token?: string,
