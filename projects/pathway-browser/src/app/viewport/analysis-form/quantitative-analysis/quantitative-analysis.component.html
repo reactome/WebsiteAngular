@@ -46,6 +46,8 @@
     (analysisReports)="analysis.gsaReports.set($event)"
     (analysisResult)="gsaFinished($event?.reactome_links?.[0]?.token)"
     [seeResultAction]="seeResultAction"
+    [phone]="isPhone()"
+    (closeForm)="closed.emit({ status: 'premature' })"
   />
 </div>
 

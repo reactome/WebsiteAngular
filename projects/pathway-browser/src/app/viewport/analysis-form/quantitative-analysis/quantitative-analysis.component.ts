@@ -7,6 +7,7 @@ import { MatButton } from '@angular/material/button';
 import { MatIcon } from '@angular/material/icon';
 import { MatTooltip } from '@angular/material/tooltip';
 import { TypeDescriptionComponent } from '../type-description/type-description.component';
+import { PhoneService } from '../../../shared/phone/phone';
 
 @Component({
   selector: 'cr-quantitative-analysis',
@@ -17,6 +18,8 @@ import { TypeDescriptionComponent } from '../type-description/type-description.c
 export class QuantitativeAnalysisComponent {
   private state: UrlStateService = inject(UrlStateService);
   public analysis: AnalysisService = inject(AnalysisService);
+  /** A phone: the GSA form lays itself out for one (spec 034, T034). */
+  readonly isPhone = inject(PhoneService).isPhone;
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();
