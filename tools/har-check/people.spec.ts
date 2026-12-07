@@ -3,16 +3,25 @@
  * The e2e recordings name placeholder people only (people.ts). The recorder
  * puts the placeholders in (scrub-people.ts, after every `npm run
  * e2e:record`); this refuses a recording that has a real name all the same,
- * whichever way it got there. It names the file and the JSON path, never the
- * value.
+ * whichever way it got there. It names the file and the JSON path (or the
+ * field), never the value.
  */
 import { createHash } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { isObject, parseJson, realPeopleInText, scrubText, type Json } from './people.ts';
-import { scrubRecordings } from './scrub-people.ts';
+import {
+  isObject,
+  parseJson,
+  PLACEHOLDER_PDF,
+  realPeopleInBody,
+  realPeopleInText,
+  scrubBody,
+  scrubText,
+  type Json,
+} from './people.ts';
+import { recordedBodies, scrubRecordings } from './scrub-people.ts';
 
 const HAR_DIR = path.join(import.meta.dirname, '..', '..', 'e2e', 'har');
 
@@ -27,38 +36,12 @@ function at(value: Json | undefined, ...keys: (string | number)[]): Json | undef
 }
 
 const readJson = (file: string): Json | undefined => parseJson(readFileSync(file, 'utf8'));
-const asText = (value: Json | undefined): string => (typeof value === 'string' ? value : '');
 
-/** Every recorded body in `dir`: kept beside a HAR, inline, or a probe's. */
-function bodies(dir: string): { where: string; text: string }[] {
-  const found: { where: string; text: string }[] = [];
-  const decode = (text: string, encoding: string) =>
-    encoding === 'base64' ? Buffer.from(text, 'base64').toString('utf8') : text;
-  for (const name of readdirSync(dir).sort()) {
-    const file = path.join(dir, name);
-    if (name.endsWith('.har')) {
-      const entries = at(readJson(file), 'log', 'entries');
-      (Array.isArray(entries) ? entries : []).forEach((entry, i) => {
-        const text = asText(at(entry, 'response', 'content', 'text'));
-        const encoding = asText(at(entry, 'response', 'content', 'encoding'));
-        if (text) found.push({ where: `${name} entry ${i}`, text: decode(text, encoding) });
-      });
-    } else if (name.endsWith('.api.json')) {
-      const probes = readJson(file);
-      for (const [asked, probe] of Object.entries(isObject(probes) ? probes : {})) {
-        const text = decode(asText(at(probe, 'body')), asText(at(probe, 'encoding')));
-        found.push({ where: `${name} ${asked}`, text });
-      }
-    } else {
-      // Any body: one that is not JSON names nobody here.
-      found.push({ where: name, text: readFileSync(file, 'utf8') });
-    }
-  }
-  return found;
-}
-
+/** Every name a recorded body in `dir` gives that is not a placeholder's, by where. */
 const realPeopleIn = (dir: string): string[] =>
-  bodies(dir).flatMap(({ where, text }) => realPeopleInText(text).map((at) => `${where} ${at}`));
+  recordedBodies(dir).flatMap(({ where, url, body }) =>
+    realPeopleInBody(url, body).map((found) => `${where} ${found}`)
+  );
 
 describe('the e2e recordings', () => {
   it('name placeholder people only', () => {
@@ -147,7 +130,7 @@ describe('placeholder people', () => {
       firstname: 'Placeholder',
       initial: 'P',
       surname: 'Person 20',
-      orcidId: '0000-0000-0000-0000',
+      orcidId: '0000-0000-0000-0020',
       project: 'Placeholder project',
       className: 'Person',
       schemaClass: 'Person',
@@ -192,13 +175,15 @@ describe('placeholder people', () => {
 
     const book = {
       dbId: 50,
-      displayName: '2001  Madeup A: Madeupish Things, Otherone, B',
+      displayName: '2001  Madeup Alma: Madeup Things, Otherone, B',
+      title: 'Madeup Things',
+      year: 2001,
       author: [{ dbId: 20, surname: 'Madeup', schemaClass: 'Person' }, 21],
       schemaClass: 'Book',
       inner: { dbId: 21, surname: 'Otherone', schemaClass: 'Person' },
     };
     expect(at(parseJson(scrubText(JSON.stringify(book))), 'displayName')).toBe(
-      '2001  Person 20 A: Madeupish Things, Person 21, B'
+      'Person 20, P, Person 21, P (2001) Madeup Things'
     );
 
     const icon = {
@@ -225,9 +210,79 @@ describe('placeholder people', () => {
     });
   });
 
-  it('refuse a Person field they do not know', () => {
-    const odd = { dbId: 5, schemaClass: 'Person', nickname: 'Al' };
-    expect(realPeopleInText(JSON.stringify(odd))).toEqual(['$.nickname']);
+  it('refuse a Person field they do not know, a list of names, and a person or edit with no class', () => {
+    const odd = { dbId: 5, schemaClass: 'Person', nickname: 'Al', aliases: ['Al', 'Bo'] };
+    expect(realPeopleInText(JSON.stringify(odd))).toEqual(['$.nickname', '$.aliases']);
+    const classless = {
+      created: { dateTime: '2001-02-03', displayName: 'Madeup, A, 2001-02-03', author: [] },
+      person: { dbId: '6', displayName: 'Madeup, A', orcidId: '0000-0002-1825-0097' },
+    };
+    expect(realPeopleInText(JSON.stringify(classless))).toEqual([
+      '$.created.displayName',
+      '$.person.displayName',
+      '$.person.orcidId',
+    ]);
+    expect(realPeopleInText(scrubText(JSON.stringify(classless)))).toEqual([]);
+  });
+
+  it("refuse anything shaped like an edit's name, wherever it is", () => {
+    const loose = { note: { text: 'Madeup, A, 2001-02-03' } };
+    expect(realPeopleInText(JSON.stringify(loose))).toEqual(['$.note.text']);
+  });
+
+  it("replace an expression dataset's citations", () => {
+    const dataset = { accession: 'E-X-1', citation: ['Madeup A, Otherone B et al'] };
+    expect(realPeopleInText(JSON.stringify(dataset))).toEqual(['$.citation']);
+    expect(at(parseJson(scrubText(JSON.stringify(dataset))), 'citation')).toEqual([
+      'Placeholder citation',
+    ]);
+  });
+
+  it('refuse to write a number differently from the answer', () => {
+    const exact = '{"score":1.0,"author":[{"dbId":2,"surname":"Madeup","schemaClass":"Person"}]}';
+    expect(() => scrubText(exact)).toThrow(/number/);
+  });
+});
+
+describe('placeholder people outside JSON', () => {
+  it("replace an SBML file's vCard creators", () => {
+    const sbml = Buffer.from(
+      '<sbml><vCard:N><vCard:Family>Madeup</vCard:Family><vCard:Given>Alma</vCard:Given></vCard:N>' +
+        '<vCard:EMAIL>alma@example.invalid</vCard:EMAIL><vCard:Orgname>An institute</vCard:Orgname></sbml>'
+    );
+    const url = 'http://h/ContentService/exporter/event/R-HSA-1.sbml';
+    expect(realPeopleInBody(url, sbml)).toEqual(['vCard:Family', 'vCard:Given', 'vCard:EMAIL']);
+    const scrubbed = scrubBody(url, sbml);
+    expect(realPeopleInBody(url, scrubbed)).toEqual([]);
+    expect(scrubbed.toString()).toBe(
+      '<sbml><vCard:N><vCard:Family>Person 1</vCard:Family><vCard:Given>Placeholder</vCard:Given></vCard:N>' +
+        '<vCard:EMAIL>placeholder@example.org</vCard:EMAIL><vCard:Orgname>An institute</vCard:Orgname></sbml>'
+    );
+  });
+
+  it("replace a static citation's authors, keeping the rest", () => {
+    const url = 'http://h/ContentService/citation/static/123';
+    const cited = Buffer.from('Madeup A, Otherone BC. A title. A journal. 2001;1(2) 3-4.');
+    expect(realPeopleInBody(url, cited)).toEqual(['authors']);
+    const scrubbed = scrubBody(url, cited);
+    expect(scrubbed.toString()).toBe('Person 1 P, Person 2 P. A title. A journal. 2001;1(2) 3-4.');
+    expect(realPeopleInBody(url, scrubbed)).toEqual([]);
+  });
+
+  it("replace an event's PDF with a placeholder one, still a PDF", () => {
+    const url = 'http://h/ContentService/exporter/document/event/R-HSA-1.pdf';
+    const pdf = Buffer.from('%PDF-1.4 made up, naming people');
+    expect(realPeopleInBody(url, pdf)).toEqual(['document']);
+    const scrubbed = scrubBody(url, pdf);
+    expect(scrubbed.toString('latin1')).toBe(PLACEHOLDER_PDF);
+    expect(scrubbed.subarray(0, 4).toString()).toBe('%PDF');
+    expect(scrubbed.length).toBeGreaterThan(1000);
+    expect(realPeopleInBody(url, scrubbed)).toEqual([]);
+  });
+
+  it('leave a body that is not text alone', () => {
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00]);
+    expect(scrubBody('http://h/ContentService/exporter/diagram/R-HSA-1.png', png)).toBe(png);
   });
 });
 
@@ -284,5 +339,14 @@ describe('scrubbing a recordings folder', () => {
     }
     // Again, and nothing changes.
     expect(scrubRecordings(dir)).toEqual({ files: 0, hars: 0, inline: 0, probes: 0, deleted: 0 });
+  });
+
+  it('stops before deleting anything when a HAR cannot be read', () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'scrub-people-'));
+    const body = JSON.stringify(answer);
+    writeFileSync(path.join(dir, 'old.json'), body);
+    writeFileSync(path.join(dir, 'a.har'), '{"log": {"entries": [');
+    expect(() => scrubRecordings(dir)).toThrow(/not a HAR/);
+    expect(readdirSync(dir).sort()).toEqual(['a.har', 'old.json']);
   });
 });

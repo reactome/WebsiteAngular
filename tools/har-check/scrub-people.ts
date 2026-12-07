@@ -12,13 +12,15 @@
  * deleted once nothing points at it. A recorded Content-Length is set to the
  * new length (one for a compressed body is left: replay drops both). Inline
  * bodies and the probe recordings beside the HARs (`.api.json`) are rewritten
- * in place. Prints counts, never a name.
+ * in place. A HAR that cannot be read stops the run before anything is
+ * deleted: the bodies it points at could not be told apart from orphans.
+ * Prints counts, never a name.
  */
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { isEntry } from '../../scripts/is-entry.mjs';
-import { isObject, parseJson, scrubText, type Json, type JsonObject } from './people.ts';
+import { isObject, parseJson, scrubBody, type Json, type JsonObject } from './people.ts';
 
 export interface Scrubbed {
   /** Bodies kept beside the HARs that changed, so were renamed. */
@@ -33,12 +35,15 @@ export interface Scrubbed {
   deleted: number;
 }
 
-const sha1 = (text: string): string => createHash('sha1').update(text).digest('hex');
-
-/** A recording's JSON, or nothing when the file is not JSON. */
-function readJson(file: string): Json | undefined {
-  return parseJson(readFileSync(file, 'utf8'));
+/** One recorded body: where it is, the request it answered, and its bytes. */
+export interface Recorded {
+  where: string;
+  /** The request's URL; empty for a body no HAR points at. */
+  url: string;
+  body: Buffer;
 }
+
+const sha1 = (bytes: Buffer): string => createHash('sha1').update(bytes).digest('hex');
 
 /** The objects in an array, or none. */
 const objectsIn = (value: Json | undefined): JsonObject[] =>
@@ -47,15 +52,73 @@ const objectsIn = (value: Json | undefined): JsonObject[] =>
 const text = (value: Json | undefined): string | undefined =>
   typeof value === 'string' ? value : undefined;
 
-/** Text that may be base64, scrubbed and encoded as it was; undefined if unchanged. */
-function scrubEncoded(text: string, encoding: string | undefined): string | undefined {
-  const base64 = encoding === 'base64';
-  const plain = base64 ? Buffer.from(text, 'base64').toString('utf8') : text;
-  // Base64 that is not UTF-8 is not JSON either: leave it.
-  if (base64 && Buffer.from(plain, 'utf8').toString('base64') !== text) return undefined;
-  const scrubbed = scrubText(plain);
-  if (scrubbed === plain) return undefined;
-  return base64 ? Buffer.from(scrubbed, 'utf8').toString('base64') : scrubbed;
+/** A HAR's entries; a HAR that is not one stops everything. */
+function entriesOf(file: string): { har: Json; entries: JsonObject[] } {
+  const har = parseJson(readFileSync(file, 'utf8'));
+  const log = isObject(har) ? har['log'] : undefined;
+  const entries = isObject(log) ? log['entries'] : undefined;
+  if (har === undefined || !Array.isArray(entries)) {
+    throw new Error(`${path.basename(file)} is not a HAR; nothing was deleted`);
+  }
+  return { har, entries: objectsIn(entries) };
+}
+
+/** An entry's URL, and its response and content when it has both. */
+function partsOf(entry: JsonObject) {
+  const request = entry['request'];
+  const response = entry['response'];
+  const content = isObject(response) ? response['content'] : undefined;
+  const url = (isObject(request) && text(request['url'])) || '';
+  return isObject(response) && isObject(content) ? { url, response, content } : undefined;
+}
+
+/** A probe's URL, from its key (`GET /path?query`). */
+const probeUrl = (asked: string): string => `http://recorded${asked.split(' ')[1] ?? ''}`;
+
+const decode = (body: string, encoding: string | undefined): Buffer =>
+  Buffer.from(body, encoding === 'base64' ? 'base64' : 'utf8');
+const encode = (bytes: Buffer, encoding: string | undefined): string =>
+  bytes.toString(encoding === 'base64' ? 'base64' : 'utf8');
+
+/** Every body recorded in `dir`: beside a HAR, inline in one, a probe's, or no one's. */
+export function recordedBodies(dir: string): Recorded[] {
+  const found: Recorded[] = [];
+  const referenced = new Set<string>();
+  const names = readdirSync(dir).sort();
+  for (const name of names.filter((f) => f.endsWith('.har'))) {
+    entriesOf(path.join(dir, name)).entries.forEach((entry, i) => {
+      const parts = partsOf(entry);
+      if (!parts) return;
+      const file = text(parts.content['_file']);
+      const inline = text(parts.content['text']);
+      if (file) {
+        referenced.add(file);
+        if (existsSync(path.join(dir, file))) {
+          found.push({ where: file, url: parts.url, body: readFileSync(path.join(dir, file)) });
+        }
+      } else if (inline) {
+        const body = decode(inline, text(parts.content['encoding']));
+        found.push({ where: `${name} entry ${i}`, url: parts.url, body });
+      }
+    });
+  }
+  for (const name of names.filter((f) => f.endsWith('.api.json'))) {
+    const probes = parseJson(readFileSync(path.join(dir, name), 'utf8'));
+    for (const [asked, probe] of Object.entries(isObject(probes) ? probes : {})) {
+      const body = isObject(probe) ? text(probe['body']) : undefined;
+      if (!isObject(probe) || body === undefined) continue;
+      found.push({
+        where: `${name} ${asked}`,
+        url: probeUrl(asked),
+        body: decode(body, text(probe['encoding'])),
+      });
+    }
+  }
+  for (const name of names) {
+    if (/\.(har|api\.json|stubs)$/.test(name) || referenced.has(name)) continue;
+    found.push({ where: name, url: '', body: readFileSync(path.join(dir, name)) });
+  }
+  return found;
 }
 
 /** The length a body now has, where the recording declared one and replay could read it. */
@@ -70,42 +133,46 @@ function setLength(response: JsonObject, bytes: number): void {
 
 export function scrubRecordings(dir: string): Scrubbed {
   const counts: Scrubbed = { files: 0, hars: 0, inline: 0, probes: 0, deleted: 0 };
-  /** Old body name to new, or to itself when it names nobody. */
+  const names = readdirSync(dir).sort();
+  // Every HAR read before anything is written: one that cannot be read stops the run.
+  const hars = names
+    .filter((f) => f.endsWith('.har'))
+    .map((name) => ({ file: path.join(dir, name), ...entriesOf(path.join(dir, name)) }));
+
+  /** What a body file becomes when it answers `url`, by `url` and name. */
   const renamed = new Map<string, string>();
-  const bodyName = (name: string): string => {
-    const known = renamed.get(name);
+  const replaced = new Set<string>();
+  const bodyName = (url: string, name: string): string => {
+    const key = `${url}\n${name}`;
+    const known = renamed.get(key);
     if (known !== undefined) return known;
     const file = path.join(dir, name);
     let target = name;
     if (existsSync(file)) {
-      const text = readFileSync(file, 'utf8');
-      const scrubbed = scrubText(text);
-      if (scrubbed !== text) {
+      const body = readFileSync(file);
+      const scrubbed = scrubBody(url, body);
+      if (!scrubbed.equals(body)) {
         target = `${sha1(scrubbed)}${path.extname(name)}`;
         writeFileSync(path.join(dir, target), scrubbed);
-        counts.files += 1;
+        replaced.add(name);
       }
     }
-    renamed.set(name, target);
+    renamed.set(key, target);
     return target;
   };
 
   const referenced = new Set<string>();
-  const names = readdirSync(dir).sort();
-  for (const name of names.filter((f) => f.endsWith('.har'))) {
-    const file = path.join(dir, name);
-    const har = readJson(file);
-    const log = isObject(har) ? har['log'] : undefined;
+  for (const { file, har, entries } of hars) {
     let changed = false;
-    for (const entry of objectsIn(isObject(log) ? log['entries'] : undefined)) {
-      const response = entry['response'];
-      const content = isObject(response) ? response['content'] : undefined;
-      if (!isObject(response) || !isObject(content)) continue;
+    for (const entry of entries) {
+      const parts = partsOf(entry);
+      if (!parts) continue;
+      const { url, response, content } = parts;
       const body = text(content['_file']);
       const inline = text(content['text']);
       const encoding = text(content['encoding']);
       if (body) {
-        const target = bodyName(body);
+        const target = bodyName(url, body);
         if (target !== body) {
           content['_file'] = target;
           setLength(response, readFileSync(path.join(dir, target)).length);
@@ -113,15 +180,11 @@ export function scrubRecordings(dir: string): Scrubbed {
         }
         referenced.add(target);
       } else if (inline) {
-        const scrubbed = scrubEncoded(inline, encoding);
-        if (scrubbed !== undefined) {
-          content['text'] = scrubbed;
-          setLength(
-            response,
-            encoding === 'base64'
-              ? Buffer.from(scrubbed, 'base64').length
-              : Buffer.byteLength(scrubbed)
-          );
+        const before = decode(inline, encoding);
+        const after = scrubBody(url, before);
+        if (!after.equals(before)) {
+          content['text'] = encode(after, encoding);
+          setLength(response, after.length);
           counts.inline += 1;
           changed = true;
         }
@@ -133,24 +196,27 @@ export function scrubRecordings(dir: string): Scrubbed {
     }
   }
 
-  for (const [from, to] of renamed) {
-    if (from !== to && !referenced.has(from) && existsSync(path.join(dir, from))) {
-      unlinkSync(path.join(dir, from));
+  counts.files = replaced.size;
+  for (const name of replaced) {
+    if (!referenced.has(name) && existsSync(path.join(dir, name))) {
+      unlinkSync(path.join(dir, name));
       counts.deleted += 1;
     }
   }
 
   for (const name of names.filter((f) => f.endsWith('.api.json'))) {
     const file = path.join(dir, name);
-    const probes = readJson(file);
+    const probes = parseJson(readFileSync(file, 'utf8'));
     if (!isObject(probes)) continue;
     let changed = false;
-    for (const probe of Object.values(probes)) {
+    for (const [asked, probe] of Object.entries(probes)) {
       const body = isObject(probe) ? text(probe['body']) : undefined;
       if (!isObject(probe) || body === undefined) continue;
-      const scrubbed = scrubEncoded(body, text(probe['encoding']));
-      if (scrubbed !== undefined) {
-        probe['body'] = scrubbed;
+      const encoding = text(probe['encoding']);
+      const before = decode(body, encoding);
+      const after = scrubBody(probeUrl(asked), before);
+      if (!after.equals(before)) {
+        probe['body'] = encode(after, encoding);
         changed = true;
       }
     }

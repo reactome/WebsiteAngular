@@ -2,17 +2,22 @@
  * Placeholder people in the e2e recordings.
  *
  * The recordings in e2e/har are real ContentService answers, and those name
- * real people: every Person (authors of the cited papers, the curators and
- * reviewers of each event), the people the contents pages list (the same
- * fields with no class: `authors`, `reviewers`, `editors`, `person`), every
- * InstanceEdit, whose displayName is its authors' names and a date, a
- * Book's displayName, which starts with its authors, and an icon's curator
- * and designer. This repository is public, and its test data names
- * placeholder people only. So every person becomes `Person <dbId>`
- * (firstname "Placeholder", initial "P"), every InstanceEdit's name is
- * rebuilt from its authors' placeholders, its date kept, a Book's authors
- * are swapped for theirs in its displayName, and an icon's people become
- * fixed placeholders.
+ * real people. This repository is public, and its test data names
+ * placeholder people only. What is replaced, by where it was found:
+ *
+ * - every Person, and the same fields with no class (the contents pages'
+ *   `authors`, `reviewers`, `editors`, `person`): `Person <dbId>`,
+ *   firstname "Placeholder", initial "P", an ORCID-shaped iD made from the
+ *   dbId that no one has, a placeholder project; contact details dropped;
+ * - every InstanceEdit's name ("Surname, I, date"): its authors'
+ *   placeholders, the date kept;
+ * - a Book's displayName, which starts with its authors: rebuilt from their
+ *   placeholders, its year and its title;
+ * - an icon's curator and designer, and an expression dataset's citations:
+ *   fixed placeholders;
+ * - outside JSON: an SBML file's vCard creators, a static citation's author
+ *   list, and an event's PDF, which lists its authors and reviewers in a form
+ *   nothing here can rewrite, so the whole document is a placeholder one.
  *
  * Keyed by dbId, so one person is the same placeholder in every answer and
  * every recording, and a re-recording gives them the same one again. The
@@ -21,8 +26,6 @@
  *
  * Free text that cites people (summations, paper titles, an edit's note) is
  * not rewritten: it is not a name field, and the site shows it as text.
- * Neither is a Book's displayName checked: once its authors are
- * placeholders, nothing says which words were theirs.
  *
  * Used by the recorder (scrub-people.ts, run by scripts/record-e2e.mjs) and
  * by the check that refuses a recording with a real name (people.spec.ts).
@@ -31,14 +34,24 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 
-export const PLACEHOLDER_FIRSTNAME = 'Placeholder';
-export const PLACEHOLDER_INITIAL = 'P';
-export const PLACEHOLDER_PROJECT = 'Placeholder project';
-/** Shaped like an ORCID iD, and not one: its check digit should be 1. */
-export const PLACEHOLDER_ORCID = '0000-0000-0000-0000';
-export const PLACEHOLDER_CURATOR = 'Placeholder Curator';
-export const PLACEHOLDER_DESIGNER = 'Placeholder Designer';
-export const PLACEHOLDER_URL = 'https://example.org/';
+const PLACEHOLDER_FIRSTNAME = 'Placeholder';
+const PLACEHOLDER_INITIAL = 'P';
+const PLACEHOLDER_PROJECT = 'Placeholder project';
+/**
+ * An iD shaped like ORCID's for each person, from their dbId, so two people's
+ * links stay apart. ORCID issues none beginning 0000-0000.
+ */
+const placeholderOrcid = (dbId: number): string =>
+  `0000-${String(dbId)
+    .padStart(12, '0')
+    .replace(/(\d{4})(\d{4})(\d{4})/, '$1-$2-$3')}`;
+/** An iD for someone with no dbId here (an icon's curator). */
+const PLACEHOLDER_ORCID = placeholderOrcid(0);
+const PLACEHOLDER_CITATION = 'Placeholder citation';
+const PLACEHOLDER_EMAIL = 'placeholder@example.org';
+const PLACEHOLDER_CURATOR = 'Placeholder Curator';
+const PLACEHOLDER_DESIGNER = 'Placeholder Designer';
+const PLACEHOLDER_URL = 'https://example.org/';
 /** An icon's people, as the search and icon answers give them. */
 const ICON_PEOPLE: Record<string, string> = {
   iconCuratorName: PLACEHOLDER_CURATOR,
@@ -49,7 +62,7 @@ const ICON_PEOPLE: Record<string, string> = {
 /** An InstanceEdit none of whose authors is in the answer. */
 const UNKNOWN_AUTHOR = 'Person 0, P';
 
-export const placeholderSurname = (dbId: number): string => `Person ${dbId}`;
+const placeholderSurname = (dbId: number): string => `Person ${dbId}`;
 const placeholderName = (dbId: number): string =>
   `${placeholderSurname(dbId)}, ${PLACEHOLDER_INITIAL}`;
 
@@ -85,8 +98,17 @@ const isPerson = (value: JsonObject): boolean => {
   return (
     kind === 'Person' ||
     (kind === undefined &&
-      typeof value['dbId'] === 'number' &&
-      typeof value['surname'] === 'string')
+      'dbId' in value &&
+      ['surname', 'firstname', 'initial', 'orcidId', 'eMailAddress'].some((key) => key in value))
+  );
+};
+
+/** An InstanceEdit, or the same fields with no class. */
+const isEdit = (value: JsonObject): boolean => {
+  const kind = classOf(value);
+  return (
+    kind === 'InstanceEdit' ||
+    (kind === undefined && typeof value['dateTime'] === 'string' && Array.isArray(value['author']))
   );
 };
 
@@ -119,21 +141,6 @@ function peopleByRef(doc: Json): Map<string, number> {
   return byRef;
 }
 
-/** Each person's surname, by dbId, before any is replaced. */
-function surnames(doc: Json): Map<number, string> {
-  const found = new Map<number, string>();
-  for (const one of objects(doc)) {
-    const dbId = one['dbId'];
-    const surname = one['surname'];
-    if (isPerson(one) && typeof dbId === 'number' && typeof surname === 'string' && surname) {
-      found.set(dbId, surname);
-    }
-  }
-  return found;
-}
-
-const escape = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
 /** The dbId of an edit's author, written out or by reference. */
 function authorId(author: Json, byRef: Map<string, number>): number | undefined {
   if (typeof author === 'number') return author;
@@ -147,11 +154,16 @@ function authorId(author: Json, byRef: Map<string, number>): number | undefined 
 function scrubPerson(person: JsonObject): void {
   const dbId = person['dbId'];
   // A Person with no dbId and no name (a count by class, say) has nothing to hide.
-  const id = typeof dbId === 'number' ? dbId : 0;
+  const id = typeof dbId === 'number' ? dbId : Number(dbId) || 0;
   for (const [key, value] of Object.entries(person)) {
     if (PERSON_KEYS_KEPT.has(key)) continue;
     if (PERSON_KEYS_DROPPED.has(key)) {
       delete person[key];
+      continue;
+    }
+    if (Array.isArray(value)) {
+      // Names in a list: each one a placeholder.
+      person[key] = value.map((one) => (typeof one === 'string' ? placeholderName(id) : one));
       continue;
     }
     if (typeof value !== 'string') continue;
@@ -163,7 +175,7 @@ function scrubPerson(person: JsonObject): void {
           : key === 'initial'
             ? PLACEHOLDER_INITIAL
             : key === 'orcidId'
-              ? PLACEHOLDER_ORCID
+              ? placeholderOrcid(id)
               : key === 'project'
                 ? PLACEHOLDER_PROJECT
                 : placeholderName(id);
@@ -183,22 +195,26 @@ function scrubEdit(edit: JsonObject, byRef: Map<string, number>): void {
 }
 
 /**
- * A Book's displayName with its authors' placeholders for their surnames:
- * Java writes the authors first, then the year and title.
+ * A Book's displayName, which Java starts with its authors: rebuilt from
+ * their placeholders, the year and the title, never searched for their
+ * names (a title word can be a surname, and a first name would be missed).
  */
-function scrubBook(book: JsonObject, byRef: Map<string, number>, known: Map<number, string>): void {
-  const name = book['displayName'];
+function scrubBook(book: JsonObject, byRef: Map<string, number>): void {
   const authors = book['author'];
-  if (typeof name !== 'string' || !Array.isArray(authors)) return;
-  let scrubbed = name;
-  for (const author of authors) {
-    const dbId = authorId(author, byRef);
-    const surname = dbId === undefined ? undefined : known.get(dbId);
-    if (dbId === undefined || surname === undefined) continue;
-    const word = new RegExp(`(?<![\\p{L}])${escape(surname)}(?![\\p{L}])`, 'gu');
-    scrubbed = scrubbed.replace(word, placeholderSurname(dbId));
-  }
-  book['displayName'] = scrubbed;
+  if (typeof book['displayName'] !== 'string' || !Array.isArray(authors)) return;
+  const names = authors
+    .map((one) => authorId(one, byRef))
+    .filter((one): one is number => one !== undefined)
+    .map(placeholderName);
+  const year = book['year'];
+  const title = book['title'];
+  book['displayName'] = [
+    names.length ? names.join(', ') : UNKNOWN_AUTHOR,
+    typeof year === 'number' ? `(${year})` : '',
+    typeof title === 'string' ? title : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 }
 
 function scrubIcon(icon: JsonObject): void {
@@ -207,19 +223,25 @@ function scrubIcon(icon: JsonObject): void {
   }
 }
 
-/** Puts placeholders in place of every person a parsed answer names, in place. */
-export function scrubDocument(doc: Json): void {
-  const byRef = peopleByRef(doc);
-  const known = surnames(doc);
-  // Books first: their names are found by the surnames they replace.
-  for (const one of objects(doc)) {
-    if (classOf(one) === 'Book') scrubBook(one, byRef, known);
+/** An expression dataset's citations ("Surname A, Surname B, … et al"). */
+function scrubCitations(dataset: JsonObject): void {
+  const citations = dataset['citation'];
+  if (Array.isArray(citations)) {
+    dataset['citation'] = citations.map((one) =>
+      typeof one === 'string' ? PLACEHOLDER_CITATION : one
+    );
   }
+}
+
+/** Puts placeholders in place of every person a parsed answer names, in place. */
+function scrubDocument(doc: Json): void {
+  const byRef = peopleByRef(doc);
   for (const one of objects(doc)) {
-    const kind = classOf(one);
     if (isPerson(one)) scrubPerson(one);
-    else if (kind === 'InstanceEdit') scrubEdit(one, byRef);
+    else if (isEdit(one)) scrubEdit(one, byRef);
+    else if (classOf(one) === 'Book') scrubBook(one, byRef);
     scrubIcon(one);
+    scrubCitations(one);
   }
 }
 
@@ -243,7 +265,101 @@ export function scrubText(text: string): string {
   const before = JSON.stringify(doc);
   scrubDocument(doc);
   const after = JSON.stringify(doc);
-  return after === before ? text : after;
+  if (after === before) return text;
+  // Written out again, a number can change (1.0 is 1; a long integer loses
+  // digits), and the page would read a value the server never sent.
+  if (numbers(after).join() !== numbers(text).join()) {
+    throw new Error('placing people would change a number in this answer: rewrite it by hand');
+  }
+  return after;
+}
+
+/** The numbers in JSON text, as written, strings left out. */
+const numbers = (text: string): string[] =>
+  text.replace(/"(?:[^"\\]|\\.)*"/g, '""').match(/-?\d+(\.\d+)?([eE][-+]?\d+)?/g) ?? [];
+
+/** A minimal PDF of one page, its offsets right, that says what it is. */
+function placeholderPdf(): string {
+  const lines = [
+    'A placeholder for a recorded event document.',
+    'The document the service sent names the people who wrote and reviewed',
+    'the event, and this repository is public, so the recording keeps this',
+    'in its place (tools/har-check/people.ts). A test of the download sees',
+    'a PDF of its own size; one that reads the document has to stub it.',
+  ];
+  const text = lines.map((line, i) => `BT /F1 11 Tf 72 ${720 - i * 16} Td (${line}) Tj ET`);
+  const stream = text.join('\n');
+  const objects = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objects.map((body, i) => {
+    const at = pdf.length;
+    pdf += `${i + 1} 0 obj\n${body}\nendobj\n`;
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  pdf += offsets.map((at) => `${String(at).padStart(10, '0')} 00000 n \n`).join('');
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return pdf;
+}
+
+export const PLACEHOLDER_PDF = placeholderPdf();
+
+/** An event's document: a PDF that names its authors and reviewers. */
+const EVENT_DOCUMENT = /\/ContentService\/exporter\/document\//;
+/** A static citation: "Surname AB, Surname CD. Title. Journal …". */
+const STATIC_CITATION = /\/ContentService\/citation\/static\//;
+const CITED_AUTHORS = /^Person \d+ P(, Person \d+ P)*$/;
+const VCARD = /<vCard:(Family|Given|EMAIL)>([^<]*)<\/vCard:\1>/g;
+
+/** A static citation with its authors, up to the first ". ", as placeholders. */
+function scrubCitation(text: string): string {
+  const end = text.indexOf('. ');
+  if (end < 0) return text;
+  const authors = text.slice(0, end);
+  if (CITED_AUTHORS.test(authors)) return text;
+  const count = authors.split(', ').length;
+  const names = Array.from({ length: count }, (_, i) => `Person ${i + 1} P`).join(', ');
+  return names + text.slice(end);
+}
+
+/** An SBML file's creators (vCard), numbered in the order they are written. */
+function scrubVcards(text: string): string {
+  let family = 0;
+  return text.replace(VCARD, (_, field: string) => {
+    const value =
+      field === 'Family'
+        ? `Person ${++family}`
+        : field === 'Given'
+          ? PLACEHOLDER_FIRSTNAME
+          : PLACEHOLDER_EMAIL;
+    return `<vCard:${field}>${value}</vCard:${field}>`;
+  });
+}
+
+/**
+ * A recorded body, as the backend sent it for `url`, with placeholder people:
+ * the same bytes when it names nobody.
+ */
+export function scrubBody(url: string, body: Buffer): Buffer {
+  if (EVENT_DOCUMENT.test(url)) {
+    return body.toString('latin1') === PLACEHOLDER_PDF
+      ? body
+      : Buffer.from(PLACEHOLDER_PDF, 'latin1');
+  }
+  const text = body.toString('utf8');
+  // Not text: no JSON, citation or vCard in it to rewrite.
+  if (!Buffer.from(text, 'utf8').equals(body)) return body;
+  let scrubbed = scrubText(text);
+  if (STATIC_CITATION.test(url)) scrubbed = scrubCitation(scrubbed);
+  if (scrubbed.includes('<vCard:')) scrubbed = scrubVcards(scrubbed);
+  return scrubbed === text ? body : Buffer.from(scrubbed, 'utf8');
 }
 
 const SURNAME = /^Person \d+$/;
@@ -257,9 +373,11 @@ const PERSON_VALUES: Record<string, (value: string) => boolean> = {
   name: (value) => NAME.test(value),
   firstname: (value) => value === PLACEHOLDER_FIRSTNAME,
   initial: (value) => value === PLACEHOLDER_INITIAL,
-  orcidId: (value) => value === PLACEHOLDER_ORCID,
   project: (value) => value === PLACEHOLDER_PROJECT,
 };
+
+/** Anything shaped like an edit's name ("Surname, I, 2001-02-03"), wherever it is. */
+const LOOKS_LIKE_EDIT = /^[^,]{1,80}, [\p{Lu}][\p{L}.\- ]{0,10}, \d{4}-\d\d-\d\d/u;
 
 /**
  * Where a parsed answer names someone other than a placeholder: a path for
@@ -267,7 +385,7 @@ const PERSON_VALUES: Record<string, (value: string) => boolean> = {
  * Person field this does not know is refused too, so a new one is looked at
  * before it is let through. Paths only, never the value.
  */
-export function realPeople(doc: Json): string[] {
+function realPeople(doc: Json): string[] {
   const found: string[] = [];
   const walk = (value: Json, at: string): void => {
     if (Array.isArray(value)) {
@@ -275,17 +393,34 @@ export function realPeople(doc: Json): string[] {
       return;
     }
     if (!isObject(value)) return;
-    const kind = classOf(value);
     const person = isPerson(value);
+    const edit = isEdit(value);
+    const dbId = value['dbId'];
+    const id = typeof dbId === 'number' ? dbId : Number(dbId) || 0;
     for (const [key, one] of Object.entries(value)) {
       if (person && !PERSON_KEYS_KEPT.has(key)) {
-        const allowed = PERSON_VALUES[key];
-        if (PERSON_KEYS_DROPPED.has(key) || (typeof one === 'string' && !allowed?.(one))) {
+        const allowed =
+          key === 'orcidId'
+            ? (orcid: string) => orcid === placeholderOrcid(id)
+            : PERSON_VALUES[key];
+        const strings = Array.isArray(one) ? one : [one];
+        // A key this does not know, or a value that is not a placeholder's:
+        // a new field is looked at before it is let through.
+        if (
+          PERSON_KEYS_DROPPED.has(key) ||
+          allowed === undefined ||
+          strings.some((name) => typeof name !== 'string' || !allowed(name))
+        ) {
           found.push(`${at}.${key}`);
         }
       }
-      if (kind === 'InstanceEdit' && key === 'displayName' && typeof one === 'string') {
+      if (edit && key === 'displayName' && typeof one === 'string') {
         if (!EDIT_NAME.test(one)) found.push(`${at}.${key}`);
+      } else if (typeof one === 'string' && LOOKS_LIKE_EDIT.test(one) && !EDIT_NAME.test(one)) {
+        found.push(`${at}.${key}`);
+      }
+      if (key === 'citation' && Array.isArray(one)) {
+        if (one.some((cited) => cited !== PLACEHOLDER_CITATION)) found.push(`${at}.${key}`);
       }
       const iconPerson = ICON_PEOPLE[key];
       if (iconPerson !== undefined && typeof one === 'string' && one !== iconPerson) {
@@ -302,4 +437,29 @@ export function realPeople(doc: Json): string[] {
 export function realPeopleInText(text: string): string[] {
   const doc = parseJson(text);
   return doc === undefined ? [] : realPeople(doc);
+}
+
+/**
+ * Where a recorded body for `url` names someone other than a placeholder:
+ * JSON paths, `vCard:Family` and the like, `authors`, or `document`. A body
+ * kept with no request to say what it answered (`url` empty) is checked by
+ * what it holds.
+ */
+export function realPeopleInBody(url: string, body: Buffer): string[] {
+  if (EVENT_DOCUMENT.test(url)) {
+    return body.toString('latin1') === PLACEHOLDER_PDF ? [] : ['document'];
+  }
+  const text = body.toString('utf8');
+  const found = realPeopleInText(text);
+  if (STATIC_CITATION.test(url) && !CITED_AUTHORS.test(text.slice(0, text.indexOf('. ')))) {
+    found.push('authors');
+  }
+  for (const [, field, value] of text.matchAll(VCARD)) {
+    const placeholder =
+      field === 'Family'
+        ? /^Person \d+$/.test(value ?? '')
+        : value === (field === 'Given' ? PLACEHOLDER_FIRSTNAME : PLACEHOLDER_EMAIL);
+    if (!placeholder) found.push(`vCard:${field}`);
+  }
+  return found;
 }
