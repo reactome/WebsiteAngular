@@ -189,3 +189,12 @@ mat-tab-body {
     }
   }
 }
+
+// A phone (spec 034, T033, FR-003): the form no taller than what is visible
+// under the top bar, by the dynamic viewport (Safari's toolbars shown or not),
+// so a step's footer, stuck to the form's bottom, is on the screen.
+@media (max-width: phone.$phone-width) {
+  :host {
+    max-height: calc(100dvh - var(--top-bar-height, 60px));
+  }
+}

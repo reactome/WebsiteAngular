@@ -1,0 +1,74 @@
+// The analysis form's steps on a phone (spec 034, T033), shared by the types
+// that have them (Qualitative, Species, Tissue; the GSA form is its own):
+// included at the top level of a type's styles, inside its phone query.
+//
+// - Previous, Close and Next stay at the bottom of what is visible (FR-003):
+//   stuck to the bottom of the type's scrolling form, whose bottom is the
+//   visible screen's (the form is no taller than `100dvh` under the top bar,
+//   analysis-form.component.scss), and padded clear of the home indicator.
+//   Their background, across the form's side padding, hides what scrolls
+//   under them. The form leaves out its own bottom padding, so the footer
+//   sits in the same place scrolled or not, and the steps fill the form, so
+//   it is at the bottom of a short step too.
+// - The steps' header: each step's name under its number
+//   (`labelPosition="bottom"` on the `mat-stepper`), the steps sharing the
+//   width with little room around them, so "Options" and "Analysis" are whole
+//   at 320 px rather than cut short or run into the lines between them.
+//
+// `$gutter` is the type's own padding.
+@mixin steps($gutter: 20px) {
+  :host {
+    padding-bottom: 0;
+  }
+
+  .stepper {
+    flex-grow: 1;
+
+    ::ng-deep {
+      // Nothing between the form, which scrolls, and the footer may be a
+      // scroller: Material's steps hide their overflow (a slide's), which
+      // would make them the footer's. `clip` cuts the slide off without that.
+      .mat-horizontal-content-container {
+        overflow: clip;
+      }
+
+      .mat-horizontal-stepper-header {
+        flex: 1 1 0;
+        min-width: 0;
+        padding-inline: 4px;
+      }
+
+      // The headers' own lines (Material's, at the bottom label position)
+      // reach from one number to the next: no room for the lines between.
+      .mat-stepper-horizontal-line {
+        display: none;
+      }
+    }
+  }
+
+  .stepper-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-self: stretch;
+    width: auto;
+    flex: none;
+    margin: 12px (-$gutter) 0;
+    padding: 8px $gutter;
+    // A longhand of its own: a shorthand holding env() reads back empty.
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--outline-variant);
+    background: var(--surface);
+
+    > button {
+      flex: 1 1 0;
+      width: auto;
+      min-width: 0;
+      min-height: 48px; // a finger's target
+      padding-inline: 8px;
+    }
+  }
+}

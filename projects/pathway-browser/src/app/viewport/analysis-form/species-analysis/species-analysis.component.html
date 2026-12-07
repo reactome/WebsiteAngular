@@ -16,7 +16,7 @@
   </cr-type-description>
 </div>
 
-<mat-stepper class="stepper">
+<mat-stepper class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step label="Data">
     <div class="wrapper">
       <div class="species-selector-grid">

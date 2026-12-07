@@ -1,5 +1,6 @@
 @use '@angular/material' as mat;
 @use '../../../shared/phone/phone';
+@use '../phone-steps';
 
 :host {
   padding: 20px;
@@ -349,4 +350,9 @@
       }
     }
   }
+}
+
+// A phone's footer and steps' header (spec 034, T033).
+@media (max-width: phone.$phone-width) {
+  @include phone-steps.steps;
 }

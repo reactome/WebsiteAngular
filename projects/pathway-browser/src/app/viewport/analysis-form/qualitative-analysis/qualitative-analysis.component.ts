@@ -26,7 +26,8 @@ import { describeAnalysisFailure } from '../analysis-failure';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { map, skip, switchMap, take } from 'rxjs';
-import { AsyncPipe } from '@angular/common';
+import { AsyncPipe, NgTemplateOutlet } from '@angular/common';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { SafePipe } from '../../../pipes/safe.pipe';
 import { AnalysisService } from '../../../services/analysis.service';
 import type { DotLottie } from '@lottiefiles/dotlottie-web';
@@ -84,6 +85,8 @@ async function readClipboard(): Promise<string | undefined> {
     ReactomeTableModule,
     ReactiveFormsModule,
     AsyncPipe,
+    NgTemplateOutlet,
+    MatSlideToggle,
     SafePipe,
   ],
   templateUrl: './qualitative-analysis.component.html',
@@ -310,6 +313,23 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
 
   toggle(booleanSignal: WritableSignal<boolean>) {
     booleanSignal.set(!booleanSignal());
+  }
+
+  // A phone's options (spec 034, T033): each card's explanation, shown by its
+  // "Explanation", and a note on what the analysis will be of.
+  readonly projectToHumanExplained = signal(false);
+  readonly includeInteractorsExplained = signal(false);
+
+  /** What will be analysed, as the options stand: the list's size and the two options. */
+  analysedNote(identifiers: number): string {
+    const list = `${identifiers} ${identifiers === 1 ? 'identifier' : 'identifiers'} from your list`;
+    const projected = this.projectToHuman()
+      ? ', any non-human ones converted to their human equivalents,'
+      : ', kept in their own species,';
+    const against = this.includeInteractors()
+      ? "Reactome's pathways and IntAct interactors"
+      : "Reactome's pathways, without interactors";
+    return `Will be analysed: ${list}${projected} against ${against}.`;
   }
 
   /** Space or Enter on an option card, as on a checkbox: once per press, not per key repeat. */

@@ -18,7 +18,7 @@
   </cr-type-description>
 </div>
 
-<mat-stepper linear class="stepper">
+<mat-stepper linear class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step [stepControl]="selectTissuesControl" label="Data">
     @if (tissue.summaries.isLoading()) {
       <mat-progress-spinner mode="indeterminate">Loading experiments</mat-progress-spinner>

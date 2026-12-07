@@ -2,7 +2,16 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
-import { DESKTOP, PHONES, SMALL_PHONE, expectNoOverflow, phone } from './support/phone';
+import {
+  DESKTOP,
+  PHONE,
+  PHONES,
+  SMALL_PHONE,
+  bottomEdge,
+  expectBottomInView,
+  expectNoOverflow,
+  phone,
+} from './support/phone';
 
 // Spec 034, User Story 7, T031 (FR-028): on a phone the analysis form's four
 // types are a strip across the top, in place of a column of pictures that took
@@ -12,7 +21,11 @@ import { DESKTOP, PHONES, SMALL_PHONE, expectNoOverflow, phone } from './support
 // The data step (T032): the table the screen's width under one toolbar
 // (Import, Paste, Clear, Export), a long list's first rows and "N more rows",
 // the examples as chips under it; the species as chips, the tissue lists one
-// above the other. The options and the footer are T033's; the GSA form T034's.
+// above the other. The options step (T033): a note on what will be analysed and
+// the options as cards one above the other, each a switch, its sentence and its
+// explanation behind "Explanation"; Previous, Close and Next stuck to the
+// visible bottom on every step, and each step's name whole in the steps'
+// header. The GSA form is T034's.
 
 const LOAD = 90_000;
 /** Cell Cycle Checkpoints: a diagram. */
@@ -77,6 +90,8 @@ const typeHeader = (page: Page) => panel(page).locator('.mat-mdc-tab-body-conten
 const summary = (page: Page) => typeHeader(page).locator('.summary');
 const description = (page: Page) => typeHeader(page).locator('.description');
 const more = (page: Page) => typeHeader(page).getByRole('button', { name: 'More about this' });
+/** The shown type's form: on a phone, what scrolls (T031). */
+const scroller = (page: Page) => panel(page).locator('.mat-mdc-tab-body-content > *');
 
 interface Box {
   x: number;
@@ -149,9 +164,18 @@ async function parts(page: Page): Promise<{ name: string; box: Box }[]> {
   await add('list caption', step.locator('.list-caption'));
   await add('tissue', step.locator('.tissue-box'));
   await add('tissue control', step.locator('.phone-controls button'));
-  await add('step button', step.locator('.stepper-controls button'));
+  // The options step's own (T033).
+  await add('analysed note', step.locator('.analysed-note'));
+  await add('option switch', step.locator('.option-switch'));
+  await add('option sentence', step.locator('.option-sentence'));
+  await add('explanation button', step.locator('.explanation-toggle'));
+  await add('explanation', step.locator('.option-card .explanation'));
+  await add(FOOTER, step.locator('.stepper-controls button'));
   return found;
 }
+
+/** The step's Previous, Close and Next, in `parts`: stuck over what scrolls under them. */
+const FOOTER = 'step button';
 
 /** Where two parts overlap, by more than rounding. */
 function overlapping(parts: { name: string; box: Box }[]): string[] {
@@ -177,10 +201,18 @@ async function expectLaidOut(page: Page, what: string) {
   await expect
     .poll(
       async () => {
+        // Measured from the form's top: what has scrolled up out of it is
+        // under the strip, cut off, not over it.
+        await scroller(page).evaluate((form) => form.scrollTo(0, 0));
         const found = await parts(page);
+        // The footer stays at the visible bottom (T033) and the form scrolls
+        // under it: its buttons are held apart from each other here, and from
+        // the rest below, with the form scrolled to its end.
+        const footer = found.filter(({ name }) => name.startsWith(FOOTER));
+        const rest = found.filter(({ name }) => !name.startsWith(FOOTER));
         return {
           enough: found.length > 5,
-          overlapping: overlapping(found),
+          overlapping: [...overlapping(rest), ...overlapping(footer)],
           sideways: found
             .filter(({ name }) => !name.startsWith('tab'))
             .filter(({ box }) => box.x < -0.5 || box.x + box.width > width + 0.5)
@@ -190,6 +222,20 @@ async function expectLaidOut(page: Page, what: string) {
       { message: `${what}: parts that overlap or are off the screen's sides` }
     )
     .toEqual({ enough: true, overlapping: [], sideways: [] });
+  await expect
+    .poll(
+      async () => {
+        await scroller(page).evaluate((form) => form.scrollTo(0, form.scrollHeight));
+        const found = await parts(page);
+        const footer = found.filter(({ name }) => name.startsWith(FOOTER));
+        return found
+          .filter(({ name }) => !name.startsWith(FOOTER))
+          .flatMap((part) => footer.flatMap((button) => overlapping([part, button])));
+      },
+      { message: `${what}: scrolled to the end, parts still under the footer` }
+    )
+    .toEqual([]);
+  await scroller(page).evaluate((form) => form.scrollTo(0, 0));
   const shown = await boxOf(strip(page));
   expect(shown.x, `${what}: the strip on the screen`).toBeGreaterThanOrEqual(0);
   expect(shown.x + shown.width, `${what}: the strip on the screen`).toBeLessThanOrEqual(width);
@@ -639,6 +685,317 @@ for (const { name: screen, use } of PHONES) {
   });
 }
 
+/** Qualitative's two options: the switch's name, on or off at first, the sentence and the explanation. */
+const OPTIONS = [
+  {
+    name: 'Project to Human',
+    on: true,
+    sentence: 'All non-human identifiers are converted to their human equivalents',
+    explanation: [
+      'Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).',
+      'Reactome curates human pathways and infers their existence in other species using ' +
+        'orthology information from the PANTHER knowledge base.',
+      'When this option is selected, all non-human identifiers in your sample are mapped to ' +
+        'their human equivalents before the analysis is performed.',
+    ],
+  },
+  {
+    name: 'Include Interactors',
+    on: false,
+    sentence: 'IntAct interactors are used to increase the analysis background',
+    explanation: [
+      'Selecting this option will take interactors into account when performing the analysis.',
+      'Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to ' +
+        'identify interactors.',
+      'Curated entities and interactors backgrounds may overlap (e.g. entities can interact ' +
+        'with themselves (dimers) or with other entities in the diagram).',
+      'The analysis result uses the union of both backgrounds. Entities in the overlapping ' +
+        'area are only counted once.',
+    ],
+  },
+] as const;
+
+/** The shown step's Previous, Close and Next. */
+const footer = (page: Page) => dataStep(page).locator('.stepper-controls');
+/** The shown type's step header, by its name. */
+const stepHeader = (page: Page, name: string) =>
+  panel(page).getByRole('tab', { name: new RegExp(`\\b${name}\\b`) });
+
+/**
+ * Taps a control in the form as a finger does: the form scrolled to bring it to
+ * its middle, then a tap at the control's centre, which must be the control's
+ * and not something over it. Not `locator.tap()`: that scrolls the control
+ * into view through every ancestor first, the Pathway Browser's own
+ * `overflow: hidden` ones too, which a finger cannot do, and which moves the
+ * whole form up the screen.
+ */
+async function tapInForm(control: Locator) {
+  await expect(control).toBeVisible();
+  // Polled: a step slides in from the side.
+  let point = { x: 0, y: 0 };
+  await expect
+    .poll(async () => {
+      await control.evaluate((element) => {
+        const form = element.closest('.mat-mdc-tab-body-content > *');
+        if (!form) throw new Error('not in a form');
+        const at = element.getBoundingClientRect();
+        const shown = form.getBoundingClientRect();
+        form.scrollTop += at.top + at.height / 2 - (shown.top + shown.height / 2);
+      });
+      const box = await boxOf(control);
+      point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      return control.evaluate(
+        (element, { x, y }) => element.contains(document.elementFromPoint(x, y)),
+        point
+      );
+    }, `${control.toString()} under the finger, nothing over it`)
+    .toBe(true);
+  await control.page().touchscreen.tap(point.x, point.y);
+}
+
+/** Qualitative's options step, the Gene Name example its data. */
+async function openOptions(page: Page, chips = '.example-chips') {
+  await openForm(page, TYPES[0]);
+  await dataStep(page).locator(chips).getByRole('button', { name: 'Gene Name' }).click();
+  await expectFirstCells(page, exampleRows('gene-name'));
+  const next = footer(page).getByRole('button', { name: 'Next' });
+  await expect(next).toBeEnabled();
+  await next.click();
+  await expect(stepHeader(page, 'Options')).toHaveAttribute('aria-selected', 'true');
+}
+
+/**
+ * The shown step's footer at the bottom of what is visible: its bottom edge in
+ * view and at the visible bottom (not above it), with the form at its top, half
+ * way and at its end.
+ */
+async function expectFooterAtBottom(page: Page, what: string) {
+  const end = await scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
+  for (const [where, y] of [
+    ['top', 0],
+    ['middle', end / 2],
+    ['end', end],
+  ] as const) {
+    await scroller(page).evaluate((form, to) => form.scrollTo(0, to), y);
+    const message = `${what}, the form scrolled to its ${where}`;
+    await expectBottomInView(footer(page), `${message}: the footer's bottom edge in view`);
+    await expect
+      .poll(async () => {
+        const { bottom, limit } = await bottomEdge(footer(page));
+        return Math.round(limit - bottom);
+      }, `${message}: the footer at the visible bottom`)
+      .toBe(0);
+  }
+  await scroller(page).evaluate((form) => form.scrollTo(0, 0));
+}
+
+/** The steps' header: each step's name whole, none over another or a line between them. */
+async function expectStepNamesWhole(page: Page, what: string) {
+  const labels = panel(page).locator('.mat-step-text-label');
+  expect(await labels.count(), `${what}: steps`).toBeGreaterThan(1);
+  const width = page.viewportSize()?.width ?? 0;
+  const boxes: { name: string; box: Box }[] = [];
+  for (const label of await labels.all()) {
+    const name = (await label.textContent())?.trim() ?? '';
+    expect(
+      await label.evaluate((e) => e.scrollWidth <= e.clientWidth),
+      `${what}: "${name}" whole, not cut short`
+    ).toBe(true);
+    const box = await boxOf(label);
+    expect(box.x, `${what}: "${name}" on the screen`).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, `${what}: "${name}" on the screen`).toBeLessThanOrEqual(width);
+    boxes.push({ name, box });
+  }
+  expect(overlapping(boxes), `${what}: step names over each other`).toEqual([]);
+  // A line between the steps (Material's, beside the name) running into a name.
+  for (const line of await panel(page).locator('.mat-stepper-horizontal-line').all()) {
+    const at = await line.boundingBox();
+    if (!at || !(await line.isVisible())) continue;
+    for (const { name, box } of boxes) {
+      const across = Math.min(at.x + at.width, box.x + box.width) - Math.max(at.x, box.x);
+      const level = at.y >= box.y && at.y <= box.y + box.height;
+      expect(across > 0.5 && level, `${what}: a line into "${name}"`).toBe(false);
+    }
+  }
+}
+
+/** Whether a style rule for the footer pads its bottom by the safe area. */
+function footerClearsSafeArea(page: Page): Promise<boolean> {
+  return page.evaluate(() => {
+    const padded = (rules: CSSRuleList): boolean =>
+      Array.from(rules).some((rule) =>
+        rule instanceof CSSStyleRule
+          ? rule.selectorText.startsWith('.stepper-controls') &&
+            rule.style.getPropertyValue('padding-bottom').includes('safe-area-inset-bottom')
+          : rule instanceof CSSGroupingRule && padded(rule.cssRules)
+      );
+    return Array.from(document.styleSheets).some((sheet) => {
+      try {
+        return padded(sheet.cssRules);
+      } catch {
+        return false; // another origin's (the fonts'), which it cannot read
+      }
+    });
+  });
+}
+
+for (const { name: screen, use } of PHONES) {
+  test.describe(`${screen}: the options step and the footer`, () => {
+    test.use(use);
+
+    test('the options as cards, each a switch, a sentence and its explanation behind "Explanation"', async ({
+      page,
+    }) => {
+      await openOptions(page);
+      const step = await boxOf(dataStep(page));
+      const cards = dataStep(page).locator('.option-card');
+      await expect(cards).toHaveCount(OPTIONS.length);
+      // Under the note, one above the other, each the step's width.
+      const note = await boxOf(dataStep(page).locator('.analysed-note'));
+      let below = note.y + note.height;
+      for (const [i, option] of OPTIONS.entries()) {
+        const box = await boxOf(cards.nth(i));
+        expect(box.y, `${option.name} under what is above it`).toBeGreaterThanOrEqual(below);
+        below = box.y + box.height;
+        expect(box.width, `${option.name} the step's width`).toBeGreaterThanOrEqual(step.width - 2);
+      }
+      for (const [i, option] of OPTIONS.entries()) {
+        const card = cards.nth(i);
+
+        // A switch, named by the option and described by its sentence.
+        const toggle = card.getByRole('switch', { name: option.name });
+        await expect(toggle).toHaveAttribute('aria-checked', String(option.on));
+        await expect(toggle).toHaveAccessibleDescription(option.sentence);
+        await expect(card.locator('.option-sentence')).toHaveText(option.sentence);
+        expect(
+          (await boxOf(card.locator('.option-switch'))).height,
+          `${option.name}'s switch, a touch target`
+        ).toBeGreaterThanOrEqual(44);
+        await tapInForm(toggle);
+        await expect(toggle).toHaveAttribute('aria-checked', String(!option.on));
+        await tapInForm(card.getByText(option.name, { exact: true }));
+        await expect(toggle).toHaveAttribute('aria-checked', String(option.on));
+
+        // The explanation, closed, then opened under the card's sentence.
+        const button = card.getByRole('button', { name: 'Explanation' });
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        expect((await boxOf(button)).height, 'Explanation, a touch target').toBeGreaterThanOrEqual(
+          44
+        );
+        const controls = await button.getAttribute('aria-controls');
+        const explanation = page.locator(`[id="${controls ?? ''}"]`);
+        await expect(explanation).toHaveCount(1);
+        await expect(explanation).toBeHidden();
+        await tapInForm(button);
+        await expect(button).toHaveAttribute('aria-expanded', 'true');
+        await expect(explanation).toBeVisible();
+        await expect(explanation.locator('p')).toHaveText([...option.explanation]);
+        await expectNoOverflow(page);
+        await tapInForm(button);
+        await expect(button).toHaveAttribute('aria-expanded', 'false');
+        await expect(explanation).toBeHidden();
+      }
+      // The desktop's cards are not drawn.
+      await expect(dataStep(page).locator('.card-checkbox')).toHaveCount(0);
+    });
+
+    test('a note says what will be analysed, and Next asks for what the switches say', async ({
+      page,
+    }) => {
+      await openOptions(page);
+      const count = exampleRows('gene-name').length;
+      const note = dataStep(page).locator('.analysed-note');
+      await expect(note).toHaveText(
+        `Will be analysed: ${count} identifiers from your list, any non-human ones converted ` +
+          "to their human equivalents, against Reactome's pathways, without interactors."
+      );
+      await tapInForm(dataStep(page).getByRole('switch', { name: 'Project to Human' }));
+      await tapInForm(dataStep(page).getByRole('switch', { name: 'Include Interactors' }));
+      await expect(note).toHaveText(
+        `Will be analysed: ${count} identifiers from your list, kept in their own species, ` +
+          "against Reactome's pathways and IntAct interactors."
+      );
+
+      // Next submits the list as the switches have it. The request is answered
+      // here, refused: no analysis is run.
+      const asked: string[] = [];
+      await page.route(/\/AnalysisService\/identifiers\//, (route) => {
+        asked.push(route.request().url());
+        return route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
+      });
+      await footer(page).getByRole('button', { name: 'Next' }).tap();
+      await expect.poll(() => asked.length, 'one analysis asked for').toBe(1);
+      const url = new URL(asked[0] ?? '');
+      expect(url.pathname, 'not projected to human').toMatch(/\/identifiers\/$/);
+      expect(url.searchParams.get('interactors'), 'with interactors').toBe('true');
+
+      // The analysis step, its error shown: its footer at the bottom too.
+      await expect(stepHeader(page, 'Analysis')).toHaveAttribute('aria-selected', 'true');
+      await expect(dataStep(page).getByRole('alert')).toBeVisible();
+      await expectFooterAtBottom(page, 'the analysis step');
+    });
+
+    test('Previous, Close and Next stay at the visible bottom on every step, scrolled or not', async ({
+      page,
+    }) => {
+      await openForm(page, TYPES[0]);
+      await expectFooterAtBottom(page, 'the data step, empty');
+      await expectStepNamesWhole(page, 'Qualitative');
+      await tapInForm(
+        dataStep(page).locator('.example-chips').getByRole('button', { name: 'Gene Name' })
+      );
+      await tapInForm(moreRows(page));
+      await expect(moreRows(page)).toHaveAttribute('aria-expanded', 'true');
+      await expectFooterAtBottom(page, 'the data step, a long list opened');
+
+      await footer(page).getByRole('button', { name: 'Next' }).tap();
+      await expect(stepHeader(page, 'Options')).toHaveAttribute('aria-selected', 'true');
+      await expectFooterAtBottom(page, 'the options step');
+      for (const button of await dataStep(page).getByRole('button', { name: 'Explanation' }).all())
+        await tapInForm(button);
+      await expectFooterAtBottom(page, 'the options step, the explanations opened');
+      await expectStepNamesWhole(page, 'Qualitative, on its options');
+
+      await tab(page, 'Species').tap();
+      await expect(dataStep(page).locator('.species-button').first()).toBeVisible({
+        timeout: LOAD,
+      });
+      await expectFooterAtBottom(page, "species' data step");
+      await expectStepNamesWhole(page, 'Species');
+
+      await tab(page, 'Tissue').tap();
+      await expect(dataStep(page).locator('#available-tissues-caption')).toBeVisible({
+        timeout: LOAD,
+      });
+      await tapInForm(moreRows(page).first());
+      await expectFooterAtBottom(page, "tissue's data step, its list opened");
+      await expectStepNamesWhole(page, 'Tissue');
+
+      // The home indicator's safe area is padded under the buttons; 0 here, so
+      // the rule is read rather than measured.
+      expect(await footerClearsSafeArea(page), "the footer's padding clears the safe area").toBe(
+        true
+      );
+      await expectNoOverflow(page);
+    });
+  });
+}
+
+test.describe('a 390 px phone laid out taller than what is visible', () => {
+  test.use(phone(PHONE));
+
+  test('the footer is placed by the visible height, not the page', async ({ page }) => {
+    await openForm(page, TYPES[0]);
+    // As a phone's browser can lay a page out under its own toolbar: the
+    // Pathway Browser 200 px taller than what is visible.
+    await page.addStyleTag({ content: '#container { height: calc(100% + 200px) !important; }' });
+    await expect
+      .poll(async () => (await boxOf(page.locator('.dropdown.open'))).height)
+      .toBeGreaterThan(PHONE.height);
+    await expectFooterAtBottom(page, 'the data step');
+  });
+});
+
 test.describe('a 320 px phone: nothing overlaps', () => {
   test.use(phone(SMALL_PHONE));
 
@@ -652,6 +1009,14 @@ test.describe('a 320 px phone: nothing overlaps', () => {
       await expect(panel(page).getByText(type.more)).toBeVisible();
       await expectLaidOut(page, `${type.tab}, opened`);
     }
+  });
+
+  test('the options step, its explanations closed and opened', async ({ page }) => {
+    await openOptions(page);
+    await expectLaidOut(page, 'the options step');
+    for (const button of await dataStep(page).getByRole('button', { name: 'Explanation' }).all())
+      await tapInForm(button);
+    await expectLaidOut(page, 'the options step, the explanations opened');
   });
 });
 
@@ -693,6 +1058,36 @@ test.describe('1280 px: unchanged', () => {
     const right = await boxOf(dataStep(page).locator('.tissue-list').last());
     expect(right.x, 'the lists side by side').toBeGreaterThan((await boxOf(available)).x);
     expect(await available.locator('.tissue-box').count()).toBeGreaterThan(5);
+  });
+
+  test('the options step as it was: two cards side by side, the steps unchanged', async ({
+    page,
+  }) => {
+    await openOptions(page, '.data-example-column');
+    const cards = dataStep(page).locator('.card-checkbox');
+    await expect(cards).toHaveCount(2);
+    // Polled: the step slides in from the side.
+    await expect
+      .poll(async () => {
+        const [left, right] = [await boxOf(cards.first()), await boxOf(cards.last())];
+        return right.x >= left.x + left.width && right.y === left.y;
+      }, 'the cards side by side')
+      .toBe(true);
+    // The same sentences and explanations as a phone's cards.
+    for (const [i, option] of OPTIONS.entries()) {
+      const card = cards.nth(i);
+      await expect(card).toHaveAttribute('aria-checked', String(option.on));
+      await expect(card.locator('.description')).toHaveText(option.sentence);
+      await expect(card.locator('.explanations p:not(.title)')).toHaveText([...option.explanation]);
+    }
+    await expect(
+      dataStep(page).locator('.phone-options, .option-card, .analysed-note')
+    ).toHaveCount(0);
+    // The steps' names beside their numbers, the footer in the step's flow.
+    await expect(panel(page).locator('mat-stepper')).not.toHaveClass(
+      /mat-stepper-label-position-bottom/
+    );
+    await expect(footer(page)).toHaveCSS('position', 'static');
   });
 
   test('the types a column of pictures, each description in full', async ({ page }) => {
