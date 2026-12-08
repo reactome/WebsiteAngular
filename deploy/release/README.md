@@ -163,11 +163,52 @@ replaced objects as its own, and with them its word for what `main` is.
    script reads only what it printed, and refuses it (exit 66) unless the commit printed
    is the one the image was chosen by.
 5. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7).
+   refuses (exit 65) if they differ (§8).
 
 `stage` does the same first.
 
-## 7. Updating the installed copy (exit 65)
+## 7. What `stage` does, and what it needs
+
+Everything the release needs on the server, while what serves serves on: it starts,
+stops and restarts nothing, and moves no link a service reads. Each part already done is
+said so and skipped, so a `stage` run again (after a failure, say) picks up where it
+stopped. Its settings, besides `check`'s:
+
+```text
+CHECKOUT=<the serving checkout>
+COMPOSE_PROJECT=<its compose project>
+RELEASES_DIR=<where release-numbered folders are unpacked>
+CONTENT_NODE_ENV_FILE=<the graph credentials file>
+SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>
+```
+
+`RELEASES_DIR` is root's and writable by no one else, as the state folder is.
+
+1. **The tree.** A worktree at the commit, made by git in the script's own repository in
+   the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:
+   another account may be able to write that, and git run as root there takes its
+   configuration and hooks as root's. One changed since it was made is made again. The
+   commit's `docker-compose.yml` must name graph release `<NN>` (else exit 66).
+2. **Its settings.** The serving checkout's `.env`, with `IMAGE_TAG` set to the manifest's
+   tag and `RELEASE_FILES_DIR` and `DIAGRAM_FILES_DIR` to the release's folder
+   (`<RELEASES_DIR>/<NN>/files` and its `diagram`), and its `docker-compose.override.yml`,
+   copied into the tree. The checkout itself is only read.
+3. **The images.** `docker compose pull --ignore-buildable` in the tree; the commit's
+   `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
+   java-library and pdf-export built one at a time and tagged with the commit
+   (`<project>-<service>:<commit>`), compose's own tag for them put back on the image
+   that serves until the switch moves it.
+4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
+   checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
+   release's folder for its kind, owned by that kind's owner: the search index in
+   `<NN>/search`, both analysis files in `<NN>/analysis` under their names in S3, the
+   release's files in `<NN>/files`. The two archives are `.tar`, `.tar.gz` or `.tgz`
+   (else exit 66), unpacked by `tar` running as their owner, never as root. A file staged
+   before with another checksum is refused (exit 68), as it may be what serves.
+
+It ends `staged <NN> <tag>`, and records it for the switch.
+
+## 8. Updating the installed copy (exit 65)
 
 `refused: the installed script is not commit <commit>'s` means the script changed on
 `main` since it was installed here. A change to it changes what the key can make root
@@ -179,7 +220,7 @@ do, so it reaches a server only through a person:
 2. install the commit's copy as in §3 (the settings stay);
 3. run the pipeline again.
 
-## 8. Trying it
+## 9. Trying it
 
 From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
 `'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any

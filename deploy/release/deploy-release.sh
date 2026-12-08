@@ -184,8 +184,7 @@ git_() {
 #   4. the validator in it; then the commit it printed must be the one the image was
 #      chosen by, and only what it printed is read from there on.
 verify_release() {
-  local target state repository registry s3 bucket prefix work problems line code=0 installed_sum commit_sum
-  local named image id label
+  local repository work problems line code=0 installed_sum commit_sum named image id label
   need target TARGET '^(dev|production)$'
   need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
   [[ $state/ != */../* ]] || fail 'STATE_DIR is not of its form'
@@ -292,10 +291,280 @@ step_check() {
   verify_release
   say ok
 }
+# A top-level text field of the checked manifest: the one line JSON.stringify writes for it.
+manifest_text() { sed -nE "s/^  \"$1\": \"([A-Za-z0-9._-]*)\",?\$/\\1/p" <<<"$manifest"; }
+
+# A folder root's alone (owner root, writable by no one else, not a link), as $2 says.
+root_folder() {
+  local owner mode
+  if [ -L "$1" ] || [ ! -d "$1" ]; then fail "$2 is not a folder"; fi
+  read -r owner mode < <(stat -c '%u %a' -- "$1") || fail "cannot read $2"
+  if [ "$owner" != "$ROOT_UID" ] || (((8#$mode & 8#022) != 0)); then
+    fail "$2 is not root's (owner root, not group or other writable)"
+  fi
+}
+
+# SERVICE_OWNERS: search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>,
+# each kind once. Fills `owner_of[<kind>]` with `<uid>:<gid>`, resolved here.
+declare -A owner_of=()
+read_owners() {
+  local owners entry kind user group uid gid
+  need owners SERVICE_OWNERS '^[a-z]+=[a-z_][a-z0-9_-]*:[a-z_][a-z0-9_-]*(,[a-z]+=[a-z_][a-z0-9_-]*:[a-z_][a-z0-9_-]*)*$'
+  IFS=, read -r -a entries <<<"$owners"
+  for entry in "${entries[@]}"; do
+    kind="${entry%%=*}"
+    user="${entry#*=}"
+    group="${user#*:}"
+    user="${user%%:*}"
+    case "$kind" in search | analysis | files) ;; *) fail "SERVICE_OWNERS names $kind, not search, analysis or files" ;; esac
+    [ -z "${owner_of[$kind]+set}" ] || fail "SERVICE_OWNERS names $kind twice"
+    uid="$(getent passwd -- "$user" | cut -d: -f3)" || true
+    gid="$(getent group -- "$group" | cut -d: -f3)" || true
+    [[ $uid =~ ^[0-9]+$ ]] && [[ $gid =~ ^[0-9]+$ ]] || fail "SERVICE_OWNERS: no user or group for $kind"
+    owner_of[$kind]="$uid:$gid"
+  done
+  for kind in search analysis files; do
+    [ -n "${owner_of[$kind]+set}" ] || fail "SERVICE_OWNERS names no owner for $kind"
+  done
+}
+
+# The kind of file each manifest name is, and the folder of the release's it goes in.
+kind_of() {
+  case "$1" in
+    solr-index) echo search ;;
+    analysis-data | analysis-experiments) echo analysis ;;
+    release-files) echo files ;;
+  esac
+}
+
+# Reads the checked manifest's files into file_key, file_bytes and file_sha (by name):
+# the lines JSON.stringify writes for each, checked again for their form.
+declare -A file_key=() file_bytes=() file_sha=()
+read_files() {
+  local line name=''
+  while IFS= read -r line; do
+    if [[ $line =~ ^\ {6}\"name\":\ \"([a-z-]+)\",$ ]]; then
+      name="${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^\ {6}\"key\":\ \"([A-Za-z0-9._/-]+)\",$ ]]; then
+      file_key[$name]="${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^\ {6}\"bytes\":\ ([1-9][0-9]{0,14}),$ ]]; then
+      file_bytes[$name]="${BASH_REMATCH[1]}"
+    elif [[ $line =~ ^\ {6}\"sha256\":\ \"([0-9a-f]{64})\"$ ]]; then
+      file_sha[$name]="${BASH_REMATCH[1]}"
+    fi
+  done <<<"$manifest"
+  for name in solr-index analysis-data analysis-experiments release-files; do
+    [ -n "${file_key[$name]:-}" ] && [ -n "${file_bytes[$name]:-}" ] && [ -n "${file_sha[$name]:-}" ] ||
+      refuse 66 "the checked manifest has no whole entry for $name"
+    [[ ${file_key[$name]} == "$prefix/$release/"* ]] && [[ /${file_key[$name]}/ != */../* ]] ||
+      refuse 66 "$name's key is not under release $release's prefix"
+  done
+}
+
+# docker compose for this project, in the release's tree: its compose file, the
+# override and .env copied beside it.
+compose() { (cd -- "$tree" && docker compose -p "$project" "$@"); }
+
+# Writes, from the serving checkout's .env ($1), the release's ($2): the same lines but
+# IMAGE_TAG and the two files folders, which name the release's (each added if absent).
+release_env() {
+  local line key done_keys=' '
+  declare -A value=(
+    [IMAGE_TAG]="$image_tag"
+    [RELEASE_FILES_DIR]="$releases/$release/files"
+    [DIAGRAM_FILES_DIR]="$releases/$release/files/diagram"
+  )
+  {
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR)= ]]; then
+        key="${BASH_REMATCH[2]}"
+        case "$done_keys" in *" $key "*) continue ;; esac
+        printf '%s=%s\n' "$key" "${value[$key]}"
+        done_keys+="$key "
+      else
+        printf '%s\n' "$line"
+      fi
+    done <"$1"
+    for key in IMAGE_TAG RELEASE_FILES_DIR DIAGRAM_FILES_DIR; do
+      case "$done_keys" in *" $key "*) ;; *) printf '%s=%s\n' "$key" "${value[$key]}" ;; esac
+    done
+  } >"$2.new" && mv -f -- "$2.new" "$2"
+}
+
+# git in the release's tree, as git_ is in the repository: its own worktree record there.
+git_tree() {
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+    git --git-dir="$mirror_dir/worktrees/$commit" --work-tree="$tree" -c core.hooksPath=/dev/null \
+    -c protocol.allow=never "$@"
+}
+
+# The release's tree: a worktree at the commit, made by git in the script's own
+# repository, never with the checkout's .git (another account may be able to write it,
+# and git run as root there takes its configuration and hooks as root's: T009's review).
+# In STATE_DIR, root's alone, one per commit; one left by an interrupted stage, or
+# changed since, is made again.
+make_tree() {
+  local trees="$state/trees"
+  tree="$trees/$commit"
+  [ -d "$trees" ] || mkdir -m 0700 -- "$trees" || fail 'cannot make the trees folder'
+  root_folder "$trees" 'the trees folder'
+  if [ -d "$tree" ] && [ "$(cat -- "$mirror_dir/worktrees/$commit/HEAD" 2>/dev/null)" = "$commit" ] &&
+    [ -z "$(git_tree status --porcelain --untracked-files=no 2>/dev/null || echo changed)" ]; then
+    say "tree at $commit: already made"
+  else
+    git_ worktree remove --force -- "$tree" >/dev/null 2>&1 || true
+    rm -rf -- "$tree"
+    git_ worktree prune >/dev/null 2>&1 || true
+    # Readable by the services (umask 022): docker builds copy the files' modes into the
+    # images, whose services run as other users.
+    (umask 022 && git_ worktree add --quiet --detach -- "$tree" "$commit") >/dev/null 2>&1 ||
+      fail "could not make the tree at $commit"
+    say "tree at $commit: made"
+  fi
+  # The release the commit's compose file names must be the one asked for: a commit
+  # naming another would switch the graph to a release nobody asked for.
+  local named
+  named="$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1/p' -- "$tree/docker-compose.yml")"
+  [ "$named" = "$release" ] ||
+    refuse 66 "commit $commit's docker-compose.yml names graph release ${named:-none}, not $release"
+}
+
+# The images a project builds itself (java-library, pdf-export), tagged with the commit
+# so a switch and a rollback can name them; the serving tag (compose's own name for the
+# image, `latest`) is put back where it was, so nothing serving changes until the switch.
+build_local() {
+  local service="$1" name="$project-$1" before=''
+  if docker image inspect -- "$name:$commit" >/dev/null 2>&1; then
+    say "$service: already built"
+    return
+  fi
+  before="$(docker image inspect -f '{{.Id}}' -- "$name:latest" 2>/dev/null || true)"
+  compose build --quiet -- "$service" >/dev/null 2>&1 || fail "could not build $service"
+  docker tag -- "$name:latest" "$name:$commit" >/dev/null 2>&1 || fail "could not tag $service"
+  if [[ $before =~ ^sha256:[0-9a-f]{64}$ ]]; then
+    docker tag -- "$before" "$name:latest" >/dev/null 2>&1 || fail "could not put back $service's serving image"
+  fi
+  say "$service: built"
+}
+
+# One file of the manifest, downloaded, checked against its size and SHA-256, and only
+# then put in the release's folder for its kind, as that kind's owner. A file already
+# staged with the same checksum is not fetched again; one staged with another is refused
+# (it may be what serves); a folder left by an interrupted stage is made again.
+stage_file() {
+  local name="$1" kind dest marks="$state/stage/$release" incoming size sum uid gid archive=''
+  kind="$(kind_of "$name")"
+  dest="$releases/$release/$kind"
+  if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then
+    if { [ "$kind" = analysis ] && [ -f "$dest/${file_key[$name]##*/}" ]; } || { [ "$kind" != analysis ] && [ -d "$dest" ]; }; then
+      say "$name: already staged"
+      return
+    fi
+    # Recorded, but gone since (removed by hand): fetched again.
+    rm -f -- "$marks/$name"
+  fi
+  if [ -e "$marks/$name" ]; then
+    refuse 68 "release $release's $name is staged with other contents: clean it up first"
+  fi
+  case "$name:${file_key[$name]}" in
+    solr-index:*.tar.gz | solr-index:*.tgz | release-files:*.tar.gz | release-files:*.tgz) archive=-z ;;
+    solr-index:*.tar | release-files:*.tar) archive=plain ;;
+    solr-index:* | release-files:*) refuse 66 "$name is not a .tar, .tar.gz or .tgz archive" ;;
+  esac
+
+  incoming="$releases/.incoming-$release"
+  rm -rf -- "$incoming"
+  mkdir -m 0700 -- "$incoming" || fail 'cannot make the download folder'
+  aws s3 cp --only-show-errors "s3://$bucket/${file_key[$name]}" "$incoming/$name" >/dev/null 2>&1 ||
+    fail "could not download $name"
+  # The size first (cheap), then the checksum: either wrong, and nothing is unpacked.
+  size="$(stat -c %s -- "$incoming/$name")" || fail "cannot read the downloaded $name"
+  [ "$size" = "${file_bytes[$name]}" ] || {
+    rm -rf -- "$incoming"
+    refuse 66 "$name is $size bytes, not the manifest's ${file_bytes[$name]}"
+  }
+  sum="$(sha256sum <"$incoming/$name" | cut -c1-64)" || fail "cannot read the downloaded $name"
+  [ "$sum" = "${file_sha[$name]}" ] || {
+    rm -rf -- "$incoming"
+    refuse 66 "$name's SHA-256 is not the manifest's"
+  }
+
+  uid="${owner_of[$kind]%%:*}"
+  gid="${owner_of[$kind]#*:}"
+  if [ "$kind" = analysis ]; then
+    install -d -o "$uid" -g "$gid" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
+    install -o "$uid" -g "$gid" -m 0644 -- "$incoming/$name" "$dest/${file_key[$name]##*/}" ||
+      fail "cannot put $name in place"
+  else
+    rm -rf -- "$dest"
+    install -d -o "$uid" -g "$gid" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
+    # Unpacked as its owner, never as root: an archive's links, devices or modes cannot
+    # reach past what that account can write. Read from root's own copy on stdin.
+    local options=(-x --no-same-owner --no-same-permissions -f - -C "$dest")
+    [ "$archive" = plain ] || options=(-z "${options[@]}")
+    (umask 022 && setpriv --reuid="$uid" --regid="$gid" --clear-groups -- tar "${options[@]}") <"$incoming/$name" ||
+      {
+        rm -rf -- "$dest" "$incoming"
+        fail "could not unpack $name"
+      }
+  fi
+  rm -rf -- "$incoming"
+  mkdir -p -m 0700 -- "$marks" && printf '%s\n' "${file_sha[$name]}" >"$marks/$name" ||
+    fail "cannot record $name as staged"
+  say "$name: downloaded, checked and unpacked"
+}
+
+# stage (research R5): everything the release needs on the server, while what serves
+# serves on. Nothing here starts, stops or restarts a service, or moves a link a service
+# reads; the switch does that. Each part is skipped when it is already done.
 step_stage() {
+  local checkout envfile name
   read_settings
   verify_release
-  not_built 'spec 035 T019'
+  need checkout CHECKOUT '^/[A-Za-z0-9._/-]+$'
+  need project COMPOSE_PROJECT '^[a-z0-9][a-z0-9_-]*$'
+  need releases RELEASES_DIR '^/[A-Za-z0-9._/-]+$'
+  need envfile CONTENT_NODE_ENV_FILE '^/[A-Za-z0-9._/-]+$'
+  for name in "$checkout" "$releases" "$envfile"; do
+    [[ $name/ != */../* ]] || fail 'CHECKOUT, RELEASES_DIR and CONTENT_NODE_ENV_FILE are absolute paths'
+  done
+  read_owners
+  root_folder "$releases" RELEASES_DIR
+  image_tag="$(manifest_text imageTag)"
+  [[ $image_tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || refuse 66 'the checked manifest names no image tag'
+  read_files
+
+  make_tree
+  # The serving checkout's compose settings and override, the release's own values in
+  # its .env: so compose in the tree pulls and builds what the switch will run.
+  [ -f "$checkout/.env" ] || fail 'the checkout has no .env'
+  release_env "$checkout/.env" "$tree/.env" || fail "cannot write the release's .env"
+  if [ -f "$checkout/docker-compose.override.yml" ]; then
+    cp -- "$checkout/docker-compose.override.yml" "$tree/docker-compose.override.yml" ||
+      fail 'cannot copy the override'
+  fi
+
+  compose pull --quiet --ignore-buildable >/dev/null 2>&1 || fail "could not pull the images at $image_tag"
+  say "images at $image_tag: pulled"
+  # The graph's read-only image and its volume, as next-release.sh makes them, starting
+  # no graph: the commit's own copy, which is on main (verify_release).
+  env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" \
+    bash -- "$tree/deploy/graphdb/next-release.sh" fill >/dev/null 2>&1 || fail 'could not fill the graph'
+  say "graph release $release: filled"
+  # One at a time: each build takes much of the host's memory.
+  build_local java-library
+  build_local pdf-export
+
+  [ -d "$releases/$release" ] || mkdir -m 0755 -- "$releases/$release" || fail "cannot make release $release's folder"
+  for name in solr-index analysis-data analysis-experiments release-files; do
+    stage_file "$name"
+  done
+
+  # What the switch reads: the release staged, at this commit and tag, in this tree.
+  printf 'commit=%s\nimage_tag=%s\n' "$commit" "$image_tag" >"$state/stage/$release/staged.new" &&
+    mv -f -- "$state/stage/$release/staged.new" "$state/stage/$release/staged" || fail 'cannot record the stage'
+  say "staged $release $image_tag"
+  say ok
 }
 step_switch() { not_built 'spec 035 T020'; }
 step_rollback() { not_built 'spec 035 T020'; }
@@ -344,6 +613,18 @@ step=''
 workdir=''
 manifest=''
 commit=''
+# The settings and what verify_release and stage find, for the steps after them.
+target=''
+state=''
+registry=''
+s3=''
+bucket=''
+prefix=''
+project=''
+releases=''
+tree=''
+image_tag=''
+entries=()
 if [ "$#" -eq 0 ]; then
   wrapper
 else
