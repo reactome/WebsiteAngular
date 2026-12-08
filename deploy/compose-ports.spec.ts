@@ -380,6 +380,20 @@ describe('MCP beside the chat', () => {
     expect(place.links).toBe(MCP.MCP_REACTOME_BASE_URL);
   });
 
+  // The service's hash covers the network's key, not only its name: renamed,
+  // beta's MCP would be recreated at its next `up`, its name and place the same.
+  it('keeps the network’s key as beta’s configuration names it', () => {
+    const read = config({}, ['docker-compose.yml']);
+    expect(Object.keys(read.services['mcp']?.networks ?? {}).sort()).toEqual([
+      'default',
+      'reactome_beta',
+    ]);
+    expect(read.networks?.['reactome_beta']).toMatchObject({
+      name: 'reactome_beta',
+      external: true,
+    });
+  });
+
   it('is the same with beta’s values given, as with none', () => {
     expect(mcpPlace(config({ ...MCP }, ['docker-compose.yml']))).toEqual(
       mcpPlace(config({}, ['docker-compose.yml']))
