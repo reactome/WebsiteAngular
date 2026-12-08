@@ -84,9 +84,11 @@ experiments file, and the release's files folder that `RELEASE_FILES_DIR` and
 `DIAGRAM_FILES_DIR` name (the diagram files and what pdf-export reads). Which steps already
 archive each, and as what, is OQ2.
 
-**The servers read S3 themselves** (D2), with their own read-only access to that prefix
-(OQ1): an instance role is the plan; no key is stored on the server. Each file is checked
-against the manifest's size and SHA-256 after download and before use.
+**The servers read S3 themselves** (D2), through their instance role, with no key stored
+on the server (OQ1). They may read only each release's `website` folder, which is all the
+deploy script fetches; a manifest naming a file in another step's folder would need that
+access widened first. Each file is checked against the manifest's size and SHA-256 after
+download and before use.
 
 **Alternatives.** Jenkins copying files to the servers over SSH: refused by D2 and D3 (the
 key may only run the deploy script). Presigned addresses passed to the server: the deploy
@@ -450,8 +452,7 @@ the answers.
 - **OQ1.** How does Jenkins on the release server write to the release's place in S3, and
   can dev and production read it (instance role, policy, and whether the AWS command line
   is installed there)?
-  _Answered for Jenkins (it already writes the release's prefix); dev and production
-  cannot read it yet: T031._
+  _Answered. Dev and production can now read it: done (T031)._
 - **OQ2.** Which earlier release steps already archive the search index, the analysis data
   file, the experiments file and the release's files folder, under which step names and
   in what form (one archive, or loose files)?
