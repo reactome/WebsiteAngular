@@ -31,8 +31,8 @@ list, or an item here whose row is not marked **human**, fails the build.
    was blocked by the site's edge", and has checked nothing. They cover: every
    top-level pathway draws, every pathway the announcement names opens, every
    download link works, and the version, news and statistics name the release
-   being served. Right: the run is green, and its log says `Checking N pathways
-linked from` this release's announcement (if that check was skipped, or
+   being served. Right: the run is green, and its log says
+   `Checking N pathways linked from` this release's announcement (if that check was skipped, or
    names an older announcement, the new pathways were not opened). A red run
    names the check that failed; ask a developer if the reason is not clear.
    The release pipeline (spec 035, upcoming) is to run them from a machine
