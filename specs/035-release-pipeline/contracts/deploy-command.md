@@ -45,7 +45,8 @@ caller polls `status` until it reports `done` or `failed`.
 
 Plain lines, `<step> <release>: <what>`, ending with `ok`, `failed: <why>` or `refused:
 <why>`. Never a secret, a server path or a person's name: the output is kept
-in a Jenkins log. `status` adds `serving <release> <tag>` and `staged <release> <tag>` lines.
+in a Jenkins log. A request the grammar refuses has no step or release to name: it gets
+the one line `refused: not <release> <step>`, nothing of it echoed. `status` adds `serving <release> <tag>` and `staged <release> <tag>` lines.
 
 ## Logging
 

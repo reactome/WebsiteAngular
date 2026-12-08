@@ -58,13 +58,15 @@ for (const [name, body] of Object.entries(stubs))
   );
 
 /** Runs the script as the forced command does (no arguments), or as sudo does. */
-function run(options: { asked?: string; args?: string[]; script?: string } = {}): {
+function run(
+  options: { asked?: string; args?: string[]; script?: string; env?: Record<string, string> } = {}
+): {
   status: number | null;
   stdout: string;
   calls: string[];
 } {
   writeFileSync(calls, '');
-  const env: Record<string, string> = { PATH: '/usr/bin:/bin', HOME: scratch };
+  const env: Record<string, string> = { PATH: '/usr/bin:/bin', HOME: scratch, ...options.env };
   if (options.asked !== undefined) env['SSH_ORIGINAL_COMMAND'] = options.asked;
   const result = spawnSync(options.script ?? installed, options.args ?? [], {
     env,
@@ -129,6 +131,12 @@ describe('the deploy key can ask for <release> <step> and nothing else', () => {
     expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
   });
 
+  it('matches case and all, whatever shell options the environment brings', () => {
+    const { status, calls } = run({ asked: '99 STATUS', env: { BASHOPTS: 'nocasematch' } });
+    expect(status).toBe(64);
+    expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
+  });
+
   it('refuses a login with no command at all (ssh -t): no shell', () => {
     const { status, calls } = run();
     expect(status).toBe(64);
@@ -189,7 +197,9 @@ describe('the root half checks the words again', () => {
   it('refuses to act as anyone but root', () => {
     const { status, calls } = run({ args: ['99', 'status'], script: notRoot });
     expect(status).toBe(64);
-    expect(calls).toHaveLength(1);
+    expect(calls).toEqual([
+      'logger -t deploy-release -p auth.notice -- refused as root: 99\\ status',
+    ]);
   });
 });
 

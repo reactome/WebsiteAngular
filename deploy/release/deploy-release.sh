@@ -28,12 +28,15 @@
 
 # Fixed: neither the environment nor the caller chooses what runs. sshd passes the
 # client's LANG and LC_* on most servers (AcceptEnv), and a locale can change what a
-# bracket range in the grammar matches; PATH is the deploy account's own.
+# bracket range in the grammar matches; PATH is the deploy account's own; BASHOPTS's
+# nocasematch would let '99 STATUS' through. (BASH_ENV is read before the first line,
+# so only sshd's AcceptEnv and sudo's env_reset keep it out: README.)
 readonly INSTALLED=/opt/reactome-deploy-release/deploy-release.sh
 readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 readonly ROOT_UID=0
 export PATH="$SAFE_PATH" LC_ALL=C
-unset LANG LANGUAGE CDPATH ENV BASH_ENV GLOBIGNORE
+unset LANG LANGUAGE CDPATH GLOBIGNORE
+shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
 
@@ -94,8 +97,9 @@ step_status() { not_built 'spec 035 T021'; }
 
 # The root half: run by sudo with the two words, checked again as one request.
 root_half() {
-  if [ "$EUID" != "$ROOT_UID" ] || [ "$#" -ne 2 ] || ! [[ "$1 $2" =~ $GRAMMAR ]] ||
-    [ "${BASH_REMATCH[1]}" != "$1" ]; then
+  # Two words that make one request: with one space in the grammar, no word can hold
+  # another's part.
+  if [ "$EUID" != "$ROOT_UID" ] || [ "$#" -ne 2 ] || ! [[ "$1 $2" =~ $GRAMMAR ]]; then
     log "refused as root: $(quoted "$*")"
     echo 'refused: not <release> <step>'
     exit "$REFUSED"

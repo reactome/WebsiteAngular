@@ -106,17 +106,19 @@ const PATHS = [
   // Where deploy/release/README.md installs the deploy script (spec 035 T008): a
   // place this repository chooses, the same on every server, not one a server has.
   '/opt/reactome-deploy-release/',
-  // The deploy script's fixed PATH: the system's own folders, on every server.
-  '/usr/local/sbin',
-  '/usr/local/bin',
-  '/usr/sbin',
-  '/usr/bin',
   // Beta's defaults in docker-compose.yml, a user's own files, named by any checkout.
   '~/.content-node.env',
   '~/.reactome/',
   '~/render-cache',
   '~/render-service.log',
 ];
+
+/**
+ * Allowed only as they are, not as the start of a longer path: the system's own
+ * folders, which the deploy script's fixed PATH names, would otherwise let any
+ * server's tool under them through (spec 035 T008).
+ */
+const EXACT_PATHS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/usr/bin/git'];
 
 function files(path: string): string[] {
   const full = join(ROOT, path);
@@ -143,7 +145,9 @@ function unlisted(text: string): string[] {
     ),
   ]
     .map(([, path = '']) => path)
-    .filter((path) => !PATHS.some((allowed) => path.startsWith(allowed)));
+    .filter(
+      (path) => !EXACT_PATHS.includes(path) && !PATHS.some((allowed) => path.startsWith(allowed))
+    );
   return [...new Set([...hosts, ...addresses, ...paths])];
 }
 
@@ -174,7 +178,8 @@ describe('what specs 032 and 035 add is public', () => {
       unlisted(
         'proxy to build.internal at 10.1.2.3, files in /usr/local/somewhere/download/99, ' +
           'logs in /home/someone/x, and wiki.example at 127.0.0.1 under /etc/nginx/site-local, ' +
-          'or Build.Internal, ~/next-step.sh and /nfs/somewhere/x'
+          'or Build.Internal, ~/next-step.sh and /nfs/somewhere/x, ' +
+          'PATH=/usr/sbin:/usr/bin:/usr/local/bin/sync-tool:/usr/binaries'
       )
     ).toEqual([
       'build.internal',
@@ -183,6 +188,8 @@ describe('what specs 032 and 035 add is public', () => {
       '/home/someone/x',
       '~/next-step.sh',
       '/nfs/somewhere/x',
+      '/usr/local/bin/sync-tool',
+      '/usr/binaries',
     ]);
   });
 });
