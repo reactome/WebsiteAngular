@@ -595,11 +595,26 @@ python-requests/2.32.3 /AnalysisService/download/MjAyNjEyMDgxMjAwMDBfMQ%3D%3D/re
 python-requests/2.32.3 /AnalysisService/identifiers/ 403
 python-requests/2.32.3 /AnalysisService/identifiers/projection/x 403
 python-requests/2.32.3 /AnalysisService/download/T/result.json.gz 403
+python-requests/2.32.3 /analysisservice/import/form 403
+python-requests/2.32.3 /AnalysisService/Import/Form 403
 python-requests/2.32.3 /PathwayBrowser/ 403
 python-requests/2.32.3 /mcp 502
 Mozilla/5.0(compatible;Googlebot/2.1) / 403
 Mozilla/5.0(X11;Linux) / site
 Mozilla/5.0(X11;Linux) /AnalysisService/identifiers/ analysis
+EOT
+  # The redirects nginx makes itself name the reader's address, never the
+  # loopback port behind the front door, which no reader can reach.
+  while read -r path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' \
+      --resolve "dev.reactome.org:$tls:127.0.0.1" "https://dev.reactome.org:$tls$path")
+    if [ "$got" != "$want" ]; then
+      echo "$path: $got, not $want"
+      failed=1
+    fi
+  done <<EOT
+/chat 302 https://dev.reactome.org/chat/
+/download/ 302 https://dev.reactome.org/download-data
 EOT
   return $failed
 }

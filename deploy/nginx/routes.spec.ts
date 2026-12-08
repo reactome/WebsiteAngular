@@ -781,7 +781,13 @@ describe('the release server and the Java ContentService', () => {
  * would have gone to MCP, and the gateway would have failed to start.
  */
 describe('the upstreams of each deployment', () => {
-  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf'])
+  for (const file of [
+    'dev.conf',
+    'release.conf',
+    'production.conf',
+    'candidate.conf',
+    'local.conf',
+  ])
     it(`each has its own address in ${file}`, () => {
       const text = readFileSync(join(__dirname, file), 'utf8');
       const addresses = [...text.matchAll(/^upstream\s+([\w-]+)\s*\{([^}]*)\}/gm)].flatMap(

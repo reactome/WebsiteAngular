@@ -121,7 +121,8 @@ function fromProduction(production: string, ports: Record<string, string>): stri
           .replace(/^server_name reactome\.org;$/, `server_name ${NAME};`)
           .replace(/\/live\/reactome\.org\//, `/live/${NAME}/`)
       );
-      if (line === 'if ($blocked_crawler) { return 403; }') {
+      if (site && line === 'if ($blocked_crawler) { return 403; }') {
+        server.splice(-1, 0, 'port_in_redirect off;');
         server.push('if ($blocked_automation_candidate) { return 403; }');
       }
     }
@@ -149,6 +150,24 @@ describe('candidate.conf', () => {
     }
   });
 
+  // dev runs a second copy of each of these services; beta holds today's ports.
+  it('reaches none of its own services at today’s ports, which beta holds', () => {
+    const example = read('.env.example');
+    const today = new Set(
+      [
+        ...example
+          .slice(0, example.indexOf('\n# candidate ports:\n'))
+          .matchAll(/^# [A-Z_]+_PORT=(\d+)/gm),
+      ].map(([, port = '']) => port)
+    );
+    expect(today.size).toBeGreaterThanOrEqual(8);
+    const upstreams = [
+      ...candidate.matchAll(/^upstream (\w+) \{[^}]*?server 127\.0\.0\.1:(\d+);/gm),
+    ].map(([, name = '', port = '']) => `${name} ${port}`);
+    expect(upstreams.length).toBeGreaterThan(4);
+    expect(upstreams.filter((upstream) => today.has(upstream.split(' ')[1] ?? ''))).toEqual([]);
+  });
+
   it('listens on loopback alone', () => {
     const listens = lines(candidate).filter((line) => line.startsWith('listen '));
     expect(listens.length).toBeGreaterThan(0);
@@ -164,26 +183,40 @@ describe('candidate.conf', () => {
 });
 
 /**
- * ReactomeGSA's four calls (dev.conf's locations for dev's name, which send
- * them to the analysis service directly) are the paths exempt from the rule,
- * and only those: an exact location is an exact key of the map, a regular
- * expression the same expression.
+ * ReactomeGSA's four calls are the paths exempt from the rule, and only those,
+ * as regular expressions that match the whole path, case and all. They were
+ * dev.conf's locations for dev's name before it served a site (T014), which
+ * sent them to the analysis service directly.
  */
+const GSA_PATHS = [
+  '~^/AnalysisService/identifiers/projection$',
+  '~^/AnalysisService/mapping/projection/$',
+  '~^/AnalysisService/import/form$',
+  '~^/AnalysisService/download/[^/]+/result\\.json$',
+];
 describe('the exemption for ReactomeGSA', () => {
   const exemption = read('deploy/nginx/common/gsa-automation-exemption.conf');
   const map = /^map \$uri \$gsa_automation_exempt_path \{\n([\s\S]*?)^\}/m.exec(exemption)?.[1];
   const keys = lines(map ?? '')
     .map((line) => line.split(/\s+/)[0] ?? '')
     .filter((key) => key !== 'default')
-    .map((key) => key.replace(/^"~(.*)"$/, '~ $1').replace(/^\//, '= /'));
+    .map((key) => key.replace(/^"(.*)"$/, '$1'));
 
-  it('exempts exactly the paths dev.conf sends ReactomeGSA’s calls on', () => {
+  it('exempts exactly ReactomeGSA’s four calls, by case-sensitive whole-path expressions', () => {
+    expect(keys).toEqual(GSA_PATHS);
+  });
+
+  it('exempts exactly the paths dev.conf sends ReactomeGSA’s calls on today', () => {
     const dev = read('deploy/nginx/dev.conf');
     const gsa = [
       ...dev.matchAll(/^\s*location (= \S+|~ \S+)\s+\{[^}]*proxy_pass http:\/\/analysis_direct;/gm),
     ].map(([, path = '']) => path);
     expect(gsa).toHaveLength(4);
-    expect(keys.sort()).toEqual(gsa.sort());
+    // An exact location as the expression for that whole path; a regular one as it is.
+    const asKeys = gsa.map((location) =>
+      location.startsWith('= ') ? `~^${location.slice(2)}$` : `~${location.slice(2)}`
+    );
+    expect([...keys].sort()).toEqual(asKeys.sort());
   });
 
   it('keeps MCP’s exemption: its default is mcp-automation-exemption.conf’s answer', () => {
