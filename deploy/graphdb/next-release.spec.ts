@@ -42,17 +42,19 @@ const stubs: Record<string, string> = {
   systemctl: `case "$1 $2" in "is-active "*) [ "\${STUB_NEO4J_ACTIVE:-1}" = 1 ];; "restart tomcat9") [ "\${STUB_INT_ON_TOMCAT:-0}" = 1 ] && kill -INT $PPID; [ -n "\${STUB_NEW_TOMCAT_LINE:-}" ] && echo "$STUB_NEW_TOMCAT_LINE" >> "${scratch}/tomcat/catalina.out"; [ "\${STUB_TOMCAT_FAIL:-0}" != 1 ];; "stop neo4j") [ "\${STUB_INT_ON_STOP:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_STOP_FAIL:-0}" != 1 ];; "start neo4j") [ "\${STUB_INT_ON_START:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_HOST_START_FAIL:-0}" != 1 ];; *) true;; esac`,
   curl: `url="\${@: -1}"
 case "$url" in
-  *4400*) printf '{"release":"%s"}' "\${STUB_CN:-98}";;
-  *4360*) printf '{"release":"%s"}' "\${STUB_JL:-98}";;
+  *:"\${STUB_CN_PORT:-4400}"/health) printf '{"release":"%s"}' "\${STUB_CN:-98}";;
+  *:"\${STUB_JL_PORT:-4360}"/health) printf '{"release":"%s"}' "\${STUB_JL:-98}";;
   *ContentService*) printf '%s' "\${STUB_CS:-98}";;
   *AnalysisService*) printf '%s' "\${STUB_AS:-98}";;
 esac`,
-  docker: `case "$1" in
+  // What compose is given besides its arguments: the project and the credentials file.
+  docker: `[ "$1" = compose ] && echo "compose project=\${COMPOSE_PROJECT_NAME:-} credentials=\${CONTENT_NODE_ENV_FILE:-}" >> "${log}"
+case "$1" in
   inspect) case "$*" in *nginx-1*) echo "\${STUB_NGINX_RUNNING:-true}";; *Mounts*) echo "\${STUB_MOUNTS:-websiteangular_graphdb-release98}";; *Config.Image*State.Running*) if [ -f "${scratch}/replaced" ]; then echo "reactome/graphdb_readonly:Release98 false"; else echo "\${STUB_SERVING:-local-test/graphdb:Release97-community} \${STUB_GRAPH_RUNNING:-true}"; fi;; *State.Running*) if [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ]; then echo false; else echo "\${STUB_GRAPH_RUNNING:-true}"; fi;; *Health.Status*) echo "\${STUB_HEALTH:-healthy}";; *Config.Image*graphdb-1*) echo "\${STUB_SERVING:-local-test/graphdb:Release97-community}";; *Config.Image*) echo service-image;; *) echo "image running";; esac;;
   logs) case "$*" in *--since*) [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ] && { echo starting; exit 0; }; [ "\${STUB_HUP_ON_WAIT:-0}" = 1 ] && { kill -HUP $PPID; echo starting; exit 0; }; [ "\${STUB_GRAPH_STARTED:-1}" = 1 ] && echo "Started." || echo "starting";; *) echo "Started.";; esac;;
   run) case "$*" in *"test -f"*) [ "\${STUB_MARKER_ERROR:-0}" = 1 ] && exit 125; [ "\${STUB_FILLED:-1}" = 1 ] && echo yes || echo no;; *:/cache*) [ "\${STUB_RUN_FAIL:-0}" = 1 ] && exit 1 || true;; *) [ "\${STUB_INT_ON_FILL:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_FILL_FAIL:-0}" = 1 ] && exit 1 || true;; esac;;
   compose) [ "\${STUB_COMPOSE_FAIL:-0}" = 1 ] && exit 1; case "$*" in *"exec -T nginx nginx -t"*) [ "\${STUB_NGINX_T_FAIL:-0}" = 1 ] && { echo "nginx: [emerg] stand-in failure"; exit 1; }; true;; *"-f docker-compose.yml -f"*"up -d --no-build graphdb"*) touch "${scratch}/prevup"; [ "\${STUB_PREV_UP_FAIL:-0}" != 1 ];; *"stop graphdb"*) [ "\${STUB_GRAPH_STOP_FAIL:-0}" != 1 ];; *"up -d graphdb"*) if [ "\${STUB_UP_FAIL:-0}" = 1 ]; then [ "\${STUB_UP_REPLACES:-1}" = 1 ] && touch "${scratch}/replaced"; exit 1; fi; true;; *"restart content-node"*) [ "\${STUB_CN_RESTART_FAIL:-0}" != 1 ];; *) true;; esac;;
-  volume) case "$2" in rm) touch "${scratch}/removed";; inspect) case "$3" in *release98) [ "\${STUB_VOLUME:-0}" = 1 ] && [ ! -f "${scratch}/removed" ];; *) [ "\${STUB_PREV_VOLUME:-1}" = 1 ];; esac;; ls) echo websiteangular_graphdb-release97-community; echo websiteangular_graphdb-release98;; *) true;; esac;;
+  volume) case "$2" in rm) touch "${scratch}/removed";; inspect) case "$3" in *release98) [ "\${STUB_VOLUME:-0}" = 1 ] && [ ! -f "${scratch}/removed" ];; *) [ "\${STUB_PREV_VOLUME:-1}" = 1 ];; esac;; ls) echo websiteangular_graphdb-release97-community; echo websiteangular_graphdb-release98; echo candidate_graphdb-release97; echo candidate_graphdb-release98;; *) true;; esac;;
   image) [ "\${STUB_PREV_IMAGE:-1}" = 1 ];;
   ps) case "$*" in *com.docker.compose.service=graphdb*) [ -n "\${STUB_VOLUME_USERS:-}" ] && echo "$STUB_VOLUME_USERS";; esac; true;;
   images) echo public.ecr.aws/reactome/graphdb:Release98; echo local-test/graphdb:Release97-community;;
@@ -63,6 +65,20 @@ for (const [name, body] of Object.entries(stubs))
   writeFileSync(join(bin, name), `#!/bin/bash\necho "${name} $*" >> "${log}"\n${body}\n`, {
     mode: 0o755,
   });
+
+/**
+ * A checkout named `name` holding the script and the compose file, as links: compose
+ * names a project after its checkout's folder, and so does the script.
+ */
+function checkout(name: string): string {
+  const root = join(scratch, 'checkouts', name);
+  if (!existsSync(root)) {
+    mkdirSync(join(root, 'deploy/graphdb'), { recursive: true });
+    symlinkSync(join(__dirname, 'next-release.sh'), join(root, 'deploy/graphdb/next-release.sh'));
+    symlinkSync(join(__dirname, '../../docker-compose.yml'), join(root, 'docker-compose.yml'));
+  }
+  return join(root, 'deploy/graphdb/next-release.sh');
+}
 
 function run(
   command: string,
@@ -84,7 +100,9 @@ function run(
   mkdirSync(join(scratch, 'tomcat'));
   if (before !== undefined) writeFileSync(join(scratch, 'state'), before);
   setup?.();
-  const result = spawnSync('bash', [join(__dirname, 'next-release.sh'), command], {
+  // Beta's checkout's folder, unless a case names another (CHECKOUT, not given to the script).
+  const { CHECKOUT = 'WebsiteAngular', ...given } = env;
+  const result = spawnSync('bash', [checkout(CHECKOUT), command], {
     env: {
       PATH: `${bin}:/usr/bin:/bin`,
       SUDO_USER: 'user',
@@ -96,7 +114,7 @@ function run(
       TOMCAT_LOGS: join(scratch, 'tomcat'),
       GRAPH_WAIT: '10',
       SERVICE_WAIT: '10',
-      ...env,
+      ...given,
     },
     encoding: 'utf8',
     // A dropped connection: every write to the terminal fails.
@@ -823,5 +841,192 @@ describe('the release /download/current/ means', () => {
     );
     expect(readFileSync(behind.file, 'utf8')).toBe('beta.reactome.org 97;\n');
     expect(mismatched.calls).toEqual([]);
+  });
+});
+
+/**
+ * What differs between servers, as settings with today's values as defaults
+ * (specs/035 T004, research R5): the compose project, the two health ports,
+ * Tomcat's and the host graph's units, and the credentials file, given by a
+ * deploy script that runs this as another account.
+ */
+describe('the switch on another server', () => {
+  /** A compose .env for the switch to read, in place of the checkout's. */
+  function composeEnv(text: string): string {
+    const file = join(scratch, 'compose.env');
+    writeFileSync(file, text);
+    return file;
+  }
+
+  it("names today's project, ports and units when nothing is set", () => {
+    const { status, raw } = run('switch');
+    expect(status).toBe(0);
+    expect(raw).toMatch(/^docker inspect .* websiteangular-graphdb-1$/m);
+    expect(raw).toMatch(/^compose project=websiteangular credentials=/m);
+    expect(raw).toMatch(/^curl .*http:\/\/127\.0\.0\.1:4400\/health$/m);
+    expect(raw).toMatch(/^curl .*http:\/\/127\.0\.0\.1:4360\/health$/m);
+    expect(raw).toMatch(/^systemctl stop neo4j$/m);
+    expect(raw).toMatch(/^systemctl restart tomcat9$/m);
+  });
+
+  it("switches another compose project's containers and volumes, never today's", () => {
+    const { status, raw, calls } = run('switch', { COMPOSE_PROJECT: 'candidate' });
+    expect(status, raw).toBe(0);
+    expect(raw).not.toMatch(/websiteangular/);
+    expect(raw).toMatch(/^docker inspect .* candidate-graphdb-1$/m);
+    at(
+      calls,
+      /^docker volume create --label com\.docker\.compose\.project=candidate .* candidate_graphdb-release98$/
+    );
+    at(calls, /^docker run .*candidate_java-library-cache:\/cache/);
+    at(calls, /^docker run .*candidate_render-cache:\/cache/);
+    // compose is told the same project, so what it starts is what is inspected.
+    const projects = new Set(
+      [...raw.matchAll(/^compose project=(\S*) /gm)].map(([, project]) => project)
+    );
+    expect([...projects]).toEqual(['candidate']);
+  });
+
+  it("names the project after the checkout's folder, as compose does, when nothing is set", () => {
+    const { status, raw } = run('switch', { CHECKOUT: 'Candidate.Site' });
+    expect(status, raw).toBe(0);
+    expect(raw).toMatch(/^docker inspect .* candidatesite-graphdb-1$/m);
+    expect(raw).toMatch(/^compose project=candidatesite /m);
+    expect(raw).not.toMatch(/websiteangular/);
+  });
+
+  it("drops a folder's leading - or _, as compose does", () => {
+    expect(run('check', { CHECKOUT: '_Lead' }).raw).toMatch(/^docker inspect .* lead-graphdb-1$/m);
+  });
+
+  it("looks in the Tomcat unit's own log folder unless told another", () => {
+    const { stdout } = run('switch', {
+      TOMCAT_UNIT: 'tomcat10',
+      TOMCAT_LOGS: '',
+      STUB_WRITES: '1',
+    });
+    expect(stdout).toMatch(/\(journalctl -u tomcat10, \/var\/log\/tomcat10\)/);
+  });
+
+  it('takes COMPOSE_PROJECT over compose’s own setting, and that over the folder', () => {
+    const env = { NEXT_RELEASE_COMPOSE_ENV: composeEnv('COMPOSE_PROJECT_NAME=from-env-file\n') };
+    expect(run('check', { ...env, COMPOSE_PROJECT: 'given' }).raw).toMatch(
+      /^docker inspect .* given-graphdb-1$/m
+    );
+    expect(run('check', { ...env, COMPOSE_PROJECT_NAME: 'from-environment' }).raw).toMatch(
+      /^docker inspect .* from-environment-graphdb-1$/m
+    );
+    expect(run('check', env).raw).toMatch(/^docker inspect .* from-env-file-graphdb-1$/m);
+  });
+
+  it("removes only its own project's previous graphs", () => {
+    const { status, calls, raw } = run('cleanup', { COMPOSE_PROJECT: 'candidate' });
+    expect(status, raw).toBe(0);
+    expect(raw).toMatch(/^docker inspect .* candidate-graphdb-1$/m);
+    expect(calls.filter((call) => /^docker volume rm /.test(call))).toEqual([
+      'docker volume rm candidate_graphdb-release97',
+    ]);
+  });
+
+  it("goes back to its own project's previous release", () => {
+    const { status, calls, raw } = run(
+      'switch',
+      {
+        COMPOSE_PROJECT: 'candidate',
+        STUB_NEO4J_ACTIVE: '0',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release97',
+        STUB_MOUNTS: 'candidate_graphdb-release97',
+        STUB_UP_FAIL: '1',
+      },
+      undefined
+    );
+    expect(status).toBe(1);
+    expect(raw).toMatch(/^docker volume inspect candidate_graphdb-release97$/m);
+    at(
+      calls,
+      /^docker compose -f docker-compose\.yml -f .*\.release97\.yml up -d --no-build graphdb/
+    );
+    expect(raw).not.toMatch(/websiteangular/);
+  });
+
+  it("takes the project from compose's own setting in .env, as compose does", () => {
+    const { status, raw } = run('switch', {
+      NEXT_RELEASE_COMPOSE_ENV: composeEnv('COMPOSE_PROJECT_NAME=candidate # dev\n'),
+    });
+    expect(status, raw).toBe(0);
+    expect(raw).toMatch(/^docker inspect .* candidate-graphdb-1$/m);
+    expect(raw).not.toMatch(/websiteangular/);
+  });
+
+  it('refuses a project name compose would not take, before changing anything', () => {
+    const { status, stderr, calls } = run('switch', { COMPOSE_PROJECT: 'Bad name' });
+    expect(status).toBe(2);
+    expect(stderr).toMatch(/the compose project is not a compose project name: Bad name/);
+    expect(calls).toEqual([]);
+  });
+
+  it('asks content-node and java-library on the ports the project gives them', () => {
+    const ports = { STUB_CN_PORT: '4401', STUB_JL_PORT: '4361' };
+    const given = run('switch', { ...ports, CONTENT_NODE_PORT: '4401', JAVA_LIBRARY_PORT: '4361' });
+    expect(given.status, given.stdout).toBe(0);
+    expect(given.raw).toMatch(/^curl .*http:\/\/127\.0\.0\.1:4401\/health$/m);
+    expect(given.raw).toMatch(/^curl .*http:\/\/127\.0\.0\.1:4361\/health$/m);
+    expect(given.raw).not.toMatch(/:(4400|4360)\//);
+
+    const fromEnv = run('switch', {
+      ...ports,
+      NEXT_RELEASE_COMPOSE_ENV: composeEnv('CONTENT_NODE_PORT=4401\nJAVA_LIBRARY_PORT="4361"\n'),
+    });
+    expect(fromEnv.status, fromEnv.stdout).toBe(0);
+    expect(fromEnv.raw).not.toMatch(/:(4400|4360)\//);
+  });
+
+  it('restarts and stops the units it is told', () => {
+    const { status, raw } = run('switch', {
+      TOMCAT_UNIT: 'tomcat10',
+      HOST_GRAPH_UNIT: 'graph-old',
+    });
+    expect(status, raw).toBe(0);
+    expect(raw).toMatch(/^systemctl is-active --quiet graph-old$/m);
+    expect(raw).toMatch(/^systemctl stop graph-old$/m);
+    expect(raw).toMatch(/^systemctl disable graph-old$/m);
+    expect(raw).toMatch(/^systemctl restart tomcat10$/m);
+    expect(raw).toMatch(/^journalctl -u tomcat10 /m);
+    expect(raw).not.toMatch(/tomcat9|neo4j$/m);
+  });
+
+  it('disables the host graph under the unit it is told when it does not come back', () => {
+    const { raw } = run(
+      'rollback',
+      { HOST_GRAPH_UNIT: 'graph-old', STUB_PORT: '0' },
+      'host_neo4j=active\n'
+    );
+    expect(raw).toMatch(/^systemctl disable graph-old$/m);
+    expect(raw).not.toMatch(/ neo4j$/m);
+  });
+
+  it('goes back to the host graph under the unit it is told', () => {
+    const { status, raw } = run(
+      'rollback',
+      { TOMCAT_UNIT: 'tomcat10', HOST_GRAPH_UNIT: 'graph-old' },
+      'host_neo4j=active\n'
+    );
+    expect(status).toBe(0);
+    expect(raw).toMatch(/^systemctl start graph-old$/m);
+    expect(raw).toMatch(/^systemctl restart tomcat10$/m);
+    expect(raw).not.toMatch(/tomcat9|neo4j$/m);
+  });
+
+  it('uses the credentials file it is given, else the one in the home of who ran sudo', () => {
+    const given = run('switch');
+    expect(given.status).toBe(0);
+    expect(given.raw).toContain(`credentials=${credentials}`);
+
+    // Unset: the sudo user's home (getent's stand-in says it is the scratch folder),
+    // which holds none here, so the switch stops before changing anything.
+    const found = run('switch', { CONTENT_NODE_ENV_FILE: '' });
+    expect(found.status).toBe(2);
+    expect(found.stderr).toContain(`no credentials file at ${join(scratch, '.content-node.env')}`);
+    expect(found.calls).toEqual([]);
   });
 });
