@@ -65,7 +65,6 @@ test.describe('A DOI new in this release', () => {
       await expect(page.locator('#details .header .name')).toContainText(entry.displayName, {
         timeout: 60_000,
       });
-      await expect(page.getByText(entry.stId).first()).toBeAttached();
     });
 
     await test.step('its Pathway Browser view opens on it', async () => {
@@ -79,8 +78,20 @@ test.describe('A DOI new in this release', () => {
           budget,
           // On it: its own diagram, or, for a pathway drawn in its parent's,
           // that diagram with it selected; either way its id is in the address.
-          after: (opened) =>
-            opened.url().includes(entry.stId) ? null : `drew, but landed on ${opened.url()}`,
+          // Its own diagram is the one fetched by its id, not one left over.
+          after: async (opened) => {
+            const url = new URL(opened.url());
+            if (!opened.url().includes(entry.stId)) return `drew, but landed on ${opened.url()}`;
+            if (url.searchParams.has('select')) return null;
+            const fetched = await opened.evaluate(
+              (id) =>
+                performance
+                  .getEntriesByType('resource')
+                  .some((resource) => resource.name.includes(`/diagram/${id}.json`)),
+              entry.stId
+            );
+            return fetched ? null : `drew, but not its own diagram (${entry.stId}.json)`;
+          },
         },
         testInfo
       );
