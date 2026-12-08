@@ -37,8 +37,8 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 | `release-deploy-key`      | SSH private key | the deploy key (no passphrase)                                                                          |
 | `release-dev-ssh`         | secret text     | dev's SSH user and address                                                                              |
 | `release-production-ssh`  | secret text     | production's SSH user and address                                                                       |
-| `release-dev-site`        | secret text     | dev's site name and origin address                                                                      |
-| `release-production-site` | secret text     | production's site name and origin address                                                               |
+| `release-dev-site`        | secret text     | dev's `<site name> <origin address>`                                                                    |
+| `release-production-site` | secret text     | production's `<site name> <origin address>`                                                             |
 | `release-s3-prefix`       | secret text     | the release's private place in S3                                                                       |
 | `release-subscribers`     | secret text     | the subscribers' list; empty: no mail                                                                   |
 | `release-load-prefix`     | secret text     | the load baselines' place in S3                                                                         |
