@@ -46,6 +46,9 @@ const SCANNED = [
   // The smoke tests (T007).
   'tools/release-check/smoke.ts',
   'tools/release-check/smoke.spec.ts',
+  // dev's nginx (T013).
+  'deploy/nginx/candidate.spec.ts',
+  'deploy/nginx/common/gsa-automation-exemption.conf',
 ];
 
 /**
@@ -55,7 +58,7 @@ const SCANNED = [
  * not, so the task that adds it takes it off. A file added under another name
  * than its entry's is not caught here: T049 empties this list.
  */
-const NOT_YET = ['tools/load-test', 'deploy/nginx/candidate.conf'];
+const NOT_YET = ['tools/load-test'];
 
 const HOSTS = [
   'release.reactome.org',

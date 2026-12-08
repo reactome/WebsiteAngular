@@ -91,6 +91,9 @@ jobs:
           - name: nginx-production
             dockerfile: deploy/nginx/Dockerfile
             build-args: NGINX_ENV=production
+          - name: nginx-candidate
+            dockerfile: deploy/nginx/Dockerfile
+            build-args: NGINX_ENV=candidate
 
     steps:
       - uses: actions/checkout@v7
@@ -199,7 +202,7 @@ jobs:
         run: |
           set -euo pipefail
           images=(site content-node render analysis-gateway mcp
-            nginx-dev nginx-release nginx-production)
+            nginx-dev nginx-release nginx-production nginx-candidate)
           # 0: the tag is there; 1: the registry says it is not. Only that
           # answer means absent: the CLI exits 254 for any error the service
           # returns and names it in its message. Any other failure stops here,

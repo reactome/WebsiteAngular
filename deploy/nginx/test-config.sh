@@ -20,6 +20,15 @@ trap '[ ${#containers[@]} -eq 0 ] || docker rm -f "${containers[@]}" >/dev/null 
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=localhost \
   -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
 
+# The port a configuration's site answers HTTPS on: 443, or the loopback port
+# of one that listens only behind another nginx (candidate.conf, behind
+# dev.conf's front door).
+tls_port() {
+  local port
+  port=$(awk '/^[[:space:]]*listen 127\.0\.0\.1:[0-9]+ ssl/ { sub(/.*127\.0\.0\.1:/, ""); sub(/[^0-9].*/, ""); print; exit }' "$1")
+  echo "${port:-443}"
+}
+
 # The client the analysis report is counted by (pdf-export spec 002, T021):
 # pdf-export trusts X-Reactome-Client for its share of the waiting reports, so
 # nginx must set it from the address it saw and never pass on one a request
@@ -28,34 +37,57 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=localhost \
 # share a network namespace with no network, so nothing on this host or
 # beyond is reached. A request naming another client in every header a
 # client could use is still counted by its own address (here, loopback).
+#
+# The candidate (candidate.conf) is different by design: it is reached only
+# through its front door on loopback, which names the reader in
+# X-Forwarded-For, so from loopback that header is the client, and every
+# other header a request chose is still ignored. From any other address
+# (Cloudflare's included, here) the header is not believed.
 client_named() {
   local env=$1 image=$2
   shift 2
-  local conf="deploy/nginx/$env.conf" host port stub server answer
+  local conf="deploy/nginx/$env.conf" host port tls stub server answer want=127.0.0.1 fwd=203.0.113.9
   # The server that serves the site's routes, and the analysis upstream's port.
   host=$(awk '/server_name/ { n = $2 } /common\/routes\.conf/ { sub(/;$/, "", n); print n; exit }' "$conf")
   port=$(awk '/^upstream analysis \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  tls=$(tls_port "$conf")
   if [ -z "$host" ] || [ -z "$port" ]; then
     echo "no site server or analysis upstream found in $conf"
     return 1
   fi
+  if [ "$env" = candidate ]; then
+    fwd=203.0.113.7
+    want=$fwd
+  fi
   printf 'server {\n  listen 127.0.0.1:%s;\n  location / {\n    default_type text/plain;\n    return 200 "client=$http_x_reactome_client real=$http_x_real_ip";\n  }\n}\n' \
     "$port" >"$work/stub-$env.conf"
-  stub=$(docker run -d --network none -v "$work/stub-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
   containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
   server=$(docker run -d --network "container:$stub" "$@" "$image")
   containers+=("$server")
-  for _ in $(seq 50); do
-    answer=$(docker exec "$stub" curl -sk -m 5 --resolve "$host:443:127.0.0.1" \
+  # $1: the address asked from; the answer in $answer.
+  ask_client() {
+    answer=$(docker exec "$stub" curl -sk -m 5 --interface "$1" --resolve "$host:$tls:127.0.0.1" \
       -H 'X-Reactome-Client: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' \
-      -H 'X-Forwarded-For: 203.0.113.9' -H 'CF-Connecting-IP: 203.0.113.9' \
-      "https://$host/AnalysisService/report/T/9606/report.pdf" 2>/dev/null) && break
+      -H "X-Forwarded-For: $fwd" -H 'CF-Connecting-IP: 203.0.113.9' \
+      "https://$host:$tls/AnalysisService/report/T/9606/report.pdf" 2>/dev/null)
+  }
+  for _ in $(seq 50); do
+    ask_client 127.0.0.1 && break
     sleep 0.2
   done
-  if [ "$answer" != 'client=127.0.0.1 real=127.0.0.1' ]; then
-    echo "the analysis service was sent: ${answer:-nothing}"
+  if [ "$answer" != "client=$want real=$want" ]; then
+    echo "from loopback, the analysis service was sent: ${answer:-nothing}"
     docker logs "$server" 2>&1 | tail -5
     return 1
+  fi
+  if [ "$env" = candidate ]; then
+    ask_client 173.245.48.1
+    if [ "$answer" != 'client=173.245.48.1 real=173.245.48.1' ]; then
+      echo "from another address, the analysis service was sent: ${answer:-nothing}"
+      return 1
+    fi
   fi
 }
 
@@ -107,8 +139,9 @@ EOT
 download_proxied() {
   local env=$1 image=$2
   shift 2
-  local conf="deploy/nginx/$env.conf" host stub server failed=0 dl="$work/download-$env"
+  local conf="deploy/nginx/$env.conf" host tls stub server failed=0 dl="$work/download-$env"
   host=$(awk '/server_name/ { n = $2 } /common\/routes\.conf/ { sub(/;$/, "", n); print n; exit }' "$conf")
+  tls=$(tls_port "$conf")
   mkdir -p "$dl/files/98" "$dl/files/97" "$dl/good" "$dl/bad" "$dl/none"
   printf 'pathways 98' >"$dl/files/98/ReactomePathways.txt"
   printf 'spaced' >"$dl/files/98/a b.txt"
@@ -161,8 +194,8 @@ EOT
       -v "$1:/etc/nginx/site-local:ro" "${ca[@]}" "$image")
     containers+=("$server")
     for _ in $(seq 50); do
-      docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "$host:443:127.0.0.1" \
-        "https://$host/download-data" 2>/dev/null && break
+      docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "$host:$tls:127.0.0.1" \
+        "https://$host:$tls/download-data" 2>/dev/null && break
       sleep 0.2
     done
   }
@@ -171,8 +204,8 @@ EOT
   dl_ask() {
     local path=$1
     shift
-    got=$(docker exec "$stub" curl -sk -i -m 5 --resolve "$host:443:127.0.0.1" "$@" \
-      "https://$host$path" | tr -d '\r')
+    got=$(docker exec "$stub" curl -sk -i -m 5 --resolve "$host:$tls:127.0.0.1" "$@" \
+      "https://$host:$tls$path" | tr -d '\r')
   }
   # Fails unless $got has a line matching $2 (or, with `!`, has none).
   dl_expect() {
@@ -519,8 +552,75 @@ logs_unchanged() {
   fi
 }
 
+# The candidate's automation rule (candidate.conf, specs/035 T013): the host
+# must not be indexed, so anything announcing itself as a program is refused,
+# except ReactomeGSA's four analysis calls, which reach the analysis service
+# with a Python client's user agent, as its workers send them, and MCP (not
+# running here, so nginx's 502 rather than its 403). Run for real, with no
+# network: stand-ins for the site and the analysis service on the candidate's
+# ports, each answering with its name.
+candidate_automation() {
+  local image=$1
+  shift
+  local conf=deploy/nginx/candidate.conf stub server failed=0 tls site analysis agent path want got
+  tls=$(tls_port "$conf")
+  site=$(awk '/^upstream site \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  analysis=$(awk '/^upstream analysis \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  printf 'server {\n  listen 127.0.0.1:%s;\n  location / { return 200 "site"; }\n}\nserver {\n  listen 127.0.0.1:%s;\n  location / { return 200 "analysis"; }\n}\n' \
+    "$site" "$analysis" >"$work/stub-automation.conf"
+  stub=$(docker run -d --network none -v "$work/stub-automation.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$stub")
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "dev.reactome.org:$tls:127.0.0.1" \
+      "https://dev.reactome.org:$tls/" 2>/dev/null && break
+    sleep 0.2
+  done
+  while read -r agent path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 -w ' %{http_code}' -A "$agent" \
+      --resolve "dev.reactome.org:$tls:127.0.0.1" "https://dev.reactome.org:$tls$path" | tr -d '\n')
+    case "$want" in
+      403 | 502) [[ "$got" == *" $want" ]] ;;
+      *) [ "$got" = "$want 200" ] ;;
+    esac || {
+      echo "$agent $path: $got, not $want"
+      failed=1
+    }
+  done <<EOT
+python-requests/2.32.3 /AnalysisService/identifiers/projection analysis
+python-requests/2.32.3 /AnalysisService/mapping/projection/ analysis
+python-requests/2.32.3 /AnalysisService/import/form analysis
+python-requests/2.32.3 /AnalysisService/download/MjAyNjEyMDgxMjAwMDBfMQ%3D%3D/result.json analysis
+python-requests/2.32.3 /AnalysisService/identifiers/ 403
+python-requests/2.32.3 /AnalysisService/identifiers/projection/x 403
+python-requests/2.32.3 /AnalysisService/download/T/result.json.gz 403
+python-requests/2.32.3 /analysisservice/import/form 403
+python-requests/2.32.3 /AnalysisService/Import/Form 403
+python-requests/2.32.3 /PathwayBrowser/ 403
+python-requests/2.32.3 /mcp 502
+Mozilla/5.0(compatible;Googlebot/2.1) / 403
+Mozilla/5.0(X11;Linux) / site
+Mozilla/5.0(X11;Linux) /AnalysisService/identifiers/ analysis
+EOT
+  # The redirects nginx makes itself name the reader's address, never the
+  # loopback port behind the front door, which no reader can reach.
+  while read -r path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' \
+      --resolve "dev.reactome.org:$tls:127.0.0.1" "https://dev.reactome.org:$tls$path")
+    if [ "$got" != "$want" ]; then
+      echo "$path: $got, not $want"
+      failed=1
+    fi
+  done <<EOT
+/chat 302 https://dev.reactome.org/chat/
+/download/ 302 https://dev.reactome.org/download-data
+EOT
+  return $failed
+}
+
 status=0
-for env in dev release production; do
+for env in dev release production candidate; do
   # Every certificate and key the configuration names, made under $work.
   mkdir -p "$work/$env"
   # (A configuration with no certificates is fine: nothing to stand in.)
@@ -636,6 +736,15 @@ for env in dev release production; do
       echo "ok   $env: with no log files named, the access log is the container's output, as before"
     else
       echo "FAIL $env: with no log files named"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = candidate ]; then
+    if candidate_automation "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: automation refused, but for ReactomeGSA's four analysis calls and MCP"
+    else
+      echo "FAIL $env: the automation rule and its exemptions"
       sed 's/^/     /' "$work/out"
       status=1
     fi
