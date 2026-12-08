@@ -123,6 +123,19 @@ function problems(text: string, contract: string): string[] {
   }
   if (/\bload\s*\(?\s*['"]/.test(code)) out.push('logic in the Jenkinsfile: load');
 
+  // Nothing else lets a failing step pass: one catchError (the external-link
+  // report's, checked with its stage), and no other form.
+  if ((code.match(/\bcatchError\b/g) ?? []).length > 1) out.push('more than one catchError');
+  for (const [form, pattern] of [
+    ['warnError', /\bwarnError\b/],
+    ['try', /\btry\s*\{/],
+    ['unstable', /\bunstable\s*\(/],
+    ['returnStatus', /\breturnStatus\b/],
+    ['|| true', /\|\|\s*true/],
+  ] as const) {
+    if (pattern.test(code)) out.push(`a failure let through: ${form}`);
+  }
+
   // The job's own guards.
   if (!/options\s*\{[^}]*disableConcurrentBuilds\(\)/.test(code))
     out.push('no disableConcurrentBuilds()');
@@ -168,7 +181,11 @@ function problems(text: string, contract: string): string[] {
       if (!lenient.includes('release-checks.sh external-links '))
         out.push('the external-link report can fail the run');
       for (const [, settings = ''] of caught) {
-        if (!/buildResult: 'UNSTABLE'/.test(settings) || !/stageResult: 'UNSTABLE'/.test(settings))
+        if (
+          !/buildResult: 'UNSTABLE'/.test(settings) ||
+          !/stageResult: 'UNSTABLE'/.test(settings) ||
+          !/catchInterruptions: false/.test(settings)
+        )
           out.push(`a catchError that is not unstable at worst: ${settings}`);
       }
     }
@@ -265,7 +282,7 @@ describe('the check itself', () => {
 
   it('refuses the external-link report in the gating invocation, or the suite caught', () => {
     const external =
-      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n          }\n';
+      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\', catchInterruptions: false) {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n          }\n';
     const gating = swap(
       external,
       '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n'
@@ -273,12 +290,21 @@ describe('the check itself', () => {
     expect(problems(gating, contract)).toContain('the external-link report can fail the run');
     const suiteCaught = swap(
       '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"\'\n',
-      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"\'\n          }\n'
+      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\', catchInterruptions: false) {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"\'\n          }\n'
     );
     expect(problems(suiteCaught, contract)).toContain("dev checks' suite cannot fail the run");
+    const interrupted = swap(', catchInterruptions: false)', ')');
+    expect(
+      problems(interrupted, contract).some((p) => p.startsWith('a catchError that is not unstable'))
+    ).toBe(true);
+    const warned = swap(
+      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n',
+      '          warnError(\'smoke\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n          }\n'
+    );
+    expect(problems(warned, contract)).toContain('a failure let through: warnError');
     const failing = swap(
-      "catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE')",
-      "catchError(buildResult: 'FAILURE', stageResult: 'UNSTABLE')"
+      "catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false)",
+      "catchError(buildResult: 'FAILURE', stageResult: 'UNSTABLE', catchInterruptions: false)"
     );
     expect(
       problems(failing, contract).some((p) => p.startsWith('a catchError that is not unstable'))

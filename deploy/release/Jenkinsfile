@@ -75,7 +75,7 @@ pipeline {
         withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
           sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
           sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
-          catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+          catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
             sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
           }
         }

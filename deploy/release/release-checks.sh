@@ -40,7 +40,9 @@ commit="$3"
 read -r site address extra <<<"$SITE" || true
 [[ ${site:-} =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
   usage 'SITE does not start with a site name'
-[[ ${address:-} =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$|^[0-9a-f:]+$ ]] || usage "SITE's address is not an IP address"
+# IPv4: the checks run in docker's default network, which has no IPv6.
+octet='(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
+[[ ${address:-} =~ ^$octet(\.$octet){3}$ ]] || usage "SITE's address is not an IPv4 address"
 [ -z "${extra:-}" ] || usage 'SITE is `<site name> <origin address>`, nothing more'
 
 mkdir -p -- "$WORK"
@@ -50,7 +52,11 @@ out="$work/$mode"
 
 # The commit's tree, once per run: the job's own repository, which the Check stage
 # fetched the commit into.
-if [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
+# A folder that is not that worktree (git would answer for the job's own checkout
+# above it) is made again.
+if ! [ -f "$tree/.git" ] ||
+  [ "$(git -C "$tree" rev-parse --show-toplevel 2>/dev/null)" != "$tree" ] ||
+  [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
   rm -rf -- "$tree"
   git worktree prune
   git worktree add --quiet --detach -- "$tree" "$commit" || {
@@ -60,8 +66,12 @@ if [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
 fi
 
 # Playwright's image, as the commit's release-verification workflow names it.
-image="$(sed -nE 's/^ *image: ([a-z0-9.-]+(\/[a-z0-9.-]+)*\/playwright:v[0-9]+\.[0-9]+\.[0-9]+-[a-z]+) *$/\1/p' -- \
-  "$tree/.github/workflows/release-verification.yml")"
+workflow="$tree/.github/workflows/release-verification.yml"
+[ -f "$workflow" ] || {
+  echo "checks: the commit has no release-verification workflow to name Playwright's image" >&2
+  exit 1
+}
+image="$(sed -nE 's/^ *image: ([a-z0-9.-]+(\/[a-z0-9.-]+)*\/playwright:v[0-9]+\.[0-9]+\.[0-9]+-[a-z]+) *$/\1/p' -- "$workflow")"
 [ "$(wc -l <<<"$image")" -eq 1 ] && [ -n "$image" ] || {
   echo "checks: the commit's release-verification workflow names no one Playwright image" >&2
   exit 1
@@ -85,10 +95,20 @@ run() {
     -- "$image" "$@"
 }
 
+# The image's node must be at least the one the repository names (.nvmrc): the
+# scripts are TypeScript run by node itself, and the workflows that use this image
+# put that node on it, which this does not.
+nvmrc="$(tr -d '[:space:]v' <"$tree/.nvmrc" 2>/dev/null)"
+[[ $nvmrc =~ ^[0-9]+ ]] || {
+  echo "checks: the commit's .nvmrc names no node version" >&2
+  exit 1
+}
+node_check="major=\$(node -p 'process.versions.node.split(\".\")[0]'); [ \"\$major\" -ge ${nvmrc%%.*} ] || { echo \"checks: the image's node is \$major, the repository's ${nvmrc%%.*}\" >&2; exit 1; }"
 echo "checks: $mode, release $release, https://$site at its origin"
 case "$mode" in
   smoke)
-    run node tools/release-check/smoke.ts --base "https://$site" --release "$release"
+    run bash -c "$node_check"'; exec node tools/release-check/smoke.ts "$@"' \
+      checks --base "https://$site" --release "$release"
     ;;
   suite | external-links)
     # Every release check but the external-link report, or that report alone.
@@ -106,7 +126,7 @@ case "$mode" in
       exit 1
     }
     code=0
-    run bash -c '[ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null; exec npx playwright test --project=release --output=/out/results "$@"' \
+    run bash -c "$node_check"'; [ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null; exec npx playwright test --project=release --output=/out/results "$@"' \
       checks "${selected[@]}" || code=$?
     # The reports, wherever the run left them, for the job to keep.
     for report in playwright-report external-link-report; do

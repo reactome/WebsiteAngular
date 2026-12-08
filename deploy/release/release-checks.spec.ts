@@ -32,7 +32,8 @@ printf '%s\\n' "$@" '' >>"$STUB_CALLS"
 for arg in "$@"; do
   case "$arg" in *:/work) tree="\${arg%:/work}" ;; esac
 done
-case "$*" in *'playwright test'*) mkdir -p "$tree/playwright-report" "$tree/external-link-report" && touch "$tree/playwright-report/index.html" ;; esac
+case "$*" in *'playwright test'*) mkdir -p "$tree/playwright-report" && touch "$tree/playwright-report/index.html" ;; esac
+case "$*" in *e2e/release/external-links.spec.ts*) mkdir -p "$tree/external-link-report" ;; esac
 exit "\${STUB_CODE:-0}"
 `
 );
@@ -45,6 +46,7 @@ mkdirSync(join(workspace, '.github/workflows'), { recursive: true });
 for (const spec of ['content-currency', 'external-links', 'new-doi']) {
   writeFileSync(join(workspace, `e2e/release/${spec}.spec.ts`), '\n');
 }
+writeFileSync(join(workspace, '.nvmrc'), '24\n');
 writeFileSync(
   join(workspace, '.github/workflows/release-verification.yml'),
   `jobs:\n  verify:\n    container:\n      image: ${IMAGE}\n`
@@ -106,10 +108,12 @@ describe('release-checks.sh', () => {
     expect(code).toBe(0);
     expect(asked).toHaveLength(1);
     const args = asked[0] ?? [];
-    expect(args.slice(args.indexOf(IMAGE))).toEqual([
-      IMAGE,
-      'node',
-      'tools/release-check/smoke.ts',
+    const command = args.slice(args.indexOf(IMAGE) + 1);
+    expect(command[0]).toBe('bash');
+    // The image's node checked against the repository's, then the smoke tests.
+    expect(command[2]).toMatch(/-ge 24 \].*exec node tools\/release-check\/smoke\.ts "\$@"$/);
+    expect(command.slice(3)).toEqual([
+      'checks',
       '--base',
       'https://dev.example',
       '--release',
@@ -124,6 +128,13 @@ describe('release-checks.sh', () => {
     const args = asked[0] ?? [];
     const specs = args.filter((arg) => arg.startsWith('e2e/release/'));
     expect(specs).toEqual(['e2e/release/content-currency.spec.ts', 'e2e/release/new-doi.spec.ts']);
+    // As the job's own user, home in the container, as CI, the reports out.
+    for (const part of ['--user', 'HOME=/tmp', 'CI=1', '--ipc=host']) expect(args).toContain(part);
+    expect(args.some((arg) => arg.endsWith('/suite:/out'))).toBe(true);
+    expect(args.join(' ')).toContain('npx playwright test --project=release');
+    // The image's node checked against the repository's first.
+    expect(args.join(' ')).toMatch(/-ge 24 \]/);
+    expect(existsSync(join(work, 'suite/external-link-report'))).toBe(false);
     expect(args).toContain('E2E_BASE_URL=https://dev.example');
     expect(args).toContain('E2E_SITE_ADDRESS=203.0.113.7');
     expect(existsSync(join(work, 'suite/playwright-report/index.html'))).toBe(true);
@@ -143,6 +154,17 @@ describe('release-checks.sh', () => {
     expect(existsSync(join(work, 'suite/playwright-report/index.html'))).toBe(true);
   });
 
+  it('makes the tree again when its folder is not the worktree', () => {
+    // Inside the job's checkout, as the job's own folder is: git, asked about the
+    // empty folder, answers for the checkout, whose HEAD is the commit.
+    const dir = join(workspace, 'release-run');
+    mkdirSync(join(dir, 'work/tree'), { recursive: true });
+    const { code, runs: asked } = run(['smoke', '99', commit], { WORK: join(dir, 'work') });
+    expect(code).toBe(0);
+    expect(asked).toHaveLength(1);
+    expect(existsSync(join(dir, 'work/tree/.git'))).toBe(true);
+  });
+
   it('refuses what it is not given right, running nothing', () => {
     for (const [args, env] of [
       [['lint', '99', commit], {}],
@@ -152,6 +174,9 @@ describe('release-checks.sh', () => {
       [['suite', '99', commit], { SITE: 'dev.example not-an-address' }],
       [['suite', '99', commit], { SITE: 'dev.example 203.0.113.7 more' }],
       [['suite', '99', commit], { SITE: 'https://dev.example/ 203.0.113.7' }],
+      [['suite', '99', commit], { SITE: 'dev.example 999.1.1.1' }],
+      [['suite', '99', commit], { SITE: 'dev.example 2001:db8::7' }],
+      [['suite', '99', commit], { SITE: 'dev.example cafe' }],
     ] as [string[], Record<string, string>][]) {
       const { code, runs: asked } = run(args, env);
       expect(code, `${args.join(' ')} ${JSON.stringify(env)}`).toBe(2);
