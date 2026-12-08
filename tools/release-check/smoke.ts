@@ -27,8 +27,8 @@ import { join } from 'node:path';
 import { blockedMessage, edgeBlock } from './edge-block.ts';
 
 /** A whole answer's time, and the whole run's: deadlines, not idle times. */
-const REQUEST_MS = Number(process.env['SMOKE_REQUEST_MS']) || 30_000;
-const RUN_MS = Number(process.env['SMOKE_RUN_MS']) || 180_000;
+const REQUEST_MS = milliseconds('SMOKE_REQUEST_MS', 30_000);
+const RUN_MS = milliseconds('SMOKE_RUN_MS', 180_000);
 const run = AbortSignal.timeout(RUN_MS);
 /** A pathway every release has (Apoptosis), for its Pathway Browser and detail pages. */
 const PATHWAY = 'R-HSA-109581';
@@ -44,9 +44,27 @@ function usage(message: string): never {
   process.exit(2);
 }
 
+/** A setting in milliseconds: a whole number above 0, else a usage error. */
+function milliseconds(name: string, fallback: number): number {
+  const given = process.env[name];
+  if (given === undefined || given === '') return fallback;
+  if (!/^[1-9][0-9]*$/.test(given)) usage(`${name} must be a whole number of milliseconds`);
+  return Number(given);
+}
+
+// --base and --release, each once, and nothing else.
+const ARGS = process.argv.slice(2);
+for (let index = 0; index < ARGS.length; index += 2) {
+  const name = ARGS[index] ?? '';
+  const value = ARGS[index + 1];
+  if (name !== '--base' && name !== '--release') usage(`unexpected ${name}`);
+  if (value === undefined || value.startsWith('--')) usage(`${name} has no value`);
+  if (ARGS.indexOf(name) !== index) usage(`${name} given twice`);
+}
+
 function option(name: string): string {
-  const at = process.argv.indexOf(`--${name}`);
-  const value = at > 0 ? process.argv[at + 1] : undefined;
+  const at = ARGS.indexOf(`--${name}`);
+  const value = at >= 0 ? ARGS[at + 1] : undefined;
   if (value === undefined) usage(`--${name} is required`);
   return value;
 }
@@ -139,6 +157,24 @@ function flatten(headers: IncomingHttpHeaders): Record<string, string> {
 
 /** A check's failure: what it says is wrong of an answer the site gave. */
 class Failed extends Error {}
+
+const CONNECTION = new Set([
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'ETIMEDOUT',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+]);
+/** Whether `error` is a connection never made or an answer never had, not a refusal of one. */
+function cannotConnect(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  if (/^(no whole answer|the run passed)/.test(error.message)) return true;
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && CONNECTION.has(code)) return true;
+  return error instanceof AggregateError && error.errors.some(cannotConnect);
+}
 
 /** What went wrong, said: a refused connection to a name with two addresses has no message. */
 function reason(error: unknown): string {
@@ -285,7 +321,14 @@ for (const [name, check] of CHECKS) {
   } catch (error) {
     failed.push(name);
     console.log(`  FAIL  ${name}: ${reason(error)}`);
-    if (!(error instanceof Failed) && failed.length === 1 && name === CHECKS[0]?.[0])
+    // Only a connection that could not be made, or an answer that never came: a
+    // certificate refused, say, is that check's failure, and the rest are tried.
+    if (
+      !(error instanceof Failed) &&
+      failed.length === 1 &&
+      name === CHECKS[0]?.[0] &&
+      cannotConnect(error)
+    )
       unreachable = `the site could not be reached (${reason(error)})`;
     if (run.aborted) unreachable = `the run passed its ${RUN_MS / 1000} s`;
   }

@@ -99,7 +99,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
 let server: Server;
 let port = 0;
 /** The same stand-in over TLS, with a certificate made here that nothing trusts. */
-let tls: Server;
+let tls: Server | undefined;
 let tlsPort = 0;
 const keys = mkdtempSync(join(tmpdir(), 'smoke-tls-'));
 beforeAll(async () => {
@@ -110,21 +110,23 @@ beforeAll(async () => {
     'openssl',
     [
       ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
-      ...['-subj', `/CN=${NAME}`, '-addext', `subjectAltName=DNS:${NAME},DNS:localhost`],
+      ...['-subj', `/CN=${NAME}`, '-addext', `subjectAltName=DNS:${NAME},IP:127.0.0.1`],
       ...['-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem')],
     ],
     { stdio: 'ignore' }
   );
-  tls = createTlsServer(
+  const secure = createTlsServer(
     { key: readFileSync(join(keys, 'key.pem')), cert: readFileSync(join(keys, 'cert.pem')) },
     answer
   );
-  await new Promise<void>((resolve) => tls.listen(0, '127.0.0.1', resolve));
-  tlsPort = (tls.address() as AddressInfo).port;
+  tls = secure;
+  await new Promise<void>((resolve) => secure.listen(0, '127.0.0.1', resolve));
+  tlsPort = (secure.address() as AddressInfo).port;
 });
 afterAll(async () => {
   await new Promise<void>((resolve) => server.close(() => resolve()));
-  await new Promise<void>((resolve) => tls.close(() => resolve()));
+  const started = tls;
+  if (started) await new Promise<void>((resolve) => started.close(() => resolve()));
   rmSync(keys, { recursive: true, force: true });
 });
 
@@ -224,7 +226,8 @@ describe('the smoke tests', () => {
     const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
     expect(mapped.status, mapped.stdout).toBe(0);
     // By name, the certificate is checked, and one nothing trusts is refused.
-    const named = await smoke({}, {}, `https://localhost:${tlsPort}`);
+    // By address, so no name is resolved; the certificate names it too.
+    const named = await smoke({}, {}, `https://127.0.0.1:${tlsPort}`);
     expect(named.status).toBe(1);
     expect(named.stdout).toMatch(/FAIL {2}home page: .*self-signed certificate/);
     expect(asked).toEqual([]);
@@ -256,6 +259,18 @@ describe('the smoke tests', () => {
     expect(failedIn(stderr)).toHaveLength(10);
     expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
     expect(stdout.match(/not tried/g)).toHaveLength(9);
+  });
+
+  it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
+    expect((await smoke({}, { SITE_ADDRESS: '127.0.0.1', SMOKE_REQUEST_MS: '-1' })).status).toBe(2);
+    for (const args of [
+      ['--base', `http://${NAME}:${port}`, '--release', '99', '--verbose', 'x'],
+      ['--base', '--release', '99'],
+      ['--base', `http://${NAME}:${port}`, '--release', '99', '--release', '98'],
+    ]) {
+      const child = spawn(process.execPath, [join(__dirname, 'smoke.ts'), ...args]);
+      expect(await new Promise((resolve) => child.on('close', resolve)), args.join(' ')).toBe(2);
+    }
   });
 
   it('refuse a SITE_ADDRESS that is not an address, and a missing release', async () => {
