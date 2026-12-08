@@ -49,6 +49,8 @@ const SCANNED = [
   // dev's nginx (T013).
   'deploy/nginx/candidate.spec.ts',
   'deploy/nginx/common/gsa-automation-exemption.conf',
+  // The release checks against real data (T024).
+  'e2e/release/database-agreement.spec.ts',
 ];
 
 /**
