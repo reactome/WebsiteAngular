@@ -46,7 +46,7 @@ jobs:
     # it would be that branch's workflow and script (and the registry role
     # trusts main only).
     if: github.ref == 'refs/heads/main'
-    # Eight copies on the registry and a git push: minutes at most.
+    # Nine copies on the registry and a git push: minutes at most.
     timeout-minutes: 20
     steps:
       # Before anything is checked out or any credential taken. Through env,
@@ -88,7 +88,7 @@ jobs:
           COMMIT: ${{ inputs.commit }}
           RELEASE: ${{ inputs.release }}
           # publish-images.yml's images, in its order (tools/workflows.spec.ts).
-          IMAGES: site content-node render analysis-gateway mcp nginx-dev nginx-release nginx-production
+          IMAGES: site content-node render analysis-gateway mcp nginx-dev nginx-release nginx-production nginx-candidate
         run: |
           set -euo pipefail
           bash .github/scripts/tag-release.sh

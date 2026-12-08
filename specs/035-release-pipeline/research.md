@@ -227,7 +227,8 @@ which would serve dev with beta's routing table, not production's.
 
 **dev's nginx configuration** is production's routing under dev's name: a `candidate.conf`
 made of the same shared files `production.conf` includes, differing in the server name,
-the certificate, the listeners (a loopback port behind the front door), the upstream
+the certificate, the listeners (a loopback port behind the front door, whose port the
+redirects nginx makes itself must not name: `port_in_redirect off`), the upstream
 ports, the log lines, trusting `X-Forwarded-For` from loopback (else every reader is one
 client to the rate limits), and one addition: it includes `block-all-automation.conf`, so
 a public copy of production is not indexed beside it, with the four analysis paths

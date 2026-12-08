@@ -689,7 +689,13 @@ check_staged() {
     kind="$(kind_of "$name")"
     target="$releases/$release/$kind"
     [ "$kind" != analysis ] || target+="/${file_key[$name]##*/}"
-    if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then continue; fi
+    if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then
+      # Staged, but replaced since by a link to nothing: refused now, not after the builds.
+      if [ -L "$target" ] && [ ! -e "$target" ]; then
+        refuse 68 "release $release's $name is a link to nothing: move it away first"
+      fi
+      continue
+    fi
     if [ -e "$marks/$name" ]; then
       refuse 68 "release $release's $name is staged with other contents: clean it up first"
     fi
@@ -1162,6 +1168,8 @@ step_switch() {
 
   # What serves, recorded before anything moves, unless a switch to this release was
   # interrupted (the record is already its own, and what serves is half moved).
+  # Finishing an interrupted switch: the hand-over it began, whatever the setting says now.
+  if [ "${record[state]-}" = switching ]; then from_project="${record[graph_from]-}"; fi
   if [ "${record[state]-}" != switching ]; then
     previous="$(target_of "$checkout")"
     [ -n "$previous" ] && [ "$previous" != "$tree" ] || fail 'CHECKOUT names no serving tree'
@@ -1382,10 +1390,20 @@ step_status() {
   done
   if read_progress; then
     # Running, but nothing holds the lock: the step was killed (a reboot, say).
-    # Read again once the lock was found free: a step that ended in between wrote its end.
-    if [ "${progress[state]}" = running ] && flock -n "$state/lock" true 2>/dev/null &&
-      read_progress && [ "${progress[state]}" = running ]; then
-      progress[state]=interrupted
+    # Read again while holding the lock: a step that ended in between wrote its end, and
+    # none can start until it is let go.
+    if [ "${progress[state]}" = running ]; then
+      local held=''
+      if exec {held}>>"$state/lock" && flock -n "$held"; then
+        local first_step="${progress[step]}" first_release="${progress[release]}"
+        if read_progress; then
+          [ "${progress[state]}" != running ] || progress[state]=interrupted
+        else
+          # Unreadable now: what was read first stands.
+          progress=([step]="$first_step" [release]="$first_release" [state]=running [exit]='')
+        fi
+      fi
+      [ -z "$held" ] || exec {held}>&-
     fi
     say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
     # Its log: the step's own lines (its commands' errors are kept apart), printable
