@@ -301,7 +301,7 @@
             Pathway Diagrams &amp; Figures
           </h2>
           <div class="download-list">
-            @for (item of diagramDownloads; track item.label) {
+            @for (item of diagramDownloads(); track item.file) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
                 <span class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">

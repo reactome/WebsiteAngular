@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
+import { walkPathways, walkTimeout } from '../support/pathway-walk';
 import { readFileSync, readdirSync } from 'node:fs';
 
 /**
@@ -39,50 +40,39 @@ function announced(): { file: string; ids: string[] } {
 }
 
 test.describe('What the release announcement says is new', () => {
-  test('every pathway it links to opens', async ({ context }) => {
+  test('every pathway it links to opens', async ({ context }, testInfo) => {
     const { file, ids } = announced();
     test.skip(!ids.length, `no pathway links found in ${file || 'any announcement'}`);
-
-    // Each one is a real diagram or illustration load.
-    test.setTimeout(12 * 60 * 1000);
     console.log(`Checking ${ids.length} pathways linked from ${file}`);
 
-    const failures: string[] = [];
+    // As the top-level walk does (diagram-coverage.spec.ts): one at a time
+    // against a deployed site, three against a local server. Three at a time
+    // against the deployed site, from a runner, overran this test's twelve
+    // minutes on 7 Dec without a word about which pathways were slow.
+    const local = /localhost|127\.0\.0\.1/.test(process.env['E2E_BASE_URL'] ?? 'localhost');
+    const lanes = local ? 3 : 1;
+    const budget = 90_000;
+    test.setTimeout(walkTimeout(ids.length, lanes, budget));
 
-    // Three at a time, as the top-level coverage test does: sequentially this is
-    // twenty-odd diagram loads and the suite has a budget.
-    for (let start = 0; start < ids.length; start += 3) {
-      await Promise.all(
-        ids.slice(start, start + 3).map(async (id) => {
-          const page = await context.newPage();
-          try {
-            // Exactly as the announcement writes it, fragment and all.
-            await page.goto(`/PathwayBrowser/#${id}`, { waitUntil: 'domcontentloaded' });
-            await page.waitForFunction(
-              () => {
-                const container = document.querySelector('#cytoscape') as
-                  (HTMLElement & { _cyreg?: { cy?: { elements(): { length: number } } } }) | null;
-                const drawn = container?._cyreg?.cy?.elements().length ?? 0;
-                return drawn > 0 || Boolean(document.querySelector('cr-ehld svg'));
-              },
-              { timeout: 90_000 }
-            );
-            // And it left the reader on a stable id. A dbId is not stable
-            // across releases, so a URL carrying one is a URL not worth
-            // keeping -- an old link should hand over a good one.
-            const landed = new URL(page.url()).pathname;
-            if (!/R-[A-Z]{3}-\d+/.test(landed)) {
-              failures.push(`${id} opened but left a dbId in the URL: ${landed}`);
-            }
-          } catch {
-            const landed = page.url();
-            failures.push(`${id} (landed on ${landed})`);
-          } finally {
-            await page.close();
-          }
-        })
-      );
-    }
+    const { failures } = await walkPathways(
+      context,
+      // Exactly as the announcement writes it, fragment and all.
+      ids.map((id) => ({ name: id, path: `/PathwayBrowser/#${id}` })),
+      {
+        lanes,
+        budget,
+        // And it left the reader on a stable id. A dbId is not stable across
+        // releases, so a URL carrying one is a URL not worth keeping -- an old
+        // link should hand over a good one.
+        after: (page) => {
+          const landed = new URL(page.url()).pathname;
+          return /R-[A-Z]{3}-\d+/.test(landed)
+            ? null
+            : `opened but left a dbId in the URL: ${landed}`;
+        },
+      },
+      testInfo
+    );
 
     expect(failures, `announced pathways that did not open, from ${file}`).toEqual([]);
   });

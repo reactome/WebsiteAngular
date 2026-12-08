@@ -41,6 +41,25 @@ export interface DownloadItem {
   label: string;
   file: string;
   description?: string;
+  /** The first release that publishes the file, for one that is new. */
+  since?: number;
+  /** The last release that publishes it, for one a later release stops making. */
+  until?: number;
+}
+
+/**
+ * Whether `release` publishes `item`, so the page may offer it.
+ *
+ * The catalogue is written once for every release, and a release's files
+ * change: the page offered release 99's new figure archive while serving 98,
+ * whose folder has no such file, and the link answered 403. A file with a
+ * bound is offered only once the release is known and within it.
+ */
+export function inRelease(item: Pick<DownloadItem, 'since' | 'until'>, release: string): boolean {
+  if (item.since === undefined && item.until === undefined) return true;
+  const number = Number(release);
+  if (!release || !Number.isInteger(number)) return false;
+  return (item.since ?? number) <= number && number <= (item.until ?? number);
 }
 
 // ── URL Builders ────────────────────────────────────────────────────────────
@@ -261,17 +280,32 @@ export const PATHWAY_DOWNLOADS: DownloadItem[] = [
 
 // From release 99 the release draws these in the website's own style, through
 // its render service, as SVG only: there is no PNG archive. A single diagram can
-// still be downloaded as PNG from the Pathway Browser's download tab.
+// still be downloaded as PNG from the Pathway Browser's download tab. Releases
+// before it publish the old drawings, in SVG and PNG, and no figure archive.
 export const DIAGRAM_DOWNLOADS: DownloadItem[] = [
+  {
+    label: 'Human Pathway Diagrams (SVG)',
+    file: 'diagrams.svg.tgz',
+    description: 'SVG format pathway diagrams for Homo sapiens.',
+    until: 98,
+  },
+  {
+    label: 'Human Pathway Diagrams (PNG)',
+    file: 'diagrams.png.tgz',
+    description: 'PNG format pathway diagrams for Homo sapiens.',
+    until: 98,
+  },
   {
     label: 'Human Pathway Diagrams (SVG)',
     file: 'diagrams.svg.tgz',
     description:
       "One SVG per human pathway that has its own diagram or illustration, named {stId}.svg, drawn in the website's current style. A single diagram can also be downloaded as PNG from the Pathway Browser.",
+    since: 99,
   },
   {
     label: 'Pathway Browser Figures (SVG)',
     file: 'figures.svg.tgz',
+    since: 99,
     description:
       "Every figure The Reactome Book prints for Homo sapiens (about 19,000), one SVG per event ({stId}.svg): each pathway's diagram or illustration, each sub-pathway highlighted in its parent's diagram, and each reaction. Includes figures.jsonl, a manifest giving each figure's kind, the diagram it was drawn from and what is highlighted.",
   },

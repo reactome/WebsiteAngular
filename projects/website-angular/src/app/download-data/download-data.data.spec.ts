@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { CURATOR_TOOL, DIAGRAM_DOWNLOADS, FUNCTIONAL_INTERACTIONS } from './download-data.data';
+import {
+  CURATOR_TOOL,
+  DIAGRAM_DOWNLOADS,
+  FUNCTIONAL_INTERACTIONS,
+  inRelease,
+} from './download-data.data';
 
 /**
  * The tools (the functional-interaction networks and the Curator Tool) are
@@ -31,23 +36,54 @@ describe('Download Data tools', () => {
 /**
  * From release 99 the release draws its diagrams and figures in the website's
  * own style, through the render service, as SVG only: no PNG archive is made,
- * and diagrams.svg.tgz keeps its name with the new drawings.
+ * and diagrams.svg.tgz keeps its name with the new drawings. Releases before it
+ * publish the old SVG and PNG archives and no figure archive, and the page
+ * offers each release only what its folder has.
  */
 describe('Download Data diagrams', () => {
-  it('offer the SVG diagrams and no PNG archive', () => {
-    const files = DIAGRAM_DOWNLOADS.map((item) => item.file);
-    expect(files).toContain('diagrams.svg.tgz');
-    expect(files).not.toContain('diagrams.png.tgz');
+  const offered = (release: string) => DIAGRAM_DOWNLOADS.filter((item) => inRelease(item, release));
+  const files = (release: string) => offered(release).map((item) => item.file);
+
+  it('offer the SVG diagrams and no PNG archive from 99', () => {
+    expect(files('99')).toEqual(['diagrams.svg.tgz', 'figures.svg.tgz']);
+    expect(files('100')).toEqual(['diagrams.svg.tgz', 'figures.svg.tgz']);
+  });
+
+  it('offer 98 what its folder has: the SVG and PNG archives, and no figures', () => {
+    expect(files('98')).toEqual(['diagrams.svg.tgz', 'diagrams.png.tgz']);
+  });
+
+  it('offer nothing bound to a release until the release is known', () => {
+    expect(files('')).toEqual([]);
   });
 
   it("describe the SVG diagrams as the website's own drawings, one per human pathway", () => {
-    const svg = DIAGRAM_DOWNLOADS.find((item) => item.file === 'diagrams.svg.tgz');
+    const svg = offered('99').find((item) => item.file === 'diagrams.svg.tgz');
     expect(svg?.description).toMatch(/one SVG per human pathway/i);
     expect(svg?.description).toMatch(/\{stId\}\.svg/);
   });
 
   it('offer every figure of the book, with its manifest', () => {
-    const figures = DIAGRAM_DOWNLOADS.find((item) => item.file === 'figures.svg.tgz');
+    const figures = offered('99').find((item) => item.file === 'figures.svg.tgz');
     expect(figures?.description).toMatch(/figures\.jsonl/);
+  });
+});
+
+describe('inRelease', () => {
+  it('offers a file with no bounds in every release, known or not', () => {
+    expect(inRelease({}, '')).toBe(true);
+    expect(inRelease({}, '42')).toBe(true);
+  });
+
+  it('holds a file to its first and last release', () => {
+    expect(inRelease({ since: 99 }, '98')).toBe(false);
+    expect(inRelease({ since: 99 }, '99')).toBe(true);
+    expect(inRelease({ until: 98 }, '98')).toBe(true);
+    expect(inRelease({ until: 98 }, '99')).toBe(false);
+    expect(inRelease({ since: 97, until: 98 }, '96')).toBe(false);
+  });
+
+  it('offers a bound file for no release it cannot read', () => {
+    expect(inRelease({ since: 99 }, 'curator')).toBe(false);
   });
 });

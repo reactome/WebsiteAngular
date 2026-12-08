@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
 
 /**
  * Notice when the exporter loses the files it draws from.

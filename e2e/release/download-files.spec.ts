@@ -1,5 +1,5 @@
 import { serves } from '../fixtures/serves';
-import { test, expect } from '@playwright/test';
+import { test, expect, servedRelease } from '../support/release-guard';
 
 // The download page is a catalogue of files that live somewhere else: the
 // download site's release folders for release artefacts, its tools/ folder for
@@ -39,9 +39,7 @@ test.describe('Download catalogue', () => {
   test.describe.configure({ timeout: 8 * 60 * 1000 });
 
   test('the page offers the release the site is serving', async ({ page, request }) => {
-    const served = (
-      await (await request.get('/ContentService/data/database/version')).text()
-    ).trim();
+    const served = await servedRelease(request);
     await page.goto('/download-data');
 
     // Not merely "a version": the one the content service reports. A one-shot

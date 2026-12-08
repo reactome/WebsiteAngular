@@ -20,7 +20,14 @@ list, or an item here whose row is not marked **human**, fails the build.
    They no longer run on their own. How: on GitHub, run the **Release
    verification** workflow (Actions → Release verification → Run workflow) with
    the address of the site being released as its input; or, from a checkout,
-   `E2E_BASE_URL=https://<site> npm run e2e:release`. Do it after the release's
+   `E2E_BASE_URL=https://<site> npm run e2e:release`. The site's edge
+   (Cloudflare) can turn the checks away as automated visitors; a run it blocks
+   fails saying "This run was blocked by the site's edge", and has checked
+   nothing. From a machine that can reach the site's server directly (the
+   server itself, say), add `E2E_SITE_ADDRESS=<the server's address>`
+   (`127.0.0.1` on the server): every request for the site's name then goes to
+   that address, past the edge, under the same name (and the server's
+   certificate is not checked). Do it after the release's
    announcement is in the repository, and run it from a branch that has it
    (`main`), because the checks read the new and updated pathways from it. They cover: every top-level pathway draws, every
    pathway the announcement names opens, every download link works, and the
