@@ -29,7 +29,7 @@ quote or `$`).
 | `CONTENT_NODE_ENV_FILE` | the graph credentials file `next-release.sh` is given                                    |
 | `BETA_PROJECT`          | dev only: beta's compose project, whose graph readers dev's switch restarts              |
 | `DISK_MARGIN`           | the factor on the computed need; default 1.2                                             |
-| `SERVICE_OWNERS`        | the owner each unpacked folder gets (search, analysis, release files)                    |
+| `SERVICE_OWNERS`        | `search=<u>:<g>,analysis=<u>:<g>,files=<u>:<g>`: each unpacked folder's owner            |
 
 The compose project's own `.env` keeps spec 032's keys (deploy/release-server/README.md
 §1, §9) and gains the ports (research R6); the deploy script edits only `IMAGE_TAG`,

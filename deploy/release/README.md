@@ -154,7 +154,7 @@ replaced objects as its own, and with them its word for what `main` is.
    history: a pull request's head, which the repository serves by id, is refused, and no
    image is pulled or run for it.
 4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7). So only a commit whose script is the installed
+   refuses (exit 65) if they differ (§8). So only a commit whose script is the installed
    copy, byte for byte, chooses an image to pull and run.
 5. Checks the manifest with that validator, run on the node of the release's own
    content-node image at the commit's tag, `<REGISTRY>/content-node:<commit>` (the image
@@ -172,19 +172,73 @@ replaced objects as its own, and with them its word for what `main` is.
 
 `stage` does the same first.
 
-## 7. Updating the installed copy (exit 65)
+## 7. What `stage` does, and what it needs
 
-`refused: the installed script is not commit <commit>'s` means the script changed on
-`main` since it was installed here. A change to it changes what the key can make root
-do, so it reaches a server only through a person:
+Everything the release needs on the server, while what serves serves on: it starts,
+stops and restarts nothing, and moves no link a service reads. Each part already done is
+said so and skipped, so a `stage` run again (after a failure, say) picks up where it
+stopped. Its settings, besides `check`'s:
+
+```text
+CHECKOUT=<the serving checkout>
+COMPOSE_PROJECT=<its compose project>
+RELEASES_DIR=<where release-numbered folders are unpacked>
+CONTENT_NODE_ENV_FILE=<the graph credentials file>
+SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>
+```
+
+`RELEASES_DIR` is root's and writable by no one else, as the state folder is.
+
+1. **The tree.** A worktree at the commit, made by git in the script's own repository in
+   the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:
+   another account may be able to write that, and git run as root there takes its
+   configuration and hooks as root's. One changed since it was made is made again. The
+   commit's `docker-compose.yml` must name graph release `<NN>` (else exit 66).
+2. **Its settings.** The serving checkout's `.env`, with `IMAGE_TAG` set to the manifest's
+   tag and `RELEASE_FILES_DIR` and `DIAGRAM_FILES_DIR` to the release's folder
+   (`<RELEASES_DIR>/<NN>/files` and its `diagram`), and its `docker-compose.override.yml`
+   (or none, if the checkout has none), copied into the tree. Both must be root's and
+   writable by no one else, and not links (else exit 1): compose, run as root, does what
+   they say. The checkout itself is only read.
+3. **The images.** `docker compose pull --ignore-buildable` in the tree, with the compose
+   files the `.env`'s `COMPOSE_FILE` names (plain, unquoted, colon-separated paths in the
+   tree; any other form, or `COMPOSE_PATH_SEPARATOR`, fails the step), else compose's
+   default; the commit's
+   `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
+   java-library and pdf-export built one at a time under the commit's own name
+   (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
+   under compose's serving name, which only the switch moves.
+4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
+   checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
+   release's folder for its kind: the search index in `<NN>/search` and the release's
+   files in `<NN>/files`, folders of their kinds' owners, unpacked by `tar` running as that
+   owner, never as root; both analysis files in `<NN>/analysis`, a folder root keeps,
+   under their names in S3 (which must differ), each made its owner's in root's download
+   folder and moved in whole. `<NN>` itself is root's alone. The two archives are `.tar`,
+   `.tar.gz` or `.tgz` (else exit 66). `SERVICE_OWNERS` never names root.
+   A file staged before with another checksum is refused (exit 68), as it may be what
+   serves; so is one already there that this script did not stage (a server set up by
+   hand, say): move it away first. All four are checked before any is touched. One a stopped `stage` left half done is made again.
+
+It ends `staged <NN> <tag>`, and records it for the switch.
+
+## 8. Updating the installed copy (exit 65)
+
+`refused: the installed script is not commit <commit>'s` means the commit's
+`deploy/release/deploy-release.sh` is not the installed copy, byte for byte: usually it
+changed on `main` since it was installed here, but an older commit's copy is refused
+too. A change to it changes what the key can make root do, so it reaches a server only
+through a person, and never backwards:
 
 1. read what changed, in a clone of your own (§3):
    `git diff <installed commit> <commit> -- deploy/release/deploy-release.sh`, the
    installed commit being the one whose copy has the installed copy's `sha256sum`;
-2. install the commit's copy as in §3 (the settings stay);
+2. if the commit's copy is newer than the installed one, install it as in §3 (the
+   settings stay); never install an older copy over a newer one: release a newer commit
+   instead;
 3. run the pipeline again.
 
-## 8. Trying it
+## 9. Trying it
 
 From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
 `'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any

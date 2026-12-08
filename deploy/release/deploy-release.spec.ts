@@ -5,11 +5,15 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
+  statSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { write } from '../../tools/release-check/manifest.ts';
@@ -66,6 +70,8 @@ const bare = join(scratch, 'repository.git');
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
+  // As root would: the account's ids, then the command after `--`.
+  setpriv: 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
   id: 'true',
   sh: 'true',
   reboot: 'true',
@@ -86,7 +92,7 @@ const stubs: Record<string, string> = {
     '    ref="${@: -1}"',
     '    [ "${@: -2:1}" = -- ] || exit 2',
     '    [ -f "$images/$ref" ] || exit 1',
-    '    [ "$3" != -f ] || cat "$images/$ref"',
+    '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     '  "pull --quiet")',
@@ -96,6 +102,30 @@ const stubs: Record<string, string> = {
     '    printf "sha256:%s %s\\n" "$(printf %064d 7)" "${STUB_LABEL:-${4##*:}}" > "$images/$4"',
     '    exit 0 ;;',
     '  "run --rm") ;;',
+    // compose, in the folder it is run in: pull and build (an image of a new id, under
+    // compose's own name for it); anything else is only logged.
+    '  "compose -p")',
+    '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
+    '    project="$3"; shift 3',
+    '    case "$1" in',
+    '      pull) [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1 ;;',
+    '      build)',
+    '        n=$(( $(cat "$scratch/built" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$scratch/built"',
+    // The image the name held stays, by its id, as docker keeps it.
+    '        mkdir -p "$images"',
+    // Under the name the script's build file gives, when compose is given it.
+    '        name="$project-${@: -1}:latest"',
+    '        if [[ ${COMPOSE_FILE:-} == *:.deploy-release.build.yml ]]; then name="$(grep -A1 "^  ${@: -1}:" .deploy-release.build.yml | sed -nE "s/^ +image: //p")"; fi',
+    '        printf "sha256:%064d\\n" "$n" > "$images/$name" ;;',
+    '    esac',
+    '    exit 0 ;;',
+    // tag: from a name, or from an id some name holds.
+    '  "tag --")',
+    '    from="$images/$3"',
+    '    [[ $3 == sha256:* ]] && from="$(grep -l "^$3" "$images"/* | head -1)"',
+    '    [ -f "$from" ] || exit 1',
+    '    mkdir -p "$(dirname "$images/$4")" && cp "$from" "$images/$4.tmp" && mv "$images/$4.tmp" "$images/$4"',
+    '    exit 0 ;;',
     '  *) exit 2 ;;',
     'esac',
     "host=''",
@@ -120,7 +150,7 @@ const stubs: Record<string, string> = {
 for (const [name, body] of Object.entries(stubs))
   writeFileSync(
     join(bin, name),
-    `#!/bin/bash\nscratch='${scratch}' bare='${bare}' repository='${REPOSITORY}' node='${process.execPath}'\nprintf '%s\\n' "${name} $*" >> "${calls}"\n${body}\n`,
+    `#!/bin/bash\nscratch='${scratch}' bare='${bare}' repository='${REPOSITORY}' node='${process.execPath}' calls='${calls}'\nprintf '%s\\n' "${name} $*" >> "${calls}"\n${body}\n`,
     {
       mode: 0o755,
     }
@@ -327,6 +357,15 @@ writeFileSync(
   readFileSync(join(__dirname, '../../tools/release-check/manifest.ts'))
 );
 writeFileSync(join(work, 'deploy/release/deploy-release.sh'), readFileSync(installed));
+// What stage runs of the commit: its compose file's graph release, and next-release.sh,
+// here a fake that logs how it was run.
+const COMPOSE_99 = 'services:\n  graphdb:\n    image: reactome/graphdb_readonly:Release99\n';
+writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
+mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
+writeFileSync(
+  join(work, 'deploy/graphdb/next-release.sh'),
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\n[ -z "\${STUB_FILL_FAILS:-}" ]\n`
+);
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
 const good = git(work, 'rev-parse', 'HEAD');
@@ -336,6 +375,11 @@ git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'pull');
 const pull = git(work, 'rev-parse', 'HEAD');
 git(work, 'checkout', '-q', 'main');
+// On main, the installed script, but a compose file naming another graph release.
+writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
+git(work, 'commit', '-q', '-am', 'graph 98');
+const graph98 = git(work, 'rev-parse', 'HEAD');
+writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 appendFileSync(join(work, 'deploy/release/deploy-release.sh'), '\n');
 git(work, 'commit', '-q', '-am', 'changed');
 const changed = git(work, 'rev-parse', 'HEAD');
@@ -378,27 +422,59 @@ function settle(text = SETTINGS_TEXT, mode = 0o600): void {
   chmodSync(settings, mode);
 }
 
+/** Where release `release`'s files are in S3 (here, a folder). */
+const KEYS = (release = 99) => ({
+  'solr-index': `${PREFIX}/${release}/solr/index.tgz`,
+  'analysis-data': `${PREFIX}/${release}/analysis/analysis.bin`,
+  'analysis-experiments': `${PREFIX}/${release}/analysis/experiments.bin`,
+  'release-files': `${PREFIX}/${release}/files/files.tgz`,
+});
+const inS3 = (key: string) => join(scratch, 's3', BUCKET, key);
+/** A file's size and SHA-256 as S3 holds it, or stand-ins for a file not there. */
+function described(key: string): { bytes: number; sha256: string } {
+  if (!existsSync(inS3(key))) return { bytes: 1000, sha256: '0'.repeat(64) };
+  const bytes = readFileSync(inS3(key));
+  return { bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex') };
+}
+/** Release 99's files in S3: two archives (made with tar) and two data files. */
+function putFiles(): void {
+  const keys = KEYS();
+  const from = join(scratch, 'made');
+  rmSync(from, { recursive: true, force: true });
+  mkdirSync(join(from, 'search/data'), { recursive: true });
+  writeFileSync(join(from, 'search/data/index'), 'the search index\n');
+  mkdirSync(join(from, 'files/diagram'), { recursive: true });
+  writeFileSync(join(from, 'files/diagram/R-HSA-1.json'), '{}\n');
+  for (const key of Object.values(keys)) mkdirSync(dirname(inS3(key)), { recursive: true });
+  const tar = (folder: string, key: string) =>
+    expect(spawnSync('tar', ['-czf', inS3(key), '-C', join(from, folder), '.']).status).toBe(0);
+  tar('search', keys['solr-index']);
+  tar('files', keys['release-files']);
+  writeFileSync(inS3(keys['analysis-data']), 'analysis data\n');
+  writeFileSync(inS3(keys['analysis-experiments']), 'experiments\n');
+}
+putFiles();
+
 /** A manifest as the pipeline writes it: for `commit`, release 99, dev, unless told. */
 function manifest(
   commit: string,
-  { release = 99, target = 'dev' as 'dev' | 'production' } = {}
+  {
+    release = 99,
+    target = 'dev' as 'dev' | 'production',
+    keys = KEYS(release),
+    listed = {} as Partial<Record<string, { bytes?: number; sha256?: string }>>,
+  } = {}
 ): string {
-  const keys = {
-    'solr-index': `${PREFIX}/${release}/solr/index.tgz`,
-    'analysis-data': `${PREFIX}/${release}/analysis/analysis.bin`,
-    'analysis-experiments': `${PREFIX}/${release}/analysis/experiments.bin`,
-    'release-files': `${PREFIX}/${release}/files/files.tgz`,
-  };
   const result = write({
     release,
     target,
     commit,
     prefix: PREFIX,
     keys,
-    listing: Object.values(keys).map((key, index) => ({
+    listing: Object.entries(keys).map(([name, key]) => ({
       key,
-      bytes: 1000 + index,
-      sha256: String(index).repeat(64),
+      ...described(key),
+      ...listed[name],
     })),
     createdBy: '42',
   });
@@ -773,6 +849,511 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(step('stage').status).toBe(66);
     publish(manifest(changed));
     expect(step('stage').status).toBe(65);
+  });
+});
+
+/**
+ * stage (T019). The serving checkout here holds a .env, an override and a .git of its
+ * own that must never be used; the release's folders, root's (the test's) alone.
+ */
+const checkout = join(scratch, 'checkout');
+mkdirSync(join(checkout, '.git/hooks'), { recursive: true });
+writeFileSync(join(checkout, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
+writeFileSync(
+  join(checkout, '.env'),
+  `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\n`
+);
+writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+const releases = join(scratch, 'releases');
+mkdirSync(releases, { mode: 0o755 });
+const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
+const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
+const STAGE_SETTINGS = [
+  SETTINGS_TEXT.trimEnd(),
+  `CHECKOUT=${checkout}`,
+  'COMPOSE_PROJECT=candidate',
+  `RELEASES_DIR=${releases}`,
+  '# the graph credentials file, which stage only passes on',
+  `CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
+  `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${group},files=${user}:${group}`,
+  '',
+].join('\n');
+
+/** Starts stage tests afresh: nothing staged, no tree, no image. */
+function unstage(): void {
+  rmSync(join(releases, '99'), { recursive: true, force: true });
+  rmSync(join(state, 'stage'), { recursive: true, force: true });
+  rmSync(join(state, 'trees'), { recursive: true, force: true });
+  spawnSync('/usr/bin/git', ['--git-dir', mirror, 'worktree', 'prune']);
+  forgetImages();
+}
+const tree = join(state, 'trees', good);
+const downloads = (calls: string[]) =>
+  calls.filter((call) => call.startsWith('aws ') && !call.includes('/website/manifest-'));
+
+describe('stage (T019)', () => {
+  it('stages the release in its own tree, changing nothing that serves', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toMatch(new RegExp(`^stage 99: tree at ${good}: made$`, 'm'));
+    expect(stdout.endsWith(`stage 99: staged 99 ${good}\nstage 99: ok\n`), stdout).toBe(true);
+    // The tree: a worktree of the script's own repository, at the commit, in STATE_DIR.
+    const gitCalls = calls.filter(
+      (call) =>
+        call.startsWith('git ') && call !== `git init --quiet --bare --template= -- ${mirror}`
+    );
+    expect(gitCalls.filter((call) => !call.startsWith(`git --git-dir=${mirror}`))).toEqual([]);
+    expect(
+      gitCalls.some((call) => call.includes(` worktree add --quiet --detach -- ${tree} ${good}`))
+    ).toBe(true);
+    expect(calls.some((call) => call.includes(checkout) && !call.startsWith('cp '))).toBe(false);
+    expect(readFileSync(join(tree, 'docker-compose.yml'), 'utf8')).toBe(COMPOSE_99);
+    // Its .env: the checkout's, at the release's tag and folders.
+    expect(readFileSync(join(tree, '.env'), 'utf8')).toBe(
+      [
+        `REGISTRY=${REGISTRY}`,
+        `IMAGE_TAG=${good}`,
+        `RELEASE_FILES_DIR=${releases}/99/files`,
+        'COMPOSE_PROFILES=graph',
+        `DIAGRAM_FILES_DIR=${releases}/99/files/diagram`,
+        '',
+      ].join('\n')
+    );
+    expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(true);
+    // Pulled, filled and built, in the tree, one build at a time; nothing started.
+    const work = calls.filter((call) => /^(docker (compose|tag)|next-release| {2}in )/.test(call));
+    expect(work).toEqual([
+      'docker compose -p candidate pull --quiet --ignore-buildable',
+      `  in ${tree}`,
+      `next-release.sh fill COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
+      'docker compose -p candidate build --quiet -- java-library',
+      `  in ${tree}`,
+      'docker compose -p candidate build --quiet -- pdf-export',
+      `  in ${tree}`,
+    ]);
+    expect(calls.filter((call) => /\b(up|restart|stop|start|down|systemctl)\b/.test(call))).toEqual(
+      []
+    );
+    // The files, checked and unpacked into the release's folders.
+    expect(readFileSync(join(releases, '99/search/data/index'), 'utf8')).toBe('the search index\n');
+    expect(readFileSync(join(releases, '99/files/diagram/R-HSA-1.json'), 'utf8')).toBe('{}\n');
+    expect(readFileSync(join(releases, '99/analysis/analysis.bin'), 'utf8')).toBe(
+      'analysis data\n'
+    );
+    expect(readFileSync(join(releases, '99/analysis/experiments.bin'), 'utf8')).toBe(
+      'experiments\n'
+    );
+    // Each archive unpacked as its owner, never as root.
+    expect(calls.filter((call) => call.startsWith('setpriv '))).toEqual([
+      expect.stringMatching(
+        /^setpriv --reuid=\d+ --regid=\d+ --clear-groups -- tar -z -x --no-same-owner --no-same-permissions -f - -C \S+\/99\/search$/
+      ),
+      expect.stringMatching(
+        /^setpriv --reuid=\d+ --regid=\d+ --clear-groups -- tar -z -x --no-same-owner --no-same-permissions -f - -C \S+\/99\/files$/
+      ),
+    ]);
+    expect(downloads(calls)).toHaveLength(4);
+    expect(readdirSync(releases)).toEqual(['99']);
+  });
+
+  it('done again, fetches, builds and unpacks nothing again', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(downloads(calls)).toEqual([]);
+    expect(calls.filter((call) => / build | worktree add |^setpriv /.test(call))).toEqual([]);
+    for (const what of [
+      `tree at ${good}`,
+      'java-library',
+      'pdf-export',
+      'solr-index',
+      'release-files',
+    ])
+      expect(stdout).toContain(`${what}: already`);
+  });
+
+  it('refuses a file one byte short of the manifest, unpacking nothing', () => {
+    settle(STAGE_SETTINGS);
+    const key = KEYS()['release-files'];
+    // The checksum is the file's own: only its size tells it is short.
+    publish(manifest(good, { listed: { 'release-files': { bytes: described(key).bytes + 1 } } }));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(`release-files is ${described(key).bytes} bytes, not the manifest's`);
+    expect(existsSync(join(releases, '99/files'))).toBe(false);
+    expect(existsSync(join(releases, '.incoming-99'))).toBe(false);
+  });
+
+  it("refuses a file whose SHA-256 is not the manifest's, unpacking nothing", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good, { listed: { 'solr-index': { sha256: 'f'.repeat(64) } } }));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain("solr-index's SHA-256 is not the manifest's");
+    expect(existsSync(join(releases, '99/search'))).toBe(false);
+  });
+
+  it('refuses a commit whose compose file names another graph release, before pulling', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(graph98));
+    unstage();
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(
+      `commit ${graph98}'s docker-compose.yml names graph release 98, not 99`
+    );
+    expect(
+      calls.filter(
+        (call) =>
+          call.startsWith('docker compose') ||
+          call.startsWith('aws s3 cp --only-show-errors s3://release-bucket/releases/99/s')
+      )
+    ).toEqual([]);
+  });
+
+  it('refuses to unpack again over a file staged with other contents', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    writeFileSync(join(state, 'stage/99/solr-index'), `${'e'.repeat(64)}\n`);
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('solr-index is staged with other contents');
+    expect(readFileSync(join(releases, '99/search/data/index'), 'utf8')).toBe('the search index\n');
+  });
+
+  it('makes again a folder an interrupted stage left, and a tree changed since', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    // As a stage stopped while unpacking leaves it: marked as being staged, not staged.
+    rmSync(join(state, 'stage/99/release-files'));
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
+    writeFileSync(join(releases, '99/files/half'), '');
+    writeFileSync(join(tree, 'docker-compose.yml'), 'changed\n');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(`tree at ${good}: made`);
+    expect(readFileSync(join(tree, 'docker-compose.yml'), 'utf8')).toBe(COMPOSE_99);
+    expect(downloads(calls)).toEqual([
+      `aws s3 cp --only-show-errors s3://${BUCKET}/${KEYS()['release-files']} ${releases}/.incoming-99/release-files`,
+    ]);
+    expect(existsSync(join(releases, '99/files/half'))).toBe(false);
+  });
+
+  it("builds under the commit's name, never touching compose's serving tag", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(scratch, 'images'), { recursive: true });
+    const serving = `sha256:${'5'.repeat(64)}`;
+    writeFileSync(join(scratch, 'images/candidate-java-library:latest'), `${serving}\n`);
+    expect(step('stage').status).toBe(0);
+    expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).toBe(
+      `${serving}\n`
+    );
+    expect(existsSync(join(scratch, `images/candidate-java-library:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, `images/candidate-pdf-export:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, 'images/candidate-pdf-export:latest'))).toBe(false);
+  });
+
+  it.each([
+    ['fails to pull', { STUB_COMPOSE_PULL_FAILS: '1' }, 'could not pull the images'],
+    ['fails to fill the graph', { STUB_FILL_FAILS: '1' }, 'could not fill the graph'],
+  ])('fails (exit 1) when it %s, unpacking nothing', (_, env, why) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const { status, stdout } = step('stage', env);
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(existsSync(join(releases, '99'))).toBe(false);
+  });
+
+  it('refuses (68) a folder there that it did not stage, leaving it as it is', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    // As on a server set up by hand: release 99's files there, serving, unrecorded.
+    mkdirSync(join(releases, '99/files'), { recursive: true });
+    writeFileSync(join(releases, '99/files/serving'), '');
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain(
+      "release 99's release-files is there, but was not staged by this script"
+    );
+    expect(existsSync(join(releases, '99/files/serving'))).toBe(true);
+  });
+
+  it("gives each kind its owner, and keeps the analysis folder root's", () => {
+    const other = spawnSync('id', ['-Gn'], { encoding: 'utf8' })
+      .stdout.trim()
+      .split(' ')
+      .find((name) => name !== group);
+    if (!other) return;
+    settle(
+      STAGE_SETTINGS.replace(
+        /^SERVICE_OWNERS=.*$/m,
+        `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${other},files=${user}:${other}`
+      )
+    );
+    publish(manifest(good));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(0);
+    const gid = (path: string) => statSync(path).gid;
+    const primary = gid(releases);
+    expect(gid(join(releases, '99/search'))).toBe(primary);
+    expect(gid(join(releases, '99/files'))).not.toBe(primary);
+    expect(gid(join(releases, '99/analysis/analysis.bin'))).not.toBe(primary);
+    // The folder root's: its owner's file was moved in whole, not written there.
+    expect(gid(join(releases, '99/analysis'))).toBe(primary);
+  });
+
+  it.each([
+    ['.env', 0o664],
+    ['docker-compose.override.yml', 0o646],
+  ])("fails, staging nothing, with the checkout's %s writable by others", (file, mode) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    chmodSync(join(checkout, file), mode);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("is not root's");
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      chmodSync(join(checkout, file), 0o644);
+    }
+  });
+
+  it("drops the tree's override when the checkout no longer has one", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(true);
+    rmSync(join(checkout, 'docker-compose.override.yml'));
+    try {
+      expect(step('stage').status).toBe(0);
+      expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(false);
+    } finally {
+      writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+    }
+  });
+
+  it.each([
+    ['none', '', 'docker-compose.yml:docker-compose.override.yml'],
+    [
+      "dev's",
+      'COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml\n',
+      'docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml',
+    ],
+  ])('pulls and builds with the same compose files, the .env naming %s', (_, line, files) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(0);
+      expect(calls).toContain(`  fill files ${files}`);
+      expect(calls.filter((call) => call.startsWith('  files '))).toEqual([
+        `  files ${files}`,
+        `  files ${files}:.deploy-release.build.yml`,
+        `  files ${files}:.deploy-release.build.yml`,
+      ]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it.each([
+    [
+      'with a comment',
+      'COMPOSE_FILE=docker-compose.yml # local\n',
+      'not files separated by colons',
+    ],
+    ['quoted', 'COMPOSE_FILE="docker-compose.yml"\n', 'not files separated by colons'],
+    [
+      'twice',
+      'COMPOSE_FILE=docker-compose.yml\nCOMPOSE_FILE=docker-compose.yml\n',
+      'more than once',
+    ],
+    ['outside the tree', `COMPOSE_FILE=${scratch}/other/docker-compose.yml\n`, 'outside the tree'],
+    ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
+    ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
+    ['as YAML', 'COMPOSE_FILE: docker-compose.yml\n', 'not files separated by colons'],
+    ['with another separator, as YAML', 'COMPOSE_PATH_SEPARATOR: ,\n', 'COMPOSE_PATH_SEPARATOR'],
+  ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(why);
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it('refuses (68) an analysis file there that it did not stage, before changing the other', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true, mode: 0o755 });
+    writeFileSync(join(releases, '99/analysis/experiments.bin'), 'serving\n');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain("release 99's analysis-experiments is there");
+    expect(existsSync(join(releases, '99/analysis/analysis.bin'))).toBe(false);
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with release <NN>'s folder writable by others, staging nothing", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99'), { mode: 0o775 });
+    chmodSync(join(releases, '99'), 0o775);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with the checkout's .env a link", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const env = join(checkout, '.env');
+    const kept = join(scratch, 'env-kept');
+    writeFileSync(kept, readFileSync(env));
+    rmSync(env);
+    symlinkSync(kept, env);
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("the checkout's .env is not a file");
+    } finally {
+      rmSync(env);
+      writeFileSync(env, readFileSync(kept));
+      rmSync(kept);
+    }
+  });
+
+  it('fails with an existing analysis folder others can write, staging nothing', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true });
+    chmodSync(join(releases, '99/analysis'), 0o777);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's analysis folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it('takes a staged file as staged, whatever stray half-done mark lies beside it', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain('release-files: already staged');
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it('refuses (68) a staged file replaced by a link to nothing, before pulling or building', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    rmSync(join(releases, '99/files'), { recursive: true });
+    symlinkSync(join(scratch, 'nothing-here'), join(releases, '99/files'));
+    rmSync(join(scratch, 'images', `candidate-java-library:${good}`));
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('is a link to nothing');
+    expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+  });
+
+  it('refuses (66) two analysis files of one name', () => {
+    settle(STAGE_SETTINGS);
+    const keys = { ...KEYS(), 'analysis-experiments': `${PREFIX}/99/other/analysis.bin` };
+    publish(manifest(good, { keys }));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('the two analysis files have one name');
+  });
+
+  it.each([
+    [
+      'an owner for a kind twice',
+      `search=${user}:${group},search=${user}:${group},files=${user}:${group}`,
+      'names search twice',
+    ],
+    [
+      'no owner for analysis',
+      `search=${user}:${group},files=${user}:${group}`,
+      'no owner for analysis',
+    ],
+    [
+      'an unknown kind',
+      `search=${user}:${group},analysis=${user}:${group},files=${user}:${group},other=${user}:${group}`,
+      'names other',
+    ],
+    [
+      'root',
+      `search=root:root,analysis=${user}:${group},files=${user}:${group}`,
+      "search's owner is root",
+    ],
+    [
+      'a user that does not exist',
+      `search=nosuchuser9:${group},analysis=${user}:${group},files=${user}:${group}`,
+      'no user',
+    ],
+  ])('fails with SERVICE_OWNERS naming %s, staging nothing', (_, owners, why) => {
+    settle(STAGE_SETTINGS.replace(/^SERVICE_OWNERS=.*$/m, `SERVICE_OWNERS=${owners}`));
+    publish(manifest(good));
+    unstage();
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+  });
+
+  it('fails with a releases folder others can write, staging nothing', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    chmodSync(releases, 0o777);
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("RELEASES_DIR is not root's");
+    } finally {
+      chmodSync(releases, 0o755);
+    }
   });
 });
 
