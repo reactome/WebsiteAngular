@@ -120,6 +120,7 @@ const stubs: Record<string, string> = {
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     // ls: one name's tags, or every image as <repository>:<tag>.
     '  "image ls")',
+    '    [ -z "${STUB_IMAGE_LS_FAILS:-}" ] || exit 1',
     '    [ -d "$images" ] || exit 0',
     '    if [ "${@: -2:1}" = -- ]; then for f in "$images/${@: -1}":*; do [ -f "$f" ] && echo "${f##*:}"; done; exit 0; fi',
     '    (cd "$images" && find . -type f -name "*:*" | sed "s|^\\./||")',
@@ -1474,7 +1475,14 @@ function serveOld({ stage = true } = {}): void {
     expect(staged.status, staged.stdout).toBe(0);
   }
   settle(SWITCH_SETTINGS);
-  // The graph's read-only images and their volumes, as docker holds them.
+  // The stack's published image at the serving tags, and the graph's read-only images
+  // and their volumes, as docker holds them.
+  mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+  writeFileSync(
+    join(scratch, 'images', REGISTRY, `content-node:${good}`),
+    // Labelled with its commit, as the manifest's check requires.
+    `sha256:${'9'.repeat(64)} ${good}\n`
+  );
   for (const release of [98, 99]) {
     mkdirSync(join(scratch, 'images/reactome'), { recursive: true });
     writeFileSync(
@@ -2514,6 +2522,61 @@ describe('the disk check (T022)', () => {
     const { status, stdout } = step('check');
     expect(status, stdout).toBe(1);
     expect(stdout).toContain('DISK_MARGIN is not a number from 1 up');
+  });
+
+  it('takes a retried first stage on a fresh server as having its images and graph', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const before = needOf(step('check').stdout);
+    mkdirSync(join(state, 'stage/99'), { recursive: true });
+    writeFileSync(join(state, 'stage/99/graph'), '');
+    writeFileSync(join(state, 'stage/99/images'), `${good}\n`);
+    const after = needOf(step('check').stdout);
+    expect(after).toBe(before - Math.ceil(1.2 * 1000));
+  });
+
+  it.each([
+    ['the images cannot be listed', { STUB_IMAGE_LS_FAILS: '1' }, 'cannot list the images'],
+    [
+      'no published image of it is here',
+      { STUB_NO_PUBLISHED: '1' },
+      'no published image of release 99',
+    ],
+  ])('fails when %s, rather than counting nothing', (_, env, why) => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    // The record names a tag no image here has.
+    if ('STUB_NO_PUBLISHED' in env) {
+      const record = join(state, 'record');
+      writeFileSync(
+        record,
+        readFileSync(record, 'utf8').replace(/^image_tag=.*$/m, `image_tag=${'e'.repeat(40)}`)
+      );
+    }
+    settle();
+    const { status, stdout } = step('check', env);
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+  });
+
+  it('counts the largest file once more, an analysis file too', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    const big = 10_000_000;
+    publish(manifest(good, { listed: { 'analysis-data': { bytes: big } } }));
+    const { stdout } = step('check');
+    const keys = KEYS();
+    const archives = [keys['solr-index'], keys['release-files']].map((key) => described(key).bytes);
+    const files =
+      archives.reduce((a, b) => a + 3 * b, 0) +
+      big +
+      described(keys['analysis-experiments']).bytes +
+      big;
+    expect(needOf(stdout)).toBe(Math.ceil(1.2 * 1000) + Math.ceil(1.2 * files));
   });
 });
 

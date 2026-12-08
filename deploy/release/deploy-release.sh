@@ -332,7 +332,7 @@ folder_bytes() {
   local out
   # du prints its total, and exits 1, when a file went or could not be read: the total
   # is still what was there.
-  out="$(du -sxb -- "$1" 2>/dev/null || true)"
+  out="$(du -sxbL -- "$1" 2>/dev/null || true)"
   out="${out%%[[:space:]]*}"
   [[ $out =~ ^[0-9]{1,15}$ ]] || fail 'cannot measure a folder of the release on the stack'
   measured="$out"
@@ -362,14 +362,16 @@ disk_check() {
     [[ $tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || fail 'the server record names no image tag to measure'
     # The images, unless this release's stage recorded them made.
     if [ "$(cat -- "$marks/images" 2>/dev/null)" != "$commit" ]; then
-      local refs
+      local refs found=''
       refs="$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null)" || fail 'cannot list the images'
       while IFS= read -r ref; do
         [[ $ref =~ ^"$registry"/(site|content-node|render|analysis-gateway|mcp|nginx-[a-z]+):"$tag"$ ]] || continue
         image_bytes "$ref"
         [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
         counted[$measured_id]=1
+        found=yes
       done <<<"$refs"
+      [ -n "$found" ] || fail "no published image of release $previous here to measure"
       for name in java-library pdf-export; do
         ref="$project-$name:${record[commit]-}"
         docker image inspect -- "$ref" >/dev/null 2>&1 || ref="$project-$name:latest"
@@ -382,9 +384,8 @@ disk_check() {
     if [ ! -e "$marks/graph" ]; then
       image_bytes "reactome/graphdb_readonly:Release$previous"
       [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
-      # The volume of the project whose graph serves (another's, before a hand-over).
-      volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${record[graph_from]:-$project}_graphdb-release$previous" 2>/dev/null ||
-        docker volume inspect -f '{{.Mountpoint}}' -- "${project}_graphdb-release$previous" 2>/dev/null || true)"
+      # The volume of release on the stack's graph, which stage filled in this project.
+      volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${project}_graphdb-release$previous" 2>/dev/null || true)"
       [[ $volume == /* ]] || fail "cannot find release $previous's graph volume to measure"
       folder_bytes "$volume"
       stack=$((stack + measured))
@@ -392,6 +393,8 @@ disk_check() {
   else
     stack="${setting[BASE_NEED_BYTES]-}"
     [[ $stack =~ ^[0-9]{1,15}$ ]] || fail 'no release on the stack to measure, and no BASE_NEED_BYTES in the settings'
+    # A stage that got past its images and graph before stopping: they are here.
+    if [ "$(cat -- "$marks/images" 2>/dev/null)" = "$commit" ] && [ -e "$marks/graph" ]; then stack=0; fi
   fi
   for name in solr-index analysis-data analysis-experiments release-files; do
     [ "$(cat -- "$marks/$name" 2>/dev/null)" != "${file_sha[$name]}" ] || continue
