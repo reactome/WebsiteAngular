@@ -51,6 +51,8 @@ const SCANNED = [
   'deploy/nginx/common/gsa-automation-exemption.conf',
   // The release checks against real data (T024).
   'e2e/release/database-agreement.spec.ts',
+  // A DOI new in this release (T027).
+  'e2e/release/new-doi.spec.ts',
 ];
 
 /**
