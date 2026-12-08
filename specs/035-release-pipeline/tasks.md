@@ -32,7 +32,7 @@ the shared host (US5) come before the first release to dev (US1) can be rehearse
 ## Phase 1: Setup
 
 - [x] T001 Extend `SCANNED` in `deploy/release-server/public.spec.ts` with `specs/035-release-pipeline`, `deploy/release`, `tools/load-test`, `deploy/nginx/candidate.conf` and the new files of `tools/release-check` and `e2e/release` this spec adds (each by name; later tasks add theirs), so every file this spec adds is held to spec 032's allowlist (FR-025, SC-007). `deploy/graphdb` is not scanned: its existing files name generic system paths the allowlist does not hold; review covers the lines this spec changes there. Seen failing: a made-up host name (one ending in `.internal`) planted in `specs/035-release-pipeline/spec.md` is reported; removed again before the commit. Done (#1253).
-- [ ] T002 [owner] Relay research.md's open questions (OQ1–OQ12) to the release server's operator, and mark each answered in `specs/035-release-pipeline/research.md` by its number only ("OQ1: answered, see the operator's notes"); where an answer changes a decision, change the decision there in the same PR, in public terms.
+- [x] T002 [owner] Relay research.md's open questions (OQ1–OQ12) to the release server's operator, and mark each answered in `specs/035-release-pipeline/research.md` by its number only ("OQ1: answered, see the operator's notes"); where an answer changes a decision, change the decision there in the same PR, in public terms. Done: all twelve answered; R1, R3, R6, R12 and R13 changed with them (no mail from the pipeline; the servers read only each release's `website` folder and keep only the files the stack reads).
 
 ---
 

@@ -36,8 +36,8 @@ with a shared, passphrase-protected key. Each of its steps, and what becomes of 
 |     |                                                                                                                                                                                                                        | Dropped: the rest      | No download folder or exporter output on the server; no Neo4j transaction logs (the graph is a read-only container); the CGI folder holds only empty folders; staging uses no shared temporary folder. `cleanup` removes the previous release's images, graph and staged files instead (R5).                                                                      |
 | 19  | `adjust_folders_owners_and_permissions` (`OWNERANDPERM`)                                                                                                                                                               | Replaced               | Files are unpacked with the owner each service runs as (the server's settings name them, R5); no tree is re-owned afterwards.                                                                                                                                                                                                                                     |
 | 20  | `check_services` (`CHECKSERV`): the content service answering, a detail page, an analysis of one identifier (its release-number comparison never ran: its condition was inverted, so only the HTTP status was checked) | Replaced, wider        | The smoke tests (R8), then the release checks and the load test (R9, R10).                                                                                                                                                                                                                                                                                        |
-| 21  | `send_mail` / `send_error_mail`                                                                                                                                                                                        | Replaced               | Jenkins notifies its recipients (a parameter) at the end and on failure.                                                                                                                                                                                                                                                                                          |
-| 22  | `notify_subscribers`: mail a list that a new version is out                                                                                                                                                            | Kept, optional         | A final stage after production, sent only when the list (a Jenkins credential, empty by default) is set. Whether the list is still used is asked (OQ9).                                                                                                                                                                                                           |
+| 21  | `send_mail` / `send_error_mail`                                                                                                                                                                                        | Dropped                | The pipeline sends no mail (OQ9): each run's result, logs and reports are on its Jenkins page, and Jenkins' approval step is where a person acts.                                                                                                                                                                                                                 |
+| 22  | `notify_subscribers`: mail a list that a new version is out                                                                                                                                                            | Dropped                | No list is mailed (OQ9); the release's news item on the site says a new version is out.                                                                                                                                                                                                                                                                           |
 | 23  | `tar_download_folder_and_archive` (`ZIP_ARCHIVE`), already disabled                                                                                                                                                    | Dropped                | Never called.                                                                                                                                                                                                                                                                                                                                                     |
 | 24  | `help`, `usage`, `enable_proxy_pass`                                                                                                                                                                                   | Dropped                | Jenkins' parameter form and this repository's quickstart take their place.                                                                                                                                                                                                                                                                                        |
 
@@ -422,10 +422,10 @@ A declarative pipeline, `deploy/release/Jenkinsfile`, loaded from this repositor
 (a pipeline job reading the script from source control, no credentials needed for a public
 repository); the `COMMIT` parameter decides what is deployed, never which pipeline runs
 (R4). Parameters: `RELEASE`, `COMMIT`, `ACTION` (`release`, `stage-production`,
-`rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`), `NOTIFY`,
+`rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`),
 `NEW_BASELINE`. Everything else is a Jenkins credential or a global setting, by id: the
 deploy key, each target's SSH address, origin address and site name, the S3 prefixes, the
-subscribers' list, the approvers' group. `disableConcurrentBuilds()` and a lock per target
+approvers' group. `disableConcurrentBuilds()` and a lock per target
 (FR-006). The approval is an `input` step with a timeout of 72 hours, open to the
 approvers' group only, naming the release, the commit, and dev's results; it reminds the
 approver that the release tag must be made (spec 032's workflow), and the pipeline then
@@ -441,8 +441,9 @@ key), and Jenkins' own linter checks it on the server (a [server] task).
 
 ## R13. Notifications and the release document
 
-Notifications: Jenkins' mail step to `NOTIFY` at the end and on failure, through the mail
-the release server already sends with. The replacement text for the release document's
+Notifications: none by mail (OQ9). The pipeline sends no mail at the end, on failure, or
+to the old subscribers' list; a run's result, logs and reports are on its Jenkins page,
+and the approval waits there for a person. The replacement text for the release document's
 section is drafted outside this repository (D10) and handed to the owner.
 
 ## Open questions for the release server
@@ -474,12 +475,15 @@ the answers.
   _Answered: the same units, Solr version and core layout as the release server._
 - **OQ7.** The deploy account on dev and production: its name, who installs the deploy
   script and its sudo line, and where the state folder goes.
-  _Open: the owner's decision._
+  _Answered; the deploy account's name and the state folder's place are in the operator's
+  notes, and a person with root on the server installs the script and its sudo line, as
+  `deploy/release/README.md` says._
 - **OQ8.** Free disk and memory on dev's host and on production at staging time, and the
   memory the java-library and pdf-export builds take there.
   _Answered for disk and memory; see R6. The builds' memory is measured with T017._
 - **OQ9.** Is the old subscribers' list still used, and who receives the pipeline's mail?
-  _Open: the owner's decision._
+  _Answered: the pipeline sends no mail, and the old list is no longer mailed (R1 rows 21
+  and 22, R12, R13)._
 - **OQ10.** Does anything on production still read the old Icons folder from the server's
   disk?
   _Answered: only the old web server reads it, and it retires at production's first
