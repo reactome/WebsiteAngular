@@ -6,18 +6,19 @@
 #   sudo bash deploy/graphdb/next-release.sh check      what serves now; changes nothing
 #   sudo bash deploy/graphdb/next-release.sh fill       build the release's read-only image and
 #                                                       fill its volume; starts no graph
-#   sudo bash deploy/graphdb/next-release.sh switch     move to the new release (filling first,
-#                                                       if fill has not been run)
+#   sudo bash deploy/graphdb/next-release.sh switch     move to the new release (building first,
+#                                                       and filling if fill has not)
 #   sudo bash deploy/graphdb/next-release.sh rollback   back to what served before: the host database,
 #                                                       or the previous release's image and volume
 #   sudo bash deploy/graphdb/next-release.sh cleanup    once the new release is checked:
 #                                                       remove the previous releases' graphs
 #
 # `switch` builds the release's read-only image (on the image the release published) and
-# fills its volume while the current graph still serves (from a container of its own,
-# so the serving one is not touched), then stops that graph, starts the new one, and restarts each service that holds the release in memory --
-# content-node, java-library, Tomcat -- clearing the figure and file caches, and checks
-# each. If anything fails once the old graph is stopped, it goes back by itself. Each of
+# fills its volume, unless fill already has, while the current graph still serves (from a
+# container of its own, so the serving one is not touched), then stops that graph, starts
+# the new one, and restarts each service that holds the release in memory and ran when the
+# switch began -- content-node, java-library, render, Tomcat -- clearing the figure and
+# file caches, and checks each. If anything fails once the old graph is stopped, it goes back by itself. Each of
 # these was a step done by hand before, and a missed restart served the previous release
 # with no error.
 #
@@ -68,6 +69,8 @@ TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/$TOMCAT_UNIT}"
 # directory only root can write to, outside the checkout.
 STATE="${NEXT_RELEASE_STATE:-/var/lib/reactome-next-release/state}"
 OLD_STATE="${NEXT_RELEASE_OLD_STATE:-/var/tmp/reactome-next-release.state}"
+# What ran when the switch began (record_running), beside the record.
+RUNNING="$STATE.running"
 # compose's settings, read for the keys below alone, never sourced.
 COMPOSE_ENV="${NEXT_RELEASE_COMPOSE_ENV:-$repo/.env}"
 
@@ -180,26 +183,56 @@ restart_with_cleared_cache() {
 }
 
 # A restart starts what was stopped, and a switch before the stack's services run (a
-# server's first move, research R7) must neither fail on them nor start them: only a
-# running service is restarted. One that exists but is stopped has its cache cleared,
-# so it starts on the new release whenever it starts.
+# server's first move, research R7) must neither fail on them nor start them. So what ran
+# is recorded before the switch changes anything, and only that is restarted, then or by
+# a rollback: asked again later, a service the switch itself stopped (to clear its cache)
+# would look like one that never ran, and be left stopped. A second run of an interrupted
+# switch keeps the first run's record. One that did not run has its cache cleared, so it
+# starts on the new release whenever it starts.
 service_running() { [ "$(docker inspect -f '{{.State.Running}}' "$project-$1-1" 2>/dev/null)" = true ]; }
 service_exists() { docker inspect -f '{{.State.Status}}' "$project-$1-1" >/dev/null 2>&1; }
 tomcat_running() { systemctl is-active --quiet "$TOMCAT_UNIT" 2>/dev/null; }
-not_running() { note "$1 is not running: left as it is (it reads the release when it starts)"; }
+not_running() { note "$1 did not run when the switch began: left as it is (it reads the release when it starts)"; }
 
-# Restarts a cached service, or clears the cache of a stopped one.
-refresh_cached() {
-  local service="$1" volume="$2" image
-  if service_running "$service"; then
-    restart_with_cleared_cache "$service" "$volume"
-  elif service_exists "$service"; then
-    not_running "$service"
-    image="$(docker inspect -f '{{.Config.Image}}' "$project-$service-1")" || return 1
-    clear_volume "${project}_$volume" "$image"
+record_running() {
+  grep -qx "release=$release" "$RUNNING" 2>/dev/null && return 0
+  local service
+  {
+    printf 'release=%s\n' "$release"
+    for service in content-node java-library render; do
+      service_running "$service" && printf '%s\n' "$service"
+    done
+    tomcat_running && printf 'tomcat\n'
+    true
+  } > "$RUNNING.new" && mv "$RUNNING.new" "$RUNNING" || die "could not write $RUNNING"
+}
+# Whether $1 (a compose service, or tomcat) ran when the switch began; without a record
+# (a rollback on its own), whether it runs now.
+was_running() {
+  if [ -f "$RUNNING" ]; then
+    grep -qx "$1" "$RUNNING"
+  elif [ "$1" = tomcat ]; then
+    tomcat_running
   else
-    not_running "$service"
+    service_running "$1"
   fi
+}
+
+# Restarts a cached service that ran, or clears the cache of one that did not: with its
+# container's image, or, with no container, the release's graph image (both have sh).
+refresh_cached() {
+  local service="$1" volume="$2" image=''
+  if was_running "$service"; then
+    restart_with_cleared_cache "$service" "$volume"
+    return
+  fi
+  not_running "$service"
+  if service_exists "$service"; then
+    image="$(docker inspect -f '{{.Config.Image}}' "$project-$service-1")" || return 1
+  elif docker volume inspect "${project}_$volume" >/dev/null 2>&1; then
+    image="reactome/graphdb_readonly:Release$release"
+  fi
+  [ -z "$image" ] || clear_volume "${project}_$volume" "$image"
 }
 
 # nginx's site-local folder, as compose takes it (compose_setting), a relative path from
@@ -367,23 +400,19 @@ status() {
 # Every step is checked here: this runs inside `if`, where `set -e` does not stop it.
 restart_services() {
   say "Restarting what holds the release in memory, and clearing its caches"
-  if service_running content-node; then
+  if was_running content-node; then
     dc restart content-node >/dev/null || return 1
     wait_for content_node "$SERVICE_WAIT" || return 1
   else
     not_running content-node
   fi
-  local was_running=''
-  service_running java-library && was_running=yes
   refresh_cached java-library java-library-cache || return 1
-  [ -z "$was_running" ] || wait_for java_library "$SERVICE_WAIT" || return 1
+  ! was_running java-library || wait_for java_library "$SERVICE_WAIT" || return 1
   # Figures are cached by what was asked for, not by release, so an old figure
   # would be served for the new release until cleared.
-  was_running=''
-  service_running render && was_running=yes
   refresh_cached render render-cache || return 1
-  [ -z "$was_running" ] || wait_healthy render "$SERVICE_WAIT" || return 1
-  if ! tomcat_running; then
+  ! was_running render || wait_healthy render "$SERVICE_WAIT" || return 1
+  if ! was_running tomcat; then
     not_running "Tomcat ($TOMCAT_UNIT)"
     return 0
   fi
@@ -422,8 +451,9 @@ do_rollback() {
   rolled_back=yes
   set +e
   say "Rolling back"
+  local serves=yes
   if grep -qx 'host_neo4j=active' "$STATE" 2>/dev/null; then
-    rollback_to_host
+    rollback_to_host || serves=''
   elif ! rollback_to_previous_release; then
     note "nothing here to go back to: neither the host database nor a previous release's"
     note "image and volume; to return to one, check out its docker-compose.yml and run switch again"
@@ -434,13 +464,15 @@ do_rollback() {
   # and drop figures made from the release being left.
   local service
   for service in content-node java-library; do
-    if service_running "$service"; then dc restart "$service" >/dev/null 2>&1; else not_running "$service"; fi
+    if was_running "$service"; then dc restart "$service" >/dev/null 2>&1; else not_running "$service"; fi
   done
   refresh_cached render render-cache
-  if tomcat_running; then systemctl restart "$TOMCAT_UNIT"; else not_running "Tomcat ($TOMCAT_UNIT)"; fi
+  if was_running tomcat; then systemctl restart "$TOMCAT_UNIT"; else not_running "Tomcat ($TOMCAT_UNIT)"; fi
+  rm -f "$RUNNING"
   sleep 30
   status
-  return 0
+  # Nothing serving the graph's port is a failed rollback, whatever else it restarted.
+  [ -n "$serves" ]
 }
 
 rollback_to_host() {
@@ -468,13 +500,14 @@ rollback_to_host() {
     if ! systemctl stop "$HOST_GRAPH_UNIT"; then
       note "the host database could not be stopped, so the graph container is not started"
       note "(never two graphs): nothing may serve 7687; see journalctl -u $HOST_GRAPH_UNIT"
-      return 0
+      return 1
     fi
     systemctl disable "$HOST_GRAPH_UNIT" >/dev/null 2>&1 || true
     if dc start graphdb >/dev/null 2>&1; then
       restored_release="$release"
     else
       note "it could not be started either: nothing serves 7687"
+      return 1
     fi
   fi
 }
@@ -557,15 +590,6 @@ state_dir() {
   fi
 }
 
-# Whether release $release's read-only image is built and its volume marked filled.
-graph_filled() {
-  local volume="${project}_graphdb-release$release"
-  docker image inspect "reactome/graphdb_readonly:Release$release" >/dev/null 2>&1 || return 1
-  docker volume inspect "$volume" >/dev/null 2>&1 || return 1
-  [ "$(docker run --rm --entrypoint sh -v "$volume:/var/lib/neo4j/data" "reactome/graphdb_readonly:Release$release" \
-    -c "if test -f /var/lib/neo4j/data/.next-release-filled; then echo yes; else echo no; fi" 2>/dev/null)" = yes ]
-}
-
 # Builds the release's read-only image (on the image the release published) and fills its
 # volume, from a container of its own: the graph that serves is not touched, and no graph
 # is started. `switch` runs it when it has not been run; run on its own, it is the part of a
@@ -627,6 +651,7 @@ do_switch() {
   state_dir
   [ -f "$CONTENT_NODE_ENV_FILE" ] || die "no credentials file at $CONTENT_NODE_ENV_FILE (set CONTENT_NODE_ENV_FILE)"
   status
+  record_running
   # Already done (a second run, or one interrupted after the graph started): the
   # services are restarted and checked again, and nothing else is touched. Without
   # this, an unchanged container is left running by up -d, logs no new Started., and
@@ -640,6 +665,7 @@ do_switch() {
       note "run switch again, or rollback"
       exit 1
     }
+    rm -f "$RUNNING"
     set_download_release "$release" || true
     say "Done: release $release"
     status
@@ -660,11 +686,9 @@ do_switch() {
     die "the record of what served before ($STATE) is from an earlier switch: run cleanup first"
   fi
 
-  if graph_filled; then
-    note "release $release's image is built and its volume filled (fill)"
-  else
-    do_fill
-  fi
+  # Built again even after fill (cheap when nothing changed): a change to the read-only
+  # image's files since fill must not be left out. Its volume is filled only if fill has not.
+  do_fill
 
   say "Stopping what serves the graph's port"
   # Only a switch away from the host database records it; a second switch keeps the
@@ -717,6 +741,7 @@ do_switch() {
   fi
 
   trap - INT TERM HUP
+  rm -f "$RUNNING"
   # The graph serves the release: from here nothing fails the switch. A /download/current/
   # that could not be moved is said loudly, here and again at the end.
   set_download_release "$release" || true
@@ -750,7 +775,7 @@ do_cleanup() {
   done
   # With the host database's data still on disk, rollback to it stays possible;
   # removing the record only ends this script's offer to do it.
-  rm -f "$STATE"
+  rm -f "$STATE" "$RUNNING"
   note "a compose override file that named an earlier graph image now names one that is gone: retire it"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
 }

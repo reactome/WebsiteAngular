@@ -48,9 +48,12 @@ case "$url" in
   *AnalysisService*) printf '%s' "\${STUB_AS:-98}";;
 esac`,
   // What compose is given besides its arguments: the project and the credentials file.
-  docker: `[ "$1" = compose ] && echo "compose project=\${COMPOSE_PROJECT_NAME:-} credentials=\${CONTENT_NODE_ENV_FILE:-}" >> "${log}"
+  // A service compose stops stays stopped (in stopped/) until compose starts it again.
+  docker: `if [ "$1" = compose ]; then case "$*" in *" stop "*) for s in \${@: -1}; do touch "${scratch}/stopped/$s"; done;; *" up -d "*|*" restart "*) for s in "$@"; do rm -f "${scratch}/stopped/$s"; done;; esac; fi
+[ "$1" = compose ] && echo "compose project=\${COMPOSE_PROJECT_NAME:-} credentials=\${CONTENT_NODE_ENV_FILE:-}" >> "${log}"
 # A service STUB_STOPPED names exists but is not running.
-if [ "$1" = inspect ]; then for stopped in \${STUB_STOPPED:-}; do case "$*" in *State.Running*"-$stopped-1"*) echo false; exit 0;; esac; done; fi
+# A service STUB_ABSENT names has no container; the graph's running state is the graph's.
+if [ "$1" = inspect ]; then for absent in \${STUB_ABSENT:-}; do case "$*" in *"-$absent-1"*) exit 1;; esac; done; for stopped in \${STUB_STOPPED:-} $(ls "${scratch}/stopped" 2>/dev/null); do case "$*" in *State.Running*"-$stopped-1"*) echo false; exit 0;; esac; done; case "$*" in *State.Running*-graphdb-1*) ;; *nginx-1*) ;; *Config.Image*) ;; *State.Running*) echo true; exit 0;; esac; fi
 case "$1" in
   inspect) case "$*" in *nginx-1*) echo "\${STUB_NGINX_RUNNING:-true}";; *Mounts*) echo "\${STUB_MOUNTS:-websiteangular_graphdb-release98}";; *Config.Image*State.Running*) if [ -f "${scratch}/replaced" ]; then echo "reactome/graphdb_readonly:Release98 false"; else echo "\${STUB_SERVING:-local-test/graphdb:Release97-community} \${STUB_GRAPH_RUNNING:-true}"; fi;; *State.Running*) if [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ]; then echo false; else echo "\${STUB_GRAPH_RUNNING:-true}"; fi;; *Health.Status*) echo "\${STUB_HEALTH:-healthy}";; *Config.Image*graphdb-1*) echo "\${STUB_SERVING:-local-test/graphdb:Release97-community}";; *Config.Image*) echo service-image;; *) echo "image running";; esac;;
   logs) case "$*" in *--since*) [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ] && { echo starting; exit 0; }; [ "\${STUB_HUP_ON_WAIT:-0}" = 1 ] && { kill -HUP $PPID; echo starting; exit 0; }; [ "\${STUB_GRAPH_STARTED:-1}" = 1 ] && echo "Started." || echo "starting";; *) echo "Started.";; esac;;
@@ -91,6 +94,9 @@ function run(
 ) {
   writeFileSync(log, '');
   rmSync(join(scratch, 'state'), { force: true });
+  rmSync(join(scratch, 'state.running'), { force: true });
+  rmSync(join(scratch, 'stopped'), { recursive: true, force: true });
+  mkdirSync(join(scratch, 'stopped'));
   rmSync(join(scratch, 'replaced'), { force: true });
   rmSync(join(scratch, 'old-state'), { force: true });
   rmSync(join(scratch, 'prevup'), { force: true });
@@ -1057,12 +1063,14 @@ describe('the switch before the stack runs', () => {
     expect(stdout).toMatch(/release 98 is ready to switch to; nothing serves it yet/);
   });
 
-  it('switches without filling again once fill has run', () => {
+  it('builds again but does not fill again once fill has run', () => {
     const { status, calls, stdout } = run('switch', { STUB_VOLUME: '1', STUB_FILLED: '1' });
     expect(status, stdout).toBe(0);
-    expect(stdout).toMatch(/release 98's image is built and its volume filled/);
-    expect(calls.some((call) => /compose build|volume create/.test(call))).toBe(false);
-    at(calls, /^docker compose up -d graphdb/);
+    // Built again: the read-only image's files may have changed since fill.
+    expect(at(calls, /^docker compose build --pull graphdb/)).toBeLessThan(
+      at(calls, /^docker compose up -d graphdb/)
+    );
+    expect(calls.some((call) => /volume create|-c touch/.test(call))).toBe(false);
   });
 
   it('fills first when a switch finds it has not been run', () => {
@@ -1085,8 +1093,8 @@ describe('the switch before the stack runs', () => {
     ).toEqual([]);
     at(calls, /^docker run .*websiteangular_java-library-cache:\/cache/);
     at(calls, /^docker run .*websiteangular_render-cache:\/cache/);
-    expect(stdout).toMatch(/content-node is not running: left as it is/);
-    expect(stdout).toMatch(/Tomcat \(tomcat9\) is not running/);
+    expect(stdout).toMatch(/content-node did not run when the switch began: left as it is/);
+    expect(stdout).toMatch(/Tomcat \(tomcat9\) did not run when the switch began/);
   });
 
   it('restarts only what runs: Tomcat on the old site, not the stack', () => {
@@ -1094,6 +1102,49 @@ describe('the switch before the stack runs', () => {
     expect(status).toBe(0);
     at(calls, /^systemctl restart tomcat9/);
     expect(calls.some((call) => /compose restart/.test(call))).toBe(false);
+  });
+
+  it('starts again, on rollback, a service the switch itself stopped', () => {
+    // The cache could not be cleared after java-library was stopped for it.
+    const { status, calls } = run('switch', { STUB_RUN_FAIL: '1' });
+    expect(status).toBe(1);
+    const stop = at(calls, /^docker compose stop java-library$/);
+    expect(at(calls.slice(stop), /^docker compose restart java-library$/)).toBeGreaterThan(0);
+  });
+
+  it('on a second run after an interruption, starts what ran when the first began', () => {
+    const { status, calls } = run(
+      'switch',
+      {
+        STUB_NEO4J_ACTIVE: '0',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+        STUB_STOPPED: 'java-library render',
+      },
+      'host_neo4j=active\n',
+      false,
+      () =>
+        writeFileSync(
+          join(scratch, 'state.running'),
+          'release=98\ncontent-node\njava-library\nrender\ntomcat\n'
+        )
+    );
+    expect(status).toBe(0);
+    at(calls, /^docker compose up -d java-library$/);
+    at(calls, /^docker compose up -d render$/);
+    // Done: the record of what ran goes.
+    expect(existsSync(join(scratch, 'state.running'))).toBe(false);
+  });
+
+  it("clears a cache whose service has no container, with the release's graph image", () => {
+    const { status, calls } = run('switch', {
+      STUB_ABSENT: 'render',
+    });
+    expect(status).toBe(0);
+    at(
+      calls,
+      /^docker run .*websiteangular_render-cache:\/cache reactome\/graphdb_readonly:Release98/
+    );
+    expect(calls.some((call) => /up -d render/.test(call))).toBe(false);
   });
 
   it('rolls back without starting a stopped content-node', () => {
@@ -1114,7 +1165,8 @@ describe('the switch before the stack runs', () => {
       { STUB_PORT: '0', STUB_STOP_FAIL: '1' },
       'host_neo4j=active\n'
     );
-    expect(status).toBe(0);
+    // Nothing serves the graph's port: the rollback failed, whatever else it did.
+    expect(status).toBe(1);
     at(calls, /^systemctl stop neo4j/);
     expect(calls.some((call) => /compose (start|up -d) graphdb/.test(call))).toBe(false);
     expect(stdout).toMatch(/the graph container is not started\s+\(never two graphs\)/);
