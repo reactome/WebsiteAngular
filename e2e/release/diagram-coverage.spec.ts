@@ -67,19 +67,31 @@ interface Species {
   taxId: string;
 }
 
-interface TopPathway {
+interface Event {
   stId: string;
   displayName: string;
+  schemaClass?: string;
   isInferred?: boolean;
   hasDiagram?: boolean;
 }
 
+/** Edges drawn: a reaction diagram's, which a diagram of sub-pathway boxes has none of. */
+function edgesInPage(): number {
+  const container = document.querySelector('#cytoscape') as
+    (HTMLElement & { _cyreg?: { cy?: { edges(): { length: number } } } }) | null;
+  return container?._cyreg?.cy?.edges().length ?? 0;
+}
+
 // An inferred pathway draws (research R2). The release document asks for one;
 // the code suite draws an inferred species, but from recorded data. This is
-// the release's own: another species' form of a top-level pathway, inferred
-// from human's by this release, with its own diagram.
+// the release's own: a pathway inferred from human's by this release, with its
+// own reaction diagram. Not a top-level pathway: their diagrams are boxes for
+// their sub-pathways, with no reactions, and the inferred diagrams' known
+// failure (entities missing from their graph, e2e/diagram-behaviour.spec.ts)
+// is in drawing reactions. So the first inferred sub-pathway with a diagram of
+// the species' first inferred top-level pathway that has one.
 test.describe('An inferred pathway', () => {
-  test('of the release draws', async ({ context, request }, testInfo) => {
+  test('of the release draws its reactions', async ({ context, request }, testInfo) => {
     const listed = await request.get('/ContentService/data/species/main');
     expect(listed.ok(), "the content service listed the release's species").toBe(true);
     const species = ((await listed.json()) as Species[]).find(
@@ -92,36 +104,51 @@ test.describe('An inferred pathway', () => {
     expect(top.ok(), `the content service listed ${INFERRED_SPECIES}'s top-level pathways`).toBe(
       true
     );
-    const inferred = ((await top.json()) as TopPathway[]).find(
-      (pathway) => pathway.isInferred === true && pathway.hasDiagram === true
+    const inferredTop = ((await top.json()) as Event[]).filter(
+      (pathway) => pathway.isInferred === true
     );
     // Never a skip: a release with no inferred pathway for a species it infers
     // for is the failure this is here to find.
     expect(
+      inferredTop.length,
+      `inferred top-level pathways for ${INFERRED_SPECIES}`
+    ).toBeGreaterThan(0);
+    let inferred: Event | undefined;
+    for (const parent of inferredTop) {
+      const contained = await request.get(
+        `/ContentService/data/pathway/${parent.stId}/containedEvents`
+      );
+      if (!contained.ok()) continue;
+      inferred = ((await contained.json()) as Event[]).find(
+        (event) =>
+          event.schemaClass === 'Pathway' && event.isInferred === true && event.hasDiagram === true
+      );
+      if (inferred) break;
+    }
+    expect(
       inferred,
-      `an inferred top-level pathway with a diagram for ${INFERRED_SPECIES}`
+      `an inferred pathway with its own diagram for ${INFERRED_SPECIES}`
     ).toBeDefined();
     if (!inferred) return;
-    console.log(`Drawing ${inferred.stId}, inferred for ${INFERRED_SPECIES}`);
+    const { stId, displayName } = inferred;
+    console.log(`Drawing ${stId}, inferred for ${INFERRED_SPECIES}`);
 
     const budget = 90_000;
     test.setTimeout(walkTimeout(1, 1, budget));
     const { failures } = await walkPathways(
       context,
-      [
-        {
-          name: `${inferred.displayName} (${inferred.stId})`,
-          path: `/PathwayBrowser/${inferred.stId}`,
-        },
-      ],
+      [{ name: `${displayName} (${stId})`, path: `/PathwayBrowser/${stId}` }],
       {
         lanes: 1,
         budget,
-        // The species' own form, not human's it was inferred from.
-        after: (page) =>
-          new URL(page.url()).pathname.includes(inferred.stId)
-            ? null
-            : `drew, but landed on ${page.url()}`,
+        // The species' own form, not human's it was inferred from, and its
+        // reactions drawn, not only its boxes.
+        after: async (page) => {
+          if (!new URL(page.url()).pathname.includes(stId))
+            return `drew, but landed on ${page.url()}`;
+          const edges = await page.evaluate(edgesInPage);
+          return edges > 0 ? null : 'drew no reactions (no edges)';
+        },
       },
       testInfo
     );
