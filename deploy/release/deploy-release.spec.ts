@@ -1215,9 +1215,10 @@ describe('stage (T019)', () => {
       'COMPOSE_FILE=docker-compose.yml\nCOMPOSE_FILE=docker-compose.yml\n',
       'more than once',
     ],
-    ['outside the tree', 'COMPOSE_FILE=/srv/other/docker-compose.yml\n', 'outside the tree'],
+    ['outside the tree', `COMPOSE_FILE=${scratch}/other/docker-compose.yml\n`, 'outside the tree'],
     ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
     ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
+    ['as YAML', 'COMPOSE_FILE: docker-compose.yml\n', 'not files separated by colons'],
   ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
@@ -1277,6 +1278,30 @@ describe('stage (T019)', () => {
       writeFileSync(env, readFileSync(kept));
       rmSync(kept);
     }
+  });
+
+  it('fails with an existing analysis folder others can write, staging nothing', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true });
+    chmodSync(join(releases, '99/analysis'), 0o777);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's analysis folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it('a stage stopped after staging a file, before its half-done mark went, takes it as staged', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain('release-files: already staged');
+    expect(downloads(calls)).toEqual([]);
   });
 
   it('refuses (66) two analysis files of one name', () => {
