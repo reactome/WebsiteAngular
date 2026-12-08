@@ -166,7 +166,7 @@ port_listening() { [ -n "$(ss -Hltn 'sport = :7687' 2>/dev/null)" ]; }
 clear_volume() {
   # The service's own image, so nothing is pulled; as root, so every file goes.
   local volume="$1" image="$2"
-  docker run --rm --user 0 --entrypoint sh -v "$volume:/cache" "$image" \
+  docker run --rm --pull never --user 0 --entrypoint sh -v "$volume:/cache" "$image" \
     -c 'rm -rf /cache/* /cache/.[!.]* 2>/dev/null; [ -z "$(ls -A /cache)" ]' || {
     note "could not clear $volume"
     return 1
@@ -206,10 +206,11 @@ record_running() {
     true
   } > "$RUNNING.new" && mv "$RUNNING.new" "$RUNNING" || die "could not write $RUNNING"
 }
-# Whether $1 (a compose service, or tomcat) ran when the switch began; without a record
-# (a rollback on its own), whether it runs now.
+# Whether $1 (a compose service, or tomcat) ran when the switch began. Without a record of
+# this release's switch (a rollback on its own, or one left by another release's), whether
+# it runs now.
 was_running() {
-  if [ -f "$RUNNING" ]; then
+  if grep -qx "release=$release" "$RUNNING" 2>/dev/null; then
     grep -qx "$1" "$RUNNING"
   elif [ "$1" = tomcat ]; then
     tomcat_running
@@ -457,6 +458,7 @@ do_rollback() {
   elif ! rollback_to_previous_release; then
     note "nothing here to go back to: neither the host database nor a previous release's"
     note "image and volume; to return to one, check out its docker-compose.yml and run switch again"
+    rm -f "$RUNNING"
     status
     return 1
   fi
@@ -592,8 +594,8 @@ state_dir() {
 
 # Builds the release's read-only image (on the image the release published) and fills its
 # volume, from a container of its own: the graph that serves is not touched, and no graph
-# is started. `switch` runs it when it has not been run; run on its own, it is the part of a
-# release that can be done days ahead (research R5, R7).
+# is started. `switch` runs it too, building again and filling only a volume fill has not;
+# run on its own, it is the part of a release that can be done days ahead (research R5, R7).
 do_fill() {
   if ! docker volume inspect "${project}_graphdb-release$release" >/dev/null 2>&1; then
     local free_kb
@@ -651,7 +653,6 @@ do_switch() {
   state_dir
   [ -f "$CONTENT_NODE_ENV_FILE" ] || die "no credentials file at $CONTENT_NODE_ENV_FILE (set CONTENT_NODE_ENV_FILE)"
   status
-  record_running
   # Already done (a second run, or one interrupted after the graph started): the
   # services are restarted and checked again, and nothing else is touched. Without
   # this, an unchanged container is left running by up -d, logs no new Started., and
@@ -660,6 +661,7 @@ do_switch() {
     docker inspect -f '{{range .Mounts}}{{println .Name}}{{end}}' "$project-graphdb-1" 2>/dev/null | grep -qx "${project}_graphdb-release$release" &&
     ! host_neo4j_active; then
     note "the graph already serves release $release"
+    record_running
     restart_services || {
       note "a service did not come up on release $release; nothing was changed in the graph"
       note "run switch again, or rollback"
@@ -690,6 +692,9 @@ do_switch() {
   # image's files since fill must not be left out. Its volume is filled only if fill has not.
   do_fill
 
+  # Recorded here, after every check that can refuse the switch and before anything that
+  # serves is touched, so no refused switch leaves a record behind.
+  record_running
   say "Stopping what serves the graph's port"
   # Only a switch away from the host database records it; a second switch keeps the
   # first one's record, so rollback still knows where it came from.

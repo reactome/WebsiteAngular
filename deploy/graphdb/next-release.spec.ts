@@ -1147,6 +1147,33 @@ describe('the switch before the stack runs', () => {
     expect(calls.some((call) => /up -d render/.test(call))).toBe(false);
   });
 
+  it('keeps no record of what ran once a switch or a rollback ends, nor after a refused one', () => {
+    const switched = run('switch');
+    expect(switched.status).toBe(0);
+    expect(existsSync(join(scratch, 'state.running'))).toBe(false);
+    const failed = run('switch', { STUB_UP_FAIL: '1' });
+    expect(failed.status).toBe(1);
+    expect(existsSync(join(scratch, 'state.running'))).toBe(false);
+    // Refused before anything serving was touched: no record written.
+    const refused = run('switch', { STUB_MARKER_ERROR: '1', STUB_VOLUME: '1' });
+    expect(refused.status).toBe(2);
+    expect(existsSync(join(scratch, 'state.running'))).toBe(false);
+  });
+
+  it("ignores another release's record of what ran", () => {
+    const { status, calls } = run(
+      'rollback',
+      { STUB_STOPPED: 'java-library' },
+      'host_neo4j=active\n',
+      false,
+      () => writeFileSync(join(scratch, 'state.running'), 'release=97\njava-library\n')
+    );
+    expect(status).toBe(0);
+    expect(calls.some((call) => /java-library/.test(call) && /restart|up -d/.test(call))).toBe(
+      false
+    );
+  });
+
   it('rolls back without starting a stopped content-node', () => {
     const { status, calls } = run(
       'rollback',
