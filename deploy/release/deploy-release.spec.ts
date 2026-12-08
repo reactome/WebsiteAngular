@@ -2207,6 +2207,17 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(text).toContain('state=failed\nexit=143\n');
   });
 
+  it('says running for a step recorded running while the lock is held', () => {
+    serveOld({ stage: false });
+    holdingTheLock(() => {
+      writeFileSync(
+        join(state, 'progress'),
+        'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n'
+      );
+      expect(step('status').stdout).toContain('status 99: last: switch 99 running\n');
+    });
+  });
+
   it('says interrupted for a step recorded running that nothing runs', () => {
     serveOld({ stage: false });
     writeFileSync(

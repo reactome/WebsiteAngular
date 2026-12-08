@@ -1217,11 +1217,11 @@ step_status() {
     # Read again while holding the lock: a step that ended in between wrote its end, and
     # none can start until it is let go.
     if [ "${progress[state]}" = running ]; then
-      local held
+      local held=''
       if exec {held}>>"$state/lock" && flock -n "$held"; then
-        read_progress && [ "${progress[state]}" != running ] || progress[state]=interrupted
+        if read_progress && [ "${progress[state]}" = running ]; then progress[state]=interrupted; fi
       fi
-      exec {held}>&-
+      [ -z "$held" ] || exec {held}>&-
     fi
     say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
     # Its log: the step's own lines (its commands' errors are kept apart), printable
