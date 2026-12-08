@@ -895,6 +895,19 @@ describe('the switch on another server', () => {
     expect(raw).not.toMatch(/websiteangular/);
   });
 
+  it("drops a folder's leading - or _, as compose does", () => {
+    expect(run('check', { CHECKOUT: '_Lead' }).raw).toMatch(/^docker inspect .* lead-graphdb-1$/m);
+  });
+
+  it("looks in the Tomcat unit's own log folder unless told another", () => {
+    const { stdout } = run('switch', {
+      TOMCAT_UNIT: 'tomcat10',
+      TOMCAT_LOGS: '',
+      STUB_WRITES: '1',
+    });
+    expect(stdout).toMatch(/\(journalctl -u tomcat10, \/var\/log\/tomcat10\)/);
+  });
+
   it('takes COMPOSE_PROJECT over compose’s own setting, and that over the folder', () => {
     const env = { NEXT_RELEASE_COMPOSE_ENV: composeEnv('COMPOSE_PROJECT_NAME=from-env-file\n') };
     expect(run('check', { ...env, COMPOSE_PROJECT: 'given' }).raw).toMatch(

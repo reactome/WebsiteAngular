@@ -33,7 +33,8 @@
 # otherwise, are switched as beta is:
 #   COMPOSE_PROJECT         the compose project; else compose's own COMPOSE_PROJECT_NAME,
 #                           from the environment or .env; else, as compose names it, the
-#                           checkout's folder, lower case (websiteangular on beta). Its
+#                           checkout's folder in lower case, other characters and a
+#                           leading - or _ dropped (websiteangular on beta). Its
 #                           containers and volumes are named after it.
 #   CONTENT_NODE_PORT       content-node's and java-library's ports, asked for the release
 #   JAVA_LIBRARY_PORT       they serve: from the environment, else .env, as docker-compose.yml
@@ -93,7 +94,9 @@ compose_setting() {
 # The compose project, whose containers are <project>-<service>-1 and volumes
 # <project>_<volume>; given to compose too, so the two never disagree. Unset, the name
 # compose itself gives the checkout (its folder's name, lower case, without other
-# characters): a second checkout on the host is never taken for the first's project.
+# characters, nor a leading - or _): a second checkout in a folder of another name is not
+# taken for the first's project. (Like compose, it does not tell apart two folders of
+# one name; nor does it read a top-level `name:`, which docker-compose.yml has none of.)
 project="${COMPOSE_PROJECT:-$(compose_setting COMPOSE_PROJECT_NAME)}"
 if [ -z "$project" ]; then
   project="$(basename "$repo" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]//g; s/^[_-]*//')"
