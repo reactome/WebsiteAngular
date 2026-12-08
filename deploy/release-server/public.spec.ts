@@ -43,6 +43,9 @@ const SCANNED = [
   // The release manifest (T006).
   'tools/release-check/manifest.ts',
   'tools/release-check/manifest.spec.ts',
+  // The smoke tests (T007).
+  'tools/release-check/smoke.ts',
+  'tools/release-check/smoke.spec.ts',
 ];
 
 /**

@@ -1,0 +1,293 @@
+// @vitest-environment node
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createTlsServer } from 'node:https';
+import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+
+/**
+ * The smoke tests (specs/035 T007, research R8) against a stand-in for a site:
+ * a local server that answers as a switched server would, or wrong in one way
+ * a case asks for. The script is run as the pipeline runs it, under a name
+ * that resolves nowhere, with SITE_ADDRESS pointing it here: a request that
+ * went by DNS, or lost the name, would not be answered.
+ */
+const NAME = 'site.example';
+
+/** What the stand-in answers; each case changes one thing. */
+interface Site {
+  contentRelease: string;
+  analysisRelease: string;
+  pathwaysFound: number;
+  current: string;
+  edge: boolean;
+  pathway: string;
+  interactors: boolean;
+  /** The home page sent a byte at a time, slower than a request may take. */
+  slow: boolean;
+}
+const RIGHT: Site = {
+  contentRelease: '99',
+  analysisRelease: '99',
+  pathwaysFound: 12,
+  current: 'release 99 pathways\n',
+  edge: false,
+  pathway: 'Apoptosis',
+  interactors: true,
+  slow: false,
+};
+let site: Site = RIGHT;
+const asked: string[] = [];
+
+function answer(req: IncomingMessage, res: ServerResponse) {
+  const path = req.url ?? '';
+  asked.push(`${req.method} ${path}`);
+  const send = (status: number, body: string, type = 'text/plain') => {
+    res.writeHead(status, { 'Content-Type': type });
+    res.end(body);
+  };
+  if (req.headers.host?.split(':')[0] !== NAME) return send(421, 'not this name');
+  if (site.edge)
+    return res
+      .writeHead(403, { Server: 'cloudflare', 'Content-Type': 'text/html' })
+      .end('<p>Cloudflare Ray ID: 0</p>');
+  if (site.slow && path === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    const timer = setInterval(() => res.write('<'), 300);
+    setTimeout(() => (clearInterval(timer), res.end('app-root>')), 6000);
+    return;
+  }
+  if (path === '/ContentService/data/query/R-HSA-109581')
+    return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
+  if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
+    return send(200, '<html><app-root></app-root></html>', 'text/html');
+  const routes: Record<string, string> = {
+    '/ContentService/data/database/version': site.contentRelease,
+    '/ContentService/data/database/name': 'graph.db',
+    '/AnalysisService/database/version': site.analysisRelease,
+    '/AnalysisService/database/name': 'graph.db',
+    '/download/current/ReactomePathways.txt': site.current,
+    '/download/99/ReactomePathways.txt': RIGHT.current,
+  };
+  const known = routes[path];
+  if (known !== undefined) return send(200, known);
+  if (path.startsWith('/ContentService/search/query?'))
+    return send(200, JSON.stringify({ results: [{}], numberOfMatches: 5 }), 'application/json');
+  if (req.method === 'POST' && path.startsWith('/AnalysisService/identifiers/projection?')) {
+    req.resume();
+    req.on('end', () =>
+      send(
+        200,
+        JSON.stringify({
+          pathwaysFound: site.pathwaysFound,
+          summary: {
+            token: 'x',
+            interactors: site.interactors && path.includes('interactors=true'),
+          },
+        }),
+        'application/json'
+      )
+    );
+    return;
+  }
+  send(404, 'not found');
+}
+
+let server: Server;
+let port = 0;
+/** The same stand-in over TLS, with a certificate made here that nothing trusts. */
+let tls: Server | undefined;
+let tlsPort = 0;
+const keys = mkdtempSync(join(tmpdir(), 'smoke-tls-'));
+beforeAll(async () => {
+  server = createServer(answer);
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as AddressInfo).port;
+  execFileSync(
+    'openssl',
+    [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
+      ...['-subj', `/CN=${NAME}`, '-addext', `subjectAltName=DNS:${NAME},IP:127.0.0.1`],
+      ...['-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem')],
+    ],
+    { stdio: 'ignore' }
+  );
+  const secure = createTlsServer(
+    { key: readFileSync(join(keys, 'key.pem')), cert: readFileSync(join(keys, 'cert.pem')) },
+    answer
+  );
+  tls = secure;
+  await new Promise<void>((resolve) => secure.listen(0, '127.0.0.1', resolve));
+  tlsPort = (secure.address() as AddressInfo).port;
+});
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  const started = tls;
+  if (started) await new Promise<void>((resolve) => started.close(() => resolve()));
+  rmSync(keys, { recursive: true, force: true });
+});
+
+/** The script run against the stand-in, asynchronously: the stand-in answers from this process. */
+function smoke(
+  changes: Partial<Site> = {},
+  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' },
+  base = `http://${NAME}:${port}`
+): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  site = { ...RIGHT, ...changes };
+  asked.length = 0;
+  const child = spawn(
+    process.execPath,
+    [join(__dirname, 'smoke.ts'), '--base', base, '--release', '99'],
+    {
+      env: { PATH: process.env['PATH'] ?? '', ...env },
+    }
+  );
+  // A run that hangs is ended before the case's own time is up.
+  const hung = setTimeout(() => child.kill(), 45_000);
+  child.on('close', () => clearTimeout(hung));
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
+  child.stderr.on('data', (chunk: Buffer) => (stderr += chunk.toString()));
+  return new Promise((resolve) =>
+    child.on('close', (status) => resolve({ status, stdout, stderr }))
+  );
+}
+
+/** The names of the checks the run failed, from its last line. */
+const failedIn = (stderr: string) =>
+  /smoke: \d+ failed: (.*)$/m.exec(stderr)?.[1]?.split('; ') ?? [];
+
+describe('the smoke tests', () => {
+  it('pass against a site serving the release, asked under its own name', async () => {
+    const { status, stdout, stderr } = await smoke();
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 10 passed/);
+    expect(asked.filter((line) => line.startsWith('POST'))).toHaveLength(3);
+    expect(asked).toContain(
+      'POST /AnalysisService/identifiers/projection?pageSize=1&page=1&interactors=true'
+    );
+  });
+
+  it('fail on the previous release, naming the checks', async () => {
+    const { status, stdout, stderr } = await smoke({ contentRelease: '98' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['content service release', 'database agreement']);
+    expect(stdout).toMatch(/FAIL {2}content service release: it serves 98, not 99/);
+  });
+
+  it('fail when /download/current/ serves another file than the release’s folder', async () => {
+    const { status, stdout, stderr } = await smoke({ current: 'release 98 pathways\n' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['download current']);
+    expect(stdout).toMatch(/\/download\/current\/ReactomePathways\.txt is not release 99's/);
+  });
+
+  it('fail when an analysis finds no identifiers', async () => {
+    const { status, stderr } = await smoke({ pathwaysFound: 0 });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual([
+      'analysis, UniProt example',
+      'analysis, microarray example',
+      'analysis, with interactors',
+    ]);
+  });
+
+  it('fail when the analysis service reads another release than the content service', async () => {
+    const { status, stdout, stderr } = await smoke({ analysisRelease: '98' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['database agreement']);
+    expect(stdout).toMatch(/content service reads graph\.db 99, the analysis service graph\.db 98/);
+  });
+
+  it('say the edge blocked them, rather than what they expected', async () => {
+    const { status, stdout } = await smoke({ edge: true });
+    expect(status).toBe(1);
+    expect(stdout).toMatch(/FAIL {2}home page: This run was blocked by the site's edge/);
+  });
+
+  it('fail when the pathway is not the one asked for', async () => {
+    const { status, stdout, stderr } = await smoke({ pathway: 'Something else' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['pathway page']);
+    expect(stdout).toMatch(/R-HSA-109581 is Something else, not Apoptosis/);
+  });
+
+  it('fail when the analysis with interactors ran without them', async () => {
+    const { status, stderr } = await smoke({ interactors: false });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['analysis, with interactors']);
+  });
+
+  it('skip the certificate check with SITE_ADDRESS only', async () => {
+    const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
+    expect(mapped.status, mapped.stdout).toBe(0);
+    // Without SITE_ADDRESS the certificate is checked, and one nothing trusts is
+    // refused; by address, so no name is resolved (the certificate names it too).
+    const named = await smoke({}, {}, `https://127.0.0.1:${tlsPort}`);
+    expect(named.status).toBe(1);
+    expect(named.stdout).toMatch(/FAIL {2}home page: .*self-signed certificate/);
+    // A refused certificate is that check's failure, not an unreachable site: the
+    // rest are tried.
+    expect(named.stdout).not.toMatch(/not tried/);
+    expect(asked).toEqual([]);
+  });
+
+  it('give an answer that trickles in its time, not the whole run', async () => {
+    const started = performance.now();
+    const { status, stdout } = await smoke(
+      { slow: true },
+      { SITE_ADDRESS: '127.0.0.1', SMOKE_REQUEST_MS: '1000' }
+    );
+    expect(status).toBe(1);
+    expect(stdout).toMatch(/FAIL {2}home page: no whole answer in 1 s/);
+    expect(stdout).toMatch(/FAIL {2}search: not tried, the site could not be reached/);
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
+  it('try nothing more when the site cannot be reached', async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const dead = (closed.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const { status, stdout, stderr } = await smoke(
+      {},
+      { SITE_ADDRESS: '127.0.0.1' },
+      `http://${NAME}:${dead}`
+    );
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toHaveLength(10);
+    expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
+    expect(stdout.match(/not tried/g)).toHaveLength(9);
+  });
+
+  it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
+    expect((await smoke({}, { SITE_ADDRESS: '127.0.0.1', SMOKE_REQUEST_MS: '-1' })).status).toBe(2);
+    // Beyond what a timer holds: it would fire at once.
+    expect(
+      (await smoke({}, { SITE_ADDRESS: '127.0.0.1', SMOKE_RUN_MS: '2147483648' })).status
+    ).toBe(2);
+    for (const args of [
+      ['--base', `http://${NAME}:${port}`, '--release', '99', '--verbose', 'x'],
+      ['--base', '--release', '99'],
+      ['--base', `http://${NAME}:${port}`, '--release', '99', '--release', '98'],
+    ]) {
+      const child = spawn(process.execPath, [join(__dirname, 'smoke.ts'), ...args]);
+      expect(await new Promise((resolve) => child.on('close', resolve)), args.join(' ')).toBe(2);
+    }
+  });
+
+  it('refuse a SITE_ADDRESS that is not an address, and a missing release', async () => {
+    expect((await smoke({}, { SITE_ADDRESS: 'origin.example' })).status).toBe(2);
+    const child = spawn(process.execPath, [
+      join(__dirname, 'smoke.ts'),
+      '--base',
+      'http://x.example',
+    ]);
+    const status = await new Promise((resolve) => child.on('close', resolve));
+    expect(status).toBe(2);
+  });
+});

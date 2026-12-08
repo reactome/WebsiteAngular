@@ -56,6 +56,7 @@ const RUN_ON_LOAD = new Set([
   'tools/content-node/snapshot-tika-magic',
   'tools/content-node/snapshot-upper-case',
   'tools/phone/measure-weight',
+  'tools/release-check/smoke',
   'tools/render/render',
 ]);
 
