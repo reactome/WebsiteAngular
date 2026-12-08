@@ -106,7 +106,7 @@ refuse() {
 # command line could read as more than one word. Never sourced: a settings file that
 # is run is a second script nobody reviewed. Values are never printed (a server's
 # paths and places stay off the Jenkins log).
-readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_INPUT_DIR EXPERIMENTS_DIR ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT DISK_MARGIN SERVICE_OWNERS '
+readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_INPUT_DIR EXPERIMENTS_DIR ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT DISK_MARGIN SERVICE_OWNERS '
 declare -A setting=()
 read_settings() {
   local line key value owner mode
@@ -171,16 +171,29 @@ git_() {
 }
 
 # The release's manifest, checked, and its commit checked against main (research R4).
-# Fills `manifest` (the checked text) and `commit`. The order matters: nothing the
-# manifest says is used until the validator has passed it, and the validator is
-# main's, fetched now, never the commit's (which is not yet known to be on main).
+# Fills `manifest` (the checked text) and `commit`. The validator is main's, fetched
+# now, never the commit's; it runs on the node of the release's own content-node image,
+# at the commit's tag (the image stage pulls for that commit anyway), so the order is:
+#
+#   1. main fetched, and its tools/release-check/manifest.ts taken;
+#   2. the commit the manifest names, read only from the one line a manifest as written
+#      has for it (40 hex characters, nothing else), fetched and refused unless it is on
+#      main's history: no image is pulled or run for a commit main's review never saw;
+#   3. content-node's image at that commit's tag, pulled from REGISTRY if it is not here,
+#      refused unless its revision label is that commit, and run by its id;
+#   4. the validator in it; then the commit it printed must be the one the image was
+#      chosen by, and only what it printed is read from there on.
 verify_release() {
-  local target state repository s3 bucket prefix work problems line code=0 installed_sum commit_sum
+  local target state repository registry s3 bucket prefix work problems line code=0 installed_sum commit_sum
+  local named image id label
   need target TARGET '^(dev|production)$'
   need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
   [[ $state/ != */../* ]] || fail 'STATE_DIR is not of its form'
   # The public repository, over HTTPS: whatever this names, root runs code from.
   need repository REPOSITORY '^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$'
+  # Where the published images are (compose's REGISTRY): a registry's host and the path
+  # under it, lower case, no tag, no trailing slash.
+  need registry REGISTRY '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
   # s3://<bucket>/<release prefix>, no trailing slash: the manifest's keys lie under the
   # prefix, the bucket's part of the address only.
   need s3 S3_PREFIX '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
@@ -208,13 +221,44 @@ verify_release() {
   git_ show 'refs/deploy-release/main:tools/release-check/manifest.ts' >"$work/manifest.ts" 2>/dev/null ||
     fail "main has no manifest validator"
 
-  # The validator (tools/release-check/manifest.ts) in node's image, cut off from the
-  # network and the host: it accepts the manifest only byte for byte as written and
-  # prints it. Only what it prints is read from here on: JSON read any other way can
-  # differ from what was checked (a key given twice, a number written otherwise).
-  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --user 0:0 -v "$work:/m:ro" node:24 \
-    node /m/manifest.ts validate /m/manifest.json --release "$release" --target "$target" --prefix "$prefix" \
+  # The commit the manifest names, before it is checked: the one top-level line a
+  # manifest as written has for it, exactly once, else refused here. It chooses only
+  # which image checks the manifest, and is used no further unless the check prints it.
+  named="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",?$/\1/p' -- "$work/manifest.json")"
+  [[ $named =~ ^[0-9a-f]{40}$ ]] || refuse 66 "the manifest for release $release ($target) names no one commit"
+
+  # On main's history, as the server itself sees main: a pull request's head, which
+  # the repository serves by id as readily as main's, would otherwise choose the image
+  # run here, and later run as root, without the review and checks main's protection
+  # requires.
+  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" "$named" >/dev/null 2>&1 ||
+    refuse 66 "commit $named is not in the repository"
+  git_ merge-base --is-ancestor "$named" refs/deploy-release/main 2>/dev/null ||
+    refuse 66 "commit $named is not on main's history"
+  say "commit $named is on main"
+
+  # The release's content-node image, at the commit's tag: the one here, else pulled
+  # from the registry. Run by the id inspected, so a tag moved between the two is not
+  # what runs; and only if the image says it was built from that commit (publish-images
+  # labels each image with its revision).
+  image="$registry/content-node:$named"
+  if ! docker image inspect -- "$image" >/dev/null 2>&1; then
+    docker pull --quiet -- "$image" >/dev/null 2>&1 || fail "could not pull content-node's image at commit $named"
+  fi
+  read -r id label < <(docker image inspect -f '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}' -- "$image" 2>/dev/null) ||
+    fail "could not read content-node's image at commit $named"
+  [[ $id =~ ^sha256:[0-9a-f]{64}$ ]] || fail "could not read content-node's image at commit $named"
+  [ "${label:-}" = "$named" ] || refuse 66 "content-node's image tagged $named was not built from it"
+
+  # The validator (main's tools/release-check/manifest.ts, mounted read-only) on that
+  # image's node, cut off from the network and the host: no network, a read-only root,
+  # no capability, no new privilege, and not the image's own entry point or node
+  # options. It accepts the manifest only byte for byte as written and prints it. Only
+  # what it prints is read from here on: JSON read any other way can differ from what
+  # was checked (a key given twice, a number written otherwise).
+  docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --pids-limit 64 --memory 512m --user 0:0 --entrypoint node --env NODE_OPTIONS= -v "$work:/m:ro" "$id" \
+    /m/manifest.ts validate /m/manifest.json --release "$release" --target "$target" --prefix "$prefix" \
     >"$work/checked.json" 2>"$work/problems" || code=$?
   if [ "$code" -ne 0 ]; then
     [ "$code" -eq 1 ] || fail "could not run the manifest's check (exit $code)"
@@ -226,19 +270,12 @@ verify_release() {
   fi
   manifest="$(cat -- "$work/checked.json")"
 
-  # The commit, from the checked text: the one top-level line JSON.stringify writes.
+  # The commit, from the checked text: the one top-level line JSON.stringify writes,
+  # which must be the commit the image was chosen by (and main's history checked for).
   commit="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",?$/\1/p' <<<"$manifest")"
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || refuse 66 'the checked manifest names no commit'
+  [ "$commit" = "$named" ] || refuse 66 "the checked manifest names commit $commit, not the $named its check ran at"
   say "manifest: $target, commit $commit"
-
-  # On main's history, as the server itself sees main: a pull request's head, which
-  # the repository serves by id as readily as main's, would otherwise run as root here
-  # without the review and checks main's protection requires.
-  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" "$commit" >/dev/null 2>&1 ||
-    refuse 66 "commit $commit is not in the repository"
-  git_ merge-base --is-ancestor "$commit" refs/deploy-release/main 2>/dev/null ||
-    refuse 66 "commit $commit is not on main's history"
-  say "commit $commit is on main"
 
   # The installed copy is the commit's (FR-016): a change to this script, which decides
   # what the key may ask for, reaches a server only by a person installing it.

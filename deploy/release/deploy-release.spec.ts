@@ -57,8 +57,11 @@ const bare = join(scratch, 'repository.git');
 
 // sudo runs what it is given, as root would (the copy takes this uid for root's).
 // id, sh and reboot are what a request smuggled past the grammar would run. aws reads
-// S3 from a folder here; git is git, its one remote the bare repository; docker runs
-// the manifest's validator in this node, its mounted folder's path put back, and
+// S3 from a folder here; git is git, its one remote the bare repository. docker keeps
+// its images as files in a folder here (`images/<registry path>/<name>:<tag>`, holding
+// the id and the revision label inspect prints); a pull makes one, labelled with its
+// tag unless STUB_LABEL says otherwise, and fails when STUB_PULL_FAILS is set; a run
+// runs the manifest's validator in this node, its mounted folder's path put back, and
 // prints another commit than the validator did when STUB_PRINT_COMMIT says so.
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
@@ -77,9 +80,26 @@ const stubs: Record<string, string> = {
     'exec /usr/bin/git -c protocol.file.allow=always "${args[@]}"',
   ].join('\n'),
   docker: [
+    'images="$scratch/images"',
+    'case "$1 $2" in',
+    '  "image inspect")',
+    '    ref="${@: -1}"',
+    '    [ "${@: -2:1}" = -- ] || exit 2',
+    '    [ -f "$images/$ref" ] || exit 1',
+    '    [ "$3" != -f ] || cat "$images/$ref"',
+    '    exit 0 ;;',
+    '  "pull --quiet")',
+    '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
+    '    [ -z "${STUB_PULL_FAILS:-}" ] || exit 1',
+    '    mkdir -p "$(dirname "$images/$4")"',
+    '    printf "sha256:%s %s\\n" "$(printf %064d 7)" "${STUB_LABEL:-${4##*:}}" > "$images/$4"',
+    '    exit 0 ;;',
+    '  "run --rm") ;;',
+    '  *) exit 2 ;;',
+    'esac',
     "host=''",
-    'while [ "$1" != node:24 ]; do [ "$1" = -v ] && host="${2%%:*}"; shift; done',
-    'shift 2',
+    'while [[ $1 != sha256:* ]]; do [ "$1" = -v ] && host="${2%%:*}"; shift; done',
+    'shift',
     'args=()',
     'for arg in "$@"; do args+=("${arg//\\/m\\//$host/}"); done',
     'status=0',
@@ -329,6 +349,11 @@ mkdirSync(state, { mode: 0o700 });
 const mirror = join(state, 'repository.git');
 
 const PREFIX = 'releases';
+const REGISTRY = 'registry.example/reactome';
+/** Forgets every image docker holds here, so the next check pulls its own. */
+function forgetImages(): void {
+  rmSync(join(scratch, 'images'), { recursive: true, force: true });
+}
 const BUCKET = 'release-bucket';
 const SETTINGS_TEXT = [
   '# the deploy script settings, for the spec',
@@ -336,6 +361,7 @@ const SETTINGS_TEXT = [
   `STATE_DIR=${state}`,
   `S3_PREFIX=s3://${BUCKET}/${PREFIX}`,
   `REPOSITORY=${REPOSITORY}`,
+  `REGISTRY=${REGISTRY}`,
   'DISK_MARGIN=1.2',
   '',
 ].join('\n');
@@ -394,12 +420,13 @@ describe('check reads the manifest and checks its commit (T009)', () => {
   it('accepts a manifest whose commit is on main and whose script is the installed one', () => {
     settle();
     publish(manifest(good));
+    forgetImages();
     const { status, stdout } = step('check');
     expect(status, stdout).toBe(0);
     expect(stdout).toBe(
       [
-        `check 99: manifest: dev, commit ${good}`,
         `check 99: commit ${good} is on main`,
+        `check 99: manifest: dev, commit ${good}`,
         "check 99: the installed script is the commit's",
         'check 99: ok',
         '',
@@ -410,10 +437,73 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(readFileSync(calls, 'utf8')).toContain(
       `git --git-dir=${mirror} -c core.hooksPath=/dev/null -c protocol.allow=never -c protocol.https.allow=always fetch`
     );
-    // The validator in node's image, cut off from the network and the host.
-    expect(readFileSync(calls, 'utf8')).toMatch(
-      /^docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 0:0 -v \S+:\/m:ro node:24 node \/m\/manifest\.ts validate \/m\/manifest\.json --release 99 --target dev --prefix releases$/m
-    );
+    // The validator on the node of the release's content-node image, pulled by the
+    // commit's tag and run by its id, cut off from the network and the host.
+    const docker = readFileSync(calls, 'utf8')
+      .split('\n')
+      .filter((call) => call.startsWith('docker '));
+    expect(docker).toEqual([
+      `docker image inspect -- ${REGISTRY}/content-node:${good}`,
+      `docker pull --quiet -- ${REGISTRY}/content-node:${good}`,
+      `docker image inspect -f {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} -- ${REGISTRY}/content-node:${good}`,
+      expect.stringMatching(
+        /^docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --user 0:0 --entrypoint node --env NODE_OPTIONS= -v \S+:\/m:ro sha256:0{63}7 \/m\/manifest\.ts validate \/m\/manifest\.json --release 99 --target dev --prefix releases$/
+      ),
+    ]);
+  });
+
+  it('uses the image already here, pulling nothing', () => {
+    settle();
+    publish(manifest(good));
+    expect(step('check').status).toBe(0);
+    const { status, calls } = step('check');
+    expect(status).toBe(0);
+    expect(calls.filter((call) => call.startsWith('docker pull'))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith('docker run'))).toHaveLength(1);
+  });
+
+  it('pulls, inspects and runs no image for a commit not on main', () => {
+    settle();
+    publish(manifest(pull));
+    const { status, stdout, calls } = step('check');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(`commit ${pull} is not on main's history`);
+    expect(calls.filter((call) => call.startsWith('docker '))).toEqual([]);
+  });
+
+  it('fails, running nothing, when the image cannot be pulled', () => {
+    settle();
+    publish(manifest(good));
+    forgetImages();
+    const { status, stdout, calls } = step('check', { STUB_PULL_FAILS: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(`failed: could not pull content-node's image at commit ${good}`);
+    expect(calls.filter((call) => call.startsWith('docker run'))).toEqual([]);
+  });
+
+  it('refuses an image tagged with the commit but labelled another, running nothing', () => {
+    settle();
+    publish(manifest(good));
+    forgetImages();
+    const { status, stdout, calls } = step('check', { STUB_LABEL: later });
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(`refused: content-node's image tagged ${good} was not built from it`);
+    expect(calls.filter((call) => call.startsWith('docker run'))).toEqual([]);
+    forgetImages();
+  });
+
+  it.each([
+    ['no commit line', (text: string) => text.replace(/^ {2}"commit": .*\n/m, '')],
+    ['two commit lines', (text: string) => text.replace(/^( {2}"commit": .*\n)/m, '$1$1')],
+    ['a commit line in another form', (text: string) => text.replace('"commit": "', '"commit":"')],
+  ])('refuses a manifest with %s before fetching a commit or touching an image', (_, change) => {
+    settle();
+    publish(change(manifest(good)));
+    const { status, stdout, calls, fetched } = step('check');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('names no one commit');
+    expect(fetched.filter((call) => / fetch .* [0-9a-f]{40}$/.test(call))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith('docker '))).toEqual([]);
   });
 
   it('checks against main as it is now, fetched for each request', () => {
@@ -561,30 +651,47 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(stdout).toContain(`refused: the installed script is not commit ${changed}'s`);
   });
 
-  it('uses the commit the validator printed, not the file it was given', () => {
+  it('refuses a commit the validator printed other than the one its image was chosen by', () => {
     settle();
     publish(manifest(good));
-    const { status, stdout } = step('check', { STUB_PRINT_COMMIT: pull });
-    expect(status, stdout).toBe(66);
-    expect(stdout).toContain(`commit ${pull} is not on main's history`);
+    for (const other of [pull, later]) {
+      const { status, stdout } = step('check', { STUB_PRINT_COMMIT: other });
+      expect(status, stdout).toBe(66);
+      expect(stdout).toContain(
+        `refused: the checked manifest names commit ${other}, not the ${good} its check ran at`
+      );
+      expect(stdout).not.toContain("the installed script is the commit's");
+    }
   });
 
   it.each([
     ['missing', null],
-    ['for another release', manifest(good, { release: 98 })],
-    ['for production', manifest(good, { target: 'production' })],
     ['reformatted', JSON.stringify(JSON.parse(manifest(good)))],
-    ['with a key twice', manifest(good).replace('"schema": 1,', '"schema": 1,\n  "schema": 1,')],
     ['not JSON', 'release 99\n'],
     ['too large to be one', manifest(good).replace('"42"', `"${'4'.repeat(70000)}"`)],
   ])('refuses a manifest %s with 66, before reading its commit', (_, text) => {
     settle();
     publish(text);
-    const { status, stdout, fetched } = step('check');
+    const { status, stdout, fetched, calls } = step('check');
     expect(status, stdout).toBe(66);
     expect(stdout).toMatch(/^check 99: refused: /m);
-    // The commit is fetched only once the manifest passed.
     expect(fetched.filter((call) => / fetch .* [0-9a-f]{40}$/.test(call))).toEqual([]);
+    expect(calls.filter((call) => call.startsWith('docker '))).toEqual([]);
+  });
+
+  it.each([
+    ['for another release', manifest(good, { release: 98 })],
+    ['for production', manifest(good, { target: 'production' })],
+    ['with a key twice', manifest(good).replace('"schema": 1,', '"schema": 1,\n  "schema": 1,')],
+  ])('refuses a manifest %s with 66, by the validator, its commit on main', (_, text) => {
+    settle();
+    publish(text);
+    const { status, stdout, calls } = step('check');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toMatch(/^check 99: manifest: /m);
+    expect(stdout).toContain('is not one');
+    expect(stdout).not.toContain("the installed script is the commit's");
+    expect(calls.filter((call) => call.startsWith('docker run'))).toHaveLength(1);
   });
 
   it('refuses a manifest too large to be one before the validator reads it', () => {
@@ -642,6 +749,19 @@ describe('the settings (T009)', () => {
       0o600,
       'STATE_DIR is not',
     ],
+    ['without REGISTRY', SETTINGS_TEXT.replace(`REGISTRY=${REGISTRY}\n`, ''), 0o600, 'no REGISTRY'],
+    [
+      'with a registry naming a tag',
+      SETTINGS_TEXT.replace(`REGISTRY=${REGISTRY}`, `REGISTRY=${REGISTRY}:main`),
+      0o600,
+      'REGISTRY is not',
+    ],
+    [
+      'with a registry ending in a slash',
+      SETTINGS_TEXT.replace(`REGISTRY=${REGISTRY}`, `REGISTRY=${REGISTRY}/`),
+      0o600,
+      'REGISTRY is not',
+    ],
     [
       'with an S3 prefix ending in a slash',
       SETTINGS_TEXT.replace(PREFIX, `${PREFIX}/`),
@@ -666,7 +786,7 @@ describe('the settings (T009)', () => {
     settle();
     publish(manifest(good));
     const { stdout } = step('check');
-    for (const value of [state, BUCKET, PREFIX, REPOSITORY, dirname(state)])
+    for (const value of [state, BUCKET, PREFIX, REPOSITORY, REGISTRY, dirname(state)])
       expect(stdout).not.toContain(value);
   });
 });
