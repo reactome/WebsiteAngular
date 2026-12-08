@@ -174,7 +174,7 @@ describe('release-checks.sh', () => {
       [['suite', '99', commit], { SITE: 'dev.example not-an-address' }],
       [['suite', '99', commit], { SITE: 'dev.example 203.0.113.7 more' }],
       [['suite', '99', commit], { SITE: 'https://dev.example/ 203.0.113.7' }],
-      [['suite', '99', commit], { SITE: 'dev.example 999.1.1.1' }],
+      [['suite', '99', commit], { SITE: 'dev.example 203.0.113.256' }],
       [['suite', '99', commit], { SITE: 'dev.example 2001:db8::7' }],
       [['suite', '99', commit], { SITE: 'dev.example cafe' }],
     ] as [string[], Record<string, string>][]) {
