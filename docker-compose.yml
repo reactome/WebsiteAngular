@@ -13,6 +13,16 @@
 # pdf-export are never published, so they name no registry: a server builds
 # them. The site's published image is not `app` here, which is the
 # development container; the override runs it in `app`'s place.
+#
+# The ports: every port a service is reached on from the host is a setting,
+# today's value its default (specs/035 T003, research R6), so a second project
+# on one host (dev beside beta) can take its own set, which .env.example lists;
+# deploy/compose-ports.spec.ts holds both. The services in the host's network
+# listen where their images say; deploy/compose-ports.yml tells them otherwise,
+# and only a project on another set names it (in COMPOSE_FILE). Not here with
+# defaults: a new key in a service's environment changes its configuration, and
+# compose recreates a container whose configuration changed, so a deployment on
+# today's ports keeps exactly the configuration it had.
 services:
   app:
     build:
@@ -26,8 +36,8 @@ services:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
     ports:
-      - '4200:4200'
-      - '4001:4001'
+      - '${SITE_PORT:-4200}:4200'
+      - '${SITE_ADMIN_PORT:-4001}:4001'
     volumes:
       - .:/app
       - /app/node_modules
@@ -72,11 +82,11 @@ services:
     # runs on the host, not in compose; a deployment where both are containers can
     # drop this line and reach it by service name.
     ports:
-      - '127.0.0.1:4310:4310'
+      - '127.0.0.1:${RENDER_PORT:-4310}:4310'
     environment:
       # What it renders. The service name when the site is a container here, the
       # host when it is not -- which is the case on the dev box.
-      - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:4200}
+      - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:${SITE_PORT:-4200}}
       - RENDER_CACHE=/cache
       - RENDER_CONCURRENCY=${RENDER_CONCURRENCY:-2}
       - RENDER_QUEUE=8
@@ -172,7 +182,7 @@ services:
       retries: 3
       start_period: 20s
     ports:
-      - '127.0.0.1:4320:4320'
+      - '127.0.0.1:${MCP_PORT:-4320}:4320'
     # Two ways in, for two callers that cannot share one.
     #
     # nginx runs in host networking, so it reaches the published port above on
@@ -297,7 +307,7 @@ services:
     network_mode: host
     environment:
       - ANALYSIS_UPSTREAM=${ANALYSIS_UPSTREAM:-http://127.0.0.1:8080}
-      - REPORT_UPSTREAM=${REPORT_UPSTREAM:-http://127.0.0.1:4370}
+      - REPORT_UPSTREAM=${REPORT_UPSTREAM:-http://127.0.0.1:${PDF_EXPORT_PORT:-4370}}
       - ANALYSIS_LIMIT=${ANALYSIS_LIMIT:-4}
       - QUEUE_LENGTH=${QUEUE_LENGTH:-40}
       - PER_CLIENT=${PER_CLIENT:-8}
@@ -399,10 +409,10 @@ services:
     environment:
       - CONTENT_NODE_ENV_FILE=/run/secrets/content-node.env
       # The SBML service (java-library, spec 015): node is its only client.
-      - SBML_SERVICE=http://127.0.0.1:4360
+      - SBML_SERVICE=http://127.0.0.1:${JAVA_LIBRARY_PORT:-4360}
       # The PDF service (pdf-export, spec 006 T100): node is its only client.
-      - PDF_SERVICE=http://127.0.0.1:4370
-      - ANALYSIS_SERVICE=http://127.0.0.1:4350
+      - PDF_SERVICE=http://127.0.0.1:${PDF_EXPORT_PORT:-4370}
+      - ANALYSIS_SERVICE=http://127.0.0.1:${ANALYSIS_GATEWAY_PORT:-4350}
       - DIAGRAM_FILES=${DIAGRAM_FILES_DIR:+/data/diagram}
       - EXPRESSION_FILES=${EXPRESSION_FILES_DIR:+/data/expression}
       - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
@@ -453,7 +463,17 @@ services:
     # A 1 GiB heap (the image's -Xmx1g) within 1.5 GiB (spec 010 research R3).
     mem_limit: 1536m
     healthcheck:
-      test: ['CMD', 'curl', '-fs', '-m', '5', '-o', '/dev/null', 'http://127.0.0.1:4360/health']
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '5',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${JAVA_LIBRARY_PORT:-4360}/health',
+        ]
       interval: 30s
       timeout: 10s
       start_period: 60s
@@ -499,7 +519,7 @@ services:
       - NEO4J_DATABASE=graph.db
       # Every figure drawn on request by the render service: no figures'
       # folder (pdf-export's `figures`, contracts/figures.md) is given yet.
-      - RENDER_SERVICE=http://127.0.0.1:4310
+      - RENDER_SERVICE=http://127.0.0.1:${RENDER_PORT:-4310}
       # Read for a PDF with an analysis token, and for the analysis report
       # (pdf-export spec 002, contracts/analysis-api.md): the token's results,
       # never a new analysis, so read from the AnalysisService directly, not
@@ -523,7 +543,17 @@ services:
     # ServeLimits), two printing at once, and the working folder's tmpfs.
     mem_limit: 3g
     healthcheck:
-      test: ['CMD', 'curl', '-fs', '-m', '10', '-o', '/dev/null', 'http://127.0.0.1:4370/health']
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '10',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${PDF_EXPORT_PORT:-4370}/health',
+        ]
       interval: 30s
       timeout: 15s
       start_period: 60s
@@ -558,7 +588,9 @@ services:
     # Host networking, as the container it replaces used: the services it
     # proxies -- the site on 4200, content-node on 4400, render on 4310, the
     # chatbot on 8000 -- are reached on loopback, and several of them bind there
-    # deliberately so nothing else can.
+    # deliberately so nothing else can. Its configuration, baked into the image,
+    # names those ports: a project on another set (dev's) is to run an image
+    # whose configuration names that set (specs/035 R6, T013).
     network_mode: host
     volumes:
       # Only the certificates are mounted. The configuration is baked into the

@@ -1,0 +1,48 @@
+# Where the services in the host's network listen, and where they reach each
+# other, for a compose project on a port set other than today's: dev beside
+# beta on one host (specs/035 T003, research R6). docker-compose.yml makes
+# every port it publishes or names a setting, today's value the default; the
+# services below choose their own port, and the addresses of the others, from
+# defaults in their images (today's ports), so this file tells them.
+# deploy/compose-ports.spec.ts holds the listening ports here by its own list,
+# and reads the addresses' defaults from the code the site's, content-node's
+# and the gateway's images run. It is named in that project's .env, after the
+# server's override (the override's `environment` for `app` replaces the base
+# file's, and this one is merged after it):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml
+#
+# A project on today's ports never names it, so its configuration, and the
+# containers compose would recreate when it changed, stay exactly as they were.
+# Every setting is required here: a project that names this file and leaves
+# one out stops with its message rather than taking today's port, which beta
+# holds. `app` is the site's published image on a server (the override's): the
+# development container listens on 4200 inside itself and is mapped by
+# SITE_PORT alone, so it never names this file.
+services:
+  # The site's server: its port, the proxy table it serves (proxy.conf.js),
+  # and what its /health asks (serve-prod.js).
+  app:
+    environment:
+      - PORT=${SITE_PORT:?SITE_PORT must be set with deploy/compose-ports.yml}
+      - CONTENT_NODE_TARGET=http://127.0.0.1:${CONTENT_NODE_PORT:?CONTENT_NODE_PORT must be set with deploy/compose-ports.yml}
+      - ANALYSIS_GATEWAY_TARGET=http://127.0.0.1:${ANALYSIS_GATEWAY_PORT:?ANALYSIS_GATEWAY_PORT must be set with deploy/compose-ports.yml}
+      - RENDER_TARGET=http://127.0.0.1:${RENDER_PORT:?RENDER_PORT must be set with deploy/compose-ports.yml}
+      - HEALTH_CONTENT_NODE=http://127.0.0.1:${CONTENT_NODE_PORT}/health
+      - HEALTH_RENDER=http://127.0.0.1:${RENDER_PORT}/health
+      - HEALTH_MCP=http://127.0.0.1:${MCP_PORT:?MCP_PORT must be set with deploy/compose-ports.yml}/health
+  analysis-gateway:
+    environment:
+      - GATEWAY_PORT=${ANALYSIS_GATEWAY_PORT:?ANALYSIS_GATEWAY_PORT must be set with deploy/compose-ports.yml}
+  content-node:
+    environment:
+      - CONTENT_NODE_PORT=${CONTENT_NODE_PORT:?CONTENT_NODE_PORT must be set with deploy/compose-ports.yml}
+      # Its exported figures' render service (settings.ts).
+      - RENDER_SERVICE_URL=http://127.0.0.1:${RENDER_PORT:?RENDER_PORT must be set with deploy/compose-ports.yml}
+  # Spring's own setting for server.port.
+  java-library:
+    environment:
+      - SERVER_PORT=${JAVA_LIBRARY_PORT:?JAVA_LIBRARY_PORT must be set with deploy/compose-ports.yml}
+  pdf-export:
+    environment:
+      - PORT=${PDF_EXPORT_PORT:?PDF_EXPORT_PORT must be set with deploy/compose-ports.yml}

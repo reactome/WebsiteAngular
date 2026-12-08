@@ -28,8 +28,8 @@ const SCANNED = [
   'deploy/nginx/common/download-site.conf',
   'deploy/nginx/common/download-proxy.conf',
   'deploy/render-service',
-  // Spec 035, the release pipeline (T001), and every file it adds. Each task
-  // that adds a file to tools/release-check or e2e/release names it here.
+  // Spec 035, the release pipeline (T001), and every file it adds: each task
+  // names here the files it adds outside the folders above.
   // deploy/graphdb is not scanned: its files name generic system paths this
   // list does not hold. Nor are e2e/release's existing specs, which spec 035
   // changes but did not add. Review covers the lines it changes in both.
@@ -37,6 +37,9 @@ const SCANNED = [
   'deploy/release',
   'tools/load-test',
   'deploy/nginx/candidate.conf',
+  // The ports as settings (T003).
+  'deploy/compose-ports.yml',
+  'deploy/compose-ports.spec.ts',
 ];
 
 /**
@@ -44,7 +47,7 @@ const SCANNED = [
  * not there is scanned as nothing, so a mistyped entry would pass unseen:
  * every entry must exist unless it is listed here, and one listed here must
  * not, so the task that adds it takes it off. A file added under another name
- * than its entry's is not caught here: T049 checks this list is empty.
+ * than its entry's is not caught here: T049 empties this list.
  */
 const NOT_YET = ['deploy/release', 'tools/load-test', 'deploy/nginx/candidate.conf'];
 
