@@ -24,12 +24,12 @@
 // of `{ "key", "bytes", "sha256" }`, the SHA-256 in lower-case hex. Each exits 1
 // naming every problem with what it reads, 2 on a usage error.
 //
-// `validate` takes only the manifest as `write` writes it, byte for byte, and
-// prints it again on success (the command does; the exported function checks
-// the parsed value only, so the deploy script runs the command, T009): JSON.parse reads `99.0` as 99 and keeps the last
-// of two keys of one name, so the text a server reads after this check (with
-// jq, say) could differ from what was checked. The server uses what this
-// prints, and nothing else.
+// The `validate` command takes only the manifest as `write` writes it, byte for
+// byte, and prints it again on success: JSON.parse reads `99.0` as 99 and keeps
+// the last of two keys of one name, so the text a server reads after this check
+// (with jq, say) could differ from what was checked. The deploy script (T009)
+// is to run the command and use what it prints, and nothing else; the exported
+// function checks the parsed value only.
 import { readFileSync } from 'node:fs';
 
 /** The files a release's servers need, each named once in every manifest. */
@@ -339,7 +339,9 @@ if (import.meta.main) {
     }
     const missing = FILE_NAMES.filter((name) => keys[name] === undefined);
     if (missing.length) usage(`no --file for ${missing.join(', ')}`);
-    // Every usage error before anything is read, so each exits 2.
+    // The options' presence, the release and the target before the listing is
+    // read, so each is a usage error (exit 2); the other values' form is the
+    // manifest's, checked with it (exit 1).
     const given = {
       release: release(args),
       target: target(args),

@@ -321,7 +321,14 @@ describe('the command line', () => {
       node('validate', 'm.json', '--release', '99', '--target', 'dev', '--prefix', '--release')
         .status
     ).toBe(2);
-    expect(node('write', '--release', '9x', '--listing', join(dir, 'none.json')).status).toBe(2);
+    const all = [
+      ...['--target', 'dev', '--commit', COMMIT, '--prefix', PREFIX, '--created-by', '42'],
+      ...['--listing', join(dir, 'none.json')],
+      ...Object.entries(KEYS).flatMap(([name, key]) => ['--file', `${name}=${key}`]),
+    ];
+    const bad = node('write', '--release', '9x', ...all);
+    expect(bad.status).toBe(2);
+    expect(bad.stderr).toMatch(/--release 9x is not a release number/);
     const bare = node('write', '--file', 'solr-index');
     expect(bare.status).toBe(2);
     expect(bare.stderr).toMatch(/--file solr-index: not <name>=<key>/);
