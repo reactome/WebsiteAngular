@@ -8,7 +8,10 @@
 # The servers may read only each release's `website` folder, and no earlier release
 # step archives the four in a form the deploy script's `stage` takes, so the
 # pipeline uploads them itself, from the release server (research R3, OQ2):
-#   solr-index            the release's search index folder, as `solr-index.tar.gz`
+#   solr-index            the release's search index: the core's own folder (what the
+#                         servers' SOLR_CORE_DIR links to), not served while it is
+#                         packed, its contents at the archive's top, as
+#                         `solr-index.tar.gz`
 #   analysis-data         the analysis data file, whole, as the service reads it
 #   analysis-experiments  the experiments file the analysis service reads, whole
 #   release-files         only `diagram/`, `ehld/` and `figures/` of the release's
@@ -59,6 +62,11 @@ prefix="${S3_PREFIX#s3://"$bucket"/}"
 folder="$prefix/$release/website"
 manifest_ts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/tools/release-check/manifest.ts"
 
+mkdir -p -- "$WORK" || usage 'WORK cannot be made'
+work="$(cd -- "$WORK" && pwd)"
+# Nothing an earlier run left: its manifests, listing or archives are not this run's.
+rm -f -- "$work/solr-index.tar.gz" "$work/release-files.tar.gz" "$work/listing.json" \
+  "$work/manifest-dev.json" "$work/manifest-production.json"
 # The sources: each of the four named once, an absolute path, of the right kind.
 declare -A source=()
 while IFS= read -r line; do
@@ -80,12 +88,13 @@ done
 # the deploy script refuses two analysis files of one name.
 [ "${source[analysis-data]##*/}" != "${source[analysis-experiments]##*/}" ] ||
   fail 'the two analysis files have one name'
+# Each part a folder, not a link to one: tar, naming it as a member, would pack the
+# link itself, and the server would unpack a link pointing nowhere.
 for part in diagram ehld figures; do
   [ -d "${source[release-files]}/$part" ] || fail "the files folder has no $part/"
+  [ ! -L "${source[release-files]}/$part" ] || fail "the files folder's $part/ is a link, not a folder"
 done
 
-mkdir -p -- "$WORK" || usage 'WORK cannot be made'
-work="$(cd -- "$WORK" && pwd)"
 echo "upload: release $release to its website folder"
 
 # Packed by the job's own user, owners and modes left to the deploy script's

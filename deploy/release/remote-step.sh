@@ -17,7 +17,7 @@
 # step (`check`, `status`) answers and exits with its code. A long step answers
 # `started <step> <release>` and carries on detached; this then asks `status`
 # until the step it started is recorded done (exit 0), failed or interrupted
-# (exit 1), printing what the server says. A refusal's code (64 to 75) is this
+# (exit 1), asking again only while ssh itself cannot reach the server, printing what the server says. A refusal's code (64 to 75) is this
 # script's own, so the run says why it stopped. Giving up at the deadline
 # leaves the step running on the server: `status` says how it ends.
 set -euo pipefail
@@ -88,12 +88,19 @@ while :; do
   sleep "$poll"
   code=0
   report="$(ask status)" || code=$?
-  # A server that cannot be asked for a while (a restart of its network, say) is
-  # asked again until the deadline; the step runs on regardless.
+  # A server that cannot be reached for a while (a restart of its network, say:
+  # ssh's own 255) is asked again until the deadline; the step runs on regardless.
+  # Any other failure is the server's answer, and final.
+  if [ "$code" -ne 0 ] && [ "$code" -ne 255 ]; then
+    printf '%s\n' "$report"
+    echo "remote-step: status failed (exit $code)" >&2
+    exit "$code"
+  fi
   if [ "$code" -eq 0 ]; then
     last="$(printf '%s\n' "$report" | sed -n "s/^status $release: last: //p" | tail -n 1)"
     case "$last" in
-      "$step $release done")
+      # As deploy-release.sh's status says it: `done (exit 0)`.
+      "$step $release done (exit 0)")
         printf '%s\n' "$report"
         exit 0
         ;;
@@ -110,7 +117,7 @@ while :; do
         ;;
     esac
   else
-    echo "remote-step: status not answered (exit $code); asking again" >&2
+    echo "remote-step: status not answered (ssh exit $code); asking again" >&2
   fi
   if [ $((SECONDS - started)) -ge "$deadline" ]; then
     echo "remote-step: $step $release still running after $deadline s; giving up (it runs on: ask status)" >&2

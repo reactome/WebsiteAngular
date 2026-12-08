@@ -13,6 +13,7 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,6 +174,42 @@ describe('upload-files.sh', () => {
       expect([1, 2], given).toContain(code);
       expect(calls, given).toBe('');
     }
+  });
+
+  it('refuses a part that is a link to a folder, which tar would pack as a link', () => {
+    const linked = join(scratch, 'linked');
+    mkdirSync(join(linked, 'real/diagram'), { recursive: true });
+    for (const part of ['ehld', 'figures']) mkdirSync(join(linked, part));
+    symlinkSync(join(linked, 'real/diagram'), join(linked, 'diagram'));
+    for (const given of [SOURCES.replace(`release-files=${files}`, `release-files=${linked}`)]) {
+      const { code, err, calls } = run(['99', COMMIT, '7'], { FILE_SOURCES: given });
+      expect(code, given).toBe(1);
+      expect(err).toContain('a link');
+      expect(calls).toBe('');
+    }
+  });
+
+  it("leaves nothing of an earlier run's in its folder for the job to keep", () => {
+    const work = join(scratch, 'reused-work');
+    mkdirSync(work);
+    for (const name of ['manifest-dev.json', 'manifest-production.json', 'listing.json']) {
+      writeFileSync(join(work, name), 'an earlier run\n');
+    }
+    const failed = run(['99', COMMIT, '7'], { WORK: work, STUB_FAIL_KEY: 'experiments.bin' });
+    expect(failed.code).toBe(1);
+    // Also when it stops before uploading anything.
+    writeFileSync(join(work, 'manifest-dev.json'), 'an earlier run\n');
+    const refused = run(['99', COMMIT, '7'], {
+      WORK: work,
+      FILE_SOURCES: SOURCES.replace(
+        `release-files=${files}`,
+        `release-files=${join(files, 'diagram')}`
+      ),
+    });
+    expect(refused.code).toBe(1);
+    expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
+    expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
+    expect(existsSync(join(work, 'manifest-production.json'))).toBe(false);
   });
 
   it('refuses bad arguments and settings, uploading nothing', () => {
