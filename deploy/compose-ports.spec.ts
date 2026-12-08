@@ -61,12 +61,20 @@ const TODAY_REFERENCES = [
 ];
 
 /**
- * Where the services in the host's network listen, which their images fix
- * unless deploy/compose-ports.yml says otherwise; the site's is its published
- * image's, on a server (the override's `app`).
+ * What deploy/compose-ports.yml adds for a project on another set: where the
+ * services in the host's network listen, and where they reach the others,
+ * which their images otherwise fix at today's ports. The site's is its
+ * published image, on a server (the override's `app`).
  */
-const LISTENERS: Record<string, Setting> = {
+const OVERLAY: Record<string, Setting> = {
   'app PORT': 'SITE_PORT',
+  'app CONTENT_NODE_TARGET': 'CONTENT_NODE_PORT',
+  'app ANALYSIS_GATEWAY_TARGET': 'ANALYSIS_GATEWAY_PORT',
+  'app RENDER_TARGET': 'RENDER_PORT',
+  'app HEALTH_CONTENT_NODE': 'CONTENT_NODE_PORT',
+  'app HEALTH_RENDER': 'RENDER_PORT',
+  'app HEALTH_MCP': 'MCP_PORT',
+  'content-node RENDER_SERVICE_URL': 'RENDER_PORT',
   'analysis-gateway GATEWAY_PORT': 'ANALYSIS_GATEWAY_PORT',
   'content-node CONTENT_NODE_PORT': 'CONTENT_NODE_PORT',
   'java-library SERVER_PORT': 'JAVA_LIBRARY_PORT',
@@ -87,7 +95,9 @@ function references(config: { services: Record<string, Service> }): string[] {
     const host = service.network_mode === 'host';
     // On the host's own loopback only from the host's network; from a bridged
     // container, only through the host's gateway.
-    const named = host ? /\b127\.0\.0\.1:(\d+)/g : /\bhost\.docker\.internal:(\d+)/g;
+    const named = host
+      ? /(?:\b127\.0\.0\.1|\blocalhost|\[::1\]):(\d+)/g
+      : /\bhost\.docker\.internal:(\d+)/g;
     for (const port of service.ports ?? []) found.push(`${name} publishes ${port.published}`);
     for (const [key, value] of Object.entries(service.environment ?? {})) {
       if (value === null) continue;
@@ -221,11 +231,48 @@ describe('the ports in docker-compose.yml', () => {
     // network.
     const expected = [
       ...TODAY_REFERENCES.filter((reference) => !reference.startsWith('app ')).map(moved),
-      ...Object.entries(LISTENERS).map(([where, name]) => `${where} ${candidate[name]}`),
+      ...Object.entries(OVERLAY).map(([where, name]) => `${where} ${candidate[name]}`),
     ].sort();
     expect(found).toEqual(expected);
     const today = new Set(Object.values(TODAY).map(String));
     expect(found.filter((reference) => today.has(reference.split(' ').at(-1) ?? ''))).toEqual([]);
+  });
+
+  it('sets, for the candidate, every address an image defaults to today’s port', () => {
+    // A service's own default (`process.env.X || 'http://127.0.0.1:4310'`) is
+    // invisible to compose: unless the candidate's configuration sets X, dev's
+    // service reaches beta's.
+    const SOURCES: Record<string, string[]> = {
+      app: ['proxy.conf.js', 'projects/website-angular/src/scripts/serve-prod.js'],
+      'content-node': ['tools/content-node/settings.ts'],
+      'analysis-gateway': ['tools/analysis-gateway/gateway.ts'],
+    };
+    const today = new Set(Object.values(TODAY).map(String));
+    const defaults = Object.entries(SOURCES).flatMap(([service, files]) =>
+      files.flatMap((file) =>
+        [
+          ...readFileSync(join(ROOT, file), 'utf8').matchAll(
+            /process\.env(?:\.([A-Z_]+)|\['([A-Z_]+)'\])\s*\|\|\s*'https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)/g
+          ),
+        ]
+          .filter(([, , , port]) => today.has(port ?? ''))
+          .map(([, dotted, quoted]) => `${service} ${dotted ?? quoted}`)
+      )
+    );
+    expect(defaults.length).toBeGreaterThan(5);
+    const server = override();
+    const settings = { ...server.settings };
+    for (const name of SETTINGS) settings[name] = candidate[name] ?? '';
+    const services = config(settings, [
+      'docker-compose.yml',
+      server.file,
+      'deploy/compose-ports.yml',
+    ]).services;
+    const unset = defaults.filter((where) => {
+      const [service = '', key = ''] = where.split(' ');
+      return !services[service]?.environment?.[key];
+    });
+    expect(unset).toEqual([]);
   });
 
   it('stops a project naming deploy/compose-ports.yml without a port', () => {
