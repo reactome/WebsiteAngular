@@ -40,6 +40,9 @@ const SCANNED = [
   // The ports as settings (T003).
   'deploy/compose-ports.yml',
   'deploy/compose-ports.spec.ts',
+  // The release manifest (T006).
+  'tools/release-check/manifest.ts',
+  'tools/release-check/manifest.spec.ts',
 ];
 
 /**
