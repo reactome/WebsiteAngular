@@ -49,6 +49,18 @@
 #   CONTENT_NODE_ENV_FILE   the graph's credentials file; else .content-node.env in the
 #                           home of the user who ran sudo. A deploy script running this
 #                           as another account gives it.
+#   PREVIOUS_GRAPH_PROJECT  the compose project whose graph container served before this
+#                           one's, when that is another's: dev's first release takes the
+#                           graph from beta's project (specs/035 T016, research R6). Its
+#                           graph is stopped before this project's starts (one port, one
+#                           host's memory: never two graphs), started again by a rollback,
+#                           and removed by cleanup. Unset, this project.
+#
+# The record of what served before (for rollback) is kept per project:
+# <NEXT_RELEASE_STATE_DIR, else /var/lib/reactome-next-release>/<project>.state, unless
+# NEXT_RELEASE_STATE names the file. The single record an earlier version kept there
+# (`state`) is taken in by a project that takes the graph from no other, which before
+# dev beside beta was the only project switched on a host.
 set -euo pipefail
 # Run as `... | tee log` and the session lost, a write into the dead pipe killed the
 # script outright (SIGPIPE), a rollback included; ignored, the write just fails.
@@ -65,12 +77,8 @@ HOST_GRAPH_UNIT="${HOST_GRAPH_UNIT:-neo4j}"
 GRAPH_WAIT="${GRAPH_WAIT:-600}"
 SERVICE_WAIT="${SERVICE_WAIT:-600}"
 TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/$TOMCAT_UNIT}"
-# What served before the switch, for rollback, with the override rollback writes: in a
-# directory only root can write to, outside the checkout.
-STATE="${NEXT_RELEASE_STATE:-/var/lib/reactome-next-release/state}"
+# The record kept before this folder (in a shared one), taken in by state_dir.
 OLD_STATE="${NEXT_RELEASE_OLD_STATE:-/var/tmp/reactome-next-release.state}"
-# What ran when the switch began (record_running), beside the record.
-RUNNING="$STATE.running"
 # compose's settings, read for the keys below alone, never sourced.
 COMPOSE_ENV="${NEXT_RELEASE_COMPOSE_ENV:-$repo/.env}"
 
@@ -114,6 +122,23 @@ java_library_port="$(compose_setting JAVA_LIBRARY_PORT)"
 java_library_port="${java_library_port:-4360}"
 [[ $content_node_port =~ ^[0-9]+$ ]] || die "CONTENT_NODE_PORT is not a port: $content_node_port"
 [[ $java_library_port =~ ^[0-9]+$ ]] || die "JAVA_LIBRARY_PORT is not a port: $java_library_port"
+# The project whose graph served before this one's (the setting, above).
+from_project="${PREVIOUS_GRAPH_PROJECT:-$project}"
+[[ $from_project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "PREVIOUS_GRAPH_PROJECT is not a compose project name: $from_project"
+handover=''
+[ "$from_project" = "$project" ] || handover=yes
+
+# What served before the switch, for rollback, with the override rollback writes: in a
+# directory only root can write to, outside the checkout; one record per project, so one
+# project's record is never read as another's.
+STATE_FOLDER="${NEXT_RELEASE_STATE_DIR:-/var/lib/reactome-next-release}"
+STATE="${NEXT_RELEASE_STATE:-$STATE_FOLDER/$project.state}"
+# The one record an earlier version kept in that folder, for every project; none to look
+# for when the record's file is given.
+SHARED_STATE="$STATE_FOLDER/state"
+[ -z "${NEXT_RELEASE_STATE:-}" ] || SHARED_STATE=''
+# What ran when the switch began (record_running), beside the record.
+RUNNING="$STATE.running"
 
 release="$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1/p' "$compose_file")"
 [ -n "$release" ] || die "docker-compose.yml names no reactome/graphdb_readonly:ReleaseNN"
@@ -161,6 +186,9 @@ wait_healthy() {
 }
 
 host_neo4j_active() { systemctl is-active --quiet "$HOST_GRAPH_UNIT" 2>/dev/null; }
+# The previous project's graph container, when it is another project's, and whether it runs.
+from_graph="$from_project-graphdb-1"
+from_graph_running() { [ -n "$handover" ] && [ "$(docker inspect -f '{{.State.Running}}' "$from_graph" 2>/dev/null)" = true ]; }
 port_listening() { [ -n "$(ss -Hltn 'sport = :7687' 2>/dev/null)" ]; }
 
 clear_volume() {
@@ -384,12 +412,16 @@ status() {
   say "Release $release named by docker-compose.yml"
   if host_neo4j_active; then note "host Neo4j: active"; else note "host Neo4j: not active"; fi
   note "graphdb container: $(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$project-graphdb-1" 2>/dev/null || echo none)"
+  [ -z "$handover" ] ||
+    note "$from_project's graphdb container: $(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$from_graph" 2>/dev/null || echo none)"
   note "listening on 7687: $(ss -Hltnp 'sport = :7687' 2>/dev/null | sed -nE 's/.*users:\(\("([^"]+)".*/\1/p' | sort -u | tr '\n' ' ')"
   note "content-node: $(content_node)   java-library: $(java_library)   ContentService: $(contentservice)   AnalysisService: $(analysis)"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
   if [ -f "$STATE" ]; then
     note "before the last switch: $(tr '\n' ' ' < "$STATE")"
-  elif [ -f "$OLD_STATE" ]; then
+  elif [ -z "$handover" ] && [ -n "$SHARED_STATE" ] && [ -f "$SHARED_STATE" ]; then
+    note "before the last switch (moved on the next switch, rollback or cleanup): $(tr '\n' ' ' < "$SHARED_STATE")"
+  elif [ -z "$handover" ] && [ -f "$OLD_STATE" ]; then
     note "before the last switch (moved on the next switch, rollback or cleanup): $(tr '\n' ' ' < "$OLD_STATE")"
   elif [ -d "$(dirname "$STATE")" ] && [ ! -r "$(dirname "$STATE")" ]; then
     note "the record of what served before is root's: run check with sudo to see it"
@@ -456,9 +488,12 @@ do_rollback() {
   rolled_back=yes
   set +e
   say "Rolling back"
-  local serves=yes
+  local serves=yes other
+  other="$(sed -nE 's/^previous_project=([a-z0-9][a-z0-9_-]*)$/\1/p' "$STATE" 2>/dev/null | head -1 || true)"
   if grep -qx 'host_neo4j=active' "$STATE" 2>/dev/null; then
     rollback_to_host || serves=''
+  elif [ -n "$other" ] && [ "$other" != "$project" ]; then
+    rollback_to_project "$other" || serves=''
   elif ! rollback_to_previous_release; then
     note "nothing here to go back to: neither the host database nor a previous release's"
     note "image and volume; to return to one, check out its docker-compose.yml and run switch again"
@@ -516,6 +551,51 @@ rollback_to_host() {
       return 1
     fi
   fi
+}
+
+# The graph of the project that served before this one's (PREVIOUS_GRAPH_PROJECT), started
+# again as it was: its container and volume are kept until cleanup. This project's graph
+# is stopped first, and the other's is not started unless it stopped (never two graphs).
+from_stop_issued=''
+rollback_to_project() {
+  local other="$1" previous since waited=0
+  previous="$(sed -nE 's/^previous_release=([0-9]+)$/\1/p' "$STATE" 2>/dev/null | head -1 || true)"
+  if ! dc stop graphdb >/dev/null 2>&1; then
+    note "this project's graph could not be stopped, so $other's is not started again"
+    note "(never two graphs): see docker ps"
+    return 1
+  fi
+  # A stop this run asked for goes on without it (an interrupted `docker stop` ends only
+  # the client): until that graph has stopped, running says nothing about serving.
+  if [ -n "$from_stop_issued" ]; then
+    while [ "$(docker inspect -f '{{.State.Running}}' "$other-graphdb-1" 2>/dev/null)" = true ] &&
+      [ "$waited" -lt 150 ]; do
+      sleep 5
+      waited=$((waited + 5))
+    done
+    waited=0
+  fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$other-graphdb-1" 2>/dev/null)" = true ]; then
+    note "$other's graph already serves"
+    restored_release="$previous"
+    return 0
+  fi
+  since="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+  docker start "$other-graphdb-1" >/dev/null 2>&1 || {
+    note "$other's graph ($other-graphdb-1) could not be started again"
+    return 1
+  }
+  until docker logs --since "$since" "$other-graphdb-1" 2>&1 | grep 'Started\.$' >/dev/null; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$other-graphdb-1" 2>/dev/null)" != true ] || [ "$waited" -ge "$GRAPH_WAIT" ]; then
+      note "$other's graph did not start again"
+      return 1
+    fi
+    sleep 5
+    waited=$((waited + 5))
+  done
+  restored_release="$previous"
+  note "$other's graph serves again${previous:+ (release $previous)}; this project's docker-compose.yml"
+  note "still names $release, and its graph is stopped"
 }
 
 # The release that served before this switch, from its own image and volume (kept until
@@ -578,6 +658,39 @@ state_dir() {
   mode="$(stat -c %a "$dir")" || die "could not read $dir"
   [ "$owner" = "$EUID" ] && [ $((8#$mode & 8#022)) = 0 ] ||
     die "$dir is not yours alone (owner $owner, mode $mode): choose another NEXT_RELEASE_STATE"
+  # Earlier records were one per host, written for the only project switched on it. A
+  # project taking the graph from another (PREVIOUS_GRAPH_PROJECT) hands them to that one,
+  # whose they are, and never takes them; any other takes them unless another project on
+  # this host has a graph container, so a project that never ran one (dev before its first
+  # release, run without the setting) does not read beta's record as its own. With one
+  # project on the host, as before, they are taken in as before, its container or none.
+  local owner_state="$STATE" owner_running="$RUNNING" others
+  if [ -n "$handover" ]; then
+    [ -n "$SHARED_STATE" ] || return 0
+    owner_state="$STATE_FOLDER/$from_project.state"
+    owner_running="$owner_state.running"
+  elif [ -e "${SHARED_STATE:-/nonexistent}" ] || [ -e "${SHARED_STATE:-/nonexistent}.running" ] || [ -e "$OLD_STATE" ]; then
+    # Asked only when there is an earlier record to take in.
+    others="$(docker ps -a --filter label=com.docker.compose.service=graphdb \
+      --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null | grep -vx "$project" || true)"
+    if [ -n "$others" ]; then
+      note "earlier records left where they are: the graph containers of other projects ($(printf '%s' "$others" | tr '\n' ' ')) may be theirs"
+      return 0
+    fi
+  fi
+  # The folder's single record, from before records were per project, and its record of
+  # what ran, each on its own: in this folder already, root's alone, so moved as they are.
+  if [ -n "$SHARED_STATE" ] && [ "$SHARED_STATE" != "$owner_state" ]; then
+    if [ ! -f "$owner_state" ] && [ -f "$SHARED_STATE" ] && [ ! -L "$SHARED_STATE" ]; then
+      mv "$SHARED_STATE" "$owner_state" || die "could not move $SHARED_STATE to $owner_state"
+      note "the record of what served before moved to $owner_state"
+    fi
+    if [ ! -f "$owner_running" ] && [ -f "$SHARED_STATE.running" ] && [ ! -L "$SHARED_STATE.running" ]; then
+      mv "$SHARED_STATE.running" "$owner_running" || die "could not move $SHARED_STATE.running to $owner_running"
+      note "the record of what ran when a switch began moved to $owner_running"
+    fi
+  fi
+  [ -z "$handover" ] || return 0
   if [ -f "$OLD_STATE" ] && [ ! -L "$OLD_STATE" ] && [ ! -f "$STATE" ] &&
     [ "$(stat -c '%u:%h' "$OLD_STATE")" = "$EUID:1" ]; then
     # The old file goes only once its record is safely in place: kept if nothing in it
@@ -665,6 +778,12 @@ do_switch() {
     docker inspect -f '{{range .Mounts}}{{println .Name}}{{end}}' "$project-graphdb-1" 2>/dev/null | grep -qx "${project}_graphdb-release$release" &&
     ! host_neo4j_active; then
     note "the graph already serves release $release"
+    # Another project's graph started again since (it cannot hold the port while this
+    # one does, but it holds memory): stopped, as the switch would have.
+    if from_graph_running; then
+      docker stop --time 120 "$from_graph" >/dev/null || die "$from_project's graph ($from_graph) did not stop"
+      note "$from_project's graph ($from_graph) stopped"
+    fi
     record_running
     restart_services || {
       note "a service did not come up on release $release; nothing was changed in the graph"
@@ -683,12 +802,21 @@ do_switch() {
   # a failed switch back to a release older than the one serving.
   # After a rollback to the recorded previous release, the record is current, and a
   # second attempt at this release is allowed.
-  local serving recorded
+  local serving recorded from_serves=''
   serving="$(docker inspect -f '{{.Config.Image}}' "$project-graphdb-1" 2>/dev/null || true)"
+  # Taking the graph from another project: its graph is what serves.
+  if from_graph_running; then
+    from_serves=yes
+    serving="$(docker inspect -f '{{.Config.Image}}' "$from_graph" 2>/dev/null || true)"
+  fi
   recorded="$(sed -nE 's/^previous_release=([0-9]+)$/\1/p' "$STATE" 2>/dev/null | head -1 || true)"
   if [ -f "$STATE" ] && ! host_neo4j_active &&
     [ "$serving" != "reactome/graphdb_readonly:Release$release" ] &&
     { [ -z "$recorded" ] || [ "$serving" != "reactome/graphdb_readonly:Release$recorded" ]; }; then
+    if [ -n "$(sed -nE 's/^previous_project=(.+)$/\1/p' "$STATE" 2>/dev/null)" ] && ! from_graph_running &&
+      [ "$(docker inspect -f '{{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" != true ]; then
+      die "a hand-over from another project's graph stopped part way ($STATE): run rollback, which starts that graph again, then switch"
+    fi
     die "the record of what served before ($STATE) is from an earlier switch: run cleanup first"
   fi
 
@@ -709,9 +837,11 @@ do_switch() {
     systemctl disable "$HOST_GRAPH_UNIT" >/dev/null 2>&1 || true
     note "host Neo4j ($HOST_GRAPH_UNIT) stopped and disabled (its package stays: rollback starts it again)"
   elif [ ! -f "$STATE" ]; then
-    # From one release's image to the next: the one serving is what rollback restores.
+    # From one release's image to the next: the one serving is what rollback restores,
+    # in its own project when it is another's.
     {
       printf 'host_neo4j=inactive\n'
+      [ -z "$from_serves" ] || printf 'previous_project=%s\n' "$from_project"
       case "$serving" in
         "reactome/graphdb_readonly:Release$release") ;;
         reactome/graphdb_readonly:Release[0-9]*) printf 'previous_release=%s\n' "${serving##*:Release}" ;;
@@ -723,6 +853,14 @@ do_switch() {
   # Rollback first and with set -e off: after a hang-up the terminal is gone, and a
   # note written to it first failed and ended the script before the rollback.
   trap 'set +e; do_rollback; note "interrupted before the graph started"; exit 130' INT TERM HUP
+  # The other project's graph holds the graph's port and the host's memory: stopped
+  # before this project's starts. Stopped, not removed, so a rollback starts it again.
+  if from_graph_running; then
+    from_stop_issued=yes
+    docker stop --time 120 "$from_graph" >/dev/null ||
+      { note "$from_project's graph ($from_graph) did not stop"; do_rollback; exit 1; }
+    note "$from_project's graph ($from_graph) stopped (kept until cleanup: rollback starts it again)"
+  fi
   say "Starting the graph on release $release"
   local since
   since="$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
@@ -779,11 +917,44 @@ do_cleanup() {
   for volume in $(docker volume ls -q | grep -E "^${project}_graphdb-release" | grep -vx "${project}_graphdb-release$release"); do
     docker volume rm "$volume" >/dev/null && note "removed volume $volume"
   done
+  # The graph this project took from another (PREVIOUS_GRAPH_PROJECT): its container, once
+  # stopped, and that project's graph volumes, none of which serves now.
+  # Only when this project's record says its graph was taken from that one.
+  # (Or the note an earlier cleanup kept, while it could not remove them all.)
+  local taken=''
+  [ -z "$handover" ] || ! { cat "$STATE" "$STATE.taken" 2>/dev/null || true; } | grep -qx "previous_project=$from_project" || taken=yes
+  if [ -n "$handover" ] && [ -z "$taken" ]; then
+    note "this project's record names no graph taken from $from_project: its graph left as it is"
+  fi
+  if [ -n "$taken" ] && docker inspect -f '{{.State.Status}}' "$from_graph" >/dev/null 2>&1; then
+    if from_graph_running; then
+      note "$from_project's graph ($from_graph) runs: left as it is, with its volumes"
+    elif docker rm "$from_graph" >/dev/null; then
+      note "removed $from_project's graph container $from_graph"
+    fi
+  fi
+  if [ -n "$taken" ] && ! docker inspect -f '{{.State.Status}}' "$from_graph" >/dev/null 2>&1; then
+    for volume in $(docker volume ls -q | grep -E "^${from_project}_graphdb-release"); do
+      docker volume rm "$volume" >/dev/null && note "removed volume $volume"
+    done
+  fi
   for image in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(public\.ecr\.aws/reactome/graphdb|reactome/graphdb_readonly|local-test/graphdb):' | grep -v "Release$release\$"); do
     docker rmi "$image" >/dev/null && note "removed image $image"
   done
   # With the host database's data still on disk, rollback to it stays possible;
   # removing the record only ends this script's offer to do it.
+  # What is left of the other project's graph, if anything, stays this project's to
+  # remove at the next cleanup: noted before the record goes, so the right is never lost.
+  if [ -n "$taken" ] && { docker inspect -f '{{.State.Status}}' "$from_graph" >/dev/null 2>&1 ||
+    docker volume ls -q | grep -qE "^${from_project}_graphdb-release"; }; then
+    if printf 'previous_project=%s\n' "$from_project" > "$STATE.taken"; then
+      note "$from_project's graph is not all removed: the next cleanup tries again"
+    else
+      note "$from_project's graph is not all removed, and $STATE.taken could not be written: remove the rest by hand"
+    fi
+  else
+    rm -f "$STATE.taken"
+  fi
   rm -f "$STATE" "$RUNNING"
   note "a compose override file that named an earlier graph image now names one that is gone: retire it"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
