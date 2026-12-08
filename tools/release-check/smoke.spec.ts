@@ -44,6 +44,8 @@ const RIGHT: Site = {
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
+/** The user agent each of ReactomeGSA's calls came with. */
+const gsaAgents: string[] = [];
 
 function answer(req: IncomingMessage, res: ServerResponse) {
   const path = req.url ?? '';
@@ -67,6 +69,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     /^\/AnalysisService\/(identifiers\/projection\?|mapping\/projection\/$|import\/form$|download\/x\/result\.json$)/.test(
       path
     );
+  if (gsa) gsaAgents.push(`${req.method} ${path.split('?')[0]} ${req.headers['user-agent']}`);
   if (gsa && site.gsaBlocked && /python-requests/.test(req.headers['user-agent'] ?? ''))
     return send(403, '<html>403 Forbidden</html>', 'text/html');
   if (
@@ -172,6 +175,7 @@ function smoke(
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   site = { ...RIGHT, ...changes };
   asked.length = 0;
+  gsaAgents.length = 0;
   const child = spawn(
     process.execPath,
     [join(__dirname, 'smoke.ts'), '--base', base, '--release', '99', ...more],
@@ -318,6 +322,13 @@ describe('the smoke tests', () => {
     const { status, stdout, stderr } = await smoke({}, undefined, undefined, ['--target', 'dev']);
     expect(status, stdout + stderr).toBe(0);
     expect(stdout).toMatch(/smoke: all 11 passed/);
+    // Each of the four, not only the first, with a Python client's user agent.
+    expect(gsaAgents.filter((line) => /python-requests\/\S+$/.test(line))).toEqual([
+      'POST /AnalysisService/identifiers/projection python-requests/2.32.3',
+      'POST /AnalysisService/mapping/projection/ python-requests/2.32.3',
+      'GET /AnalysisService/download/x/result.json python-requests/2.32.3',
+      'POST /AnalysisService/import/form python-requests/2.32.3',
+    ]);
     for (const call of [
       'POST /AnalysisService/mapping/projection/',
       'GET /AnalysisService/download/x/result.json',

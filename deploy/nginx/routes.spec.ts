@@ -797,10 +797,9 @@ describe('the upstreams of each deployment', () => {
       const byAddress = new Map<string, string[]>();
       for (const [address, name] of addresses)
         byAddress.set(address, [...(byAddress.get(address) ?? []), name]);
-      // Tomcat hosts both Java webapps, so `content`, `analysis` where it goes
-      // to Tomcat directly, and `analysis_direct` share its address; nothing
-      // else may share one.
-      const TOMCAT = new Set(['content', 'analysis', 'analysis_direct']);
+      // Tomcat hosts both Java webapps, so `content` and `analysis` where it
+      // goes to Tomcat directly share its address; nothing else may share one.
+      const TOMCAT = new Set(['content', 'analysis']);
       const shared = [...byAddress].filter(
         ([, names]) => names.length > 1 && !names.every((name) => TOMCAT.has(name))
       );

@@ -168,6 +168,13 @@ describe('candidate.conf', () => {
     expect(upstreams.filter((upstream) => today.has(upstream.split(' ')[1] ?? ''))).toEqual([]);
   });
 
+  it('listens where beta’s front door sends dev’s name (dev.conf)', () => {
+    const door = /^upstream candidate \{[^}]*?server ([^\s;]+);/m.exec(
+      read('deploy/nginx/dev.conf')
+    );
+    expect(door?.[1]).toBe(LISTENER);
+  });
+
   it('listens on loopback alone', () => {
     const listens = lines(candidate).filter((line) => line.startsWith('listen '));
     expect(listens.length).toBeGreaterThan(0);
