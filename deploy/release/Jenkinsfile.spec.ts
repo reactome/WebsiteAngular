@@ -1,0 +1,238 @@
+// @vitest-environment node
+//
+// deploy/release/Jenkinsfile (spec 035 T023), read for what must hold of it. A
+// pipeline cannot run in this repository's CI, and Jenkins' declarative linter
+// needs a Jenkins server (the job's own task, T030, runs it there), so this
+// reads the file's structure:
+//
+//   - thin: every shell step runs a script of this repository, on one line, and
+//     the file holds nothing else but parameters, credentials by id, stages,
+//     `input`, archiving and the run's mail;
+//   - the job's parameters and credential ids are the contract's
+//     (contracts/jenkins-job.md), and every id the file names is there;
+//   - no host, address, key or path is written in it;
+//   - the stages run in the contract's order, each server's steps under its lock.
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(import.meta.dirname, '..', '..');
+const FILE = join(import.meta.dirname, 'Jenkinsfile');
+const CONTRACT = join(ROOT, 'specs/035-release-pipeline/contracts/jenkins-job.md');
+
+/** The stages' names, in the order the file has them, as each stage's body. */
+function stages(text: string): { name: string; body: string }[] {
+  const found: { name: string; body: string }[] = [];
+  const opening = /^\s*stage\('([^']+)'\)\s*\{/gm;
+  let match: RegExpExecArray | null;
+  while ((match = opening.exec(text))) {
+    let depth = 1;
+    let end = opening.lastIndex;
+    for (; end < text.length && depth > 0; end++) {
+      if (text[end] === '{') depth++;
+      else if (text[end] === '}') depth--;
+    }
+    found.push({ name: match[1] ?? '', body: text.slice(opening.lastIndex, end - 1) });
+  }
+  return found;
+}
+
+/** Each shell step's script, as written (single-quoted, so Groovy interpolates nothing). */
+function shellSteps(text: string): string[] {
+  return [...text.matchAll(/^\s*sh\s+(.*)$/gm)].map((match) => match[1] ?? '');
+}
+
+/** What a shell step may run: a script of this repository, or the release checks. */
+const REPO_SCRIPT =
+  /^'(?:[A-Z_]+="[^"']*" )*(?:deploy\/release\/[a-z-]+\.sh|node tools\/release-check\/[a-z-]+\.ts|npm run e2e:release)(?: [^'|;&`<>]*)?'$/;
+
+/** What is wrong with a Jenkinsfile, in words; none when it is right. */
+function problems(text: string, contract: string): string[] {
+  const out: string[] = [];
+  // Comments say what they like; the rules are for what runs.
+  const code = text
+    .split('\n')
+    .filter((line) => !/^\s*\/\//.test(line))
+    .join('\n');
+
+  // Parameters: the contract's, by name and kind.
+  const parameters = [
+    ...code.matchAll(/\b(string|choice|booleanParam)\(\s*name: '([A-Z_]+)'/g),
+  ].map((m) => `${m[1]} ${m[2]}`);
+  const wanted = [
+    'string RELEASE',
+    'string COMMIT',
+    'choice ACTION',
+    'string NOTIFY',
+    'booleanParam NEW_BASELINE',
+  ];
+  if (parameters.join(', ') !== wanted.join(', '))
+    out.push(`parameters ${parameters.join(', ')}, not ${wanted.join(', ')}`);
+  const choices = /name: 'ACTION',\s*choices: \[([^\]]*)\]/.exec(code)?.[1];
+  const actions = [...(choices ?? '').matchAll(/'([a-z-]+)'/g)].map((m) => m[1]);
+  const wantedActions = [
+    'release',
+    'stage-production',
+    'rollback-dev',
+    'rollback-production',
+    'cleanup-dev',
+    'cleanup-production',
+  ];
+  if (actions.join(' ') !== wantedActions.join(' '))
+    out.push(`ACTION's choices ${actions.join(' ')}, not ${wantedActions.join(' ')}`);
+
+  // Credentials: by id, each one the contract lists.
+  const listed = new Set([...contract.matchAll(/^\| `(release-[a-z0-9-]+)`/gm)].map((m) => m[1]));
+  for (const [, id] of code.matchAll(/credentialsId: '([^']+)'/g)) {
+    if (!listed.has(id)) out.push(`credential ${id} is not in contracts/jenkins-job.md`);
+  }
+  if (/credentialsId:\s*[^'\s]/.test(code)) out.push('a credential id that is not a literal');
+
+  // Nothing of a server's: no address, host, user@host, bucket or absolute path.
+  const literals = [...code.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)].map((m) => m[1] ?? m[2] ?? '');
+  for (const literal of literals) {
+    if (/\b\d{1,3}(\.\d{1,3}){3}\b/.test(literal)) out.push(`an address: ${literal}`);
+    if (/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(org|com|net|io|uk|aws|internal|example)\b/i.test(literal))
+      out.push(`a host: ${literal}`);
+    if (/s3:\/\/|\b[a-z_][a-z0-9_-]*@[a-z0-9.-]+/i.test(literal)) out.push(`a place: ${literal}`);
+    if (/(^|[\s"'=])\/[a-z]/.test(literal)) out.push(`an absolute path: ${literal}`);
+  }
+
+  // Thin: every shell step a repository script, on one line.
+  const steps = shellSteps(code);
+  if (!steps.length) out.push('no shell step');
+  for (const step of steps) {
+    if (!REPO_SCRIPT.test(step))
+      out.push(`a shell step that is not one repository script: ${step}`);
+    const script = /(deploy\/release\/[a-z-]+\.sh|tools\/release-check\/[a-z-]+\.ts)/.exec(
+      step
+    )?.[1];
+    if (script && !existsSync(join(ROOT, script))) out.push(`${script} does not exist`);
+  }
+  if (/\b(sh|bat|powershell)\s*\(/.test(code) || /\bsh\s+(""")|'''/.test(code))
+    out.push('a shell step in another form than one quoted line');
+  // Groovy that does work: loops, closures over data, files, HTTP.
+  for (const word of [
+    'for (',
+    'while (',
+    '.each',
+    'readFile',
+    'writeFile',
+    'httpRequest',
+    'new URL',
+  ]) {
+    if (code.includes(word)) out.push(`logic in the Jenkinsfile: ${word.trim()}`);
+  }
+  if (/\bload\s*\(?\s*['"]/.test(code)) out.push('logic in the Jenkinsfile: load');
+
+  // The job's own guards.
+  if (!/options\s*\{[^}]*disableConcurrentBuilds\(\)/.test(code))
+    out.push('no disableConcurrentBuilds()');
+  if (!/post\s*\{[\s\S]*failure\s*\{[\s\S]*mail to: params\.NOTIFY/.test(code))
+    out.push('no mail to NOTIFY on failure');
+  if (!/archiveArtifacts/.test(code)) out.push('nothing archived');
+
+  // The stages, in the contract's order (so far: Check, then dev).
+  const order = stages(code).map((stage) => stage.name);
+  const expected = ['Check', 'dev'];
+  if (order.join(', ') !== expected.join(', '))
+    out.push(`stages ${order.join(', ')}, not ${expected.join(', ')}`);
+  for (const stage of stages(code)) {
+    const sends = [...stage.body.matchAll(/remote-step\.sh "\$RELEASE" ([a-z]+)/g)].map(
+      (m) => m[1]
+    );
+    if (stage.name === 'Check') {
+      if (!/deploy\/release\/check-release\.sh/.test(stage.body))
+        out.push('Check does not run check-release.sh');
+      if (sends.length) out.push('Check sends a step to a server');
+    }
+    if (stage.name === 'dev') {
+      if (sends.join(' ') !== 'check stage switch')
+        out.push(`dev sends ${sends.join(' ') || 'nothing'}, not check stage switch`);
+      if (!/lock\(resource: 'release-dev'\)/.test(stage.body))
+        out.push('dev is not under its lock');
+      if (!/credentialsId: 'release-dev-ssh'/.test(stage.body))
+        out.push("dev's steps are not sent to dev");
+      if (/release-production/.test(stage.body)) out.push('dev names production');
+    }
+  }
+  return out;
+}
+
+const jenkinsfile = readFileSync(FILE, 'utf8');
+const contract = readFileSync(CONTRACT, 'utf8');
+
+describe('deploy/release/Jenkinsfile', () => {
+  it('is thin, names what the contract does, and runs its stages in order', () => {
+    expect(problems(jenkinsfile, contract)).toEqual([]);
+  });
+});
+
+describe('the check itself', () => {
+  const swap = (from: string, to: string) => {
+    expect(jenkinsfile).toContain(from);
+    return jenkinsfile.replace(from, to);
+  };
+  const dev = /\n {4}stage\('dev'\) \{[\s\S]*?\n {4}\}\n/.exec(jenkinsfile)?.[0] ?? '';
+
+  it('finds the dev stage to move', () => {
+    expect(dev).toContain("lock(resource: 'release-dev')");
+  });
+
+  it('refuses the dev stage before Check', () => {
+    const moved = jenkinsfile.replace(dev, '\n').replace('  stages {\n', `  stages {${dev}`);
+    expect(problems(moved, contract)).toContain('stages dev, Check, not Check, dev');
+  });
+
+  it('refuses a host, an address, a user at a host and a bucket', () => {
+    const planted = swap(
+      'sh \'deploy/release/remote-step.sh "$RELEASE" check\'',
+      "sh 'ssh deploy@203.0.113.7 \"$RELEASE check\"'\n            sh 'aws s3 ls s3://bucket/x'\n            sh 'curl https://dev.example/'"
+    );
+    const found = problems(planted, contract);
+    expect(found.some((p) => p.startsWith('an address:'))).toBe(true);
+    expect(found.some((p) => p.startsWith('a host:'))).toBe(true);
+    expect(found.some((p) => p.startsWith('a place:'))).toBe(true);
+  });
+
+  it('refuses a shell step that is not a repository script', () => {
+    const planted = swap(
+      'sh \'deploy/release/remote-step.sh "$RELEASE" stage\'',
+      'sh \'deploy/release/remote-step.sh "$RELEASE" stage && rm -rf release-run\''
+    );
+    expect(problems(planted, contract)).toContain(
+      `a shell step that is not one repository script: 'deploy/release/remote-step.sh "$RELEASE" stage && rm -rf release-run'`
+    );
+    const block = swap(
+      'sh \'deploy/release/remote-step.sh "$RELEASE" stage\'',
+      "sh '''\n  echo hi\n'''"
+    );
+    expect(problems(block, contract)).toContain(
+      'a shell step in another form than one quoted line'
+    );
+    const missing = swap('deploy/release/check-release.sh', 'deploy/release/no-such.sh');
+    expect(problems(missing, contract)).toContain('deploy/release/no-such.sh does not exist');
+  });
+
+  it('refuses a credential the contract does not list, and a parameter too many', () => {
+    const planted = swap("credentialsId: 'release-dev-ssh'", "credentialsId: 'release-dev-root'");
+    expect(problems(planted, contract)).toContain(
+      'credential release-dev-root is not in contracts/jenkins-job.md'
+    );
+    const extra = swap(
+      "booleanParam(name: 'NEW_BASELINE'",
+      "string(name: 'HOST', defaultValue: ''),\n    booleanParam(name: 'NEW_BASELINE'"
+    );
+    expect(problems(extra, contract).some((p) => p.startsWith('parameters '))).toBe(true);
+  });
+
+  it('refuses dev without its lock, and Groovy doing the work', () => {
+    const unlocked = swap("lock(resource: 'release-dev')", "lock(resource: 'release')");
+    expect(problems(unlocked, contract)).toContain('dev is not under its lock');
+    const logic = swap(
+      "    stage('dev') {",
+      "    stage('dev') {\n      // x\n      when { expression { readFile('x') } }"
+    );
+    expect(problems(logic, contract)).toContain('logic in the Jenkinsfile: readFile');
+  });
+});

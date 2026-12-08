@@ -3,6 +3,20 @@
 A pipeline job on the release server's Jenkins, reading `deploy/release/Jenkinsfile` from
 this public repository's `main`, never from the `COMMIT` parameter (research R4, R12).
 
+## Thin, by rule
+
+Jenkins is the scheduler for now; GitHub Actions, GoCD or another may take its place. So the
+Jenkinsfile holds only the job's parameters, its credentials by id, the stages and their
+order, the approval (`input`), what is archived and the run's mail. Every check and every
+request to a server is a script in this repository with its own spec, which a stage runs
+on one line: `deploy/release/check-release.sh` (Check), `deploy/release/remote-step.sh`
+(each step sent to a server, polling `status` for the long ones),
+`tools/release-check/smoke.ts`, `npm run e2e:release`, and the load test's script. A stage
+that needs more than a line of shell gets a script instead. `deploy/release/Jenkinsfile.spec.ts`
+holds the file to this, its parameters and credential ids to this contract, and its stages
+to the order below; Jenkins' own declarative linter needs a Jenkins server, and is run
+there (T030). No shared library is loaded: archiving is Jenkins' own `archiveArtifacts`.
+
 ## Parameters
 
 | Parameter      | Default   | Rule                                                        |
@@ -17,18 +31,20 @@ this public repository's `main`, never from the `COMMIT` parameter (research R4,
 
 Values live in Jenkins only; the Jenkinsfile names ids.
 
-| Id                        | Kind            | Holds                                     |
-| ------------------------- | --------------- | ----------------------------------------- |
-| `release-deploy-key`      | SSH private key | the deploy key (no passphrase)            |
-| `release-dev-ssh`         | secret text     | dev's SSH user and address                |
-| `release-production-ssh`  | secret text     | production's SSH user and address         |
-| `release-dev-site`        | secret text     | dev's site name and origin address        |
-| `release-production-site` | secret text     | production's site name and origin address |
-| `release-s3-prefix`       | secret text     | the release's private place in S3         |
-| `release-subscribers`     | secret text     | the subscribers' list; empty: no mail     |
-| `release-load-prefix`     | secret text     | the load baselines' place in S3           |
-| `release-approvers`       | secret text     | the Jenkins group that may approve        |
-| `release-known-hosts`     | secret file     | the two servers' host keys                |
+| Id                        | Kind            | Holds                                                                                                   |
+| ------------------------- | --------------- | ------------------------------------------------------------------------------------------------------- |
+| `release-deploy-key`      | SSH private key | the deploy key (no passphrase)                                                                          |
+| `release-dev-ssh`         | secret text     | dev's SSH user and address                                                                              |
+| `release-production-ssh`  | secret text     | production's SSH user and address                                                                       |
+| `release-dev-site`        | secret text     | dev's site name and origin address                                                                      |
+| `release-production-site` | secret text     | production's site name and origin address                                                               |
+| `release-s3-prefix`       | secret text     | the release's private place in S3                                                                       |
+| `release-subscribers`     | secret text     | the subscribers' list; empty: no mail                                                                   |
+| `release-load-prefix`     | secret text     | the load baselines' place in S3                                                                         |
+| `release-approvers`       | secret text     | the Jenkins group that may approve                                                                      |
+| `release-known-hosts`     | secret file     | the two servers' host keys                                                                              |
+| `release-files`           | secret text     | where the release's four files are in S3, one `<name>=<path under the release's folder>` per line (OQ2) |
+| `release-registry`        | secret text     | where the published images are (`REGISTRY`, as the servers' settings name it)                           |
 
 Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file).
 
