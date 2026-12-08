@@ -261,6 +261,24 @@ does, and exits 1. Production's first move off the old stack (`OLD_WEB_UNIT`,
 `.env`, `next-release.sh rollback`, `docker compose up -d`, beta's restarts. Both say so and
 change nothing when already done.
 
+### The long steps, `status` and `cleanup`
+
+`stage`, `switch`, `rollback` and `cleanup` run detached from the connection: the
+request answers `started <step> <NN>` at once, and the step runs in a session of its own,
+so a dropped connection never stops a switch half way. One step runs at a time on a
+server: a lock in the state folder, held for the step's whole length; a request while it
+is held (`check` too) is answered 75, naming the step that runs. `status` is never
+refused: it says what serves (`serving <NN> <tag>`), what is staged (`staged <NN>
+<tag>`), and the last long step's state (`running`, `done`, or `failed` with its exit
+code) and its last lines.
+
+`cleanup`, for the release serving only (else exit 68), once a person has accepted it:
+removes the earlier releases' folders in `RELEASES_DIR` (never one a serving or `current-*`
+link names: beta reads those), their trees and staged records, the builds of other
+commits and the published images at other tags (docker keeps one a container uses), and,
+by the commit's `next-release.sh cleanup`, the earlier graphs. After it there is nothing
+to roll back to: `rollback` is refused (exit 68).
+
 ## 9. Updating the installed copy (exit 65)
 
 `refused: the installed script is not commit <commit>'s` means the script changed on

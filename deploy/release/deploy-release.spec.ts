@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
@@ -101,6 +101,13 @@ const stubs: Record<string, string> = {
     '    exit 0 ;;',
     '  "inspect -f") [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
     '  "restart --") exit 0 ;;',
+    '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
+    // ls: one name's tags, or every image as <repository>:<tag>.
+    '  "image ls")',
+    '    [ -d "$images" ] || exit 0',
+    '    if [ "${@: -2:1}" = -- ]; then for f in "$images/${@: -1}":*; do [ -f "$f" ] && echo "${f##*:}"; done; exit 0; fi',
+    '    (cd "$images" && find . -type f -name "*:*" | sed "s|^\\./||")',
+    '    exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
     '    [ -z "${STUB_PULL_FAILS:-}" ] || exit 1',
@@ -157,9 +164,19 @@ for (const [name, body] of Object.entries(stubs))
     }
   );
 
-/** Runs the script as the forced command does (no arguments), or as sudo does. */
+/**
+ * Runs the script as the forced command does (no arguments), or as sudo does. A long
+ * step answers `started <step> <release>` and runs detached: unless `detach` is asked
+ * for, this waits for it to end and gives its log and exit code as the step's own.
+ */
 function run(
-  options: { asked?: string; args?: string[]; script?: string; env?: Record<string, string> } = {}
+  options: {
+    asked?: string;
+    args?: string[];
+    script?: string;
+    env?: Record<string, string>;
+    detach?: boolean;
+  } = {}
 ): {
   status: number | null;
   stdout: string;
@@ -172,8 +189,22 @@ function run(
     env,
     encoding: 'utf8',
   });
+  let status = result.status;
+  let stdout = result.stdout + result.stderr;
+  if (!options.detach && /^started \w+ \d+\n$/.test(stdout)) {
+    const progress = join(scratch, 'state/progress');
+    const deadline = Date.now() + 60_000;
+    let text: string;
+    for (;;) {
+      text = existsSync(progress) ? readFileSync(progress, 'utf8') : '';
+      if (/^state=(done|failed)$/m.test(text) || Date.now() > deadline) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    status = Number(/^exit=(\d+)$/m.exec(text)?.[1] ?? NaN);
+    stdout = readFileSync(join(scratch, 'state/last.log'), 'utf8');
+  }
   const logged = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
-  return { status: result.status, stdout: result.stdout + result.stderr, calls: logged };
+  return { status, stdout, calls: logged };
 }
 
 // quickstart §2's ten hostile forms, then more of the same kinds.
@@ -690,7 +721,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     try {
       const { status, stdout, fetched } = step('check');
       expect(status, stdout).toBe(1);
-      expect(stdout).toContain("STATE_DIR is not root's alone");
+      expect(stdout).toContain("STATE_DIR is not root's");
       expect(fetched).toEqual([]);
     } finally {
       chmodSync(state, 0o700);
@@ -1266,6 +1297,125 @@ describe('switch and rollback (T020)', () => {
     expect(step('switch').status).toBe(0);
     const other = run({ args: ['98', 'rollback'] });
     expect(other.status, other.stdout).toBe(68);
+  });
+});
+
+/** Holds the state folder's lock, as a running step does, until the call returns. */
+function holdingTheLock<T>(during: () => T): T {
+  // In a group of its own, so flock's sleep, which holds the lock, ends with it.
+  const holder = spawn('flock', [join(state, 'lock'), 'sleep', '30'], {
+    stdio: 'ignore',
+    detached: true,
+  });
+  try {
+    // Until flock has it: a step asked now must find it held.
+    for (let tries = 0; tries < 200; tries++) {
+      if (spawnSync('flock', ['-n', join(state, 'lock'), 'true']).status !== 0) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+    return during();
+  } finally {
+    if (holder.pid) process.kill(-holder.pid, 'SIGKILL');
+    // Until the lock is free again.
+    for (let tries = 0; tries < 200; tries++) {
+      if (spawnSync('flock', ['-n', join(state, 'lock'), 'true']).status === 0) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+describe('cleanup, status and the long steps run detached (T021)', () => {
+  it('answers a long step at once, and status follows it to its end', () => {
+    serveOld();
+    const started = run({ args: ['99', 'switch'], detach: true });
+    expect(started.status).toBe(0);
+    expect(started.stdout).toBe('started switch 99\n');
+    // Waited for here as the pipeline polls status.
+    const deadline = Date.now() + 60_000;
+    let status = step('status');
+    while (!/last: switch 99 (done|failed)/.test(status.stdout) && Date.now() < deadline) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      status = step('status');
+    }
+    expect(status.status).toBe(0);
+    expect(status.stdout).toContain(`status 99: serving 99 ${good}\n`);
+    expect(status.stdout).toContain(`status 99: staged 99 ${good}\n`);
+    expect(status.stdout).toContain('status 99: last: switch 99 done (exit 0)\n');
+    expect(status.stdout).toContain(`status 99: log: switch 99: serving 99 ${good}\n`);
+    expect(status.stdout.endsWith('status 99: ok\n')).toBe(true);
+  });
+
+  it('answers 75 to a step asked while another holds the lock, running nothing', () => {
+    serveOld();
+    holdingTheLock(() => {
+      for (const name of ['switch', 'stage', 'rollback', 'cleanup', 'check']) {
+        const { status, stdout, calls } = run({ args: ['99', name], detach: true });
+        expect(status, `${name}: ${stdout}`).toBe(75);
+        expect(stdout).toContain(`${name} 99: busy: `);
+        expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
+      }
+      // status is never refused: it is how the caller follows a running step.
+      expect(step('status').status).toBe(0);
+    });
+  });
+
+  it('runs no step for a caller that names a descriptor not holding the lock', () => {
+    serveOld();
+    const { status, stdout, calls } = run({
+      args: ['99', 'switch'],
+      env: { DEPLOY_RELEASE_LOCK_FD: '1' },
+    });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('not started by a step holding the lock');
+    expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
+  });
+
+  it("cleans up the earlier releases' folders, trees and images, and leaves no rollback", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    const oldBuild = `candidate-java-library:${'b'.repeat(40)}`;
+    writeFileSync(join(scratch, 'images', oldBuild), `sha256:${'6'.repeat(64)}\n`);
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${'c'.repeat(40)}`), '');
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${good}`), '');
+    mkdirSync(join(state, 'trees', 'd'.repeat(40)));
+    const { status, stdout, calls } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("release 98's folder: removed");
+    expect(existsSync(join(releases, '98'))).toBe(false);
+    expect(existsSync(join(releases, '99/files'))).toBe(true);
+    expect(existsSync(join(state, 'trees', 'd'.repeat(40)))).toBe(false);
+    expect(existsSync(tree)).toBe(true);
+    expect(calls).toContain(`docker image rm -- ${oldBuild}`);
+    expect(calls).toContain(`docker image rm -- ${REGISTRY}/site:${'c'.repeat(40)}`);
+    expect(calls).not.toContain(`docker image rm -- ${REGISTRY}/site:${good}`);
+    expect(calls).toContain(
+      `next-release.sh cleanup COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
+    );
+    const rollback = step('rollback');
+    expect(rollback.status, rollback.stdout).toBe(68);
+  });
+
+  it('never removes a folder a current link names', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    rmSync(join(releases, 'current-files'));
+    symlinkSync(join(releases, '98/files'), join(releases, 'current-files'));
+    const { status, stdout } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("release 98's folder: kept");
+    expect(existsSync(join(releases, '98/files'))).toBe(true);
+  });
+
+  it('refuses to clean up after a release that is not the one serving, with 68', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const other = run({ args: ['98', 'cleanup'] });
+    expect(other.status, other.stdout).toBe(68);
+    serveOld({ stage: false });
+    expect(step('cleanup').status).toBe(68);
   });
 });
 
