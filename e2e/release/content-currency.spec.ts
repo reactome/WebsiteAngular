@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, servedRelease } from '../support/release-guard';
 
 // Pages that have to say what release the site is serving. These are the rows a
 // curator checks by eye every release, and the answer comes from three different
@@ -10,28 +10,27 @@ import { test, expect, type Page } from '@playwright/test';
 // the news announcement for the current release had not been imported, and
 // `npm run import:news` brings it over verbatim from the current site.
 
-/** What the site is actually serving, straight from the database. */
-async function servedRelease(page: Page) {
-  const response = await page.request.get('/ContentService/data/database/version');
-  return (await response.text()).trim();
-}
-
 test.describe('Release currency', () => {
   test.describe.configure({ timeout: 4 * 60 * 1000 });
 
-  test('the homepage names the release the database serves', async ({ page }) => {
-    const release = await servedRelease(page);
+  test('the homepage names the release the database serves', async ({ page, request }) => {
+    const release = await servedRelease(request);
     await page.goto('/');
 
     // Version and date together: the date is the part a reader uses to tell
     // whether they are looking at something current.
+    //
+    // By the number and a date, not the words around them. This looked for
+    // "V98" and "Released on", and when the header was reworded to "Release 98
+    // · September 18, 2026" it failed on a homepage that was right. The number
+    // stands alone, so 98 is not found inside 980 or 1998.
     const header = page.locator('.stat-header');
-    await expect(header).toContainText(`V${release}`, { timeout: 60_000 });
-    await expect(header).toContainText(/Released on\s+\w+ \d+, \d{4}/);
+    await expect(header).toContainText(new RegExp(`(^|\\D)${release}(\\D|$)`), { timeout: 60_000 });
+    await expect(header).toContainText(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
   });
 
-  test('the computationally-inferred-events page shows its figure', async ({ page }) => {
-    const release = await servedRelease(page);
+  test('the computationally-inferred-events page shows its figure', async ({ page, request }) => {
+    const release = await servedRelease(request);
     await page.goto('/documentation/inferred-events');
 
     // By what it shows, not its file name. The page used a saved copy named
@@ -70,8 +69,8 @@ test.describe('Release currency', () => {
     await expect(page.locator('app-page-layout')).toContainText(/Reactome/, { timeout: 60_000 });
   });
 
-  test('the statistics page names the current release', async ({ page }) => {
-    const release = await servedRelease(page);
+  test('the statistics page names the current release', async ({ page, request }) => {
+    const release = await servedRelease(request);
     await page.goto('/about/statistics');
 
     // The figures are release artefacts embedded from the bucket, and the
@@ -115,8 +114,8 @@ test.describe('Release currency', () => {
     }
   });
 
-  test('the latest news item is for the current release', async ({ page }) => {
-    const release = await servedRelease(page);
+  test('the latest news item is for the current release', async ({ page, request }) => {
+    const release = await servedRelease(request);
     await page.goto('/about/news');
 
     // Announcements are imported verbatim from the current site by

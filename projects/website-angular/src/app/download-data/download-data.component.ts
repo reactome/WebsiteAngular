@@ -29,6 +29,7 @@ import {
   INFO_PANELS,
   buildUrl,
   buildMappingUrl,
+  inRelease,
 } from './download-data.data';
 
 @Component({
@@ -70,7 +71,11 @@ export class DownloadDataComponent implements OnInit, OnDestroy {
   readonly peMappingCategories = PE_MAPPING_CATEGORIES;
   readonly otherMappings = OTHER_MAPPINGS;
   readonly pathwayDownloads = PATHWAY_DOWNLOADS;
-  readonly diagramDownloads = DIAGRAM_DOWNLOADS;
+  // Only what the release being served publishes: the figure archive is new in
+  // 99 and the PNG archive ends at 98.
+  readonly diagramDownloads = computed(() =>
+    DIAGRAM_DOWNLOADS.filter((item) => inRelease(item, this.version()))
+  );
   readonly geneOntologyDownloads = GENE_ONTOLOGY_DOWNLOADS;
   readonly systemsBiologyDownloads = SYSTEMS_BIOLOGY_DOWNLOADS;
   readonly geneSetDownloads = GENE_SET_DOWNLOADS;

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
-import { type Page, test, expect } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
 
 /**
  * The embeddable diagram, served by the site being released, on a partner's

@@ -15,7 +15,15 @@ name: Release verification
 # It ran nightly against beta until 2026-09-15 and no longer does. A release is a
 # quarterly event, so a daily schedule was a poor proxy for one -- and that job
 # had not reported since 10 September, killed at its own timeout every night, so
-# nobody saw a result. The suite passes in under three minutes run by hand.
+# nobody saw a result.
+#
+# How long it takes depends on where it runs from. On 8 Dec 2026 the whole suite
+# took 2.7 minutes from the site's own server, against the origin
+# (E2E_SITE_ADDRESS, RELEASE-TESTING.md item 1). From this workflow on 7 Dec it
+# took 35.8 minutes, and was not a measure of the release: Cloudflare's bot
+# protection answered part of the run with its "Access denied" page. A blocked
+# run now fails saying so (e2e/support/release-guard.ts) rather than as a check
+# that misread the edge's page.
 
 on:
   workflow_dispatch:
@@ -40,13 +48,14 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.65.1-resolute
       options: --ipc=host
     # 30 was not enough, and the way it was not enough hid the answer: the job was
-    # killed mid-run, so nobody saw which check failed or why. One test alone
-    # budgets 12 minutes -- 21 diagram loads from the release announcement.
+    # killed mid-run, so nobody saw which check failed or why. The two diagram
+    # walks give each pathway 90 seconds (e2e/support/pathway-walk.ts), so a
+    # release whose diagrams all fail to draw can still outlast this; one that
+    # draws takes a few seconds a pathway.
     #
-    # It is slow only from a runner: that test takes 1.1 minutes from a machine
-    # beside the site and about 12 from a two-core runner reaching it over the
-    # internet. The runner is the honest environment for a check on a published
-    # site, so the budget moves rather than the test.
+    # It is slow only from a runner: that walk takes under a minute from a
+    # machine beside the site and about 12 from a two-core runner reaching it
+    # over the internet, so the budget moves rather than the test.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7

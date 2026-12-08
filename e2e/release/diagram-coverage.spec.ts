@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
+import { walkPathways, walkTimeout } from '../support/pathway-walk';
 
 // Every top-level pathway draws something.
 //
@@ -13,10 +14,7 @@ import { test, expect } from '@playwright/test';
 // pathway promoted to top level is covered the release it appears.
 
 test.describe('Every top-level pathway', () => {
-  test('draws a diagram or an illustration', async ({ context, request }) => {
-    // 29 pathways, each a real diagram load, three at a time.
-    test.setTimeout(12 * 60 * 1000);
-
+  test('draws a diagram or an illustration', async ({ context, request }, testInfo) => {
     const response = await request.get('/ContentService/data/pathways/top/9606');
     expect(response.ok(), 'the content service listed the top-level pathways').toBe(true);
     const pathways = (await response.json()) as { stId: string; displayName: string }[];
@@ -25,15 +23,6 @@ test.describe('Every top-level pathway', () => {
     // when the data grows is a test people learn to ignore.
     expect(pathways.length, 'top-level pathways').toBeGreaterThan(25);
 
-    // Three at a time, each in its own page.
-    //
-    // Sequentially this walked 29 real diagram loads inside one test, and in CI --
-    // an unoptimised dev build on a two-core runner -- the three largest
-    // (Circadian clock, Gene expression, Neuronal System) did not finish inside a
-    // 60s wait, so the whole guarantee failed on the slowest members rather than
-    // on anything being broken. Playwright shards by test, so it cannot split one
-    // test for us; doing our own concurrency here is what brings the wall clock
-    // down and gives each diagram room.
     // One lane against a deployed site, three against a local dev server.
     //
     // Three concurrent diagram loads is a fair use of a developer's machine and
@@ -42,46 +31,27 @@ test.describe('Every top-level pathway', () => {
     // Verification would rather be slow than wrong.
     const local = /localhost|127\.0\.0\.1/.test(process.env['E2E_BASE_URL'] ?? 'localhost');
     const lanes = local ? 3 : 1;
-    const empty: string[] = [];
-    const queue = [...pathways];
-    const budget = local ? 120_000 : 180_000;
+    // Each pathway's own budget. The largest draw in about five seconds from a
+    // machine beside the site and in under a minute from a two-core runner far
+    // from it, a dev build (local) slower still; the time each took is attached
+    // to the report, so whether this is generous enough is a reading, not a guess.
+    const budget = local ? 120_000 : 90_000;
+    test.setTimeout(walkTimeout(pathways.length, lanes, budget));
 
-    // A fresh page per pathway. Twenty-nine large diagrams in one page leaves
-    // twenty-nine cytoscape instances' worth of canvases and buffers behind, and
-    // the failures were all late in the walk -- pathways that draw perfectly when
-    // asked for on their own. A page costs a fraction of a second; being wrong
-    // about which diagrams work costs a curator an afternoon.
-    const walk = async () => {
-      for (let next = queue.shift(); next; next = queue.shift()) {
-        const { stId, displayName } = next;
-        const page = await context.newPage();
-        try {
-          await page.goto(`/PathwayBrowser/${stId}`);
-          // Either kind of view counts: most are cytoscape diagrams, the
-          // well-illustrated ones are EHLDs, and both are a drawn pathway.
-          await page.waitForSelector('#cytoscape canvas, cr-ehld svg', { timeout: budget });
+    // A fresh page per pathway (pathway-walk.ts). Twenty-nine large diagrams in
+    // one page leaves twenty-nine cytoscape instances' worth of canvases and
+    // buffers behind, and the failures were all late in the walk -- pathways
+    // that draw perfectly when asked for on their own.
+    const { failures } = await walkPathways(
+      context,
+      pathways.map(({ stId, displayName }) => ({
+        name: `${displayName} (${stId})`,
+        path: `/PathwayBrowser/${stId}`,
+      })),
+      { lanes, budget },
+      testInfo
+    );
 
-          // A canvas exists before anything is on it, so ask what was drawn. The
-          // legend is a second cytoscape instance that appears first and would
-          // otherwise make an empty diagram look fine.
-          const drawn = await page.evaluate(() => {
-            const illustration = document.querySelector('cr-ehld svg');
-            if (illustration) return illustration.querySelectorAll('*').length;
-            const canvas = document.querySelector<HTMLCanvasElement>('#cytoscape canvas');
-            return canvas && canvas.width > 0 && canvas.height > 0 ? canvas.width : 0;
-          });
-          if (!drawn) empty.push(`${displayName} (${stId}) — nothing drawn`);
-        } catch {
-          empty.push(`${displayName} (${stId}) — no diagram appeared`);
-        } finally {
-          await page.close();
-        }
-      }
-    };
-
-    await Promise.all(Array.from({ length: lanes }, () => walk()));
-    empty.sort();
-
-    expect(empty, 'top-level pathways that did not draw').toEqual([]);
+    expect(failures, 'top-level pathways that did not draw').toEqual([]);
   });
 });

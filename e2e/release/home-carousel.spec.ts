@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
 import { ILLUSTRATED } from '../../projects/website-angular/src/app/home-page/home-carousel/illustrated';
 
 /**
