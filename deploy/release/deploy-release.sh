@@ -106,7 +106,7 @@ refuse() {
 # command line could read as more than one word. Never sourced: a settings file that
 # is run is a second script nobody reviewed. Values are never printed (a server's
 # paths and places stay off the Jenkins log).
-readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_INPUT_DIR EXPERIMENTS_DIR ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT DISK_MARGIN SERVICE_OWNERS '
+readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_DATA_LINK EXPERIMENTS_LINK ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT PREVIOUS_GRAPH_PROJECT DISK_MARGIN SERVICE_OWNERS '
 declare -A setting=()
 read_settings() {
   local line key value owner mode
@@ -566,8 +566,256 @@ step_stage() {
   say "staged $release $image_tag"
   say ok
 }
-step_switch() { not_built 'spec 035 T020'; }
-step_rollback() { not_built 'spec 035 T020'; }
+# The server record (data-model.md): what served before the last switch, for rollback,
+# and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
+# and moved into place; read as the settings are, never sourced.
+readonly RECORD_KEYS=' release commit image_tag tree previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+declare -A record=()
+read_record() {
+  local line key
+  record=()
+  [ -f "$state/record" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    [[ $line =~ ^([a-z_]+)=([A-Za-z0-9._/:-]*)$ ]] || fail 'the server record is not KEY=value'
+    key="${BASH_REMATCH[1]}"
+    case "$RECORD_KEYS" in *" $key "*) ;; *) fail "the server record has an unknown key $key" ;; esac
+    record[$key]="${BASH_REMATCH[2]}"
+  done <"$state/record"
+}
+write_record() {
+  local key
+  for key in $RECORD_KEYS; do printf '%s=%s\n' "$key" "${record[$key]-}"; done >"$state/record.new" &&
+    mv -f -- "$state/record.new" "$state/record" || fail 'cannot write the server record'
+}
+
+# A link's target, or nothing; and a link set to $2 at once (a new link moved over it),
+# never removed first, so a reader finds the old target or the new, never none.
+target_of() { readlink -- "$1" 2>/dev/null || true; }
+# An empty $2: no link was there before, and none is left.
+relink() {
+  if [ -z "$2" ]; then
+    [ ! -L "$1" ] || rm -f -- "$1"
+    return
+  fi
+  ln -sfn -- "$2" "$1.new" && mv -fT -- "$1.new" "$1"
+}
+
+# A setting of the release's compose .env ($1), read as compose reads it: the last line
+# for the key, unquoted; nothing when it is not there.
+env_value() {
+  sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2=[\"']?([A-Za-z0-9._:/@-]*)[\"']?[[:space:]]*\$/\\2/p" -- "$1" 2>/dev/null | tail -1
+}
+
+# The release content-node answers, from the server itself, or nothing.
+answers() {
+  local port
+  port="$(env_value "$checkout/.env" CONTENT_NODE_PORT)"
+  curl -s -m 10 "http://127.0.0.1:${port:-4400}/health" 2>/dev/null |
+    sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 || true
+}
+
+# What switch and rollback need besides stage's settings.
+switch_settings() {
+  local name
+  need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
+  need checkout CHECKOUT '^/[A-Za-z0-9._/-]+$'
+  need project COMPOSE_PROJECT '^[a-z0-9][a-z0-9_-]*$'
+  need releases RELEASES_DIR '^/[A-Za-z0-9._/-]+$'
+  need envfile CONTENT_NODE_ENV_FILE '^/[A-Za-z0-9._/-]+$'
+  need solr SOLR_CORE_DIR '^/[A-Za-z0-9._/-]+$'
+  need solr_unit SOLR_UNIT '^[A-Za-z0-9@._-]+$'
+  need tomcat_unit TOMCAT_UNIT '^[A-Za-z0-9@._-]+$'
+  need data_link ANALYSIS_DATA_LINK '^/[A-Za-z0-9._/-]+$'
+  need experiments_link EXPERIMENTS_LINK '^/[A-Za-z0-9._/-]+$'
+  need results ANALYSIS_RESULTS_DIR '^/[A-Za-z0-9._/-]+$'
+  beta="${setting[BETA_PROJECT]-}"
+  [ -z "$beta" ] || [[ $beta =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'BETA_PROJECT is not of its form'
+  from_project="${setting[PREVIOUS_GRAPH_PROJECT]-}"
+  [ -z "$from_project" ] || [[ $from_project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || fail 'PREVIOUS_GRAPH_PROJECT is not of its form'
+  for name in "$state" "$checkout" "$releases" "$envfile" "$solr" "$data_link" "$experiments_link" "$results"; do
+    [[ $name/ != */../* ]] || fail 'a path in the settings climbs out with ..'
+  done
+  [ "$results" != / ] || fail 'ANALYSIS_RESULTS_DIR is not of its form'
+  # Production's first move off the old stack is research R7's order, its own task.
+  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ]; then
+    not_built 'spec 035 T044: the first move off the old stack'
+  fi
+  # The serving checkout is a link the switch moves (README §10): to the release's tree.
+  [ -L "$checkout" ] || fail 'CHECKOUT is not a link to the serving tree'
+  root_folder "$releases" RELEASES_DIR
+  root_folder "$state" STATE_DIR
+}
+
+# The commit's next-release.sh in $1 run for $2 (switch or rollback), as the deploy
+# script's settings say: this project, its credentials file, its Tomcat, and the project
+# the graph is taken from when that is another's.
+next_release() {
+  env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" TOMCAT_UNIT="$tomcat_unit" \
+    ${from_project:+PREVIOUS_GRAPH_PROJECT="$from_project"} \
+    bash -- "$1/deploy/graphdb/next-release.sh" "$2" >/dev/null 2>&1
+}
+
+# beta reads dev's graph and dev's current links (research R6): its services that hold
+# the release in memory are restarted, those that run, and nothing else of beta's.
+restart_beta() {
+  local service container
+  [ -n "$beta" ] || return 0
+  for service in content-node java-library render pdf-export; do
+    container="$beta-$service-1"
+    if [ "$(docker inspect -f '{{.State.Running}}' -- "$container" 2>/dev/null)" = true ]; then
+      docker restart -- "$container" >/dev/null 2>&1 || say "beta's $service did not restart"
+    fi
+  done
+  say "beta's graph readers restarted"
+}
+
+# The serving parts moved to one release: what switch does forward, and rollback back.
+#   $1 the tree, $2 java-library's image, $3 pdf-export's, $4 the search index folder,
+#   $5 the analysis data file, $6 the experiments file, $7 $8 $9 the current links'
+#   targets (search, analysis, files).
+# Every part is set whatever it was, so a second run after an interruption finishes it.
+move_serving() {
+  local service image
+  relink "$checkout" "$1" || return 1
+  for service in java-library pdf-export; do
+    image="$2"
+    [ "$service" = java-library ] || image="$3"
+    [ -z "$image" ] || docker tag -- "$image" "$project-$service:latest" >/dev/null 2>&1 || return 1
+  done
+  relink "$solr" "$4" && relink "$data_link" "$5" && relink "$experiments_link" "$6" || return 1
+  relink "$releases/current-search" "$7" && relink "$releases/current-analysis" "$8" &&
+    relink "$releases/current-files" "$9" || return 1
+  # The analysis service's results were computed on the release being left.
+  find "$results" -mindepth 1 -delete 2>/dev/null || return 1
+  systemctl restart -- "$solr_unit" >/dev/null 2>&1 || return 1
+}
+
+# The stack in the serving tree, up, and content-node answering $1 (when known).
+up_and_answering() {
+  local tries=0 got=''
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull) >/dev/null 2>&1 || return 1
+  [ -n "$1" ] || return 0
+  while [ "$tries" -lt 30 ]; do
+    got="$(answers)"
+    [ "$got" = "$1" ] && return 0
+    sleep 10
+    tries=$((tries + 1))
+  done
+  say "content-node answers ${got:-nothing}, not $1"
+  return 1
+}
+
+# Back to what the record says served before: the reverse of switch, from the record.
+# $1: the graph too (next-release.sh rollback), when its switch went through.
+roll_back() {
+  local ok=yes
+  [ -n "${record[previous_tree]-}" ] || refuse 68 'no record of what served before'
+  [ -f "$state/previous.env" ] && [ -f "${record[previous_tree]}/.env" ] &&
+    cp -- "$state/previous.env" "${record[previous_tree]}/.env" || ok=''
+  move_serving "${record[previous_tree]}" "${record[previous_java_library]}" "${record[previous_pdf_export]}" \
+    "${record[previous_solr]}" "${record[previous_analysis_data]}" "${record[previous_experiments]}" \
+    "${record[previous_current_search]}" "${record[previous_current_analysis]}" "${record[previous_current_files]}" || ok=''
+  if [ "$1" = graph ]; then
+    next_release "${record[tree]}" rollback || ok=''
+  fi
+  up_and_answering "${record[previous_release]}" || ok=''
+  restart_beta
+  [ -n "$ok" ]
+}
+
+step_switch() {
+  local staged_commit staged_tag folder previous
+  read_settings
+  verify_release
+  switch_settings
+  read_files
+  # Only a release staged at this commit (stage's record), from its tree.
+  staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$state/stage/$release/staged" 2>/dev/null || true)"
+  staged_tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$state/stage/$release/staged" 2>/dev/null || true)"
+  [ "$staged_commit" = "$commit" ] && [ -n "$staged_tag" ] || refuse 68 "release $release is not staged at $commit: stage it first"
+  tree="$state/trees/$commit"
+  image_tag="$staged_tag"
+  [ -d "$tree" ] || refuse 68 "release $release's tree is gone: stage it again"
+  folder="$releases/$release"
+
+  # Already this release, by an earlier switch that finished: said, and nothing moved.
+  if read_record && [ "${record[release]-}" = "$release" ] && [ "${record[commit]-}" = "$commit" ] &&
+    [ "$(target_of "$checkout")" = "$tree" ] && [ "$(answers)" = "$release" ]; then
+    say "release $release at $commit already serves"
+    say ok
+    return
+  fi
+
+  # What serves, recorded before anything moves, unless a switch to this release was
+  # interrupted (the record is already its own, and what serves is half moved).
+  if ! { read_record && [ "${record[release]-}" = "$release" ] && [ "${record[commit]-}" = "$commit" ]; }; then
+    previous="$(target_of "$checkout")"
+    [ -n "$previous" ] && [ "$previous" != "$tree" ] || fail 'CHECKOUT names no serving tree'
+    record=(
+      [release]="$release" [commit]="$commit" [image_tag]="$staged_tag" [tree]="$tree"
+      [previous_release]="$(answers)"
+      [previous_commit]="$(env_value "$checkout/.env" IMAGE_TAG)"
+      [previous_image_tag]="$(env_value "$checkout/.env" IMAGE_TAG)"
+      [previous_tree]="$previous"
+      [previous_solr]="$(target_of "$solr")"
+      [previous_analysis_data]="$(target_of "$data_link")"
+      [previous_experiments]="$(target_of "$experiments_link")"
+      [previous_current_search]="$(target_of "$releases/current-search")"
+      [previous_current_analysis]="$(target_of "$releases/current-analysis")"
+      [previous_current_files]="$(target_of "$releases/current-files")"
+      [previous_java_library]="$(docker image inspect -f '{{.Id}}' -- "$project-java-library:latest" 2>/dev/null || true)"
+      [previous_pdf_export]="$(docker image inspect -f '{{.Id}}' -- "$project-pdf-export:latest" 2>/dev/null || true)"
+    )
+    [[ ${record[previous_commit]} =~ ^[0-9a-f]{40}$ ]] || record[previous_commit]=''
+    # The serving .env, kept as it was: the rollback puts it back.
+    cp -- "$checkout/.env" "$state/previous.env.new" && mv -f -- "$state/previous.env.new" "$state/previous.env" ||
+      fail 'cannot keep the serving .env'
+    write_record
+    say "recorded what serves: release ${record[previous_release]:-unknown}"
+  fi
+
+  # The release's .env, from the serving one as it is now (kept above), in its tree.
+  release_env "$state/previous.env" "$tree/.env" || fail "cannot write the release's .env"
+  # From here on what serves changes: any failure goes back by itself.
+  if ! move_serving "$tree" "$project-java-library:$commit" "$project-pdf-export:$commit" "$folder/search" \
+    "$folder/analysis/${file_key[analysis-data]##*/}" "$folder/analysis/${file_key[analysis-experiments]##*/}" \
+    "$folder/search" "$folder/analysis" "$folder/files"; then
+    say 'could not move what serves: rolling back'
+    roll_back no-graph || fail 'the switch failed, and so did its rollback: see status'
+    fail 'the switch failed, and was rolled back'
+  fi
+  say 'checkout, images, search index, analysis files and current links moved'
+  if ! next_release "$tree" switch; then
+    # next-release.sh goes back by itself when its own switch fails.
+    say 'the graph did not switch: rolling back'
+    roll_back no-graph || fail 'the switch failed, and so did its rollback: see status'
+    fail 'the switch failed, and was rolled back'
+  fi
+  say "graph release $release serves"
+  if ! up_and_answering "$release"; then
+    say 'the stack did not come up on the release: rolling back'
+    roll_back graph || fail 'the switch failed, and so did its rollback: see status'
+    fail 'the switch failed, and was rolled back'
+  fi
+  restart_beta
+  say "serving $release ${record[image_tag]}"
+  say ok
+}
+
+step_rollback() {
+  read_settings
+  switch_settings
+  read_record || refuse 68 'no record of a switch to roll back'
+  [ "${record[release]-}" = "$release" ] || refuse 68 "the last switch was to release ${record[release]-none}, not $release"
+  if [ "$(target_of "$checkout")" = "${record[previous_tree]-}" ] && [ "$(answers)" = "${record[previous_release]-}" ]; then
+    say "already rolled back: release ${record[previous_release]:-unknown} serves"
+    say ok
+    return
+  fi
+  roll_back graph || fail 'the rollback did not finish: see status'
+  say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}"
+  say ok
+}
 step_cleanup() { not_built 'spec 035 T021'; }
 step_status() { not_built 'spec 035 T021'; }
 
@@ -625,6 +873,16 @@ releases=''
 tree=''
 image_tag=''
 entries=()
+checkout=''
+envfile=''
+solr=''
+solr_unit=''
+tomcat_unit=''
+data_link=''
+experiments_link=''
+results=''
+beta=''
+from_project=''
 if [ "$#" -eq 0 ]; then
   wrapper
 else

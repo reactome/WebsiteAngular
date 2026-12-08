@@ -135,6 +135,19 @@ sudo chown -R root:root <checkout>
 sudo chmod -R go-w <checkout>
 ```
 
+`CHECKOUT` in the settings is a link to it, which each switch moves to the release's
+tree in the state folder (§7, §8) and a rollback moves back; compose is run through the
+link, so its containers keep one project folder. Make the link once, root's, in a
+folder writable by no one else:
+
+```sh
+sudo ln -s <checkout> <the serving link>
+```
+
+The search index Solr serves (`SOLR_CORE_DIR`) and the two analysis files Tomcat reads
+(`ANALYSIS_DATA_LINK`, `EXPERIMENTS_LINK`) are links the same way: make each a link to
+what serves now before the first switch.
+
 `check` does not touch the checkout. It fetches `main` and the commit into a bare
 repository of its own, in the state folder (§6): git, run as root in a repository
 another account could write, would take that account's configuration, hooks and
@@ -208,7 +221,47 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
 
 It ends `staged <NN> <tag>`, and records it for the switch.
 
-## 8. Updating the installed copy (exit 65)
+## 8. What `switch` and `rollback` do
+
+`switch` acts only on a release `stage` finished at the commit the manifest names (else
+exit 68). Its settings, besides `stage`'s:
+
+```text
+SOLR_CORE_DIR=<the link Solr serves its index through>
+SOLR_UNIT=<Solr's unit>
+TOMCAT_UNIT=<Tomcat's unit>
+ANALYSIS_DATA_LINK=<the link the analysis service reads its data through>
+EXPERIMENTS_LINK=<the link it reads the experiments file through>
+ANALYSIS_RESULTS_DIR=<the analysis service's results folder>
+BETA_PROJECT=<dev only: beta's compose project>
+PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
+```
+
+1. It records what serves (the server record in the state folder, root's alone: the
+   tree, the image tag, the release content-node answers, the four links' targets, the
+   releases folder's `current-*` links, java-library's and pdf-export's serving images)
+   and keeps the serving `.env`.
+2. It writes the release's `.env` in its tree (the serving one, with `IMAGE_TAG` and the
+   files folders the release's), moves `CHECKOUT` to the tree, java-library's and
+   pdf-export's serving tags to the commit's builds, the search index and both analysis
+   links to the release's files, and `current-search`, `current-analysis` and
+   `current-files` in `RELEASES_DIR` to the release's folders (beta's `.env` names
+   these); empties the analysis results; restarts Solr.
+3. The commit's `next-release.sh switch` (the graph; it restarts Tomcat and the services
+   that hold the release), then `docker compose up -d` through `CHECKOUT`, until
+   content-node answers the release.
+4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
+   pdf-export, those that run, and nothing else of beta's.
+
+If anything fails once the first link has moved, it goes back by itself, as `rollback`
+does, and exits 1. Production's first move off the old stack (`OLD_WEB_UNIT`,
+`HOST_GRAPH_UNIT` set) is not done here yet.
+
+`rollback` puts back what the record says served: the links, the images' tags, the kept
+`.env`, `next-release.sh rollback`, `docker compose up -d`, beta's restarts. Both say so and
+change nothing when already done.
+
+## 9. Updating the installed copy (exit 65)
 
 `refused: the installed script is not commit <commit>'s` means the script changed on
 `main` since it was installed here. A change to it changes what the key can make root
@@ -220,7 +273,7 @@ do, so it reaches a server only through a person:
 2. install the commit's copy as in §3 (the settings stay);
 3. run the pipeline again.
 
-## 9. Trying it
+## 10. Trying it
 
 From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
 `'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any
