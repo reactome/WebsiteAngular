@@ -49,7 +49,19 @@ case "$url" in
 esac`,
   // What compose is given besides its arguments: the project and the credentials file.
   // A service compose stops stays stopped (in stopped/) until compose starts it again.
-  docker: `if [ "$1" = compose ]; then case "$*" in *" stop "*) for s in \${@: -1}; do touch "${scratch}/stopped/$s"; done;; *" up -d "*|*" restart "*) for s in "$@"; do rm -f "${scratch}/stopped/$s"; done;; esac; fi
+  // Another project's graph container (STUB_OTHER names the project): running until the
+  // script stops it (other-stopped), unless STUB_OTHER_RUNNING=0; on release 97.
+  docker: `if [ -n "\${STUB_OTHER:-}" ]; then case " $* " in *" \${STUB_OTHER}-graphdb-1 "*)
+  running=true; { [ -f "${scratch}/other-stopped" ] || [ "\${STUB_OTHER_RUNNING:-1}" != 1 ]; } && running=false
+  [ -f "${scratch}/other-removed" ] && [ "$1" = inspect ] && exit 1
+  case "$1" in
+    inspect) case "$*" in *Config.Image*State.Running*) echo "reactome/graphdb_readonly:Release97 $running";; *State.Running*) echo "$running";; *Config.Image*) echo reactome/graphdb_readonly:Release97;; *State.Status*) echo status;; *Mounts*) echo "\${STUB_OTHER}_graphdb-release97";; esac; exit 0;;
+    stop) [ "\${STUB_OTHER_STOP_FAIL:-0}" = 1 ] && exit 1; touch "${scratch}/other-stopped"; exit 0;;
+    start) [ "\${STUB_OTHER_START_FAIL:-0}" = 1 ] && exit 1; rm -f "${scratch}/other-stopped"; exit 0;;
+    logs) echo "Started."; exit 0;;
+    rm) touch "${scratch}/other-removed"; exit 0;;
+  esac;; esac; fi
+if [ "$1" = compose ]; then case "$*" in *" stop "*) for s in \${@: -1}; do touch "${scratch}/stopped/$s"; done;; *" up -d "*|*" restart "*) for s in "$@"; do rm -f "${scratch}/stopped/$s"; done;; esac; fi
 [ "$1" = compose ] && echo "compose project=\${COMPOSE_PROJECT_NAME:-} credentials=\${CONTENT_NODE_ENV_FILE:-}" >> "${log}"
 # A service STUB_STOPPED names exists but is not running.
 # A service STUB_ABSENT names has no container; the graph's running state is the graph's.
@@ -100,6 +112,8 @@ function run(
   rmSync(join(scratch, 'replaced'), { force: true });
   rmSync(join(scratch, 'old-state'), { force: true });
   rmSync(join(scratch, 'prevup'), { force: true });
+  rmSync(join(scratch, 'other-stopped'), { force: true });
+  rmSync(join(scratch, 'other-removed'), { force: true });
   rmSync(join(scratch, 'state.release97.yml'), { recursive: true, force: true });
   rmSync(join(scratch, 'removed'), { force: true });
   rmSync(join(scratch, 'elsewhere'), { force: true });
@@ -1220,5 +1234,159 @@ describe('the switch before the stack runs', () => {
     at(calls, /^systemctl stop neo4j/);
     expect(calls.some((call) => /compose (start|up -d) graphdb/.test(call))).toBe(false);
     expect(stdout).toMatch(/the graph container is not started\s+\(never two graphs\)/);
+  });
+});
+
+/**
+ * dev beside beta (specs/035 T016, research R6): dev's first release takes the graph
+ * from beta's project, whose container holds the graph's port. PREVIOUS_GRAPH_PROJECT
+ * names it; its graph is stopped before dev's starts, started again by a rollback, and
+ * removed by cleanup. And each project keeps its own record.
+ */
+describe('the graph taken from another project', () => {
+  const handover = {
+    COMPOSE_PROJECT: 'candidate',
+    PREVIOUS_GRAPH_PROJECT: 'websiteangular',
+    STUB_OTHER: 'websiteangular',
+    STUB_NEO4J_ACTIVE: '0',
+    STUB_ABSENT: 'graphdb',
+  };
+
+  it("stops the other project's graph before this one's starts, and records it", () => {
+    const { status, calls, state, raw } = run('switch', handover);
+    expect(status, raw).toBe(0);
+    const stop = at(calls, /^docker stop --time 120 websiteangular-graphdb-1$/);
+    expect(at(calls, /^docker compose up -d graphdb$/)).toBeGreaterThan(stop);
+    expect(state).toBe('host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97');
+    // Nothing else of the other project's is touched.
+    expect(
+      calls.filter((call) => /websiteangular/.test(call) && !/^docker stop /.test(call))
+    ).toEqual([]);
+  });
+
+  it("leaves the other project's graph alone when it is not running", () => {
+    const { status, calls } = run('switch', { ...handover, STUB_OTHER_RUNNING: '0' });
+    expect(status).toBe(0);
+    expect(calls.some((call) => /websiteangular-graphdb-1/.test(call))).toBe(false);
+  });
+
+  it("starts the other project's graph again when this one does not start", () => {
+    const { status, calls, stdout } = run('switch', {
+      ...handover,
+      STUB_UP_FAIL: '1',
+      STUB_UP_REPLACES: '0',
+    });
+    expect(status).toBe(1);
+    const stop = at(
+      calls.slice(at(calls, /^docker compose up -d graphdb$/)),
+      /^docker compose stop graphdb$/
+    );
+    expect(stop).toBeGreaterThan(0);
+    const start = at(calls, /^docker start websiteangular-graphdb-1$/);
+    expect(start).toBeGreaterThan(at(calls, /^docker compose stop graphdb$/));
+    expect(at(calls.slice(start), /^docker compose restart content-node$/)).toBeGreaterThan(0);
+    expect(stdout).toMatch(/websiteangular's graph serves again \(release 97\)/);
+    expect(calls.some((call) => / -f docker-compose\.yml -f /.test(call))).toBe(false);
+  });
+
+  it("never starts the other project's graph while this one's could not be stopped", () => {
+    const { status, calls, stdout } = run('switch', {
+      ...handover,
+      STUB_UP_FAIL: '1',
+      STUB_GRAPH_STOP_FAIL: '1',
+    });
+    expect(status).toBe(1);
+    expect(calls.some((call) => /^docker start /.test(call))).toBe(false);
+    expect(stdout).toMatch(/so websiteangular's is not started again/);
+  });
+
+  it("goes back, starting nothing of its own, when the other project's graph does not stop", () => {
+    const { status, calls } = run('switch', { ...handover, STUB_OTHER_STOP_FAIL: '1' });
+    expect(status).toBe(1);
+    expect(calls.some((call) => /^docker compose up -d graphdb$/.test(call))).toBe(false);
+  });
+
+  it('rolls back to the other project’s graph from the record', () => {
+    const { status, calls } = run(
+      'rollback',
+      { ...handover, STUB_OTHER_RUNNING: '0' },
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+    );
+    expect(status).toBe(0);
+    expect(at(calls, /^docker start websiteangular-graphdb-1$/)).toBeGreaterThan(
+      at(calls, /^docker compose stop graphdb$/)
+    );
+  });
+
+  it("removes the other project's stopped graph and its volumes at cleanup, and only once stopped", () => {
+    const cleanup = { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '0' };
+    const done = run('cleanup', cleanup);
+    expect(done.status, done.raw).toBe(0);
+    expect(done.calls.filter((call) => /websiteangular/.test(call))).toEqual([
+      'docker rm websiteangular-graphdb-1',
+      'docker volume rm websiteangular_graphdb-release97-community',
+      'docker volume rm websiteangular_graphdb-release98',
+    ]);
+    const running = run('cleanup', { ...cleanup, STUB_OTHER_RUNNING: '1' });
+    expect(running.status).toBe(0);
+    expect(running.calls.filter((call) => /websiteangular/.test(call))).toEqual([]);
+    expect(running.stdout).toMatch(
+      /websiteangular's graph \(websiteangular-graphdb-1\) runs: left as it is/
+    );
+  });
+
+  it('refuses a previous project compose would not take, before changing anything', () => {
+    const { status, calls } = run('switch', { ...handover, PREVIOUS_GRAPH_PROJECT: 'Beta Site' });
+    expect(status).toBe(2);
+    expect(calls).toEqual([]);
+  });
+
+  describe('the record, one per project', () => {
+    const folder = join(scratch, 'records');
+    const fresh = () => {
+      rmSync(folder, { recursive: true, force: true });
+      mkdirSync(folder, { mode: 0o700 });
+    };
+    const perProject = { NEXT_RELEASE_STATE: '', NEXT_RELEASE_STATE_DIR: folder };
+
+    it("is kept under the project's name", () => {
+      const { status } = run('switch', { ...handover, ...perProject }, undefined, false, fresh);
+      expect(status).toBe(0);
+      expect(readdirSync(folder).sort()).toEqual(['candidate.state']);
+      expect(readFileSync(join(folder, 'candidate.state'), 'utf8')).toMatch(
+        /^previous_project=websiteangular$/m
+      );
+    });
+
+    it('takes in the single record of before, for a project that takes the graph from none', () => {
+      const { status } = run('check', { ...perProject, STUB_UID: '0' }, undefined, false, () => {
+        fresh();
+        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=97\n');
+        writeFileSync(join(folder, 'state.running'), 'release=98\ncontent-node\n');
+      });
+      expect(status).toBe(0);
+      // check reads only; the record moves at the first step that writes.
+      expect(readdirSync(folder).sort()).toEqual(['state', 'state.running']);
+      const switched = run('rollback', { ...perProject }, undefined, false, () => {
+        fresh();
+        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=97\n');
+      });
+      expect(switched.stdout).toMatch(
+        /the record of what served before moved to .*websiteangular\.state/
+      );
+      expect(existsSync(join(folder, 'state'))).toBe(false);
+    });
+
+    it('never takes in that record for a project taking the graph from another', () => {
+      const { status } = run('switch', { ...handover, ...perProject }, undefined, false, () => {
+        fresh();
+        writeFileSync(join(folder, 'state'), 'host_neo4j=active\n');
+      });
+      expect(status).toBe(0);
+      expect(readFileSync(join(folder, 'state'), 'utf8')).toBe('host_neo4j=active\n');
+      expect(readFileSync(join(folder, 'candidate.state'), 'utf8')).not.toMatch(
+        /host_neo4j=active/
+      );
+    });
   });
 });
