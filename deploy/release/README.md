@@ -153,17 +153,22 @@ replaced objects as its own, and with them its word for what `main` is.
    it (else exit 66), fetches it, and refuses it (exit 66) unless it is on `main`'s
    history: a pull request's head, which the repository serves by id, is refused, and no
    image is pulled or run for it.
-4. Checks the manifest with that validator, run on the node of the release's own
+4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
+   refuses (exit 65) if they differ (§7). So only a commit since this copy was installed
+   chooses an image to pull and run.
+5. Checks the manifest with that validator, run on the node of the release's own
    content-node image at the commit's tag, `<REGISTRY>/content-node:<commit>` (the image
-   `stage` pulls for the commit anyway; pulled here if the server does not have it yet),
-   refused (exit 66) unless the image's revision label is that commit, and run by its id:
-   the file mounted read-only, with no network, a read-only root, every capability
-   dropped, no new privileges, and neither the image's entry point nor its node options.
-   The validator takes the manifest only byte for byte as written and prints it; the
-   script reads only what it printed, and refuses it (exit 66) unless the commit printed
-   is the one the image was chosen by.
-5. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7).
+   `stage` pulls for the commit; pulled here if the server does not have it yet, and
+   removed again if the manifest is then refused). `REGISTRY` must be the `.env`'s
+   `REGISTRY`, which compose pulls from. The image is refused (exit 66) unless its
+   revision label is that commit, a check that the tag and the image agree, not proof of
+   where the image came from (anyone who can tag images here could set the label). It
+   is run by its id, as nobody: the file mounted read-only, with no network, a read-only
+   root, every capability dropped, no new privileges, and neither the image's entry point
+   nor its node options. The validator takes the manifest only byte for byte as written
+   and prints it; the script reads only what it printed, and refuses it (exit 66) unless
+   the commit printed is the one the image was chosen by. A check that fails without
+   naming a problem fails the step (exit 1) rather than refusing the manifest.
 
 `stage` does the same first.
 

@@ -369,15 +369,19 @@ describe('the file the deploy script runs', () => {
   const source = readFileSync(script, 'utf8');
 
   it("imports Node's own modules and nothing else", () => {
-    const code = source.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, '');
+    // The whole text, comments too: a comment hides nothing from this, and a false
+    // alarm in one is cheaper than a loader missed.
     const specifiers = [
-      ...code.matchAll(/^\s*(?:import|export)\b[^;'"]*?\bfrom\s*['"]([^'"]+)['"]/gm),
-      ...code.matchAll(/^\s*import\s*['"]([^'"]+)['"]/gm),
-    ].map((match) => match[1]);
+      ...source.matchAll(/\bfrom\s*(['"])(.*?)\1/g),
+      ...source.matchAll(/^\s*import\s*(['"])(.*?)\1/gm),
+    ].map((match) => match[2]);
     expect(specifiers.length).toBeGreaterThan(0);
     expect(specifiers.filter((specifier) => !specifier?.startsWith('node:'))).toEqual([]);
-    // Nor anything loaded at run time.
-    expect(code).not.toMatch(/\bimport\s*\(|\brequire\s*\(|\bcreateRequire\b/);
+    // Nor anything loaded at run time, by a builtin's way round included. A guard
+    // against accidents, not a proof: the run below is the other half.
+    expect(source).not.toMatch(
+      /\bimport\s*\(|\brequire\b|\bcreateRequire\b|\bgetBuiltinModule\b|\bWorker\b|import\.meta\.resolve|node:(module|worker_threads|vm|child_process)\b/
+    );
   });
 
   it('runs alone, on plain node, with no option and no other file', () => {
