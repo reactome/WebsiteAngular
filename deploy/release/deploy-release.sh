@@ -762,8 +762,11 @@ switch_settings() {
   for name in "$state" "$checkout" "$releases" "$envfile" "$solr" "$data_link" "$experiments_link" "$results"; do
     [[ $name/ != */../* ]] && [[ $name/ != */./* ]] || fail 'a path in the settings has a . or .. part'
   done
-  # Production's first move off the old stack is research R7's order, its own task.
-  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ]; then
+  # Production's first move off the old stack is research R7's order, its own task: set
+  # for it, or a host graph database running (next-release.sh would take its unit,
+  # neo4j unless told otherwise, for the graph to go back to).
+  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ] ||
+    systemctl is-active --quiet neo4j 2>/dev/null; then
     not_built 'spec 035 T044: the first move off the old stack'
   fi
   # The serving checkout and the three things Solr and Tomcat read are links the switch
@@ -838,7 +841,17 @@ move_serving() {
 # would fail every switch and every rollback alike. The smoke tests check the rest.
 up_and_answering() {
   local tries=0 got=''
-  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull) >/dev/null 2>&1 || {
+  local services
+  # Every service but the graph, which next-release.sh alone starts and stops: up -d of
+  # a tree whose .env names the graph's profile would otherwise start this project's
+  # graph beside the one a hand-over's rollback started again.
+  services="$(cd -- "$checkout" && docker compose -p "$project" config --services 2>/dev/null | grep -vx graphdb)" &&
+    [ -n "$services" ] || {
+    say 'the stack did not come up'
+    return 1
+  }
+  # shellcheck disable=SC2086 # one service a word; their names have no space
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull -- $services) >/dev/null 2>&1 || {
     say 'the stack did not come up'
     return 1
   }
@@ -871,6 +884,7 @@ roll_back() {
   # moved is left alone, so next-release.sh's own record, left from an earlier switch,
   # cannot send it to an older release; one that moved is asked back until it is back.
   if [ "${record[graph]-}" = started ] && ! graph_back; then
+    from_project="${record[graph_from]-}"
     if relink "$checkout" "${record[tree]}" && next_release rollback && graph_back; then
       say 'the graph is back as it was'
     else
@@ -919,7 +933,10 @@ served_as_before() {
   now="$(graph_state "$1")"
   case "$before" in
     *:true) [ "$now" = "$before" ] ;;
-    *:false) [ "$now" = none ] || [[ $now == *:false ]] || [ "${now%:*}" = "${before%:*}" ] ;;
+    *:false)
+      [ "$now" = none ] || [[ $now == *:false ]] ||
+        { [ "${now%:*}" = "${before%:*}" ] && [ "${now%:*}" != "reactome/graphdb_readonly:Release${record[release]-}" ]; }
+      ;;
     *) [ "$now" = none ] || [[ $now == *:false ]] ;;
   esac
 }
