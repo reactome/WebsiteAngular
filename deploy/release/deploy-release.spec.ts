@@ -2596,6 +2596,10 @@ describe('the disk check (T022)', () => {
     settle();
     const { status, stdout } = step('check');
     expect(status, stdout).toBe(0);
+    // Measured, not BASE_NEED_BYTES: the images' sizes count.
+    expect(needOf(step('check', { STUB_IMAGE_SIZE: '9000000' }).stdout)).toBeGreaterThan(
+      needOf(stdout) + 9_000_000
+    );
   });
 
   it.each([
@@ -2612,9 +2616,25 @@ describe('the disk check (T022)', () => {
     writeFileSync(join(scratch, 'answers'), '98');
     expect(step('rollback').status).toBe(0);
     settle();
+    rmSync(join(state, 'stage/99/images'));
+    try {
+      const { status, stdout } = step('check');
+      expect(status, stdout).toBe(0);
+      // BASE_NEED_BYTES (1000), whatever the images' sizes.
+      expect(needOf(step('check', { STUB_IMAGE_SIZE: '9000000' }).stdout)).toBe(needOf(stdout));
+    } finally {
+      writeFileSync(join(oldTree, '.env'), OLD_ENV);
+    }
+  });
+
+  it('fails with no release to measure and no BASE_NEED_BYTES', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle(SETTINGS_TEXT.replace('BASE_NEED_BYTES=1000\n', ''));
+    publish(manifest(good));
     const { status, stdout } = step('check');
-    expect(status, stdout).toBe(0);
-    writeFileSync(join(oldTree, '.env'), OLD_ENV);
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('no BASE_NEED_BYTES in the settings');
   });
 
   it('counts no link inside a kind folder, however large what it names', () => {
