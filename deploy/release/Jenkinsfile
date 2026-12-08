@@ -3,6 +3,8 @@
 //
 // Thin, by rule: this file holds only the job's parameters, its credentials by
 // id, the stages and their order, the approval (`input`) and what is archived.
+// It sends no mail: a run's result, logs and reports are on its Jenkins page, and
+// the approval waits there (research R13).
 // Every check and every request to a server is a script in this repository,
 // with its own spec, which a stage only runs: Jenkins is the scheduler for now,
 // and whatever replaces it (GitHub Actions, GoCD) runs the same scripts in the
@@ -27,19 +29,22 @@ pipeline {
       choices: ['release', 'stage-production', 'rollback-dev', 'rollback-production', 'cleanup-dev', 'cleanup-production'],
       description: 'What this run does (specs/035-release-pipeline/data-model.md)'
     )
-    string(name: 'NOTIFY', defaultValue: '', description: "Mail addresses for this run's result")
     booleanParam(name: 'NEW_BASELINE', defaultValue: false, description: "Replace the load baseline with this run's")
   }
 
   stages {
+    // After the release's last step, which publishes its download folder: the
+    // checks, then the release's files uploaded and the manifests written.
     stage('Check') {
       steps {
+        withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
+          sh 'deploy/release/check-release.sh "$RELEASE" "$COMMIT"'
+        }
         withCredentials([
           string(credentialsId: 'release-s3-prefix', variable: 'S3_PREFIX'),
-          string(credentialsId: 'release-files', variable: 'RELEASE_FILES'),
-          string(credentialsId: 'release-registry', variable: 'REGISTRY')
+          string(credentialsId: 'release-file-sources', variable: 'FILE_SOURCES')
         ]) {
-          sh 'WORK="$WORKSPACE/release-run/check" deploy/release/check-release.sh "$RELEASE" "$COMMIT" "$BUILD_NUMBER"'
+          sh 'WORK="$WORKSPACE/release-run/upload" deploy/release/upload-files.sh "$RELEASE" "$COMMIT" "$BUILD_NUMBER"'
         }
       }
     }
@@ -78,16 +83,7 @@ pipeline {
 
   post {
     always {
-      archiveArtifacts artifacts: 'release-run/**', excludes: 'release-run/*/tree/**', allowEmptyArchive: true
-    }
-    failure {
-      script {
-        if (params.NOTIFY) {
-          mail to: params.NOTIFY,
-            subject: "Release ${params.RELEASE}: ${params.ACTION} failed (run ${env.BUILD_NUMBER})",
-            body: "The run stopped: ${env.BUILD_URL}"
-        }
-      }
+      archiveArtifacts artifacts: 'release-run/**', excludes: 'release-run/**/*.tar.gz, release-run/*/tree/**', allowEmptyArchive: true
     }
   }
 }

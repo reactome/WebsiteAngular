@@ -7,7 +7,7 @@
 //
 //   - thin: every shell step runs a script of this repository, on one line, and
 //     the file holds nothing else but parameters, credentials by id, stages,
-//     `input`, archiving and the run's mail;
+//     `input` and archiving, and sends no mail;
 //   - the job's parameters and credential ids are the contract's
 //     (contracts/jenkins-job.md), and every id the file names is there;
 //   - no host, address, key or path is written in it;
@@ -59,13 +59,7 @@ function problems(text: string, contract: string): string[] {
   const parameters = [
     ...code.matchAll(/\b(string|choice|booleanParam)\(\s*name: '([A-Z_]+)'/g),
   ].map((m) => `${m[1]} ${m[2]}`);
-  const wanted = [
-    'string RELEASE',
-    'string COMMIT',
-    'choice ACTION',
-    'string NOTIFY',
-    'booleanParam NEW_BASELINE',
-  ];
+  const wanted = ['string RELEASE', 'string COMMIT', 'choice ACTION', 'booleanParam NEW_BASELINE'];
   if (parameters.join(', ') !== wanted.join(', '))
     out.push(`parameters ${parameters.join(', ')}, not ${wanted.join(', ')}`);
   const choices = /name: 'ACTION',\s*choices: \[([^\]]*)\]/.exec(code)?.[1];
@@ -128,8 +122,8 @@ function problems(text: string, contract: string): string[] {
   // The job's own guards.
   if (!/options\s*\{[^}]*disableConcurrentBuilds\(\)/.test(code))
     out.push('no disableConcurrentBuilds()');
-  if (!/post\s*\{[\s\S]*failure\s*\{[\s\S]*mail to: params\.NOTIFY/.test(code))
-    out.push('no mail to NOTIFY on failure');
+  // No mail (research R13): a run's result is on its Jenkins page.
+  if (/\b(mail|emailext)\b/.test(code)) out.push('mail sent');
   if (!/archiveArtifacts/.test(code)) out.push('nothing archived');
 
   // The stages, in the contract's order (so far: Check, dev, dev checks).
@@ -142,8 +136,11 @@ function problems(text: string, contract: string): string[] {
       (m) => m[1]
     );
     if (stage.name === 'Check') {
-      if (!/deploy\/release\/check-release\.sh/.test(stage.body))
-        out.push('Check does not run check-release.sh');
+      const scripts = [...stage.body.matchAll(/deploy\/release\/([a-z-]+\.sh)/g)].map((m) => m[1]);
+      if (scripts.join(' ') !== 'check-release.sh upload-files.sh')
+        out.push(
+          `Check runs ${scripts.join(' ') || 'nothing'}, not check-release.sh upload-files.sh`
+        );
       if (sends.length) out.push('Check sends a step to a server');
     }
     if (stage.name === 'dev checks') {
