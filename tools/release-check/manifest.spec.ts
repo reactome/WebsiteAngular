@@ -315,6 +315,13 @@ describe('the command line', () => {
       ...['m.json', 'other.json', '--release', '99', '--target', 'dev', '--prefix', PREFIX]
     );
     expect(stray.status).toBe(2);
+    // An option's value is never another option, and a bad release is a usage
+    // error before the listing is read.
+    expect(
+      node('validate', 'm.json', '--release', '99', '--target', 'dev', '--prefix', '--release')
+        .status
+    ).toBe(2);
+    expect(node('write', '--release', '9x', '--listing', join(dir, 'none.json')).status).toBe(2);
     const bare = node('write', '--file', 'solr-index');
     expect(bare.status).toBe(2);
     expect(bare.stderr).toMatch(/--file solr-index: not <name>=<key>/);

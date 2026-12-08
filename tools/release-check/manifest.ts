@@ -25,7 +25,8 @@
 // naming every problem with what it reads, 2 on a usage error.
 //
 // `validate` takes only the manifest as `write` writes it, byte for byte, and
-// prints it again on success: JSON.parse reads `99.0` as 99 and keeps the last
+// prints it again on success (the command does; the exported function checks
+// the parsed value only, so the deploy script runs the command, T009): JSON.parse reads `99.0` as 99 and keeps the last
 // of two keys of one name, so the text a server reads after this check (with
 // jq, say) could differ from what was checked. The server uses what this
 // prints, and nothing else.
@@ -278,7 +279,8 @@ function only(args: string[], known: string[], positional: number): void {
       continue;
     }
     if (!known.includes(arg.slice(2))) usage(`unknown option ${arg}`);
-    if (index + 1 >= args.length) usage(`${arg} has no value`);
+    const value = args[index + 1];
+    if (value === undefined || value.startsWith('--')) usage(`${arg} has no value`);
     index++;
   }
 }
@@ -337,23 +339,32 @@ if (import.meta.main) {
     }
     const missing = FILE_NAMES.filter((name) => keys[name] === undefined);
     if (missing.length) usage(`no --file for ${missing.join(', ')}`);
-    let listing: Listed[];
-    try {
-      listing = parseListing(JSON.parse(readFileSync(one(args, 'listing'), 'utf8')));
-    } catch (error) {
-      fail([error instanceof Error ? error.message : String(error)]);
-    }
-    const [imageTag, ...moreTags] = options(args, 'image-tag');
-    if (moreTags.length) usage('--image-tag must be given at most once');
-    const result = write({
+    // Every usage error before anything is read, so each exits 2.
+    const given = {
       release: release(args),
       target: target(args),
       commit: one(args, 'commit'),
-      ...(imageTag === undefined ? {} : { imageTag }),
       prefix: one(args, 'prefix'),
+      createdBy: one(args, 'created-by'),
+      listingFile: one(args, 'listing'),
+    };
+    const [imageTag, ...moreTags] = options(args, 'image-tag');
+    if (moreTags.length) usage('--image-tag must be given at most once');
+    let listing: Listed[];
+    try {
+      listing = parseListing(JSON.parse(readFileSync(given.listingFile, 'utf8')));
+    } catch (error) {
+      fail([error instanceof Error ? error.message : String(error)]);
+    }
+    const result = write({
+      release: given.release,
+      target: given.target,
+      commit: given.commit,
+      ...(imageTag === undefined ? {} : { imageTag }),
+      prefix: given.prefix,
       keys: keys as Record<FileName, string>,
       listing,
-      createdBy: one(args, 'created-by'),
+      createdBy: given.createdBy,
     });
     if ('problems' in result) fail(result.problems);
     process.stdout.write(`${JSON.stringify(result.manifest, null, 2)}\n`);
