@@ -103,5 +103,9 @@ jobs:
         if: ${{ !cancelled() }}
         with:
           name: release-verification-report
-          path: playwright-report/
+          # The external-link report is attached to its test in the HTML
+          # report as well; the folder is the same report, readable unpacked.
+          path: |
+            playwright-report/
+            external-link-report/
           retention-days: 14
