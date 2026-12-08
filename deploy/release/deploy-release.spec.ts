@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readlinkSync,
+  renameSync,
   symlinkSync,
   readdirSync,
   readFileSync,
@@ -2577,6 +2578,46 @@ describe('the disk check (T022)', () => {
       described(keys['analysis-experiments']).bytes +
       big;
     expect(needOf(stdout)).toBe(Math.ceil(1.2 * 1000) + Math.ceil(1.2 * files));
+  });
+
+  it('measures what serves after a rollback, not the release rolled back from', () => {
+    serveOld();
+    // Release 98's published image, which serves again after the rollback.
+    writeFileSync(
+      join(scratch, 'images', REGISTRY, `content-node:${'a'.repeat(40)}`),
+      `sha256:${'5'.repeat(64)}\n`
+    );
+    expect(step('switch').status).toBe(0);
+    expect(step('rollback').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    // 99's graph image pruned since: what serves is 98's, measured instead.
+    rmSync(join(state, 'stage/99/graph'));
+    rmSync(join(scratch, 'images/reactome/graphdb_readonly:Release99'));
+    settle();
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(0);
+  });
+
+  it('measures a linked kind folder by what it links to', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    rmSync(join(state, 'stage/99/solr-index'));
+    const small = needOf(step('check').stdout);
+    // The release on the stack's search folder, a link to where it really is.
+    const folder = join(releases, '99/search');
+    const real = join(scratch, 'elsewhere-search');
+    rmSync(real, { recursive: true, force: true });
+    renameSync(folder, real);
+    writeFileSync(join(real, 'big'), 'x'.repeat(5_000_000));
+    symlinkSync(real, folder);
+    try {
+      const large = needOf(step('check').stdout);
+      expect(large).toBeGreaterThan(small + 5_000_000);
+    } finally {
+      rmSync(folder);
+      renameSync(real, folder);
+    }
   });
 });
 

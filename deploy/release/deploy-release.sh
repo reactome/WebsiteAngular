@@ -332,7 +332,9 @@ folder_bytes() {
   local out
   # du prints its total, and exits 1, when a file went or could not be read: the total
   # is still what was there.
-  out="$(du -sxbL -- "$1" 2>/dev/null || true)"
+  # -H: a linked folder named is followed, never a link inside it (an archive's link to
+  # / would otherwise have du walk the whole disk).
+  out="$(du -sxbH -- "$1" 2>/dev/null || true)"
   out="${out%%[[:space:]]*}"
   [[ $out =~ ^[0-9]{1,15}$ ]] || fail 'cannot measure a folder of the release on the stack'
   measured="$out"
@@ -359,6 +361,14 @@ disk_check() {
   if read_record && [ -n "${record[release]-}" ]; then
     previous="${record[release]}"
     tag="${record[image_tag]-}"
+    local built="${record[commit]-}"
+    # Rolled back: what serves is what served before that switch.
+    if [ "${record[state]-}" = rolled-back ]; then
+      previous="${record[previous_release]-}"
+      tag="${record[previous_image_tag]-}"
+      built="${record[previous_commit]-}"
+      [[ $previous =~ ^[1-9][0-9]{0,3}$ ]] || fail 'the server record names no release that serves to measure'
+    fi
     [[ $tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || fail 'the server record names no image tag to measure'
     # The images, unless this release's stage recorded them made.
     if [ "$(cat -- "$marks/images" 2>/dev/null)" != "$commit" ]; then
@@ -373,7 +383,7 @@ disk_check() {
       done <<<"$refs"
       [ -n "$found" ] || fail "no published image of release $previous here to measure"
       for name in java-library pdf-export; do
-        ref="$project-$name:${record[commit]-}"
+        ref="$project-$name:$built"
         docker image inspect -- "$ref" >/dev/null 2>&1 || ref="$project-$name:latest"
         image_bytes "$ref"
         [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
@@ -384,8 +394,12 @@ disk_check() {
     if [ ! -e "$marks/graph" ]; then
       image_bytes "reactome/graphdb_readonly:Release$previous"
       [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
-      # The volume of release on the stack's graph, which stage filled in this project.
+      # The volume of the serving release's graph: filled by stage in this project, or,
+      # rolled back from a hand-over, the project the graph was taken from.
       volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${project}_graphdb-release$previous" 2>/dev/null || true)"
+      if [[ $volume != /* ]] && [ "${record[state]-}" = rolled-back ] && [ -n "${record[graph_from]-}" ]; then
+        volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${record[graph_from]}_graphdb-release$previous" 2>/dev/null || true)"
+      fi
       [[ $volume == /* ]] || fail "cannot find release $previous's graph volume to measure"
       folder_bytes "$volume"
       stack=$((stack + measured))
