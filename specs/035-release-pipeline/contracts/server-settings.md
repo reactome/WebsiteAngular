@@ -1,0 +1,27 @@
+# Contract: the deploy script's settings on a server
+
+A settings file beside the installed deploy script, root-owned, mode 0600, kept on the
+server. Names only here; values never enter this repository.
+
+| Key                    | Meaning                                                                  |
+| ---------------------- | ------------------------------------------------------------------------ |
+| `TARGET`               | `dev` or `production`; must equal the manifest's `target`                |
+| `CHECKOUT`             | the compose project's checkout                                           |
+| `COMPOSE_PROJECT`      | its compose project name                                                 |
+| `S3_PREFIX`            | the release's private place in S3                                        |
+| `RELEASES_DIR`         | where release-numbered folders are unpacked                              |
+| `SOLR_CORE_DIR`        | the search index folder Solr serves (a link the switch moves)            |
+| `ANALYSIS_INPUT_DIR`   | the analysis service's input folder (holds the serving link)             |
+| `ANALYSIS_RESULTS_DIR` | the analysis service's results folder, emptied at a switch               |
+| `TOMCAT_UNIT`          | Tomcat's unit name                                                       |
+| `SOLR_UNIT`            | Solr's unit name                                                         |
+| `OLD_WEB_UNIT`         | the old web server's unit; set only until production's first switch      |
+| `HOST_GRAPH_UNIT`      | the host's graph database unit; set only until production's first switch |
+| `STATE_DIR`            | the server record's folder                                               |
+| `DISK_MARGIN`          | the factor on the computed need; default 1.2                             |
+| `SERVICE_OWNERS`       | the owner each unpacked folder gets (search, analysis, release files)    |
+
+The compose project's own `.env` keeps spec 032's keys (deploy/release-server/README.md
+§1, §9) and gains the ports (research R6); the deploy script edits only `IMAGE_TAG`,
+`DIAGRAM_FILES_DIR` and `RELEASE_FILES_DIR` in it, keeping a copy of the previous file
+with the server record.
