@@ -105,7 +105,9 @@ const PATHS = [
   '/home/node/.cache/ms-playwright',
   // Where deploy/release/README.md installs the deploy script (spec 035 T008): a
   // place this repository chooses, the same on every server, not one a server has.
-  '/opt/reactome-deploy-release/',
+  '/opt/reactome-deploy-release',
+  // And its sudo line, deploy/release/README.md §4 (T010).
+  '/etc/sudoers.d/reactome-deploy-release',
   // Beta's defaults in docker-compose.yml, a user's own files, named by any checkout.
   '~/.content-node.env',
   '~/.reactome/',

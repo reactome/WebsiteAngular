@@ -1,0 +1,170 @@
+# The deploy key and its forced command
+
+How a server is set up so the release pipeline's deploy key can run
+[`deploy-release.sh`](deploy-release.sh) there and nothing else (spec 035, research R4;
+the requests it accepts are in
+[contracts/deploy-command.md](../../specs/035-release-pipeline/contracts/deploy-command.md)).
+Done once on dev and once on production, by a person with root on the server.
+
+Everything in angle brackets is the server's, and stays on the server: the deploy
+account's name, the release server's address, the checkout's folder, the settings'
+values. Only the script's own place, `/opt/reactome-deploy-release/`, is fixed here: the
+script names it, so that neither the caller nor the environment can choose what runs.
+
+## What is trusted, and why
+
+The key has no passphrase, and the root half of the script runs, as root, code from the
+commit it deploys (that commit's `next-release.sh`, compose file and Dockerfiles). So:
+
+- the key reaches only the deploy account, only from the release server, and only the
+  installed script (§2);
+- the deploy account can run, as root, only the installed script (§4);
+- the installed script, its settings, its state folder and the checkout are root's alone
+  (§3, §5): whoever can change any of them can run anything as root;
+- the script itself accepts only `<release> <step>`, a commit only on `main`'s history,
+  and only when its own bytes are that commit's copy (§6).
+
+## 1. The deploy account
+
+```sh
+sudo useradd --system --shell /bin/sh --home-dir <deploy-user's home> <deploy-user>
+sudo passwd -l <deploy-user>
+# Its home root's, and empty but for .ssh: the account cannot change its own key
+# line, nor leave a startup file for its shell to read before the forced command runs.
+sudo install -d -o root -g root -m 0755 <deploy-user's home> <deploy-user's home>/.ssh
+```
+
+Its shell is `/bin/sh`: sshd runs the forced command through the account's shell, and
+bash, run that way, reads the account's `.bashrc` first.
+
+## 2. The key line
+
+The key is an ed25519 key made for this alone, with no passphrase; its private half is
+only in Jenkins' credential store (`release-deploy-key`,
+[contracts/jenkins-job.md](../../specs/035-release-pipeline/contracts/jenkins-job.md)).
+In `<deploy-user's home>/.ssh/authorized_keys`, root-owned, mode 0644, one line:
+
+```text
+restrict,from="<the release server's address>",command="/opt/reactome-deploy-release/deploy-release.sh" ssh-ed25519 <the public key> <comment>
+```
+
+- `restrict`: no forwarding, no terminal, no `.ssh/rc`;
+- `from`: the key is refused from anywhere else;
+- `command`: every connection runs the installed script, whatever the caller asked; what
+  it asked is in `SSH_ORIGINAL_COMMAND`, which the script matches whole against the
+  grammar, and never runs.
+
+The server's sshd must not take the caller's environment: `sudo sshd -T | grep -i
+-E 'acceptenv|permituserenvironment'` shows `permituserenvironment no`, and `acceptenv`
+names at most `LANG` and `LC_*` (the script sets its own locale). A `BASH_ENV` taken from
+the caller would be read before the script's first line.
+
+## 3. The script and its settings
+
+Outside the checkout, root-owned, from the commit the server is about to deploy (a
+commit on `main`):
+
+```sh
+sudo install -d -o root -g root -m 0755 /opt/reactome-deploy-release
+git clone --quiet --no-checkout <the public repository> <a clone of your own>
+git -C <a clone of your own> show <commit>:deploy/release/deploy-release.sh > <a file of your own>
+sudo install -o root -g root -m 0755 <that file> /opt/reactome-deploy-release/deploy-release.sh
+sudo install -o root -g root -m 0600 /dev/null /opt/reactome-deploy-release/settings
+sudoedit /opt/reactome-deploy-release/settings
+```
+
+The settings are one `KEY=value` a line, the keys in
+[contracts/server-settings.md](../../specs/035-release-pipeline/contracts/server-settings.md);
+for `check`:
+
+```text
+TARGET=<dev or production>
+STATE_DIR=<the state folder>
+S3_PREFIX=s3://<bucket>/<release prefix>
+REPOSITORY=https://<the public repository, reactome/WebsiteAngular>.git
+```
+
+The state folder holds the script's record and its own copy of the repository. It is
+outside the checkout, and it and every folder above it are root's and writable by no one
+else (as `next-release.sh`'s state folder is); make it before the first request:
+
+```sh
+sudo install -d -o root -g root -m 0700 <the state folder>
+```
+
+The script reads the file and never runs it, and fails (exit 1) on one another account can
+read or write, an unknown key, a key twice, or a value with a space, quote or `$`. It names
+no value in what it prints (that goes to the Jenkins log).
+
+## 4. The sudo line
+
+`sudo visudo -f /etc/sudoers.d/reactome-deploy-release`:
+
+```text
+<deploy-user> ALL=(root) NOPASSWD: /opt/reactome-deploy-release/deploy-release.sh ^[1-9][0-9]{0\,3} (check|stage|switch|rollback|cleanup|status)$
+```
+
+That is the script's grammar, as sudo 1.9.10 and later read a regular expression in a
+command's arguments (`sudo --version`); the comma is escaped because sudoers reads a bare
+one as the end of the command. With an older sudo, give the path alone with `*`
+for its arguments; the script's root half checks its two words again either way, so the
+sudo line is never what stands between the key and anything else. Keep sudo's default
+`env_reset`: nothing of the deploy account's environment reaches the root half.
+
+Check it as the deploy account: `sudo -n -l` lists that line and nothing else.
+
+## 5. The checkout
+
+The compose project's checkout is root-owned and not writable by the deploy account (or
+anyone else): from `stage` on, root runs what it holds (`next-release.sh`, the compose
+file, the Dockerfiles it builds).
+
+```sh
+sudo chown -R root:root <checkout>
+```
+
+`check` does not touch the checkout. It fetches `main` and the commit into a bare
+repository of its own, in the state folder (§6): git, run as root in a repository
+another account could write, would take that account's configuration, hooks and
+replaced objects as its own, and with them its word for what `main` is.
+
+## 6. What `check` does, and what it needs
+
+1. Reads release `<NN>`'s manifest for `TARGET` from `S3_PREFIX/<NN>/website/` with the
+   AWS command line (the server's instance role; no key on the server).
+2. Fetches `main` into its own repository in the state folder (made on first use; it
+   refuses one with anything in it another account owns or can write, and reads no
+   system or global git configuration, hook, replace ref or graft), and checks the
+   manifest with `main`'s
+   `tools/release-check/manifest.ts`, in the `node:24` image (the services' base image,
+   already on the server), with no network. The validator takes the manifest only byte
+   for byte as written and prints it; the script reads only what it printed.
+3. Fetches the manifest's commit and refuses it (exit 66) unless it is on `main`'s history:
+   a pull request's head, which the repository serves by id, is refused.
+4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
+   refuses (exit 65) if they differ (§7).
+
+`stage` does the same first.
+
+## 7. Updating the installed copy (exit 65)
+
+`refused: the installed script is not commit <commit>'s` means the script changed on
+`main` since it was installed here. A change to it changes what the key can make root
+do, so it reaches a server only through a person:
+
+1. read what changed, in a clone of your own (§3):
+   `git diff <installed commit> <commit> -- deploy/release/deploy-release.sh`, the
+   installed commit being the one whose copy has the installed copy's `sha256sum`;
+2. install the commit's copy as in §3 (the settings stay);
+3. run the pipeline again.
+
+## 8. Trying it
+
+From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
+`'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any
+other machine is refused by sshd. Each request, allowed or refused, is in syslog under
+`deploy-release` (`journalctl -t deploy-release`).
+
+A request that sudo itself refuses (no sudo line, or one that does not match) exits 1
+with sudo's own message, as a failed step does; `sudo -n -l` as the deploy account shows
+which.
