@@ -21,6 +21,8 @@ const NAME = 'site.example';
 interface Site {
   contentRelease: string;
   analysisRelease: string;
+  /** The database's name, as both services report it. */
+  databaseName: string;
   pathwaysFound: number;
   current: string;
   edge: boolean;
@@ -32,6 +34,7 @@ interface Site {
 const RIGHT: Site = {
   contentRelease: '99',
   analysisRelease: '99',
+  databaseName: 'graph.db',
   pathwaysFound: 12,
   current: 'release 99 pathways\n',
   edge: false,
@@ -66,9 +69,9 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   const routes: Record<string, string> = {
     '/ContentService/data/database/version': site.contentRelease,
-    '/ContentService/data/database/name': 'graph.db',
+    '/ContentService/data/database/name': site.databaseName,
     '/AnalysisService/database/version': site.analysisRelease,
-    '/AnalysisService/database/name': 'graph.db',
+    '/AnalysisService/database/name': site.databaseName,
     '/download/current/ReactomePathways.txt': site.current,
     '/download/99/ReactomePathways.txt': RIGHT.current,
   };
@@ -201,6 +204,13 @@ describe('the smoke tests', () => {
     expect(status).toBe(1);
     expect(failedIn(stderr)).toEqual(['database agreement']);
     expect(stdout).toMatch(/content service reads graph\.db 99, the analysis service graph\.db 98/);
+  });
+
+  it('fail when both services name no database', async () => {
+    const { status, stdout, stderr } = await smoke({ databaseName: '' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['database agreement']);
+    expect(stdout).toMatch(/the content service names no database/);
   });
 
   it('say the edge blocked them, rather than what they expected', async () => {
