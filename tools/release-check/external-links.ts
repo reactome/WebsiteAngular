@@ -72,7 +72,7 @@ export function absolute(url: string): URL | null {
 }
 
 /** A URL's host as it is compared: lower case, without the trailing dot a fully qualified name may carry. */
-export function hostOf(url: URL): string {
+function hostOf(url: URL): string {
   return url.hostname.toLowerCase().replace(/\.+$/, '');
 }
 
@@ -83,7 +83,7 @@ export function hostOf(url: URL): string {
  * this check handling people's records, which it has no business with. They
  * are counted, never asked and never listed.
  */
-export function isPersonPage(url: URL): boolean {
+function isPersonPage(url: URL): boolean {
   const host = hostOf(url).replace(/^www\./, '');
   const path = url.pathname.toLowerCase();
   return (
