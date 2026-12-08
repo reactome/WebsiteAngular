@@ -61,6 +61,8 @@ test.describe('Every top-level pathway', () => {
 // release too. A species the release curates directly instead (Mycobacterium
 // tuberculosis) has no inferred pathways, and the test then fails, saying so.
 const INFERRED_SPECIES = 'Mus musculus';
+/** Diagram files asked for at most, while looking for one with reactions. */
+const TRIES = 20;
 
 interface Species {
   displayName: string;
@@ -92,9 +94,11 @@ function reactionsInPage(): number {
 // diagrams are boxes for their sub-pathways, with no reactions, and the inferred
 // diagrams' known failure (entities missing from their graph,
 // e2e/diagram-behaviour.spec.ts) is in drawing reactions. So the species'
-// inferred top-level pathways are walked, in the content service's order, for
-// the first inferred sub-pathway whose diagram file (the release's own, on the
-// download site) has reactions.
+// inferred top-level pathways are walked, in the order the content service
+// gives (which may change between releases), for the first inferred sub-pathway
+// whose diagram file (the release's own, on the download site) has reactions;
+// at most TRIES files are asked for, gently, so a release where none has
+// reactions fails by name rather than at the test's timeout.
 test.describe('An inferred pathway', () => {
   test('of the release draws its reactions', async ({ context, request }, testInfo) => {
     const listed = await request.get('/ContentService/data/species/main');
@@ -120,6 +124,7 @@ test.describe('An inferred pathway', () => {
     ).toBeGreaterThan(0);
     let inferred: Event | undefined;
     const unanswered: string[] = [];
+    const tried = new Set<string>();
     search: for (const parent of inferredTop) {
       const contained = await request.get(
         `/ContentService/data/pathway/${parent.stId}/containedEvents`
@@ -138,6 +143,9 @@ test.describe('An inferred pathway', () => {
           (event as Event).hasDiagram === true
       );
       for (const candidate of candidates) {
+        if (tried.has(candidate.stId)) continue;
+        if (tried.size >= TRIES) break search;
+        tried.add(candidate.stId);
         const file = await request.get(`/download/current/diagram/${candidate.stId}.json`);
         if (!file.ok()) {
           unanswered.push(`${candidate.stId}'s diagram file (${file.status()})`);
@@ -152,8 +160,10 @@ test.describe('An inferred pathway', () => {
     }
     expect(
       inferred,
-      `an inferred pathway whose diagram has reactions, for ${INFERRED_SPECIES}` +
-        (unanswered.length ? `; not answered: ${unanswered.slice(0, 5).join(', ')}` : '')
+      `an inferred pathway whose diagram has reactions, for ${INFERRED_SPECIES}, among ${tried.size} tried` +
+        (unanswered.length
+          ? `; ${unanswered.length} not answered, as ${unanswered.slice(0, 5).join(', ')}`
+          : '')
     ).toBeDefined();
     if (!inferred) return;
     const { stId, displayName } = inferred;

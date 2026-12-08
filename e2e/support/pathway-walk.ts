@@ -90,7 +90,11 @@ export async function walkPathways(
         // Its own failure, not "nothing drawn": the page did draw.
         const problem = await Promise.resolve()
           .then(() => after?.(page) ?? null)
-          .catch((error: unknown) => `drew, but its check failed: ${String(error)}`);
+          .catch((error: unknown) => {
+            // The edge guard's message is the run's, as below.
+            if (/blocked by the site's edge/.test(String(error))) throw error;
+            return `drew, but its check failed: ${String(error)}`;
+          });
         if (problem) failures.push(`${stop.name} — ${problem}`);
       } catch (error) {
         // The edge guard stopping the run (support/release-guard.ts) closes the
