@@ -110,6 +110,7 @@ readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEA
 declare -A setting=()
 read_settings() {
   local line key value owner mode
+  setting=()
   # Another account able to write the settings would choose the repository the
   # script trusts, and with it what root runs.
   if [ -L "$SETTINGS" ] || [ ! -f "$SETTINGS" ]; then fail 'no settings file'; fi
@@ -1095,8 +1096,233 @@ step_rollback() {
   say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}"
   say ok
 }
-step_cleanup() { not_built 'spec 035 T021'; }
-step_status() { not_built 'spec 035 T021'; }
+# cleanup (research R5): once a person says the release serving is good, everything of
+# the releases before it: their folders, trees, staged records, images and graphs.
+# Never a folder a serving link or a current link names (beta reads those), nor
+# anything of a release staged after it. The record gives up the rollback first, so a
+# cleanup stopped part way never leaves a rollback into what it removed.
+step_cleanup() {
+  local keep=() keep_commits=() folder link target name tag kept newer='' staged_commit resolved
+  read_settings
+  switch_settings
+  need registry REGISTRY '^([a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?|[a-z0-9-]+:[0-9]+)(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
+  read_record || refuse 68 'no switch recorded: nothing to clean up after'
+  [ "${record[release]-}" = "$release" ] && [ "${record[state]-}" = switched ] &&
+    [ "$(target_of "$checkout")" = "${record[tree]-}" ] ||
+    refuse 68 "release $release is not the one serving, switched to and finished"
+  mirror "$state"
+  commit="${record[commit]}"
+  image_tag="${record[image_tag]}"
+
+  # No rollback from here on: the record says so before anything goes.
+  for name in $RECORD_KEYS; do
+    case "$name" in previous_*) record[$name]='' ;; esac
+  done
+  write_record
+  rm -f -- "$state"/previous-*.env
+  say 'no rollback is left'
+
+  # What serves, or what beta reads: every target of the links the switch moves, as
+  # the paths they resolve to (a relative link, or one through a linked folder).
+  for link in "$solr" "$data_link" "$experiments_link" "$releases/current-search" \
+    "$releases/current-analysis" "$releases/current-files"; do
+    [ -L "$link" ] || continue
+    resolved="$(realpath -m -- "$link" 2>/dev/null)" || fail 'cannot resolve a serving link'
+    keep+=("$resolved")
+  done
+  # Releases staged after this one keep their folder, tree and builds.
+  for folder in "$state/stage"/*; do
+    name="${folder##*/}"
+    [[ $name =~ ^[1-9][0-9]{0,3}$ ]] && [ "$name" -gt "$release" ] || continue
+    newer+=" $name"
+    staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
+    [ -z "$staged_commit" ] || keep_commits+=("$staged_commit")
+    # Its image tag too (Release<NN> on production), which its images are pulled at.
+    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
+    [ -z "$tag" ] || keep_commits+=("$tag")
+  done
+  for folder in "$releases"/*; do
+    name="${folder##*/}"
+    [[ $name =~ ^[1-9][0-9]{0,3}$ ]] && [ -d "$folder" ] && [ ! -L "$folder" ] || continue
+    [ "$name" -lt "$release" ] || continue
+    resolved="$(realpath -m -- "$folder")" || fail 'cannot resolve a release folder'
+    kept=''
+    for target in "${keep[@]}"; do
+      case "$target/" in "$resolved"/*) kept=yes ;; esac
+    done
+    if [ -n "$kept" ]; then
+      say "release $name's folder: kept, a serving or current link names it"
+      continue
+    fi
+    rm -rf -- "$folder" || fail "could not remove release $name's folder"
+    rm -rf -- "$state/stage/$name"
+    say "release $name's folder: removed"
+  done
+  rm -rf -- "$releases"/.incoming-*
+
+  # The trees of other commits, and their worktree records; never a staged release's.
+  for folder in "$state/trees"/*; do
+    [ -d "$folder" ] && [ "$folder" != "${record[tree]}" ] || continue
+    case " ${keep_commits[*]-} " in *" ${folder##*/} "*) continue ;; esac
+    git_ worktree remove --force -- "$folder" >/dev/null 2>&1 || rm -rf -- "$folder"
+    say "tree at ${folder##*/}: removed"
+  done
+  git_ worktree prune >/dev/null 2>&1 || true
+
+  # Images: the builds of other commits and the images kept for a rollback; the
+  # published images of the stack, at other tags. Only the stack's own names, never
+  # another image of the registry's; never a staged release's. One a container still
+  # uses is refused by docker, and stays.
+  for name in java-library pdf-export; do
+    while IFS= read -r tag; do
+      [[ $tag =~ ^(before-)?[0-9a-f]{40}$ ]] && [ "$tag" != "$commit" ] || continue
+      case " ${keep_commits[*]-} " in *" ${tag#before-} "*) continue ;; esac
+      docker image rm -- "$project-$name:$tag" >/dev/null 2>&1 && say "$name at $tag: removed"
+    done < <(docker image ls --format '{{.Tag}}' -- "$project-$name" 2>/dev/null || true)
+  done
+  while IFS= read -r name; do
+    tag="${name##*:}"
+    [[ $name =~ ^"$registry"/(site|content-node|render|analysis-gateway|mcp|nginx-[a-z]+):([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || continue
+    [ "$tag" != "$image_tag" ] && [ "$tag" != "$commit" ] || continue
+    case " ${keep_commits[*]-} " in *" $tag "*) continue ;; esac
+    docker image rm -- "$name" >/dev/null 2>&1 && say "image ${name#"$registry"/}: removed"
+  done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
+
+  # The graphs of earlier releases, as next-release.sh removes them: all but this
+  # release's, so not while a later release is staged (its graph is filled).
+  if [ -n "$newer" ]; then
+    say "earlier graphs: kept, release${newer} is staged"
+  else
+    next_release cleanup || fail 'next-release.sh cleanup failed'
+    say 'earlier graphs: removed'
+  fi
+  say "cleaned up: release $release serves"
+  say ok
+}
+
+# status: what serves, what is staged, and the last long step: its state and its log.
+step_status() {
+  local folder tag line
+  read_settings
+  state_folder
+  if read_record && [ -n "${record[release]-}" ]; then
+    case "${record[state]-}" in
+      switched) say "serving ${record[release]} ${record[image_tag]:-unknown}" ;;
+      rolled-back) say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}" ;;
+      *) say "unfinished: the ${record[state]:-switch} of release ${record[release]}: run switch or rollback again" ;;
+    esac
+  else
+    say 'serving: no switch recorded'
+  fi
+  for folder in "$state/stage"/*; do
+    [ -f "$folder/staged" ] || continue
+    [ "${record[state]-}" != switched ] || [ "${folder##*/}" != "${record[release]-}" ] || continue
+    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged")"
+    say "staged ${folder##*/} ${tag:-unknown}"
+  done
+  if read_progress; then
+    # Running, but nothing holds the lock: the step was killed (a reboot, say).
+    # Read again while holding the lock: a step that ended in between wrote its end, and
+    # none can start until it is let go.
+    if [ "${progress[state]}" = running ]; then
+      local held=''
+      if exec {held}>>"$state/lock" && flock -n "$held"; then
+        local first_step="${progress[step]}" first_release="${progress[release]}"
+        if read_progress; then
+          [ "${progress[state]}" != running ] || progress[state]=interrupted
+        else
+          # Unreadable now: what was read first stands.
+          progress=([step]="$first_step" [release]="$first_release" [state]=running [exit]='')
+        fi
+      fi
+      [ -z "$held" ] || exec {held}>&-
+    fi
+    say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
+    # Its log: the step's own lines (its commands' errors are kept apart), printable
+    # only, the last forty.
+    while IFS= read -r line; do say "log: $line"; done < <(LC_ALL=C tr -cd '[:print:]\n' <"$state/last.log" 2>/dev/null | tail -40 | cut -c1-300)
+  else
+    say 'last: no step run yet'
+  fi
+  say ok
+}
+
+# STATE_DIR, checked, for the steps that need no more than it.
+state_folder() {
+  need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
+  [[ $state/ != */../* ]] || fail 'STATE_DIR is not of its form'
+  root_folder "$state" STATE_DIR
+}
+
+# The last long step's progress (STATE_DIR/progress): step, release, state (running,
+# done or failed) and its exit code once it ended.
+declare -A progress=()
+read_progress() {
+  local line
+  progress=()
+  [ -f "$state/progress" ] || return 1
+  while IFS= read -r line; do
+    [[ $line =~ ^(step|release|state|exit|pid)=([a-z0-9]*)$ ]] && progress[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+  done <"$state/progress"
+  [ -n "${progress[step]-}" ]
+}
+write_progress() {
+  printf 'step=%s\nrelease=%s\nstate=%s\nexit=%s\npid=%s\n' "$step" "$release" "$1" "${2-}" "${3-}" >"$state/progress.new" &&
+    mv -f -- "$state/progress.new" "$state/progress"
+}
+
+# One step at a time on a server (FR-006): a lock in STATE_DIR, held for the step's
+# whole length, by the detached child of a long step too. Another request while it is
+# held is answered 75.
+lock_fd=''
+take_lock() {
+  exec {lock_fd}>>"$state/lock" || fail 'cannot open the lock'
+  if ! flock -n "$lock_fd"; then
+    if read_progress; then say "busy: ${progress[step]} ${progress[release]} is ${progress[state]}"; else say 'busy: another step runs'; fi
+    exit 75
+  fi
+}
+
+# A long step (stage, switch, rollback, cleanup) runs detached from the connection, so a
+# dropped connection never stops a switch half way: this answers `started <step>
+# <release>` at once, and a child in a session of its own, holding the lock, runs the
+# step, its lines in STATE_DIR/last.log and its end in STATE_DIR/progress, which status
+# reads. The child is the installed script again, told the lock's descriptor; it acts
+# only if that descriptor is this state folder's lock, held (sudo passes no environment
+# from the deploy account, so only root can start one).
+long() {
+  local fd
+  read_settings
+  state_folder
+  if [ -n "${DEPLOY_RELEASE_LOCK_FD+set}" ]; then
+    fd="$DEPLOY_RELEASE_LOCK_FD"
+    unset DEPLOY_RELEASE_LOCK_FD
+    # The descriptor is this state folder's lock (the same file, by device and inode,
+    # however STATE_DIR is spelled), and held: flock on it succeeds only for the
+    # holder's open file, which the child shares.
+    [[ $fd =~ ^[0-9]{1,4}$ ]] && [ -e "$state/lock" ] &&
+      [ "$(stat -L -c %d:%i -- "/proc/self/fd/$fd" 2>/dev/null)" = "$(stat -c %d:%i -- "$state/lock")" ] &&
+      flock -n "$fd" || fail 'not started by a step holding the lock'
+    # The child, holding the lock: its end recorded whatever happens next. (A process
+    # that is not, failing the check above, must not write over the progress of the
+    # step that does.)
+    detached=yes
+    lock_fd="$fd"
+    write_progress running '' "$$"
+    "$1"
+    return
+  fi
+  take_lock
+  write_progress running || fail 'cannot write the progress'
+  : >"$state/last.log" || fail 'cannot write the log'
+  setsid -f env DEPLOY_RELEASE_LOCK_FD="$lock_fd" "$INSTALLED" "$release" "$step" \
+    </dev/null >>"$state/last.log" 2>"$state/last.err" || {
+    write_progress failed 1
+    fail 'could not start the step'
+  }
+  log "$release $step: started"
+  printf 'started %s %s\n' "$step" "$release"
+}
 
 # The root half: run by sudo with the two words, checked again as one request.
 root_half() {
@@ -1111,12 +1337,22 @@ root_half() {
   step="$2"
   log "running: $release $step"
   trap finish EXIT
+  # Killed (a reboot, a stop): recorded as failed with the signal's code. The EXIT trap
+  # alone would read $? as 0 here, and call a switch stopped half way done.
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
   case "$step" in
-    check) step_check ;;
-    stage) step_stage ;;
-    switch) step_switch ;;
-    rollback) step_rollback ;;
-    cleanup) step_cleanup ;;
+    check)
+      read_settings
+      state_folder
+      take_lock
+      step_check
+      ;;
+    stage) long step_stage ;;
+    switch) long step_switch ;;
+    rollback) long step_rollback ;;
+    cleanup) long step_cleanup ;;
     status) step_status ;;
     *)
       # Not reachable past the grammar; here so a step added to one and not the other
@@ -1131,6 +1367,10 @@ root_half() {
 finish() {
   local status=$?
   log "$release $step: exit $status"
+  # A detached step's end, for status: done, or failed with its code.
+  if [ -n "$detached" ]; then
+    if [ "$status" -eq 0 ]; then write_progress done 0; else write_progress failed "$status"; fi
+  fi
   if [[ $workdir == /*/deploy-release.?????????? ]] && [ ! -L "$workdir" ]; then rm -rf -- "$workdir"; fi
   if [ -n "$pulled_image" ]; then docker image rm -- "$pulled_image" >/dev/null 2>&1 || true; fi
   exit "$status"
@@ -1138,6 +1378,7 @@ finish() {
 
 release=''
 step=''
+detached=''
 workdir=''
 pulled_image=''
 manifest=''
