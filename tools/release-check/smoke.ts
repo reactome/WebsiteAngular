@@ -1,7 +1,9 @@
 // The smoke tests (specs/035 research R8): the first thing the pipeline asks of
 // a server it has just switched, before the release checks and the load test.
-// Each answers within a minute, and any failure stops the run before a person
-// is asked to approve (dev) or rolls the release back (production).
+// Each request has SMOKE_REQUEST_MS (30 s) to answer whole, the run
+// SMOKE_RUN_MS (3 min); a site that cannot be reached at all fails the first
+// check and the rest are not tried. Any failure stops the pipeline before a
+// person is asked to approve (dev) or rolls the release back (production).
 //
 //     SITE_ADDRESS=<origin address> node tools/release-check/smoke.ts \
 //       --base https://<site> --release 99
@@ -24,7 +26,10 @@ import { isIP, type LookupFunction } from 'node:net';
 import { join } from 'node:path';
 import { blockedMessage, edgeBlock } from './edge-block.ts';
 
-const TIMEOUT_MS = 60_000;
+/** A whole answer's time, and the whole run's: deadlines, not idle times. */
+const REQUEST_MS = Number(process.env['SMOKE_REQUEST_MS']) || 30_000;
+const RUN_MS = Number(process.env['SMOKE_RUN_MS']) || 180_000;
+const run = AbortSignal.timeout(RUN_MS);
 /** A pathway every release has (Apoptosis), for its Pathway Browser and detail pages. */
 const PATHWAY = 'R-HSA-109581';
 /** A file of the download site's that every release writes anew. */
@@ -92,7 +97,7 @@ function ask(
       {
         method: init.method ?? 'GET',
         headers: { 'User-Agent': 'reactome-release-smoke', ...init.headers },
-        timeout: TIMEOUT_MS,
+        signal: AbortSignal.any([run, AbortSignal.timeout(REQUEST_MS)]),
         ...(lookup ? { lookup, rejectUnauthorized: false } : {}),
       },
       (res) => {
@@ -108,8 +113,17 @@ function ask(
         res.on('error', reject);
       }
     );
-    req.on('timeout', () => req.destroy(new Error(`no answer in ${TIMEOUT_MS / 1000}s`)));
-    req.on('error', reject);
+    req.on('error', (error) =>
+      reject(
+        error.name === 'AbortError'
+          ? new Error(
+              run.aborted
+                ? `the run passed its ${RUN_MS / 1000} s`
+                : `no whole answer in ${REQUEST_MS / 1000} s`
+            )
+          : error
+      )
+    );
     req.end(init.body);
   });
 }
@@ -123,8 +137,16 @@ function flatten(headers: IncomingHttpHeaders): Record<string, string> {
   );
 }
 
-/** A check's failure: what it says is wrong. */
+/** A check's failure: what it says is wrong of an answer the site gave. */
 class Failed extends Error {}
+
+/** What went wrong, said: a refused connection to a name with two addresses has no message. */
+function reason(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const code = (error as { code?: unknown }).code;
+  const inner = error instanceof AggregateError ? error.errors.map(reason).join('; ') : '';
+  return error.message || inner || (typeof code === 'string' ? code : error.name);
+}
 
 /** The answer to `path`, refused if it is the edge's or not a 200. */
 async function ok(path: string, init?: Parameters<typeof ask>[1]): Promise<Answer> {
@@ -171,13 +193,26 @@ async function analyse(example: string, interactors = false): Promise<void> {
     throw new Failed(
       `the ${example} example found no identifiers (pathwaysFound ${String(found)})`
     );
+  const summary = isRecord(result) ? result['summary'] : undefined;
+  if (interactors && !(isRecord(summary) && summary['interactors'] === true))
+    throw new Failed(`the ${example} example ran without interactors`);
 }
 
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 
 const CHECKS: [string, () => Promise<void>][] = [
   ['home page', () => page('/')],
-  ['pathway page', () => page(`/PathwayBrowser/${PATHWAY}`)],
+  // The site answers its shell for any route of its own, so the pathway itself is
+  // asked of the content service.
+  [
+    'pathway page',
+    async () => {
+      await page(`/PathwayBrowser/${PATHWAY}`);
+      const pathway = await json(`/ContentService/data/query/${PATHWAY}`);
+      const name = isRecord(pathway) ? pathway['displayName'] : undefined;
+      if (name !== 'Apoptosis') throw new Failed(`${PATHWAY} is ${String(name)}, not Apoptosis`);
+    },
+  ],
   ['detail page', () => page(`/content/detail/${PATHWAY}`)],
   [
     'content service release',
@@ -235,15 +270,24 @@ const CHECKS: [string, () => Promise<void>][] = [
 const failed: string[] = [];
 const where = address ? ` at ${address}` : '';
 console.log(`smoke: release ${release} on ${base.origin}${where}`);
+// Set when the site could not be reached at all: the rest would each wait as long.
+let unreachable = '';
 for (const [name, check] of CHECKS) {
   const started = performance.now();
+  if (unreachable) {
+    failed.push(name);
+    console.log(`  FAIL  ${name}: not tried, ${unreachable}`);
+    continue;
+  }
   try {
     await check();
     console.log(`  ok    ${name} (${Math.round(performance.now() - started)} ms)`);
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
     failed.push(name);
-    console.log(`  FAIL  ${name}: ${reason}`);
+    console.log(`  FAIL  ${name}: ${reason(error)}`);
+    if (!(error instanceof Failed) && failed.length === 1 && name === CHECKS[0]?.[0])
+      unreachable = `the site could not be reached (${reason(error)})`;
+    if (run.aborted) unreachable = `the run passed its ${RUN_MS / 1000} s`;
   }
 }
 if (failed.length) {

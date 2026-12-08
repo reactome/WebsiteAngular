@@ -1,7 +1,10 @@
 // @vitest-environment node
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { createServer as createTlsServer } from 'node:https';
 import type { AddressInfo } from 'node:net';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -21,6 +24,10 @@ interface Site {
   pathwaysFound: number;
   current: string;
   edge: boolean;
+  pathway: string;
+  interactors: boolean;
+  /** The home page sent a byte at a time, slower than a request may take. */
+  slow: boolean;
 }
 const RIGHT: Site = {
   contentRelease: '99',
@@ -28,6 +35,9 @@ const RIGHT: Site = {
   pathwaysFound: 12,
   current: 'release 99 pathways\n',
   edge: false,
+  pathway: 'Apoptosis',
+  interactors: true,
+  slow: false,
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
@@ -44,6 +54,14 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     return res
       .writeHead(403, { Server: 'cloudflare', 'Content-Type': 'text/html' })
       .end('<p>Cloudflare Ray ID: 0</p>');
+  if (site.slow && path === '/') {
+    res.writeHead(200, { 'Content-Type': 'text/html' });
+    const timer = setInterval(() => res.write('<'), 300);
+    setTimeout(() => (clearInterval(timer), res.end('app-root>')), 6000);
+    return;
+  }
+  if (path === '/ContentService/data/query/R-HSA-109581')
+    return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   const routes: Record<string, string> = {
@@ -63,7 +81,13 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     req.on('end', () =>
       send(
         200,
-        JSON.stringify({ pathwaysFound: site.pathwaysFound, summary: { token: 'x' } }),
+        JSON.stringify({
+          pathwaysFound: site.pathwaysFound,
+          summary: {
+            token: 'x',
+            interactors: site.interactors && path.includes('interactors=true'),
+          },
+        }),
         'application/json'
       )
     );
@@ -74,25 +98,54 @@ function answer(req: IncomingMessage, res: ServerResponse) {
 
 let server: Server;
 let port = 0;
+/** The same stand-in over TLS, with a certificate made here that nothing trusts. */
+let tls: Server;
+let tlsPort = 0;
+const keys = mkdtempSync(join(tmpdir(), 'smoke-tls-'));
 beforeAll(async () => {
   server = createServer(answer);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   port = (server.address() as AddressInfo).port;
+  execFileSync(
+    'openssl',
+    [
+      ...['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '1'],
+      ...['-subj', `/CN=${NAME}`, '-addext', `subjectAltName=DNS:${NAME},DNS:localhost`],
+      ...['-keyout', join(keys, 'key.pem'), '-out', join(keys, 'cert.pem')],
+    ],
+    { stdio: 'ignore' }
+  );
+  tls = createTlsServer(
+    { key: readFileSync(join(keys, 'key.pem')), cert: readFileSync(join(keys, 'cert.pem')) },
+    answer
+  );
+  await new Promise<void>((resolve) => tls.listen(0, '127.0.0.1', resolve));
+  tlsPort = (tls.address() as AddressInfo).port;
 });
-afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+afterAll(async () => {
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) => tls.close(() => resolve()));
+  rmSync(keys, { recursive: true, force: true });
+});
 
 /** The script run against the stand-in, asynchronously: the stand-in answers from this process. */
 function smoke(
   changes: Partial<Site> = {},
-  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' }
+  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' },
+  base = `http://${NAME}:${port}`
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   site = { ...RIGHT, ...changes };
   asked.length = 0;
   const child = spawn(
     process.execPath,
-    [join(__dirname, 'smoke.ts'), '--base', `http://${NAME}:${port}`, '--release', '99'],
-    { env: { PATH: process.env['PATH'] ?? '', ...env } }
+    [join(__dirname, 'smoke.ts'), '--base', base, '--release', '99'],
+    {
+      env: { PATH: process.env['PATH'] ?? '', ...env },
+    }
   );
+  // A run that hangs is ended before the case's own time is up.
+  const hung = setTimeout(() => child.kill(), 45_000);
+  child.on('close', () => clearTimeout(hung));
   let stdout = '';
   let stderr = '';
   child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString()));
@@ -152,6 +205,57 @@ describe('the smoke tests', () => {
     const { status, stdout } = await smoke({ edge: true });
     expect(status).toBe(1);
     expect(stdout).toMatch(/FAIL {2}home page: This run was blocked by the site's edge/);
+  });
+
+  it('fail when the pathway is not the one asked for', async () => {
+    const { status, stdout, stderr } = await smoke({ pathway: 'Something else' });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['pathway page']);
+    expect(stdout).toMatch(/R-HSA-109581 is Something else, not Apoptosis/);
+  });
+
+  it('fail when the analysis with interactors ran without them', async () => {
+    const { status, stderr } = await smoke({ interactors: false });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['analysis, with interactors']);
+  });
+
+  it('skip the certificate check with SITE_ADDRESS only', async () => {
+    const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
+    expect(mapped.status, mapped.stdout).toBe(0);
+    // By name, the certificate is checked, and one nothing trusts is refused.
+    const named = await smoke({}, {}, `https://localhost:${tlsPort}`);
+    expect(named.status).toBe(1);
+    expect(named.stdout).toMatch(/FAIL {2}home page: .*self-signed certificate/);
+    expect(asked).toEqual([]);
+  });
+
+  it('give an answer that trickles in its time, not the whole run', async () => {
+    const started = performance.now();
+    const { status, stdout } = await smoke(
+      { slow: true },
+      { SITE_ADDRESS: '127.0.0.1', SMOKE_REQUEST_MS: '1000' }
+    );
+    expect(status).toBe(1);
+    expect(stdout).toMatch(/FAIL {2}home page: no whole answer in 1 s/);
+    expect(stdout).toMatch(/FAIL {2}search: not tried, the site could not be reached/);
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
+
+  it('try nothing more when the site cannot be reached', async () => {
+    const closed = createServer();
+    await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
+    const dead = (closed.address() as AddressInfo).port;
+    await new Promise<void>((resolve) => closed.close(() => resolve()));
+    const { status, stdout, stderr } = await smoke(
+      {},
+      { SITE_ADDRESS: '127.0.0.1' },
+      `http://${NAME}:${dead}`
+    );
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toHaveLength(10);
+    expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
+    expect(stdout.match(/not tried/g)).toHaveLength(9);
   });
 
   it('refuse a SITE_ADDRESS that is not an address, and a missing release', async () => {
