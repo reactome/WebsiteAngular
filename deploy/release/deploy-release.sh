@@ -409,9 +409,10 @@ compose_files=''
 build_file=''
 read_compose_files() {
   local lines entry
-  ! grep -qE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PATH_SEPARATOR[[:space:]]*=' -- "$tree/.env" ||
+  # compose's .env reader takes `KEY=value` and `KEY: value` alike: both are counted.
+  ! grep -qE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PATH_SEPARATOR[[:space:]]*[=:]' -- "$tree/.env" ||
     fail 'the .env sets COMPOSE_PATH_SEPARATOR, which stage does not read'
-  lines="$(grep -cE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*=' -- "$tree/.env" || true)"
+  lines="$(grep -cE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*[=:]' -- "$tree/.env" || true)"
   if [ "$lines" = 0 ]; then
     compose_files=docker-compose.yml
     [ ! -f "$tree/docker-compose.override.yml" ] || compose_files+=:docker-compose.override.yml
@@ -555,6 +556,14 @@ stage_file() {
     # Recorded, but gone since (removed by hand): fetched again.
     rm -f -- "$marks/$name"
   fi
+  # Checked again here, just before it is replaced: the check before the pulls and
+  # builds was long ago.
+  if [ -e "$marks/$name" ]; then
+    refuse 68 "release $release's $name is staged with other contents: clean it up first"
+  fi
+  if { [ -e "$target" ] || [ -L "$target" ]; } && [ ! -e "$marks/$name.partial" ]; then
+    refuse 68 "release $release's $name is there, but was not staged by this script: move it away first"
+  fi
   case "$name:${file_key[$name]}" in
     solr-index:*.tar.gz | solr-index:*.tgz | release-files:*.tar.gz | release-files:*.tgz) archive=-z ;;
     solr-index:*.tar | release-files:*.tar) archive=plain ;;
@@ -603,9 +612,9 @@ stage_file() {
       }
   fi
   rm -rf -- "$incoming"
-  # The half-done mark goes first: stopped between the two, the file is neither, and is
-  # refused rather than taken for this script's own half-done work.
-  rm -f -- "$marks/$name.partial" && printf '%s\n' "${file_sha[$name]}" >"$marks/$name" ||
+  # Staged first, then no longer half done: stopped between the two, the next stage
+  # finds it staged (a half-done mark beside a staged one is never read).
+  printf '%s\n' "${file_sha[$name]}" >"$marks/$name" && rm -f -- "$marks/$name.partial" ||
     fail "cannot record $name as staged"
   say "$name: downloaded, checked and unpacked"
 }
@@ -653,7 +662,7 @@ step_stage() {
   say "images at $image_tag: pulled"
   # The graph's read-only image and its volume, as next-release.sh makes them, starting
   # no graph: the commit's own copy, which is on main (verify_release).
-  env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" \
+  env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" COMPOSE_FILE="$compose_files" \
     bash -- "$tree/deploy/graphdb/next-release.sh" fill >/dev/null 2>&1 || fail 'could not fill the graph'
   say "graph release $release: filled"
   # One at a time: each build takes much of the host's memory.
