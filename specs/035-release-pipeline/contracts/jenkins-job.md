@@ -11,7 +11,8 @@ order, the approval (`input`), what is archived and the run's mail. Every check 
 request to a server is a script in this repository with its own spec, which a stage runs
 on one line: `deploy/release/check-release.sh` (Check), `deploy/release/remote-step.sh`
 (each step sent to a server, polling `status` for the long ones),
-`tools/release-check/smoke.ts`, `npm run e2e:release`, and the load test's script. A stage
+`deploy/release/release-checks.sh` (`tools/release-check/smoke.ts`, `npm run e2e:release`
+and the external-link report, in Playwright's image), and the load test's script. A stage
 that needs more than a line of shell gets a script instead. `deploy/release/Jenkinsfile.spec.ts`
 holds the file to this, its parameters and credential ids to this contract, and its stages
 to the order below; Jenkins' own declarative linter needs a Jenkins server, and is run

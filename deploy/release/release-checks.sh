@@ -1,0 +1,120 @@
+#!/bin/bash
+# The checks run against a server once its switch is done (spec 035 T029, research
+# R8, R11): what deploy/release/Jenkinsfile's checks stages run, one mode a line.
+#
+#     release-checks.sh <smoke|suite|external-links> <release> <commit>
+#
+#   smoke           tools/release-check/smoke.ts: a minute's checks of the switch
+#   suite           the release checks (`npm run e2e:release`), all but the
+#                   external-link report: these gate the run
+#   external-links  e2e/release/external-links.spec.ts alone: a report for a
+#                   person, run apart so the job marks it unstable at worst
+#
+# Settings, from the job's credentials (contracts/jenkins-job.md):
+#   SITE  `<site name> <origin address>`: the checks ask for the site by its
+#         name, sent to the origin's address past the edge (research R9)
+#   WORK  the run's folder; the commit's tree is made in it once, and each mode's
+#         reports are left in WORK/<mode> for the job to archive
+#
+# Everything runs from a tree of the commit (the checks read the release's
+# announcement and the analysis examples from it), in Playwright's own image at
+# the version the commit's release-verification workflow names (which
+# tools/workflows.spec.ts holds to package.json's), as the job's own user, so the
+# job needs git and docker only. Exits with the checks' own code; 2 on a usage
+# error.
+set -euo pipefail
+
+usage() {
+  echo "usage: release-checks.sh <smoke|suite|external-links> <release> <commit>; $*" >&2
+  exit 2
+}
+[ $# -eq 3 ] || usage 'three arguments'
+mode="$1"
+release="$2"
+commit="$3"
+[[ $mode =~ ^(smoke|suite|external-links)$ ]] || usage "no mode $mode"
+[[ $release =~ ^[1-9][0-9]{0,3}$ ]] || usage "$release is not a release number"
+[[ $commit =~ ^[0-9a-f]{40}$ ]] || usage 'the commit is not 40 lower-case hex characters'
+[ -n "${SITE:-}" ] || usage 'SITE is not set'
+[ -n "${WORK:-}" ] || usage 'WORK is not set'
+read -r site address extra <<<"$SITE" || true
+[[ ${site:-} =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
+  usage 'SITE does not start with a site name'
+[[ ${address:-} =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$|^[0-9a-f:]+$ ]] || usage "SITE's address is not an IP address"
+[ -z "${extra:-}" ] || usage 'SITE is `<site name> <origin address>`, nothing more'
+
+mkdir -p -- "$WORK"
+work="$(cd -- "$WORK" && pwd)"
+tree="$work/tree"
+out="$work/$mode"
+
+# The commit's tree, once per run: the job's own repository, which the Check stage
+# fetched the commit into.
+if [ "$(git -C "$tree" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
+  rm -rf -- "$tree"
+  git worktree prune
+  git worktree add --quiet --detach -- "$tree" "$commit" || {
+    echo "checks: cannot make a tree at $commit" >&2
+    exit 1
+  }
+fi
+
+# Playwright's image, as the commit's release-verification workflow names it.
+image="$(sed -nE 's/^ *image: ([a-z0-9.-]+(\/[a-z0-9.-]+)*\/playwright:v[0-9]+\.[0-9]+\.[0-9]+-[a-z]+) *$/\1/p' -- \
+  "$tree/.github/workflows/release-verification.yml")"
+[ "$(wc -l <<<"$image")" -eq 1 ] && [ -n "$image" ] || {
+  echo "checks: the commit's release-verification workflow names no one Playwright image" >&2
+  exit 1
+}
+
+rm -rf -- "$out"
+mkdir -p -- "$out"
+# The job's own user, so what the checks write is the job's to archive and remove.
+run() {
+  docker run --rm --ipc=host \
+    --user "$(id -u):$(id -g)" \
+    --env HOME=/tmp \
+    --env CI=1 \
+    --env "SITE_ADDRESS=$address" \
+    --env "E2E_BASE_URL=https://$site" \
+    --env "E2E_SITE_ADDRESS=$address" \
+    --env PLAYWRIGHT_JSON_REPORT=/out/report.json \
+    --volume "$tree:/work" \
+    --volume "$out:/out" \
+    --workdir /work \
+    -- "$image" "$@"
+}
+
+echo "checks: $mode, release $release, https://$site at its origin"
+case "$mode" in
+  smoke)
+    run node tools/release-check/smoke.ts --base "https://$site" --release "$release"
+    ;;
+  suite | external-links)
+    # Every release check but the external-link report, or that report alone.
+    mapfile -t specs < <(cd -- "$tree" && find e2e/release -maxdepth 1 -name '*.spec.ts' | sort)
+    selected=()
+    for spec in "${specs[@]}"; do
+      if [ "$spec" = e2e/release/external-links.spec.ts ]; then
+        [ "$mode" = suite ] || selected+=("$spec")
+      else
+        [ "$mode" = external-links ] || selected+=("$spec")
+      fi
+    done
+    [ "${#selected[@]}" -gt 0 ] || {
+      echo "checks: no release check to run for $mode" >&2
+      exit 1
+    }
+    code=0
+    run bash -c '[ -d node_modules ] || npm ci --no-audit --no-fund >/dev/null; exec npx playwright test --project=release --output=/out/results "$@"' \
+      checks "${selected[@]}" || code=$?
+    # The reports, wherever the run left them, for the job to keep.
+    for report in playwright-report external-link-report; do
+      if [ -d "$tree/$report" ]; then
+        cp -R -- "$tree/$report" "$out/"
+        rm -rf -- "${tree:?}/$report"
+      fi
+    done
+    exit "$code"
+    ;;
+esac

@@ -59,11 +59,26 @@ pipeline {
         }
       }
     }
+
+    // Smoke tests, then the release checks: either failing ends the run before any
+    // approval. The external-link report is a person's to read, so it can mark the
+    // run unstable but never fail it.
+    stage('dev checks') {
+      steps {
+        withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
+          catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE') {
+            sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+          }
+        }
+      }
+    }
   }
 
   post {
     always {
-      archiveArtifacts artifacts: 'release-run/**', allowEmptyArchive: true
+      archiveArtifacts artifacts: 'release-run/**', excludes: 'release-run/*/tree/**', allowEmptyArchive: true
     }
     failure {
       script {

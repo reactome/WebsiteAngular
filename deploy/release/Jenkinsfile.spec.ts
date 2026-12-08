@@ -132,9 +132,9 @@ function problems(text: string, contract: string): string[] {
     out.push('no mail to NOTIFY on failure');
   if (!/archiveArtifacts/.test(code)) out.push('nothing archived');
 
-  // The stages, in the contract's order (so far: Check, then dev).
+  // The stages, in the contract's order (so far: Check, dev, dev checks).
   const order = stages(code).map((stage) => stage.name);
-  const expected = ['Check', 'dev'];
+  const expected = ['Check', 'dev', 'dev checks'];
   if (order.join(', ') !== expected.join(', '))
     out.push(`stages ${order.join(', ')}, not ${expected.join(', ')}`);
   for (const stage of stages(code)) {
@@ -145,6 +145,31 @@ function problems(text: string, contract: string): string[] {
       if (!/deploy\/release\/check-release\.sh/.test(stage.body))
         out.push('Check does not run check-release.sh');
       if (sends.length) out.push('Check sends a step to a server');
+    }
+    if (stage.name === 'dev checks') {
+      const modes = [
+        ...stage.body.matchAll(/release-checks\.sh ([a-z-]+) "\$RELEASE" "\$COMMIT"/g),
+      ].map((m) => m[1]);
+      if (modes.join(' ') !== 'smoke suite external-links')
+        out.push(`dev checks run ${modes.join(' ') || 'nothing'}, not smoke suite external-links`);
+      if (!/credentialsId: 'release-dev-site'/.test(stage.body))
+        out.push("dev checks are not of dev's site");
+      if (/release-production/.test(stage.body)) out.push('dev checks name production');
+      if (sends.length) out.push('dev checks send a step to a server');
+      // The gate: smoke and the suite outside any catchError; the external-link
+      // report alone inside one that marks the run unstable, never failed.
+      const caught = [...stage.body.matchAll(/catchError\(([^)]*)\)\s*\{([^}]*)\}/g)];
+      const lenient = caught.map((m) => m[2] ?? '').join('\n');
+      for (const gating of ['smoke', 'suite']) {
+        if (lenient.includes(`release-checks.sh ${gating} `))
+          out.push(`dev checks' ${gating} cannot fail the run`);
+      }
+      if (!lenient.includes('release-checks.sh external-links '))
+        out.push('the external-link report can fail the run');
+      for (const [, settings = ''] of caught) {
+        if (!/buildResult: 'UNSTABLE'/.test(settings) || !/stageResult: 'UNSTABLE'/.test(settings))
+          out.push(`a catchError that is not unstable at worst: ${settings}`);
+      }
     }
     if (stage.name === 'dev') {
       if (sends.join(' ') !== 'check stage switch')
@@ -181,7 +206,9 @@ describe('the check itself', () => {
 
   it('refuses the dev stage before Check', () => {
     const moved = jenkinsfile.replace(dev, '\n').replace('  stages {\n', `  stages {${dev}`);
-    expect(problems(moved, contract)).toContain('stages dev, Check, not Check, dev');
+    expect(problems(moved, contract)).toContain(
+      'stages dev, Check, dev checks, not Check, dev, dev checks'
+    );
   });
 
   it('refuses a host, an address, a user at a host and a bucket', () => {
@@ -224,6 +251,28 @@ describe('the check itself', () => {
       "string(name: 'HOST', defaultValue: ''),\n    booleanParam(name: 'NEW_BASELINE'"
     );
     expect(problems(extra, contract).some((p) => p.startsWith('parameters '))).toBe(true);
+  });
+
+  it('refuses the external-link report in the gating invocation, or the suite caught', () => {
+    const external =
+      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n          }\n';
+    const gating = swap(
+      external,
+      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n'
+    );
+    expect(problems(gating, contract)).toContain('the external-link report can fail the run');
+    const suiteCaught = swap(
+      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"\'\n',
+      '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"\'\n          }\n'
+    );
+    expect(problems(suiteCaught, contract)).toContain("dev checks' suite cannot fail the run");
+    const failing = swap(
+      "catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE')",
+      "catchError(buildResult: 'FAILURE', stageResult: 'UNSTABLE')"
+    );
+    expect(
+      problems(failing, contract).some((p) => p.startsWith('a catchError that is not unstable'))
+    ).toBe(true);
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {

@@ -1,0 +1,161 @@
+// @vitest-environment node
+//
+// deploy/release/release-checks.sh (spec 035 T029): the checks run against a
+// server after its switch, from a tree of the commit, in Playwright's image. docker
+// is a stand-in on PATH that logs what it was asked to run; git is git, in a
+// repository here standing for the job's workspace.
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterAll, describe, expect, it } from 'vitest';
+
+const SCRIPT = join(import.meta.dirname, 'release-checks.sh');
+const scratch = mkdtempSync(join(tmpdir(), 'release-checks-'));
+afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+const bin = join(scratch, 'bin');
+mkdirSync(bin);
+// docker: logs its arguments one per line, then a blank line; for a test run it
+// leaves the reports a run would, and exits STUB_CODE.
+writeFileSync(
+  join(bin, 'docker'),
+  `#!/bin/bash
+printf '%s\\n' "$@" '' >>"$STUB_CALLS"
+for arg in "$@"; do
+  case "$arg" in *:/work) tree="\${arg%:/work}" ;; esac
+done
+case "$*" in *'playwright test'*) mkdir -p "$tree/playwright-report" "$tree/external-link-report" && touch "$tree/playwright-report/index.html" ;; esac
+exit "\${STUB_CODE:-0}"
+`
+);
+chmodSync(join(bin, 'docker'), 0o755);
+
+const IMAGE = 'registry.example/playwright:v1.65.1-resolute';
+const workspace = join(scratch, 'workspace');
+mkdirSync(join(workspace, 'e2e/release'), { recursive: true });
+mkdirSync(join(workspace, '.github/workflows'), { recursive: true });
+for (const spec of ['content-currency', 'external-links', 'new-doi']) {
+  writeFileSync(join(workspace, `e2e/release/${spec}.spec.ts`), '\n');
+}
+writeFileSync(
+  join(workspace, '.github/workflows/release-verification.yml'),
+  `jobs:\n  verify:\n    container:\n      image: ${IMAGE}\n`
+);
+const git = (...args: string[]) =>
+  execFileSync('git', args, {
+    cwd: workspace,
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example',
+    },
+  }).trim();
+git('init', '--quiet', '--initial-branch=main');
+git('add', '.');
+git('commit', '--quiet', '-m', 'release');
+const commit = git('rev-parse', 'HEAD');
+
+let runs = 0;
+function run(args: string[], env: Record<string, string> = {}) {
+  const dir = join(scratch, `run-${++runs}`);
+  mkdirSync(dir);
+  const calls = join(dir, 'calls.log');
+  const result = spawnSync('bash', [SCRIPT, ...args], {
+    cwd: workspace,
+    encoding: 'utf8',
+    timeout: 30_000,
+    env: {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: scratch,
+      SITE: 'dev.example 203.0.113.7',
+      WORK: join(dir, 'work'),
+      STUB_CALLS: calls,
+      ...env,
+    },
+  });
+  const runsOf = existsSync(calls)
+    ? readFileSync(calls, 'utf8')
+        .split('\n\n')
+        .filter(Boolean)
+        .map((one) => one.split('\n'))
+    : [];
+  return {
+    code: result.status,
+    out: result.stdout,
+    err: result.stderr,
+    runs: runsOf,
+    work: join(dir, 'work'),
+  };
+}
+
+describe('release-checks.sh', () => {
+  it('runs the smoke tests from the commit, at the origin under the site name', () => {
+    const { code, err, runs: asked } = run(['smoke', '99', commit]);
+    expect(err).toBe('');
+    expect(code).toBe(0);
+    expect(asked).toHaveLength(1);
+    const args = asked[0] ?? [];
+    expect(args.slice(args.indexOf(IMAGE))).toEqual([
+      IMAGE,
+      'node',
+      'tools/release-check/smoke.ts',
+      '--base',
+      'https://dev.example',
+      '--release',
+      '99',
+    ]);
+    expect(args).toContain('SITE_ADDRESS=203.0.113.7');
+  });
+
+  it('gates on every release check but the external-link report', () => {
+    const { code, runs: asked, work } = run(['suite', '99', commit]);
+    expect(code).toBe(0);
+    const args = asked[0] ?? [];
+    const specs = args.filter((arg) => arg.startsWith('e2e/release/'));
+    expect(specs).toEqual(['e2e/release/content-currency.spec.ts', 'e2e/release/new-doi.spec.ts']);
+    expect(args).toContain('E2E_BASE_URL=https://dev.example');
+    expect(args).toContain('E2E_SITE_ADDRESS=203.0.113.7');
+    expect(existsSync(join(work, 'suite/playwright-report/index.html'))).toBe(true);
+    expect(existsSync(join(work, 'tree/playwright-report'))).toBe(false);
+  });
+
+  it('runs the external-link report alone', () => {
+    const { runs: asked, work } = run(['external-links', '99', commit]);
+    const specs = (asked[0] ?? []).filter((arg) => arg.startsWith('e2e/release/'));
+    expect(specs).toEqual(['e2e/release/external-links.spec.ts']);
+    expect(existsSync(join(work, 'external-links/external-link-report'))).toBe(true);
+  });
+
+  it("exits with the checks' own code, keeping their reports", () => {
+    const { code, work } = run(['suite', '99', commit], { STUB_CODE: '1' });
+    expect(code).toBe(1);
+    expect(existsSync(join(work, 'suite/playwright-report/index.html'))).toBe(true);
+  });
+
+  it('refuses what it is not given right, running nothing', () => {
+    for (const [args, env] of [
+      [['lint', '99', commit], {}],
+      [['suite', '099', commit], {}],
+      [['suite', '99', 'main'], {}],
+      [['suite', '99', commit], { SITE: 'dev.example' }],
+      [['suite', '99', commit], { SITE: 'dev.example not-an-address' }],
+      [['suite', '99', commit], { SITE: 'dev.example 203.0.113.7 more' }],
+      [['suite', '99', commit], { SITE: 'https://dev.example/ 203.0.113.7' }],
+    ] as [string[], Record<string, string>][]) {
+      const { code, runs: asked } = run(args, env);
+      expect(code, `${args.join(' ')} ${JSON.stringify(env)}`).toBe(2);
+      expect(asked).toEqual([]);
+    }
+  });
+});

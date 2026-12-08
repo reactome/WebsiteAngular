@@ -389,6 +389,13 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   (§2), its host key checked against the job's file: a short step answers; a long one is
   polled through `status` until the server records it done (0), failed or interrupted
   (1); a refusal's code (64 to 75) is the script's own.
+- [`release-checks.sh`](release-checks.sh), the checks stage after a switch, one mode a
+  line, each from a tree of the commit in Playwright's image (at the version the commit's
+  release-verification workflow names), the site asked for by its name at its origin's
+  address: `smoke` (`tools/release-check/smoke.ts`), `suite` (`npm run e2e:release`, every
+  release check but the external-link report: either failing ends the run before any
+  approval) and `external-links` (that report alone, which the Jenkinsfile runs under
+  `catchError`, so it marks the run unstable at worst). Each mode's reports are archived.
 
 A stage that needs more than a line of shell gets a script instead;
 [`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's
