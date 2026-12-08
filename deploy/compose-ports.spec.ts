@@ -244,9 +244,14 @@ describe('the ports in docker-compose.yml', () => {
     // service reaches beta's. So every loopback address at one of today's ports
     // in the code a service's image runs must be such a default, for a setting
     // the candidate's configuration gives, or be listed below with its reason.
+    // Every module under a service's folder, its subfolders too; not its specs or
+    // their fixtures.
     const sources = (dir: string) =>
-      readdirSync(join(ROOT, dir))
+      readdirSync(join(ROOT, dir), { recursive: true, encoding: 'utf8' })
         .filter((file) => /\.(ts|js|mjs)$/.test(file) && !/\.spec\./.test(file))
+        .filter(
+          (file) => !file.split('/').some((part) => part === 'fixtures' || part === 'node_modules')
+        )
         .map((file) => `${dir}/${file}`);
     const SOURCES: Record<string, string[]> = {
       // What deploy/site/Dockerfile copies.
@@ -268,9 +273,9 @@ describe('the ports in docker-compose.yml', () => {
       "tools/analysis-gateway/gateway.ts:  reportUpstream = 'http://127.0.0.1:4370',": 'overridden',
     };
     const today = new Set(Object.values(TODAY).map(String));
-    const loopback = /(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/g;
+    const loopback = /(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/gi;
     const fromEnv =
-      /env(?:\.([A-Z_][A-Z0-9_]*)|\[\s*['"`]([A-Z_][A-Z0-9_]*)['"`]\s*\])\s*(?:\|\||\?\?)\s*['"`](?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/;
+      /env(?:\.([A-Z_][A-Z0-9_]*)|\[\s*['"`]([A-Z_][A-Z0-9_]*)['"`]\s*\])\s*(?:\|\||\?\?)\s*['"`](?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/i;
     const defaults: string[] = [];
     const unexplained: string[] = [];
     for (const [service, files] of Object.entries(SOURCES))
