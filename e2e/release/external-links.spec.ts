@@ -67,7 +67,7 @@ test('the external-link report', async ({ request, baseURL }, testInfo) => {
   expect(examples.length, 'example links made from database templates').toBeGreaterThan(20);
 
   const ownHosts = [...OWN_HOSTS, new URL(site).hostname.toLowerCase()];
-  const { outside, own } = gather([...written, ...examples], ownHosts);
+  const { outside, own, people } = gather([...written, ...examples], ownHosts);
   // A floor: the content links to hundreds of other sites, so far fewer means
   // the gathering broke, not that the site stopped linking out.
   expect(outside.length, 'outside links gathered').toBeGreaterThan(300);
@@ -89,7 +89,7 @@ test('the external-link report', async ({ request, baseURL }, testInfo) => {
       if (done % 100 === 0 || done === of) console.log(`  ${done} of ${of}`);
     }
   );
-  const r = report(site, own, results, without);
+  const r = report(site, own, results, without, people);
   const json = JSON.stringify(r, null, 2);
   const text = markdown(r);
 

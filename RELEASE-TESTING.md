@@ -39,7 +39,9 @@ list, or an item here whose row is not marked **human**, fails the build.
 2. **[Review the external-link report](#check-external-links).** The release
    checks write it (`e2e/release/external-links.spec.ts`): every link from
    the site to another site, and one example of each database link the site
-   builds from the release's data, each asked for once. How: open
+   builds from the release's data, each asked for once (never the
+   site itself, and never a person's page: ORCID records and profiles are only
+   counted). How: open
    `external-links.md`, attached to that check in the run's report (and
    written to `external-link-report/` in the checkout that ran it). Right:
    nothing in **Broken** that a reader would miss; where a link is broken or

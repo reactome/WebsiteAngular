@@ -66,6 +66,40 @@ describe('gather', () => {
   });
 });
 
+describe("the site's own hosts and people's pages", () => {
+  it('knows the site with a trailing dot', () => {
+    const { outside, own } = gather(
+      [
+        { url: 'https://reactome.org./x', where: 'a.mdx:1' },
+        { url: 'https://WWW.REACTOME.ORG../', where: 'a.mdx:2' },
+      ],
+      OWN_HOSTS
+    );
+    expect(outside).toEqual([]);
+    expect(own).toHaveLength(2);
+  });
+
+  it("neither asks for nor lists a person's page, but counts them", () => {
+    const { outside, own, people } = gather(
+      [
+        { url: 'https://orcid.org/0000-0000-0000-0000', where: 'a.mdx:1' },
+        { url: 'http://www.orcid.org/0000-0000-0000-0001', where: 'a.mdx:2' },
+        { url: 'https://www.researchgate.net/profile/Someone', where: 'a.mdx:3' },
+        { url: 'https://www.linkedin.com/in/someone', where: 'a.mdx:4' },
+        { url: 'https://scholar.google.com/citations?user=x', where: 'a.mdx:5' },
+        { url: 'https://orcid.org/0000-0000-0000-0000', where: 'b.mdx:1' },
+        { url: 'https://www.researchgate.net/publication/1', where: 'a.mdx:6' },
+      ],
+      OWN_HOSTS
+    );
+    expect(people).toBe(5);
+    expect(own).toEqual([]);
+    expect(outside.map((found) => found.url)).toEqual([
+      'https://www.researchgate.net/publication/1',
+    ]);
+  });
+});
+
 describe('databaseExamples', () => {
   const databases = [
     { displayName: 'UniProt', accessUrl: 'https://www.uniprot.org/uniprotkb/###ID###/entry' },
@@ -200,10 +234,17 @@ describe('isLocal', () => {
       '172.20.0.1',
       '[::1]',
       'intranet',
+      'localhost.',
+      new URL('http://[::ffff:127.0.0.1]/').hostname,
+      new URL('http://[::ffff:10.0.0.1]/').hostname,
+      '[::]',
+      '100.64.0.1',
+      '[fe80::1]',
+      '[fec0::1]',
     ]) {
       expect(isLocal(host), host).toBe(true);
     }
-    for (const host of ['example.org', '172.32.0.1', '8.8.8.8']) {
+    for (const host of ['example.org', '172.32.0.1', '8.8.8.8', '100.128.0.1', '[2001:db8::1]']) {
       expect(isLocal(host), host).toBe(false);
     }
   });
@@ -365,6 +406,45 @@ describe('check', () => {
     });
   });
 
+  it('does not follow a redirect to the site with a trailing dot, or to a person', async () => {
+    for (const to of ['https://reactome.org./', 'https://orcid.org/0000-0000-0000-0000']) {
+      const asked: string[] = [];
+      const result = await check(at('https://a.example/x'), {
+        ...asker(fake({ 'https://a.example/x': { status: 302, location: to } }, asked)),
+        refused: (host) => OWN_HOSTS.includes(host),
+      });
+      expect(result.detail).toMatch(/not followed/);
+      expect(asked).toEqual(['HEAD https://a.example/x']);
+    }
+  });
+
+  it('never asks for a refused first address', async () => {
+    const asked: string[] = [];
+    const result = await check(at('http://127.0.0.1:7474/'), asker(fake({}, asked)));
+    expect(result.outcome).toBe('broken');
+    expect(asked).toEqual([]);
+  });
+
+  it('calls a redirect loop broken', async () => {
+    const result = await check(
+      at('https://a.example/x'),
+      asker(fake({ 'https://a.example/x': { status: 302, location: '/x' } }))
+    );
+    expect(result).toMatchObject({ outcome: 'broken', detail: 'more than 10 redirects' });
+  });
+
+  it('does not ask again with GET where HEAD was refused or told to slow down', async () => {
+    for (const status of [403, 429]) {
+      const asked: string[] = [];
+      const result = await check(
+        at('https://a.example/x'),
+        asker(fake({ 'https://a.example/x': { status } }, asked))
+      );
+      expect(result.outcome).toBe('blocked');
+      expect(asked).toEqual(['HEAD https://a.example/x']);
+    }
+  });
+
   it('calls a refusal of the check blocked', async () => {
     const result = await check(
       at('https://a.example/x'),
@@ -455,16 +535,24 @@ describe('the report', () => {
     },
   ];
   const own = [{ url: 'https://reactome.org/', where: ['e.mdx:1'] }];
-  const r = report('https://site.example', own, results, ['COSMIC'], '2026-12-08T00:00:00Z');
+  const r = report('https://site.example', own, results, ['COSMIC'], 5, '2026-12-08T00:00:00Z');
 
   it('counts each outcome', () => {
-    expect(r.counts).toEqual({ checked: 4, ok: 1, moved: 1, broken: 1, blocked: 1, own: 1 });
+    expect(r.counts).toEqual({
+      checked: 4,
+      ok: 1,
+      moved: 1,
+      broken: 1,
+      blocked: 1,
+      own: 1,
+      people: 5,
+    });
   });
 
   it('lists the broken and the moved with where each was found, and the databases with no example', () => {
     const text = markdown(r);
-    expect(text).toContain('| https://a.example/gone | answered 404 | a.mdx:2; b.mdx:3 |');
-    expect(text).toContain('| https://b.example/old | now https://b.example/new | c.mdx:1 |');
+    expect(text).toContain('| <https://a.example/gone> | answered 404 | a.mdx:2; b.mdx:3 |');
+    expect(text).toContain('| <https://b.example/old> | now https://b.example/new | c.mdx:1 |');
     // A pipe in a cell would end it.
     expect(text).toContain('d.mdx\\|1');
     expect(text).toContain('COSMIC');

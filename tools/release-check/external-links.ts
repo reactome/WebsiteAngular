@@ -45,7 +45,7 @@ export interface Checked extends Found {
 export interface Report {
   generated: string;
   site: string;
-  counts: Record<Outcome | 'own', number> & { checked: number };
+  counts: Record<Outcome | 'own', number> & { checked: number; people: number };
   /** Links to the site itself or to a local address: listed, never requested. */
   own: Found[];
   results: Checked[];
@@ -71,31 +71,62 @@ export function absolute(url: string): URL | null {
   }
 }
 
+/** A URL's host as it is compared: lower case, without the trailing dot a fully qualified name may carry. */
+export function hostOf(url: URL): string {
+  return url.hostname.toLowerCase().replace(/\.+$/, '');
+}
+
 /**
- * The outside links among `links`, each once with everywhere it was found, and
- * apart from them the links to the site's own hosts.
+ * Pages about a person: ORCID records, and profiles on research and
+ * professional networks. The content links to hundreds (each author of a
+ * release note, say); asking for them, and listing which answered, would be
+ * this check handling people's records, which it has no business with. They
+ * are counted, never asked and never listed.
+ */
+export function isPersonPage(url: URL): boolean {
+  const host = hostOf(url).replace(/^www\./, '');
+  const path = url.pathname.toLowerCase();
+  return (
+    host === 'orcid.org' ||
+    host.endsWith('.orcid.org') ||
+    (host === 'researchgate.net' && path.startsWith('/profile/')) ||
+    (host.endsWith('linkedin.com') && path.startsWith('/in/')) ||
+    (/^scholar\.google\./.test(host) && path.startsWith('/citations'))
+  );
+}
+
+/**
+ * The outside links among `links`, each once with everywhere it was found;
+ * apart from them the links to the site's own hosts and local addresses,
+ * listed and not asked; and the number of links to people's pages, neither
+ * asked nor listed.
  */
 export function gather(
   links: { url: string; where: string }[],
   ownHosts: string[]
-): { outside: Found[]; own: Found[] } {
-  const own = new Set(ownHosts.map((host) => host.toLowerCase()));
+): { outside: Found[]; own: Found[]; people: number } {
+  const own = new Set(ownHosts.map((host) => host.toLowerCase().replace(/\.+$/, '')));
   const outside = new Map<string, Found>();
   const ours = new Map<string, Found>();
+  const people = new Set<string>();
   for (const link of links) {
     const url = absolute(link.url);
     if (!url) continue;
     // The fragment is the page's business, not the server's.
     url.hash = '';
     const key = url.href;
-    const into = own.has(url.hostname.toLowerCase()) || isLocal(url.hostname) ? ours : outside;
+    if (isPersonPage(url)) {
+      people.add(key);
+      continue;
+    }
+    const into = own.has(hostOf(url)) || isLocal(url.hostname) ? ours : outside;
     const found = into.get(key) ?? { url: key, where: [] };
     if (!found.where.includes(link.where)) found.where.push(link.where);
     into.set(key, found);
   }
   const sorted = (map: Map<string, Found>) =>
     [...map.values()].sort((a, b) => a.url.localeCompare(b.url));
-  return { outside: sorted(outside), own: sorted(ours) };
+  return { outside: sorted(outside), own: sorted(ours), people: people.size };
 }
 
 /** A ReferenceDatabase as the content service writes it. */
@@ -294,12 +325,15 @@ export function movedTo(from: string, to: string): boolean {
   return host(a) !== host(b) || path(a) !== path(b);
 }
 
+/** Statuses by which a site turns an automated visitor away; 999 is LinkedIn's. */
+const REFUSALS = [401, 403, 429, 999];
+
 /** What a final status says about a link. */
 export function outcomeOf(status: number): Outcome {
   if (status >= 200 && status < 400) return 'ok';
   // Refusals of an automated visitor, which say nothing of whether a reader
   // would get the page: 999 is LinkedIn's.
-  if (status === 401 || status === 403 || status === 429 || status === 999) return 'blocked';
+  if (REFUSALS.includes(status)) return 'blocked';
   return 'broken';
 }
 
@@ -319,19 +353,33 @@ const RESOLVERS = ['doi.org', 'dx.doi.org', 'identifiers.org', 'purl.org', 'yout
 
 /** Whether a host is the machine's own or its network's: never an outside site, never asked. */
 export function isLocal(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  let host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.+$/, '');
+  // An IPv4 address written as IPv6 (::ffff:7f00:1 is 127.0.0.1) is judged as IPv4.
+  const mapped = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(host);
+  if (mapped) {
+    const high = parseInt(mapped[1] ?? '0', 16);
+    const low = parseInt(mapped[2] ?? '0', 16);
+    host = [high >> 8, high & 255, low >> 8, low & 255].join('.');
+  }
   return (
     host === 'localhost' ||
     host.endsWith('.localhost') ||
     (!host.includes('.') && !host.includes(':')) ||
     host === '::1' ||
+    host === '::' ||
     /^(127|10|0)\./.test(host) ||
     /^192\.168\./.test(host) ||
     /^169\.254\./.test(host) ||
     /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
     /^f[cd][0-9a-f]{2}:/.test(host) ||
-    /^fe80:/.test(host)
+    /^fe[89a-f][0-9a-f]:/.test(host)
   );
+  // A name that resolves to a local address is not caught here: that would take
+  // a lookup of every host. The names in the content are public sites'.
 }
 
 /** The most redirects followed for one link. */
@@ -344,7 +392,9 @@ const HOPS = 10;
  */
 export async function check(found: Found, asker: Asker): Promise<Checked> {
   const refused = (url: URL) =>
-    isLocal(url.hostname) || asker.refused?.(url.hostname.toLowerCase()) === true;
+    isLocal(url.hostname) || isPersonPage(url) || asker.refused?.(hostOf(url)) === true;
+  // One deadline for the link, however many redirects and whichever method.
+  const deadline = AbortSignal.timeout(asker.timeoutMs);
   const ask = async (method: 'HEAD' | 'GET') => {
     let url = new URL(found.url);
     for (let hop = 0; ; hop++) {
@@ -352,25 +402,45 @@ export async function check(found: Found, asker: Asker): Promise<Checked> {
         method,
         redirect: 'manual',
         headers: { 'user-agent': asker.userAgent, accept: '*/*' },
-        signal: AbortSignal.timeout(asker.timeoutMs),
+        signal: deadline,
       });
       // Only the answer's head is wanted; a GET of a large file is not read.
       await response.body?.cancel().catch(() => {});
       const location = response.headers.get('location');
       if (response.status < 300 || response.status >= 400 || !location) {
-        return { status: response.status, url: url.href, stopped: false };
+        return { status: response.status, url: url.href, stopped: '' };
       }
       const next = new URL(location, url);
-      if (refused(next) || hop + 1 >= HOPS) {
-        return { status: response.status, url: next.href, stopped: true };
-      }
+      if (refused(next)) return { status: response.status, url: next.href, stopped: 'refused' };
+      if (hop + 1 >= HOPS) return { status: response.status, url: next.href, stopped: 'loop' };
       url = next;
     }
   };
+  // Never the first address either, whatever the caller gathered.
+  if (refused(new URL(found.url))) {
+    return {
+      ...found,
+      outcome: 'broken',
+      status: 0,
+      detail: 'not asked: the site itself, a local address or a person',
+    };
+  }
   try {
     let answer = await ask('HEAD');
-    if (!answer.stopped && answer.status >= 400) answer = await ask('GET');
+    // Again as a GET where the server may not answer HEAD honestly; not where
+    // it refused the check or asked it to slow down, which a GET would only repeat.
+    if (!answer.stopped && answer.status >= 400 && !REFUSALS.includes(answer.status)) {
+      answer = await ask('GET');
+    }
     const finalUrl = answer.url !== found.url ? answer.url : undefined;
+    if (answer.stopped === 'loop') {
+      return {
+        ...found,
+        outcome: 'broken',
+        status: answer.status,
+        detail: `more than ${HOPS} redirects`,
+      };
+    }
     if (answer.stopped) {
       return {
         ...found,
@@ -466,6 +536,7 @@ export function report(
   own: Found[],
   results: Checked[],
   databasesWithoutExample: string[],
+  people = 0,
   generated = new Date().toISOString()
 ): Report {
   const count = (outcome: Outcome) => results.filter((r) => r.outcome === outcome).length;
@@ -479,6 +550,7 @@ export function report(
       broken: count('broken'),
       blocked: count('blocked'),
       own: own.length,
+      people,
     },
     own,
     results,
@@ -527,7 +599,7 @@ export function markdown(r: Report): string {
           '| ---- | ------------ | -------- |',
           ...rows.map(
             (row) =>
-              `| ${cell(row.url)} | ${cell(row.detail ?? String(row.status))} | ${cell(row.where.join('; '))} |`
+              `| <${cell(row.url)}> | ${cell(row.detail ?? String(row.status))} | ${cell(row.where.join('; '))} |`
           ),
           '',
         ]
@@ -537,7 +609,8 @@ export function markdown(r: Report): string {
     '',
     `Checked ${r.generated} for ${r.site}: ${c.checked} outside links; ` +
       `${c.ok} ok, ${c.broken} broken, ${c.moved} moved, ${c.blocked} refused the check; ` +
-      `${c.own} to the site itself or a local address, not asked.`,
+      `${c.own} to the site itself or a local address, not asked; ` +
+      `${c.people} to a person's page (ORCID, profiles), neither asked nor listed.`,
     '',
     'Outside sites flake and turn automated visitors away, so nothing here fails the release ' +
       'checks. A broken link is worth a look in a browser before it is changed.',
@@ -564,7 +637,7 @@ export function markdown(r: Report): string {
           `## Databases with no example (${r.databasesWithoutExample.length})`,
           '',
           'The graph gave no identifier to make an example link of, in what was read of it: ' +
-            r.databasesWithoutExample.join(', ') +
+            r.databasesWithoutExample.map(cell).join(', ') +
             '.',
           '',
         ]
