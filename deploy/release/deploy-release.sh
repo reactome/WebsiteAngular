@@ -153,14 +153,19 @@ mirror() {
       fail "STATE_DIR is not root's alone (owner root, not group or other writable)"
     fi
   done
+  # And everything in it: a file another account could write (an operator's config at
+  # 0666, say) would decide what main is as surely as the folder.
+  if [ -n "$(find "$state/repository.git" \( ! -uid "$ROOT_UID" -o -perm /022 -o -type l \) -print -quit 2>&1)" ]; then
+    fail "the script's repository is not root's alone"
+  fi
   mirror_dir="$state/repository.git"
 }
 
 # git in that repository and nowhere else, reading no configuration but its own (root's
-# home or the system's could redirect the repository), running no hook, replacing no
-# object.
+# home or the system's could redirect the repository), running no hook, and taking no
+# replace ref or graft (either can give main's tip any parent).
 git_() {
-  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 \
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
     git --git-dir="$mirror_dir" -c core.hooksPath=/dev/null -c protocol.allow=never \
     -c protocol.https.allow=always "$@"
 }

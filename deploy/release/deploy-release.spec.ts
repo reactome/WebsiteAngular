@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -442,6 +443,68 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     } finally {
       rmSync(join(scratch, '.gitconfig'));
       rmSync(join(scratch, 'system.gitconfig'));
+    }
+  });
+
+  it.each([
+    ['a replace ref', 'replace'],
+    ['a graft', 'graft'],
+  ])("takes no %s in its repository as main's history", (_, kind) => {
+    settle();
+    publish(manifest(good));
+    expect(step('check').status).toBe(0);
+    // main's tip given the pull request's head as a parent, as git would see it.
+    const tip = git(scratch, '--git-dir', mirror, 'rev-parse', 'refs/deploy-release/main');
+    git(scratch, '--git-dir', mirror, 'fetch', '-q', bare, `${pull}:refs/pull-head`);
+    if (kind === 'replace') {
+      git(scratch, '--git-dir', mirror, 'replace', '--graft', tip, `${tip}^`, pull);
+    } else {
+      const parent = git(scratch, '--git-dir', mirror, 'rev-parse', `${tip}^`);
+      mkdirSync(join(mirror, 'info'), { recursive: true, mode: 0o700 });
+      writeFileSync(join(mirror, 'info/grafts'), `${tip} ${parent} ${pull}\n`, { mode: 0o600 });
+    }
+    try {
+      expect(git(scratch, '--git-dir', mirror, 'merge-base', '--is-ancestor', pull, tip)).toBe('');
+      publish(manifest(pull));
+      const { status, stdout } = step('check');
+      expect(status, stdout).toBe(66);
+      expect(stdout).toContain(`commit ${pull} is not on main's history`);
+    } finally {
+      rmSync(join(mirror, 'info/grafts'), { force: true });
+      spawnSync('/usr/bin/git', ['--git-dir', mirror, 'replace', '-d', tip]);
+    }
+  });
+
+  it('runs no hook its repository holds', () => {
+    settle();
+    publish(manifest(good));
+    expect(step('check').status).toBe(0);
+    const ran = join(scratch, 'hook-ran');
+    // So the fetch writes main's ref again, which runs reference-transaction.
+    git(scratch, '--git-dir', mirror, 'update-ref', '-d', 'refs/deploy-release/main');
+    mkdirSync(join(mirror, 'hooks'), { recursive: true, mode: 0o700 });
+    writeFileSync(join(mirror, 'hooks/reference-transaction'), `#!/bin/sh\ntouch '${ran}'\n`, {
+      mode: 0o700,
+    });
+    try {
+      expect(step('check').status).toBe(0);
+      expect(existsSync(ran)).toBe(false);
+    } finally {
+      rmSync(join(mirror, 'hooks'), { recursive: true, force: true });
+    }
+  });
+
+  it('fails when a file in its repository is writable by others', () => {
+    settle();
+    publish(manifest(good));
+    expect(step('check').status).toBe(0);
+    chmodSync(join(mirror, 'config'), 0o666);
+    try {
+      const { status, stdout } = step('check');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("the script's repository is not root's alone");
+    } finally {
+      chmodSync(join(mirror, 'config'), 0o600);
     }
   });
 
