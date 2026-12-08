@@ -9,6 +9,8 @@ import {
   symlinkSync,
   readdirSync,
   readFileSync,
+  statSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -127,7 +129,7 @@ const stubs: Record<string, string> = {
     // compose, in the folder it is run in: pull and build (an image of a new id, under
     // compose's own name for it); anything else is only logged.
     '  "compose -p")',
-    '    printf "%s\\n" "  in $PWD" >> "$calls"',
+    '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
     '    project="$3"; shift 3',
     '    case "$1" in',
     '      pull) [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1 ;;',
@@ -136,8 +138,11 @@ const stubs: Record<string, string> = {
     '      build)',
     '        n=$(( $(cat "$scratch/built" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$scratch/built"',
     // The image the name held stays, by its id, as docker keeps it.
-    '        mkdir -p "$images" && { [ ! -f "$images/$project-${@: -1}:latest" ] || mv "$images/$project-${@: -1}:latest" "$images/untagged-$n"; }',
-    '        printf "sha256:%064d\\n" "$n" > "$images/$project-${@: -1}:latest" ;;',
+    '        mkdir -p "$images"',
+    // Under the name the script's build file gives, when compose is given it.
+    '        name="$project-${@: -1}:latest"',
+    '        if [[ ${COMPOSE_FILE:-} == *:.deploy-release.build.yml ]]; then name="$(grep -A1 "^  ${@: -1}:" .deploy-release.build.yml | sed -nE "s/^ +image: //p")"; fi',
+    '        printf "sha256:%064d\\n" "$n" > "$images/$name" ;;',
     '    esac',
     '    exit 0 ;;',
     // tag: from a name, or from an id some name holds.
@@ -145,7 +150,10 @@ const stubs: Record<string, string> = {
     '    from="$images/$3"',
     '    [[ $3 == sha256:* ]] && from="$(grep -l "^$3" "$images"/* | head -1)"',
     '    [ -f "$from" ] || exit 1',
-    '    mkdir -p "$(dirname "$images/$4")" && cp "$from" "$images/$4.tmp" && mv "$images/$4.tmp" "$images/$4"',
+    // The image the name held stays, by its id, as docker keeps it.
+    '    mkdir -p "$(dirname "$images/$4")" && cp "$from" "$images/$4.tmp"',
+    '    if [ -f "$images/$4" ] && ! cmp -s "$images/$4" "$images/$4.tmp"; then mv "$images/$4" "$images/untagged-$RANDOM$RANDOM"; fi',
+    '    mv "$images/$4.tmp" "$images/$4"',
     '    exit 0 ;;',
     '  *) exit 2 ;;',
     'esac',
@@ -918,6 +926,13 @@ writeFileSync(join(oldTree, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
 writeFileSync(join(oldTree, '.env'), OLD_ENV);
 writeFileSync(join(oldTree, 'docker-compose.override.yml'), 'services: {}\n');
 writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
+// Its next-release.sh, which a rollback runs once CHECKOUT names it again.
+mkdirSync(join(oldTree, 'deploy/graphdb'), { recursive: true });
+writeFileSync(
+  join(oldTree, 'deploy/graphdb/next-release.sh'),
+  readFileSync(join(work, 'deploy/graphdb/next-release.sh'))
+);
+chmodSync(join(oldTree, 'deploy/graphdb/next-release.sh'), 0o755);
 symlinkSync(oldTree, checkout);
 const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
 const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
@@ -982,10 +997,8 @@ describe('stage (T019)', () => {
       `next-release.sh fill COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
       'docker compose -p candidate build --quiet -- java-library',
       `  in ${tree}`,
-      `docker tag -- candidate-java-library:latest candidate-java-library:${good}`,
       'docker compose -p candidate build --quiet -- pdf-export',
       `  in ${tree}`,
-      `docker tag -- candidate-pdf-export:latest candidate-pdf-export:${good}`,
     ]);
     expect(calls.filter((call) => /\b(up|restart|stop|start|down|systemctl)\b/.test(call))).toEqual(
       []
@@ -1089,7 +1102,9 @@ describe('stage (T019)', () => {
     publish(manifest(good));
     unstage();
     expect(step('stage').status).toBe(0);
+    // As a stage stopped while unpacking leaves it: marked as being staged, not staged.
     rmSync(join(state, 'stage/99/release-files'));
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
     writeFileSync(join(releases, '99/files/half'), '');
     writeFileSync(join(tree, 'docker-compose.yml'), 'changed\n');
     const { status, stdout, calls } = step('stage');
@@ -1102,7 +1117,7 @@ describe('stage (T019)', () => {
     expect(existsSync(join(releases, '99/files/half'))).toBe(false);
   });
 
-  it("puts each built image's serving tag back where it was", () => {
+  it("builds under the commit's name, never touching compose's serving tag", () => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
     unstage();
@@ -1113,9 +1128,9 @@ describe('stage (T019)', () => {
     expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).toBe(
       `${serving}\n`
     );
-    expect(readFileSync(join(scratch, `images/candidate-java-library:${good}`), 'utf8')).not.toBe(
-      `${serving}\n`
-    );
+    expect(existsSync(join(scratch, `images/candidate-java-library:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, `images/candidate-pdf-export:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, 'images/candidate-pdf-export:latest'))).toBe(false);
   });
 
   it.each([
@@ -1129,6 +1144,216 @@ describe('stage (T019)', () => {
     expect(status, stdout).toBe(1);
     expect(stdout).toContain(why);
     expect(existsSync(join(releases, '99'))).toBe(false);
+  });
+
+  it('refuses (68) a folder there that it did not stage, leaving it as it is', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    // As on a server set up by hand: release 99's files there, serving, unrecorded.
+    mkdirSync(join(releases, '99/files'), { recursive: true });
+    writeFileSync(join(releases, '99/files/serving'), '');
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain(
+      "release 99's release-files is there, but was not staged by this script"
+    );
+    expect(existsSync(join(releases, '99/files/serving'))).toBe(true);
+  });
+
+  it("gives each kind its owner, and keeps the analysis folder root's", () => {
+    const other = spawnSync('id', ['-Gn'], { encoding: 'utf8' })
+      .stdout.trim()
+      .split(' ')
+      .find((name) => name !== group);
+    if (!other) return;
+    settle(
+      STAGE_SETTINGS.replace(
+        /^SERVICE_OWNERS=.*$/m,
+        `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${other},files=${user}:${other}`
+      )
+    );
+    publish(manifest(good));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(0);
+    const gid = (path: string) => statSync(path).gid;
+    const primary = gid(releases);
+    expect(gid(join(releases, '99/search'))).toBe(primary);
+    expect(gid(join(releases, '99/files'))).not.toBe(primary);
+    expect(gid(join(releases, '99/analysis/analysis.bin'))).not.toBe(primary);
+    // The folder root's: its owner's file was moved in whole, not written there.
+    expect(gid(join(releases, '99/analysis'))).toBe(primary);
+  });
+
+  it.each([
+    ['.env', 0o664],
+    ['docker-compose.override.yml', 0o646],
+  ])("fails, staging nothing, with the checkout's %s writable by others", (file, mode) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    chmodSync(join(checkout, file), mode);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("is not root's");
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      chmodSync(join(checkout, file), 0o644);
+    }
+  });
+
+  it("drops the tree's override when the checkout no longer has one", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(true);
+    rmSync(join(checkout, 'docker-compose.override.yml'));
+    try {
+      expect(step('stage').status).toBe(0);
+      expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(false);
+    } finally {
+      writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+    }
+  });
+
+  it.each([
+    ['none', '', 'docker-compose.yml:docker-compose.override.yml'],
+    [
+      "dev's",
+      'COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml\n',
+      'docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml',
+    ],
+  ])('pulls and builds with the same compose files, the .env naming %s', (_, line, files) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(0);
+      expect(calls.filter((call) => call.startsWith('  files '))).toEqual([
+        `  files ${files}`,
+        `  files ${files}:.deploy-release.build.yml`,
+        `  files ${files}:.deploy-release.build.yml`,
+      ]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it.each([
+    [
+      'with a comment',
+      'COMPOSE_FILE=docker-compose.yml # local\n',
+      'not files separated by colons',
+    ],
+    ['quoted', 'COMPOSE_FILE="docker-compose.yml"\n', 'not files separated by colons'],
+    [
+      'twice',
+      'COMPOSE_FILE=docker-compose.yml\nCOMPOSE_FILE=docker-compose.yml\n',
+      'more than once',
+    ],
+    ['outside the tree', `COMPOSE_FILE=${scratch}/other/docker-compose.yml\n`, 'outside the tree'],
+    ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
+    ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
+    ['as YAML', 'COMPOSE_FILE: docker-compose.yml\n', 'not files separated by colons'],
+  ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(why);
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it('refuses (68) an analysis file there that it did not stage, before changing the other', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true, mode: 0o755 });
+    writeFileSync(join(releases, '99/analysis/experiments.bin'), 'serving\n');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain("release 99's analysis-experiments is there");
+    expect(existsSync(join(releases, '99/analysis/analysis.bin'))).toBe(false);
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with release <NN>'s folder writable by others, staging nothing", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99'), { mode: 0o775 });
+    chmodSync(join(releases, '99'), 0o775);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with the checkout's .env a link", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const env = join(checkout, '.env');
+    const kept = join(scratch, 'env-kept');
+    writeFileSync(kept, readFileSync(env));
+    rmSync(env);
+    symlinkSync(kept, env);
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("the checkout's .env is not a file");
+    } finally {
+      rmSync(env);
+      writeFileSync(env, readFileSync(kept));
+      rmSync(kept);
+    }
+  });
+
+  it('fails with an existing analysis folder others can write, staging nothing', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true });
+    chmodSync(join(releases, '99/analysis'), 0o777);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's analysis folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it('a stage stopped after staging a file, before its half-done mark went, takes it as staged', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain('release-files: already staged');
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it('refuses (66) two analysis files of one name', () => {
+    settle(STAGE_SETTINGS);
+    const keys = { ...KEYS(), 'analysis-experiments': `${PREFIX}/99/other/analysis.bin` };
+    publish(manifest(good, { keys }));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('the two analysis files have one name');
   });
 
   it.each([
@@ -1146,6 +1371,11 @@ describe('stage (T019)', () => {
       'an unknown kind',
       `search=${user}:${group},analysis=${user}:${group},files=${user}:${group},other=${user}:${group}`,
       'names other',
+    ],
+    [
+      'root',
+      `search=root:root,analysis=${user}:${group},files=${user}:${group}`,
+      "search's owner is root",
     ],
     [
       'a user that does not exist',
@@ -1252,7 +1482,7 @@ describe('switch and rollback (T020)', () => {
       `docker tag -- candidate-pdf-export:${good} candidate-pdf-export:latest`,
       'systemctl restart -- solr',
       `next-release.sh switch COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
-      'docker compose -p candidate up -d --quiet-pull',
+      'docker compose -p candidate up -d --quiet-pull --wait --wait-timeout 600',
       `  in ${checkout}`,
     ]);
     // The record of what served before, for the rollback.
@@ -1355,6 +1585,141 @@ describe('switch and rollback (T020)', () => {
     const again = step('rollback');
     expect(again.status, again.stdout).toBe(0);
     expect(again.stdout).toContain('already rolled back');
+  });
+
+  it('after a rollback that failed part way, the next rollback does it all again', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const failed = step('rollback', { STUB_SYSTEMCTL_FAILS: '1' });
+    expect(failed.status, failed.stdout).toBe(1);
+    const again = step('rollback');
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.stdout).not.toContain('already rolled back');
+    expect(again.calls).toContain('systemctl restart -- solr');
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+  });
+
+  it('staging again the release that serves changes nothing, its override kept', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle(STAGE_SETTINGS);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain('serves from its tree: nothing to stage');
+    expect(existsSync(join(checkout, 'docker-compose.override.yml'))).toBe(true);
+    expect(calls.filter((call) => /^docker compose|worktree/.test(call))).toEqual([]);
+  });
+
+  it("rolls back without the graph's rollback when the switch never started it, restarting Tomcat", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    // As a switch stopped after moving the links, before the graph's switch.
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8')
+        .replace('state=switched', 'state=switching')
+        .replace('graph=started', 'graph=')
+    );
+    const { status, stdout, calls } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+    expect(calls).toContain('systemctl restart -- tomcat9');
+  });
+
+  it("restarts Tomcat when the graph's switch failed, so it reads the analysis files moved back", () => {
+    serveOld();
+    const { status, calls } = step('switch', { STUB_GRAPH_FAILS: '1' });
+    expect(status).toBe(1);
+    expect(calls).toContain('systemctl restart -- tomcat9');
+  });
+
+  it('puts back the .env and the images that served', () => {
+    serveOld();
+    mkdirSync(join(scratch, 'images'), { recursive: true });
+    const served = `sha256:${'4'.repeat(64)}`;
+    writeFileSync(join(scratch, 'images/candidate-java-library:latest'), `${served}\n`);
+    expect(step('switch').status).toBe(0);
+    expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).not.toBe(
+      `${served}\n`
+    );
+    writeFileSync(join(oldTree, '.env'), 'changed since\n');
+    expect(step('rollback').status).toBe(0);
+    expect(readFileSync(join(oldTree, '.env'), 'utf8')).toBe(OLD_ENV);
+    expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).toBe(
+      `${served}\n`
+    );
+  });
+
+  it('refuses another switch while one was not finished, keeping the record', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
+    );
+    const kept = readFileSync(record, 'utf8');
+    writeFileSync(record, kept.replace(`commit=${good}`, `commit=${'e'.repeat(40)}`));
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('did not finish: roll it back first');
+  });
+
+  it.each([
+    ['the analysis data a file, not a link', 'input/analysis.bin', 'must be links'],
+    ['the search index a folder, not a link', 'solr-core', 'must be links'],
+  ])('fails, moving nothing, with %s', (_, path, why) => {
+    serveOld();
+    const at = join(serving, path);
+    rmSync(at);
+    if (path === 'solr-core') mkdirSync(at);
+    else writeFileSync(at, 'serving\n');
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it.each([
+    [
+      'a link',
+      () => {
+        rmSync(join(serving, 'results'), { recursive: true });
+        symlinkSync(join(serving, 'old'), join(serving, 'results'));
+      },
+      'ANALYSIS_RESULTS_DIR is not a folder',
+    ],
+    [
+      'one folder deep',
+      () =>
+        settle(SWITCH_SETTINGS.replace(/^ANALYSIS_RESULTS_DIR=.*$/m, 'ANALYSIS_RESULTS_DIR=/var')),
+      'ANALYSIS_RESULTS_DIR is not of its form',
+    ],
+    [
+      '/.',
+      () =>
+        settle(SWITCH_SETTINGS.replace(/^ANALYSIS_RESULTS_DIR=.*$/m, 'ANALYSIS_RESULTS_DIR=/.')),
+      'ANALYSIS_RESULTS_DIR is not of its form',
+    ],
+  ])('fails, emptying nothing, with the results folder %s', (_, make, why) => {
+    serveOld();
+    make();
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(existsSync(join(serving, 'old/analysis/analysis.bin'))).toBe(true);
+  });
+
+  it('refuses a serving link it could not record, before moving anything', () => {
+    serveOld();
+    mkdirSync(join(serving, 'odd+name'));
+    rmSync(join(serving, 'solr-core'));
+    symlinkSync(join(serving, 'odd+name'), join(serving, 'solr-core'));
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('what serves cannot be recorded');
+    expect(readlinkSync(checkout)).toBe(oldTree);
   });
 
   it('refuses a rollback with no record, or for another release, with 68', () => {

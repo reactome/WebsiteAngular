@@ -220,20 +220,29 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
    commit's `docker-compose.yml` must name graph release `<NN>` (else exit 66).
 2. **Its settings.** The serving checkout's `.env`, with `IMAGE_TAG` set to the manifest's
    tag and `RELEASE_FILES_DIR` and `DIAGRAM_FILES_DIR` to the release's folder
-   (`<RELEASES_DIR>/<NN>/files` and its `diagram`), and its `docker-compose.override.yml`,
-   copied into the tree. The checkout itself is only read.
-3. **The images.** `docker compose pull --ignore-buildable` in the tree; the commit's
+   (`<RELEASES_DIR>/<NN>/files` and its `diagram`), and its `docker-compose.override.yml`
+   (or none, if the checkout has none), copied into the tree. Both must be root's and
+   writable by no one else, and not links (else exit 1): compose, run as root, does what
+   they say. The checkout itself is only read.
+3. **The images.** `docker compose pull --ignore-buildable` in the tree, with the compose
+   files the `.env`'s `COMPOSE_FILE` names (plain, unquoted, colon-separated paths in the
+   tree; any other form, or `COMPOSE_PATH_SEPARATOR`, fails the step), else compose's
+   default; the commit's
    `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
-   java-library and pdf-export built one at a time and tagged with the commit
-   (`<project>-<service>:<commit>`), compose's own tag for them put back on the image
-   that serves until the switch moves it.
+   java-library and pdf-export built one at a time under the commit's own name
+   (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
+   under compose's serving name, which only the switch moves.
 4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
    checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
-   release's folder for its kind, owned by that kind's owner: the search index in
-   `<NN>/search`, both analysis files in `<NN>/analysis` under their names in S3, the
-   release's files in `<NN>/files`. The two archives are `.tar`, `.tar.gz` or `.tgz`
-   (else exit 66), unpacked by `tar` running as their owner, never as root. A file staged
-   before with another checksum is refused (exit 68), as it may be what serves.
+   release's folder for its kind: the search index in `<NN>/search` and the release's
+   files in `<NN>/files`, folders of their kinds' owners, unpacked by `tar` running as that
+   owner, never as root; both analysis files in `<NN>/analysis`, a folder root keeps,
+   under their names in S3 (which must differ), each made its owner's in root's download
+   folder and moved in whole. `<NN>` itself is root's alone. The two archives are `.tar`,
+   `.tar.gz` or `.tgz` (else exit 66). `SERVICE_OWNERS` never names root.
+   A file staged before with another checksum is refused (exit 68), as it may be what
+   serves; so is one already there that this script did not stage (a server set up by
+   hand, say): move it away first. All four are checked before any is touched. One a stopped `stage` left half done is made again.
 
 It ends `staged <NN> <tag>`, and records it for the switch.
 
@@ -269,13 +278,25 @@ PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served
 4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
    pdf-export, those that run, and nothing else of beta's.
 
-If anything fails once the first link has moved, it goes back by itself, as `rollback`
-does, and exits 1. Production's first move off the old stack (`OLD_WEB_UNIT`,
-`HOST_GRAPH_UNIT` set) is not done here yet.
+`CHECKOUT`, `SOLR_CORE_DIR` and both analysis links must be links (else exit 1: one that
+is a file or folder would be replaced, and lost); `CHECKOUT`'s folder must be root's;
+`ANALYSIS_RESULTS_DIR` a real folder at least two levels down. The compose runs and
+`next-release.sh` all go through `CHECKOUT`, so they see one project folder. `compose up`
+waits for every service's health check.
+
+The record says where the switch stands (`switching`, `switched`, `rolling-back`,
+`rolled-back`) and whether the graph's switch was started. If anything fails once the
+first link has moved, the switch goes back by itself, as `rollback` does, and exits 1. A
+second `switch` after an interruption finishes the same switch; a switch to another
+release or commit while one is not finished is refused (exit 68): roll it back first.
+Restaging the release that serves changes nothing. Production's first move off the old
+stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 
 `rollback` puts back what the record says served: the links, the images' tags, the kept
-`.env`, `next-release.sh rollback`, `docker compose up -d`, beta's restarts. Both say so and
-change nothing when already done.
+`.env`, `docker compose up -d`, beta's restarts, and the graph through `next-release.sh
+rollback` only if this switch had started the graph's switch (else Tomcat is restarted,
+to read the analysis files moved back). Every part is tried; it is recorded as done only
+when all went through, so a rollback that failed part way is done in full by the next.
 
 ### The long steps, `status` and `cleanup`
 
