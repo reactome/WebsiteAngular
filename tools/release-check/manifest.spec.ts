@@ -137,6 +137,13 @@ describe('a server reading a manifest', () => {
       `${PREFIX}/99/../98/solr/index.tgz`,
       `${PREFIX}/99//index.tgz`,
       `${PREFIX}/99/solr/index tgz`,
+      `${PREFIX}/99/solr/$(id)`,
+      `${PREFIX}/99/solr/a;b`,
+      `${PREFIX}/99/solr/-rf`,
+      `${PREFIX}/99/solr/x\u200btgz`, // invisible
+      `${PREFIX}/99/solr/\u202egzt.x`, // right-to-left override
+      `${PREFIX}/99/..\u2215..\u2215x`, // a slash's look-alike
+      `${PREFIX}/99/%2e%2e/x`,
     ];
     for (const key of cases) {
       const manifest = changed((copy) => {
@@ -146,6 +153,16 @@ describe('a server reading a manifest', () => {
       expect(validate(manifest, DEV), key).toHaveLength(1);
       expect(validate(manifest, DEV)[0], key).toMatch(/^files\[0\]: key /);
     }
+  });
+
+  it('refuses one key for two files, and takes a prefix written with its slash', () => {
+    const shared = changed((copy) => {
+      const files = filesOf(copy);
+      const [, data, experiments] = files;
+      if (data && experiments) experiments['key'] = data['key'];
+    });
+    expect(validate(shared, DEV)).toEqual(['files[2]: key named twice']);
+    expect(validate(written(), { ...DEV, prefix: `${PREFIX}/` })).toEqual([]);
   });
 
   it('refuses an extra field, in the manifest or in a file', () => {
@@ -182,7 +199,10 @@ describe('a server reading a manifest', () => {
       const first = files[0];
       if (first) files.push({ ...first });
     });
-    expect(validate(twice, DEV)).toEqual(['files: solr-index 2 times']);
+    expect(validate(twice, DEV)).toEqual([
+      'files[4]: key named twice',
+      'files: solr-index 2 times',
+    ]);
     const renamed = changed((copy) => {
       const [first] = filesOf(copy);
       if (first) first['name'] = 'shell';
@@ -287,5 +307,38 @@ describe('the command line', () => {
     const result = node('write', '--release', '99');
     expect(result.status).toBe(2);
     expect(result.stderr).toMatch(/^manifest: /);
+    const unknown = node('validate', 'm.json', '--release', '99', '--targt', 'dev');
+    expect(unknown.status).toBe(2);
+    expect(unknown.stderr).toMatch(/unknown option --targt/);
+    const stray = node(
+      'validate',
+      ...['m.json', 'other.json', '--release', '99', '--target', 'dev', '--prefix', PREFIX]
+    );
+    expect(stray.status).toBe(2);
+    const bare = node('write', '--file', 'solr-index');
+    expect(bare.status).toBe(2);
+    expect(bare.stderr).toMatch(/--file solr-index: not <name>=<key>/);
+  });
+
+  it('takes only the manifest as written, and prints what it checked', () => {
+    const file = join(dir, 'manifest.json');
+    const args = ['--release', '99', '--target', 'dev', '--prefix', PREFIX];
+    const text = `${JSON.stringify(written(), null, 2)}\n`;
+    writeFileSync(file, text);
+    const taken = node('validate', file, ...args);
+    expect(taken.status, taken.stderr).toBe(0);
+    expect(taken.stdout).toBe(text);
+    // Read alike by JSON.parse, but not by every reader.
+    for (const variant of [
+      text.replace('"release": 99', '"release": 99.0'),
+      text.replace('"release": 99', '"release": 98,\n  "release": 99'),
+      JSON.stringify(written()),
+    ]) {
+      writeFileSync(file, variant);
+      const refused = node('validate', file, ...args);
+      expect(refused.status, variant.slice(0, 80)).toBe(1);
+      expect(refused.stderr).toMatch(/is not as written/);
+      expect(refused.stdout).toBe('');
+    }
   });
 });

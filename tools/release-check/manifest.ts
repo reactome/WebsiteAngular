@@ -22,7 +22,13 @@
 //
 // The listing is the files' S3 listing as the pipeline gathers it: a JSON array
 // of `{ "key", "bytes", "sha256" }`, the SHA-256 in lower-case hex. Each exits 1
-// naming every problem, 2 on a usage error.
+// naming every problem with what it reads, 2 on a usage error.
+//
+// `validate` takes only the manifest as `write` writes it, byte for byte, and
+// prints it again on success: JSON.parse reads `99.0` as 99 and keeps the last
+// of two keys of one name, so the text a server reads after this check (with
+// jq, say) could differ from what was checked. The server uses what this
+// prints, and nothing else.
 import { readFileSync } from 'node:fs';
 
 /** The files a release's servers need, each named once in every manifest. */
@@ -88,14 +94,15 @@ function folderOf(prefix: string, release: number): string {
 /** What is wrong with a key for release `release` under `prefix`, or null. */
 function keyProblem(key: string, prefix: string, release: number): string | null {
   const folder = folderOf(prefix, release);
-  if (!key.startsWith(folder) || key.length === folder.length)
-    return `is not under the release's prefix (${folder})`;
-  // S3 keeps a key as it is, but a server writes each file under its own name:
-  // nothing that could climb out of a folder, or hide in one.
+  if (!key.startsWith(folder)) return `is not under the release's prefix (${folder})`;
+  // S3 keeps a key as it is, but a server writes each file under its own name and
+  // passes it to commands: letters, digits and `._-` only, no part empty, `.`,
+  // `..` or starting with `-`, so nothing climbs out of a folder, hides in one
+  // (a look-alike or invisible character), or is read as an option or by a shell.
+  if (!/^[A-Za-z0-9._/-]+$/.test(key)) return 'has a character other than A-Z, a-z, 0-9 and ._/-';
   if (key.split('/').some((part) => part === '' || part === '.' || part === '..'))
     return 'has an empty, `.` or `..` part';
-  // eslint-disable-next-line no-control-regex
-  if (/[\s\u0000-\u001f\u007f\\]/.test(key)) return 'has white space, a control character or `\\`';
+  if (key.split('/').some((part) => part.startsWith('-'))) return 'has a part starting with `-`';
   return null;
 }
 
@@ -164,6 +171,7 @@ export function validate(value: unknown, expected: Expected): string[] {
 function fileProblems(files: unknown[], expected: Expected): string[] {
   const problems: string[] = [];
   const seen = new Map<string, number>();
+  const keys = new Set<string>();
   files.forEach((file, index) => {
     const where = `files[${index}]`;
     if (!isRecord(file)) {
@@ -182,6 +190,9 @@ function fileProblems(files: unknown[], expected: Expected): string[] {
           ? keyProblem(key, expected.prefix, expected.release)
           : 'is not text';
       if (problem) problems.push(`${where}: key ${problem}`);
+      // Each file is a different object: one key named twice is a mistake.
+      if (typeof key === 'string' && keys.has(key)) problems.push(`${where}: key named twice`);
+      if (typeof key === 'string') keys.add(key);
     }
     const bytes = file['bytes'];
     if ('bytes' in file && !(Number.isSafeInteger(bytes) && (bytes as number) > 0))
@@ -222,7 +233,9 @@ export function write(inputs: Inputs): { manifest: Manifest } | { problems: stri
     const key = inputs.keys[name];
     const listed = inputs.listing.filter((object) => object.key === key);
     if (listed.length !== 1)
-      problems.push(`${name}: ${key} is ${listed.length ? 'listed twice' : 'not in the listing'}`);
+      problems.push(
+        `${name}: ${key} is ${listed.length ? `listed ${listed.length} times` : 'not in the listing'}`
+      );
     const [object] = listed;
     return { name, key, bytes: object?.bytes ?? 0, sha256: object?.sha256 ?? '' };
   });
@@ -253,6 +266,21 @@ function parseListing(value: unknown): Listed[] {
       throw new Error(`listing[${index}] is not { key, bytes, sha256 }`);
     return { key: object['key'], bytes: object['bytes'], sha256: object['sha256'] };
   });
+}
+
+/** Refuses an option not in `known`, an option without its value, or a stray word. */
+function only(args: string[], known: string[], positional: number): void {
+  let words = 0;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index] ?? '';
+    if (!arg.startsWith('--')) {
+      if (++words > positional) usage(`unexpected ${arg}`);
+      continue;
+    }
+    if (!known.includes(arg.slice(2))) usage(`unknown option ${arg}`);
+    if (index + 1 >= args.length) usage(`${arg} has no value`);
+    index++;
+  }
 }
 
 /** Every value given for `--name`, in order. */
@@ -293,8 +321,14 @@ function fail(problems: string[]): never {
 if (import.meta.main) {
   const [command, ...args] = process.argv.slice(2);
   if (command === 'write') {
+    only(
+      args,
+      ['release', 'target', 'commit', 'image-tag', 'prefix', 'listing', 'file', 'created-by'],
+      0
+    );
     const keys: Partial<Record<FileName, string>> = {};
     for (const pair of options(args, 'file')) {
+      if (!pair.includes('=')) usage(`--file ${pair}: not <name>=<key>`);
       const [name = '', key = ''] = pair.split(/=(.*)/s);
       if (!FILE_NAMES.includes(name as FileName))
         usage(`--file ${name}: not one of ${FILE_NAMES.join(', ')}`);
@@ -307,7 +341,7 @@ if (import.meta.main) {
     try {
       listing = parseListing(JSON.parse(readFileSync(one(args, 'listing'), 'utf8')));
     } catch (error) {
-      usage(error instanceof Error ? error.message : String(error));
+      fail([error instanceof Error ? error.message : String(error)]);
     }
     const [imageTag, ...moreTags] = options(args, 'image-tag');
     if (moreTags.length) usage('--image-tag must be given at most once');
@@ -326,19 +360,23 @@ if (import.meta.main) {
   } else if (command === 'validate') {
     const [file] = args;
     if (file === undefined || file.startsWith('--')) usage('validate <manifest.json> ...');
+    only(args.slice(1), ['release', 'target', 'prefix'], 0);
+    const expected = { release: release(args), target: target(args), prefix: one(args, 'prefix') };
+    let text = '';
     let value: unknown;
     try {
-      value = JSON.parse(readFileSync(file, 'utf8'));
+      text = readFileSync(file, 'utf8');
+      value = JSON.parse(text);
     } catch (error) {
       fail([`${file}: ${error instanceof Error ? error.message : String(error)}`]);
     }
-    const problems = validate(value, {
-      release: release(args),
-      target: target(args),
-      prefix: one(args, 'prefix'),
-    });
+    const problems = validate(value, expected);
     if (problems.length) fail(problems);
-    console.log(`manifest: ${file} is release ${release(args)}'s for ${target(args)}`);
+    const canonical = `${JSON.stringify(value, null, 2)}\n`;
+    if (text !== canonical)
+      fail([`${file} is not as written (a key twice, a number written otherwise, or reformatted)`]);
+    process.stdout.write(canonical);
+    console.error(`manifest: ${file} is release ${expected.release}'s for ${expected.target}`);
   } else {
     usage('write ... | validate <manifest.json> ...');
   }
