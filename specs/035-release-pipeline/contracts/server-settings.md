@@ -13,6 +13,7 @@ quote or `$`).
 | `TARGET`                | `dev` or `production`; must equal the manifest's `target`                                |
 | `CHECKOUT`              | the compose project's checkout                                                           |
 | `COMPOSE_PROJECT`       | its compose project name                                                                 |
+| `REGISTRY`              | the published images' registry and path, as compose's `REGISTRY` (the manifest's check)  |
 | `S3_PREFIX`             | the release's private place in S3: `s3://<bucket>/<release prefix>`, no trailing slash   |
 | `RELEASES_DIR`          | where release-numbered folders are unpacked                                              |
 | `SOLR_CORE_DIR`         | the search index folder Solr serves (a link the switch moves)                            |

@@ -91,6 +91,7 @@ TARGET=<dev or production>
 STATE_DIR=<the state folder>
 S3_PREFIX=s3://<bucket>/<release prefix>
 REPOSITORY=<this public repository's https:// clone address>
+REGISTRY=<the registry and path the published images are under, as compose's REGISTRY>
 ```
 
 The state folder holds the script's record and its own copy of the repository. It is
@@ -145,15 +146,29 @@ replaced objects as its own, and with them its word for what `main` is.
    AWS command line (the server's instance role; no key on the server).
 2. Fetches `main` into its own repository in the state folder (made on first use; it
    refuses one with anything in it another account owns or can write, and reads no
-   system or global git configuration, hook, replace ref or graft), and checks the
-   manifest with `main`'s
-   `tools/release-check/manifest.ts`, in the `node:24` image (the services' base image,
-   on the server once pdf-export is built; pulled by its tag otherwise), with no network. The validator takes the manifest only byte
-   for byte as written and prints it; the script reads only what it printed.
-3. Fetches the manifest's commit and refuses it (exit 66) unless it is on `main`'s history:
-   a pull request's head, which the repository serves by id, is refused.
+   system or global git configuration, hook, replace ref or graft), and takes `main`'s
+   `tools/release-check/manifest.ts` from it: never the checkout's, and never the
+   commit's, which is not yet known to be on `main`.
+3. Reads the commit the manifest names, from the one line a manifest as written has for
+   it (else exit 66), fetches it, and refuses it (exit 66) unless it is on `main`'s
+   history: a pull request's head, which the repository serves by id, is refused, and no
+   image is pulled or run for it.
 4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7).
+   refuses (exit 65) if they differ (§7). So only a commit whose script is the installed
+   copy, byte for byte, chooses an image to pull and run.
+5. Checks the manifest with that validator, run on the node of the release's own
+   content-node image at the commit's tag, `<REGISTRY>/content-node:<commit>` (the image
+   `stage` pulls for the commit; pulled here if the server does not have it yet, and
+   removed again if the manifest is then refused). `REGISTRY` must be the `.env`'s
+   `REGISTRY`, which compose pulls from. The image is refused (exit 66) unless its
+   revision label is that commit, a check that the tag and the image agree, not proof of
+   where the image came from (anyone who can tag images here could set the label). It
+   is run by its id, as nobody: the file mounted read-only, with no network, a read-only
+   root, every capability dropped, no new privileges, and neither the image's entry point
+   nor its node options. The validator takes the manifest only byte for byte as written
+   and prints it; the script reads only what it printed, and refuses it (exit 66) unless
+   the commit printed is the one the image was chosen by. A check that fails without
+   naming a problem fails the step (exit 1) rather than refusing the manifest.
 
 `stage` does the same first.
 
