@@ -107,11 +107,12 @@ earlier step in a form `stage` takes, so for now the pipeline uploads all four t
 - **The experiments file:** no step builds it each release; the same file has served
   every release since 2021. The pipeline uploads the one the release server's analysis
   service reads, so each release still has its own copy and a rollback restores it.
-- **The release's files folder:** the last release step archives it as one `.tgz`, but
-  with the folder under its full path on the release server, which `stage` would unpack
-  as nested folders. The pipeline packs its own, the folder's contents at the archive's
-  top. It is the release's largest file by far (several GB), so R6's disk figures count
-  it.
+- **The release's files folder:** the last release step archives the whole download
+  folder as one `.tgz`, with the folder under its full path on the release server. The
+  servers need only the part of it the stack reads (the diagram files, the EHLD
+  illustrations and their summary, the figures and the Fireworks layouts), about a tenth
+  of the whole; the rest stays on the download site, which `/download/` proxies to. So the
+  pipeline packs those folders alone, at the archive's top.
 
 The pipeline's Check stage runs after that last release step, which also publishes the
 release's download folder to the download site (OQ12).
@@ -265,18 +266,19 @@ but nginx, whose candidate and production images are built from the same commit 
 differ only in the configuration file they copy.
 
 **Disk.** The host has little free disk (OQ8 gives the figure, which stays out of this
-repository). Measured (OQ8): one release's images, graph and files take several times what
-is free there today, so dev's host needs more disk before dev's first release (T018), not
-only `cleanup` afterwards. What a release adds on this host: dev's images at the new tag,
-the graph's base image, its read-only image and filled volume, the search index, the
-analysis files and the files folder, with the previous release's kept until `cleanup`.
-`check` estimates the need from what the previous release took on this host (the images'
-and volume's sizes as Docker reports them, extracted, not as downloaded), plus the
-manifest's file sizes times their measured unpacking factor, times `DISK_MARGIN` (1.2 to
-start), and `stage` refuses below it. Where there is no previous release on the stack
-(production's first staging), the figures measured on dev's host for the same release
-stand in. `cleanup` runs as soon as a release is accepted; beta's own old images are
-pruned by its build. A task measures each part on the host before the first run.
+repository). Measured (OQ8): one release's images, graph and files take more than is free
+there today, so room is made on dev's host (old releases' files and builds removed, or the
+disk grown) before dev's first release (T018); `check` and `stage` say if it is still
+short. What a release adds on this host: dev's images at the new tag, the graph's base
+image, its read-only image and filled volume, the search index, the analysis files and the
+files folder, with the previous release's kept until `cleanup`. `check` estimates the need
+from what the previous release took on this host (the images' and volume's sizes as Docker
+reports them, extracted, not as downloaded), plus the manifest's file sizes times their
+measured unpacking factor, times `DISK_MARGIN` (1.2 to start), and `stage` refuses below
+it. Where there is no previous release on the stack (production's first staging), the
+figures measured on dev's host for the same release stand in. `cleanup` runs as soon as a
+release is accepted; beta's own old images are pruned by its build. A task measures each
+part on the host before the first run.
 
 ## R7. Production's first move off the old stack
 
