@@ -461,7 +461,8 @@ the answers.
   _Answered: SSH is already allowed; 443 needs the rule (T032)._
 - **OQ4.** Which certificate does each origin present under its site's name: dev's, and
   production's (old stack now, new stack after the switch)? (The command is in R9.)
-  _Open: needs T032's rule first._
+  _Answered for dev (its checks skip certificate validation, as R9 plans); production's is
+  read once its rule is in (T032)._
 - **OQ5.** Can Jenkins there run containers (Playwright's image, k6's image), and with what
   memory and disk for its workspace?
   _Answered._
