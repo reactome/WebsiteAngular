@@ -23,8 +23,15 @@ ssh -i <deploy key> <deploy account>@<dev> '99 status; id'          # refused, e
 ssh -i <deploy key> <deploy account>@<dev> '099 status'             # refused, exit 64
 ssh -i <deploy key> <deploy account>@<dev> '99 status extra'        # refused, exit 64
 ssh -i <deploy key> <deploy account>@<dev> '99 reboot'              # refused, exit 64
+ssh -i <deploy key> <deploy account>@<dev> '99  status'             # refused, exit 64
+ssh -i <deploy key> <deploy account>@<dev> '99 status|id'           # refused, exit 64
+ssh -i <deploy key> <deploy account>@<dev> '99 $(id)'               # refused, exit 64
+ssh -i <deploy key> <deploy account>@<dev> "\`id\` status"           # refused, exit 64
+ssh -i <deploy key> <deploy account>@<dev> $'99 status\nid'          # refused, exit 64
 ssh -i <deploy key> -t <deploy account>@<dev>                       # no shell
 ```
+
+Ten hostile forms (the same ten `deploy/release/deploy-release.spec.ts` runs locally).
 
 and from any other machine with the key: the connection is refused. Right: the server's
 log has each request, and only the first ran anything.
@@ -50,16 +57,19 @@ what dev achieves, in a branch) and rerun: the run stops before the approval (SC
 
 ## 5. Rehearse production's first move on dev's host (SC-003)
 
-With the old units' names in dev's settings standing for production's, `ACTION=stage-production`
-against dev, then `switch`, timing from the old graph's stop to the first green smoke test;
-then `rollback`, and see the old units serve again. Right: both under 10 minutes; free
+In dev's settings, set `OLD_WEB_UNIT` and `HOST_GRAPH_UNIT` to stand-in units on dev's
+host (a stand-in web server, and a host graph database at the current release), which
+puts dev's `switch` on R7's first-move path. Run `ACTION=release` and decline the approval,
+timing dev's switch from the stand-in graph's stop to the first green smoke test; then
+`ACTION=rollback-dev`, and see the stand-ins serve again. Right: both under 10 minutes; free
 disk never below the margin; memory never holds two graphs (`docker stats` and the
 host's graph unit's state, read during the switch).
 
 ## 6. Production
 
-Days ahead: `ACTION=stage-production`; `status` shows it staged, the old site still
-serving. On the day: `ACTION=release`; approve after dev's checks; the pipeline checks the
+Days ahead: `ACTION=stage-production` (the release tag need not exist yet); `status` shows it staged, the old site still
+serving. On the day: `ACTION=release`; make the release tag (spec 032's workflow); approve after
+dev's checks; the pipeline checks the
 release tag, switches production, and checks it. Right: production serves `<NN>`, its
 smoke tests and release checks are green, the brief load test passes; then purge the edge
 cache and warm it (printed at the end); later, `ACTION=cleanup-production`.

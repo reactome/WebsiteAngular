@@ -49,7 +49,8 @@ Made by the project's owner, 7 and 8 Dec 2026, and not reopened by this spec:
   research), the first run recording a baseline. This replaces the load test a person
   runs today (RELEASE-TESTING.md, `#check-load-test`).
 - **D9. Past the edge.** The edge (Cloudflare) turns automated runs away. dev and
-  production accept port 443 from the release server only, and the checks map the site's
+  production accept port 443 from the release server directly (a security-group rule,
+  in addition to the edge, which readers still come through), and the checks map the site's
   name to the origin's address, so the name, the certificate and the virtual host stay as
   a reader has them (`E2E_SITE_ADDRESS` already does this).
 - **D10. The release-process document.** The team's internal release document has a
@@ -230,8 +231,11 @@ logged.
   server refuses, saying so, so a changed script is installed deliberately.
 - dev is mid-switch while beta's builds run: beta reads no graph for the switch's length;
   this is expected and short, and beta is a development site.
-- The edge's address rule is missing: the checks fail with "blocked by the site's edge",
-  not as checks that misread a block page.
+- The security-group rule is missing: the direct connection times out, and the checks say
+  so. A check that reaches the edge after all (the name not mapped) fails with "blocked by
+  the site's edge", not as a check that misread the block page.
+- dev's name today answers the analysis calls ReactomeGSA makes for beta's results: those
+  calls keep answering when dev's site takes the name over (research R6).
 - The production approval is given, but the release tag is not on the images: the pipeline
   refuses to deploy production until it is.
 
@@ -253,7 +257,9 @@ logged.
 - **FR-004**: A failed smoke test or release check on dev MUST stop the run before
   production.
 - **FR-005**: Production MUST run the release's write-once tag (spec 032), and the pipeline
-  MUST check the tag names the same images dev was checked with before deploying it.
+  MUST check the tag names the same images dev was checked with (every image but nginx,
+  whose candidate and production images are built from the same commit) before switching
+  production to it.
 - **FR-006**: Two runs MUST never deploy at once.
 - **FR-007**: Every step MUST be safe to run again: a step that is already done says so and
   changes nothing.
@@ -285,7 +291,9 @@ logged.
 - **FR-015**: The deploy script MUST accept exactly a release number and a step name from a
   fixed list, refuse anything else without running it, and log each request.
 - **FR-016**: The deploy script a server runs MUST be the copy a person installed; it MUST
-  refuse to act for a commit whose deploy script differs from the installed one.
+  refuse to act for a commit whose deploy script differs from the installed one, or for a
+  commit not on `main`'s history (checked by the server itself, not taken from the
+  manifest).
 
 **dev and beta**
 
@@ -293,7 +301,8 @@ logged.
   their own server names, sharing one graph container (dev's), the host's analysis service
   and the host's search index.
 - **FR-018**: Deploying either MUST NOT rebuild, restart or remove the other's services,
-  except restarting what reads the graph when dev switches release.
+  except that dev's switch MUST restart beta's services that hold the graph's release in
+  memory, so beta reads the new release too.
 
 **Production's first move**
 
@@ -321,7 +330,8 @@ logged.
 - **FR-025**: Nothing this spec adds MUST name a host beyond the public site names, an
   address, a server path, a bucket, an account, a key, a person or internal process; those
   are Jenkins parameters, credentials, or the server's own settings, written here as
-  placeholders. A check MUST hold this for the files this spec adds, as spec 032's does.
+  placeholders. The public check (spec 032's) MUST scan the files this spec adds, for hosts,
+  addresses and paths; buckets, accounts, keys, people and process are held by review.
 
 ### Key Entities
 
@@ -374,7 +384,7 @@ logged.
 
 - Making the release's data (graph, index, analysis, exports) and publishing the download
   folder.
-- The edge's configuration, beyond asking for the address rule (a setup task).
+- The edge's configuration. The security-group rule is a setup task.
 - Moving Tomcat, Solr or the analysis service into containers.
 - Any change to the old Website repository or its script, which is retired by this spec,
   not edited.

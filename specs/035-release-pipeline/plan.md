@@ -97,12 +97,16 @@ deploy/release/
 ├── deploy-release.sh           # the forced command's script (R4, R5)
 ├── deploy-release.spec.ts      # hostile arguments; steps against fakes
 └── README.md                   # installing the key, the script and its sudo line; the job
-deploy/graphdb/next-release.sh  # fill as its own step; project name and Tomcat unit as settings
+deploy/graphdb/next-release.sh  # fill as its own step; project, ports, units, credentials as settings;
+                                # restarts skip stopped services; rollback never runs two graphs (R5)
 deploy/nginx/
-├── candidate.conf              # dev: production's routing under dev's name (R6)
+├── candidate.conf              # dev: production's routing under dev's name, not indexed (R6)
+├── dev.conf                    # dev's name's block for ReactomeGSA leaves (dev's site answers it)
 ├── site-local-examples/front-door/  # beta's nginx passing dev's name to dev's nginx
 └── test-config.sh              # candidate, and the front-door example
-docker-compose.yml              # every loopback port a setting, today's value the default
+docker-compose.yml              # every port a setting, today's value the default
+.github/workflows/publish-images.yml, tag-release.yml, deploy/release-server/images.spec.ts
+                                # the nginx-candidate image
 tools/release-check/smoke.ts    # the smoke tests (R8), with its spec
 tools/load-test/                # k6 scenarios, thresholds, baseline comparison (R10)
 e2e/release/
@@ -135,8 +139,8 @@ are TypeScript under `tools/` (CLAUDE.md: new code there is TypeScript) and `e2e
 
 ## Complexity Tracking
 
-| Addition                                                             | Why needed                                                         | Simpler alternative rejected because                                                 |
-| -------------------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------ |
-| A second compose project on one host, with ports as settings         | D5: dev and beta share a host                                      | One project for both would serve dev from beta's development build                   |
-| A front-door proxy from beta's nginx to dev's                        | Only one nginx can hold 443                                        | TLS passthrough moves beta's own listeners; one shared config misroutes dev (R6)     |
-| An installed copy of the deploy script, checked against the commit's | The key has no passphrase; a commit must not change what it can do | Running the checkout's script would let any merged commit widen the key's reach (R4) |
+| Addition                                                             | Why needed                                                                       | Simpler alternative rejected because                                                                                                                        |
+| -------------------------------------------------------------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A second compose project on one host, with ports as settings         | D5: dev and beta share a host                                                    | One project for both would serve dev from beta's development build                                                                                          |
+| A front-door proxy from beta's nginx to dev's                        | Only one nginx can hold 443                                                      | TLS passthrough moves beta's own listeners; one shared config misroutes dev (R6)                                                                            |
+| An installed copy of the deploy script, checked against the commit's | The key has no passphrase; what it may ask for must change only through a person | Running the checkout's script would let any commit on `main` widen what the key may ask for; the commit's other code is bounded by `main`'s protection (R4) |

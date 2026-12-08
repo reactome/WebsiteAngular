@@ -47,3 +47,6 @@ R3); read by the deploy script's `check` and `stage`. Field rules are in
 - The server downloads each file, checks `bytes` and `sha256`, and only then unpacks it
   into the release-numbered folder its settings name.
 - dev's manifest and production's differ only in `target` and `imageTag`.
+- Production's `imageTag` may not exist yet when it is staged days ahead: `stage` pulls the
+  commit's images (the same digests), and `switch` refuses until the tag is on every image
+  and on the commit.

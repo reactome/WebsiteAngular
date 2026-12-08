@@ -1,7 +1,7 @@
 # Contract: the Jenkins job
 
 A pipeline job on the release server's Jenkins, reading `deploy/release/Jenkinsfile` from
-this public repository (research R12).
+this public repository's `main`, never from the `COMMIT` parameter (research R4, R12).
 
 ## Parameters
 
@@ -26,10 +26,11 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 | `release-production-site` | secret text     | production's site name and origin address |
 | `release-s3-prefix`       | secret text     | the release's private place in S3         |
 | `release-subscribers`     | secret text     | the subscribers' list; empty: no mail     |
+| `release-load-prefix`     | secret text     | the load baselines' place in S3           |
+| `release-approvers`       | secret text     | the Jenkins group that may approve        |
 | `release-known-hosts`     | secret file     | the two servers' host keys                |
 
-Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file), unlike
-the old script.
+Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file).
 
 ## Stages (for `ACTION=release`)
 
@@ -38,13 +39,15 @@ the old script.
 2. **dev**: `check`, `stage`, `switch` (polled through `status`).
 3. **dev checks**: smoke tests; release checks; external-link report (unstable at worst);
    load test.
-4. **Approval**: `input`, 72-hour timeout, showing the release, the commit and dev's
+4. **Approval**: `input`, open to the approvers' group only, 72-hour timeout, showing the release, the commit and dev's
    results.
-5. **Release tag**: `Release<NN>` on every image, at the commit's digests.
+5. **Release tag**: checks (does not make) `Release<NN>` on every image, at the commit's
+   digests, and the git tag on the commit.
 6. **Production**: `check`, `stage` (skipped as done if staged ahead), `switch`.
 7. **Production checks**: smoke tests (failure: `rollback`, automatically); release checks
-   and brief load test (failure: an `input` asking to keep or roll back).
+   and brief load test (failure: an `input` asking to keep or roll back); the external-link
+   report (unstable at worst).
 8. **Finish**: the subscribers' mail if set; the edge-cache purge and warming printed for a
-   person; the run's mail.
+   person; the run's mail. A failure at any stage mails `NOTIFY` too.
 
 No stage after 4 runs without the approval; the Jenkinsfile spec holds this.

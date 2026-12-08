@@ -29,7 +29,7 @@ Contract: [contracts/release-manifest.md](contracts/release-manifest.md).
 | `release`   | the run's `RELEASE`                                                                                                                                                 |
 | `target`    | `dev` or `production`                                                                                                                                               |
 | `commit`    | the run's `COMMIT`                                                                                                                                                  |
-| `imageTag`  | dev: the commit id; production: `Release<NN>`, whose digests equal the commit's (FR-005)                                                                            |
+| `imageTag`  | dev: the commit id; production: `Release<NN>`, which `stage` may find missing (it pulls the commit's images, the same digests) and `switch` requires (FR-005)       |
 | `files[]`   | `{ name, key, bytes, sha256 }`; `name` from a fixed list (`solr-index`, `analysis-data`, `analysis-experiments`, `release-files`); `key` under the release's prefix |
 | `createdBy` | the Jenkins run's number (no person's name)                                                                                                                         |
 
@@ -54,7 +54,7 @@ What served before the last switch, so `rollback` can restore it:
 | ---------------------- | ------------------------------------------------------------------- |
 | `previous_release`     | the release served before                                           |
 | `previous_image_tag`   | its image tag                                                       |
-| `previous_files`       | its files folder, index folder and analysis file                    |
+| `previous_files`       | its files folder, index folder, analysis data and experiments files |
 | `old_stack`            | `active` when the old web server and graph served (first move only) |
 | `step`, `state`, `log` | the running or last step, `running`/`done`/`failed`, its log's name |
 
