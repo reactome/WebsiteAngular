@@ -1017,8 +1017,9 @@ step_cleanup() {
   switch_settings
   need registry REGISTRY '^([a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?|[a-z0-9-]+:[0-9]+)(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
   read_record || refuse 68 'no switch recorded: nothing to clean up after'
-  [ "${record[release]-}" = "$release" ] && [ "$(target_of "$checkout")" = "${record[tree]-}" ] ||
-    refuse 68 "release $release is not the one serving"
+  [ "${record[release]-}" = "$release" ] && [ "${record[state]-}" = switched ] &&
+    [ "$(target_of "$checkout")" = "${record[tree]-}" ] ||
+    refuse 68 "release $release is not the one serving, switched to and finished"
   mirror "$state"
   commit="${record[commit]}"
   image_tag="${record[image_tag]}"
@@ -1070,7 +1071,7 @@ step_cleanup() {
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
 
   # The graphs of earlier releases, as next-release.sh removes them.
-  next_release "${record[tree]}" cleanup || fail 'next-release.sh cleanup failed'
+  next_release cleanup || fail 'next-release.sh cleanup failed'
   say 'earlier graphs: removed'
 
   # Nothing left to roll back to.
