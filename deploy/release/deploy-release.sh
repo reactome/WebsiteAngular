@@ -1097,6 +1097,9 @@ step_cleanup() {
     newer+=" $name"
     staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
     [ -z "$staged_commit" ] || keep_commits+=("$staged_commit")
+    # Its image tag too (Release<NN> on production), which its images are pulled at.
+    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
+    [ -z "$tag" ] || keep_commits+=("$tag")
   done
   for folder in "$releases"/*; do
     name="${folder##*/}"
@@ -1179,7 +1182,9 @@ step_status() {
   done
   if read_progress; then
     # Running, but nothing holds the lock: the step was killed (a reboot, say).
-    if [ "${progress[state]}" = running ] && flock -n "$state/lock" true 2>/dev/null; then
+    # Read again once the lock was found free: a step that ended in between wrote its end.
+    if [ "${progress[state]}" = running ] && flock -n "$state/lock" true 2>/dev/null &&
+      read_progress && [ "${progress[state]}" = running ]; then
       progress[state]=interrupted
     fi
     say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
@@ -1242,14 +1247,16 @@ long() {
   if [ -n "${DEPLOY_RELEASE_LOCK_FD+set}" ]; then
     fd="$DEPLOY_RELEASE_LOCK_FD"
     unset DEPLOY_RELEASE_LOCK_FD
-    # The child: its end recorded whatever happens next.
-    detached=yes
     # The descriptor is this state folder's lock (the same file, by device and inode,
     # however STATE_DIR is spelled), and held: flock on it succeeds only for the
     # holder's open file, which the child shares.
     [[ $fd =~ ^[0-9]{1,4}$ ]] && [ -e "$state/lock" ] &&
       [ "$(stat -L -c %d:%i -- "/proc/self/fd/$fd" 2>/dev/null)" = "$(stat -c %d:%i -- "$state/lock")" ] &&
       flock -n "$fd" || fail 'not started by a step holding the lock'
+    # The child, holding the lock: its end recorded whatever happens next. (A process
+    # that is not, failing the check above, must not write over the progress of the
+    # step that does.)
+    detached=yes
     lock_fd="$fd"
     write_progress running '' "$$"
     "$1"
