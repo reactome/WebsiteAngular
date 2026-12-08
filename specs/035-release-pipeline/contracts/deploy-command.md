@@ -38,7 +38,7 @@ caller polls `status` until it reports `done` or `failed`.
 | 65   | refused: the installed script differs from the commit's                                                                                                                                                                     |
 | 66   | refused: the manifest is missing, malformed or for another release, or its commit is not on `main` (or, at a production `switch`, has no `Release<NN>` tag), or the content-node image tagged with it was not built from it |
 | 67   | refused: not enough disk (says how much is needed and free)                                                                                                                                                                 |
-| 68   | refused: out of order (for example, `switch` before `stage`)                                                                                                                                                                |
+| 68   | refused: out of order (for example, `switch` before `stage`), or `stage` finding its release's files there already, not as it staged them                                                                                   |
 | 75   | busy: another step is running                                                                                                                                                                                               |
 
 ## Output

@@ -322,6 +322,16 @@ root_folder() {
   fi
 }
 
+# A file root's alone (owner root, writable by no one else, not a link), as $2 says.
+root_file() {
+  local owner mode
+  if [ -L "$1" ] || [ ! -f "$1" ]; then fail "$2 is not a file"; fi
+  read -r owner mode < <(stat -c '%u %a' -- "$1") || fail "cannot read $2"
+  if [ "$owner" != "$ROOT_UID" ] || (((8#$mode & 8#022) != 0)); then
+    fail "$2 is not root's (owner root, not group or other writable)"
+  fi
+}
+
 # SERVICE_OWNERS: search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>,
 # each kind once. Fills `owner_of[<kind>]` with `<uid>:<gid>`, resolved here.
 declare -A owner_of=()
@@ -339,6 +349,8 @@ read_owners() {
     uid="$(getent passwd -- "$user" | cut -d: -f3)" || true
     gid="$(getent group -- "$group" | cut -d: -f3)" || true
     [[ $uid =~ ^[0-9]+$ ]] && [[ $gid =~ ^[0-9]+$ ]] || fail "SERVICE_OWNERS: no user or group for $kind"
+    # Never root: what the archives hold is unpacked as their owner, so as not to be root.
+    [ "$uid" != 0 ] && [ "$gid" != 0 ] || fail "SERVICE_OWNERS: $kind's owner is root"
     owner_of[$kind]="$uid:$gid"
   done
   for kind in search analysis files; do
@@ -377,6 +389,9 @@ read_files() {
     [[ ${file_key[$name]} == "$prefix/$release/"* ]] && [[ /${file_key[$name]}/ != */../* ]] ||
       refuse 66 "$name's key is not under release $release's prefix"
   done
+  # Both analysis files go in one folder under their names in S3.
+  [ "${file_key[analysis-data]##*/}" != "${file_key[analysis-experiments]##*/}" ] ||
+    refuse 66 "the two analysis files have one name"
 }
 
 # docker compose for this project, in the release's tree: its compose file, the
@@ -392,6 +407,7 @@ release_env() {
     [RELEASE_FILES_DIR]="$releases/$release/files"
     [DIAGRAM_FILES_DIR]="$releases/$release/files/diagram"
   )
+  rm -f -- "$2.new"
   {
     while IFS= read -r line || [ -n "$line" ]; do
       if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR)= ]]; then
@@ -447,21 +463,28 @@ make_tree() {
     refuse 66 "commit $commit's docker-compose.yml names graph release ${named:-none}, not $release"
 }
 
-# The images a project builds itself (java-library, pdf-export), tagged with the commit
-# so a switch and a rollback can name them; the serving tag (compose's own name for the
-# image, `latest`) is put back where it was, so nothing serving changes until the switch.
+# The images a project builds itself (java-library, pdf-export), built under the
+# commit's own name (`<project>-<service>:<commit>`, by a compose file of the script's
+# added to the tree's own), never under compose's serving name: nothing serving, nor an
+# interrupted build, can leave `latest` on a release that has not been switched to. The
+# switch moves `latest`.
 build_local() {
-  local service="$1" name="$project-$1" before=''
+  local service="$1" name="$project-$1" files
   if docker image inspect -- "$name:$commit" >/dev/null 2>&1; then
     say "$service: already built"
     return
   fi
-  before="$(docker image inspect -f '{{.Id}}' -- "$name:latest" 2>/dev/null || true)"
-  compose build --quiet -- "$service" >/dev/null 2>&1 || fail "could not build $service"
-  docker tag -- "$name:latest" "$name:$commit" >/dev/null 2>&1 || fail "could not tag $service"
-  if [[ $before =~ ^sha256:[0-9a-f]{64}$ ]]; then
-    docker tag -- "$before" "$name:latest" >/dev/null 2>&1 || fail "could not put back $service's serving image"
+  files="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE=[\"']?([A-Za-z0-9._/:-]*)[\"']?[[:space:]]*\$/\\2/p" -- "$tree/.env" | tail -1)"
+  if [ -z "$files" ]; then
+    files=docker-compose.yml
+    [ ! -f "$tree/docker-compose.override.yml" ] || files+=:docker-compose.override.yml
   fi
+  rm -f -- "$tree/.deploy-release.build.yml"
+  printf 'services:\n  java-library:\n    image: %s\n  pdf-export:\n    image: %s\n' \
+    "$project-java-library:$commit" "$project-pdf-export:$commit" >"$tree/.deploy-release.build.yml" ||
+    fail 'cannot write the build names'
+  COMPOSE_FILE="$files:.deploy-release.build.yml" compose build --quiet -- "$service" >/dev/null 2>&1 ||
+    fail "could not build $service"
   say "$service: built"
 }
 
@@ -470,11 +493,13 @@ build_local() {
 # staged with the same checksum is not fetched again; one staged with another is refused
 # (it may be what serves); a folder left by an interrupted stage is made again.
 stage_file() {
-  local name="$1" kind dest marks="$state/stage/$release" incoming size sum uid gid archive=''
+  local name="$1" kind dest target marks="$state/stage/$release" incoming size sum uid gid archive=''
   kind="$(kind_of "$name")"
   dest="$releases/$release/$kind"
+  target="$dest"
+  [ "$kind" != analysis ] || target="$dest/${file_key[$name]##*/}"
   if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then
-    if { [ "$kind" = analysis ] && [ -f "$dest/${file_key[$name]##*/}" ]; } || { [ "$kind" != analysis ] && [ -d "$dest" ]; }; then
+    if [ -e "$target" ]; then
       say "$name: already staged"
       return
     fi
@@ -483,6 +508,12 @@ stage_file() {
   fi
   if [ -e "$marks/$name" ]; then
     refuse 68 "release $release's $name is staged with other contents: clean it up first"
+  fi
+  # There, but neither staged by this script nor left half done by it: it may be what
+  # serves (a server set up by hand, a state folder made again), so it is left alone.
+  if [ -e "$target" ] || [ -L "$target" ]; then
+    [ -e "$marks/$name.partial" ] ||
+      refuse 68 "release $release's $name is there, but was not staged by this script: move it away first"
   fi
   case "$name:${file_key[$name]}" in
     solr-index:*.tar.gz | solr-index:*.tgz | release-files:*.tar.gz | release-files:*.tgz) archive=-z ;;
@@ -507,12 +538,17 @@ stage_file() {
     refuse 66 "$name's SHA-256 is not the manifest's"
   }
 
+  mkdir -p -m 0700 -- "$marks" && : >"$marks/$name.partial" || fail "cannot record $name as being staged"
   uid="${owner_of[$kind]%%:*}"
   gid="${owner_of[$kind]#*:}"
   if [ "$kind" = analysis ]; then
-    install -d -o "$uid" -g "$gid" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
-    install -o "$uid" -g "$gid" -m 0644 -- "$incoming/$name" "$dest/${file_key[$name]##*/}" ||
-      fail "cannot put $name in place"
+    # The folder root's, the file its owner's: made ready in root's own download folder,
+    # then moved in whole. Root never writes into a folder another account can change
+    # (install, writing there, sets the mode by path, which a link swapped in would
+    # turn on any file).
+    install -d -o "$ROOT_UID" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
+    install -o "$uid" -g "$gid" -m 0644 -- "$incoming/$name" "$incoming/$name.ready" &&
+      mv -f -T -- "$incoming/$name.ready" "$target" || fail "cannot put $name in place"
   else
     rm -rf -- "$dest"
     install -d -o "$uid" -g "$gid" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
@@ -527,7 +563,7 @@ stage_file() {
       }
   fi
   rm -rf -- "$incoming"
-  mkdir -p -m 0700 -- "$marks" && printf '%s\n' "${file_sha[$name]}" >"$marks/$name" ||
+  printf '%s\n' "${file_sha[$name]}" >"$marks/$name" && rm -f -- "$marks/$name.partial" ||
     fail "cannot record $name as staged"
   say "$name: downloaded, checked and unpacked"
 }
@@ -555,9 +591,14 @@ step_stage() {
   make_tree
   # The serving checkout's compose settings and override, the release's own values in
   # its .env: so compose in the tree pulls and builds what the switch will run.
-  [ -f "$checkout/.env" ] || fail 'the checkout has no .env'
+  # Root's alone, as the checkout is (README §5): compose, run as root, does what these
+  # say (which files, which builds), so another account's word must not reach it.
+  root_folder "$checkout/." 'the checkout'
+  root_file "$checkout/.env" "the checkout's .env"
   release_env "$checkout/.env" "$tree/.env" || fail "cannot write the release's .env"
-  if [ -f "$checkout/docker-compose.override.yml" ]; then
+  rm -f -- "$tree/docker-compose.override.yml"
+  if [ -e "$checkout/docker-compose.override.yml" ] || [ -L "$checkout/docker-compose.override.yml" ]; then
+    root_file "$checkout/docker-compose.override.yml" "the checkout's override"
     cp -- "$checkout/docker-compose.override.yml" "$tree/docker-compose.override.yml" ||
       fail 'cannot copy the override'
   fi
@@ -573,7 +614,10 @@ step_stage() {
   build_local java-library
   build_local pdf-export
 
-  [ -d "$releases/$release" ] || mkdir -m 0755 -- "$releases/$release" || fail "cannot make release $release's folder"
+  [ -d "$releases/$release" ] || [ -L "$releases/$release" ] ||
+    mkdir -m 0755 -- "$releases/$release" || fail "cannot make release $release's folder"
+  # Root's alone, whoever made it: root makes and moves things in it.
+  root_folder "$releases/$release" "release $release's folder"
   for name in solr-index analysis-data analysis-experiments release-files; do
     stage_file "$name"
   done

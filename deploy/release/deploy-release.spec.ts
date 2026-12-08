@@ -7,6 +7,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  statSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -110,8 +111,11 @@ const stubs: Record<string, string> = {
     '      build)',
     '        n=$(( $(cat "$scratch/built" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$scratch/built"',
     // The image the name held stays, by its id, as docker keeps it.
-    '        mkdir -p "$images" && { [ ! -f "$images/$project-${@: -1}:latest" ] || mv "$images/$project-${@: -1}:latest" "$images/untagged-$n"; }',
-    '        printf "sha256:%064d\\n" "$n" > "$images/$project-${@: -1}:latest" ;;',
+    '        mkdir -p "$images"',
+    // Under the name the script's build file gives, when compose is given it.
+    '        name="$project-${@: -1}:latest"',
+    '        if [[ ${COMPOSE_FILE:-} == *:.deploy-release.build.yml ]]; then name="$(grep -A1 "^  ${@: -1}:" .deploy-release.build.yml | sed -nE "s/^ +image: //p")"; fi',
+    '        printf "sha256:%064d\\n" "$n" > "$images/$name" ;;',
     '    esac',
     '    exit 0 ;;',
     // tag: from a name, or from an id some name holds.
@@ -926,10 +930,8 @@ describe('stage (T019)', () => {
       `next-release.sh fill COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
       'docker compose -p candidate build --quiet -- java-library',
       `  in ${tree}`,
-      `docker tag -- candidate-java-library:latest candidate-java-library:${good}`,
       'docker compose -p candidate build --quiet -- pdf-export',
       `  in ${tree}`,
-      `docker tag -- candidate-pdf-export:latest candidate-pdf-export:${good}`,
     ]);
     expect(calls.filter((call) => /\b(up|restart|stop|start|down|systemctl)\b/.test(call))).toEqual(
       []
@@ -1033,7 +1035,9 @@ describe('stage (T019)', () => {
     publish(manifest(good));
     unstage();
     expect(step('stage').status).toBe(0);
+    // As a stage stopped while unpacking leaves it: marked as being staged, not staged.
     rmSync(join(state, 'stage/99/release-files'));
+    writeFileSync(join(state, 'stage/99/release-files.partial'), '');
     writeFileSync(join(releases, '99/files/half'), '');
     writeFileSync(join(tree, 'docker-compose.yml'), 'changed\n');
     const { status, stdout, calls } = step('stage');
@@ -1046,7 +1050,7 @@ describe('stage (T019)', () => {
     expect(existsSync(join(releases, '99/files/half'))).toBe(false);
   });
 
-  it("puts each built image's serving tag back where it was", () => {
+  it("builds under the commit's name, never touching compose's serving tag", () => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
     unstage();
@@ -1057,9 +1061,9 @@ describe('stage (T019)', () => {
     expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).toBe(
       `${serving}\n`
     );
-    expect(readFileSync(join(scratch, `images/candidate-java-library:${good}`), 'utf8')).not.toBe(
-      `${serving}\n`
-    );
+    expect(existsSync(join(scratch, `images/candidate-java-library:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, `images/candidate-pdf-export:${good}`))).toBe(true);
+    expect(existsSync(join(scratch, 'images/candidate-pdf-export:latest'))).toBe(false);
   });
 
   it.each([
@@ -1073,6 +1077,89 @@ describe('stage (T019)', () => {
     expect(status, stdout).toBe(1);
     expect(stdout).toContain(why);
     expect(existsSync(join(releases, '99'))).toBe(false);
+  });
+
+  it('refuses (68) a folder there that it did not stage, leaving it as it is', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    // As on a server set up by hand: release 99's files there, serving, unrecorded.
+    mkdirSync(join(releases, '99/files'), { recursive: true });
+    writeFileSync(join(releases, '99/files/serving'), '');
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain(
+      "release 99's release-files is there, but was not staged by this script"
+    );
+    expect(existsSync(join(releases, '99/files/serving'))).toBe(true);
+  });
+
+  it("gives each kind its owner, and keeps the analysis folder root's", () => {
+    const other = spawnSync('id', ['-Gn'], { encoding: 'utf8' })
+      .stdout.trim()
+      .split(' ')
+      .find((name) => name !== group);
+    if (!other) return;
+    settle(
+      STAGE_SETTINGS.replace(
+        /^SERVICE_OWNERS=.*$/m,
+        `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${other},files=${user}:${other}`
+      )
+    );
+    publish(manifest(good));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(0);
+    const gid = (path: string) => statSync(path).gid;
+    const primary = gid(releases);
+    expect(gid(join(releases, '99/search'))).toBe(primary);
+    expect(gid(join(releases, '99/files'))).not.toBe(primary);
+    expect(gid(join(releases, '99/analysis/analysis.bin'))).not.toBe(primary);
+    // The folder root's: its owner's file was moved in whole, not written there.
+    expect(gid(join(releases, '99/analysis'))).toBe(primary);
+  });
+
+  it.each([
+    ['.env', 0o664],
+    ['docker-compose.override.yml', 0o646],
+  ])("fails, staging nothing, with the checkout's %s writable by others", (file, mode) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    chmodSync(join(checkout, file), mode);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("is not root's");
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      chmodSync(join(checkout, file), 0o644);
+    }
+  });
+
+  it("drops the tree's override when the checkout no longer has one", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(true);
+    rmSync(join(checkout, 'docker-compose.override.yml'));
+    try {
+      expect(step('stage').status).toBe(0);
+      expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(false);
+    } finally {
+      writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+    }
+  });
+
+  it('refuses (66) two analysis files of one name', () => {
+    settle(STAGE_SETTINGS);
+    const keys = { ...KEYS(), 'analysis-experiments': `${PREFIX}/99/other/analysis.bin` };
+    publish(manifest(good, { keys }));
+    unstage();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('the two analysis files have one name');
   });
 
   it.each([
@@ -1090,6 +1177,11 @@ describe('stage (T019)', () => {
       'an unknown kind',
       `search=${user}:${group},analysis=${user}:${group},files=${user}:${group},other=${user}:${group}`,
       'names other',
+    ],
+    [
+      'root',
+      `search=root:root,analysis=${user}:${group},files=${user}:${group}`,
+      "search's owner is root",
     ],
     [
       'a user that does not exist',
