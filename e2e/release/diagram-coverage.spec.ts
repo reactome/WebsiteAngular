@@ -55,3 +55,76 @@ test.describe('Every top-level pathway', () => {
     expect(failures, 'top-level pathways that did not draw').toEqual([]);
   });
 });
+
+// The species an inferred pathway is taken from: one the release infers its
+// pathways for, named rather than numbered, so its taxonomy comes from the
+// release too. A species the release curates directly instead (Mycobacterium
+// tuberculosis) has no inferred pathways, and the test then fails, saying so.
+const INFERRED_SPECIES = 'Mus musculus';
+
+interface Species {
+  displayName: string;
+  taxId: string;
+}
+
+interface TopPathway {
+  stId: string;
+  displayName: string;
+  isInferred?: boolean;
+  hasDiagram?: boolean;
+}
+
+// An inferred pathway draws (research R2). The release document asks for one;
+// the code suite draws an inferred species, but from recorded data. This is
+// the release's own: another species' form of a top-level pathway, inferred
+// from human's by this release, with its own diagram.
+test.describe('An inferred pathway', () => {
+  test('of the release draws', async ({ context, request }, testInfo) => {
+    const listed = await request.get('/ContentService/data/species/main');
+    expect(listed.ok(), "the content service listed the release's species").toBe(true);
+    const species = ((await listed.json()) as Species[]).find(
+      (one) => one.displayName === INFERRED_SPECIES
+    );
+    expect(species, `${INFERRED_SPECIES} among the release's species`).toBeDefined();
+    if (!species) return;
+
+    const top = await request.get(`/ContentService/data/pathways/top/${species.taxId}`);
+    expect(top.ok(), `the content service listed ${INFERRED_SPECIES}'s top-level pathways`).toBe(
+      true
+    );
+    const inferred = ((await top.json()) as TopPathway[]).find(
+      (pathway) => pathway.isInferred === true && pathway.hasDiagram === true
+    );
+    // Never a skip: a release with no inferred pathway for a species it infers
+    // for is the failure this is here to find.
+    expect(
+      inferred,
+      `an inferred top-level pathway with a diagram for ${INFERRED_SPECIES}`
+    ).toBeDefined();
+    if (!inferred) return;
+    console.log(`Drawing ${inferred.stId}, inferred for ${INFERRED_SPECIES}`);
+
+    const budget = 90_000;
+    test.setTimeout(walkTimeout(1, 1, budget));
+    const { failures } = await walkPathways(
+      context,
+      [
+        {
+          name: `${inferred.displayName} (${inferred.stId})`,
+          path: `/PathwayBrowser/${inferred.stId}`,
+        },
+      ],
+      {
+        lanes: 1,
+        budget,
+        // The species' own form, not human's it was inferred from.
+        after: (page) =>
+          new URL(page.url()).pathname.includes(inferred.stId)
+            ? null
+            : `drew, but landed on ${page.url()}`,
+      },
+      testInfo
+    );
+    expect(failures, 'the inferred pathway drew').toEqual([]);
+  });
+});
