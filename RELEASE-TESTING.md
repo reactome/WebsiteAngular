@@ -17,25 +17,26 @@ list, or an item here whose row is not marked **human**, fails the build.
 ### First: the automatic release checks
 
 1. **[Run the release checks, and read the result](#check-release-suite).**
-   They no longer run on their own. How: on GitHub, run the **Release
-   verification** workflow (Actions → Release verification → Run workflow) with
-   the address of the site being released as its input; or, from a checkout,
-   `E2E_BASE_URL=https://<site> npm run e2e:release`. The site's edge
-   (Cloudflare) can turn the checks away as automated visitors; a run it blocks
-   fails saying "This run was blocked by the site's edge", and has checked
-   nothing. From a machine that can reach the site's server directly (the
-   server itself, say), add `E2E_SITE_ADDRESS=<the server's address>`
-   (`127.0.0.1` on the server): every request for the site's name then goes to
-   that address, past the edge, under the same name (and the server's
-   certificate is not checked). Do it after the release's
-   announcement is in the repository, and run it from a branch that has it
-   (`main`), because the checks read the new and updated pathways from it. They cover: every top-level pathway draws, every
-   pathway the announcement names opens, every download link works, and the
-   version, news and statistics name the release being served. Right: the run
-   is green, and its log says `Checking N pathways linked from` this release's
-   announcement (if that check was skipped, or names an older announcement, the
-   new pathways were not opened). A red run names the check that failed; ask a developer if the
-   reason is not clear.
+   They no longer run on their own. Run them after the release's announcement
+   is in the repository, from a branch that has it (`main`), because the checks
+   read the new and updated pathways from it. How: from a checkout on a
+   machine that can reach the site's server directly (the server itself, say),
+   `E2E_BASE_URL=https://<site> E2E_SITE_ADDRESS=<the server's IP address> npm run e2e:release`
+   (`127.0.0.1` on the server). `E2E_SITE_ADDRESS` sends every request for the
+   site's name to that address, past the site's edge (Cloudflare), under the
+   same name, and the server's certificate is not checked. Not from GitHub:
+   the edge turns GitHub's runners away as automated visitors (it did on 7
+   Dec), so the **Release verification** workflow is only useful for a site
+   whose edge lets the runners through. A blocked run fails saying "This run
+   was blocked by the site's edge", and has checked nothing. They cover: every
+   top-level pathway draws, every pathway the announcement names opens, every
+   download link works, and the version, news and statistics name the release
+   being served. Right: the run is green, and its log says
+   `Checking N pathways linked from` this release's announcement (if that check was skipped, or
+   names an older announcement, the new pathways were not opened). A red run
+   names the check that failed; ask a developer if the reason is not clear.
+   The release pipeline (spec 035, upcoming) is to run them from a machine
+   beside the site.
 2. **[Review the external-link report](#check-external-links).** The release
    checks write it (`e2e/release/external-links.spec.ts`): every link from
    the site to another site, and one example of each database link the site
@@ -177,8 +178,10 @@ Two suites, because they answer different questions:
   reason.
 - **`npm run e2e:release`** — _is the release right?_ Run after the release
   process has generated the database and published the files, against the site
-  being released: `E2E_BASE_URL=https://<site> npm run e2e:release`, or the
-  **Release verification** workflow, which takes the site as an input.
+  being released, from a machine that can reach its server directly:
+  `E2E_BASE_URL=https://<site> E2E_SITE_ADDRESS=<the server's IP address> npm run e2e:release`
+  (item 1 at the top). The **Release verification** workflow takes the site as
+  an input, but the site's edge turns GitHub's runners away.
 
   It ran nightly against beta until 2026-09-15. A release is a quarterly event,
   so a daily schedule was a poor proxy for one — and that job had not reported
@@ -212,11 +215,11 @@ hand, so `tools/release-testing.spec.ts` now fails when it disagrees.
 
 ## The release as a whole
 
-| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them: the **Release verification** workflow with the site as its input, or `E2E_BASE_URL=https://<site> npm run e2e:release`. The rows marked `e2e/release/` below are only true once this has run green                                                                       |
-| <a id="check-external-links"></a>Links to other sites still lead somewhere                                   | **human** — `e2e/release/external-links.spec.ts` asks for every outside link in the content and one example of each database's link template, politely, and writes a report of the broken and the moved; it fails only when it could not gather links. Whether a broken link is gone or only down for a day, or a moved one worth changing, is a reader's judgement |
-| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **human** — `/ContentService/data/database/info` (name, version, checksum) against `/AnalysisService/database/name` and `/AnalysisService/database/version`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves                                                                   |
+| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them, from a machine that can reach the site's server directly: `E2E_BASE_URL=https://<site> E2E_SITE_ADDRESS=<its IP address> npm run e2e:release` (item 1 above). The **Release verification** workflow is turned away by the site's edge The rows marked `e2e/release/` below are only true once this has run green |
+| <a id="check-external-links"></a>Links to other sites still lead somewhere                                   | **human** — `e2e/release/external-links.spec.ts` asks for every outside link in the content and one example of each database's link template, politely, and writes a report of the broken and the moved; it fails only when it could not gather links. Whether a broken link is gone or only down for a day, or a moved one worth changing, is a reader's judgement                                         |
+| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **human** — `/ContentService/data/database/info` (name, version, checksum) against `/AnalysisService/database/name` and `/AnalysisService/database/version`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves                                                                                                           |
 
 ## Front page
 

@@ -528,12 +528,14 @@ which reads the new and updated pathways from the release announcement.
 - **Figures**: new figures are published to the release's file store with the
   team's own release tooling, which is documented outside this repository.
 - **Verifying a release**: the first item of the list at the top of
-  `RELEASE-TESTING.md`. `E2E_BASE_URL=https://<site> npm run e2e:release`
-  runs the checks that only a finished release can answer — every top-level pathway
-  draws, every download link resolves, the version and news and statistics match
-  what is being served. Run it against a site a release has just been published to;
-  there is a **Release verification** workflow that takes the site as an input. It
-  ran nightly against beta until 2026-09-15, which was a poor proxy for a
+  `RELEASE-TESTING.md`. `npm run e2e:release` runs the checks that only a
+  finished release can answer — every top-level pathway draws, every download
+  link resolves, the version and news and statistics match what is being served.
+  Run it against a site a release has just been published to, from a machine
+  that can reach the site's server directly (`E2E_SITE_ADDRESS`, item 1 there
+  says how): the site's edge turns GitHub's runners away, so the **Release
+  verification** workflow is only useful where it lets them through. It ran
+  nightly against beta until 2026-09-15, which was a poor proxy for a
   quarterly event and had quietly stopped reporting.
 - **Expression data** (the Expression tab, spec 024): the tissue tables are not
   in the repository. `node tools/content-node/snapshot-expression.ts --out <folder>`

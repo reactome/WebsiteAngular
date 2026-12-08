@@ -8,9 +8,9 @@ name: Release verification
 # being served. Those checks fail on a code runner for want of data rather than
 # for want of correctness, which is why they are not in tests.yml.
 #
-# Run it against the deployed site being verified, given as an input. It runs
-# against a deployed site rather than this checkout on purpose: it verifies what
-# was published.
+# It runs against a deployed site, given as an input, rather than this checkout
+# on purpose: it verifies what was published. But see below: a site behind
+# Cloudflare turns this workflow's runners away.
 #
 # It ran nightly against beta until 2026-09-15 and no longer does. A release is a
 # quarterly event, so a daily schedule was a poor proxy for one -- and that job
@@ -24,6 +24,13 @@ name: Release verification
 # protection answered part of the run with its "Access denied" page. A blocked
 # run now fails saying so (e2e/support/release-guard.ts) rather than as a check
 # that misread the edge's page.
+#
+# So this workflow cannot verify a site behind that edge: the release checks
+# must run from a machine that can reach the site's server directly, with
+# E2E_SITE_ADDRESS (RELEASE-TESTING.md item 1), and the release pipeline (spec
+# 035) is to run them there. It stays for a site that lets GitHub's runners
+# through; against one that does not, every check fails saying it was
+# blocked.
 
 on:
   workflow_dispatch:
