@@ -105,9 +105,7 @@ const PATHS = [
   '/home/node/.cache/ms-playwright',
   // Where deploy/release/README.md installs the deploy script (spec 035 T008): a
   // place this repository chooses, the same on every server, not one a server has.
-  '/opt/reactome-deploy-release',
-  // And its sudo line, deploy/release/README.md §4 (T010).
-  '/etc/sudoers.d/reactome-deploy-release',
+  '/opt/reactome-deploy-release/',
   // Beta's defaults in docker-compose.yml, a user's own files, named by any checkout.
   '~/.content-node.env',
   '~/.reactome/',
@@ -120,7 +118,16 @@ const PATHS = [
  * folders, which the deploy script's fixed PATH names, would otherwise let any
  * server's tool under them through (spec 035 T008).
  */
-const EXACT_PATHS = ['/usr/local/sbin', '/usr/local/bin', '/usr/sbin', '/usr/bin', '/usr/bin/git'];
+const EXACT_PATHS = [
+  '/usr/local/sbin',
+  '/usr/local/bin',
+  '/usr/sbin',
+  '/usr/bin',
+  '/usr/bin/git',
+  // The deploy script's folder, and its sudo line (deploy/release/README.md, T010).
+  '/opt/reactome-deploy-release',
+  '/etc/sudoers.d/reactome-deploy-release',
+];
 
 function files(path: string): string[] {
   const full = join(ROOT, path);
@@ -181,7 +188,8 @@ describe('what specs 032 and 035 add is public', () => {
         'proxy to build.internal at 10.1.2.3, files in /usr/local/somewhere/download/99, ' +
           'logs in /home/someone/x, and wiki.example at 127.0.0.1 under /etc/nginx/site-local, ' +
           'or Build.Internal, ~/next-step.sh and /nfs/somewhere/x, ' +
-          'PATH=/usr/sbin:/usr/bin:/usr/local/bin/sync-tool:/usr/binaries'
+          'PATH=/usr/sbin:/usr/bin:/usr/local/bin/sync-tool:/usr/binaries, ' +
+          '/opt/reactome-deploy-release-old and /etc/sudoers.d/reactome-deploy-release.bak'
       )
     ).toEqual([
       'build.internal',
@@ -192,6 +200,8 @@ describe('what specs 032 and 035 add is public', () => {
       '/nfs/somewhere/x',
       '/usr/local/bin/sync-tool',
       '/usr/binaries',
+      '/opt/reactome-deploy-release-old',
+      '/etc/sudoers.d/reactome-deploy-release.bak',
     ]);
   });
 });

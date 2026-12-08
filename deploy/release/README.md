@@ -28,14 +28,15 @@ commit it deploys (that commit's `next-release.sh`, compose file and Dockerfiles
 
 ```sh
 sudo useradd --system --shell /bin/sh --home-dir <deploy-user's home> <deploy-user>
-sudo passwd -l <deploy-user>
 # Its home root's, and empty but for .ssh: the account cannot change its own key
 # line, nor leave a startup file for its shell to read before the forced command runs.
 sudo install -d -o root -g root -m 0755 <deploy-user's home> <deploy-user's home>/.ssh
 ```
 
 Its shell is `/bin/sh`: sshd runs the forced command through the account's shell, and
-bash, run that way, reads the account's `.bashrc` first.
+bash, run that way, reads the account's `.bashrc` first. The home stays root's for the
+same reason: PAM's `pam_env` (with `user_readenv`, as Ubuntu's sshd has it) reads the
+account's `.pam_environment`, which could set `BASH_ENV` for the script.
 
 ## 2. The key line
 
@@ -54,19 +55,26 @@ restrict,from="<the release server's address>",command="/opt/reactome-deploy-rel
   it asked is in `SSH_ORIGINAL_COMMAND`, which the script matches whole against the
   grammar, and never runs.
 
-The server's sshd must not take the caller's environment: `sudo sshd -T | grep -i
--E 'acceptenv|permituserenvironment'` shows `permituserenvironment no`, and `acceptenv`
-names at most `LANG` and `LC_*` (the script sets its own locale). A `BASH_ENV` taken from
-the caller would be read before the script's first line.
+The server's sshd must not take the caller's environment, nor find keys anywhere the
+account can write. Ask it as it applies to this account and this caller (a `Match` block
+can change any of these), with
+`sudo sshd -T -C user=<deploy-user>,addr=<the release server's address>,host=<its name>`:
+
+- `permituserenvironment no`, and `acceptenv` naming at most `LANG` and `LC_*` (the
+  script sets its own locale): a `BASH_ENV` taken from the caller would be read before
+  the script's first line;
+- `authorizedkeysfile` the root-owned file above, `authorizedkeyscommand none`, and no
+  `forcecommand`.
 
 ## 3. The script and its settings
 
 Outside the checkout, root-owned, from the commit the server is about to deploy (a
-commit on `main`):
+commit on `main`: the second command says nothing if it is):
 
 ```sh
 sudo install -d -o root -g root -m 0755 /opt/reactome-deploy-release
-git clone --quiet --no-checkout <the public repository> <a clone of your own>
+git clone --quiet --no-checkout <this public repository's https:// clone address> <a clone of your own>
+git -C <a clone of your own> merge-base --is-ancestor <commit> origin/main || echo 'not on main'
 git -C <a clone of your own> show <commit>:deploy/release/deploy-release.sh > <a file of your own>
 sudo install -o root -g root -m 0755 <that file> /opt/reactome-deploy-release/deploy-release.sh
 sudo install -o root -g root -m 0600 /dev/null /opt/reactome-deploy-release/settings
@@ -81,7 +89,7 @@ for `check`:
 TARGET=<dev or production>
 STATE_DIR=<the state folder>
 S3_PREFIX=s3://<bucket>/<release prefix>
-REPOSITORY=https://<the public repository, reactome/WebsiteAngular>.git
+REPOSITORY=<this public repository's https:// clone address>
 ```
 
 The state folder holds the script's record and its own copy of the repository. It is
@@ -101,26 +109,28 @@ no value in what it prints (that goes to the Jenkins log).
 `sudo visudo -f /etc/sudoers.d/reactome-deploy-release`:
 
 ```text
-<deploy-user> ALL=(root) NOPASSWD: /opt/reactome-deploy-release/deploy-release.sh ^[1-9][0-9]{0\,3} (check|stage|switch|rollback|cleanup|status)$
+<deploy-user> ALL=(root) NOPASSWD: /opt/reactome-deploy-release/deploy-release.sh ^[1-9][0-9]{0,3} (check|stage|switch|rollback|cleanup|status)$
 ```
 
 That is the script's grammar, as sudo 1.9.10 and later read a regular expression in a
-command's arguments (`sudo --version`); the comma is escaped because sudoers reads a bare
-one as the end of the command. With an older sudo, give the path alone with `*`
-for its arguments; the script's root half checks its two words again either way, so the
+command's arguments (`sudo --version`); within one, only `#` would need escaping. Older
+sudo (Ubuntu 22.04 has 1.9.9) refuses the line; there, give the path followed by `*`; the script's root half checks its two words again either way, so the
 sudo line is never what stands between the key and anything else. Keep sudo's default
 `env_reset`: nothing of the deploy account's environment reaches the root half.
 
-Check it as the deploy account: `sudo -n -l` lists that line and nothing else.
+Check it as the deploy account, `sudo -u <deploy-user> sudo -n -l`: besides the
+matching `Defaults`, it lists that command and nothing else.
 
 ## 5. The checkout
 
-The compose project's checkout is root-owned and not writable by the deploy account (or
-anyone else): from `stage` on, root runs what it holds (`next-release.sh`, the compose
-file, the Dockerfiles it builds).
+The compose project's checkout is root's and writable by no one else, and so is every
+folder above it (one an account could write is one it could swap the checkout out of):
+from `stage` on, root runs what it holds (`next-release.sh`, the compose file, the
+Dockerfiles it builds).
 
 ```sh
 sudo chown -R root:root <checkout>
+sudo chmod -R go-w <checkout>
 ```
 
 `check` does not touch the checkout. It fetches `main` and the commit into a bare
@@ -137,7 +147,7 @@ replaced objects as its own, and with them its word for what `main` is.
    system or global git configuration, hook, replace ref or graft), and checks the
    manifest with `main`'s
    `tools/release-check/manifest.ts`, in the `node:24` image (the services' base image,
-   already on the server), with no network. The validator takes the manifest only byte
+   on the server once pdf-export is built; pulled by its tag otherwise), with no network. The validator takes the manifest only byte
    for byte as written and prints it; the script reads only what it printed.
 3. Fetches the manifest's commit and refuses it (exit 66) unless it is on `main`'s history:
    a pull request's head, which the repository serves by id, is refused.
