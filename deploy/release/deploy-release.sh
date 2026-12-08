@@ -736,6 +736,8 @@ step_stage() {
   # The release already serving from its tree (a pipeline run again): the tree is
   # CHECKOUT's, so nothing in it is made again, and nothing is fetched.
   if [ "$(target_of "$checkout")" = "$state/trees/$commit" ]; then
+    [ "$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1/p' -- "$state/trees/$commit/docker-compose.yml")" = "$release" ] ||
+      refuse 66 "commit $commit's docker-compose.yml does not name graph release $release"
     say "release $release at $commit serves from its tree: nothing to stage"
     say ok
     return
@@ -789,7 +791,7 @@ step_stage() {
 # The server record (data-model.md): what served before the last switch, for rollback,
 # and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
 # and moved into place; read as the settings are, never sourced.
-readonly RECORD_KEYS=' release commit image_tag tree state graph previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
 declare -A record=()
 read_record() {
   local line key
@@ -856,8 +858,11 @@ switch_settings() {
   for name in "$state" "$checkout" "$releases" "$envfile" "$solr" "$data_link" "$experiments_link" "$results"; do
     [[ $name/ != */../* ]] && [[ $name/ != */./* ]] || fail 'a path in the settings has a . or .. part'
   done
-  # Production's first move off the old stack is research R7's order, its own task.
-  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ]; then
+  # Production's first move off the old stack is research R7's order, its own task: set
+  # for it, or a host graph database running (next-release.sh would take its unit,
+  # neo4j unless told otherwise, for the graph to go back to).
+  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ] ||
+    systemctl is-active --quiet neo4j 2>/dev/null; then
     not_built 'spec 035 T044: the first move off the old stack'
   fi
   # The serving checkout and the three things Solr and Tomcat read are links the switch
@@ -897,6 +902,7 @@ restart_beta() {
     fi
   done
   [ -n "$failed" ] || say "beta's graph readers restarted"
+  [ -z "$failed" ]
 }
 
 # The serving parts moved to one release: what switch does forward, and rollback back.
@@ -926,12 +932,23 @@ move_serving() {
   [ -n "$ok" ]
 }
 
-# The stack through CHECKOUT, up and healthy (compose waits for each service's health
-# check), and content-node answering $1 (when known).
+# The stack through CHECKOUT, up, and content-node answering $1 (when known). Not
+# compose's --wait: a service the release does not touch that fails its health check
+# would fail every switch and every rollback alike. The smoke tests check the rest.
 up_and_answering() {
   local tries=0 got=''
-  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull --wait --wait-timeout 600) >/dev/null 2>&1 || {
-    say 'the stack did not come up healthy'
+  local services
+  # Every service but the graph, which next-release.sh alone starts and stops: up -d of
+  # a tree whose .env names the graph's profile would otherwise start this project's
+  # graph beside the one a hand-over's rollback started again.
+  services="$(cd -- "$checkout" && docker compose -p "$project" config --services 2>/dev/null | grep -vx graphdb)" &&
+    [ -n "$services" ] || {
+    say 'the stack did not come up'
+    return 1
+  }
+  # shellcheck disable=SC2086 # one service a word; their names have no space
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull -- $services) >/dev/null 2>&1 || {
+    say 'the stack did not come up'
     return 1
   }
   [ -n "$1" ] || return 0
@@ -949,35 +966,81 @@ up_and_answering() {
 # tried; the record says `rolled-back` only once all of them went through, so a rollback
 # that failed part way is done again in full by the next, never called done.
 roll_back() {
-  local ok=yes
+  local ok=yes kept
   [ -n "${record[previous_tree]-}" ] || refuse 68 'no record of what served before'
+  kept="$(kept_env)"
   record[state]=rolling-back
   write_record
-  if [ -f "$state/previous.env" ] && [ -d "${record[previous_tree]}" ]; then
-    cp -- "$state/previous.env" "${record[previous_tree]}/.env" || ok=''
+  if [ -f "$kept" ] && [ -d "${record[previous_tree]}" ]; then
+    cp -- "$kept" "${record[previous_tree]}/.env" || ok=''
+  fi
+  # The graph first, by the copy that switched it, through CHECKOUT pointed at that tree
+  # again (one project folder for every compose run), and only while it is not as it
+  # was before the switch (graph_back, read from the containers): a graph that never
+  # moved is left alone, so next-release.sh's own record, left from an earlier switch,
+  # cannot send it to an older release; one that moved is asked back until it is back.
+  if [ "${record[graph]-}" = started ] && ! graph_back; then
+    from_project="${record[graph_from]-}"
+    if relink "$checkout" "${record[tree]}" && next_release rollback && graph_back; then
+      say 'the graph is back as it was'
+    else
+      say 'the graph is not back as it was before the switch'
+      ok=''
+    fi
   fi
   move_serving "${record[previous_tree]}" "${record[previous_java_library]}" "${record[previous_pdf_export]}" \
     "${record[previous_solr]}" "${record[previous_analysis_data]}" "${record[previous_experiments]}" \
     "${record[previous_current_search]}" "${record[previous_current_analysis]}" "${record[previous_current_files]}" || ok=''
-  # The graph, through the tree that serves again, only if this switch started its
-  # switch: next-release.sh's own record could otherwise send it to an older release.
-  # Its rollback restarts Tomcat; without it, Tomcat is restarted here, so it reads the
-  # analysis files moved back.
-  if [ "${record[graph]-}" = started ]; then
-    next_release rollback || {
-      say 'the graph did not roll back'
-      ok=''
-    }
-  else
-    systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
-  fi
+  # Tomcat, to read the analysis files moved back.
+  systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
   up_and_answering "${record[previous_release]}" || ok=''
-  restart_beta
+  restart_beta || ok=''
   if [ -n "$ok" ]; then
     record[state]=rolled-back
     write_record
+  else
+    # A part that fails each time keeps the record at rolling-back, and every switch
+    # refused, until a person fixes that part and runs rollback again (README §8).
+    say 'a part of the rollback failed: fix it and run rollback again'
   fi
   [ -n "$ok" ]
+}
+
+# The serving .env kept for the rollback of this record's switch: named for it, so a
+# record never pairs with another switch's copy.
+kept_env() { printf '%s/previous-%s-%s.env' "$state" "${record[release]}" "${record[commit]}"; }
+
+# A graph container's state, as `<image>:<running>`, or `none`.
+graph_state() {
+  local got
+  got="$(docker inspect -f '{{.Config.Image}}:{{.State.Running}}' -- "$1-graphdb-1" 2>/dev/null || true)"
+  [[ $got =~ ^[A-Za-z0-9._/:-]+:(true|false)$ ]] || got=none
+  printf '%s' "$got"
+}
+# Whether this project's graph container runs release $1.
+graph_on() { [ "$(graph_state "$project")" = "reactome/graphdb_readonly:Release$1:true" ]; }
+# Whether a graph container ($1) serves as it did ($2, its state before the switch):
+# one that ran runs the same image again; one that did not run (stopped, or none) does
+# not run now, or runs the image it had (next-release.sh's rollback starts the previous
+# release's graph); none recorded for it, it does not run now. next-release.sh stops,
+# never removes, a container it rolls back from.
+served_as_before() {
+  local now before="$2"
+  now="$(graph_state "$1")"
+  case "$before" in
+    *:true) [ "$now" = "$before" ] ;;
+    *:false)
+      [ "$now" = none ] || [[ $now == *:false ]] ||
+        { [ "${now%:*}" = "${before%:*}" ] && [ "${now%:*}" != "reactome/graphdb_readonly:Release${record[release]-}" ]; }
+      ;;
+    *) [ "$now" = none ] || [[ $now == *:false ]] ;;
+  esac
+}
+# Whether the graph serves as it did before the switch: this project's container, and
+# the one it was taken from at a hand-over (as the record names it).
+graph_back() {
+  served_as_before "$project" "${record[graph_before]-none}" &&
+    { [ -z "${record[graph_from]-}" ] || served_as_before "${record[graph_from]}" "${record[graph_from_before]-none}"; }
 }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
@@ -991,7 +1054,7 @@ recordable() {
 }
 
 step_switch() {
-  local staged_commit staged_tag folder previous
+  local staged_commit staged_tag folder previous service
   read_settings
   verify_release
   switch_settings
@@ -1041,21 +1104,35 @@ step_switch() {
       [previous_current_search]="$(target_of "$releases/current-search")"
       [previous_current_analysis]="$(target_of "$releases/current-analysis")"
       [previous_current_files]="$(target_of "$releases/current-files")"
-      [previous_java_library]="$(docker image inspect -f '{{.Id}}' -- "$project-java-library:latest" 2>/dev/null || true)"
-      [previous_pdf_export]="$(docker image inspect -f '{{.Id}}' -- "$project-pdf-export:latest" 2>/dev/null || true)"
+      [previous_java_library]=''
+      [previous_pdf_export]=''
+      [graph_before]="$(graph_state "$project")"
+      [graph_from]="$from_project"
+      [graph_from_before]=''
     )
+    [ -z "$from_project" ] || record[graph_from_before]="$(graph_state "$from_project")"
+    # The images serving under compose's name, kept under a name of their own until
+    # cleanup: by id alone, an image no longer tagged is pruned, and no rollback can
+    # put it back.
+    for service in java-library pdf-export; do
+      if docker image inspect -- "$project-$service:latest" >/dev/null 2>&1; then
+        docker tag -- "$project-$service:latest" "$project-$service:before-$commit" >/dev/null 2>&1 ||
+          fail "cannot keep $service's serving image"
+        record[previous_${service/-/_}]="$project-$service:before-$commit"
+      fi
+    done
     [[ ${record[previous_commit]} =~ ^[0-9a-f]{40}$ ]] || record[previous_commit]=''
     recordable
-    # The serving .env, kept as it was: the rollback puts it back. Kept before the
-    # record names it, so a record never points at another switch's copy.
-    cp -- "$checkout/.env" "$state/previous.env.new" && mv -f -- "$state/previous.env.new" "$state/previous.env" ||
+    # The serving .env, kept as it was, under this switch's own name: the rollback puts
+    # it back.
+    cp -- "$checkout/.env" "$(kept_env).new" && mv -f -- "$(kept_env).new" "$(kept_env)" ||
       fail 'cannot keep the serving .env'
     write_record
     say "recorded what serves: release ${record[previous_release]:-unknown}"
   fi
 
   # The release's .env, from the serving one as it was (kept above), in its tree.
-  release_env "$state/previous.env" "$tree/.env" || fail "cannot write the release's .env"
+  release_env "$(kept_env)" "$tree/.env" || fail "cannot write the release's .env"
   # From here on what serves changes: any failure goes back by itself.
   if ! move_serving "$tree" "$project-java-library:$commit" "$project-pdf-export:$commit" "$folder/search" \
     "$folder/analysis/${file_key[analysis-data]##*/}" "$folder/analysis/${file_key[analysis-experiments]##*/}" \
@@ -1065,12 +1142,15 @@ step_switch() {
     fail 'the switch failed, and was rolled back'
   fi
   say 'checkout, images, search index, analysis files and current links moved'
-  record[graph]=started
-  write_record
-  if ! next_release switch; then
-    # next-release.sh goes back by itself when its own switch fails: not asked again.
-    record[graph]=''
+  # The graph's switch marked as started only when the graph has to move: this
+  # project's container does not run the release yet (a hand-over, or another
+  # release). A site-only release leaves the graph where it is. Whether it did move is
+  # read from the containers at the rollback, not from next-release.sh's exit code.
+  if [ -z "${record[graph]-}" ] && ! graph_on "$release"; then
+    record[graph]=started
     write_record
+  fi
+  if ! next_release switch; then
     say 'the graph did not switch: rolling back'
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
@@ -1081,7 +1161,8 @@ step_switch() {
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
   fi
-  restart_beta
+  # beta not restarting does not undo dev's switch, which worked: said, for a person.
+  restart_beta || say "beta's graph readers are not all restarted: restart them by hand"
   record[state]=switched
   write_record
   say "serving $release ${record[image_tag]}"
@@ -1103,11 +1184,12 @@ step_rollback() {
   say ok
 }
 # cleanup (research R5): once a person says the release serving is good, everything of
-# the releases before it: their trees, folders, staged records, images and graphs. Never
-# a folder a serving link or a current link names (beta reads those). Afterwards there
-# is nothing to roll back to, and the record says so.
+# the releases before it: their folders, trees, staged records, images and graphs.
+# Never a folder a serving link or a current link names (beta reads those), nor
+# anything of a release staged after it. The record gives up the rollback first, so a
+# cleanup stopped part way never leaves a rollback into what it removed.
 step_cleanup() {
-  local keep=() folder link target name tag kept
+  local keep=() keep_commits=() folder link target name tag kept newer='' staged_commit resolved
   read_settings
   switch_settings
   need registry REGISTRY '^([a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?|[a-z0-9-]+:[0-9]+)(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
@@ -1119,19 +1201,41 @@ step_cleanup() {
   commit="${record[commit]}"
   image_tag="${record[image_tag]}"
 
-  # What serves, or what beta reads: every target of the links the switch moves.
+  # No rollback from here on: the record says so before anything goes.
+  for name in $RECORD_KEYS; do
+    case "$name" in previous_*) record[$name]='' ;; esac
+  done
+  write_record
+  rm -f -- "$state"/previous-*.env
+  say 'no rollback is left'
+
+  # What serves, or what beta reads: every target of the links the switch moves, as
+  # the paths they resolve to (a relative link, or one through a linked folder).
   for link in "$solr" "$data_link" "$experiments_link" "$releases/current-search" \
     "$releases/current-analysis" "$releases/current-files"; do
-    target="$(target_of "$link")"
-    [ -z "$target" ] || keep+=("$target")
+    [ -L "$link" ] || continue
+    resolved="$(realpath -m -- "$link" 2>/dev/null)" || fail 'cannot resolve a serving link'
+    keep+=("$resolved")
+  done
+  # Releases staged after this one keep their folder, tree and builds.
+  for folder in "$state/stage"/*; do
+    name="${folder##*/}"
+    [[ $name =~ ^[1-9][0-9]{0,3}$ ]] && [ "$name" -gt "$release" ] || continue
+    newer+=" $name"
+    staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
+    [ -z "$staged_commit" ] || keep_commits+=("$staged_commit")
+    # Its image tag too (Release<NN> on production), which its images are pulled at.
+    tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged" 2>/dev/null || true)"
+    [ -z "$tag" ] || keep_commits+=("$tag")
   done
   for folder in "$releases"/*; do
     name="${folder##*/}"
     [[ $name =~ ^[1-9][0-9]{0,3}$ ]] && [ -d "$folder" ] && [ ! -L "$folder" ] || continue
-    [ "$name" != "$release" ] || continue
+    [ "$name" -lt "$release" ] || continue
+    resolved="$(realpath -m -- "$folder")" || fail 'cannot resolve a release folder'
     kept=''
     for target in "${keep[@]}"; do
-      case "$target/" in "$folder"/*) kept=yes ;; esac
+      case "$target/" in "$resolved"/*) kept=yes ;; esac
     done
     if [ -n "$kept" ]; then
       say "release $name's folder: kept, a serving or current link names it"
@@ -1143,39 +1247,43 @@ step_cleanup() {
   done
   rm -rf -- "$releases"/.incoming-*
 
-  # The trees of other commits, and their worktree records.
+  # The trees of other commits, and their worktree records; never a staged release's.
   for folder in "$state/trees"/*; do
     [ -d "$folder" ] && [ "$folder" != "${record[tree]}" ] || continue
+    case " ${keep_commits[*]-} " in *" ${folder##*/} "*) continue ;; esac
     git_ worktree remove --force -- "$folder" >/dev/null 2>&1 || rm -rf -- "$folder"
     say "tree at ${folder##*/}: removed"
   done
   git_ worktree prune >/dev/null 2>&1 || true
 
-  # Images: the builds of other commits, and the published images at other tags. One a
-  # container still uses is refused by docker, and stays.
+  # Images: the builds of other commits and the images kept for a rollback; the
+  # published images of the stack, at other tags. Only the stack's own names, never
+  # another image of the registry's; never a staged release's. One a container still
+  # uses is refused by docker, and stays.
   for name in java-library pdf-export; do
     while IFS= read -r tag; do
-      [[ $tag =~ ^[0-9a-f]{40}$ ]] && [ "$tag" != "$commit" ] || continue
+      [[ $tag =~ ^(before-)?[0-9a-f]{40}$ ]] && [ "$tag" != "$commit" ] || continue
+      case " ${keep_commits[*]-} " in *" ${tag#before-} "*) continue ;; esac
       docker image rm -- "$project-$name:$tag" >/dev/null 2>&1 && say "$name at $tag: removed"
     done < <(docker image ls --format '{{.Tag}}' -- "$project-$name" 2>/dev/null || true)
   done
   while IFS= read -r name; do
     tag="${name##*:}"
-    [[ $name == "$registry"/*:* ]] && [ "$tag" != "$image_tag" ] && [ "$tag" != "$commit" ] || continue
+    [[ $name =~ ^"$registry"/(site|content-node|render|analysis-gateway|mcp|nginx-[a-z]+):([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || continue
+    [ "$tag" != "$image_tag" ] && [ "$tag" != "$commit" ] || continue
+    case " ${keep_commits[*]-} " in *" $tag "*) continue ;; esac
     docker image rm -- "$name" >/dev/null 2>&1 && say "image ${name#"$registry"/}: removed"
   done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
 
-  # The graphs of earlier releases, as next-release.sh removes them.
-  next_release cleanup || fail 'next-release.sh cleanup failed'
-  say 'earlier graphs: removed'
-
-  # Nothing left to roll back to.
-  for name in $RECORD_KEYS; do
-    case "$name" in previous_*) record[$name]='' ;; esac
-  done
-  write_record
-  rm -f -- "$state/previous.env"
-  say "cleaned up: release $release serves; no rollback is left"
+  # The graphs of earlier releases, as next-release.sh removes them: all but this
+  # release's, so not while a later release is staged (its graph is filled).
+  if [ -n "$newer" ]; then
+    say "earlier graphs: kept, release${newer} is staged"
+  else
+    next_release cleanup || fail 'next-release.sh cleanup failed'
+    say 'earlier graphs: removed'
+  fi
+  say "cleaned up: release $release serves"
   say ok
 }
 
@@ -1185,18 +1293,30 @@ step_status() {
   read_settings
   state_folder
   if read_record && [ -n "${record[release]-}" ]; then
-    say "serving ${record[release]} ${record[image_tag]:-unknown}"
+    case "${record[state]-}" in
+      switched) say "serving ${record[release]} ${record[image_tag]:-unknown}" ;;
+      rolled-back) say "serving ${record[previous_release]:-unknown} ${record[previous_image_tag]:-unknown}" ;;
+      *) say "unfinished: the ${record[state]:-switch} of release ${record[release]}: run switch or rollback again" ;;
+    esac
   else
     say 'serving: no switch recorded'
   fi
   for folder in "$state/stage"/*; do
     [ -f "$folder/staged" ] || continue
+    [ "${record[state]-}" != switched ] || [ "${folder##*/}" != "${record[release]-}" ] || continue
     tag="$(sed -nE 's/^image_tag=([A-Za-z0-9._-]+)$/\1/p' -- "$folder/staged")"
     say "staged ${folder##*/} ${tag:-unknown}"
   done
   if read_progress; then
+    # Running, but nothing holds the lock: the step was killed (a reboot, say).
+    # Read again once the lock was found free: a step that ended in between wrote its end.
+    if [ "${progress[state]}" = running ] && flock -n "$state/lock" true 2>/dev/null &&
+      read_progress && [ "${progress[state]}" = running ]; then
+      progress[state]=interrupted
+    fi
     say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
-    # Its log: the step's own lines, printable only, the last forty.
+    # Its log: the step's own lines (its commands' errors are kept apart), printable
+    # only, the last forty.
     while IFS= read -r line; do say "log: $line"; done < <(LC_ALL=C tr -cd '[:print:]\n' <"$state/last.log" 2>/dev/null | tail -40 | cut -c1-300)
   else
     say 'last: no step run yet'
@@ -1219,12 +1339,12 @@ read_progress() {
   progress=()
   [ -f "$state/progress" ] || return 1
   while IFS= read -r line; do
-    [[ $line =~ ^(step|release|state|exit)=([a-z0-9]*)$ ]] && progress[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
+    [[ $line =~ ^(step|release|state|exit|pid)=([a-z0-9]*)$ ]] && progress[${BASH_REMATCH[1]}]="${BASH_REMATCH[2]}"
   done <"$state/progress"
   [ -n "${progress[step]-}" ]
 }
 write_progress() {
-  printf 'step=%s\nrelease=%s\nstate=%s\nexit=%s\n' "$step" "$release" "$1" "${2-}" >"$state/progress.new" &&
+  printf 'step=%s\nrelease=%s\nstate=%s\nexit=%s\npid=%s\n' "$step" "$release" "$1" "${2-}" "${3-}" >"$state/progress.new" &&
     mv -f -- "$state/progress.new" "$state/progress"
 }
 
@@ -1251,13 +1371,21 @@ long() {
   local fd
   read_settings
   state_folder
-  fd="${DEPLOY_RELEASE_LOCK_FD-}"
-  unset DEPLOY_RELEASE_LOCK_FD
-  if [ -n "$fd" ]; then
-    [[ $fd =~ ^[0-9]{1,4}$ ]] && [ "$(readlink -- "/proc/self/fd/$fd" 2>/dev/null)" = "$state/lock" ] &&
+  if [ -n "${DEPLOY_RELEASE_LOCK_FD+set}" ]; then
+    fd="$DEPLOY_RELEASE_LOCK_FD"
+    unset DEPLOY_RELEASE_LOCK_FD
+    # The descriptor is this state folder's lock (the same file, by device and inode,
+    # however STATE_DIR is spelled), and held: flock on it succeeds only for the
+    # holder's open file, which the child shares.
+    [[ $fd =~ ^[0-9]{1,4}$ ]] && [ -e "$state/lock" ] &&
+      [ "$(stat -L -c %d:%i -- "/proc/self/fd/$fd" 2>/dev/null)" = "$(stat -c %d:%i -- "$state/lock")" ] &&
       flock -n "$fd" || fail 'not started by a step holding the lock'
-    lock_fd="$fd"
+    # The child, holding the lock: its end recorded whatever happens next. (A process
+    # that is not, failing the check above, must not write over the progress of the
+    # step that does.)
     detached=yes
+    lock_fd="$fd"
+    write_progress running '' "$$"
     "$1"
     return
   fi
@@ -1265,7 +1393,7 @@ long() {
   write_progress running || fail 'cannot write the progress'
   : >"$state/last.log" || fail 'cannot write the log'
   setsid -f env DEPLOY_RELEASE_LOCK_FD="$lock_fd" "$INSTALLED" "$release" "$step" \
-    </dev/null >>"$state/last.log" 2>&1 || {
+    </dev/null >>"$state/last.log" 2>"$state/last.err" || {
     write_progress failed 1
     fail 'could not start the step'
   }
@@ -1286,6 +1414,11 @@ root_half() {
   step="$2"
   log "running: $release $step"
   trap finish EXIT
+  # Killed (a reboot, a stop): recorded as failed with the signal's code. The EXIT trap
+  # alone would read $? as 0 here, and call a switch stopped half way done.
+  trap 'exit 143' TERM
+  trap 'exit 130' INT
+  trap 'exit 129' HUP
   case "$step" in
     check)
       read_settings
