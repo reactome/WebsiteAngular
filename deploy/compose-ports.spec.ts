@@ -83,13 +83,14 @@ const OVERLAY: Record<string, Setting> = {
 
 interface Service {
   network_mode?: string;
+  networks?: Record<string, { aliases?: string[] } | null>;
   ports?: { published?: string }[];
   environment?: Record<string, string | null>;
   healthcheck?: { test?: string[] };
 }
 
 /** Every port on the host the configuration names, as `<service> <where> <port>`. */
-function references(config: { services: Record<string, Service> }): string[] {
+function references(config: Config): string[] {
   const found: string[] = [];
   for (const [name, service] of Object.entries(config.services)) {
     const host = service.network_mode === 'host';
@@ -113,6 +114,11 @@ function references(config: { services: Record<string, Service> }): string[] {
 
 const scratch = mkdtempSync(join(tmpdir(), 'compose-ports-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
+
+interface Config {
+  services: Record<string, Service>;
+  networks?: Record<string, { name?: string; external?: boolean }>;
+}
 
 /** `docker compose config` with only `settings`: no `.env`, nothing from this shell. */
 function config(settings: Record<string, string>, files: string[]) {
@@ -145,7 +151,7 @@ function config(settings: Record<string, string>, files: string[]) {
       stdio: ['ignore', 'pipe', 'pipe'],
     }
   );
-  return JSON.parse(json) as { services: Record<string, Service> };
+  return JSON.parse(json) as Config;
 }
 
 /** The commented `# KEY=value` lines of .env.example, before and after `# candidate ports:`. */
@@ -159,6 +165,17 @@ function settingsIn(text: string): Record<string, string> {
 }
 const listed = settingsIn(example.slice(0, marker));
 const candidate = settingsIn(block);
+
+/**
+ * The MCP service's place beside the chat (specs/035 T015, research R6), and
+ * beta's values, which are the defaults: the chat is beta's.
+ */
+const MCP = {
+  MCP_CHAT_NETWORK: 'reactome_beta',
+  MCP_CHAT_NETWORK_EXTERNAL: 'true',
+  MCP_CHAT_ALIAS: 'reactome_mcp',
+  MCP_REACTOME_BASE_URL: 'https://beta.reactome.org',
+} as const;
 
 /**
  * The server's override, as spec 032's contract fixes its shape, so dev's site
@@ -205,7 +222,9 @@ describe('the ports in docker-compose.yml', () => {
 
   it('gives the candidate a set of its own, none of it today’s', () => {
     const ports = SETTINGS.map((name) => Number(candidate[name]));
-    expect(Object.keys(candidate).filter((key) => key !== 'COMPOSE_FILE')).toEqual(SETTINGS);
+    expect(Object.keys(candidate).filter((key) => key !== 'COMPOSE_FILE' && !(key in MCP))).toEqual(
+      SETTINGS
+    );
     expect(ports.every((port) => Number.isInteger(port) && port > 1024)).toBe(true);
     expect(new Set([...ports, ...Object.values(TODAY)]).size).toBe(ports.length * 2);
   });
@@ -314,5 +333,79 @@ describe('the ports in docker-compose.yml', () => {
     expect(() =>
       config(settings, ['docker-compose.yml', server.file, 'deploy/compose-ports.yml'])
     ).toThrow(/CONTENT_NODE_PORT must be set/);
+  });
+});
+
+/**
+ * Where MCP is joined to the chat, as compose reads a configuration: each
+ * network it is on, by the name compose gives it, whether it is another
+ * stack's (external), and the aliases it answers to there; and the address
+ * its answers link to.
+ */
+function mcpPlace(read: Config) {
+  const mcp = read.services['mcp'];
+  const networks = Object.entries(mcp?.networks ?? {}).map(([key, joined]) => {
+    const network = read.networks?.[key];
+    return {
+      name: network?.name ?? key,
+      external: network?.external === true,
+      aliases: joined?.aliases ?? [],
+    };
+  });
+  return { networks, links: mcp?.environment?.['REACTOME_BASE_URL'] };
+}
+
+/** The candidate's whole configuration: its block's settings, the override, the ports' file. */
+function candidateConfig(block: Record<string, string>): Config {
+  const server = override();
+  const settings: Record<string, string> = { ...server.settings };
+  for (const [key, value] of Object.entries(block))
+    if (key !== 'COMPOSE_FILE') settings[key] = value;
+  return config(settings, ['docker-compose.yml', server.file, 'deploy/compose-ports.yml']);
+}
+
+describe('MCP beside the chat', () => {
+  it('lists beta’s values in .env.example, and the candidate’s in its block', () => {
+    expect(Object.fromEntries(Object.entries(listed).filter(([key]) => key in MCP))).toEqual(MCP);
+    expect(Object.keys(MCP).filter((key) => !(key in candidate))).toEqual([]);
+  });
+
+  it('joins the chat’s network under its alias with no settings, as beta’s does', () => {
+    const place = mcpPlace(config({}, ['docker-compose.yml']));
+    expect(place.networks).toContainEqual({
+      name: MCP.MCP_CHAT_NETWORK,
+      external: true,
+      aliases: [MCP.MCP_CHAT_ALIAS],
+    });
+    expect(place.links).toBe(MCP.MCP_REACTOME_BASE_URL);
+  });
+
+  it('is the same with beta’s values given, as with none', () => {
+    expect(mcpPlace(config({ ...MCP }, ['docker-compose.yml']))).toEqual(
+      mcpPlace(config({}, ['docker-compose.yml']))
+    );
+  });
+
+  it('keeps the candidate’s off the chat’s network, linking to dev’s name', () => {
+    const place = mcpPlace(candidateConfig(candidate));
+    expect(place.networks.length).toBeGreaterThan(0);
+    for (const network of place.networks) {
+      expect(network.name).not.toBe(MCP.MCP_CHAT_NETWORK);
+      expect(network.external).toBe(false);
+      expect(network.aliases).not.toContain(MCP.MCP_CHAT_ALIAS);
+    }
+    expect(place.links).toBe('https://dev.reactome.org');
+  });
+
+  it('sees a candidate still on the chat’s network', () => {
+    const joined = Object.fromEntries(
+      Object.entries(candidate).filter(([key]) => !key.startsWith('MCP_CHAT_'))
+    );
+    const place = mcpPlace(candidateConfig(joined));
+    expect(place.networks).toContainEqual({
+      name: MCP.MCP_CHAT_NETWORK,
+      external: true,
+      aliases: [MCP.MCP_CHAT_ALIAS],
+    });
   });
 });
