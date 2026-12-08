@@ -178,9 +178,9 @@ git_() {
 #   1. main fetched, and its tools/release-check/manifest.ts taken;
 #   2. the commit the manifest names, read only from the one line a manifest as written
 #      has for it (40 hex characters, nothing else), fetched and refused unless it is on
-#      main's history and its deploy-release.sh is this installed copy: no image is
-#      pulled or run for a commit main's review never saw, nor for any older commit
-#      main had before this script was installed;
+#      main's history and its deploy-release.sh is this installed copy, byte for byte:
+#      no image is pulled or run for a commit main's review never saw, nor for one
+#      whose deploy script is not the one installed here;
 #   3. content-node's image at that commit's tag, pulled from REGISTRY if it is not here,
 #      refused unless its revision label is that commit, and run by its id;
 #   4. the validator in it, as nobody; then the commit it printed must be the one the
@@ -243,8 +243,8 @@ verify_release() {
 
   # The installed copy is the commit's (FR-016): a change to this script, which decides
   # what the key may ask for, reaches a server only by a person installing it. Checked
-  # before any image: only a commit whose script is the installed one chooses an image
-  # to pull and run, not any commit main ever had.
+  # before any image: only a commit whose script is the installed one, byte for byte,
+  # chooses an image to pull and run, not any commit main ever had.
   installed_sum="$(sha256sum <"$INSTALLED" | cut -c1-64)" || fail 'cannot read the installed script'
   commit_sum="$(git_ show "$named:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
     refuse 65 "commit $named has no deploy/release/deploy-release.sh"

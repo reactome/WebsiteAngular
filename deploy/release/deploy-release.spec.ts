@@ -103,6 +103,8 @@ const stubs: Record<string, string> = {
     '[ "$#" -gt 0 ] || exit 2',
     '[ -z "${STUB_RUN_CRASHES:-}" ] || { echo "TypeError: something else" >&2; exit 1; }',
     'shift',
+    // The validator runs as nobody: the folder and its two files must be open to it.
+    '[ "$(stat -c %a "$host")" = 755 ] && [ "$(stat -c %a "$host/manifest.ts" "$host/manifest.json")" = "$(printf "644\\n644")" ] || { echo "manifest: unreadable by nobody" >&2; exit 1; }',
     'args=()',
     'for arg in "$@"; do args+=("${arg//\\/m\\//$host/}"); done',
     'status=0',
@@ -537,6 +539,8 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(status, stdout).toBe(66);
     expect(stdout).toContain(`refused: content-node's image tagged ${good} was not built from it`);
     expect(calls.filter((call) => call.startsWith('docker run'))).toEqual([]);
+    // Pulled by this step, so removed by it.
+    expect(calls).toContain(`docker image rm -- ${REGISTRY}/content-node:${good}`);
     forgetImages();
   });
 

@@ -154,8 +154,8 @@ replaced objects as its own, and with them its word for what `main` is.
    history: a pull request's head, which the repository serves by id, is refused, and no
    image is pulled or run for it.
 4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7). So only a commit since this copy was installed
-   chooses an image to pull and run.
+   refuses (exit 65) if they differ (§7). So only a commit whose script is the installed
+   copy, byte for byte, chooses an image to pull and run.
 5. Checks the manifest with that validator, run on the node of the release's own
    content-node image at the commit's tag, `<REGISTRY>/content-node:<commit>` (the image
    `stage` pulls for the commit; pulled here if the server does not have it yet, and
