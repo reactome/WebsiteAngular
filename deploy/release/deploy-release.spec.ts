@@ -8,6 +8,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readlinkSync,
+  renameSync,
   symlinkSync,
   readdirSync,
   readFileSync,
@@ -74,6 +75,8 @@ const bare = join(scratch, 'repository.git');
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
+  // The free disk, as STUB_FREE says (else plenty), in df's own form.
+  df: 'printf "Avail\\n%s\\n" "${STUB_FREE:-999999999999}"',
   // ln as it is, saying on stderr what STUB_LN_SAYS gives (a command's error message).
   ln: '[ -z "${STUB_LN_SAYS:-}" ] || echo "$STUB_LN_SAYS" >&2; exec /bin/ln "$@"',
   // Instant: a wait is the script's, not the test's.
@@ -108,6 +111,7 @@ const stubs: Record<string, string> = {
     '    ref="${@: -1}"',
     '    [ "${@: -2:1}" = -- ] || exit 2',
     '    [ -f "$images/$ref" ] || exit 1',
+    '    if [ "$4" = "{{.Id}} {{.Size}}" ]; then echo "$(cut -d" " -f1 "$images/$ref") ${STUB_IMAGE_SIZE:-1000}"; exit 0; fi',
     '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
     // The graph's container: the image the fake next-release.sh last left it on.
@@ -117,9 +121,16 @@ const stubs: Record<string, string> = {
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     // ls: one name's tags, or every image as <repository>:<tag>.
     '  "image ls")',
+    '    [ -z "${STUB_IMAGE_LS_FAILS:-}" ] || exit 1',
     '    [ -d "$images" ] || exit 0',
     '    if [ "${@: -2:1}" = -- ]; then for f in "$images/${@: -1}":*; do [ -f "$f" ] && echo "${f##*:}"; done; exit 0; fi',
     '    (cd "$images" && find . -type f -name "*:*" | sed "s|^\\./||")',
+    '    exit 0 ;;',
+    // Where docker keeps its images, and the volumes it has (as folders here).
+    '  "info -f") mkdir -p "$scratch/docker-root" && echo "$scratch/docker-root"; exit 0 ;;',
+    '  "volume inspect")',
+    '    [ -d "$scratch/volumes/${@: -1}" ] || exit 1',
+    '    [ "$3" != -f ] || echo "$scratch/volumes/${@: -1}"',
     '    exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
@@ -452,6 +463,9 @@ git(work, 'push', '-q', elsewhere, `${pull}:refs/heads/main`);
 const state = join(scratch, 'state');
 mkdirSync(state, { mode: 0o700 });
 const mirror = join(state, 'repository.git');
+// Where release-numbered folders are unpacked, root's (the test's) alone.
+const releases = join(scratch, 'releases');
+mkdirSync(releases, { mode: 0o755 });
 
 const PREFIX = 'releases';
 const REGISTRY = 'registry.example/reactome';
@@ -467,7 +481,10 @@ const SETTINGS_TEXT = [
   `S3_PREFIX=s3://${BUCKET}/${PREFIX}`,
   `REPOSITORY=${REPOSITORY}`,
   `REGISTRY=${REGISTRY}`,
+  'COMPOSE_PROJECT=candidate',
+  `RELEASES_DIR=${releases}`,
   'DISK_MARGIN=1.2',
+  'BASE_NEED_BYTES=1000',
   '',
 ].join('\n');
 
@@ -560,7 +577,8 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     forgetImages();
     const { status, stdout } = step('check');
     expect(status, stdout).toBe(0);
-    expect(stdout).toBe(
+    expect(stdout).toMatch(/^check 99: disk: need \d+ bytes \(\d+\.\d GB\), free \d+ bytes/m);
+    expect(stdout.replace(/^check 99: disk: .*\n/m, '')).toBe(
       [
         `check 99: commit ${good} is on main`,
         "check 99: the installed script is the commit's",
@@ -578,7 +596,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     // commit's tag and run by its id, cut off from the network and the host.
     const docker = readFileSync(calls, 'utf8')
       .split('\n')
-      .filter((call) => call.startsWith('docker '));
+      .filter((call) => call.startsWith('docker ') && !call.startsWith('docker info'));
     expect(docker).toEqual([
       `docker image inspect -- ${REGISTRY}/content-node:${good}`,
       `docker pull --quiet -- ${REGISTRY}/content-node:${good}`,
@@ -930,15 +948,11 @@ writeFileSync(
 );
 chmodSync(join(oldTree, 'deploy/graphdb/next-release.sh'), 0o755);
 symlinkSync(oldTree, checkout);
-const releases = join(scratch, 'releases');
-mkdirSync(releases, { mode: 0o755 });
 const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
 const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
 const STAGE_SETTINGS = [
   SETTINGS_TEXT.trimEnd(),
   `CHECKOUT=${checkout}`,
-  'COMPOSE_PROJECT=candidate',
-  `RELEASES_DIR=${releases}`,
   '# the graph credentials file, which stage only passes on',
   `CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
   `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${group},files=${user}:${group}`,
@@ -1478,6 +1492,26 @@ function serveOld({ stage = true } = {}): void {
     expect(staged.status, staged.stdout).toBe(0);
   }
   settle(SWITCH_SETTINGS);
+  // The stack's published image at the serving tags, and the graph's read-only images
+  // and their volumes, as docker holds them.
+  mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+  writeFileSync(
+    join(scratch, 'images', REGISTRY, `content-node:${good}`),
+    // Labelled with its commit, as the manifest's check requires.
+    `sha256:${'9'.repeat(64)} ${good}\n`
+  );
+  for (const release of [98, 99]) {
+    mkdirSync(join(scratch, 'images/reactome'), { recursive: true });
+    writeFileSync(
+      join(scratch, `images/reactome/graphdb_readonly:Release${release}`),
+      `sha256:${String(release).repeat(32)}\n`
+    );
+    rmSync(join(scratch, `volumes/candidate_graphdb-release${release}`), {
+      recursive: true,
+      force: true,
+    });
+    mkdirSync(join(scratch, `volumes/candidate_graphdb-release${release}`), { recursive: true });
+  }
 }
 const imageTag = (path: string) => /^IMAGE_TAG=(.*)$/m.exec(readFileSync(path, 'utf8'))?.[1];
 
@@ -2433,6 +2467,289 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(other.status, other.stdout).toBe(68);
     serveOld({ stage: false });
     expect(step('cleanup').status).toBe(68);
+  });
+});
+
+/** The need check says, in bytes. */
+const needOf = (stdout: string) => Number(/disk: need (\d+) bytes/.exec(stdout)?.[1] ?? NaN);
+
+describe('the disk check (T022)', () => {
+  it('refuses with 67 a need one byte above the free disk, and takes one equal to it', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const first = step('check');
+    expect(first.status, first.stdout).toBe(0);
+    const need = needOf(first.stdout);
+    expect(need).toBeGreaterThan(0);
+    const short = step('check', { STUB_FREE: String(need - 1) });
+    expect(short.status, short.stdout).toBe(67);
+    expect(short.stdout).toContain(
+      `refused: not enough disk: need ${need} bytes (${(need / 1e9).toFixed(1)} GB), free ${need - 1} bytes`
+    );
+    expect(step('check', { STUB_FREE: String(need) }).status).toBe(0);
+  });
+
+  it('counts, with no release on the stack, BASE_NEED_BYTES and the files, times DISK_MARGIN', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const keys = KEYS();
+    const archives = [keys['solr-index'], keys['release-files']].map((key) => described(key).bytes);
+    const data = [keys['analysis-data'], keys['analysis-experiments']].map(
+      (key) => described(key).bytes
+    );
+    const files =
+      archives.reduce((a, b) => a + 3 * b, 0) +
+      data.reduce((a, b) => a + b, 0) +
+      Math.max(...archives);
+    const { stdout } = step('check');
+    expect(needOf(stdout)).toBe(Math.ceil(1.2 * 1000) + Math.ceil(1.2 * files));
+    settle(SETTINGS_TEXT.replace('DISK_MARGIN=1.2', 'DISK_MARGIN=2'));
+    expect(needOf(step('check').stdout)).toBe(2 * 1000 + 2 * files);
+  });
+
+  it('refuses stage with 67 before it makes, pulls or fetches anything', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    const { status, stdout, calls } = step('stage', { STUB_FREE: '1' });
+    expect(status, stdout).toBe(67);
+    expect(existsSync(tree)).toBe(false);
+    expect(calls.filter((call) => /^docker compose|worktree add/.test(call))).toEqual([]);
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("measures the release on the stack: its images' sizes count", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    // Asked for the next stage of release 99 at another commit: nothing of it is here.
+    rmSync(join(state, 'stage'), { recursive: true, force: true });
+    rmSync(join(scratch, 'images', `candidate-java-library:${good}`), { force: true });
+    settle();
+    const smallRun = step('check', { STUB_IMAGE_SIZE: '1000' });
+    expect(smallRun.status, smallRun.stdout).toBe(0);
+    const small = needOf(smallRun.stdout);
+    const large = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(large).toBeGreaterThan(small);
+  });
+
+  it('does not count again what is already staged', () => {
+    serveOld();
+    settle();
+    const staged = needOf(step('check').stdout);
+    rmSync(join(state, 'stage'), { recursive: true, force: true });
+    const unstaged = needOf(step('check').stdout);
+    expect(staged).toBeLessThan(unstaged);
+  });
+
+  it('counts the images again until stage records them made at the commit', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    const marked = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    // As a stage stopped between its two builds: the images' mark not written.
+    rmSync(join(state, 'stage/99/images'));
+    const unmarked = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(unmarked).toBeGreaterThan(marked);
+  });
+
+  it('counts the graph again until stage records it filled', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    const marked = needOf(step('check').stdout);
+    rmSync(join(state, 'stage/99/graph'));
+    writeFileSync(join(scratch, 'volumes/candidate_graphdb-release99/store'), 'x'.repeat(100000));
+    const unmarked = needOf(step('check').stdout);
+    expect(unmarked).toBeGreaterThan(marked + 100000);
+  });
+
+  it('counts an image once, whatever names it has', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    settle();
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    const id = `sha256:${'8'.repeat(64)}\n`;
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${good}`), id);
+    const one = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    writeFileSync(join(scratch, 'images', REGISTRY, `render:${good}`), id);
+    const two = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(two).toBe(one);
+  });
+
+  it('fails, rather than counting nothing, when an image of the release on the stack cannot be measured', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/graph'));
+    rmSync(join(scratch, 'images/reactome/graphdb_readonly:Release99'), { force: true });
+    settle();
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('cannot measure an image of release 99');
+  });
+
+  it.each(['0', '0.5', 'x'])('fails with DISK_MARGIN=%s', (margin) => {
+    serveOld({ stage: false });
+    settle(SETTINGS_TEXT.replace('DISK_MARGIN=1.2', `DISK_MARGIN=${margin}`));
+    publish(manifest(good));
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('DISK_MARGIN is not a number from 1 up');
+  });
+
+  it('takes a retried first stage on a fresh server as having its images and graph', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const before = needOf(step('check').stdout);
+    mkdirSync(join(state, 'stage/99'), { recursive: true });
+    writeFileSync(join(state, 'stage/99/graph'), '');
+    writeFileSync(join(state, 'stage/99/images'), `${good}\n`);
+    const after = needOf(step('check').stdout);
+    expect(after).toBe(before - Math.ceil(1.2 * 1000));
+  });
+
+  it.each([
+    ['the images cannot be listed', { STUB_IMAGE_LS_FAILS: '1' }, 'cannot list the images'],
+    [
+      'no published image of it is here',
+      { STUB_NO_PUBLISHED: '1' },
+      'no published image of release 99',
+    ],
+  ])('fails when %s, rather than counting nothing', (_, env, why) => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    // The record names a tag no image here has.
+    if ('STUB_NO_PUBLISHED' in env) {
+      const record = join(state, 'record');
+      writeFileSync(
+        record,
+        readFileSync(record, 'utf8').replace(/^image_tag=.*$/m, `image_tag=${'e'.repeat(40)}`)
+      );
+    }
+    settle();
+    const { status, stdout } = step('check', env);
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+  });
+
+  it('counts the largest file once more, an analysis file too', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    const big = 10_000_000;
+    publish(manifest(good, { listed: { 'analysis-data': { bytes: big } } }));
+    const { stdout } = step('check');
+    const keys = KEYS();
+    const archives = [keys['solr-index'], keys['release-files']].map((key) => described(key).bytes);
+    const files =
+      archives.reduce((a, b) => a + 3 * b, 0) +
+      big +
+      described(keys['analysis-experiments']).bytes +
+      big;
+    expect(needOf(stdout)).toBe(Math.ceil(1.2 * 1000) + Math.ceil(1.2 * files));
+  });
+
+  it('measures what serves after a rollback, not the release rolled back from', () => {
+    serveOld();
+    // Release 98's published image, which serves again after the rollback.
+    writeFileSync(
+      join(scratch, 'images', REGISTRY, `content-node:${'a'.repeat(40)}`),
+      `sha256:${'5'.repeat(64)}\n`
+    );
+    expect(step('switch').status).toBe(0);
+    expect(step('rollback').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    // 99's graph image pruned since: what serves is 98's, measured instead.
+    rmSync(join(state, 'stage/99/graph'));
+    rmSync(join(scratch, 'images/reactome/graphdb_readonly:Release99'));
+    settle();
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(0);
+    // Measured, not BASE_NEED_BYTES: the images' sizes count.
+    expect(needOf(step('check', { STUB_IMAGE_SIZE: '9000000' }).stdout)).toBeGreaterThan(
+      needOf(stdout) + 9_000_000
+    );
+  });
+
+  it.each([
+    [
+      'an image tag not a commit',
+      () =>
+        writeFileSync(join(oldTree, '.env'), OLD_ENV.replace(/^IMAGE_TAG=.*$/m, 'IMAGE_TAG=main')),
+    ],
+    ['no release content-node answered', () => writeFileSync(join(scratch, 'answers'), '')],
+  ])('after a rollback to %s, counts BASE_NEED_BYTES rather than failing', (_, make) => {
+    serveOld();
+    make();
+    expect(step('switch').status).toBe(0);
+    writeFileSync(join(scratch, 'answers'), '98');
+    expect(step('rollback').status).toBe(0);
+    settle();
+    rmSync(join(state, 'stage/99/images'));
+    try {
+      const { status, stdout } = step('check');
+      expect(status, stdout).toBe(0);
+      // BASE_NEED_BYTES (1000), whatever the images' sizes.
+      expect(needOf(step('check', { STUB_IMAGE_SIZE: '9000000' }).stdout)).toBe(needOf(stdout));
+    } finally {
+      writeFileSync(join(oldTree, '.env'), OLD_ENV);
+    }
+  });
+
+  it('fails with no release to measure and no BASE_NEED_BYTES', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle(SETTINGS_TEXT.replace('BASE_NEED_BYTES=1000\n', ''));
+    publish(manifest(good));
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('no BASE_NEED_BYTES in the settings');
+  });
+
+  it('counts no link inside a kind folder, however large what it names', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    rmSync(join(state, 'stage/99/solr-index'));
+    const before = needOf(step('check').stdout);
+    mkdirSync(join(scratch, 'large-elsewhere'), { recursive: true });
+    writeFileSync(join(scratch, 'large-elsewhere/big'), 'x'.repeat(5_000_000));
+    symlinkSync(join(scratch, 'large-elsewhere'), join(releases, '99/search/elsewhere'));
+    try {
+      expect(needOf(step('check').stdout)).toBeLessThan(before + 1_000_000);
+    } finally {
+      rmSync(join(releases, '99/search/elsewhere'));
+    }
+  });
+
+  it('measures a linked kind folder by what it links to', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    rmSync(join(state, 'stage/99/solr-index'));
+    const small = needOf(step('check').stdout);
+    // The release on the stack's search folder, a link to where it really is.
+    const folder = join(releases, '99/search');
+    const real = join(scratch, 'elsewhere-search');
+    rmSync(real, { recursive: true, force: true });
+    renameSync(folder, real);
+    writeFileSync(join(real, 'big'), 'x'.repeat(5_000_000));
+    symlinkSync(real, folder);
+    try {
+      const large = needOf(step('check').stdout);
+      expect(large).toBeGreaterThan(small + 5_000_000);
+    } finally {
+      rmSync(folder);
+      renameSync(real, folder);
+    }
   });
 });
 

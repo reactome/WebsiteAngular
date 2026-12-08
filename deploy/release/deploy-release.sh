@@ -106,7 +106,7 @@ refuse() {
 # command line could read as more than one word. Never sourced: a settings file that
 # is run is a second script nobody reviewed. Values are never printed (a server's
 # paths and places stay off the Jenkins log).
-readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_DATA_LINK EXPERIMENTS_LINK ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT PREVIOUS_GRAPH_PROJECT DISK_MARGIN SERVICE_OWNERS '
+readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_DATA_LINK EXPERIMENTS_LINK ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT PREVIOUS_GRAPH_PROJECT DISK_MARGIN BASE_NEED_BYTES SERVICE_OWNERS '
 declare -A setting=()
 read_settings() {
   local line key value owner mode
@@ -305,9 +305,173 @@ verify_release() {
 
 }
 
+# The disk check (research R6): what stage will add on this server against what is free,
+# refused (67) below it, in check and before stage changes anything. The need is what the
+# release on the stack took, as Docker and the disk report it: its images (the stack's
+# published images at its tag, its two builds, its graph's read-only image; each image
+# once, by id, though images sharing layers are each counted whole: a need too large is
+# refused, never one too small), its graph's volume; and the manifest's files (each
+# archive as much as the same kind took unpacked for the release on the stack, else three
+# times its size; and the largest file once more, while it is downloaded beside what it
+# becomes), all times DISK_MARGIN. With no release on the stack yet, BASE_NEED_BYTES
+# (measured on dev's host) stands in for the images and graph. What this release's stage
+# recorded done (its images, its graph, each file) is not counted again. What cannot be
+# measured fails the step rather than counting as nothing. Not counted: the tree, git's
+# objects and docker's build cache, which the margin is for.
+gb() { awk -v b="$1" 'BEGIN { printf "%.1f GB", b / 1e9 }'; }
+# These set `measured`, never print it: a fail inside $(...) would end only the subshell.
+measured=0
+image_bytes() {
+  local out
+  out="$(docker image inspect -f '{{.Id}} {{.Size}}' -- "$1" 2>/dev/null)" || fail "cannot measure an image of release ${record[release]}"
+  [[ $out =~ ^sha256:[0-9a-f]{64}\ [0-9]{1,15}$ ]] || fail "cannot measure an image of release ${record[release]}"
+  measured_id="${out%% *}"
+  measured="${out##* }"
+}
+folder_bytes() {
+  local out
+  # du prints its total, and exits 1, when a file went or could not be read: the total
+  # is still what was there.
+  # -H: a linked folder named is followed, never a link inside it (an archive's link to
+  # / would otherwise have du walk the whole disk).
+  out="$(du -sxbH -- "$1" 2>/dev/null || true)"
+  out="${out%%[[:space:]]*}"
+  [[ $out =~ ^[0-9]{1,15}$ ]] || fail 'cannot measure a folder of the release on the stack'
+  measured="$out"
+}
+free_bytes() {
+  local out
+  out="$(df --output=avail -B1 -- "$1" 2>/dev/null | tail -1 | tr -d ' ' || true)"
+  [[ $out =~ ^[0-9]{1,15}$ ]] || fail 'cannot read the free disk'
+  measured="$out"
+}
+# $1 times DISK_MARGIN, rounded up.
+with_margin() { awk -v n="$1" -v m="$margin" 'BEGIN { x = n * m; r = int(x); if (r < x) r++; printf "%d", r }'; }
+
+margin=''
+measured_id=''
+disk_check() {
+  local stack=0 files=0 largest=0 previous='' tag ref name size unpacked root volume free need free_files need_files
+  local -A counted=()
+  local marks="$state/stage/$release"
+  margin="${setting[DISK_MARGIN]:-1.2}"
+  # At least 1: a margin below it would turn the check off without saying so.
+  [[ $margin =~ ^[1-9][0-9]?(\.[0-9]{1,3})?$ ]] || fail 'DISK_MARGIN is not a number from 1 up'
+  read_files
+  # Rolled back to what cannot be measured (an operator's first checkout, whose image tag
+  # was not a commit's, or a content-node that did not answer at the switch): as with no
+  # release on the stack, BASE_NEED_BYTES stands in.
+  local measurable=''
+  if read_record && [ -n "${record[release]-}" ]; then
+    measurable=yes
+    if [ "${record[state]-}" = rolled-back ] &&
+      { ! [[ ${record[previous_release]-} =~ ^[1-9][0-9]{0,3}$ ]] ||
+        ! [[ ${record[previous_image_tag]-} =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]]; }; then
+      measurable=''
+    fi
+  fi
+  if [ -n "$measurable" ]; then
+    previous="${record[release]}"
+    tag="${record[image_tag]-}"
+    local built="${record[commit]-}"
+    # Rolled back: what serves is what served before that switch.
+    if [ "${record[state]-}" = rolled-back ]; then
+      previous="${record[previous_release]-}"
+      tag="${record[previous_image_tag]-}"
+      built="${record[previous_commit]-}"
+    fi
+    [[ $tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || fail 'the server record names no image tag to measure'
+    # The images, unless this release's stage recorded them made.
+    if [ "$(cat -- "$marks/images" 2>/dev/null)" != "$commit" ]; then
+      local refs found=''
+      refs="$(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null)" || fail 'cannot list the images'
+      while IFS= read -r ref; do
+        [[ $ref =~ ^"$registry"/(site|content-node|render|analysis-gateway|mcp|nginx-[a-z]+):"$tag"$ ]] || continue
+        image_bytes "$ref"
+        [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
+        counted[$measured_id]=1
+        found=yes
+      done <<<"$refs"
+      [ -n "$found" ] || fail "no published image of release $previous here to measure"
+      for name in java-library pdf-export; do
+        ref="$project-$name:$built"
+        docker image inspect -- "$ref" >/dev/null 2>&1 || ref="$project-$name:latest"
+        image_bytes "$ref"
+        [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
+        counted[$measured_id]=1
+      done
+    fi
+    # The graph's image and volume, unless this release's stage recorded them filled.
+    if [ ! -e "$marks/graph" ]; then
+      image_bytes "reactome/graphdb_readonly:Release$previous"
+      [ -n "${counted[$measured_id]+set}" ] || stack=$((stack + measured))
+      # The volume of the serving release's graph: filled by stage in this project, or,
+      # rolled back from a hand-over, the project the graph was taken from.
+      volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${project}_graphdb-release$previous" 2>/dev/null || true)"
+      if [[ $volume != /* ]] && [ "${record[state]-}" = rolled-back ] && [ -n "${record[graph_from]-}" ]; then
+        volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${record[graph_from]}_graphdb-release$previous" 2>/dev/null || true)"
+      fi
+      [[ $volume == /* ]] || fail "cannot find release $previous's graph volume to measure"
+      folder_bytes "$volume"
+      stack=$((stack + measured))
+    fi
+  else
+    stack="${setting[BASE_NEED_BYTES]-}"
+    [[ $stack =~ ^[0-9]{1,15}$ ]] || fail 'no release on the stack to measure, and no BASE_NEED_BYTES in the settings'
+    # A stage that got past its images and graph before stopping: they are here.
+    if [ "$(cat -- "$marks/images" 2>/dev/null)" = "$commit" ] && [ -e "$marks/graph" ]; then stack=0; fi
+  fi
+  for name in solr-index analysis-data analysis-experiments release-files; do
+    [ "$(cat -- "$marks/$name" 2>/dev/null)" != "${file_sha[$name]}" ] || continue
+    size="${file_bytes[$name]}"
+    [ "$size" -le "$largest" ] || largest="$size"
+    case "$name" in
+      solr-index | release-files)
+        unpacked=$((size * 3))
+        if [ -n "$previous" ] && [ -d "$releases/$previous/$(kind_of "$name")" ]; then
+          folder_bytes "$releases/$previous/$(kind_of "$name")"
+          unpacked="$measured"
+          [ "$unpacked" -ge "$size" ] || unpacked="$size"
+        fi
+        size="$unpacked"
+        ;;
+    esac
+    files=$((files + size))
+  done
+  files=$((files + largest))
+
+  root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+  [[ $root == /* ]] || fail 'cannot ask docker where it keeps images'
+  need="$(with_margin "$stack")"
+  need_files="$(with_margin "$files")"
+  free_bytes "$root"
+  free="$measured"
+  free_bytes "$releases"
+  free_files="$measured"
+  # One disk for both, or each on its own.
+  if [ "$(stat -c %d -- "$root")" = "$(stat -c %d -- "$releases")" ]; then
+    need=$((need + need_files))
+    say "disk: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    [ "$need" -le "$free" ] ||
+      refuse 67 "not enough disk: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+  else
+    say "disk: images and graph need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    say "disk: files need $need_files bytes ($(gb "$need_files")), free $free_files bytes ($(gb "$free_files"))"
+    [ "$need" -le "$free" ] ||
+      refuse 67 "not enough disk for the images and graph: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    [ "$need_files" -le "$free_files" ] ||
+      refuse 67 "not enough disk for the files: need $need_files bytes ($(gb "$need_files")), free $free_files bytes ($(gb "$free_files"))"
+  fi
+}
+
 step_check() {
   read_settings
   verify_release
+  need project COMPOSE_PROJECT '^[a-z0-9][a-z0-9_-]*$'
+  need releases RELEASES_DIR '^/[A-Za-z0-9._/-]+$'
+  [[ $releases/ != */../* ]] || fail 'RELEASES_DIR is not of its form'
+  root_folder "$releases" RELEASES_DIR
+  disk_check
   say ok
 }
 # A top-level text field of the checked manifest: the one line JSON.stringify writes for it.
@@ -655,6 +819,7 @@ step_stage() {
     return
   fi
   check_staged
+  disk_check
 
   make_tree
   # The serving checkout's compose settings and override, the release's own values in
@@ -681,9 +846,12 @@ step_stage() {
   env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" COMPOSE_FILE="$compose_files" \
     bash -- "$tree/deploy/graphdb/next-release.sh" fill >/dev/null 2>&1 || fail 'could not fill the graph'
   say "graph release $release: filled"
+  # Marked for the disk check, which counts a part again until stage has made it.
+  mkdir -p -m 0700 -- "$state/stage/$release" && : >"$state/stage/$release/graph" || fail 'cannot record the graph as filled'
   # One at a time: each build takes much of the host's memory.
   build_local java-library
   build_local pdf-export
+  printf '%s\n' "$commit" >"$state/stage/$release/images" || fail 'cannot record the images as made'
 
   [ -d "$releases/$release" ] || [ -L "$releases/$release" ] ||
     mkdir -m 0755 -- "$releases/$release" || fail "cannot make release $release's folder"
