@@ -1956,6 +1956,39 @@ describe('switch and rollback (T020)', () => {
     expect(readlinkSync(checkout)).toBe(oldTree);
   });
 
+  it('finishes an interrupted hand-over with the project the record names', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}PREVIOUS_GRAPH_PROJECT=beta\n`);
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:true\n'
+    );
+    // Stopped after recording, before the graph moved.
+    const graphState = join(scratch, 'graph/candidate-graphdb-1');
+    const stopped = step('switch', { STUB_GRAPH_FAILS: '2' });
+    expect(stopped.status).toBe(1);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8')
+        .replace(/^state=.*$/m, 'state=switching')
+        .replace(/^graph=.*$/m, 'graph=')
+    );
+    for (const name of readdirSync(join(scratch, 'graph')))
+      if (/\.(saved|before)$/.test(name)) rmSync(join(scratch, 'graph', name));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:true\n'
+    );
+    rmSync(graphState, { force: true });
+    // The setting gone since: the record's hand-over still applies.
+    settle(SWITCH_SETTINGS);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(readFileSync(join(scratch, 'graph/beta-graphdb-1'), 'utf8')).toContain(':false');
+  });
+
   it('refuses another switch while one was not finished, keeping the record', () => {
     serveOld();
     expect(step('switch').status).toBe(0);
