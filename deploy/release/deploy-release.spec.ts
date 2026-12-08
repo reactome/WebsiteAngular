@@ -150,8 +150,12 @@ const stubs: Record<string, string> = {
     '  *) exit 2 ;;',
     'esac',
     "host=''",
-    'while [[ $1 != sha256:* ]]; do [ "$1" = -v ] && host="${2%%:*}"; shift; done',
+    'while [ "$#" -gt 0 ] && [[ $1 != sha256:* ]]; do [ "$1" = -v ] && host="${2%%:*}"; shift; done',
+    '[ "$#" -gt 0 ] || exit 2',
+    '[ -z "${STUB_RUN_CRASHES:-}" ] || { echo "TypeError: something else" >&2; exit 1; }',
     'shift',
+    // The validator runs as nobody: the folder and its two files must be open to it.
+    '[ "$(stat -c %a "$host")" = 755 ] && [ "$(stat -c %a "$host/manifest.ts" "$host/manifest.json")" = "$(printf "644\\n644")" ] || { echo "manifest: unreadable by nobody" >&2; exit 1; }',
     'args=()',
     'for arg in "$@"; do args+=("${arg//\\/m\\//$host/}"); done',
     'status=0',
@@ -555,8 +559,8 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(stdout.replace(/^check 99: disk: .*\n/m, '')).toBe(
       [
         `check 99: commit ${good} is on main`,
-        `check 99: manifest: dev, commit ${good}`,
         "check 99: the installed script is the commit's",
+        `check 99: manifest: dev, commit ${good}`,
         'check 99: ok',
         '',
       ].join('\n')
@@ -576,7 +580,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
       `docker pull --quiet -- ${REGISTRY}/content-node:${good}`,
       `docker image inspect -f {{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}} -- ${REGISTRY}/content-node:${good}`,
       expect.stringMatching(
-        /^docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --user 0:0 --entrypoint node --env NODE_OPTIONS= -v \S+:\/m:ro sha256:0{63}7 \/m\/manifest\.ts validate \/m\/manifest\.json --release 99 --target dev --prefix releases$/
+        /^docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 64 --memory 512m --user 65534:65534 --entrypoint node --env NODE_OPTIONS= -v \S+:\/m:ro sha256:0{63}7 \/m\/manifest\.ts validate \/m\/manifest\.json --release 99 --target dev --prefix releases$/
       ),
     ]);
   });
@@ -584,7 +588,10 @@ describe('check reads the manifest and checks its commit (T009)', () => {
   it('uses the image already here, pulling nothing', () => {
     settle();
     publish(manifest(good));
-    expect(step('check').status).toBe(0);
+    {
+      const first = step('check');
+      expect(first.status, first.stdout).toBe(0);
+    }
     const { status, calls } = step('check');
     expect(status).toBe(0);
     expect(calls.filter((call) => call.startsWith('docker pull'))).toEqual([]);
@@ -610,6 +617,48 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(calls.filter((call) => call.startsWith('docker run'))).toEqual([]);
   });
 
+  it('refuses an image already here, tagged with the commit but labelled another', () => {
+    settle();
+    publish(manifest(good));
+    forgetImages();
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    writeFileSync(
+      join(scratch, 'images', REGISTRY, `content-node:${good}`),
+      `sha256:${'7'.repeat(64)} ${later}\n`
+    );
+    const { status, calls } = step('check');
+    expect(status).toBe(66);
+    expect(calls.filter((call) => /^docker (pull|run)/.test(call))).toEqual([]);
+    forgetImages();
+  });
+
+  it('removes an image it pulled when it then refuses the manifest, and keeps one it accepts', () => {
+    settle();
+    publish(manifest(good, { release: 98 }));
+    forgetImages();
+    const refused = step('check');
+    expect(refused.status, refused.stdout).toBe(66);
+    expect(refused.calls).toContain(`docker image rm -- ${REGISTRY}/content-node:${good}`);
+    expect(existsSync(join(scratch, 'images', REGISTRY, `content-node:${good}`))).toBe(false);
+    publish(manifest(good));
+    const accepted = step('check');
+    expect(accepted.status).toBe(0);
+    expect(accepted.calls.filter((call) => call.startsWith('docker image rm'))).toEqual([]);
+    // One here before the step is never removed by it.
+    publish(manifest(good, { release: 98 }));
+    const again = step('check');
+    expect(again.status).toBe(66);
+    expect(again.calls.filter((call) => call.startsWith('docker image rm'))).toEqual([]);
+  });
+
+  it('fails (1), not refusing the manifest, when the check crashes naming no problem', () => {
+    settle();
+    publish(manifest(good));
+    const { status, stdout } = step('check', { STUB_RUN_CRASHES: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("failed: the manifest's check failed without naming a problem");
+  });
+
   it('refuses an image tagged with the commit but labelled another, running nothing', () => {
     settle();
     publish(manifest(good));
@@ -618,6 +667,8 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(status, stdout).toBe(66);
     expect(stdout).toContain(`refused: content-node's image tagged ${good} was not built from it`);
     expect(calls.filter((call) => call.startsWith('docker run'))).toEqual([]);
+    // Pulled by this step, so removed by it.
+    expect(calls).toContain(`docker image rm -- ${REGISTRY}/content-node:${good}`);
     forgetImages();
   });
 
@@ -772,12 +823,16 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(stdout).toContain('is not in the repository');
   });
 
-  it('refuses with 65 when the installed script is one byte from the commit', () => {
+  it('refuses with 65 when the installed script is one byte from the commit, touching no image', () => {
     settle();
     publish(manifest(changed));
-    const { status, stdout } = step('check');
+    forgetImages();
+    const { status, stdout, calls } = step('check');
     expect(status, stdout).toBe(65);
     expect(stdout).toContain(`refused: the installed script is not commit ${changed}'s`);
+    // Checked before the image: only commits whose script is the installed one choose
+    // an image to pull and run.
+    expect(calls.filter((call) => call.startsWith('docker '))).toEqual([]);
   });
 
   it('refuses a commit the validator printed other than the one its image was chosen by', () => {
@@ -789,7 +844,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
       expect(stdout).toContain(
         `refused: the checked manifest names commit ${other}, not the ${good} its check ran at`
       );
-      expect(stdout).not.toContain("the installed script is the commit's");
+      expect(stdout).not.toContain('check 99: ok');
     }
   });
 
@@ -819,7 +874,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(status, stdout).toBe(66);
     expect(stdout).toMatch(/^check 99: manifest: /m);
     expect(stdout).toContain('is not one');
-    expect(stdout).not.toContain("the installed script is the commit's");
+    expect(stdout).not.toContain('check 99: ok');
     expect(calls.filter((call) => call.startsWith('docker run'))).toHaveLength(1);
   });
 
@@ -1539,6 +1594,12 @@ describe('the settings (T009)', () => {
     [
       'with a registry naming a tag',
       SETTINGS_TEXT.replace(`REGISTRY=${REGISTRY}`, `REGISTRY=${REGISTRY}:main`),
+      0o600,
+      'REGISTRY is not',
+    ],
+    [
+      'with a registry docker would read as an account on Docker Hub',
+      SETTINGS_TEXT.replace(`REGISTRY=${REGISTRY}`, 'REGISTRY=reactome/images'),
       0o600,
       'REGISTRY is not',
     ],
