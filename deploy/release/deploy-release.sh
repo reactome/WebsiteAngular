@@ -32,10 +32,12 @@
 # nocasematch would let '99 STATUS' through. (BASH_ENV is read before the first line,
 # so only sshd's AcceptEnv and sudo's env_reset keep it out: README.)
 readonly INSTALLED=/opt/reactome-deploy-release/deploy-release.sh
+# Its settings, beside it (contracts/server-settings.md): root's alone, read, never sourced.
+readonly SETTINGS=/opt/reactome-deploy-release/settings
 readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 readonly ROOT_UID=0
 export PATH="$SAFE_PATH" LC_ALL=C
-unset LANG LANGUAGE CDPATH GLOBIGNORE
+unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -88,8 +90,176 @@ not_built() {
   exit 1
 }
 
-step_check() { not_built 'spec 035 T009'; }
-step_stage() { not_built 'spec 035 T019'; }
+fail() {
+  say "failed: $*"
+  exit 1
+}
+refuse() {
+  local code="$1"
+  shift
+  say "refused: $*"
+  exit "$code"
+}
+
+# The settings, each checked for its form: a line is KEY=value, the key one the
+# contract names, the value without a space, quote, `$` or anything else a shell or a
+# command line could read as more than one word. Never sourced: a settings file that
+# is run is a second script nobody reviewed. Values are never printed (a server's
+# paths and places stay off the Jenkins log).
+readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_INPUT_DIR EXPERIMENTS_DIR ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT DISK_MARGIN SERVICE_OWNERS '
+declare -A setting=()
+read_settings() {
+  local line key value owner mode
+  # Another account able to write the settings would choose the repository the
+  # script trusts, and with it what root runs.
+  if [ -L "$SETTINGS" ] || [ ! -f "$SETTINGS" ]; then fail 'no settings file'; fi
+  read -r owner mode < <(stat -c '%u %a' -- "$SETTINGS") || fail 'cannot read the settings file'
+  if [ "$owner" != "$ROOT_UID" ] || (((8#$mode & 8#077) != 0)); then
+    fail "the settings file is not root's alone (owner root, mode 0600)"
+  fi
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in '' | '#'*) continue ;; esac
+    [[ $line =~ ^([A-Z][A-Z0-9_]*)=([A-Za-z0-9._:/@,=+-]*)$ ]] || fail 'a settings line is not KEY=value'
+    key="${BASH_REMATCH[1]}"
+    value="${BASH_REMATCH[2]}"
+    case "$SETTING_KEYS" in *" $key "*) ;; *) fail "unknown setting $key" ;; esac
+    [ -z "${setting[$key]+set}" ] || fail "$key set twice"
+    setting[$key]="$value"
+  done <"$SETTINGS"
+}
+
+# Sets the variable $1 to the setting $2, which must be there and match $3 whole. (Not
+# printed and captured: a refusal in a $(...) would end only the subshell.)
+need() {
+  local value="${setting[$2]-}"
+  [ -n "$value" ] || fail "no $2 in the settings"
+  [[ $value =~ $3 ]] || fail "$2 is not of its form"
+  printf -v "$1" '%s' "$value"
+}
+
+# Root's own repository for what main is: STATE_DIR (root's alone, as next-release.sh's
+# state is) and the bare repository in it, made on first use.
+mirror_dir=''
+mirror() {
+  local state="$1" owner mode path
+  for path in "$state" "$state/repository.git"; do
+    if [ "$path" = "$state/repository.git" ] && [ ! -e "$path" ]; then
+      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git init --quiet --bare --template= -- "$path" \
+        >/dev/null 2>&1 || fail 'cannot make the script'"'"'s repository'
+    fi
+    if [ -L "$path" ] || [ ! -d "$path" ]; then fail 'STATE_DIR is not a folder'; fi
+    read -r owner mode < <(stat -c '%u %a' -- "$path") || fail 'cannot read STATE_DIR'
+    if [ "$owner" != "$ROOT_UID" ] || (((8#$mode & 8#022) != 0)); then
+      fail "STATE_DIR is not root's alone (owner root, not group or other writable)"
+    fi
+  done
+  # And everything in it: a file another account could write (an operator's config at
+  # 0666, say) would decide what main is as surely as the folder.
+  if [ -n "$(find "$state/repository.git" \( ! -uid "$ROOT_UID" -o -perm /022 -o -type l \) -print -quit 2>&1)" ]; then
+    fail "the script's repository is not root's alone"
+  fi
+  mirror_dir="$state/repository.git"
+}
+
+# git in that repository and nowhere else, reading no configuration but its own (root's
+# home or the system's could redirect the repository), running no hook, and taking no
+# replace ref or graft (either can give main's tip any parent).
+git_() {
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null \
+    git --git-dir="$mirror_dir" -c core.hooksPath=/dev/null -c protocol.allow=never \
+    -c protocol.https.allow=always "$@"
+}
+
+# The release's manifest, checked, and its commit checked against main (research R4).
+# Fills `manifest` (the checked text) and `commit`. The order matters: nothing the
+# manifest says is used until the validator has passed it, and the validator is
+# main's, fetched now, never the commit's (which is not yet known to be on main).
+verify_release() {
+  local target state repository s3 bucket prefix work problems line code=0 installed_sum commit_sum
+  need target TARGET '^(dev|production)$'
+  need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
+  [[ $state/ != */../* ]] || fail 'STATE_DIR is not of its form'
+  # The public repository, over HTTPS: whatever this names, root runs code from.
+  need repository REPOSITORY '^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$'
+  # s3://<bucket>/<release prefix>, no trailing slash: the manifest's keys lie under the
+  # prefix, the bucket's part of the address only.
+  need s3 S3_PREFIX '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
+  bucket="${s3#s3://}"
+  bucket="${bucket%%/*}"
+  prefix="${s3#s3://"$bucket"/}"
+
+  work="$(mktemp -d -t deploy-release.XXXXXXXXXX)" || fail 'no temporary folder'
+  workdir="$work"
+
+  # The manifest: missing or too large to be one, refused before anything reads it.
+  if ! aws s3 cp --only-show-errors "$s3/$release/website/manifest-$target.json" "$work/manifest.json" >/dev/null 2>&1; then
+    refuse 66 "no manifest for release $release ($target) in S3"
+  fi
+  [ "$(stat -c %s -- "$work/manifest.json")" -le 65536 ] || refuse 66 'the manifest is too large to be one'
+
+  # main, into a ref of the script's own, in a repository of the script's own: not the
+  # checkout, whose .git another account may be able to write (a container mounting
+  # the checkout, say), and whose config, hooks or replace refs would then decide
+  # what "main" is, and run as root. A fetch that fails is the network's, not the
+  # request's: the step fails rather than refusing.
+  mirror "$state"
+  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" \
+    '+refs/heads/main:refs/deploy-release/main' >/dev/null 2>&1 || fail "could not fetch main"
+  git_ show 'refs/deploy-release/main:tools/release-check/manifest.ts' >"$work/manifest.ts" 2>/dev/null ||
+    fail "main has no manifest validator"
+
+  # The validator (tools/release-check/manifest.ts) in node's image, cut off from the
+  # network and the host: it accepts the manifest only byte for byte as written and
+  # prints it. Only what it prints is read from here on: JSON read any other way can
+  # differ from what was checked (a key given twice, a number written otherwise).
+  docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+    --user 0:0 -v "$work:/m:ro" node:24 \
+    node /m/manifest.ts validate /m/manifest.json --release "$release" --target "$target" --prefix "$prefix" \
+    >"$work/checked.json" 2>"$work/problems" || code=$?
+  if [ "$code" -ne 0 ]; then
+    [ "$code" -eq 1 ] || fail "could not run the manifest's check (exit $code)"
+    # The validator's words, which quote the manifest: printable characters only, so a
+    # manifest cannot write lines of its own into the caller's log.
+    problems="$(LC_ALL=C tr -cd '[:print:]\n' <"$work/problems" | grep '^manifest: ' | head -20 | cut -c1-300 || true)"
+    while IFS= read -r line; do say "$line"; done <<<"$problems"
+    refuse 66 "the manifest for release $release ($target) is not one"
+  fi
+  manifest="$(cat -- "$work/checked.json")"
+
+  # The commit, from the checked text: the one top-level line JSON.stringify writes.
+  commit="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",?$/\1/p' <<<"$manifest")"
+  [[ $commit =~ ^[0-9a-f]{40}$ ]] || refuse 66 'the checked manifest names no commit'
+  say "manifest: $target, commit $commit"
+
+  # On main's history, as the server itself sees main: a pull request's head, which
+  # the repository serves by id as readily as main's, would otherwise run as root here
+  # without the review and checks main's protection requires.
+  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" "$commit" >/dev/null 2>&1 ||
+    refuse 66 "commit $commit is not in the repository"
+  git_ merge-base --is-ancestor "$commit" refs/deploy-release/main 2>/dev/null ||
+    refuse 66 "commit $commit is not on main's history"
+  say "commit $commit is on main"
+
+  # The installed copy is the commit's (FR-016): a change to this script, which decides
+  # what the key may ask for, reaches a server only by a person installing it.
+  installed_sum="$(sha256sum <"$INSTALLED" | cut -c1-64)" || fail 'cannot read the installed script'
+  commit_sum="$(git_ show "$commit:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
+    refuse 65 "commit $commit has no deploy/release/deploy-release.sh"
+  [ "$installed_sum" = "$commit_sum" ] ||
+    refuse 65 "the installed script is not commit $commit's: install deploy/release/deploy-release.sh from it (deploy/release/README.md)"
+  say 'the installed script is the commit'"'"'s'
+}
+
+step_check() {
+  read_settings
+  verify_release
+  say ok
+}
+step_stage() {
+  read_settings
+  verify_release
+  not_built 'spec 035 T019'
+}
 step_switch() { not_built 'spec 035 T020'; }
 step_rollback() { not_built 'spec 035 T020'; }
 step_cleanup() { not_built 'spec 035 T021'; }
@@ -107,7 +277,7 @@ root_half() {
   release="$1"
   step="$2"
   log "running: $release $step"
-  trap 'log "$release $step: exit $?"' EXIT
+  trap finish EXIT
   case "$step" in
     check) step_check ;;
     stage) step_stage ;;
@@ -124,8 +294,19 @@ root_half() {
   esac
 }
 
+# Logs the result, and removes the step's temporary folder (only one mktemp made).
+finish() {
+  local status=$?
+  log "$release $step: exit $status"
+  if [[ $workdir == /*/deploy-release.?????????? ]] && [ ! -L "$workdir" ]; then rm -rf -- "$workdir"; fi
+  exit "$status"
+}
+
 release=''
 step=''
+workdir=''
+manifest=''
+commit=''
 if [ "$#" -eq 0 ]; then
   wrapper
 else
