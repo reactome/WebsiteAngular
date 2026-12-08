@@ -29,6 +29,39 @@ test.describe('Release currency', () => {
     await expect(header).toContainText(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
   });
 
+  test('the Pathway Browser names the release the database serves', async ({ page, request }) => {
+    const release = await servedRelease(request);
+    await page.goto('/PathwayBrowser/');
+
+    // The label beside the way home: "v98" to the eye, "Reactome release 98"
+    // to a screen reader and in its tooltip. The browser asks the database for
+    // the number itself, so a release that reached the database but not the
+    // browser (a cached or stale answer) shows here.
+    const label = page.locator('.version-container .version');
+    await expect(label).toHaveAttribute('title', `Reactome release ${release}`, {
+      timeout: 60_000,
+    });
+    await expect(label).toContainText(new RegExp(`v${release}(\\D|$)`));
+  });
+
+  // The two listings of the database's pathways name its release and date, as
+  // the old site's did (research R2): what a curator compared by eye.
+  for (const [name, path] of [
+    ['Table of Contents', '/content/toc'],
+    ['DOI listing', '/content/doi'],
+  ] as const) {
+    test(`the ${name} names the release the database serves`, async ({ page, request }) => {
+      const release = await servedRelease(request);
+      await page.goto(path);
+
+      const line = page.locator('app-release-line');
+      await expect(line).toContainText(new RegExp(`Release ${release}(\\D|$)`), {
+        timeout: 60_000,
+      });
+      await expect(line).toContainText(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
+    });
+  }
+
   test('the computationally-inferred-events page shows its figure', async ({ page, request }) => {
     const release = await servedRelease(request);
     await page.goto('/documentation/inferred-events');
