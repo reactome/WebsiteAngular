@@ -30,9 +30,9 @@ const SCANNED = [
   'deploy/render-service',
   // Spec 035, the release pipeline (T001), and every file it adds. Each task
   // that adds a file to tools/release-check or e2e/release names it here.
-  // Nor are files it changes but did not add (deploy/graphdb, whose files name
-  // generic system paths this list does not hold; e2e/release's existing
-  // specs): review covers the lines spec 035 changes there.
+  // deploy/graphdb is not scanned: its files name generic system paths this
+  // list does not hold. Nor are e2e/release's existing specs, which spec 035
+  // changes but did not add. Review covers the lines it changes in both.
   'specs/035-release-pipeline',
   'deploy/release',
   'tools/load-test',
@@ -41,9 +41,10 @@ const SCANNED = [
 
 /**
  * Entries above that their tasks have not added yet (spec 035). A path that is
- * not there is scanned as nothing, so a mistyped entry, or a file added under
- * another name, would pass unseen: every entry must exist unless it is listed
- * here, and one listed here must not, so the task that adds it takes it off.
+ * not there is scanned as nothing, so a mistyped entry would pass unseen:
+ * every entry must exist unless it is listed here, and one listed here must
+ * not, so the task that adds it takes it off. A file added under another name
+ * than its entry's is not caught here: T049 checks this list is empty.
  */
 const NOT_YET = ['deploy/release', 'tools/load-test', 'deploy/nginx/candidate.conf'];
 
@@ -140,6 +141,7 @@ describe('what specs 032 and 035 add is public', () => {
     const there = (path: string) => existsSync(join(ROOT, path));
     expect(SCANNED.filter((path) => !there(path) && !NOT_YET.includes(path))).toEqual([]);
     expect(NOT_YET.filter(there)).toEqual([]);
+    expect(NOT_YET.filter((path) => !SCANNED.includes(path))).toEqual([]);
   });
 
   it('names no host, address or path of a server', () => {
