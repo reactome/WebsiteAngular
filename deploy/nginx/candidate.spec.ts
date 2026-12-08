@@ -185,8 +185,9 @@ describe('candidate.conf', () => {
 /**
  * ReactomeGSA's four calls are the paths exempt from the rule, and only those,
  * as regular expressions that match the whole path, case and all. They were
- * dev.conf's locations for dev's name before it served a site (T014), which
- * sent them to the analysis service directly.
+ * dev.conf's locations for dev's name before it served a site, which sent
+ * them to the analysis service directly; dev.conf is now only its front door
+ * (T014).
  */
 const GSA_PATHS = [
   '~^/AnalysisService/identifiers/projection$',
@@ -206,17 +207,20 @@ describe('the exemption for ReactomeGSA', () => {
     expect(keys).toEqual(GSA_PATHS);
   });
 
-  it('exempts exactly the paths dev.conf sends ReactomeGSA’s calls on today', () => {
-    const dev = read('deploy/nginx/dev.conf');
-    const gsa = [
-      ...dev.matchAll(/^\s*location (= \S+|~ \S+)\s+\{[^}]*proxy_pass http:\/\/analysis_direct;/gm),
-    ].map(([, path = '']) => path);
-    expect(gsa).toHaveLength(4);
-    // An exact location as the expression for that whole path; a regular one as it is.
-    const asKeys = gsa.map((location) =>
-      location.startsWith('= ') ? `~^${location.slice(2)}$` : `~${location.slice(2)}`
+  // The smoke tests send the four through dev's name, as ReactomeGSA's workers
+  // do (tools/release-check/smoke.ts --target dev): one call per path.
+  it('exempts exactly the paths the smoke tests send ReactomeGSA’s calls on', () => {
+    const smoke = read('tools/release-check/smoke.ts');
+    const body = /^async function gsaCalls\(\)[\s\S]*?^\}$/m.exec(smoke)?.[0] ?? '';
+    const sent = [...body.matchAll(/[`']\/AnalysisService\/([^`'?]*)/g)].map(
+      ([, path = '']) => `/AnalysisService/${path.replace('${token}', 'T0K3N%3D%3D')}`
     );
-    expect([...keys].sort()).toEqual(asKeys.sort());
+    expect(sent).toHaveLength(4);
+    const matched = sent.map((path) =>
+      GSA_PATHS.filter((key) => new RegExp(key.slice(1)).test(path))
+    );
+    expect(matched.map((keys) => keys.length)).toEqual([1, 1, 1, 1]);
+    expect(new Set(matched.flat()).size).toBe(4);
   });
 
   it('keeps MCP’s exemption: its default is mcp-automation-exemption.conf’s answer', () => {
