@@ -87,7 +87,10 @@ export async function walkPathways(
           timeout: Math.max(1, budget - (Date.now() - started)),
         });
         timings.push({ name: stop.name, seconds: seconds(started) });
-        const problem = (await after?.(page)) ?? null;
+        // Its own failure, not "nothing drawn": the page did draw.
+        const problem = await Promise.resolve()
+          .then(() => after?.(page) ?? null)
+          .catch((error: unknown) => `drew, but its check failed: ${String(error)}`);
         if (problem) failures.push(`${stop.name} — ${problem}`);
       } catch (error) {
         // The edge guard stopping the run (support/release-guard.ts) closes the

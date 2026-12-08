@@ -75,21 +75,26 @@ interface Event {
   hasDiagram?: boolean;
 }
 
-/** Edges drawn: a reaction diagram's, which a diagram of sub-pathway boxes has none of. */
-function edgesInPage(): number {
+/**
+ * Reactions drawn: cytoscape's nodes of the `reaction` class (diagram.service.ts).
+ * Not edges: a diagram of sub-pathway boxes has edges too, its flow lines.
+ */
+function reactionsInPage(): number {
   const container = document.querySelector('#cytoscape') as
-    (HTMLElement & { _cyreg?: { cy?: { edges(): { length: number } } } }) | null;
-  return container?._cyreg?.cy?.edges().length ?? 0;
+    (HTMLElement & { _cyreg?: { cy?: { nodes(selector: string): { length: number } } } }) | null;
+  return container?._cyreg?.cy?.nodes('.reaction').length ?? 0;
 }
 
 // An inferred pathway draws (research R2). The release document asks for one;
 // the code suite draws an inferred species, but from recorded data. This is
-// the release's own: a pathway inferred from human's by this release, with its
-// own reaction diagram. Not a top-level pathway: their diagrams are boxes for
-// their sub-pathways, with no reactions, and the inferred diagrams' known
-// failure (entities missing from their graph, e2e/diagram-behaviour.spec.ts)
-// is in drawing reactions. So the first inferred sub-pathway with a diagram of
-// the species' first inferred top-level pathway that has one.
+// the release's own: a pathway inferred from human's by this release, whose own
+// diagram has reactions. Not a top-level pathway's, nor any sub-pathway's: many
+// diagrams are boxes for their sub-pathways, with no reactions, and the inferred
+// diagrams' known failure (entities missing from their graph,
+// e2e/diagram-behaviour.spec.ts) is in drawing reactions. So the species'
+// inferred top-level pathways are walked, in the content service's order, for
+// the first inferred sub-pathway whose diagram file (the release's own, on the
+// download site) has reactions.
 test.describe('An inferred pathway', () => {
   test('of the release draws its reactions', async ({ context, request }, testInfo) => {
     const listed = await request.get('/ContentService/data/species/main');
@@ -114,20 +119,41 @@ test.describe('An inferred pathway', () => {
       `inferred top-level pathways for ${INFERRED_SPECIES}`
     ).toBeGreaterThan(0);
     let inferred: Event | undefined;
-    for (const parent of inferredTop) {
+    const unanswered: string[] = [];
+    search: for (const parent of inferredTop) {
       const contained = await request.get(
         `/ContentService/data/pathway/${parent.stId}/containedEvents`
       );
-      if (!contained.ok()) continue;
-      inferred = ((await contained.json()) as Event[]).find(
-        (event) =>
-          event.schemaClass === 'Pathway' && event.isInferred === true && event.hasDiagram === true
+      if (!contained.ok()) {
+        unanswered.push(`${parent.stId}'s contained events (${contained.status()})`);
+        continue;
+      }
+      // An object met again is sent as its bare dbId: only the objects count.
+      const candidates = ((await contained.json()) as unknown[]).filter(
+        (event): event is Event =>
+          typeof event === 'object' &&
+          event !== null &&
+          (event as Event).schemaClass === 'Pathway' &&
+          (event as Event).isInferred === true &&
+          (event as Event).hasDiagram === true
       );
-      if (inferred) break;
+      for (const candidate of candidates) {
+        const file = await request.get(`/download/current/diagram/${candidate.stId}.json`);
+        if (!file.ok()) {
+          unanswered.push(`${candidate.stId}'s diagram file (${file.status()})`);
+          continue;
+        }
+        const diagram = (await file.json()) as { edges?: unknown[] };
+        if ((diagram.edges?.length ?? 0) > 0) {
+          inferred = candidate;
+          break search;
+        }
+      }
     }
     expect(
       inferred,
-      `an inferred pathway with its own diagram for ${INFERRED_SPECIES}`
+      `an inferred pathway whose diagram has reactions, for ${INFERRED_SPECIES}` +
+        (unanswered.length ? `; not answered: ${unanswered.slice(0, 5).join(', ')}` : '')
     ).toBeDefined();
     if (!inferred) return;
     const { stId, displayName } = inferred;
@@ -146,8 +172,8 @@ test.describe('An inferred pathway', () => {
         after: async (page) => {
           if (!new URL(page.url()).pathname.includes(stId))
             return `drew, but landed on ${page.url()}`;
-          const edges = await page.evaluate(edgesInPage);
-          return edges > 0 ? null : 'drew no reactions (no edges)';
+          const reactions = await page.evaluate(reactionsInPage);
+          return reactions > 0 ? null : 'drew no reactions';
         },
       },
       testInfo
