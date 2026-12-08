@@ -7,7 +7,7 @@ angle brackets are Jenkins credentials or the server's own settings (contracts/)
 
 ```sh
 npx vitest run deploy/release deploy/release-server/public.spec.ts tools/release-check
-bash deploy/nginx/test-config.sh          # candidate.conf and the front-door example too
+bash deploy/nginx/test-config.sh          # candidate.conf and beta's front door too
 ```
 
 Right: green; and each was seen red first (tasks.md names the red run).

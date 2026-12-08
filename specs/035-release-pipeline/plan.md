@@ -37,7 +37,7 @@ folder for its record of what served before (data-model.md)
 script's argument checks run against hostile inputs, and its steps against a fake `docker`,
 `systemctl` and `aws` on `PATH`; a Jenkinsfile structure spec; the public check
 (`deploy/release-server/public.spec.ts`) extended to this spec's files; `nginx -t` on the
-new candidate configuration and the front-door example; rehearsals on dev ([server] tasks)
+new candidate configuration and beta's front door; rehearsals on dev ([server] tasks)
 
 **Target Platform**: the release server's Jenkins; dev's host (shared with beta);
 production
@@ -101,14 +101,13 @@ deploy/graphdb/next-release.sh  # fill as its own step; project, ports, units, c
                                 # restarts skip stopped services; rollback never runs two graphs (R5)
 deploy/nginx/
 ├── candidate.conf              # dev: production's routing under dev's name, not indexed (R6)
-├── dev.conf                    # dev's name's block for ReactomeGSA leaves (dev's site answers it)
-├── site-local-examples/front-door/  # beta's nginx passing dev's name to dev's nginx
-└── test-config.sh              # candidate, and the front-door example
+├── dev.conf                    # dev's name's block becomes the front door to dev's nginx (R6)
+└── test-config.sh              # candidate, and the front door
 docker-compose.yml              # every port a setting, today's value the default
 .github/workflows/publish-images.yml, tag-release.yml, deploy/release-server/images.spec.ts
                                 # the nginx-candidate image
 tools/release-check/smoke.ts    # the smoke tests (R8), with its spec
-tools/load-test/                # k6 scenarios, thresholds, baseline comparison (R10)
+tools/load-test/                # compare.ts (Node); k6/ scenarios and thresholds (R10)
 e2e/release/
 ├── database-agreement.spec.ts  # R2
 ├── new-doi.spec.ts             # R2
@@ -127,7 +126,7 @@ are TypeScript under `tools/` (CLAUDE.md: new code there is TypeScript) and `e2e
 1. **Guard rails first**: the public check covers this spec's files (T001).
 2. **Groundwork on the stack, no behaviour change for beta**: ports as settings,
    `next-release.sh` settings and its fill step, the candidate nginx configuration, the
-   front-door example.
+   front door.
 3. **The deploy script** with its spec; installed on dev by the operator.
 4. **The checks**: smoke tests, the four release checks, the k6 scenarios.
 5. **The pipeline**: Jenkinsfile and its spec; the job, credentials and S3 access set up on

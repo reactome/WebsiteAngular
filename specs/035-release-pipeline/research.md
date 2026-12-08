@@ -166,8 +166,7 @@ not stop a switch half-way (spec 032 taught this for `next-release.sh`).
 restarts `tomcat9` and starts and stops `neo4j`, and finds its credentials file in the
 sudo user's home. Each becomes a setting with today's value as its default (the project
 name, the two ports, the units, `CONTENT_NODE_ENV_FILE` from the deploy script's
-settings). Filling the graph becomes a subcommand of its own, `fill`. Its restarts skip a
-service that is not running, so a switch before the stack's services start (R7) neither
+settings). Filling the graph becomes a subcommand of its own, `fill`. Its restarts, in `switch` and in `rollback` alike, skip a service that is not running, so a switch before the stack's services start (R7) neither
 fails nor starts them. And its rollback to a host database stops (not only disables) that
 database before it falls back to the container, so a slow-starting host database and the
 container never run together.
@@ -183,10 +182,26 @@ service), Solr, and the host's chat and DeltaSignal services that nginx reaches 
 own ports. Run twice: the site, content-node, render, the analysis gateway, MCP,
 java-library, pdf-export and nginx.
 
-**beta follows dev's graph.** When dev switches release, beta's services that hold the
+**The graph changes hands at dev's first release.** Today the graph container is beta's
+project's. Dropping the profile from beta's `.env` does not stop a running container, and
+dev's project would want a volume of its own (another full copy on a short disk). So the
+hand-over is dev's first release, which fills a new release's volume anyway: dev's
+`switch` stops the previous graph container, in beta's project (a `next-release.sh`
+setting names the project that holds it), before starting its own; `next-release.sh`'s
+state file is kept per project, so beta's record is not read as dev's. beta's profile
+leaves its `.env` in the same window.
+
+**beta follows dev's release.** When dev switches release, beta's services that hold the
 release in memory (content-node, java-library, render's cache) read the old one until
-restarted. dev's `switch` restarts them too, in beta's project (a setting names it), and
-nothing else of beta's (FR-018).
+restarted, and beta's `DIAGRAM_FILES_DIR` and `RELEASE_FILES_DIR` would still name the old
+release's folder. So beta's `.env` names dev's `current` links (a link per kind of file
+in dev's releases folder, which dev's `switch` moves and `rollback` moves back), and dev's
+`switch` restarts beta's graph readers, in beta's project (a setting names it), and
+nothing else of beta's (FR-018). `cleanup` never removes a folder a `current` link names.
+
+**MCP.** The MCP service joins the chat's network under a fixed alias, and its answers
+link to beta by default. The chat is beta's, so dev's MCP stays off that network and links
+to dev's name: both become compose settings, beta's values the defaults.
 
 **Ports.** content-node, java-library, pdf-export, the gateway and nginx use the host's
 network, and every service has a fixed port (the site 4200 and 4001, render 4310, MCP 4320,
@@ -196,30 +211,33 @@ set is fixed in this repository (not secret: loopback ports), in `.env.example`'
 candidate block, and `candidate.conf`'s upstreams name the same set, so the nginx image
 stays a baked configuration, as every deployment's is.
 
-**The name.** On this host, dev's name today answers only the analysis service's calls that
-ReactomeGSA makes to deliver beta's results (`deploy/nginx/dev.conf`, the `server` block for
-that name), and 503 for everything else. dev's site takes the name over: the block leaves
-`dev.conf`, and the GSA calls are answered by dev's nginx, whose production routing passes
-the analysis service's paths to the same shared Tomcat. A smoke check of those four
-paths through dev's name stays green across the change (a task).
-
-**The host's front door.** Only one nginx can hold ports 80 and 443. beta's nginx stays
-the front door; a site-local server block for dev's name (an example goes in
-`deploy/nginx/site-local-examples/`) passes dev's requests to dev's nginx on a loopback
-port, over TLS with dev's name as SNI and Host, so dev's own nginx, with production's
-routes, answers them. Rejected: TLS passthrough by name (`ssl_preread`), cleaner isolation
-but it moves beta's own listeners off 443; one nginx for both names, which would serve dev
-with beta's routing table, not production's.
+**The host's front door, and the name.** Only one nginx can hold ports 80 and 443: beta's.
+On this host dev's name today answers only the analysis service's calls ReactomeGSA makes
+to deliver beta's results (`deploy/nginx/dev.conf`, the `server` block for that name), and
+503 for everything else. That block becomes the front door: it passes every request for
+dev's name to dev's nginx on its loopback port, over TLS with dev's name as SNI and Host
+and the client's address in `X-Forwarded-For`, so dev's own nginx, with production's
+routes, answers them, the GSA calls included (they reach the same shared Tomcat). It
+stays in `dev.conf`, in this repository: it names nothing but public names and a loopback
+port, and beta's configuration includes no site-local server blocks. A smoke check sends
+those four calls through dev's name, with the user agent of the client GSA's worker uses,
+and stays green across the change. Rejected: TLS passthrough by name (`ssl_preread`),
+cleaner isolation but it moves beta's own listeners off 443; one nginx for both names,
+which would serve dev with beta's routing table, not production's.
 
 **dev's nginx configuration** is production's routing under dev's name: a `candidate.conf`
 made of the same shared files `production.conf` includes, differing in the server name,
 the certificate, the listeners (a loopback port behind the front door), the upstream
-ports, the log lines, and one addition: it includes `block-all-automation.conf`, so a
-public copy of production is not indexed beside it. A check holds the differences to that
-list. Its image, `nginx-candidate`, is published like the other three (publish and
-release-tag workflows, `images.spec.ts`): a server never builds one (D4). FR-005's "same
-images" is therefore every image but nginx, whose candidate and production images are
-built from the same commit and differ only in the configuration file they copy.
+ports, the log lines, trusting `X-Forwarded-For` from loopback (else every reader is one
+client to the rate limits), and one addition: it includes `block-all-automation.conf`, so
+a public copy of production is not indexed beside it, with the four analysis paths
+ReactomeGSA calls exempted from it, as today's block for the name has no such check. A
+check holds the differences to that list. Its image, `nginx-candidate`, is published like
+the other three (publish and release-tag workflows, `images.spec.ts`, `test-config.sh`,
+which `images.spec.ts` requires to agree, so the configuration and the image are one
+change): a server never builds one (D4). FR-005's "same images" is therefore every image
+but nginx, whose candidate and production images are built from the same commit and
+differ only in the configuration file they copy.
 
 **Disk.** The host has little free disk (OQ8 gives the figure, which stays out of this
 repository). What a release adds on this host: dev's images at the new tag, the graph's
@@ -228,13 +246,14 @@ and the files folder, with the previous release's kept until `cleanup`. `check` 
 the need from what the previous release took on this host (the images' and volume's sizes
 as Docker reports them, extracted, not as downloaded), plus the manifest's file sizes
 times their measured unpacking factor, times `DISK_MARGIN` (1.2 to start), and `stage`
-refuses below it. `cleanup` runs as soon as a release is accepted; beta's own old images
-are pruned by its build. A task measures each part on the host before the first run.
+refuses below it. Where there is no previous release on the stack (production's first
+staging), the figures measured on dev's host for the same release stand in. `cleanup` runs
+as soon as a release is accepted; beta's own old images are pruned by its build. A task
+measures each part on the host before the first run.
 
 ## R7. Production's first move off the old stack
 
-Production runs the old web server, its content system, Tomcat (both Java services), the
-host's Neo4j, Solr and MySQL. Memory is too tight to run a second graph (D6). Before the
+Production runs the old stack. Its memory cannot hold a second graph database (D6). Before the
 first switch, production also needs what spec 032's guide §9 lists: its `.env` and override,
 its site-local folder with `download-release.map`, nginx's log folders and the logrotate
 change, certificates without the old web server (§6), and the credentials file. A [server]
@@ -271,7 +290,9 @@ graphs.
 
 **Readers** see the edge's cached pages, or an error, from step 2 until step 5 ends; SC-003
 bounds it, measured in a rehearsal on dev's host before the day (with stand-in units for
-the old web server and graph, named in dev's settings).
+the old web server and graph, named in dev's settings). One step is not rehearsed there:
+dev's nginx sits behind the front door, so nginx taking the public ports from the old web
+server (step 5) follows the procedure spec 032's guide §8 used on the release server.
 
 **Later releases** switch only the tag, graph, index and analysis files (no old units).
 
@@ -322,9 +343,11 @@ the load test check for the edge's block page the same way, reusing
 
 ## R10. The load test (k6)
 
-**Where.** `tools/load-test/`, TypeScript run by k6 directly (k6 runs TypeScript since
-0.57), type-checked with k6's types, and kept out of `tools/load.spec.ts`'s Node loading
-(not a service). k6 runs from its published image on the release server (OQ5) at a pinned
+**Where.** `tools/load-test/`: the k6 scenarios in `tools/load-test/k6/`, TypeScript run by
+k6 directly (k6 runs TypeScript since 0.57) and type-checked with k6's types, reached
+only by k6, never imported under Node; the baseline comparison, `compare.ts`, run under
+Node at the directory's top, so `tools/load.spec.ts` loads it (the directory joins its
+`SERVICES`). k6 runs from its published image on the release server (OQ5) at a pinned
 version.
 
 **What.** Four scenarios a reader's visit makes, through the origin under the site's name:
