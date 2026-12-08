@@ -1,0 +1,207 @@
+// @vitest-environment node
+//
+// dev's nginx is production's routing under dev's name (specs/035 research R6,
+// T013): candidate.conf is production.conf with a fixed list of differences
+// and no others. This builds the candidate's configuration from production's
+// by applying that list, and compares it, directive for directive (comments
+// and blank lines aside), with candidate.conf. A route, limit or include added
+// to one and not the other fails here; so does any difference not on the list.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const ROOT = join(__dirname, '../..');
+const read = (path: string) => readFileSync(join(ROOT, path), 'utf8');
+
+/** The loopback port the candidate listens on, behind beta's front door. */
+const LISTENER = '127.0.0.1:4443';
+const NAME = 'dev.reactome.org';
+
+/** The upstreams the candidate's project runs itself, and their port settings. */
+const OWN_UPSTREAMS: Record<string, string> = {
+  site: 'SITE_PORT',
+  content_node: 'CONTENT_NODE_PORT',
+  mcp: 'MCP_PORT',
+  render: 'RENDER_PORT',
+};
+
+/** The `# KEY=value` lines of .env.example's candidate block (T003). */
+function candidatePorts(example: string): Record<string, string> {
+  const marker = example.indexOf('\n# candidate ports:\n');
+  if (marker < 0) throw new Error('.env.example has no candidate block');
+  const block = example.slice(marker + 1).split('\n\n')[0] ?? '';
+  return Object.fromEntries(
+    [...block.matchAll(/^# (\w+)=(\S+)$/gm)].map(([, key = '', value = '']) => [key, value])
+  );
+}
+
+/** A configuration's directives, one per line, comments, blank lines and alignment gone. */
+function lines(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(/(^|\s)#.*$/, '')
+        .trim()
+        .replace(/\s+/g, ' ')
+    )
+    .filter(Boolean);
+}
+
+/** Top-level units: a directive, or a block from its opening line to its close. */
+function units(text: string): string[][] {
+  const out: string[][] = [];
+  let depth = 0;
+  let unit: string[] = [];
+  for (const line of lines(text)) {
+    unit.push(line);
+    depth += (line.match(/\{/g) ?? []).length - (line.match(/\}/g) ?? []).length;
+    if (depth < 0) throw new Error(`unbalanced braces at "${line}"`);
+    if (depth === 0) {
+      out.push(unit);
+      unit = [];
+    }
+  }
+  if (unit.length > 0) throw new Error('unclosed block at the end');
+  return out;
+}
+
+const isServer = (unit: string[]) => unit[0] === 'server {';
+const include = (file: string) => [`include /etc/nginx/common/${file};`];
+
+/**
+ * candidate.conf as production.conf would make it, with the differences
+ * research R6 lists and nothing else.
+ */
+function fromProduction(production: string, ports: Record<string, string>): string[][] {
+  const out: string[][] = [];
+  for (const unit of units(production)) {
+    const head = unit[0] ?? '';
+    // The upstreams the project runs: at its own ports.
+    const upstream = /^upstream (\w+) \{$/.exec(head)?.[1];
+    const setting = upstream === undefined ? undefined : OWN_UPSTREAMS[upstream];
+    if (setting !== undefined) {
+      out.push(
+        unit.map((line) =>
+          line.replace(/^server 127\.0\.0\.1:\d+;$/, `server 127.0.0.1:${ports[setting] ?? '?'};`)
+        )
+      );
+      continue;
+    }
+    // The reader's address from the front door, not from Cloudflare.
+    if (unit.join('\n') === include('cloudflare-real-ip.conf').join('\n')) {
+      out.push(['real_ip_header X-Forwarded-For;'], ['set_real_ip_from 127.0.0.1;']);
+      continue;
+    }
+    // Not indexed: the blanket rule, with MCP's and ReactomeGSA's exemptions.
+    if (unit.join('\n') === include('block-ai-crawlers.conf').join('\n')) {
+      out.push(
+        unit,
+        include('block-all-automation.conf'),
+        include('mcp-automation-exemption.conf'),
+        include('gsa-automation-exemption.conf')
+      );
+      continue;
+    }
+    if (!isServer(unit)) {
+      out.push(unit);
+      continue;
+    }
+    // The servers: the refusal of unknown names and the site, on the loopback
+    // listener alone, under dev's name and certificate; no port 80, no www.
+    const site = unit.includes('server_name reactome.org;');
+    const refusal = unit.includes('server_name _;');
+    if (!site && !refusal) continue;
+    const server: string[] = [];
+    for (const line of unit) {
+      if (/^listen 80\b/.test(line)) continue;
+      server.push(
+        line
+          .replace(/^listen 443 ssl( default_server)?;$/, `listen ${LISTENER} ssl$1;`)
+          .replace(/^server_name reactome\.org;$/, `server_name ${NAME};`)
+          .replace(/\/live\/reactome\.org\//, `/live/${NAME}/`)
+      );
+      if (line === 'if ($blocked_crawler) { return 403; }') {
+        server.push('if ($blocked_automation_candidate) { return 403; }');
+      }
+    }
+    out.push(server);
+  }
+  return out;
+}
+
+const production = read('deploy/nginx/production.conf');
+const candidate = read('deploy/nginx/candidate.conf');
+const ports = candidatePorts(read('.env.example'));
+
+describe('candidate.conf', () => {
+  it('is production.conf but for the listed differences', () => {
+    expect(units(candidate)).toEqual(fromProduction(production, ports));
+  });
+
+  it('runs its own upstreams at the candidate block’s ports, none of them today’s', () => {
+    for (const [upstream, setting] of Object.entries(OWN_UPSTREAMS)) {
+      const port = ports[setting];
+      expect([upstream, port]).toEqual([upstream, expect.stringMatching(/^\d+$/)]);
+      const block = new RegExp(`^upstream ${upstream} \\{[^}]*server 127\\.0\\.0\\.1:(\\d+);`, 'm');
+      expect([upstream, block.exec(candidate)?.[1]]).toEqual([upstream, port]);
+      expect([upstream, block.exec(production)?.[1]]).not.toEqual([upstream, port]);
+    }
+  });
+
+  it('listens on loopback alone', () => {
+    const listens = lines(candidate).filter((line) => line.startsWith('listen '));
+    expect(listens.length).toBeGreaterThan(0);
+    for (const line of listens)
+      expect(line).toMatch(/^listen 127\.0\.0\.1:4443 ssl( default_server)?;$/);
+  });
+
+  it('refuses automation on the site’s server', () => {
+    const site = units(candidate).find((unit) => unit.includes(`server_name ${NAME};`)) ?? [];
+    expect(site).toContain('if ($blocked_automation_candidate) { return 403; }');
+    expect(lines(candidate)).toContain(include('block-all-automation.conf')[0]);
+  });
+});
+
+/**
+ * ReactomeGSA's four calls (dev.conf's locations for dev's name, which send
+ * them to the analysis service directly) are the paths exempt from the rule,
+ * and only those: an exact location is an exact key of the map, a regular
+ * expression the same expression.
+ */
+describe('the exemption for ReactomeGSA', () => {
+  const exemption = read('deploy/nginx/common/gsa-automation-exemption.conf');
+  const map = /^map \$uri \$gsa_automation_exempt_path \{\n([\s\S]*?)^\}/m.exec(exemption)?.[1];
+  const keys = lines(map ?? '')
+    .map((line) => line.split(/\s+/)[0] ?? '')
+    .filter((key) => key !== 'default')
+    .map((key) => key.replace(/^"~(.*)"$/, '~ $1').replace(/^\//, '= /'));
+
+  it('exempts exactly the paths dev.conf sends ReactomeGSA’s calls on', () => {
+    const dev = read('deploy/nginx/dev.conf');
+    const gsa = [
+      ...dev.matchAll(/^\s*location (= \S+|~ \S+)\s+\{[^}]*proxy_pass http:\/\/analysis_direct;/gm),
+    ].map(([, path = '']) => path);
+    expect(gsa).toHaveLength(4);
+    expect(keys.sort()).toEqual(gsa.sort());
+  });
+
+  it('keeps MCP’s exemption: its default is mcp-automation-exemption.conf’s answer', () => {
+    expect(lines(map ?? '')).toContain('default $automation_exempt_path;');
+  });
+});
+
+describe('the check itself', () => {
+  it('sees a route added to production.conf only', () => {
+    const added = production.replace(
+      'include /etc/nginx/common/routes.conf;',
+      'location /x { return 200; }\n    include /etc/nginx/common/routes.conf;'
+    );
+    expect(units(candidate)).not.toEqual(fromProduction(added, ports));
+  });
+
+  it('sees the automation rule’s include removed', () => {
+    const removed = candidate.replace('include /etc/nginx/common/block-all-automation.conf;', '');
+    expect(units(removed)).not.toEqual(fromProduction(production, ports));
+  });
+});

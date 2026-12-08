@@ -354,7 +354,7 @@ describe('where nginx sends things', () => {
       });
 
   it('defines the contact budget in every deployment', () => {
-    for (const name of ['dev.conf', 'release.conf', 'production.conf'])
+    for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
       expect([
         name,
         /^limit_req_zone\s+\$binary_remote_addr\s+zone=contact_rate:\S+\s+rate=\S+;$/m.test(

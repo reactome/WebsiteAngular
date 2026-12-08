@@ -129,7 +129,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: nginx -t, dev, release and production
+      - name: nginx -t, dev, release, production and candidate
         run: deploy/nginx/test-config.sh
 
   java-library:
