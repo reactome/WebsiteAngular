@@ -27,6 +27,24 @@
 # now serving, and reloads nginx; `rollback` moves it back.
 #
 # Last, by hand: purge the edge cache and warm it (printed at the end).
+#
+# Settings, each from the environment, today's value when unset (specs/035 T004, research
+# R5), so a second compose project on one host, and a server whose units are named
+# otherwise, are switched as beta is:
+#   COMPOSE_PROJECT         the compose project; else compose's own COMPOSE_PROJECT_NAME,
+#                           from the environment or .env; else, as compose names it, the
+#                           checkout's folder in lower case, other characters and a
+#                           leading - or _ dropped (websiteangular on beta). Its
+#                           containers and volumes are named after it.
+#   CONTENT_NODE_PORT       content-node's and java-library's ports, asked for the release
+#   JAVA_LIBRARY_PORT       they serve: from the environment, else .env, as docker-compose.yml
+#                           takes them (spec 035 T003); else 4400 and 4360
+#   TOMCAT_UNIT             Tomcat's unit: tomcat9; its logs in TOMCAT_LOGS, else
+#                           /var/log/<the unit>
+#   HOST_GRAPH_UNIT         the host's own graph database's unit: neo4j
+#   CONTENT_NODE_ENV_FILE   the graph's credentials file; else .content-node.env in the
+#                           home of the user who ran sudo. A deploy script running this
+#                           as another account gives it.
 set -euo pipefail
 # Run as `... | tee log` and the session lost, a write into the dead pipe killed the
 # script outright (SIGPIPE), a rollback included; ignored, the write just fails.
@@ -38,14 +56,16 @@ compose_file="$repo/docker-compose.yml"
 user_home="$(getent passwd "${SUDO_USER:-root}" | cut -d: -f6)"
 # compose's default for this is under ~, which is root's home under sudo.
 export CONTENT_NODE_ENV_FILE="${CONTENT_NODE_ENV_FILE:-$user_home/.content-node.env}"
+TOMCAT_UNIT="${TOMCAT_UNIT:-tomcat9}"
+HOST_GRAPH_UNIT="${HOST_GRAPH_UNIT:-neo4j}"
 GRAPH_WAIT="${GRAPH_WAIT:-600}"
 SERVICE_WAIT="${SERVICE_WAIT:-600}"
-TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/tomcat9}"
+TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/$TOMCAT_UNIT}"
 # What served before the switch, for rollback, with the override rollback writes: in a
 # directory only root can write to, outside the checkout.
 STATE="${NEXT_RELEASE_STATE:-/var/lib/reactome-next-release/state}"
 OLD_STATE="${NEXT_RELEASE_OLD_STATE:-/var/tmp/reactome-next-release.state}"
-# compose's settings, read for NGINX_SITE_LOCAL alone, never sourced.
+# compose's settings, read for the keys below alone, never sourced.
 COMPOSE_ENV="${NEXT_RELEASE_COMPOSE_ENV:-$repo/.env}"
 
 # Writing never stops the script: after a dropped connection every write fails, and
@@ -54,10 +74,45 @@ say() { printf '\n== %s\n' "$*" || true; }
 note() { printf '  %s\n' "$*" || true; }
 die() { printf 'STOPPED: %s\n' "$*" >&2 || true; exit 2; }
 
+# A compose setting as compose takes it: the environment's, else the .env's (its last
+# line for the key, quotes and a trailing comment taken off). Nothing when neither sets it.
+compose_setting() {
+  local key="$1" value=''
+  if [ -n "${!key+set}" ]; then
+    value="${!key}"
+  elif [ -f "$COMPOSE_ENV" ]; then
+    value="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$key=(.*)\$/\\2/p" "$COMPOSE_ENV" 2>/dev/null | tail -1 || true)"
+    case "$value" in
+      \"*) value="$(printf '%s' "$value" | sed -E 's/^"([^"]*)".*$/\1/')" ;;
+      \'*) value="$(printf '%s' "$value" | sed -E "s/^'([^']*)'.*\$/\\1/")" ;;
+      *) value="$(printf '%s' "$value" | sed -E 's/(^|[[:space:]]+)#.*$//; s/[[:space:]]+$//')" ;;
+    esac
+  fi
+  printf '%s\n' "$value"
+}
+
+# The compose project, whose containers are <project>-<service>-1 and volumes
+# <project>_<volume>; given to compose too, so the two never disagree. Unset, the name
+# compose itself gives the checkout (its folder's name, lower case, without other
+# characters, nor a leading - or _): a second checkout in a folder of another name is not
+# taken for the first's project. (Like compose, it does not tell apart two folders of
+# one name; nor does it read a top-level `name:`, which docker-compose.yml has none of.)
+project="${COMPOSE_PROJECT:-$(compose_setting COMPOSE_PROJECT_NAME)}"
+if [ -z "$project" ]; then
+  project="$(basename "$repo" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]//g; s/^[_-]*//')"
+fi
+[[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "the compose project is not a compose project name: ${project:-nothing}"
+content_node_port="$(compose_setting CONTENT_NODE_PORT)"
+content_node_port="${content_node_port:-4400}"
+java_library_port="$(compose_setting JAVA_LIBRARY_PORT)"
+java_library_port="${java_library_port:-4360}"
+[[ $content_node_port =~ ^[0-9]+$ ]] || die "CONTENT_NODE_PORT is not a port: $content_node_port"
+[[ $java_library_port =~ ^[0-9]+$ ]] || die "JAVA_LIBRARY_PORT is not a port: $java_library_port"
+
 release="$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1/p' "$compose_file")"
 [ -n "$release" ] || die "docker-compose.yml names no reactome/graphdb_readonly:ReleaseNN"
 
-dc() { (cd "$repo" && docker compose "$@"); }
+dc() { (cd "$repo" && COMPOSE_PROJECT_NAME="$project" docker compose "$@"); }
 
 # The release a service answers, or nothing.
 answer() {
@@ -68,8 +123,8 @@ answer() {
     *) printf '%s' "$body" | grep -E '^[0-9]+$' || true ;;
   esac
 }
-content_node() { answer http://127.0.0.1:4400/health json; }
-java_library() { answer http://127.0.0.1:4360/health json; }
+content_node() { answer "http://127.0.0.1:$content_node_port/health" json; }
+java_library() { answer "http://127.0.0.1:$java_library_port/health" json; }
 contentservice() { answer http://127.0.0.1:8080/ContentService/data/database/version plain; }
 analysis() { answer http://127.0.0.1:8080/AnalysisService/database/version plain; }
 
@@ -90,7 +145,7 @@ wait_for() {
 wait_healthy() {
   local service="$1" limit="$2" state="" waited=0
   while [ "$waited" -lt "$limit" ]; do
-    state="$(docker inspect -f '{{.State.Health.Status}}' "websiteangular-$service-1" 2>/dev/null || true)"
+    state="$(docker inspect -f '{{.State.Health.Status}}' "$project-$service-1" 2>/dev/null || true)"
     [ "$state" = healthy ] && { note "$service healthy"; return 0; }
     sleep 5
     waited=$((waited + 5))
@@ -99,7 +154,7 @@ wait_healthy() {
   return 1
 }
 
-host_neo4j_active() { systemctl is-active --quiet neo4j 2>/dev/null; }
+host_neo4j_active() { systemctl is-active --quiet "$HOST_GRAPH_UNIT" 2>/dev/null; }
 port_listening() { [ -n "$(ss -Hltn 'sport = :7687' 2>/dev/null)" ]; }
 
 clear_volume() {
@@ -115,27 +170,17 @@ clear_volume() {
 
 restart_with_cleared_cache() {
   local service="$1" volume="$2" image
-  image="$(docker inspect -f '{{.Config.Image}}' "websiteangular-$service-1")" || return 1
+  image="$(docker inspect -f '{{.Config.Image}}' "$project-$service-1")" || return 1
   dc stop "$service" >/dev/null || return 1
-  clear_volume "websiteangular_$volume" "$image" || return 1
+  clear_volume "${project}_$volume" "$image" || return 1
   dc up -d "$service" >/dev/null || return 1
 }
 
-# nginx's site-local folder, as compose takes it: the environment's NGINX_SITE_LOCAL,
-# else the .env's (its last line for the key, quotes and a trailing comment taken off),
-# a relative path from the checkout. Nothing when neither sets it.
+# nginx's site-local folder, as compose takes it (compose_setting), a relative path from
+# the checkout. Nothing when neither sets it.
 site_local() {
-  local value=''
-  if [ -n "${NGINX_SITE_LOCAL+set}" ]; then
-    value="$NGINX_SITE_LOCAL"
-  elif [ -f "$COMPOSE_ENV" ]; then
-    value="$(sed -nE 's/^[[:space:]]*(export[[:space:]]+)?NGINX_SITE_LOCAL=(.*)$/\2/p' "$COMPOSE_ENV" 2>/dev/null | tail -1 || true)"
-    case "$value" in
-      \"*) value="$(printf '%s' "$value" | sed -E 's/^"([^"]*)".*$/\1/')" ;;
-      \'*) value="$(printf '%s' "$value" | sed -E "s/^'([^']*)'.*\$/\\1/")" ;;
-      *) value="$(printf '%s' "$value" | sed -E 's/(^|[[:space:]]+)#.*$//; s/[[:space:]]+$//')" ;;
-    esac
-  fi
+  local value
+  value="$(compose_setting NGINX_SITE_LOCAL)"
   [ -n "$value" ] || return 0
   case "$value" in /*) ;; *) value="$repo/$value" ;; esac
   printf '%s\n' "$value"
@@ -172,7 +217,7 @@ read_download_map() {
   fi
 }
 
-nginx_running() { [ "$(docker inspect -f '{{.State.Running}}' websiteangular-nginx-1 2>/dev/null)" = true ]; }
+nginx_running() { [ "$(docker inspect -f '{{.State.Running}}' "$project-nginx-1" 2>/dev/null)" = true ]; }
 
 # Set when /download/current/ could not be moved, so the end of a switch says it again.
 download_warning=''
@@ -278,7 +323,7 @@ download_status() {
 status() {
   say "Release $release named by docker-compose.yml"
   if host_neo4j_active; then note "host Neo4j: active"; else note "host Neo4j: not active"; fi
-  note "graphdb container: $(docker inspect -f '{{.Config.Image}} {{.State.Status}}' websiteangular-graphdb-1 2>/dev/null || echo none)"
+  note "graphdb container: $(docker inspect -f '{{.Config.Image}} {{.State.Status}}' "$project-graphdb-1" 2>/dev/null || echo none)"
   note "listening on 7687: $(ss -Hltnp 'sport = :7687' 2>/dev/null | sed -nE 's/.*users:\(\("([^"]+)".*/\1/p' | sort -u | tr '\n' ' ')"
   note "content-node: $(content_node)   java-library: $(java_library)   ContentService: $(contentservice)   AnalysisService: $(analysis)"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
@@ -312,17 +357,17 @@ restart_services() {
   for file in "$TOMCAT_LOGS"/*; do
     [ -f "$file" ] && size[$file]="$(stat -c %s "$file")"
   done
-  systemctl restart tomcat9 || return 1
+  systemctl restart "$TOMCAT_UNIT" || return 1
   wait_for contentservice "$SERVICE_WAIT" || return 1
   note "AnalysisService answers $(analysis) (from its own analysis file, not the graph)"
-  if { journalctl -u tomcat9 --since "$since" 2>/dev/null
+  if { journalctl -u "$TOMCAT_UNIT" --since "$since" 2>/dev/null
     for file in "$TOMCAT_LOGS"/*; do
       [ -f "$file" ] && tail -c "+$((${size[$file]:-0} + 1))" "$file" 2>/dev/null
     done
     # Under pipefail the loop's last test would otherwise decide, not grep.
     true; } |
     grep 'no longer accepts writes' >/dev/null; then
-    note "WARNING: a web application tried to write to the read-only graph (journalctl -u tomcat9, /var/log/tomcat9)"
+    note "WARNING: a web application tried to write to the read-only graph (journalctl -u $TOMCAT_UNIT, $TOMCAT_LOGS)"
   fi
 }
 
@@ -351,7 +396,7 @@ do_rollback() {
   # and drop figures made from the release being left.
   dc restart content-node java-library >/dev/null 2>&1
   restart_with_cleared_cache render render-cache
-  systemctl restart tomcat9
+  systemctl restart "$TOMCAT_UNIT"
   sleep 30
   status
   return 0
@@ -359,9 +404,9 @@ do_rollback() {
 
 rollback_to_host() {
   dc stop graphdb >/dev/null 2>&1
-  systemctl enable neo4j >/dev/null 2>&1
-  if ! systemctl start neo4j; then
-    note "the host database did not start: see journalctl -u neo4j"
+  systemctl enable "$HOST_GRAPH_UNIT" >/dev/null 2>&1
+  if ! systemctl start "$HOST_GRAPH_UNIT"; then
+    note "the host database did not start: see journalctl -u $HOST_GRAPH_UNIT"
   fi
   local waited=0
   until port_listening || [ "$waited" -ge 300 ]; do
@@ -377,7 +422,7 @@ rollback_to_host() {
     # both would want the port at the next boot.
     note "nothing listening on 7687 after 300s: starting the graph container again (release $release,"
     note "the one being switched to), since the host database would not start"
-    systemctl disable neo4j >/dev/null 2>&1 || true
+    systemctl disable "$HOST_GRAPH_UNIT" >/dev/null 2>&1 || true
     if dc start graphdb >/dev/null 2>&1; then
       restored_release="$release"
     else
@@ -394,7 +439,7 @@ rollback_to_previous_release() {
   previous="$(sed -nE 's/^previous_release=([0-9]+)$/\1/p' "$STATE" 2>/dev/null | head -1 || true)"
   [ -n "$previous" ] || return 1
   docker image inspect "reactome/graphdb_readonly:Release$previous" >/dev/null 2>&1 || return 1
-  docker volume inspect "websiteangular_graphdb-release$previous" >/dev/null 2>&1 || return 1
+  docker volume inspect "${project}_graphdb-release$previous" >/dev/null 2>&1 || return 1
   local override="$STATE.release$previous.yml"
   printf '%s\n' \
     'services:' \
@@ -410,7 +455,7 @@ rollback_to_previous_release() {
     note "could not write $override"
     return 1
   }
-  if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' websiteangular-graphdb-1 2>/dev/null)" = "reactome/graphdb_readonly:Release$previous true" ]; then
+  if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" = "reactome/graphdb_readonly:Release$previous true" ]; then
     note "release $previous already serves"
     restored_release="$previous"
     return 0
@@ -421,8 +466,8 @@ rollback_to_previous_release() {
     note "release $previous could not be started again"
     return 1
   }
-  until docker logs --since "$since" websiteangular-graphdb-1 2>&1 | grep 'Started\.$' >/dev/null; do
-    if [ "$(docker inspect -f '{{.State.Running}}' websiteangular-graphdb-1 2>/dev/null)" != true ] || [ "$waited" -ge "$GRAPH_WAIT" ]; then
+  until docker logs --since "$since" "$project-graphdb-1" 2>&1 | grep 'Started\.$' >/dev/null; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" != true ] || [ "$waited" -ge "$GRAPH_WAIT" ]; then
       note "release $previous did not start again"
       return 1
     fi
@@ -469,7 +514,7 @@ do_switch() {
   state_dir
   [ -f "$CONTENT_NODE_ENV_FILE" ] || die "no credentials file at $CONTENT_NODE_ENV_FILE (set CONTENT_NODE_ENV_FILE)"
   status
-  if ! docker volume inspect "websiteangular_graphdb-release$release" >/dev/null 2>&1; then
+  if ! docker volume inspect "${project}_graphdb-release$release" >/dev/null 2>&1; then
     local free_kb
     free_kb="$(df --output=avail -k / | tail -1 | tr -d ' ')"
     [ "$free_kb" -gt $((5 * 1024 * 1024)) ] || die "under 5 GB free: the new graph's volume needs 3.2 GB (run cleanup, or free space)"
@@ -479,8 +524,8 @@ do_switch() {
   # services are restarted and checked again, and nothing else is touched. Without
   # this, an unchanged container is left running by up -d, logs no new Started., and
   # the wait gave up and rolled back to the host database.
-  if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' websiteangular-graphdb-1 2>/dev/null)" = "reactome/graphdb_readonly:Release$release true" ] &&
-    docker inspect -f '{{range .Mounts}}{{println .Name}}{{end}}' websiteangular-graphdb-1 2>/dev/null | grep -qx "websiteangular_graphdb-release$release" &&
+  if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" = "reactome/graphdb_readonly:Release$release true" ] &&
+    docker inspect -f '{{range .Mounts}}{{println .Name}}{{end}}' "$project-graphdb-1" 2>/dev/null | grep -qx "${project}_graphdb-release$release" &&
     ! host_neo4j_active; then
     note "the graph already serves release $release"
     restart_services || {
@@ -500,7 +545,7 @@ do_switch() {
   # After a rollback to the recorded previous release, the record is current, and a
   # second attempt at this release is allowed.
   local serving recorded
-  serving="$(docker inspect -f '{{.Config.Image}}' websiteangular-graphdb-1 2>/dev/null || true)"
+  serving="$(docker inspect -f '{{.Config.Image}}' "$project-graphdb-1" 2>/dev/null || true)"
   recorded="$(sed -nE 's/^previous_release=([0-9]+)$/\1/p' "$STATE" 2>/dev/null | head -1 || true)"
   if [ -f "$STATE" ] && ! host_neo4j_active &&
     [ "$serving" != "reactome/graphdb_readonly:Release$release" ] &&
@@ -510,7 +555,7 @@ do_switch() {
 
   say "Building the read-only image on the release's, and filling its volume"
   dc build --pull graphdb
-  local volume="websiteangular_graphdb-release$release"
+  local volume="${project}_graphdb-release$release"
   local filled=/var/lib/neo4j/data/.next-release-filled
   local marked=''
   if docker volume inspect "$volume" >/dev/null 2>&1; then
@@ -536,7 +581,7 @@ do_switch() {
   if ! docker volume inspect "$volume" >/dev/null 2>&1; then
     # Filled by a container of its own, labelled as compose labels its volumes: the
     # serving graph keeps running while the release's 3.2 GB store is copied in.
-    docker volume create --label com.docker.compose.project=websiteangular \
+    docker volume create --label "com.docker.compose.project=$project" \
       --label "com.docker.compose.volume=graphdb-release$release" "$volume" >/dev/null
     # A volume left half-filled would be skipped by the next run and opened as it is:
     # failed or interrupted, it is removed.
@@ -557,9 +602,9 @@ do_switch() {
   if host_neo4j_active; then
     printf 'host_neo4j=active\n' > "$STATE"
     trap 'set +e; do_rollback; note "interrupted before the graph started"; exit 130' INT TERM HUP
-    systemctl stop neo4j || { note "the host database did not stop cleanly"; do_rollback; exit 1; }
-    systemctl disable neo4j >/dev/null 2>&1 || true
-    note "host Neo4j stopped and disabled (its package stays: rollback starts it again)"
+    systemctl stop "$HOST_GRAPH_UNIT" || { note "the host database did not stop cleanly"; do_rollback; exit 1; }
+    systemctl disable "$HOST_GRAPH_UNIT" >/dev/null 2>&1 || true
+    note "host Neo4j ($HOST_GRAPH_UNIT) stopped and disabled (its package stays: rollback starts it again)"
   elif [ ! -f "$STATE" ]; then
     # From one release's image to the next: the one serving is what rollback restores.
     {
@@ -581,10 +626,10 @@ do_switch() {
   dc up -d graphdb || { note "the graph could not be started"; do_rollback; exit 1; }
   local waited=0
   # This start's log only: an earlier start of the same container logged Started. too.
-  until docker logs --since "$since" websiteangular-graphdb-1 2>&1 | grep 'Started\.$' >/dev/null; do
-    if [ "$(docker inspect -f '{{.State.Running}}' websiteangular-graphdb-1 2>/dev/null)" != true ] || [ "$waited" -ge "$GRAPH_WAIT" ]; then
+  until docker logs --since "$since" "$project-graphdb-1" 2>&1 | grep 'Started\.$' >/dev/null; do
+    if [ "$(docker inspect -f '{{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" != true ] || [ "$waited" -ge "$GRAPH_WAIT" ]; then
       note "the graph did not start; its last lines:"
-      docker logs --tail 15 websiteangular-graphdb-1 2>&1 | grep -viE 'password|auth' | sed 's/^/    /' || true
+      docker logs --tail 15 "$project-graphdb-1" 2>&1 | grep -viE 'password|auth' | sed 's/^/    /' || true
       do_rollback
       exit 1
     fi
@@ -623,11 +668,11 @@ EOF
 do_cleanup() {
   [ "$(id -u)" = 0 ] || die "run with sudo"
   state_dir
-  [ "$(docker inspect -f '{{.State.Running}}' websiteangular-graphdb-1 2>/dev/null)" = true ] || die "the graph container is not running"
+  [ "$(docker inspect -f '{{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" = true ] || die "the graph container is not running"
   [ "$(content_node)" = "$release" ] || die "content-node does not answer $release: not removing anything"
   say "Removing the previous releases' graphs"
   local volume image
-  for volume in $(docker volume ls -q | grep -E '^websiteangular_graphdb-release' | grep -vx "websiteangular_graphdb-release$release"); do
+  for volume in $(docker volume ls -q | grep -E "^${project}_graphdb-release" | grep -vx "${project}_graphdb-release$release"); do
     docker volume rm "$volume" >/dev/null && note "removed volume $volume"
   done
   for image in $(docker images --format '{{.Repository}}:{{.Tag}}' | grep -E '^(public\.ecr\.aws/reactome/graphdb|reactome/graphdb_readonly|local-test/graphdb):' | grep -v "Release$release\$"); do
