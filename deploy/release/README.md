@@ -63,7 +63,8 @@ can change any of these), with
 - `permituserenvironment no`, and `acceptenv` naming at most `LANG` and `LC_*` (the
   script sets its own locale): a `BASH_ENV` taken from the caller would be read before
   the script's first line;
-- `authorizedkeysfile` the root-owned file above, `authorizedkeyscommand none`, and no
+- `authorizedkeysfile` naming only files in the root-owned `.ssh` (the default
+  `.ssh/authorized_keys .ssh/authorized_keys2` is fine), `authorizedkeyscommand none`, and no
   `forcecommand`.
 
 ## 3. The script and its settings
@@ -114,7 +115,7 @@ no value in what it prints (that goes to the Jenkins log).
 
 That is the script's grammar, as sudo 1.9.10 and later read a regular expression in a
 command's arguments (`sudo --version`); within one, only `#` would need escaping. Older
-sudo (Ubuntu 22.04 has 1.9.9) refuses the line; there, give the path followed by `*`; the script's root half checks its two words again either way, so the
+sudo (Ubuntu 22.04 has 1.9.9) refuses the line or never matches it; there, give the path followed by `*`; the script's root half checks its two words again either way, so the
 sudo line is never what stands between the key and anything else. Keep sudo's default
 `env_reset`: nothing of the deploy account's environment reaches the root half.
 
