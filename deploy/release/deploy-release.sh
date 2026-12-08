@@ -396,7 +396,35 @@ read_files() {
 
 # docker compose for this project, in the release's tree: its compose file, the
 # override and .env copied beside it.
-compose() { (cd -- "$tree" && docker compose -p "$project" "$@"); }
+# Every compose run is given its files (compose_files) itself, so pulling and building
+# read the same ones, whatever the .env's form.
+compose() { (cd -- "$tree" && export COMPOSE_FILE="$compose_files${build_file:+:$build_file}" && docker compose -p "$project" "$@"); }
+
+# The tree's compose files, as its .env names them (COMPOSE_FILE), else compose's own
+# default (the compose file and the override, if there is one). Read strictly: a
+# COMPOSE_FILE line of another form, a second one, or COMPOSE_PATH_SEPARATOR at all,
+# fails the step rather than leaving compose and this script reading different files;
+# and each file is the tree's own (relative, no `..`), never another checkout's.
+compose_files=''
+build_file=''
+read_compose_files() {
+  local lines entry
+  ! grep -qE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_PATH_SEPARATOR[[:space:]]*=' -- "$tree/.env" ||
+    fail 'the .env sets COMPOSE_PATH_SEPARATOR, which stage does not read'
+  lines="$(grep -cE '^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE[[:space:]]*=' -- "$tree/.env" || true)"
+  if [ "$lines" = 0 ]; then
+    compose_files=docker-compose.yml
+    [ ! -f "$tree/docker-compose.override.yml" ] || compose_files+=:docker-compose.override.yml
+    return
+  fi
+  [ "$lines" = 1 ] || fail 'the .env sets COMPOSE_FILE more than once'
+  compose_files="$(sed -nE 's/^COMPOSE_FILE=([A-Za-z0-9._/-]+(:[A-Za-z0-9._/-]+)*)$/\1/p' -- "$tree/.env")"
+  [ -n "$compose_files" ] || fail "the .env's COMPOSE_FILE is not files separated by colons, unquoted"
+  IFS=: read -r -a entries <<<"$compose_files"
+  for entry in "${entries[@]}"; do
+    [[ $entry != /* ]] && [[ /$entry/ != */../* ]] || fail "the .env's COMPOSE_FILE names a file outside the tree"
+  done
+}
 
 # Writes, from the serving checkout's .env ($1), the release's ($2): the same lines but
 # IMAGE_TAG and the two files folders, which name the release's (each added if absent).
@@ -469,23 +497,44 @@ make_tree() {
 # interrupted build, can leave `latest` on a release that has not been switched to. The
 # switch moves `latest`.
 build_local() {
-  local service="$1" name="$project-$1" files
+  local service="$1" name="$project-$1"
   if docker image inspect -- "$name:$commit" >/dev/null 2>&1; then
     say "$service: already built"
     return
-  fi
-  files="$(sed -nE "s/^[[:space:]]*(export[[:space:]]+)?COMPOSE_FILE=[\"']?([A-Za-z0-9._/:-]*)[\"']?[[:space:]]*\$/\\2/p" -- "$tree/.env" | tail -1)"
-  if [ -z "$files" ]; then
-    files=docker-compose.yml
-    [ ! -f "$tree/docker-compose.override.yml" ] || files+=:docker-compose.override.yml
   fi
   rm -f -- "$tree/.deploy-release.build.yml"
   printf 'services:\n  java-library:\n    image: %s\n  pdf-export:\n    image: %s\n' \
     "$project-java-library:$commit" "$project-pdf-export:$commit" >"$tree/.deploy-release.build.yml" ||
     fail 'cannot write the build names'
-  COMPOSE_FILE="$files:.deploy-release.build.yml" compose build --quiet -- "$service" >/dev/null 2>&1 ||
-    fail "could not build $service"
+  build_file=.deploy-release.build.yml
+  compose build --quiet -- "$service" >/dev/null 2>&1 || fail "could not build $service"
+  build_file=''
   say "$service: built"
+}
+
+# Before any file is touched: each is staged as the manifest says, or absent, or left
+# half done by this script; else refused (68), all four checked first, so a refusal
+# changes nothing. A file there that this script did not stage may be what serves (a
+# server set up by hand, a state folder made again), so it is left alone. The analysis
+# folder, if there, must be root's: root moves files into it.
+check_staged() {
+  local name kind target marks="$state/stage/$release"
+  for name in solr-index analysis-data analysis-experiments release-files; do
+    kind="$(kind_of "$name")"
+    target="$releases/$release/$kind"
+    [ "$kind" != analysis ] || target+="/${file_key[$name]##*/}"
+    if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then continue; fi
+    if [ -e "$marks/$name" ]; then
+      refuse 68 "release $release's $name is staged with other contents: clean it up first"
+    fi
+    if [ -e "$target" ] || [ -L "$target" ]; then
+      [ -e "$marks/$name.partial" ] ||
+        refuse 68 "release $release's $name is there, but was not staged by this script: move it away first"
+    fi
+  done
+  if [ -e "$releases/$release/analysis" ] || [ -L "$releases/$release/analysis" ]; then
+    root_folder "$releases/$release/analysis" "release $release's analysis folder"
+  fi
 }
 
 # One file of the manifest, downloaded, checked against its size and SHA-256, and only
@@ -505,15 +554,6 @@ stage_file() {
     fi
     # Recorded, but gone since (removed by hand): fetched again.
     rm -f -- "$marks/$name"
-  fi
-  if [ -e "$marks/$name" ]; then
-    refuse 68 "release $release's $name is staged with other contents: clean it up first"
-  fi
-  # There, but neither staged by this script nor left half done by it: it may be what
-  # serves (a server set up by hand, a state folder made again), so it is left alone.
-  if [ -e "$target" ] || [ -L "$target" ]; then
-    [ -e "$marks/$name.partial" ] ||
-      refuse 68 "release $release's $name is there, but was not staged by this script: move it away first"
   fi
   case "$name:${file_key[$name]}" in
     solr-index:*.tar.gz | solr-index:*.tgz | release-files:*.tar.gz | release-files:*.tgz) archive=-z ;;
@@ -546,7 +586,7 @@ stage_file() {
     # then moved in whole. Root never writes into a folder another account can change
     # (install, writing there, sets the mode by path, which a link swapped in would
     # turn on any file).
-    install -d -o "$ROOT_UID" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
+    [ -d "$dest" ] || install -d -o "$ROOT_UID" -m 0755 -- "$dest" || fail "cannot make release $release's $kind folder"
     install -o "$uid" -g "$gid" -m 0644 -- "$incoming/$name" "$incoming/$name.ready" &&
       mv -f -T -- "$incoming/$name.ready" "$target" || fail "cannot put $name in place"
   else
@@ -563,7 +603,9 @@ stage_file() {
       }
   fi
   rm -rf -- "$incoming"
-  printf '%s\n' "${file_sha[$name]}" >"$marks/$name" && rm -f -- "$marks/$name.partial" ||
+  # The half-done mark goes first: stopped between the two, the file is neither, and is
+  # refused rather than taken for this script's own half-done work.
+  rm -f -- "$marks/$name.partial" && printf '%s\n' "${file_sha[$name]}" >"$marks/$name" ||
     fail "cannot record $name as staged"
   say "$name: downloaded, checked and unpacked"
 }
@@ -587,10 +629,13 @@ step_stage() {
   image_tag="$(manifest_text imageTag)"
   [[ $image_tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || refuse 66 'the checked manifest names no image tag'
   read_files
+  check_staged
 
   make_tree
   # The serving checkout's compose settings and override, the release's own values in
   # its .env: so compose in the tree pulls and builds what the switch will run.
+  # The checkout may be reached through links (it is CHECKOUT's target): its folder and
+  # these files themselves are checked; the folders above it are the operator's (§5).
   # Root's alone, as the checkout is (README §5): compose, run as root, does what these
   # say (which files, which builds), so another account's word must not reach it.
   root_folder "$checkout/." 'the checkout'
@@ -603,6 +648,7 @@ step_stage() {
       fail 'cannot copy the override'
   fi
 
+  read_compose_files
   compose pull --quiet --ignore-buildable >/dev/null 2>&1 || fail "could not pull the images at $image_tag"
   say "images at $image_tag: pulled"
   # The graph's read-only image and its volume, as next-release.sh makes them, starting

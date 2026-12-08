@@ -8,6 +8,7 @@ import {
   readdirSync,
   readFileSync,
   statSync,
+  symlinkSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -104,7 +105,7 @@ const stubs: Record<string, string> = {
     // compose, in the folder it is run in: pull and build (an image of a new id, under
     // compose's own name for it); anything else is only logged.
     '  "compose -p")',
-    '    printf "%s\\n" "  in $PWD" >> "$calls"',
+    '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
     '    project="$3"; shift 3',
     '    case "$1" in',
     '      pull) [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1 ;;',
@@ -1149,6 +1150,108 @@ describe('stage (T019)', () => {
       expect(existsSync(join(tree, 'docker-compose.override.yml'))).toBe(false);
     } finally {
       writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+    }
+  });
+
+  it.each([
+    ['none', '', 'docker-compose.yml:docker-compose.override.yml'],
+    [
+      "dev's",
+      'COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml\n',
+      'docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml',
+    ],
+  ])('pulls and builds with the same compose files, the .env naming %s', (_, line, files) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(0);
+      expect(calls.filter((call) => call.startsWith('  files '))).toEqual([
+        `  files ${files}`,
+        `  files ${files}:.deploy-release.build.yml`,
+        `  files ${files}:.deploy-release.build.yml`,
+      ]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it.each([
+    [
+      'with a comment',
+      'COMPOSE_FILE=docker-compose.yml # local\n',
+      'not files separated by colons',
+    ],
+    ['quoted', 'COMPOSE_FILE="docker-compose.yml"\n', 'not files separated by colons'],
+    [
+      'twice',
+      'COMPOSE_FILE=docker-compose.yml\nCOMPOSE_FILE=docker-compose.yml\n',
+      'more than once',
+    ],
+    ['outside the tree', 'COMPOSE_FILE=/srv/other/docker-compose.yml\n', 'outside the tree'],
+    ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
+    ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
+  ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const before = readFileSync(join(checkout, '.env'), 'utf8');
+    writeFileSync(join(checkout, '.env'), before + line);
+    try {
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(why);
+      expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
+    } finally {
+      writeFileSync(join(checkout, '.env'), before);
+    }
+  });
+
+  it('refuses (68) an analysis file there that it did not stage, before changing the other', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99/analysis'), { recursive: true, mode: 0o755 });
+    writeFileSync(join(releases, '99/analysis/experiments.bin'), 'serving\n');
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain("release 99's analysis-experiments is there");
+    expect(existsSync(join(releases, '99/analysis/analysis.bin'))).toBe(false);
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with release <NN>'s folder writable by others, staging nothing", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    mkdirSync(join(releases, '99'), { mode: 0o775 });
+    chmodSync(join(releases, '99'), 0o775);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("release 99's folder is not root's");
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("fails with the checkout's .env a link", () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const env = join(checkout, '.env');
+    const kept = join(scratch, 'env-kept');
+    writeFileSync(kept, readFileSync(env));
+    rmSync(env);
+    symlinkSync(kept, env);
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("the checkout's .env is not a file");
+    } finally {
+      rmSync(env);
+      writeFileSync(env, readFileSync(kept));
+      rmSync(kept);
     }
   });
 

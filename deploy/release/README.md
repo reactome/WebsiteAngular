@@ -200,7 +200,10 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
    (or none, if the checkout has none), copied into the tree. Both must be root's and
    writable by no one else, and not links (else exit 1): compose, run as root, does what
    they say. The checkout itself is only read.
-3. **The images.** `docker compose pull --ignore-buildable` in the tree; the commit's
+3. **The images.** `docker compose pull --ignore-buildable` in the tree, with the compose
+   files the `.env`'s `COMPOSE_FILE` names (plain, unquoted, colon-separated paths in the
+   tree; any other form, or `COMPOSE_PATH_SEPARATOR`, fails the step), else compose's
+   default; the commit's
    `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
    java-library and pdf-export built one at a time under the commit's own name
    (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
@@ -215,7 +218,7 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
    `.tar.gz` or `.tgz` (else exit 66). `SERVICE_OWNERS` never names root.
    A file staged before with another checksum is refused (exit 68), as it may be what
    serves; so is one already there that this script did not stage (a server set up by
-   hand, say): move it away first. One a stopped `stage` left half done is made again.
+   hand, say): move it away first. All four are checked before any is touched. One a stopped `stage` left half done is made again.
 
 It ends `staged <NN> <tag>`, and records it for the switch.
 
