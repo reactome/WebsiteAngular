@@ -388,9 +388,9 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
 - [`upload-files.sh`](upload-files.sh), the rest of the Check stage: the four files the
   servers' `stage` takes, packed and uploaded from the release server to the release's
   `website` folder in S3 (the only folder the servers may read): the search index's core
-  folder (the level the servers' `SOLR_CORE_DIR` links to, not served while it is packed;
-  a link to a folder is refused, as tar would pack the link) as `solr-index.tar.gz`, the two analysis files whole, and only `diagram/`, `ehld/` and
-  `figures/` of the files folder as `release-files.tar.gz` (the Fireworks layouts are
+  folder (the level the servers' `SOLR_CORE_DIR` links to, not served while it is packed) as `solr-index.tar.gz`, the two analysis files whole, and only `diagram/`, `ehld/` and
+  `figures/` of the files folder (each a folder, not a link to one, which tar would pack as
+  a link) as `release-files.tar.gz` (the Fireworks layouts are
   retired, the species overview being Reacfoam, and not shipped); each one's
   size and SHA-256 read before its upload and its size asked of S3 after; then both
   manifests, written by `tools/release-check/manifest.ts` from those copies, checked

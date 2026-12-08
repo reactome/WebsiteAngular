@@ -62,6 +62,11 @@ prefix="${S3_PREFIX#s3://"$bucket"/}"
 folder="$prefix/$release/website"
 manifest_ts="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)/tools/release-check/manifest.ts"
 
+mkdir -p -- "$WORK" || usage 'WORK cannot be made'
+work="$(cd -- "$WORK" && pwd)"
+# Nothing an earlier run left: its manifests, listing or archives are not this run's.
+rm -f -- "$work/solr-index.tar.gz" "$work/release-files.tar.gz" "$work/listing.json" \
+  "$work/manifest-dev.json" "$work/manifest-production.json"
 # The sources: each of the four named once, an absolute path, of the right kind.
 declare -A source=()
 while IFS= read -r line; do
@@ -75,10 +80,7 @@ done <<<"$FILE_SOURCES"
 for name in solr-index analysis-data analysis-experiments release-files; do
   [ -n "${source[$name]:-}" ] || usage "FILE_SOURCES names no $name"
 done
-# Folders, not links to them: tar packs a link as a link, and the server would
-# unpack one pointing nowhere.
-[ -d "${source[solr-index]}" ] && [ ! -L "${source[solr-index]}" ] ||
-  fail 'the search index is not a folder (a link to one is not taken)'
+[ -d "${source[solr-index]}" ] || fail 'the search index is not a folder'
 for name in analysis-data analysis-experiments; do
   [ -f "${source[$name]}" ] && [ -s "${source[$name]}" ] || fail "$name is not a file with something in it"
 done
@@ -86,17 +88,13 @@ done
 # the deploy script refuses two analysis files of one name.
 [ "${source[analysis-data]##*/}" != "${source[analysis-experiments]##*/}" ] ||
   fail 'the two analysis files have one name'
-[ ! -L "${source[release-files]}" ] || fail 'the files folder is a link (a link is not taken)'
+# Each part a folder, not a link to one: tar, naming it as a member, would pack the
+# link itself, and the server would unpack a link pointing nowhere.
 for part in diagram ehld figures; do
-  [ -d "${source[release-files]}/$part" ] && [ ! -L "${source[release-files]}/$part" ] ||
-    fail "the files folder has no $part/ (a link to one is not taken)"
+  [ -d "${source[release-files]}/$part" ] || fail "the files folder has no $part/"
+  [ ! -L "${source[release-files]}/$part" ] || fail "the files folder's $part/ is a link, not a folder"
 done
 
-mkdir -p -- "$WORK" || usage 'WORK cannot be made'
-work="$(cd -- "$WORK" && pwd)"
-# Nothing an earlier run left: its manifests, listing or archives are not this run's.
-rm -f -- "$work/solr-index.tar.gz" "$work/release-files.tar.gz" "$work/listing.json" \
-  "$work/manifest-dev.json" "$work/manifest-production.json"
 echo "upload: release $release to its website folder"
 
 # Packed by the job's own user, owners and modes left to the deploy script's

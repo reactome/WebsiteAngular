@@ -37,6 +37,8 @@ pipeline {
     // checks, then the release's files uploaded and the manifests written.
     stage('Check') {
       steps {
+        // Nothing an earlier run left is archived as this run's.
+        dir('release-run') { deleteDir() }
         withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
           sh 'deploy/release/check-release.sh "$RELEASE" "$COMMIT"'
         }

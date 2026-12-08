@@ -181,12 +181,7 @@ describe('upload-files.sh', () => {
     mkdirSync(join(linked, 'real/diagram'), { recursive: true });
     for (const part of ['ehld', 'figures']) mkdirSync(join(linked, part));
     symlinkSync(join(linked, 'real/diagram'), join(linked, 'diagram'));
-    const linkedIndex = join(scratch, 'linked-index');
-    symlinkSync(index, linkedIndex);
-    for (const given of [
-      SOURCES.replace(`release-files=${files}`, `release-files=${linked}`),
-      SOURCES.replace(`solr-index=${index}`, `solr-index=${linkedIndex}`),
-    ]) {
+    for (const given of [SOURCES.replace(`release-files=${files}`, `release-files=${linked}`)]) {
       const { code, err, calls } = run(['99', COMMIT, '7'], { FILE_SOURCES: given });
       expect(code, given).toBe(1);
       expect(err).toContain('a link');
@@ -202,6 +197,17 @@ describe('upload-files.sh', () => {
     }
     const failed = run(['99', COMMIT, '7'], { WORK: work, STUB_FAIL_KEY: 'experiments.bin' });
     expect(failed.code).toBe(1);
+    // Also when it stops before uploading anything.
+    writeFileSync(join(work, 'manifest-dev.json'), 'an earlier run\n');
+    const refused = run(['99', COMMIT, '7'], {
+      WORK: work,
+      FILE_SOURCES: SOURCES.replace(
+        `release-files=${files}`,
+        `release-files=${join(files, 'diagram')}`
+      ),
+    });
+    expect(refused.code).toBe(1);
+    expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
     expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
     expect(existsSync(join(work, 'manifest-production.json'))).toBe(false);
   });
