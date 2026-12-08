@@ -304,16 +304,23 @@ request answers `started <step> <NN>` at once, and the step runs in a session of
 so a dropped connection never stops a switch half way. One step runs at a time on a
 server: a lock in the state folder, held for the step's whole length; a request while it
 is held (`check` too) is answered 75, naming the step that runs. `status` is never
-refused: it says what serves (`serving <NN> <tag>`), what is staged (`staged <NN>
-<tag>`), and the last long step's state (`running`, `done`, or `failed` with its exit
-code) and its last lines.
+refused: it says what serves (`serving <NN> <tag>`, by the record's state: after a
+rollback, what was put back; an unfinished switch or rollback as such), what is staged
+and not serving (`staged <NN> <tag>`), and the last long step's state (`running`,
+`done`, `failed` with its exit code, or `interrupted` when it is recorded running but
+nothing holds the lock: a reboot, say) and its last lines. A step killed by a signal is
+recorded failed with the signal's code, never done. The steps' own commands' errors
+are kept apart, not in what `status` prints.
 
-`cleanup`, for the release serving only (else exit 68), once a person has accepted it:
-removes the earlier releases' folders in `RELEASES_DIR` (never one a serving or `current-*`
-link names: beta reads those), their trees and staged records, the builds of other
-commits and the published images at other tags (docker keeps one a container uses), and,
-by the commit's `next-release.sh cleanup`, the earlier graphs. After it there is nothing
-to roll back to: `rollback` is refused (exit 68).
+`cleanup`, for the release serving only, switched to and finished (else exit 68), once
+a person has accepted it: first the record gives up the rollback (so a cleanup stopped
+part way never leaves a rollback into what it removed); then it removes the earlier
+releases' folders in `RELEASES_DIR` (never one a serving or `current-*` link resolves
+into: beta reads those), their trees and staged records, the builds of other commits and
+the images kept for a rollback, the stack's published images at other tags (only the
+stack's own names; docker keeps one a container uses), and, by `next-release.sh
+cleanup`, the earlier graphs. A release staged after the one serving keeps its folder,
+tree, builds and images, and the graphs are then left as they are.
 
 ## 9. Updating the installed copy (exit 65)
 
