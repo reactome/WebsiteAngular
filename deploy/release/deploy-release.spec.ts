@@ -385,7 +385,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -1200,6 +1200,7 @@ describe('stage (T019)', () => {
     try {
       const { status, stdout, calls } = step('stage');
       expect(status, stdout).toBe(0);
+      expect(calls).toContain(`  fill files ${files}`);
       expect(calls.filter((call) => call.startsWith('  files '))).toEqual([
         `  files ${files}`,
         `  files ${files}:.deploy-release.build.yml`,
@@ -1226,6 +1227,7 @@ describe('stage (T019)', () => {
     ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
     ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
     ['as YAML', 'COMPOSE_FILE: docker-compose.yml\n', 'not files separated by colons'],
+    ['with another separator, as YAML', 'COMPOSE_PATH_SEPARATOR: ,\n', 'COMPOSE_PATH_SEPARATOR'],
   ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
@@ -1299,7 +1301,7 @@ describe('stage (T019)', () => {
     expect(downloads(calls)).toEqual([]);
   });
 
-  it('a stage stopped after staging a file, before its half-done mark went, takes it as staged', () => {
+  it('takes a staged file as staged, whatever stray half-done mark lies beside it', () => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
     unstage();
@@ -1309,6 +1311,20 @@ describe('stage (T019)', () => {
     expect(status, stdout).toBe(0);
     expect(stdout).toContain('release-files: already staged');
     expect(downloads(calls)).toEqual([]);
+  });
+
+  it('refuses (68) a staged file replaced by a link to nothing, before pulling or building', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    rmSync(join(releases, '99/files'), { recursive: true });
+    symlinkSync(join(scratch, 'nothing-here'), join(releases, '99/files'));
+    rmSync(join(scratch, 'images', `candidate-java-library:${good}`));
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('is a link to nothing');
+    expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
   });
 
   it('refuses (66) two analysis files of one name', () => {

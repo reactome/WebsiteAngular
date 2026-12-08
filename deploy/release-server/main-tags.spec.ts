@@ -31,6 +31,7 @@ const IMAGES = [
   'nginx-dev',
   'nginx-release',
   'nginx-production',
+  'nginx-candidate',
 ];
 
 interface Step {
