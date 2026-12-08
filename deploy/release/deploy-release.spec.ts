@@ -1,7 +1,9 @@
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   appendFileSync,
   chmodSync,
+  closeSync,
+  openSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -72,11 +74,14 @@ const bare = join(scratch, 'repository.git');
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
+  // ln as it is, saying on stderr what STUB_LN_SAYS gives (a command's error message).
+  ln: '[ -z "${STUB_LN_SAYS:-}" ] || echo "$STUB_LN_SAYS" >&2; exec /bin/ln "$@"',
   // Instant: a wait is the script's, not the test's.
   sleep: 'true',
   // is-active: no unit active (a host graph database only when STUB_HOST_GRAPH_ACTIVE).
   systemctl: [
     'if [ "$1" = is-active ]; then [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ] && [ "${@: -1}" = neo4j ]; exit $?; fi',
+    '[ -z "${STUB_SYSTEMCTL_HANGS:-}" ] || /bin/sleep 30',
     '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ]',
   ].join('\n'),
   // content-node's health: the release the stack last came up on.
@@ -110,6 +115,12 @@ const stubs: Record<string, string> = {
     '    [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
     '  "restart --") [ -z "${STUB_RESTART_FAILS:-}" ]; exit $? ;;',
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
+    // ls: one name's tags, or every image as <repository>:<tag>.
+    '  "image ls")',
+    '    [ -d "$images" ] || exit 0',
+    '    if [ "${@: -2:1}" = -- ]; then for f in "$images/${@: -1}":*; do [ -f "$f" ] && echo "${f##*:}"; done; exit 0; fi',
+    '    (cd "$images" && find . -type f -name "*:*" | sed "s|^\\./||")',
+    '    exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
     '    [ -z "${STUB_PULL_FAILS:-}" ] || exit 1',
@@ -177,9 +188,19 @@ for (const [name, body] of Object.entries(stubs))
     }
   );
 
-/** Runs the script as the forced command does (no arguments), or as sudo does. */
+/**
+ * Runs the script as the forced command does (no arguments), or as sudo does. A long
+ * step answers `started <step> <release>` and runs detached: unless `detach` is asked
+ * for, this waits for it to end and gives its log and exit code as the step's own.
+ */
 function run(
-  options: { asked?: string; args?: string[]; script?: string; env?: Record<string, string> } = {}
+  options: {
+    asked?: string;
+    args?: string[];
+    script?: string;
+    env?: Record<string, string>;
+    detach?: boolean;
+  } = {}
 ): {
   status: number | null;
   stdout: string;
@@ -192,8 +213,22 @@ function run(
     env,
     encoding: 'utf8',
   });
+  let status = result.status;
+  let stdout = result.stdout + result.stderr;
+  if (!options.detach && /^started \w+ \d+\n$/.test(stdout)) {
+    const progress = join(scratch, 'state/progress');
+    const deadline = Date.now() + 60_000;
+    let text: string;
+    for (;;) {
+      text = existsSync(progress) ? readFileSync(progress, 'utf8') : '';
+      if (/^state=(done|failed)$/m.test(text) || Date.now() > deadline) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    status = Number(/^exit=(\d+)$/m.exec(text)?.[1] ?? NaN);
+    stdout = readFileSync(join(scratch, 'state/last.log'), 'utf8');
+  }
   const logged = readFileSync(calls, 'utf8').split('\n').filter(Boolean);
-  return { status: result.status, stdout: result.stdout + result.stderr, calls: logged };
+  return { status, stdout, calls: logged };
 }
 
 // quickstart §2's ten hostile forms, then more of the same kinds.
@@ -385,7 +420,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  cleanup) [ -z "\${STUB_CLEANUP_FAILS:-}" ] ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -757,7 +792,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     try {
       const { status, stdout, fetched } = step('check');
       expect(status, stdout).toBe(1);
-      expect(stdout).toContain("STATE_DIR is not root's alone");
+      expect(stdout).toContain("STATE_DIR is not root's");
       expect(fetched).toEqual([]);
     } finally {
       chmodSync(state, 0o700);
@@ -2070,6 +2105,334 @@ describe('switch and rollback (T020)', () => {
     expect(step('switch').status).toBe(0);
     const other = run({ args: ['98', 'rollback'] });
     expect(other.status, other.stdout).toBe(68);
+  });
+});
+
+/** Holds the state folder's lock, as a running step does, until the call returns. */
+function holdingTheLock<T>(during: () => T): T {
+  // In a group of its own, so flock's sleep, which holds the lock, ends with it.
+  const holder = spawn('flock', [join(state, 'lock'), 'sleep', '30'], {
+    stdio: 'ignore',
+    detached: true,
+  });
+  try {
+    // Until flock has it: a step asked now must find it held.
+    for (let tries = 0; tries < 200; tries++) {
+      if (spawnSync('flock', ['-n', join(state, 'lock'), 'true']).status !== 0) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+    return during();
+  } finally {
+    if (holder.pid) process.kill(-holder.pid, 'SIGKILL');
+    // Until the lock is free again.
+    for (let tries = 0; tries < 200; tries++) {
+      if (spawnSync('flock', ['-n', join(state, 'lock'), 'true']).status === 0) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
+  }
+}
+
+describe('cleanup, status and the long steps run detached (T021)', () => {
+  it('answers a long step at once, and status follows it to its end', () => {
+    serveOld();
+    const started = run({ args: ['99', 'switch'], detach: true });
+    expect(started.status).toBe(0);
+    expect(started.stdout).toBe('started switch 99\n');
+    // Waited for here as the pipeline polls status.
+    const deadline = Date.now() + 60_000;
+    let status = step('status');
+    while (!/last: switch 99 (done|failed)/.test(status.stdout) && Date.now() < deadline) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      status = step('status');
+    }
+    expect(status.status).toBe(0);
+    expect(status.stdout).toContain(`status 99: serving 99 ${good}\n`);
+    // Staged and serving: said once, as serving.
+    expect(status.stdout).not.toContain('status 99: staged 99');
+    expect(status.stdout).toContain('status 99: last: switch 99 done (exit 0)\n');
+    expect(status.stdout).toContain(`status 99: log: switch 99: serving 99 ${good}\n`);
+    expect(status.stdout.endsWith('status 99: ok\n')).toBe(true);
+  });
+
+  it('answers 75 to a step asked while another holds the lock, running nothing', () => {
+    serveOld();
+    holdingTheLock(() => {
+      for (const name of ['switch', 'stage', 'rollback', 'cleanup', 'check']) {
+        const { status, stdout, calls } = run({ args: ['99', name], detach: true });
+        expect(status, `${name}: ${stdout}`).toBe(75);
+        expect(stdout).toContain(`${name} 99: busy: `);
+        expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
+      }
+      // status is never refused: it is how the caller follows a running step.
+      expect(step('status').status).toBe(0);
+    });
+  });
+
+  it('runs no step for a caller that names a descriptor not holding the lock', () => {
+    serveOld();
+    const { status, stdout, calls } = run({
+      args: ['99', 'switch'],
+      env: { DEPLOY_RELEASE_LOCK_FD: '1' },
+    });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('not started by a step holding the lock');
+    expect(calls.filter((call) => !call.startsWith('logger '))).toEqual([]);
+  });
+
+  it("cleans up the earlier releases' folders, trees and images, and leaves no rollback", () => {
+    serveOld();
+    // What served java-library before, kept by the switch for a rollback.
+    writeFileSync(
+      join(scratch, 'images/candidate-java-library:latest'),
+      `sha256:${'3'.repeat(64)}\n`
+    );
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    const oldBuild = `candidate-java-library:${'b'.repeat(40)}`;
+    const kept = `candidate-java-library:before-${good}`;
+    writeFileSync(join(scratch, 'images', oldBuild), `sha256:${'6'.repeat(64)}\n`);
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${'c'.repeat(40)}`), '');
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${good}`), '');
+    mkdirSync(join(state, 'trees', 'd'.repeat(40)));
+    const { status, stdout, calls } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("release 98's folder: removed");
+    expect(existsSync(join(releases, '98'))).toBe(false);
+    expect(existsSync(join(releases, '99/files'))).toBe(true);
+    expect(existsSync(join(state, 'trees', 'd'.repeat(40)))).toBe(false);
+    expect(existsSync(tree)).toBe(true);
+    expect(calls).toContain(`docker image rm -- ${oldBuild}`);
+    // The image kept for the rollback goes too, and the kept .env.
+    expect(calls).toContain(`docker image rm -- ${kept}`);
+    expect(readdirSync(state).filter((name) => name.startsWith('previous-'))).toEqual([]);
+    expect(calls).toContain(`docker image rm -- ${REGISTRY}/site:${'c'.repeat(40)}`);
+    expect(calls).not.toContain(`docker image rm -- ${REGISTRY}/site:${good}`);
+    expect(calls).toContain(
+      `next-release.sh cleanup COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
+    );
+    const rollback = step('rollback');
+    expect(rollback.status, rollback.stdout).toBe(68);
+  });
+
+  it('never removes a folder a current link names', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    rmSync(join(releases, 'current-files'));
+    symlinkSync(join(releases, '98/files'), join(releases, 'current-files'));
+    const { status, stdout } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain("release 98's folder: kept");
+    expect(existsSync(join(releases, '98/files'))).toBe(true);
+  });
+
+  it('records a step killed part way as failed, never done', () => {
+    serveOld();
+    const started = run({
+      args: ['99', 'switch'],
+      detach: true,
+      env: { STUB_SYSTEMCTL_HANGS: '1' },
+    });
+    expect(started.stdout).toBe('started switch 99\n');
+    const progress = join(state, 'progress');
+    const deadline = Date.now() + 60_000;
+    let pid = 0;
+    while (!pid && Date.now() < deadline) {
+      pid = Number(/^pid=(\d+)$/m.exec(readFileSync(progress, 'utf8'))?.[1] ?? 0);
+      if (!pid || !readFileSync(calls, 'utf8').includes('systemctl ')) {
+        pid = 0;
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+      }
+    }
+    expect(pid).toBeGreaterThan(0);
+    process.kill(-pid, 'SIGTERM');
+    let text = '';
+    while (Date.now() < deadline) {
+      text = readFileSync(progress, 'utf8');
+      if (/^state=(done|failed)$/m.test(text)) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+    expect(text).toContain('state=failed\nexit=143\n');
+  });
+
+  it('says running for a step recorded running while the lock is held', () => {
+    serveOld({ stage: false });
+    holdingTheLock(() => {
+      writeFileSync(
+        join(state, 'progress'),
+        'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n'
+      );
+      expect(step('status').stdout).toContain('status 99: last: switch 99 running\n');
+    });
+  });
+
+  it('answers status even when the lock cannot be opened', () => {
+    serveOld({ stage: false });
+    rmSync(join(state, 'lock'), { force: true });
+    mkdirSync(join(state, 'lock'));
+    try {
+      writeFileSync(
+        join(state, 'progress'),
+        'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n'
+      );
+      const { status, stdout } = step('status');
+      expect(status, stdout).toBe(0);
+      expect(stdout).toContain('status 99: last: switch 99 running\n');
+    } finally {
+      rmSync(join(state, 'lock'), { recursive: true });
+    }
+  });
+
+  it('says interrupted for a step recorded running that nothing runs', () => {
+    serveOld({ stage: false });
+    writeFileSync(
+      join(state, 'progress'),
+      'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n'
+    );
+    const { stdout } = step('status');
+    expect(stdout).toContain('status 99: last: switch 99 interrupted\n');
+  });
+
+  it('names what serves after a rollback, and an unfinished switch as such', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    expect(step('rollback').status).toBe(0);
+    expect(step('status').stdout).toContain(`status 99: serving 98 ${'a'.repeat(40)}\n`);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=rolled-back', 'state=switching')
+    );
+    expect(step('status').stdout).toContain('status 99: unfinished: the switching of release 99');
+  });
+
+  it('runs a long step whatever trailing slash STATE_DIR has', () => {
+    serveOld();
+    settle(SWITCH_SETTINGS.replace(`STATE_DIR=${state}`, `STATE_DIR=${state}/`));
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+  });
+
+  it('runs no step for a descriptor on the lock that another holds', () => {
+    serveOld();
+    holdingTheLock(() => {
+      const fd = openSync(join(state, 'lock'), 'a');
+      try {
+        const result = spawnSync(installed, ['99', 'switch'], {
+          env: { PATH: '/usr/bin:/bin', HOME: scratch, DEPLOY_RELEASE_LOCK_FD: '3' },
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'pipe', fd],
+        });
+        expect(result.status).toBe(1);
+        expect(result.stdout).toContain('not started by a step holding the lock');
+      } finally {
+        closeSync(fd);
+      }
+    });
+  });
+
+  it('leaves no rollback when its graph cleanup fails part way', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    const { status } = step('cleanup', { STUB_CLEANUP_FAILS: '1' });
+    expect(status).toBe(1);
+    expect(existsSync(join(releases, '98'))).toBe(false);
+    expect(step('rollback').status).toBe(68);
+  });
+
+  it('keeps a release staged after the one serving, and its graph', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const next = 'f'.repeat(40);
+    mkdirSync(join(releases, '100/files'), { recursive: true });
+    mkdirSync(join(state, 'stage/100'), { recursive: true });
+    writeFileSync(join(state, 'stage/100/staged'), `commit=${next}\nimage_tag=${next}\n`);
+    mkdirSync(join(state, 'trees', next), { recursive: true });
+    writeFileSync(
+      join(scratch, 'images', `candidate-java-library:${next}`),
+      `sha256:${'2'.repeat(64)}\n`
+    );
+    const { status, stdout, calls } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(existsSync(join(releases, '100/files'))).toBe(true);
+    expect(existsSync(join(state, 'trees', next))).toBe(true);
+    expect(calls).not.toContain(`docker image rm -- candidate-java-library:${next}`);
+    expect(calls.filter((call) => call.startsWith('next-release.sh cleanup'))).toEqual([]);
+    expect(stdout).toContain('earlier graphs: kept, release 100 is staged');
+  });
+
+  it('keeps a folder a current link names by a relative path', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(releases, '98/files'), { recursive: true });
+    rmSync(join(releases, 'current-files'));
+    symlinkSync('98/files', join(releases, 'current-files'));
+    const { status, stdout } = step('cleanup');
+    expect(status, stdout).toBe(0);
+    expect(existsSync(join(releases, '98/files'))).toBe(true);
+  });
+
+  it('removes only the stack images of the registry, never another image there', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    writeFileSync(join(scratch, 'images', REGISTRY, `exporter:${'c'.repeat(40)}`), '');
+    const { calls } = step('cleanup');
+    expect(calls).not.toContain(`docker image rm -- ${REGISTRY}/exporter:${'c'.repeat(40)}`);
+  });
+
+  it('refuses to clean up after a switch whose tree no longer serves', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(checkout);
+    symlinkSync(oldTree, checkout);
+    expect(step('cleanup').status).toBe(68);
+  });
+
+  it("keeps the registry images at a later staged release's image tag", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    mkdirSync(join(state, 'stage/100'), { recursive: true });
+    writeFileSync(
+      join(state, 'stage/100/staged'),
+      `commit=${'f'.repeat(40)}\nimage_tag=Release100\n`
+    );
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    writeFileSync(join(scratch, 'images', REGISTRY, 'content-node:Release100'), '');
+    const { status, calls } = step('cleanup');
+    expect(status).toBe(0);
+    expect(calls).not.toContain(`docker image rm -- ${REGISTRY}/content-node:Release100`);
+  });
+
+  it('writes nothing over the progress of a step that holds the lock, refusing a pretender', () => {
+    serveOld();
+    holdingTheLock(() => {
+      const text = 'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n';
+      writeFileSync(join(state, 'progress'), text);
+      for (const fd of ['', '7']) {
+        const { status } = run({ args: ['99', 'switch'], env: { DEPLOY_RELEASE_LOCK_FD: fd } });
+        expect(status).toBe(1);
+      }
+      expect(readFileSync(join(state, 'progress'), 'utf8')).toBe(text);
+    });
+  });
+
+  it("keeps its commands' errors out of what status prints", () => {
+    serveOld();
+    expect(step('switch', { STUB_LN_SAYS: `${scratch}/private/path` }).status).toBe(0);
+    expect(step('status').stdout).not.toContain(`${scratch}/private/path`);
+    expect(readFileSync(join(state, 'last.err'), 'utf8')).toContain(`${scratch}/private/path`);
+  });
+
+  it('refuses to clean up after a release that is not the one serving, with 68', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const other = run({ args: ['98', 'cleanup'] });
+    expect(other.status, other.stdout).toBe(68);
+    serveOld({ stage: false });
+    expect(step('cleanup').status).toBe(68);
   });
 });
 
