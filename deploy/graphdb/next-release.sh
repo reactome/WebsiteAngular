@@ -658,19 +658,25 @@ state_dir() {
   mode="$(stat -c %a "$dir")" || die "could not read $dir"
   [ "$owner" = "$EUID" ] && [ $((8#$mode & 8#022)) = 0 ] ||
     die "$dir is not yours alone (owner $owner, mode $mode): choose another NEXT_RELEASE_STATE"
-  # Earlier records were one per host, written for the only project switched on it: the
-  # one whose graph container served. A project taking the graph from another
-  # (PREVIOUS_GRAPH_PROJECT) hands them to that one, whose they are, and never takes them;
-  # any other takes them only if it has a graph container of its own, so a project that
-  # never ran one (dev before its first release) does not read the host's record as its
-  # own.
-  local owner_state="$STATE" owner_running="$RUNNING"
+  # Earlier records were one per host, written for the only project switched on it. A
+  # project taking the graph from another (PREVIOUS_GRAPH_PROJECT) hands them to that one,
+  # whose they are, and never takes them; any other takes them unless another project on
+  # this host has a graph container, so a project that never ran one (dev before its first
+  # release, run without the setting) does not read beta's record as its own. With one
+  # project on the host, as before, they are taken in as before, its container or none.
+  local owner_state="$STATE" owner_running="$RUNNING" others
   if [ -n "$handover" ]; then
     [ -n "$SHARED_STATE" ] || return 0
     owner_state="$STATE_FOLDER/$from_project.state"
     owner_running="$owner_state.running"
-  elif ! docker inspect -f '{{.State.Status}}' "$project-graphdb-1" >/dev/null 2>&1; then
-    return 0
+  elif [ -e "${SHARED_STATE:-/nonexistent}" ] || [ -e "${SHARED_STATE:-/nonexistent}.running" ] || [ -e "$OLD_STATE" ]; then
+    # Asked only when there is an earlier record to take in.
+    others="$(docker ps -a --filter label=com.docker.compose.service=graphdb \
+      --format '{{.Label "com.docker.compose.project"}}' 2>/dev/null | grep -vx "$project" || true)"
+    if [ -n "$others" ]; then
+      note "earlier records left where they are: the graph containers of other projects ($(printf '%s' "$others" | tr '\n' ' ')) may be theirs"
+      return 0
+    fi
   fi
   # The folder's single record, from before records were per project, and its record of
   # what ran, each on its own: in this folder already, root's alone, so moved as they are.
@@ -770,8 +776,14 @@ do_switch() {
   # the wait gave up and rolled back to the host database.
   if [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' "$project-graphdb-1" 2>/dev/null)" = "reactome/graphdb_readonly:Release$release true" ] &&
     docker inspect -f '{{range .Mounts}}{{println .Name}}{{end}}' "$project-graphdb-1" 2>/dev/null | grep -qx "${project}_graphdb-release$release" &&
-    ! host_neo4j_active && ! from_graph_running; then
+    ! host_neo4j_active; then
     note "the graph already serves release $release"
+    # Another project's graph started again since (it cannot hold the port while this
+    # one does, but it holds memory): stopped, as the switch would have.
+    if from_graph_running; then
+      docker stop --time 120 "$from_graph" >/dev/null || die "$from_project's graph ($from_graph) did not stop"
+      note "$from_project's graph ($from_graph) stopped"
+    fi
     record_running
     restart_services || {
       note "a service did not come up on release $release; nothing was changed in the graph"
@@ -908,8 +920,9 @@ do_cleanup() {
   # The graph this project took from another (PREVIOUS_GRAPH_PROJECT): its container, once
   # stopped, and that project's graph volumes, none of which serves now.
   # Only when this project's record says its graph was taken from that one.
+  # (Or the note an earlier cleanup kept, while it could not remove them all.)
   local taken=''
-  [ -z "$handover" ] || ! grep -qx "previous_project=$from_project" "$STATE" 2>/dev/null || taken=yes
+  [ -z "$handover" ] || ! { cat "$STATE" "$STATE.taken" 2>/dev/null || true; } | grep -qx "previous_project=$from_project" || taken=yes
   if [ -n "$handover" ] && [ -z "$taken" ]; then
     note "this project's record names no graph taken from $from_project: its graph left as it is"
   fi
@@ -931,6 +944,15 @@ do_cleanup() {
   # With the host database's data still on disk, rollback to it stays possible;
   # removing the record only ends this script's offer to do it.
   rm -f "$STATE" "$RUNNING"
+  # What is left of the other project's graph, if anything, stays this project's to
+  # remove at the next cleanup.
+  if [ -n "$taken" ] && { docker inspect -f '{{.State.Status}}' "$from_graph" >/dev/null 2>&1 ||
+    docker volume ls -q | grep -qE "^${from_project}_graphdb-release"; }; then
+    printf 'previous_project=%s\n' "$from_project" > "$STATE.taken" || true
+    note "$from_project's graph is not all removed: the next cleanup tries again"
+  else
+    rm -f "$STATE.taken"
+  fi
   note "a compose override file that named an earlier graph image now names one that is gone: retire it"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
 }

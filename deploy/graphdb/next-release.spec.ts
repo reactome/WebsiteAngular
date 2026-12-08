@@ -77,7 +77,7 @@ case "$1" in
   compose) [ "\${STUB_COMPOSE_FAIL:-0}" = 1 ] && exit 1; case "$*" in *"exec -T nginx nginx -t"*) [ "\${STUB_NGINX_T_FAIL:-0}" = 1 ] && { echo "nginx: [emerg] stand-in failure"; exit 1; }; true;; *"-f docker-compose.yml -f"*"up -d --no-build graphdb"*) touch "${scratch}/prevup"; [ "\${STUB_PREV_UP_FAIL:-0}" != 1 ];; *"stop graphdb"*) [ "\${STUB_GRAPH_STOP_FAIL:-0}" != 1 ];; *"up -d graphdb"*) if [ "\${STUB_UP_FAIL:-0}" = 1 ]; then [ "\${STUB_UP_REPLACES:-1}" = 1 ] && touch "${scratch}/replaced"; exit 1; fi; true;; *"restart content-node"*) [ "\${STUB_CN_RESTART_FAIL:-0}" != 1 ];; *) true;; esac;;
   volume) case "$2" in rm) touch "${scratch}/removed";; inspect) case "$3" in *release98) [ "\${STUB_VOLUME:-0}" = 1 ] && [ ! -f "${scratch}/removed" ];; *) [ "\${STUB_PREV_VOLUME:-1}" = 1 ];; esac;; ls) echo websiteangular_graphdb-release97-community; echo websiteangular_graphdb-release98; echo candidate_graphdb-release97; echo candidate_graphdb-release98;; *) true;; esac;;
   image) [ "\${STUB_PREV_IMAGE:-1}" = 1 ];;
-  ps) case "$*" in *com.docker.compose.service=graphdb*) [ -n "\${STUB_VOLUME_USERS:-}" ] && echo "$STUB_VOLUME_USERS";; esac; true;;
+  ps) case "$*" in *com.docker.compose.project*) [ -n "\${STUB_GRAPH_PROJECTS:-}" ] && printf '%s\\n' $STUB_GRAPH_PROJECTS;; *com.docker.compose.service=graphdb*) [ -n "\${STUB_VOLUME_USERS:-}" ] && echo "$STUB_VOLUME_USERS";; esac; true;;
   images) echo public.ecr.aws/reactome/graphdb:Release98; echo local-test/graphdb:Release97-community;;
   *) true;;
 esac`,
@@ -119,6 +119,7 @@ function run(
   rmSync(join(scratch, 'other-stopped'), { force: true });
   rmSync(join(scratch, 'other-removed'), { force: true });
   rmSync(join(scratch, 'other-stopping'), { force: true });
+  rmSync(join(scratch, 'state.taken'), { force: true });
   rmSync(join(scratch, 'state.release97.yml'), { recursive: true, force: true });
   rmSync(join(scratch, 'removed'), { force: true });
   rmSync(join(scratch, 'elsewhere'), { force: true });
@@ -1372,7 +1373,7 @@ describe('the graph taken from another project', () => {
     expect(calls.some((call) => /^docker start /.test(call))).toBe(false);
   });
 
-  it("does not take the shortcut of a finished switch while the other project's graph runs", () => {
+  it("stops the other project's graph on a finished switch's second run, if it runs again", () => {
     const { status, calls, stdout } = run('switch', {
       ...handover,
       STUB_ABSENT: '',
@@ -1380,8 +1381,32 @@ describe('the graph taken from another project', () => {
       STUB_MOUNTS: 'candidate_graphdb-release98',
     });
     expect(status).toBe(0);
-    expect(stdout).not.toMatch(/the graph already serves release 98/);
+    expect(stdout).toMatch(/the graph already serves release 98/);
     at(calls, /^docker stop --time 120 websiteangular-graphdb-1$/);
+    expect(calls.some((call) => /^docker compose up -d graphdb$/.test(call))).toBe(false);
+  });
+
+  it("tries again at the next cleanup to remove what is left of the other project's graph", () => {
+    const { status, calls } = run(
+      'cleanup',
+      { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '0' },
+      undefined,
+      false,
+      () => writeFileSync(join(scratch, 'state.taken'), 'previous_project=websiteangular\n')
+    );
+    expect(status).toBe(0);
+    at(calls, /^docker rm websiteangular-graphdb-1$/);
+  });
+
+  it("keeps the right to remove the other project's graph when a cleanup leaves it running", () => {
+    run(
+      'cleanup',
+      { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '1' },
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+    );
+    expect(readFileSync(join(scratch, 'state.taken'), 'utf8')).toBe(
+      'previous_project=websiteangular\n'
+    );
   });
 
   it('says to roll back when a hand-over stopped part way', () => {
@@ -1403,11 +1428,28 @@ describe('the graph taken from another project', () => {
   });
 
   describe('the record, one per project', () => {
-    it('is not taken in by a project with no graph container of its own', () => {
+    it('is taken in as before by the only project with a graph on the host, its container or none', () => {
+      const { stdout, status } = run(
+        'rollback',
+        { STUB_ABSENT: 'graphdb', NEXT_RELEASE_STATE: '', NEXT_RELEASE_STATE_DIR: folder },
+        undefined,
+        false,
+        () => {
+          fresh();
+          writeFileSync(join(folder, 'state'), 'host_neo4j=active\n');
+        }
+      );
+      expect(status, stdout).toBe(0);
+      expect(stdout).toMatch(/moved to .*websiteangular\.state/);
+      expect(stdout).toMatch(/host database listening/);
+    });
+
+    it('is not taken in while another project on the host has a graph container', () => {
       const { stdout } = run(
         'rollback',
         {
           COMPOSE_PROJECT: 'candidate',
+          STUB_GRAPH_PROJECTS: 'websiteangular',
           STUB_ABSENT: 'graphdb',
           NEXT_RELEASE_STATE: '',
           NEXT_RELEASE_STATE_DIR: folder,
