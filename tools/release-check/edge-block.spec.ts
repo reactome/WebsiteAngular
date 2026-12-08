@@ -51,6 +51,19 @@ describe('edgeBlock', () => {
     ).toBeNull();
   });
 
+  it("leaves the origin's own 503 alone, with the edge's script written into it", () => {
+    // Where bot detection is on, the edge adds its script to the origin's pages.
+    expect(
+      edgeBlock({
+        status: 503,
+        headers: EDGE,
+        body:
+          '<html><head><title>503 Service Temporarily Unavailable</title></head><body>nginx' +
+          '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script></body></html>',
+      })
+    ).toBeNull();
+  });
+
   it('leaves a missing file alone', () => {
     // The download site answers a missing object 403, and that is the site's answer.
     expect(

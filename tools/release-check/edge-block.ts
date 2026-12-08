@@ -10,7 +10,7 @@
 //
 // So an answer is asked first whether it is a block, and the check says so.
 // Pure, so it can be tested without a site (edge-block.spec.ts); the release
-// suite's fixture (e2e/release/guard.ts) applies it to every answer.
+// suite's fixture (e2e/support/release-guard.ts) applies it to every answer.
 
 /** What is needed of an answer to judge it. Header names are lower case. */
 export interface Answer {
@@ -28,8 +28,11 @@ const REFUSALS = new Set([403, 429, 503]);
  * 403, the application's) come through the same edge with the same `server`
  * header, so the header alone does not tell them apart: the page does.
  */
+//
+// Not `challenge-platform`: the edge writes a script of that name into the
+// origin's own pages too, its 503 included, where bot detection is on.
 const EDGE_PAGE =
-  /Cloudflare Ray ID|cf-error-details|challenge-platform|used Cloudflare to restrict access|<title>(?:Just a moment|Attention Required)/i;
+  /Cloudflare Ray ID|cf-error-details|used Cloudflare to restrict access|<title>(?:Just a moment|Attention Required)/i;
 
 /**
  * Why `answer` is the edge turning the run away rather than the site

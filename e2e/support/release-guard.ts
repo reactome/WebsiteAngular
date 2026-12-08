@@ -41,8 +41,10 @@ export async function refuseBlock(response: APIResponse): Promise<APIResponse> {
 
 const REQUESTS = ['fetch', 'get', 'head', 'post', 'put', 'patch', 'delete'] as const;
 
-/** `request`, with each answer through refuseBlock. */
-function guarded(request: APIRequestContext): APIRequestContext {
+/** `request`, with each answer from the site through refuseBlock. */
+function guarded(request: APIRequestContext, site: string | undefined): APIRequestContext {
+  // Only the site's answers: another host's edge refusing is that host's matter.
+  const ours = (response: APIResponse) => !site || new URL(response.url()).origin === site;
   return new Proxy(request, {
     get(target, property, receiver) {
       const value: unknown = Reflect.get(target, property, receiver);
@@ -50,8 +52,13 @@ function guarded(request: APIRequestContext): APIRequestContext {
       if (!(REQUESTS as readonly (string | symbol)[]).includes(property)) {
         return (value as (...args: unknown[]) => unknown).bind(target);
       }
-      return async (...args: unknown[]) =>
-        refuseBlock(await (value as (...a: unknown[]) => Promise<APIResponse>).apply(target, args));
+      return async (...args: unknown[]) => {
+        const response = await (value as (...a: unknown[]) => Promise<APIResponse>).apply(
+          target,
+          args
+        );
+        return ours(response) ? refuseBlock(response) : response;
+      };
     },
   });
 }
@@ -73,13 +80,14 @@ export async function servedRelease(request: APIRequestContext): Promise<string>
 }
 
 export const test = base.extend<{ edgeGuard: void }>({
-  request: async ({ request }, use) => {
-    await use(guarded(request));
+  request: async ({ request, baseURL }, use) => {
+    await use(guarded(request, baseURL ? new URL(baseURL).origin : undefined));
   },
   edgeGuard: [
     async ({ context, request, baseURL }, use) => {
-      // Before anything else: is this run let in at all?
-      await servedRelease(request);
+      // Before anything else: is this run let in at all? Only that: a version
+      // that is wrong or missing is for the checks that read it to say.
+      await refuseBlock(await request.get('/ContentService/data/database/version'));
 
       const site = baseURL ? new URL(baseURL).origin : undefined;
       const blocks: string[] = [];
