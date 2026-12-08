@@ -696,7 +696,7 @@ step_stage() {
 # The server record (data-model.md): what served before the last switch, for rollback,
 # and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
 # and moved into place; read as the settings are, never sourced.
-readonly RECORD_KEYS=' release commit image_tag tree state graph previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
 declare -A record=()
 read_record() {
   local line key
@@ -867,16 +867,15 @@ roll_back() {
     cp -- "$kept" "${record[previous_tree]}/.env" || ok=''
   fi
   # The graph first, by the copy that switched it, through CHECKOUT pointed at that tree
-  # again (one project folder for every compose run), and only if it moved: this switch
-  # started the graph's switch, to another release than served, and the graph serves
-  # that release now. Otherwise next-release.sh's own record, left from an earlier
-  # switch, could send it to an older release, or have nothing to go back to.
-  if [ "${record[graph]-}" = started ] && graph_on "${record[release]}"; then
-    if relink "$checkout" "${record[tree]}" && next_release rollback; then
-      record[graph]=''
-      write_record
+  # again (one project folder for every compose run), and only while it is not as it
+  # was before the switch (graph_back, read from the containers): a graph that never
+  # moved is left alone, so next-release.sh's own record, left from an earlier switch,
+  # cannot send it to an older release; one that moved is asked back until it is back.
+  if [ "${record[graph]-}" = started ] && ! graph_back; then
+    if relink "$checkout" "${record[tree]}" && next_release rollback && graph_back; then
+      say 'the graph is back as it was'
     else
-      say 'the graph did not roll back'
+      say 'the graph is not back as it was before the switch'
       ok=''
     fi
   fi
@@ -887,7 +886,6 @@ roll_back() {
   systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
   up_and_answering "${record[previous_release]}" || ok=''
   restart_beta || ok=''
-  [ "${record[graph]-}" != started ] || graph_on "${record[release]}" || record[graph]=''
   if [ -n "$ok" ]; then
     record[state]=rolled-back
     write_record
@@ -903,10 +901,20 @@ roll_back() {
 # record never pairs with another switch's copy.
 kept_env() { printf '%s/previous-%s-%s.env' "$state" "${record[release]}" "${record[commit]}"; }
 
+# A graph container's state, as `<image>:<running>`, or `none`.
+graph_state() {
+  local got
+  got="$(docker inspect -f '{{.Config.Image}}:{{.State.Running}}' -- "$1-graphdb-1" 2>/dev/null || true)"
+  [[ $got =~ ^[A-Za-z0-9._/:-]+:(true|false)$ ]] || got=none
+  printf '%s' "$got"
+}
 # Whether this project's graph container runs release $1.
-graph_on() {
-  [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' -- "$project-graphdb-1" 2>/dev/null)" = \
-    "reactome/graphdb_readonly:Release$1 true" ]
+graph_on() { [ "$(graph_state "$project")" = "reactome/graphdb_readonly:Release$1:true" ]; }
+# Whether the graph is as it was before the switch: this project's container, and the
+# one it was taken from at a hand-over, each as recorded.
+graph_back() {
+  [ "$(graph_state "$project")" = "${record[graph_before]-}" ] &&
+    { [ -z "$from_project" ] || [ "$(graph_state "$from_project")" = "${record[graph_from_before]-}" ]; }
 }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
@@ -972,7 +980,10 @@ step_switch() {
       [previous_current_files]="$(target_of "$releases/current-files")"
       [previous_java_library]=''
       [previous_pdf_export]=''
+      [graph_before]="$(graph_state "$project")"
+      [graph_from_before]=''
     )
+    [ -z "$from_project" ] || record[graph_from_before]="$(graph_state "$from_project")"
     # The images serving under compose's name, kept under a name of their own until
     # cleanup: by id alone, an image no longer tagged is pruned, and no rollback can
     # put it back.
@@ -1004,11 +1015,11 @@ step_switch() {
     fail 'the switch failed, and was rolled back'
   fi
   say 'checkout, images, search index, analysis files and current links moved'
-  # The graph's switch marked as started only when it moves the graph to another
-  # release: a site-only release leaves the graph where it is, and no rollback of it
-  # may ask next-release.sh to move it. Whether a failed switch left it moved is read
-  # from the graph itself at the rollback (graph_on), not from next-release.sh's exit.
-  if [ "${record[previous_release]-}" != "$release" ]; then
+  # The graph's switch marked as started only when the graph has to move: this
+  # project's container does not run the release yet (a hand-over, or another
+  # release). A site-only release leaves the graph where it is. Whether it did move is
+  # read from the containers at the rollback, not from next-release.sh's exit code.
+  if [ -z "${record[graph]-}" ] && ! graph_on "$release"; then
     record[graph]=started
     write_record
   fi

@@ -282,10 +282,13 @@ Restaging the release that serves changes nothing. Production's first move off t
 stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 
 `rollback` puts back what the record says served: first the graph, by `next-release.sh
-rollback` from the switched tree, only if it moved: the switch was to another graph
-release than served (a site-only release never touches the graph) and the graph's
-container runs that release now (read from the container, not from `next-release.sh`'s
-exit code, which is 1 also when it changed nothing); then the kept `.env` (kept per switch in the
+rollback` from the switched tree, while the graph is not as it was before the switch
+(this project's graph container, and at a hand-over the other project's, compared with
+their state recorded before the switch). A graph that never had to move (this
+project's container already ran the release: a site-only release) is never asked to
+move; one that moved is asked again at each rollback until it is back. Read from the
+containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
+nothing; then the kept `.env` (kept per switch in the
 state folder), the links, the images' tags (the images that served are kept under
 `<project>-<service>:before-<commit>` until cleanup), Tomcat and Solr restarted,
 `docker compose up -d`, beta's restarts. Every part is tried; it is recorded as done
