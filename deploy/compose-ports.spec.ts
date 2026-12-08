@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -241,24 +241,50 @@ describe('the ports in docker-compose.yml', () => {
   it('sets, for the candidate, every address an image defaults to today’s port', () => {
     // A service's own default (`process.env.X || 'http://127.0.0.1:4310'`) is
     // invisible to compose: unless the candidate's configuration sets X, dev's
-    // service reaches beta's.
+    // service reaches beta's. So every loopback address at one of today's ports
+    // in the code a service's image runs must be such a default, for a setting
+    // the candidate's configuration gives, or be listed below with its reason.
+    const sources = (dir: string) =>
+      readdirSync(join(ROOT, dir))
+        .filter((file) => /\.(ts|js|mjs)$/.test(file) && !/\.spec\./.test(file))
+        .map((file) => `${dir}/${file}`);
     const SOURCES: Record<string, string[]> = {
-      app: ['proxy.conf.js', 'projects/website-angular/src/scripts/serve-prod.js'],
-      'content-node': ['tools/content-node/settings.ts'],
-      'analysis-gateway': ['tools/analysis-gateway/gateway.ts'],
+      // What deploy/site/Dockerfile copies.
+      app: [
+        'proxy.conf.js',
+        ...['serve-prod.js', 'search-answer-proxy.js', 'contact-route.js', 'human-gate.js'].map(
+          (file) => `projects/website-angular/src/scripts/${file}`
+        ),
+      ],
+      'content-node': sources('tools/content-node'),
+      'analysis-gateway': sources('tools/analysis-gateway'),
+    };
+    const NOT_DEFAULTS: Record<string, string> = {
+      // Command-line tools beside the service, run by hand against a host.
+      'tools/content-node/diff.ts': 'a tool',
+      'tools/content-node/people-name-check.ts': 'a tool',
+      // A function's default, which the service's start (gateway.ts's last
+      // lines) always overrides from REPORT_UPSTREAM.
+      "tools/analysis-gateway/gateway.ts:  reportUpstream = 'http://127.0.0.1:4370',": 'overridden',
     };
     const today = new Set(Object.values(TODAY).map(String));
-    const defaults = Object.entries(SOURCES).flatMap(([service, files]) =>
-      files.flatMap((file) =>
-        [
-          ...readFileSync(join(ROOT, file), 'utf8').matchAll(
-            /process\.env(?:\.([A-Z_]+)|\['([A-Z_]+)'\])\s*\|\|\s*'https?:\/\/(?:127\.0\.0\.1|localhost):(\d+)/g
-          ),
-        ]
-          .filter(([, , , port]) => today.has(port ?? ''))
-          .map(([, dotted, quoted]) => `${service} ${dotted ?? quoted}`)
-      )
-    );
+    const loopback = /(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/g;
+    const fromEnv =
+      /env(?:\.([A-Z_][A-Z0-9_]*)|\[\s*['"`]([A-Z_][A-Z0-9_]*)['"`]\s*\])\s*(?:\|\||\?\?)\s*['"`](?:https?:\/\/)?(?:127\.0\.0\.1|localhost|\[::1\]):(\d+)/;
+    const defaults: string[] = [];
+    const unexplained: string[] = [];
+    for (const [service, files] of Object.entries(SOURCES))
+      for (const file of files) {
+        if (NOT_DEFAULTS[file]) continue;
+        for (const line of readFileSync(join(ROOT, file), 'utf8').split('\n')) {
+          if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+          if (![...line.matchAll(loopback)].some(([, port]) => today.has(port ?? ''))) continue;
+          const [, dotted, quoted] = fromEnv.exec(line) ?? [];
+          if (dotted ?? quoted) defaults.push(`${service} ${dotted ?? quoted}`);
+          else if (!NOT_DEFAULTS[`${file}:${line}`]) unexplained.push(`${file}: ${line.trim()}`);
+        }
+      }
+    expect(unexplained).toEqual([]);
     expect(defaults.length).toBeGreaterThan(5);
     const server = override();
     const settings = { ...server.settings };

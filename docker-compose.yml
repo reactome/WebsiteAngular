@@ -589,8 +589,8 @@ services:
     # proxies -- the site on 4200, content-node on 4400, render on 4310, the
     # chatbot on 8000 -- are reached on loopback, and several of them bind there
     # deliberately so nothing else can. Its configuration, baked into the image,
-    # names those ports: a project on another set (dev's) runs an image whose
-    # configuration names that set (specs/035 R6).
+    # names those ports: a project on another set (dev's) is to run an image
+    # whose configuration names that set (specs/035 R6, T013).
     network_mode: host
     volumes:
       # Only the certificates are mounted. The configuration is baked into the
