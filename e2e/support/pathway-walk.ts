@@ -54,7 +54,11 @@ export async function walkPathways(
     lanes,
     budget,
     after,
-  }: { lanes: number; budget: number; after?: (page: Page) => string | null },
+  }: {
+    lanes: number;
+    budget: number;
+    after?: (page: Page) => string | null | Promise<string | null>;
+  },
   testInfo: TestInfo
 ): Promise<Walked> {
   const queue = [...stops];
@@ -83,7 +87,14 @@ export async function walkPathways(
           timeout: Math.max(1, budget - (Date.now() - started)),
         });
         timings.push({ name: stop.name, seconds: seconds(started) });
-        const problem = after?.(page) ?? null;
+        // Its own failure, not "nothing drawn": the page did draw.
+        const problem = await Promise.resolve()
+          .then(() => after?.(page) ?? null)
+          .catch((error: unknown) => {
+            // The edge guard's message is the run's, as below.
+            if (/blocked by the site's edge/.test(String(error))) throw error;
+            return `drew, but its check failed: ${String(error)}`;
+          });
         if (problem) failures.push(`${stop.name} — ${problem}`);
       } catch (error) {
         // The edge guard stopping the run (support/release-guard.ts) closes the
