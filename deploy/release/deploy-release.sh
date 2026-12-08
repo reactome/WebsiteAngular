@@ -524,7 +524,13 @@ check_staged() {
     kind="$(kind_of "$name")"
     target="$releases/$release/$kind"
     [ "$kind" != analysis ] || target+="/${file_key[$name]##*/}"
-    if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then continue; fi
+    if [ "$(cat -- "$marks/$name" 2>/dev/null)" = "${file_sha[$name]}" ]; then
+      # Staged, but replaced since by a link to nothing: refused now, not after the builds.
+      if [ -L "$target" ] && [ ! -e "$target" ]; then
+        refuse 68 "release $release's $name is a link to nothing: move it away first"
+      fi
+      continue
+    fi
     if [ -e "$marks/$name" ]; then
       refuse 68 "release $release's $name is staged with other contents: clean it up first"
     fi

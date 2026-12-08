@@ -364,7 +364,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ -z "\${STUB_FILL_FAILS:-}" ]\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\n[ -z "\${STUB_FILL_FAILS:-}" ]\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -1169,6 +1169,7 @@ describe('stage (T019)', () => {
     try {
       const { status, stdout, calls } = step('stage');
       expect(status, stdout).toBe(0);
+      expect(calls).toContain(`  fill files ${files}`);
       expect(calls.filter((call) => call.startsWith('  files '))).toEqual([
         `  files ${files}`,
         `  files ${files}:.deploy-release.build.yml`,
@@ -1195,6 +1196,7 @@ describe('stage (T019)', () => {
     ['climbing out', 'COMPOSE_FILE=../other/docker-compose.yml\n', 'outside the tree'],
     ['with another separator', 'COMPOSE_PATH_SEPARATOR=,\n', 'COMPOSE_PATH_SEPARATOR'],
     ['as YAML', 'COMPOSE_FILE: docker-compose.yml\n', 'not files separated by colons'],
+    ['with another separator, as YAML', 'COMPOSE_PATH_SEPARATOR: ,\n', 'COMPOSE_PATH_SEPARATOR'],
   ])('fails, running no compose, with a COMPOSE_FILE %s', (_, line, why) => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
@@ -1268,7 +1270,7 @@ describe('stage (T019)', () => {
     expect(downloads(calls)).toEqual([]);
   });
 
-  it('a stage stopped after staging a file, before its half-done mark went, takes it as staged', () => {
+  it('takes a staged file as staged, whatever stray half-done mark lies beside it', () => {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
     unstage();
@@ -1278,6 +1280,20 @@ describe('stage (T019)', () => {
     expect(status, stdout).toBe(0);
     expect(stdout).toContain('release-files: already staged');
     expect(downloads(calls)).toEqual([]);
+  });
+
+  it('refuses (68) a staged file replaced by a link to nothing, before pulling or building', () => {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    expect(step('stage').status).toBe(0);
+    rmSync(join(releases, '99/files'), { recursive: true });
+    symlinkSync(join(scratch, 'nothing-here'), join(releases, '99/files'));
+    rmSync(join(scratch, 'images', `candidate-java-library:${good}`));
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('is a link to nothing');
+    expect(calls.filter((call) => call.startsWith('docker compose'))).toEqual([]);
   });
 
   it('refuses (66) two analysis files of one name', () => {
