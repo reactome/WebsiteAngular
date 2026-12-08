@@ -72,7 +72,8 @@ const stubs: Record<string, string> = {
   git: [
     'args=()',
     'for arg in "$@"; do [ "$arg" = "$repository" ] && arg="$bare"; args+=("$arg"); done',
-    'exec /usr/bin/git "${args[@]}"',
+    // The repository over HTTPS, here a folder: the one protocol the script allows.
+    'exec /usr/bin/git -c protocol.file.allow=always "${args[@]}"',
   ].join('\n'),
   docker: [
     "host=''",
@@ -313,16 +314,25 @@ appendFileSync(join(work, 'deploy/release/deploy-release.sh'), '\n');
 git(work, 'commit', '-q', '-am', 'changed');
 const changed = git(work, 'rev-parse', 'HEAD');
 git(work, 'push', '-q', bare, 'main', `${pull}:refs/pull/1/head`);
-const checkout = join(scratch, 'checkout');
-git(scratch, 'clone', '-q', bare, checkout);
-git(checkout, 'update-ref', '-d', 'refs/remotes/origin/main');
+// main's next commit, the installed script again, pushed only by the case that needs it.
+writeFileSync(join(work, 'deploy/release/deploy-release.sh'), readFileSync(installed));
+git(work, 'commit', '-q', '-am', 'later');
+const later = git(work, 'rev-parse', 'HEAD');
+// Another repository, whose main has the pull request's head: what a redirect leads to.
+const elsewhere = join(scratch, 'elsewhere.git');
+git(scratch, 'init', '-q', '--bare', '-b', 'main', elsewhere);
+git(work, 'push', '-q', elsewhere, `${pull}:refs/heads/main`);
+// The script's own state folder, root's alone, and the repository it makes there.
+const state = join(scratch, 'state');
+mkdirSync(state, { mode: 0o700 });
+const mirror = join(state, 'repository.git');
 
 const PREFIX = 'releases';
 const BUCKET = 'release-bucket';
 const SETTINGS_TEXT = [
   '# the deploy script settings, for the spec',
   'TARGET=dev',
-  `CHECKOUT=${checkout}`,
+  `STATE_DIR=${state}`,
   `S3_PREFIX=s3://${BUCKET}/${PREFIX}`,
   `REPOSITORY=${REPOSITORY}`,
   'DISK_MARGIN=1.2',
@@ -394,7 +404,71 @@ describe('check reads the manifest and checks its commit (T009)', () => {
         '',
       ].join('\n')
     );
-    expect(readFileSync(calls, 'utf8')).toContain(`git -C ${checkout} fetch`);
+    // In its own repository, made on first use, with no hook, config or replacement
+    // but its own.
+    expect(readFileSync(calls, 'utf8')).toContain(
+      `git --git-dir=${mirror} -c core.hooksPath=/dev/null -c protocol.allow=never -c protocol.https.allow=always fetch`
+    );
+    // The validator in node's image, cut off from the network and the host.
+    expect(readFileSync(calls, 'utf8')).toMatch(
+      /^docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 0:0 -v \S+:\/m:ro node:24 node \/m\/manifest\.ts validate \/m\/manifest\.json --release 99 --target dev --prefix releases$/m
+    );
+  });
+
+  it('checks against main as it is now, fetched for each request', () => {
+    settle();
+    publish(manifest(good));
+    expect(step('check').status).toBe(0);
+    git(work, 'push', '-q', bare, 'main');
+    publish(manifest(later));
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(0);
+  });
+
+  it("reads no git configuration but its own repository's: none redirects the repository", () => {
+    settle();
+    publish(manifest(pull));
+    // The fetch's address, as git is given it, redirected to elsewhere's main, which has
+    // the pull request's head: in root's own configuration, and in the system's.
+    const redirect = `[url "${elsewhere}"]\n\tinsteadOf = ${bare}\n`;
+    writeFileSync(join(scratch, '.gitconfig'), redirect);
+    writeFileSync(join(scratch, 'system.gitconfig'), redirect);
+    try {
+      const { status, stdout } = step('check', {
+        GIT_CONFIG_SYSTEM: join(scratch, 'system.gitconfig'),
+      });
+      expect(status, stdout).toBe(66);
+      expect(stdout).toContain(`commit ${pull} is not on main's history`);
+    } finally {
+      rmSync(join(scratch, '.gitconfig'));
+      rmSync(join(scratch, 'system.gitconfig'));
+    }
+  });
+
+  it.each([
+    ['group-writable', 0o770],
+    ['other-writable', 0o707],
+  ])('fails with a state folder %s, fetching nothing', (_, mode) => {
+    settle();
+    publish(manifest(good));
+    chmodSync(state, mode);
+    try {
+      const { status, stdout, fetched } = step('check');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("STATE_DIR is not root's alone");
+      expect(fetched).toEqual([]);
+    } finally {
+      chmodSync(state, 0o700);
+    }
+  });
+
+  it('takes the commit wherever the manifest writes it, as the validator does', () => {
+    settle();
+    const value = JSON.parse(manifest(good)) as Record<string, unknown>;
+    const { commit, ...rest } = value;
+    publish(`${JSON.stringify({ ...rest, commit }, null, 2)}\n`);
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(0);
   });
 
   it('refuses a commit only on a pull request, with 66, having fetched it', () => {
@@ -405,7 +479,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(stdout).toContain(`refused: commit ${pull} is not on main's history`);
     // What refused it is the history, not a failed fetch.
     expect(fetched.some((call) => call.endsWith(` ${REPOSITORY} ${pull}`))).toBe(true);
-    expect(git(checkout, 'cat-file', '-t', pull)).toBe('commit');
+    expect(git(scratch, '--git-dir', mirror, 'cat-file', '-t', pull)).toBe('commit');
   });
 
   it('refuses a commit the repository does not have, with 66', () => {
@@ -439,7 +513,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     ['reformatted', JSON.stringify(JSON.parse(manifest(good)))],
     ['with a key twice', manifest(good).replace('"schema": 1,', '"schema": 1,\n  "schema": 1,')],
     ['not JSON', 'release 99\n'],
-    ['too large to be one', `${manifest(good)}${' '.repeat(70000)}`],
+    ['too large to be one', manifest(good).replace('"42"', `"${'4'.repeat(70000)}"`)],
   ])('refuses a manifest %s with 66, before reading its commit', (_, text) => {
     settle();
     publish(text);
@@ -448,6 +522,14 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     expect(stdout).toMatch(/^check 99: refused: /m);
     // The commit is fetched only once the manifest passed.
     expect(fetched.filter((call) => / fetch .* [0-9a-f]{40}$/.test(call))).toEqual([]);
+  });
+
+  it('refuses a manifest too large to be one before the validator reads it', () => {
+    settle();
+    publish(manifest(good).replace('"42"', `"${'4'.repeat(70000)}"`));
+    const { status, calls } = step('check');
+    expect(status).toBe(66);
+    expect(calls.filter((call) => call.startsWith('docker '))).toEqual([]);
   });
 
   it("prints the validator's problems as single printable lines", () => {
@@ -486,16 +568,16 @@ describe('the settings (T009)', () => {
       'REPOSITORY is not',
     ],
     [
-      'with a relative checkout',
-      SETTINGS_TEXT.replace(`CHECKOUT=${checkout}`, 'CHECKOUT=checkout'),
+      'with a relative state folder',
+      SETTINGS_TEXT.replace(`STATE_DIR=${state}`, 'STATE_DIR=state'),
       0o600,
-      'CHECKOUT is not',
+      'STATE_DIR is not',
     ],
     [
-      'with a checkout climbing out',
-      SETTINGS_TEXT.replace(`CHECKOUT=${checkout}`, `CHECKOUT=${checkout}/..`),
+      'with a state folder climbing out',
+      SETTINGS_TEXT.replace(`STATE_DIR=${state}`, `STATE_DIR=${state}/..`),
       0o600,
-      'CHECKOUT is not',
+      'STATE_DIR is not',
     ],
     [
       'with an S3 prefix ending in a slash',
@@ -521,7 +603,7 @@ describe('the settings (T009)', () => {
     settle();
     publish(manifest(good));
     const { stdout } = step('check');
-    for (const value of [checkout, BUCKET, PREFIX, REPOSITORY, dirname(checkout)])
+    for (const value of [state, BUCKET, PREFIX, REPOSITORY, dirname(state)])
       expect(stdout).not.toContain(value);
   });
 });

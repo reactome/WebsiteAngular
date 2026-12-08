@@ -137,15 +137,43 @@ need() {
   printf -v "$1" '%s' "$value"
 }
 
+# Root's own repository for what main is: STATE_DIR (root's alone, as next-release.sh's
+# state is) and the bare repository in it, made on first use.
+mirror_dir=''
+mirror() {
+  local state="$1" owner mode path
+  for path in "$state" "$state/repository.git"; do
+    if [ "$path" = "$state/repository.git" ] && [ ! -e "$path" ]; then
+      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null git init --quiet --bare --template= -- "$path" \
+        >/dev/null 2>&1 || fail 'cannot make the script'"'"'s repository'
+    fi
+    if [ -L "$path" ] || [ ! -d "$path" ]; then fail 'STATE_DIR is not a folder'; fi
+    read -r owner mode < <(stat -c '%u %a' -- "$path") || fail 'cannot read STATE_DIR'
+    if [ "$owner" != "$ROOT_UID" ] || (((8#$mode & 8#022) != 0)); then
+      fail "STATE_DIR is not root's alone (owner root, not group or other writable)"
+    fi
+  done
+  mirror_dir="$state/repository.git"
+}
+
+# git in that repository and nowhere else, reading no configuration but its own (root's
+# home or the system's could redirect the repository), running no hook, replacing no
+# object.
+git_() {
+  GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_NO_REPLACE_OBJECTS=1 \
+    git --git-dir="$mirror_dir" -c core.hooksPath=/dev/null -c protocol.allow=never \
+    -c protocol.https.allow=always "$@"
+}
+
 # The release's manifest, checked, and its commit checked against main (research R4).
 # Fills `manifest` (the checked text) and `commit`. The order matters: nothing the
 # manifest says is used until the validator has passed it, and the validator is
 # main's, fetched now, never the commit's (which is not yet known to be on main).
 verify_release() {
-  local target checkout repository s3 bucket prefix work problems line code=0 installed_sum commit_sum
+  local target state repository s3 bucket prefix work problems line code=0 installed_sum commit_sum
   need target TARGET '^(dev|production)$'
-  need checkout CHECKOUT '^/[A-Za-z0-9._/-]+$'
-  [[ $checkout/ != */../* ]] || fail 'CHECKOUT is not of its form'
+  need state STATE_DIR '^/[A-Za-z0-9._/-]+$'
+  [[ $state/ != */../* ]] || fail 'STATE_DIR is not of its form'
   # The public repository, over HTTPS: whatever this names, root runs code from.
   need repository REPOSITORY '^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$'
   # s3://<bucket>/<release prefix>, no trailing slash: the manifest's keys lie under the
@@ -164,11 +192,15 @@ verify_release() {
   fi
   [ "$(stat -c %s -- "$work/manifest.json")" -le 65536 ] || refuse 66 'the manifest is too large to be one'
 
-  # main, into a ref of the script's own. A fetch that fails is the network's, not the
+  # main, into a ref of the script's own, in a repository of the script's own: not the
+  # checkout, whose .git another account may be able to write (a container mounting
+  # the checkout, say), and whose config, hooks or replace refs would then decide
+  # what "main" is, and run as root. A fetch that fails is the network's, not the
   # request's: the step fails rather than refusing.
-  git -C "$checkout" fetch --quiet --no-tags --no-recurse-submodules -- "$repository" \
+  mirror "$state"
+  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" \
     '+refs/heads/main:refs/deploy-release/main' >/dev/null 2>&1 || fail "could not fetch main"
-  git -C "$checkout" show 'refs/deploy-release/main:tools/release-check/manifest.ts' >"$work/manifest.ts" 2>/dev/null ||
+  git_ show 'refs/deploy-release/main:tools/release-check/manifest.ts' >"$work/manifest.ts" 2>/dev/null ||
     fail "main has no manifest validator"
 
   # The validator (tools/release-check/manifest.ts) in node's image, cut off from the
@@ -190,23 +222,23 @@ verify_release() {
   manifest="$(cat -- "$work/checked.json")"
 
   # The commit, from the checked text: the one top-level line JSON.stringify writes.
-  commit="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",$/\1/p' <<<"$manifest")"
+  commit="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",?$/\1/p' <<<"$manifest")"
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || refuse 66 'the checked manifest names no commit'
   say "manifest: $target, commit $commit"
 
   # On main's history, as the server itself sees main: a pull request's head, which
   # the repository serves by id as readily as main's, would otherwise run as root here
   # without the review and checks main's protection requires.
-  git -C "$checkout" fetch --quiet --no-tags --no-recurse-submodules -- "$repository" "$commit" >/dev/null 2>&1 ||
+  git_ fetch --quiet --no-tags --no-recurse-submodules -- "$repository" "$commit" >/dev/null 2>&1 ||
     refuse 66 "commit $commit is not in the repository"
-  git -C "$checkout" merge-base --is-ancestor "$commit" refs/deploy-release/main 2>/dev/null ||
+  git_ merge-base --is-ancestor "$commit" refs/deploy-release/main 2>/dev/null ||
     refuse 66 "commit $commit is not on main's history"
   say "commit $commit is on main"
 
   # The installed copy is the commit's (FR-016): a change to this script, which decides
   # what the key may ask for, reaches a server only by a person installing it.
   installed_sum="$(sha256sum <"$INSTALLED" | cut -c1-64)" || fail 'cannot read the installed script'
-  commit_sum="$(git -C "$checkout" show "$commit:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
+  commit_sum="$(git_ show "$commit:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
     refuse 65 "commit $commit has no deploy/release/deploy-release.sh"
   [ "$installed_sum" = "$commit_sum" ] ||
     refuse 65 "the installed script is not commit $commit's: install deploy/release/deploy-release.sh from it (deploy/release/README.md)"
