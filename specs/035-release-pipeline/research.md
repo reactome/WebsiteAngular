@@ -92,6 +92,28 @@ against the manifest's size and SHA-256 after download and before use.
 key may only run the deploy script). Presigned addresses passed to the server: the deploy
 script takes only a release and a step (D3).
 
+**What the earlier steps archive (OQ2).** None of the four files is archived by an
+earlier step in a form `stage` takes, so for now the pipeline uploads all four to its own
+`website` folder itself, from the release server, and the manifest names those copies:
+
+- **The search index:** no step archives it (the search step archives only its exports
+  for other sites). The pipeline packs the release's index folder as a `.tar.gz`.
+- **The analysis data file:** a step archives it, but gzip-compressed, and `stage` moves
+  an analysis file in whole, never unpacking it. The pipeline uploads the file as the
+  analysis service reads it. (Taking the archived copy would need `stage` to decompress
+  it, a change to the deploy script; not done.)
+- **The experiments file:** no step builds it each release; the same file has served
+  every release since 2021. The pipeline uploads the one the release server's analysis
+  service reads, so each release still has its own copy and a rollback restores it.
+- **The release's files folder:** the last release step archives it as one `.tgz`, but
+  with the folder under its full path on the release server, which `stage` would unpack
+  as nested folders. The pipeline packs its own, the folder's contents at the archive's
+  top. It is the release's largest file by far (several GB), so R6's disk figures count
+  it.
+
+The pipeline's Check stage runs after that last release step, which also publishes the
+release's download folder to the download site (OQ12).
+
 ## R4. The deploy key and the deploy script
 
 **The key** is an ed25519 key without a passphrase, held in Jenkins' credential store and
@@ -241,16 +263,18 @@ but nginx, whose candidate and production images are built from the same commit 
 differ only in the configuration file they copy.
 
 **Disk.** The host has little free disk (OQ8 gives the figure, which stays out of this
-repository). What a release adds on this host: dev's images at the new tag, the graph's
-base image, its read-only image and filled volume, the search index, the analysis files
-and the files folder, with the previous release's kept until `cleanup`. `check` estimates
-the need from what the previous release took on this host (the images' and volume's sizes
-as Docker reports them, extracted, not as downloaded), plus the manifest's file sizes
-times their measured unpacking factor, times `DISK_MARGIN` (1.2 to start), and `stage`
-refuses below it. Where there is no previous release on the stack (production's first
-staging), the figures measured on dev's host for the same release stand in. `cleanup` runs
-as soon as a release is accepted; beta's own old images are pruned by its build. A task
-measures each part on the host before the first run.
+repository). Measured (OQ8): one release's images, graph and files take several times what
+is free there today, so dev's host needs more disk before dev's first release (T018), not
+only `cleanup` afterwards. What a release adds on this host: dev's images at the new tag,
+the graph's base image, its read-only image and filled volume, the search index, the
+analysis files and the files folder, with the previous release's kept until `cleanup`.
+`check` estimates the need from what the previous release took on this host (the images'
+and volume's sizes as Docker reports them, extracted, not as downloaded), plus the
+manifest's file sizes times their measured unpacking factor, times `DISK_MARGIN` (1.2 to
+start), and `stage` refuses below it. Where there is no previous release on the stack
+(production's first staging), the figures measured on dev's host for the same release
+stand in. `cleanup` runs as soon as a release is accepted; beta's own old images are
+pruned by its build. A task measures each part on the host before the first run.
 
 ## R7. Production's first move off the old stack
 
@@ -426,25 +450,40 @@ the answers.
 - **OQ1.** How does Jenkins on the release server write to the release's place in S3, and
   can dev and production read it (instance role, policy, and whether the AWS command line
   is installed there)?
+  _Answered for Jenkins (it already writes the release's prefix); dev and production
+  cannot read it yet: T031._
 - **OQ2.** Which earlier release steps already archive the search index, the analysis data
   file, the experiments file and the release's files folder, under which step names and
   in what form (one archive, or loose files)?
+  _Answered; see R3._
 - **OQ3.** Can a security-group rule admit port 443 on dev and production from the release
   server's address only, and is SSH from the release server to both already allowed?
+  _Answered: SSH is already allowed; 443 needs the rule (T032)._
 - **OQ4.** Which certificate does each origin present under its site's name: dev's, and
   production's (old stack now, new stack after the switch)? (The command is in R9.)
+  _Open: needs T032's rule first._
 - **OQ5.** Can Jenkins there run containers (Playwright's image, k6's image), and with what
   memory and disk for its workspace?
+  _Answered._
 - **OQ6.** On production: the unit names of Tomcat, Solr, Neo4j and the web server, Solr's
   version and core layout, and whether they match the release server's.
+  _Answered: the same units and Solr version as the release server; the core layout is
+  still to be read._
 - **OQ7.** The deploy account on dev and production: its name, who installs the deploy
   script and its sudo line, and where the state folder goes.
+  _Open: the owner's decision._
 - **OQ8.** Free disk and memory on dev's host and on production at staging time, and the
   memory the java-library and pdf-export builds take there.
+  _Answered for disk and memory; see R6. The builds' memory is measured with T017._
 - **OQ9.** Is the old subscribers' list still used, and who receives the pipeline's mail?
+  _Open: the owner's decision._
 - **OQ10.** Does anything on production still read the old Icons folder from the server's
   disk?
+  _Answered: only the old web server reads it, and it retires at production's first
+  switch (R7)._
 - **OQ11.** Which Jenkins plugins are installed (pipeline, credentials binding, SSH agent,
   lockable resources, mail)?
+  _Answered: all five are installed._
 - **OQ12.** Where is the release's public download folder published from, and when, so the
   pipeline's check runs after it?
+  _Answered; see R3._
