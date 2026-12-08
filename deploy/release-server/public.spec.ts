@@ -55,7 +55,7 @@ const SCANNED = [
  * not, so the task that adds it takes it off. A file added under another name
  * than its entry's is not caught here: T049 empties this list.
  */
-const NOT_YET = ['deploy/release', 'tools/load-test', 'deploy/nginx/candidate.conf'];
+const NOT_YET = ['tools/load-test', 'deploy/nginx/candidate.conf'];
 
 const HOSTS = [
   'release.reactome.org',
@@ -103,6 +103,14 @@ const PATHS = [
   '/etc/cron.d/certbot',
   '/root/.cache/ms-playwright',
   '/home/node/.cache/ms-playwright',
+  // Where deploy/release/README.md installs the deploy script (spec 035 T008): a
+  // place this repository chooses, the same on every server, not one a server has.
+  '/opt/reactome-deploy-release/',
+  // The deploy script's fixed PATH: the system's own folders, on every server.
+  '/usr/local/sbin',
+  '/usr/local/bin',
+  '/usr/sbin',
+  '/usr/bin',
   // Beta's defaults in docker-compose.yml, a user's own files, named by any checkout.
   '~/.content-node.env',
   '~/.reactome/',
