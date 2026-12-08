@@ -1,3 +1,5 @@
+import type { DBInfo } from '../../projects/contract/graph-core.ts';
+import type { Ref } from '../../projects/contract/graph.ts';
 import { test, expect, servedRelease } from '../support/release-guard';
 
 /**
@@ -10,18 +12,21 @@ import { test, expect, servedRelease } from '../support/release-guard';
  * this release's pages. The old release document compared the two services'
  * checksums; only the content service reports one, so the two are compared by
  * the database's name and release number, which both report.
+ *
+ * That they agree, not that the release is the new one: this suite is not told
+ * which release is meant. The pipeline's smoke tests are
+ * (`tools/release-check/smoke.ts`), and fail when the content service serves
+ * another.
  */
 
-/** The fields of `/ContentService/data/database/info` this compares. */
-interface DatabaseInfo {
-  name: string;
-  version: number;
-}
+/** The two fields of the content service's database information this compares. */
+type DatabaseInfo = Required<Pick<DBInfo<Ref>, 'name' | 'version'>>;
 
 function isDatabaseInfo(value: unknown): value is DatabaseInfo {
   if (typeof value !== 'object' || value === null) return false;
   const { name, version } = value as Record<string, unknown>;
-  return typeof name === 'string' && typeof version === 'number';
+  // A name, not an empty one: two services both answering nothing agree.
+  return typeof name === 'string' && name !== '' && typeof version === 'number';
 }
 
 test.describe('The database', () => {
