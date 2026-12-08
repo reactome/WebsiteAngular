@@ -3,9 +3,9 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Nothing server-specific in what spec 032 adds (FR-011, SC-006): the release
- * server's host names beyond its public one, its paths, addresses and other
- * services stay on the server. An allowlist, not a list of what to refuse: a
+ * Nothing server-specific in what spec 032 adds (FR-011, SC-006), nor in what
+ * spec 035 adds (FR-025, SC-007): the release server's host names beyond its
+ * public one, its paths, addresses and other services stay on the server. An allowlist, not a list of what to refuse: a
  * check naming the server's details would publish them itself.
  *
  * Every host name, IP address and absolute path in these files must be one of
@@ -27,6 +27,14 @@ const SCANNED = [
   'deploy/nginx/common/download-site.conf',
   'deploy/nginx/common/download-proxy.conf',
   'deploy/render-service',
+  // Spec 035, the release pipeline (T001), and every file it adds. Each task
+  // that adds a file to tools/release-check or e2e/release names it here.
+  // deploy/graphdb is not scanned: its files name generic system paths this
+  // list does not hold; review covers the lines spec 035 changes there.
+  'specs/035-release-pipeline',
+  'deploy/release',
+  'tools/load-test',
+  'deploy/nginx/candidate.conf',
 ];
 
 const HOSTS = [
@@ -111,7 +119,7 @@ function unlisted(text: string): string[] {
   return [...new Set([...hosts, ...addresses, ...paths])];
 }
 
-describe('what spec 032 adds is public', () => {
+describe('what specs 032 and 035 add is public', () => {
   const scanned = SCANNED.flatMap(files).filter((file) => !file.endsWith('public.spec.ts'));
 
   it('scans the guide and the spec', () => {
