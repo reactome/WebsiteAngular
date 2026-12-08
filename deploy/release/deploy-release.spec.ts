@@ -5,6 +5,8 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readlinkSync,
+  symlinkSync,
   readdirSync,
   readFileSync,
   statSync,
@@ -70,6 +72,15 @@ const bare = join(scratch, 'repository.git');
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
+  // Instant: a wait is the script's, not the test's.
+  sleep: 'true',
+  // is-active: no unit active (a host graph database only when STUB_HOST_GRAPH_ACTIVE).
+  systemctl: [
+    'if [ "$1" = is-active ]; then [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ] && [ "${@: -1}" = neo4j ]; exit $?; fi',
+    '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ]',
+  ].join('\n'),
+  // content-node's health: the release the stack last came up on.
+  curl: 'printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)"',
   // As root would: the account's ids, then the command after `--`.
   setpriv: 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
   id: 'true',
@@ -94,6 +105,10 @@ const stubs: Record<string, string> = {
     '    [ -f "$images/$ref" ] || exit 1',
     '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
+    // The graph's container: the image the fake next-release.sh last left it on.
+    '  "inspect -f") if [[ $3 == *Config.Image* ]]; then [ -f "$scratch/graph/${@: -1}" ] && cat "$scratch/graph/${@: -1}"; exit $?; fi',
+    '    [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
+    '  "restart --") [ -z "${STUB_RESTART_FAILS:-}" ]; exit $? ;;',
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
@@ -109,6 +124,9 @@ const stubs: Record<string, string> = {
     '    project="$3"; shift 3',
     '    case "$1" in',
     '      pull) [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1 ;;',
+    '      config) printf "%s\\n" content-node graphdb nginx ;;',
+    // up: content-node comes up answering the release the compose file names.
+    '      up) [ -n "${STUB_UNHEALTHY:-}" ] || sed -nE "s/.*Release([0-9]+).*/\\1/p" docker-compose.yml > "$scratch/answers" ;;',
     '      build)',
     '        n=$(( $(cat "$scratch/built" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$scratch/built"',
     // The image the name held stays, by its id, as docker keeps it.
@@ -124,7 +142,10 @@ const stubs: Record<string, string> = {
     '    from="$images/$3"',
     '    [[ $3 == sha256:* ]] && from="$(grep -l "^$3" "$images"/* | head -1)"',
     '    [ -f "$from" ] || exit 1',
-    '    mkdir -p "$(dirname "$images/$4")" && cp "$from" "$images/$4.tmp" && mv "$images/$4.tmp" "$images/$4"',
+    // The image the name held stays, by its id, as docker keeps it.
+    '    mkdir -p "$(dirname "$images/$4")" && cp "$from" "$images/$4.tmp"',
+    '    if [ -f "$images/$4" ] && ! cmp -s "$images/$4" "$images/$4.tmp"; then mv "$images/$4" "$images/untagged-$RANDOM$RANDOM"; fi',
+    '    mv "$images/$4.tmp" "$images/$4"',
     '    exit 0 ;;',
     '  *) exit 2 ;;',
     'esac',
@@ -364,7 +385,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\n[ -z "\${STUB_FILL_FAILS:-}" ]\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -856,14 +877,24 @@ describe('check reads the manifest and checks its commit (T009)', () => {
  * stage (T019). The serving checkout here holds a .env, an override and a .git of its
  * own that must never be used; the release's folders, root's (the test's) alone.
  */
+// The serving checkout is a link the switch moves (README): here to the tree that
+// served release 98, the operator's first checkout.
 const checkout = join(scratch, 'checkout');
-mkdirSync(join(checkout, '.git/hooks'), { recursive: true });
-writeFileSync(join(checkout, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
+const oldTree = join(scratch, 'old-tree');
+const OLD_ENV = `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\n`;
+mkdirSync(join(oldTree, '.git/hooks'), { recursive: true });
+writeFileSync(join(oldTree, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
+writeFileSync(join(oldTree, '.env'), OLD_ENV);
+writeFileSync(join(oldTree, 'docker-compose.override.yml'), 'services: {}\n');
+writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
+// Its next-release.sh, which a rollback runs once CHECKOUT names it again.
+mkdirSync(join(oldTree, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
-  join(checkout, '.env'),
-  `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\n`
+  join(oldTree, 'deploy/graphdb/next-release.sh'),
+  readFileSync(join(work, 'deploy/graphdb/next-release.sh'))
 );
-writeFileSync(join(checkout, 'docker-compose.override.yml'), 'services: {}\n');
+chmodSync(join(oldTree, 'deploy/graphdb/next-release.sh'), 0o755);
+symlinkSync(oldTree, checkout);
 const releases = join(scratch, 'releases');
 mkdirSync(releases, { mode: 0o755 });
 const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
@@ -1354,6 +1385,691 @@ describe('stage (T019)', () => {
     } finally {
       chmodSync(releases, 0o755);
     }
+  });
+});
+
+/**
+ * switch and rollback (T020), on a server already on the stack: release 98 serves from
+ * the old tree, its search index, analysis files and results where Solr and Tomcat read
+ * them, through links the switch moves.
+ */
+const serving = join(scratch, 'serving');
+const SWITCH_SETTINGS = [
+  STAGE_SETTINGS.trimEnd(),
+  `SOLR_CORE_DIR=${join(serving, 'solr-core')}`,
+  'SOLR_UNIT=solr',
+  'TOMCAT_UNIT=tomcat9',
+  `ANALYSIS_DATA_LINK=${join(serving, 'input/analysis.bin')}`,
+  `EXPERIMENTS_LINK=${join(serving, 'experiments/experiments.bin')}`,
+  `ANALYSIS_RESULTS_DIR=${join(serving, 'results')}`,
+  '',
+].join('\n');
+
+/** Release 98 serving, as before any switch; release 99 staged unless told not to. */
+function serveOld({ stage = true } = {}): void {
+  rmSync(serving, { recursive: true, force: true });
+  for (const folder of ['old/search', 'old/analysis', 'input', 'experiments', 'results'])
+    mkdirSync(join(serving, folder), { recursive: true });
+  writeFileSync(join(serving, 'old/analysis/analysis.bin'), 'old analysis\n');
+  writeFileSync(join(serving, 'old/analysis/experiments.bin'), 'old experiments\n');
+  symlinkSync(join(serving, 'old/search'), join(serving, 'solr-core'));
+  symlinkSync(join(serving, 'old/analysis/analysis.bin'), join(serving, 'input/analysis.bin'));
+  symlinkSync(
+    join(serving, 'old/analysis/experiments.bin'),
+    join(serving, 'experiments/experiments.bin')
+  );
+  writeFileSync(join(serving, 'results/a-result'), '');
+  rmSync(checkout, { force: true });
+  symlinkSync(oldTree, checkout);
+  writeFileSync(join(oldTree, '.env'), OLD_ENV);
+  writeFileSync(join(scratch, 'answers'), '98');
+  rmSync(join(scratch, 'graph'), { recursive: true, force: true });
+  mkdirSync(join(scratch, 'graph'));
+  writeFileSync(
+    join(scratch, 'graph/candidate-graphdb-1'),
+    'reactome/graphdb_readonly:Release98:true\n'
+  );
+  rmSync(join(state, 'record'), { force: true });
+  for (const name of readdirSync(state))
+    if (/^previous-.*\.env$/.test(name)) rmSync(join(state, name), { force: true });
+  for (const name of ['current-search', 'current-analysis', 'current-files'])
+    rmSync(join(releases, name), { force: true });
+  rmSync(join(scratch, 'running'), { recursive: true, force: true });
+  if (stage) {
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const staged = step('stage');
+    expect(staged.status, staged.stdout).toBe(0);
+  }
+  settle(SWITCH_SETTINGS);
+}
+const imageTag = (path: string) => /^IMAGE_TAG=(.*)$/m.exec(readFileSync(path, 'utf8'))?.[1];
+
+describe('switch and rollback (T020)', () => {
+  it('switches to the staged release: every serving part moved, and recorded', () => {
+    serveOld();
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout.endsWith(`switch 99: serving 99 ${good}\nswitch 99: ok\n`), stdout).toBe(true);
+    expect(readlinkSync(checkout)).toBe(tree);
+    expect(imageTag(join(checkout, '.env'))).toBe(good);
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(releases, '99/search'));
+    expect(readlinkSync(join(serving, 'input/analysis.bin'))).toBe(
+      join(releases, '99/analysis/analysis.bin')
+    );
+    expect(readlinkSync(join(serving, 'experiments/experiments.bin'))).toBe(
+      join(releases, '99/analysis/experiments.bin')
+    );
+    expect(readlinkSync(join(releases, 'current-files'))).toBe(join(releases, '99/files'));
+    expect(readdirSync(join(serving, 'results'))).toEqual([]);
+    const work = calls.filter((call) =>
+      /^(docker (compose|tag)|next-release|systemctl (?!is-active)| {2}in )/.test(call)
+    );
+    expect(work).toEqual([
+      `docker tag -- candidate-java-library:${good} candidate-java-library:latest`,
+      `docker tag -- candidate-pdf-export:${good} candidate-pdf-export:latest`,
+      'systemctl restart -- solr',
+      `next-release.sh switch COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
+      'docker compose -p candidate config --services',
+      `  in ${checkout}`,
+      'docker compose -p candidate up -d --quiet-pull -- content-node nginx',
+      `  in ${checkout}`,
+    ]);
+    // The record of what served before, for the rollback.
+    const record = readFileSync(join(state, 'record'), 'utf8');
+    expect(record).toContain(`previous_release=98\n`);
+    expect(record).toContain(`previous_tree=${oldTree}\n`);
+    expect(record).toContain(`previous_image_tag=${'a'.repeat(40)}\n`);
+    expect(readFileSync(join(state, `previous-99-${good}.env`), 'utf8')).toBe(OLD_ENV);
+  });
+
+  it('done again, says so and moves nothing', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(`release 99 at ${good} already serves`);
+    expect(
+      calls.filter((call) =>
+        /^(docker (compose|tag)|next-release|systemctl (?!is-active))/.test(call)
+      )
+    ).toEqual([]);
+  });
+
+  it('rolls itself back when the release does not come up: the old tag back in .env', () => {
+    serveOld();
+    const { status, stdout, calls } = step('switch', { STUB_UNHEALTHY: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('content-node answers 98, not 99');
+    expect(stdout).toContain('the switch failed, and was rolled back');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(imageTag(join(checkout, '.env'))).toBe('a'.repeat(40));
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+    expect(readlinkSync(join(serving, 'input/analysis.bin'))).toBe(
+      join(serving, 'old/analysis/analysis.bin')
+    );
+    expect(existsSync(join(releases, 'current-files'))).toBe(false);
+    expect(calls).toContain(
+      `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
+    );
+    expect(calls.filter((call) => call.startsWith('  in '))).toContain(`  in ${checkout}`);
+  });
+
+  it("when the graph's switch fails, goes back without asking next-release.sh to roll back again", () => {
+    serveOld();
+    // Exit 2: next-release.sh refused, changing nothing.
+    const { status, stdout, calls } = step('switch', { STUB_GRAPH_FAILS: '2' });
+    expect(status, stdout).toBe(1);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+  });
+
+  it("restarts beta's graph readers that run, and nothing else of beta's, when BETA_PROJECT is set", () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}BETA_PROJECT=beta\n`);
+    mkdirSync(join(scratch, 'running'), { recursive: true });
+    for (const name of ['beta-content-node-1', 'beta-render-1', 'beta-app-1'])
+      writeFileSync(join(scratch, 'running', name), '');
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(calls.filter((call) => call.startsWith('docker restart'))).toEqual([
+      'docker restart -- beta-content-node-1',
+      'docker restart -- beta-render-1',
+    ]);
+  });
+
+  it('refuses a release not staged at the commit, with 68, moving nothing', () => {
+    serveOld({ stage: false });
+    publish(manifest(good));
+    rmSync(join(state, 'stage'), { recursive: true, force: true });
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('is not staged');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(
+      calls.filter((call) =>
+        /^(docker (compose|tag)|next-release|systemctl (?!is-active))/.test(call)
+      )
+    ).toEqual([]);
+  });
+
+  it('leaves the first move off the old stack to its own task', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}OLD_WEB_UNIT=apache2\n`);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('T044');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('rolls a switch back to what the record says served, and says so done again', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { status, stdout, calls } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(
+      stdout.endsWith(`rollback 99: serving 98 ${'a'.repeat(40)}\nrollback 99: ok\n`),
+      stdout
+    ).toBe(true);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(imageTag(join(checkout, '.env'))).toBe('a'.repeat(40));
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+    expect(calls).toContain(
+      `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
+    );
+    const again = step('rollback');
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.stdout).toContain('already rolled back');
+  });
+
+  it('after a rollback that failed part way, the next rollback does it all again', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const failed = step('rollback', { STUB_SYSTEMCTL_FAILS: '1' });
+    expect(failed.status, failed.stdout).toBe(1);
+    const again = step('rollback');
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.stdout).not.toContain('already rolled back');
+    expect(again.calls).toContain('systemctl restart -- solr');
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+  });
+
+  it('staging again the release that serves changes nothing, its override kept', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle(STAGE_SETTINGS);
+    const { status, stdout, calls } = step('stage');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain('serves from its tree: nothing to stage');
+    expect(existsSync(join(checkout, 'docker-compose.override.yml'))).toBe(true);
+    expect(calls.filter((call) => /^docker compose|worktree/.test(call))).toEqual([]);
+  });
+
+  it("rolls back without the graph's rollback when the switch never started it, restarting Tomcat", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    // As a switch stopped after moving the links, before the graph's switch.
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8')
+        .replace('state=switched', 'state=switching')
+        .replace('graph=started', 'graph=')
+    );
+    const { status, stdout, calls } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+    expect(calls).toContain('systemctl restart -- tomcat9');
+  });
+
+  it("restarts Tomcat when the graph's switch failed, so it reads the analysis files moved back", () => {
+    serveOld();
+    const { status, calls } = step('switch', { STUB_GRAPH_FAILS: '1' });
+    expect(status).toBe(1);
+    expect(calls).toContain('systemctl restart -- tomcat9');
+  });
+
+  it('puts back the .env and the images that served', () => {
+    serveOld();
+    mkdirSync(join(scratch, 'images'), { recursive: true });
+    const served = `sha256:${'4'.repeat(64)}`;
+    writeFileSync(join(scratch, 'images/candidate-java-library:latest'), `${served}\n`);
+    expect(step('switch').status).toBe(0);
+    expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).not.toBe(
+      `${served}\n`
+    );
+    writeFileSync(join(oldTree, '.env'), 'changed since\n');
+    expect(step('rollback').status).toBe(0);
+    expect(readFileSync(join(oldTree, '.env'), 'utf8')).toBe(OLD_ENV);
+    expect(readFileSync(join(scratch, 'images/candidate-java-library:latest'), 'utf8')).toBe(
+      `${served}\n`
+    );
+  });
+
+  it('asks next-release.sh to roll back a failed graph switch only if it left the graph moved', () => {
+    serveOld();
+    const moved = step('switch', { STUB_GRAPH_FAILS: '1', STUB_GRAPH_MOVED: '1' });
+    expect(moved.status).toBe(1);
+    expect(moved.calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(
+      1
+    );
+    serveOld();
+    const unmoved = step('switch', { STUB_GRAPH_FAILS: '1' });
+    expect(unmoved.status).toBe(1);
+    expect(unmoved.calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+  });
+
+  it('never moves the graph back when it did not have to move, content-node down or not', () => {
+    serveOld();
+    // Release 99's graph already runs; content-node answered nothing when recorded.
+    writeFileSync(join(scratch, 'answers'), '');
+    writeFileSync(
+      join(scratch, 'graph/candidate-graphdb-1'),
+      'reactome/graphdb_readonly:Release99:true\n'
+    );
+    writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99);
+    try {
+      expect(step('switch').status).toBe(0);
+      expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\ngraph=\n');
+      const { status, calls } = step('rollback');
+      expect(status).toBe(0);
+      expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+    } finally {
+      writeFileSync(
+        join(oldTree, 'docker-compose.yml'),
+        COMPOSE_99.replace('Release99', 'Release98')
+      );
+    }
+  });
+
+  it('takes a graph stopped before the switch as back once its release runs again', () => {
+    serveOld();
+    writeFileSync(
+      join(scratch, 'graph/candidate-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:false\n'
+    );
+    expect(step('switch').status).toBe(0);
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain(
+      'graph_before=reactome/graphdb_readonly:Release98:false'
+    );
+    // next-release.sh's rollback starts the previous release's graph: that is back.
+    const { status, stdout } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain('Release98');
+  });
+
+  it('fails a rollback that left running, on the release itself, a graph stopped before', () => {
+    serveOld();
+    writeFileSync(
+      join(scratch, 'graph/candidate-graphdb-1'),
+      'reactome/graphdb_readonly:Release99:false\n'
+    );
+    expect(step('switch').status).toBe(0);
+    const { status, calls } = step('rollback', { STUB_ROLLBACK_NOOP: '1' });
+    expect(status).toBe(1);
+    expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(1);
+  });
+
+  it('fails a rollback that left running a graph that had no container before', () => {
+    serveOld();
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    expect(step('switch').status).toBe(0);
+    expect(step('rollback', { STUB_ROLLBACK_NOOP: '1' }).status).toBe(1);
+    // Stopped by the rollback: back.
+    expect(step('rollback').status).toBe(0);
+  });
+
+  it('takes a graph stopped before, and stopped again, as back', () => {
+    serveOld();
+    const graph = join(scratch, 'graph/candidate-graphdb-1');
+    writeFileSync(graph, 'reactome/graphdb_readonly:Release97:false\n');
+    expect(step('switch').status).toBe(0);
+    // next-release.sh's rollback stopped it again, on the release it went to.
+    writeFileSync(graph, 'reactome/graphdb_readonly:Release99:false\n');
+    expect(step('rollback', { STUB_ROLLBACK_NOOP: '1' }).status).toBe(0);
+  });
+
+  it('rolls a hand-over back by the project recorded, whatever the setting says now', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}PREVIOUS_GRAPH_PROJECT=beta\n`);
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:true\n'
+    );
+    expect(step('switch').status).toBe(0);
+    settle(SWITCH_SETTINGS);
+    const { status, stdout } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(readFileSync(join(scratch, 'graph/beta-graphdb-1'), 'utf8')).toContain('Release98:true');
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain(':false');
+  });
+
+  it('brings the stack up without the graph, which next-release.sh alone starts', () => {
+    serveOld();
+    const { calls } = step('switch');
+    expect(calls).toContain('docker compose -p candidate up -d --quiet-pull -- content-node nginx');
+  });
+
+  it('leaves a host with its graph database running to the first move', () => {
+    serveOld();
+    const { status, stdout } = step('switch', { STUB_HOST_GRAPH_ACTIVE: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('T044');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('fails a rollback whose graph rollback said ok but left the graph moved', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { status, stdout } = step('rollback', { STUB_ROLLBACK_NOOP: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('the graph is not back as it was before the switch');
+  });
+
+  it("asks for the graph's rollback again until the graph is back as it was", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const failed = step('rollback', { STUB_ROLLBACK_FAILS: '1' });
+    expect(failed.status, failed.stdout).toBe(1);
+    expect(failed.stdout).toContain('the graph is not back as it was before the switch');
+    const again = step('rollback');
+    expect(again.status, again.stdout).toBe(0);
+    expect(again.calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(
+      1
+    );
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain(
+      'Release98:true'
+    );
+  });
+
+  it('moves the graph back at a hand-over, even of the release that served', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}PREVIOUS_GRAPH_PROJECT=beta\n`);
+    // beta's graph serves release 99; this project has no graph container yet.
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release99:true\n'
+    );
+    writeFileSync(join(scratch, 'answers'), '99');
+    writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99);
+    try {
+      expect(step('switch').status).toBe(0);
+      expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\ngraph=started\n');
+      const { status, calls } = step('rollback');
+      expect(status).toBe(0);
+      expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(1);
+      expect(readFileSync(join(scratch, 'graph/beta-graphdb-1'), 'utf8')).toContain(':true');
+      // Back means the other project's graph too: one put back without it is not.
+      expect(step('switch').status).toBe(0);
+      const partial = step('rollback', { STUB_ROLLBACK_OWN_ONLY: ' ' });
+      expect(partial.status, partial.stdout).toBe(1);
+    } finally {
+      writeFileSync(
+        join(oldTree, 'docker-compose.yml'),
+        COMPOSE_99.replace('Release99', 'Release98')
+      );
+    }
+  });
+
+  it('never rolls the graph back after a site-only release, whose graph never moved', () => {
+    serveOld();
+    // Release 99's graph already serves, from a tree naming it: only the site changes.
+    writeFileSync(join(scratch, 'answers'), '99');
+    writeFileSync(
+      join(scratch, 'graph/candidate-graphdb-1'),
+      'reactome/graphdb_readonly:Release99:true\n'
+    );
+    writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99);
+    try {
+      expect(step('switch').status).toBe(0);
+      expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\ngraph=\n');
+      const { status, stdout, calls } = step('rollback');
+      expect(status, stdout).toBe(0);
+      expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+    } finally {
+      writeFileSync(
+        join(oldTree, 'docker-compose.yml'),
+        COMPOSE_99.replace('Release99', 'Release98')
+      );
+    }
+  });
+
+  it('finishes a switch whose beta restart failed, saying so; fails a rollback whose beta restart failed', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}BETA_PROJECT=beta\n`);
+    mkdirSync(join(scratch, 'running'), { recursive: true });
+    writeFileSync(join(scratch, 'running', 'beta-content-node-1'), '');
+    const switched = step('switch', { STUB_RESTART_FAILS: '1' });
+    expect(switched.status, switched.stdout).toBe(0);
+    expect(switched.stdout).toContain("beta's graph readers are not all restarted");
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\nstate=switched\n');
+    const rolled = step('rollback', { STUB_RESTART_FAILS: '1' });
+    expect(rolled.status, rolled.stdout).toBe(1);
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\nstate=rolling-back\n');
+  });
+
+  it('restarts Tomcat on a rollback only after the analysis links are moved back', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { calls } = step('rollback');
+    const tomcat = calls.lastIndexOf('systemctl restart -- tomcat9');
+    const solr = calls.lastIndexOf('systemctl restart -- solr');
+    expect(tomcat).toBeGreaterThan(solr);
+    expect(solr).toBeGreaterThanOrEqual(0);
+  });
+
+  it('refuses (66) to call a release staged that serves from a commit naming another graph', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle(STAGE_SETTINGS);
+    writeFileSync(join(tree, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(66);
+      expect(stdout).toContain('does not name graph release 99');
+    } finally {
+      writeFileSync(join(tree, 'docker-compose.yml'), COMPOSE_99);
+    }
+  });
+
+  it('rolls the graph back with the copy that switched it, through CHECKOUT, before moving it back', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { status, calls } = step('rollback');
+    expect(status).toBe(0);
+    const at = calls.indexOf(
+      `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
+    );
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(calls[at + 1]).toBe(`  next-release from ${tree} as ${checkout}`);
+  });
+
+  it('after a rollback that moved CHECKOUT back but not the graph, uses the copy that switched it', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=rolling-back')
+    );
+    rmSync(checkout);
+    symlinkSync(oldTree, checkout);
+    const { status, calls } = step('rollback');
+    expect(status).toBe(0);
+    expect(calls).toContain(`  next-release from ${tree} as ${checkout}`);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('refuses a switch, even to the same release, while a rollback is unfinished', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=rolling-back')
+    );
+    const kept = readFileSync(record, 'utf8');
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('rolling-back of release 99 did not finish');
+    expect(readFileSync(record, 'utf8')).toBe(kept);
+  });
+
+  it('finishes an interrupted switch to the same release, keeping what it recorded', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
+    );
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout).not.toContain('recorded what serves');
+    expect(readFileSync(record, 'utf8')).toContain(`previous_tree=${oldTree}\n`);
+    expect(step('rollback').status).toBe(0);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('reads a serving .env value with a comment after it, as compose does', () => {
+    serveOld();
+    writeFileSync(join(oldTree, '.env'), OLD_ENV.replace(/^(IMAGE_TAG=.*)$/m, '$1 # served'));
+    expect(step('switch').status).toBe(0);
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain(
+      `previous_image_tag=${'a'.repeat(40)}\n`
+    );
+  });
+
+  it("fails with CHECKOUT's folder writable by others, moving nothing", () => {
+    serveOld();
+    chmodSync(scratch, 0o770);
+    try {
+      const { status, stdout } = step('switch');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("CHECKOUT's folder is not root's");
+    } finally {
+      chmodSync(scratch, 0o700);
+    }
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('finishes an interrupted hand-over with the project the record names', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}PREVIOUS_GRAPH_PROJECT=beta\n`);
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:true\n'
+    );
+    // Stopped after recording, before the graph moved.
+    const graphState = join(scratch, 'graph/candidate-graphdb-1');
+    const stopped = step('switch', { STUB_GRAPH_FAILS: '2' });
+    expect(stopped.status).toBe(1);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8')
+        .replace(/^state=.*$/m, 'state=switching')
+        .replace(/^graph=.*$/m, 'graph=')
+    );
+    for (const name of readdirSync(join(scratch, 'graph')))
+      if (/\.(saved|before)$/.test(name)) rmSync(join(scratch, 'graph', name));
+    writeFileSync(
+      join(scratch, 'graph/beta-graphdb-1'),
+      'reactome/graphdb_readonly:Release98:true\n'
+    );
+    rmSync(graphState, { force: true });
+    // The setting gone since: the record's hand-over still applies.
+    settle(SWITCH_SETTINGS);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(readFileSync(join(scratch, 'graph/beta-graphdb-1'), 'utf8')).toContain(':false');
+  });
+
+  it('refuses another switch while one was not finished, keeping the record', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
+    );
+    const kept = readFileSync(record, 'utf8');
+    const changed = kept.replace(`commit=${good}`, `commit=${'e'.repeat(40)}`);
+    writeFileSync(record, changed);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(68);
+    expect(stdout).toContain('did not finish: roll it back first');
+    expect(readFileSync(record, 'utf8')).toBe(changed);
+  });
+
+  it.each([
+    ['the analysis data a file, not a link', 'input/analysis.bin', 'must be links'],
+    ['the search index a folder, not a link', 'solr-core', 'must be links'],
+    ['the experiments file a file, not a link', 'experiments/experiments.bin', 'must be links'],
+  ])('fails, moving nothing, with %s', (_, path, why) => {
+    serveOld();
+    const at = join(serving, path);
+    rmSync(at);
+    if (path === 'solr-core') mkdirSync(at);
+    else writeFileSync(at, 'serving\n');
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it.each([
+    [
+      'a link',
+      () => {
+        rmSync(join(serving, 'results'), { recursive: true });
+        symlinkSync(join(serving, 'old'), join(serving, 'results'));
+      },
+      'ANALYSIS_RESULTS_DIR is not a folder',
+    ],
+    [
+      'one folder deep',
+      () =>
+        settle(SWITCH_SETTINGS.replace(/^ANALYSIS_RESULTS_DIR=.*$/m, 'ANALYSIS_RESULTS_DIR=/var')),
+      'ANALYSIS_RESULTS_DIR is not of its form',
+    ],
+    [
+      '/.',
+      () =>
+        settle(SWITCH_SETTINGS.replace(/^ANALYSIS_RESULTS_DIR=.*$/m, 'ANALYSIS_RESULTS_DIR=/.')),
+      'ANALYSIS_RESULTS_DIR is not of its form',
+    ],
+  ])('fails, emptying nothing, with the results folder %s', (_, make, why) => {
+    serveOld();
+    make();
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(why);
+    expect(existsSync(join(serving, 'old/analysis/analysis.bin'))).toBe(true);
+  });
+
+  it('refuses a serving link it could not record, before moving anything', () => {
+    serveOld();
+    mkdirSync(join(serving, 'odd+name'));
+    rmSync(join(serving, 'solr-core'));
+    symlinkSync(join(serving, 'odd+name'), join(serving, 'solr-core'));
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('what serves cannot be recorded');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('refuses a rollback with no record, or for another release, with 68', () => {
+    serveOld({ stage: false });
+    expect(step('rollback').status).toBe(68);
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const other = run({ args: ['98', 'rollback'] });
+    expect(other.status, other.stdout).toBe(68);
   });
 });
 

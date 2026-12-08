@@ -135,6 +135,19 @@ sudo chown -R root:root <checkout>
 sudo chmod -R go-w <checkout>
 ```
 
+`CHECKOUT` in the settings is a link to it, which each switch moves to the release's
+tree in the state folder (§7, §8) and a rollback moves back; compose is run through the
+link, so its containers keep one project folder. Make the link once, root's, in a
+folder writable by no one else:
+
+```sh
+sudo ln -s <checkout> <the serving link>
+```
+
+The search index Solr serves (`SOLR_CORE_DIR`) and the two analysis files Tomcat reads
+(`ANALYSIS_DATA_LINK`, `EXPERIMENTS_LINK`) are links the same way: make each a link to
+what serves now before the first switch.
+
 `check` does not touch the checkout. It fetches `main` and the commit into a bare
 repository of its own, in the state folder (§6): git, run as root in a repository
 another account could write, would take that account's configuration, hooks and
@@ -222,7 +235,75 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
 
 It ends `staged <NN> <tag>`, and records it for the switch.
 
-## 8. Updating the installed copy (exit 65)
+## 8. What `switch` and `rollback` do
+
+`switch` acts only on a release `stage` finished at the commit the manifest names (else
+exit 68). Its settings, besides `stage`'s:
+
+```text
+SOLR_CORE_DIR=<the link Solr serves its index through>
+SOLR_UNIT=<Solr's unit>
+TOMCAT_UNIT=<Tomcat's unit>
+ANALYSIS_DATA_LINK=<the link the analysis service reads its data through>
+EXPERIMENTS_LINK=<the link it reads the experiments file through>
+ANALYSIS_RESULTS_DIR=<the analysis service's results folder>
+BETA_PROJECT=<dev only: beta's compose project>
+PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
+```
+
+1. It records what serves (the server record in the state folder, root's alone: the
+   tree, the image tag, the release content-node answers, the four links' targets, the
+   releases folder's `current-*` links, java-library's and pdf-export's serving images)
+   and keeps the serving `.env`.
+2. It writes the release's `.env` in its tree (the serving one, with `IMAGE_TAG` and the
+   files folders the release's), moves `CHECKOUT` to the tree, java-library's and
+   pdf-export's serving tags to the commit's builds, the search index and both analysis
+   links to the release's files, and `current-search`, `current-analysis` and
+   `current-files` in `RELEASES_DIR` to the release's folders (beta's `.env` names
+   these); empties the analysis results; restarts Solr.
+3. The commit's `next-release.sh switch` (the graph; it restarts Tomcat and the services
+   that hold the release), then `docker compose up -d` of every service but the graph (which `next-release.sh` alone starts
+   and stops) through `CHECKOUT`, until
+   content-node answers the release.
+4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
+   pdf-export, those that run, and nothing else of beta's.
+
+`CHECKOUT`, `SOLR_CORE_DIR` and both analysis links must be links (else exit 1: one that
+is a file or folder would be replaced, and lost); `CHECKOUT`'s folder must be root's;
+`ANALYSIS_RESULTS_DIR` a real folder at least two levels down. The compose runs and
+`next-release.sh` all go through `CHECKOUT`, so they see one project folder. The switch
+checks that content-node answers the release; the pipeline's smoke tests check the rest.
+
+The record says where the switch stands (`switching`, `switched`, `rolling-back`,
+`rolled-back`) and whether the graph's switch was started. If anything fails once the
+first link has moved, the switch goes back by itself, as `rollback` does, and exits 1. A
+second `switch` after an interruption finishes the same switch; a switch to another
+release or commit while one is not finished is refused (exit 68): roll it back first.
+Restaging the release that serves changes nothing. Production's first move off the old
+stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
+
+`rollback` puts back what the record says served: first the graph, by `next-release.sh
+rollback` from the switched tree, while the graph is not as it was before the switch
+(this project's graph container, and at a hand-over the other project's, compared with
+their state recorded before the switch: one that ran runs the same image again; one that
+did not run does not run, or runs the image it had, unless that is the release switched to).
+A change to the graph's compose definition takes effect at a graph release, when
+`next-release.sh` starts the graph: never at a site-only release. A graph that never had to move (this
+project's container already ran the release: a site-only release) is never asked to
+move; one that moved is asked again at each rollback until it is back. (A host graph database
+is production's first move, T044: a host whose `neo4j` unit is active is not one this
+switch is for.) Read from the
+containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
+nothing; then the kept `.env` (kept per switch in the
+state folder), the links, the images' tags (the images that served are kept under
+`<project>-<service>:before-<commit>` until cleanup), Tomcat and Solr restarted,
+`docker compose up -d`, beta's restarts. Every part is tried; it is recorded as done
+only when all went through, so a rollback that failed part way is done in full by the
+next. A part that fails every time keeps every switch refused: fix the part it names,
+then run `rollback` again. beta not restarting fails a rollback, but not a switch that
+worked: the switch says so, for a person to restart them.
+
+## 9. Updating the installed copy (exit 65)
 
 `refused: the installed script is not commit <commit>'s` means the commit's
 `deploy/release/deploy-release.sh` is not the installed copy, byte for byte: usually it
@@ -238,7 +319,7 @@ through a person, and never backwards:
    instead;
 3. run the pipeline again.
 
-## 9. Trying it
+## 10. Trying it
 
 From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
 `'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any
