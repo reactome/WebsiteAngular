@@ -107,16 +107,19 @@ makes to dev's name still answer.
 
 ## Phase 6: User Story 4 - The load test is a gate, not a chore (Priority: P2)
 
+**Deferred (user, 8 Dec): not for this release; Cloudflare caches almost everything. Kept to
+learn what to improve later.** Its tasks stay open and nothing else waits on them.
+
 **Goal**: k6 against dev after each deploy, briefly against production after its switch.
 
 **Independent Test**: two runs against dev, the first recording the baseline; a threshold
 below what dev achieves fails the run, naming it.
 
-- [ ] T035 [P] [US4] `tools/load-test/`: the four scenarios, the dev and production profiles, the thresholds and the edge-page check (research R10), TypeScript with k6's types (`@types/k6` pinned), the k6 scripts in `tools/load-test/k6/`, type-checked by `tools/tsconfig.json` and never imported under Node; origin mapping through k6's `hosts`, certificate checks skipped only with an address. Seen failing: a run against a local stub answering the edge's page.
-- [ ] T036 [P] [US4] `tools/load-test/compare.ts`: a run's summary against the baseline (a scenario's 95th percentile above 1.5 times the baseline's fails, naming the figures); `tools/load-test/compare.spec.ts`; `tools/load-test` joins `tools/load.spec.ts`'s `SERVICES`. Seen failing: a summary 1.6 times the baseline passes with the factor read the wrong way.
-- [ ] T037 [US4] The load stages in `deploy/release/Jenkinsfile` (dev after its checks; production after its smoke tests), `NEW_BASELINE`, the baseline read from and written to S3; the Jenkinsfile spec checks the baseline is written only on a first run or `NEW_BASELINE`. Seen failing: a copy writing it on every run.
-- [ ] T038 [server] [US4] The first run against dev records the baseline; tune the profiles and thresholds against it, and record the chosen thresholds (not the figures) in `specs/035-release-pipeline/research.md` R10 and `tools/load-test/` (a pull request of its own, reviewed as any other).
-- [ ] T039 [US4] `#check-load-test` becomes **auto** in `RELEASE-TESTING.md` naming `tools/load-test/` and the pipeline's load stage, and leaves the list; counts updated. Seen failing: `tools/release-testing.spec.ts` with the item left in the list.
+- [ ] T035 [P] [US4] **Deferred.** `tools/load-test/`: the four scenarios, the dev and production profiles, the thresholds and the edge-page check (research R10), TypeScript with k6's types (`@types/k6` pinned), the k6 scripts in `tools/load-test/k6/`, type-checked by `tools/tsconfig.json` and never imported under Node; origin mapping through k6's `hosts`, certificate checks skipped only with an address. Seen failing: a run against a local stub answering the edge's page.
+- [ ] T036 [P] [US4] **Deferred.** `tools/load-test/compare.ts`: a run's summary against the baseline (a scenario's 95th percentile above 1.5 times the baseline's fails, naming the figures); `tools/load-test/compare.spec.ts`; `tools/load-test` joins `tools/load.spec.ts`'s `SERVICES`. Seen failing: a summary 1.6 times the baseline passes with the factor read the wrong way.
+- [ ] T037 [US4] **Deferred.** The load stages in `deploy/release/Jenkinsfile` (dev after its checks; production after its smoke tests), `NEW_BASELINE`, the baseline read from and written to S3; the Jenkinsfile spec checks the baseline is written only on a first run or `NEW_BASELINE`. Seen failing: a copy writing it on every run.
+- [ ] T038 [server] [US4] **Deferred.** The first run against dev records the baseline; tune the profiles and thresholds against it, and record the chosen thresholds (not the figures) in `specs/035-release-pipeline/research.md` R10 and `tools/load-test/` (a pull request of its own, reviewed as any other).
+- [ ] T039 [US4] **Deferred.** `#check-load-test` becomes **auto** in `RELEASE-TESTING.md` naming `tools/load-test/` and the pipeline's load stage, and leaves the list; counts updated. Seen failing: `tools/release-testing.spec.ts` with the item left in the list.
 
 ---
 
@@ -167,11 +170,12 @@ green; a declined one leaves production untouched.
 - **US1 (T019–T034)**: T019 after T005, T009; T020 after T019; T021 after T020; T022 after
   T019; T023 after T006, T021; T029 after T007, T023; T034 after T012, T018, T022, T029–T033.
   T024, T027 and T028 each touch `RELEASE-TESTING.md`: merge them one at a time.
-- **US4 (T035–T039)**: T037 after T029, T035, T036; T038 after T034, T037; T039 after T038.
-- **US2 (T040–T043)**: after US1; T041 after T037; T042 after T041; T043 after T042.
+- **US4 (T035–T039)**, deferred: T037 after T029, T035, T036; T038 after T034, T037; T039
+  after T038. Nothing else waits on them.
+- **US2 (T040–T043)**: after US1; T041 after T029; T042 after T041; T043 after T042.
 - **US3 (T044–T048)**: T044 after T020, T040; T046 after T043, T044; T047 after T012, T043,
   T045, T046; T048 after T042, T047.
-- **Polish (T049–T051)**: T049 after T029 and after T039 (same file); T051 after T048.
+- **Polish (T049–T051)**: T049 after T029; T051 after T048.
 
 ## Parallel opportunities
 
@@ -179,13 +183,14 @@ green; a declined one leaves production untouched.
   `public.spec.ts`'s list).
 - T015 beside T013.
 - T025 and T026 beside the US1 tasks that touch `RELEASE-TESTING.md`.
-- T035 and T036 beside the US1 server tasks.
+- T035 and T036 beside the US1 server tasks, when US4 is taken up.
 
 ## Implementation strategy
 
 1. **MVP**: Setup, Foundational, US6, US5, US1: a release to dev by pressing play, checked,
    stopping before production. Rehearse it (T034) before going on.
-2. **Then** US4 (the load gate) and US2 (approval and production).
+2. **Then** US2 (approval and production). US4 (the load gate) is deferred: not for this
+   release.
 3. **Last** US3, the one-off move of production, rehearsed on dev's host first; then the
    release itself (T048) and the document (T051).
 

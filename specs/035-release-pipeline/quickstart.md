@@ -71,11 +71,12 @@ Days ahead: `ACTION=stage-production` (the release tag need not exist yet); `sta
 serving. On the day: `ACTION=release`; make the release tag (spec 032's workflow); approve after
 dev's checks; the pipeline checks the
 release tag, switches production, and checks it. Right: production serves `<NN>`, its
-smoke tests and release checks are green, the brief load test passes; then purge the edge
+smoke tests and release checks are green (the brief load test is deferred); then purge the edge
 cache and warm it (printed at the end); later, `ACTION=cleanup-production`.
 
 ## 7. The manual list
 
 `npx vitest run tools/release-testing.spec.ts`. Right: green, with `#check-database-info`,
-`#check-new-doi`, `#check-download-current` and `#check-load-test` marked **auto** and gone
-from "Before every release: checked by a person".
+`#check-new-doi` and `#check-download-current` marked **auto**, `#check-load-test` marked
+**gap** (the load test is deferred: not for this release), and all four gone from "Before
+every release: checked by a person".
