@@ -76,7 +76,7 @@ const stubs: Record<string, string> = {
   sleep: 'true',
   // is-active: no unit active (a host graph database only when STUB_HOST_GRAPH_ACTIVE).
   systemctl: [
-    'if [ "$1" = is-active ]; then [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ]; exit $?; fi',
+    'if [ "$1" = is-active ]; then [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ] && [ "${@: -1}" = neo4j ]; exit $?; fi',
     '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ]',
   ].join('\n'),
   // content-node's health: the release the stack last came up on.

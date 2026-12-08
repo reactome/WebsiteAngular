@@ -262,7 +262,8 @@ PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served
    `current-files` in `RELEASES_DIR` to the release's folders (beta's `.env` names
    these); empties the analysis results; restarts Solr.
 3. The commit's `next-release.sh switch` (the graph; it restarts Tomcat and the services
-   that hold the release), then `docker compose up -d` through `CHECKOUT`, until
+   that hold the release), then `docker compose up -d` of every service but the graph (which `next-release.sh` alone starts
+   and stops) through `CHECKOUT`, until
    content-node answers the release.
 4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
    pdf-export, those that run, and nothing else of beta's.
@@ -285,7 +286,9 @@ stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 rollback` from the switched tree, while the graph is not as it was before the switch
 (this project's graph container, and at a hand-over the other project's, compared with
 their state recorded before the switch: one that ran runs the same image again; one that
-did not run does not run, or runs the image it had). A graph that never had to move (this
+did not run does not run, or runs the image it had, unless that is the release switched to).
+A change to the graph's compose definition takes effect at a graph release, when
+`next-release.sh` starts the graph: never at a site-only release. A graph that never had to move (this
 project's container already ran the release: a site-only release) is never asked to
 move; one that moved is asked again at each rollback until it is back. (A host graph database
 is production's first move, T044: a host whose `neo4j` unit is active is not one this
