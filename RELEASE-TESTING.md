@@ -36,10 +36,21 @@ list, or an item here whose row is not marked **human**, fails the build.
    announcement (if that check was skipped, or names an older announcement, the
    new pathways were not opened). A red run names the check that failed; ask a developer if the
    reason is not clear.
+2. **[Review the external-link report](#check-external-links).** The release
+   checks write it (`e2e/release/external-links.spec.ts`): every link from
+   the site to another site, and one example of each database link the site
+   builds from the release's data, each asked for once. How: open
+   `external-links.md`, attached to that check in the run's report (and
+   written to `external-link-report/` in the checkout that ran it). Right:
+   nothing in **Broken** that a reader would miss; where a link is broken or
+   has moved for good, fix it in the content, or tell the curators where it
+   comes from the database. Open a link in a browser before calling it broken:
+   outside sites go down for a while and turn automated visitors away, which
+   is why this is a person's judgement and fails no check.
 
 ### For the curator
 
-2. **[Analyses on the new release give sensible results](#check-analysis-new-release).**
+3. **[Analyses on the new release give sensible results](#check-analysis-new-release).**
    How: open the Pathway Browser (`/PathwayBrowser`), choose Analyse, then
    Qualitative. Run the **UniProt IDs** example; then the **Microarray**
    example; then UniProt IDs again with **Include Interactors** switched on.
@@ -47,36 +58,36 @@ list, or an item here whose row is not marked **human**, fails the build.
    their numbers are close to what the same example gave on the previous
    release. The automatic checks replay analyses recorded earlier, so they show
    the page works, not that the new release's analysis data is right.
-3. **[The flags in the analysis results](#check-analysis-flags).** How: after an
+4. **[The flags in the analysis results](#check-analysis-flags).** How: after an
    analysis, open one of the pathways it found. In the Results tab, open that
    pathway's matching identifiers (the arrow on its row) and click the flag
    beside one. Right: that molecule is flagged in the diagram; click the flag
    again and the flag goes.
-4. **[A DOI new in this release](#check-new-doi).** How: on `/content/doi`,
+5. **[A DOI new in this release](#check-new-doi).** How: on `/content/doi`,
    choose **NEW** and pick a pathway. Search the site for its name; open its
    page, `/content/detail/<stable id>`, and its diagram,
    `/PathwayBrowser/<stable id>` (the stable id is in the DOI: a DOI such as `10.3180/R-HSA-123456.2`
    is `R-HSA-123456`). Right: the search finds it, and both pages open on it.
-5. **[NEW and UPDATED flags in the Table of Contents](#check-toc-flags).** How:
+6. **[NEW and UPDATED flags in the Table of Contents](#check-toc-flags).** How:
    `/content/toc`. Right: the pathways marked NEW and UPDATED are the ones
    released as new and updated this time, and no others.
-6. **[NEW and UPDATED flags on the DOI page](#check-doi-flags).** How:
+7. **[NEW and UPDATED flags on the DOI page](#check-doi-flags).** How:
    `/content/doi`, with the NEW and UPDATED filters. Right: as for the Table of
    Contents.
-7. **[New illustrations (EHLDs) are there](#check-new-ehlds).** How: open each
+8. **[New illustrations (EHLDs) are there](#check-new-ehlds).** How: open each
    pathway given a new illustration this release in the Pathway Browser. Right:
    the illustration shows, not the plain diagram.
-8. **[Hovering a sub-pathway lights up its reactions](#check-subpathway-hover).**
+9. **[Hovering a sub-pathway lights up its reactions](#check-subpathway-hover).**
    How: open a diagram with coloured sub-pathways (Cell Cycle Checkpoints,
    `/PathwayBrowser/R-HSA-69620`); hover a sub-pathway in the diagram itself,
    then click it. Right:
    hovering lights up its reactions, and clicking keeps it highlighted.
-9. **[PowerPoint download opens in PowerPoint](#check-pptx).** How: download a
-   pathway that has a plain diagram, not an illustration (Cell Cycle
-   Checkpoints, `/PathwayBrowser/R-HSA-69620`), as **PPTX** and open it in PowerPoint itself. Right: it opens, and
-   every compartment, connector, entity and sub-pathway tint is a shape of its
-   own that you can select and move.
-10. **[The animated SVG's timeline](#check-svg-timeline).** How: with an
+10. **[PowerPoint download opens in PowerPoint](#check-pptx).** How: download a
+    pathway that has a plain diagram, not an illustration (Cell Cycle
+    Checkpoints, `/PathwayBrowser/R-HSA-69620`), as **PPTX** and open it in PowerPoint itself. Right: it opens, and
+    every compartment, connector, entity and sub-pathway tint is a shape of its
+    own that you can select and move.
+11. **[The animated SVG's timeline](#check-svg-timeline).** How: with an
     expression analysis on (the Microarray example), open a pathway that has an
     illustration (Cell Cycle, `/PathwayBrowser/R-HSA-1640170`), or the overview
     with nothing selected, and choose **Animated SVG** in the Download tab (it
@@ -84,66 +95,66 @@ list, or an item here whose row is not marked **human**, fails the build.
     a browser. Right: play and pause work,
     clicking a part of the timeline jumps to that sample, and hovering it shows
     the sample's name.
-11. **[A mistyped email in the analysis options](#check-analysis-email).** How:
+12. **[A mistyped email in the analysis options](#check-analysis-email).** How:
     Analyse → Quantitative; choose a method, load and save an example dataset,
     and on the options step type `someone@` as the email.
     Right: the field says what is wrong, and Continue (Next on a phone) stays
     disabled.
-12. **[The Expression tab's heatmap appears quickly](#check-expression-speed).**
+13. **[The Expression tab's heatmap appears quickly](#check-expression-speed).**
     How: select a pathway in the Pathway Browser and open the Expression tab.
     Right: the heatmap is there within a few seconds; a very large pathway
     (Signal Transduction) can take about five seconds the first time.
-13. **[The search page asks for a human check before answering](#check-answer-human-check).**
+14. **[The search page asks for a human check before answering](#check-answer-human-check).**
     Only where the site offers React-to-Me answers on the search page. How:
     search for something, click "Ask React-to-Me". Right: a challenge appears,
     then the answer; a second question in the same visit is not challenged
     again. Check this over `https://`: over plain `http://` every question is
     challenged, which looks like a fault and is not.
-14. **[The editorial calendar shows](#check-editorial-calendar).** How:
+15. **[The editorial calendar shows](#check-editorial-calendar).** How:
     `/about/editorial-calendar`. Right: it lists the pathways in curation and in
     the pipeline, not "Unable to load editorial data".
-15. **[ORCID claiming](#check-orcid).** Waiting on a backend deployment and a
+16. **[ORCID claiming](#check-orcid).** Waiting on a backend deployment and a
     new ORCID key (see `CURATOR-REPORT.md`); until then there is nothing to check.
     Once it is on: claim a work from your own person page. Right: the claim
     reaches your ORCID record.
-16. **[A partner's page still shows its diagram](#check-partner-page).** Only
+17. **[A partner's page still shows its diagram](#check-partner-page).** Only
     at the move of the public site to this one. How: open an AllianceGenome gene
     page that lists pathways. Right: the Reactome diagram draws there.
 
 ### For whoever deploys
 
-17. **[The content service and the analysis service are on the same release](#check-database-info).**
+18. **[The content service and the analysis service are on the same release](#check-database-info).**
     How: compare `/ContentService/data/database/info` with
     `/AnalysisService/database/name` and `/AnalysisService/database/version`.
     Right: the same name and the same release number, the new one. Only the
     content service reports a checksum, so there is none to compare.
-18. **[`/download/current` is the release that was published](#check-download-current).**
+19. **[`/download/current` is the release that was published](#check-download-current).**
     How: fetch a file that changes every release under `/download/current/`
     (`ReactomePathways.txt` usually does) and the same file under
     `/download/<release number>/`. Right: they are the same file, from the new
     release's folder. "This server names no release for /download/current/" is
     the other way it can be wrong.
-19. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
+20. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
     once the content service reports the new release (restart it on the new
     graph first), purge the edge cache by the prefix `/ContentService/`, then
     run `node tools/content-node/warm.ts https://<site> <release>`. Right: it
     runs, and names no answer as not cacheable. Until the purge, readers get the
     previous release's answers.
-20. **[The expression data is the experiments' current tables](#check-expression-current).**
+21. **[The expression data is the experiments' current tables](#check-expression-current).**
     Only when Expression Atlas has updated an experiment the Expression tab
     uses. How: `node tools/content-node/snapshot-expression.ts --out <folder>`,
     then restart the content service and purge `/ContentService/expression/*`
     at the edge. Right: it writes the tables; it refuses one that does not match
     its source.
-21. **[The Expression tab's values match the published tables](#check-expression-values).**
+22. **[The Expression tab's values match the published tables](#check-expression-values).**
     How: `node tools/content-node/snapshot-expression.ts --compare https://<site> --id <pathway>`.
     Right: 20 of 20 cells match, and it exits with no error.
-22. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
+23. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
     Only on a deployment that offers React-to-Me answers on the search page but
     has not been given their keys. How: ask a question. Right: the route
     answers `503` and no answer panel appears; it never answers without the
     human check.
-23. **[A load test after deployment](#check-load-test).** How: run a load test
+24. **[A load test after deployment](#check-load-test).** How: run a load test
     against the deployed site. Right: the site answers throughout, without
     errors, and about as fast as the previous release did.
 
@@ -182,7 +193,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 114 automated, 23 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 114 automated, 24 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -199,10 +210,11 @@ hand, so `tools/release-testing.spec.ts` now fails when it disagrees.
 
 ## The release as a whole
 
-| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them: the **Release verification** workflow with the site as its input, or `E2E_BASE_URL=https://<site> npm run e2e:release`. The rows marked `e2e/release/` below are only true once this has run green     |
-| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **human** — `/ContentService/data/database/info` (name, version, checksum) against `/AnalysisService/database/name` and `/AnalysisService/database/version`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves |
+| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them: the **Release verification** workflow with the site as its input, or `E2E_BASE_URL=https://<site> npm run e2e:release`. The rows marked `e2e/release/` below are only true once this has run green                                                                       |
+| <a id="check-external-links"></a>Links to other sites still lead somewhere                                   | **human** — `e2e/release/external-links.spec.ts` asks for every outside link in the content and one example of each database's link template, politely, and writes a report of the broken and the moved; it fails only when it could not gather links. Whether a broken link is gone or only down for a day, or a moved one worth changing, is a reader's judgement |
+| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **human** — `/ContentService/data/database/info` (name, version, checksum) against `/AnalysisService/database/name` and `/AnalysisService/database/version`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves                                                                   |
 
 ## Front page
 
