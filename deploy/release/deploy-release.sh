@@ -1214,10 +1214,14 @@ step_status() {
   done
   if read_progress; then
     # Running, but nothing holds the lock: the step was killed (a reboot, say).
-    # Read again once the lock was found free: a step that ended in between wrote its end.
-    if [ "${progress[state]}" = running ] && flock -n "$state/lock" true 2>/dev/null &&
-      read_progress && [ "${progress[state]}" = running ]; then
-      progress[state]=interrupted
+    # Read again while holding the lock: a step that ended in between wrote its end, and
+    # none can start until it is let go.
+    if [ "${progress[state]}" = running ]; then
+      local held
+      if exec {held}>>"$state/lock" && flock -n "$held"; then
+        read_progress && [ "${progress[state]}" != running ] || progress[state]=interrupted
+      fi
+      exec {held}>&-
     fi
     say "last: ${progress[step]} ${progress[release]} ${progress[state]}${progress[exit]:+ (exit ${progress[exit]})}"
     # Its log: the step's own lines (its commands' errors are kept apart), printable
