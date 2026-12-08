@@ -1,10 +1,13 @@
 # nginx for reactome.org
 
-Four environments, one set of shared routes. **`dev.conf` is live:** beta
+Five environments, one set of shared routes. **`dev.conf` is live:** beta
 (beta.reactome.org) is served by the `nginx` service in `docker-compose.yml`,
 built from this directory. `release.conf` and `production.conf` are not deployed
 anywhere yet; they are what those sites would run if deployed from this
-repository. The sections below on the move from Apache were written before beta
+repository. `candidate.conf` is dev.reactome.org once dev runs beside beta
+(specs/035 research R6): production's routing under dev's name, on a loopback
+port behind beta's nginx, and `candidate.spec.ts` holds its differences from
+`production.conf`. The sections below on the move from Apache were written before beta
 switched over, and record how it was planned.
 
 ```
@@ -16,27 +19,28 @@ local.conf       your machine          compose service names, no TLS
 dev.conf         beta.reactome.org     the development box
 release.conf     release.reactome.org  the staged release
 production.conf  reactome.org          the public site
+candidate.conf   dev.reactome.org      a release on dev, before production
 ```
 
 ## What differs, and why
 
-|                                         | local         | dev     | release    | production |
-| --------------------------------------- | ------------- | ------- | ---------- | ---------- |
-| TLS                                     | no            | yes     | yes        | yes        |
-| Real client IPs via Cloudflare          | no            | yes     | yes        | yes        |
-| Named AI/SEO crawlers blocked           | no            | yes     | yes        | **yes**    |
-| _Anything_ calling itself a bot blocked | no            | yes     | yes        | **NO**     |
-| Tina admin                              | **reachable** | denied  | denied     | denied     |
-| Rate limit                              | none          | 100 r/s | 100 r/s    | 600 r/s    |
-| Unknown hostnames                       | —             | 503     | 503        | 503        |
-| `/download/` (the download site)        | —             | proxied | redirected | proxied    |
+|                                         | local         | dev     | release    | production | candidate |
+| --------------------------------------- | ------------- | ------- | ---------- | ---------- | --------- |
+| TLS                                     | no            | yes     | yes        | yes        | yes       |
+| Real client IPs via Cloudflare          | no            | yes     | yes        | yes        | via beta  |
+| Named AI/SEO crawlers blocked           | no            | yes     | yes        | **yes**    | yes       |
+| _Anything_ calling itself a bot blocked | no            | yes     | yes        | **NO**     | yes       |
+| Tina admin                              | **reachable** | denied  | denied     | denied     | denied    |
+| Rate limit                              | none          | 100 r/s | 100 r/s    | 600 r/s    | 600 r/s   |
+| Unknown hostnames                       | —             | 503     | 503        | 503        | 503       |
+| `/download/` (the download site)        | —             | proxied | redirected | proxied    | proxied   |
 
 Two rows carry the whole risk of this arrangement.
 
 **The blanket bot rule must never reach production.** It blocks Googlebot and
 Bingbot along with everything else. Safe on a host that must not be indexed,
 catastrophic on the one that must. It lives in `common/block-all-automation.conf`
-and is included by `dev` and `release` only. Verified by test, not by reading:
+and is included by `dev`, `release` and `candidate` only. Verified by test, not by reading:
 
 ```
 dev         Googlebot → 403      GPTBot → 403
