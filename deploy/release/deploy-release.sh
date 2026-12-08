@@ -358,7 +358,19 @@ disk_check() {
   # At least 1: a margin below it would turn the check off without saying so.
   [[ $margin =~ ^[1-9][0-9]?(\.[0-9]{1,3})?$ ]] || fail 'DISK_MARGIN is not a number from 1 up'
   read_files
+  # Rolled back to what cannot be measured (an operator's first checkout, whose image tag
+  # was not a commit's, or a content-node that did not answer at the switch): as with no
+  # release on the stack, BASE_NEED_BYTES stands in.
+  local measurable=''
   if read_record && [ -n "${record[release]-}" ]; then
+    measurable=yes
+    if [ "${record[state]-}" = rolled-back ] &&
+      { ! [[ ${record[previous_release]-} =~ ^[1-9][0-9]{0,3}$ ]] ||
+        ! [[ ${record[previous_image_tag]-} =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]]; }; then
+      measurable=''
+    fi
+  fi
+  if [ -n "$measurable" ]; then
     previous="${record[release]}"
     tag="${record[image_tag]-}"
     local built="${record[commit]-}"
@@ -367,7 +379,6 @@ disk_check() {
       previous="${record[previous_release]-}"
       tag="${record[previous_image_tag]-}"
       built="${record[previous_commit]-}"
-      [[ $previous =~ ^[1-9][0-9]{0,3}$ ]] || fail 'the server record names no release that serves to measure'
     fi
     [[ $tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || fail 'the server record names no image tag to measure'
     # The images, unless this release's stage recorded them made.

@@ -2598,6 +2598,41 @@ describe('the disk check (T022)', () => {
     expect(status, stdout).toBe(0);
   });
 
+  it.each([
+    [
+      'an image tag not a commit',
+      () =>
+        writeFileSync(join(oldTree, '.env'), OLD_ENV.replace(/^IMAGE_TAG=.*$/m, 'IMAGE_TAG=main')),
+    ],
+    ['no release content-node answered', () => writeFileSync(join(scratch, 'answers'), '')],
+  ])('after a rollback to %s, counts BASE_NEED_BYTES rather than failing', (_, make) => {
+    serveOld();
+    make();
+    expect(step('switch').status).toBe(0);
+    writeFileSync(join(scratch, 'answers'), '98');
+    expect(step('rollback').status).toBe(0);
+    settle();
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(0);
+    writeFileSync(join(oldTree, '.env'), OLD_ENV);
+  });
+
+  it('counts no link inside a kind folder, however large what it names', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    rmSync(join(state, 'stage/99/solr-index'));
+    const before = needOf(step('check').stdout);
+    mkdirSync(join(scratch, 'large-elsewhere'), { recursive: true });
+    writeFileSync(join(scratch, 'large-elsewhere/big'), 'x'.repeat(5_000_000));
+    symlinkSync(join(scratch, 'large-elsewhere'), join(releases, '99/search/elsewhere'));
+    try {
+      expect(needOf(step('check').stdout)).toBeLessThan(before + 1_000_000);
+    } finally {
+      rmSync(join(releases, '99/search/elsewhere'));
+    }
+  });
+
   it('measures a linked kind folder by what it links to', () => {
     serveOld();
     expect(step('switch').status).toBe(0);
