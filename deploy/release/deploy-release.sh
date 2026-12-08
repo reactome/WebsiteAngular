@@ -696,7 +696,7 @@ step_stage() {
 # The server record (data-model.md): what served before the last switch, for rollback,
 # and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
 # and moved into place; read as the settings are, never sourced.
-readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
 declare -A record=()
 read_record() {
   local line key
@@ -763,8 +763,11 @@ switch_settings() {
   for name in "$state" "$checkout" "$releases" "$envfile" "$solr" "$data_link" "$experiments_link" "$results"; do
     [[ $name/ != */../* ]] && [[ $name/ != */./* ]] || fail 'a path in the settings has a . or .. part'
   done
-  # Production's first move off the old stack is research R7's order, its own task.
-  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ]; then
+  # Production's first move off the old stack is research R7's order, its own task: set
+  # for it, or a host graph database running (next-release.sh would take its unit,
+  # neo4j unless told otherwise, for the graph to go back to).
+  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ] ||
+    systemctl is-active --quiet neo4j 2>/dev/null; then
     not_built 'spec 035 T044: the first move off the old stack'
   fi
   # The serving checkout and the three things Solr and Tomcat read are links the switch
@@ -839,7 +842,17 @@ move_serving() {
 # would fail every switch and every rollback alike. The smoke tests check the rest.
 up_and_answering() {
   local tries=0 got=''
-  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull) >/dev/null 2>&1 || {
+  local services
+  # Every service but the graph, which next-release.sh alone starts and stops: up -d of
+  # a tree whose .env names the graph's profile would otherwise start this project's
+  # graph beside the one a hand-over's rollback started again.
+  services="$(cd -- "$checkout" && docker compose -p "$project" config --services 2>/dev/null | grep -vx graphdb)" &&
+    [ -n "$services" ] || {
+    say 'the stack did not come up'
+    return 1
+  }
+  # shellcheck disable=SC2086 # one service a word; their names have no space
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull -- $services) >/dev/null 2>&1 || {
     say 'the stack did not come up'
     return 1
   }
@@ -872,6 +885,7 @@ roll_back() {
   # moved is left alone, so next-release.sh's own record, left from an earlier switch,
   # cannot send it to an older release; one that moved is asked back until it is back.
   if [ "${record[graph]-}" = started ] && ! graph_back; then
+    from_project="${record[graph_from]-}"
     if relink "$checkout" "${record[tree]}" && next_release rollback && graph_back; then
       say 'the graph is back as it was'
     else
@@ -910,11 +924,28 @@ graph_state() {
 }
 # Whether this project's graph container runs release $1.
 graph_on() { [ "$(graph_state "$project")" = "reactome/graphdb_readonly:Release$1:true" ]; }
-# Whether the graph is as it was before the switch: this project's container, and the
-# one it was taken from at a hand-over, each as recorded.
+# Whether a graph container ($1) serves as it did ($2, its state before the switch):
+# one that ran runs the same image again; one that did not run (stopped, or none) does
+# not run now, or runs the image it had (next-release.sh's rollback starts the previous
+# release's graph); none recorded for it, it does not run now. next-release.sh stops,
+# never removes, a container it rolls back from.
+served_as_before() {
+  local now before="$2"
+  now="$(graph_state "$1")"
+  case "$before" in
+    *:true) [ "$now" = "$before" ] ;;
+    *:false)
+      [ "$now" = none ] || [[ $now == *:false ]] ||
+        { [ "${now%:*}" = "${before%:*}" ] && [ "${now%:*}" != "reactome/graphdb_readonly:Release${record[release]-}" ]; }
+      ;;
+    *) [ "$now" = none ] || [[ $now == *:false ]] ;;
+  esac
+}
+# Whether the graph serves as it did before the switch: this project's container, and
+# the one it was taken from at a hand-over (as the record names it).
 graph_back() {
-  [ "$(graph_state "$project")" = "${record[graph_before]-}" ] &&
-    { [ -z "$from_project" ] || [ "$(graph_state "$from_project")" = "${record[graph_from_before]-}" ]; }
+  served_as_before "$project" "${record[graph_before]-none}" &&
+    { [ -z "${record[graph_from]-}" ] || served_as_before "${record[graph_from]}" "${record[graph_from_before]-none}"; }
 }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
@@ -981,6 +1012,7 @@ step_switch() {
       [previous_java_library]=''
       [previous_pdf_export]=''
       [graph_before]="$(graph_state "$project")"
+      [graph_from]="$from_project"
       [graph_from_before]=''
     )
     [ -z "$from_project" ] || record[graph_from_before]="$(graph_state "$from_project")"

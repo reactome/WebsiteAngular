@@ -284,9 +284,12 @@ stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 `rollback` puts back what the record says served: first the graph, by `next-release.sh
 rollback` from the switched tree, while the graph is not as it was before the switch
 (this project's graph container, and at a hand-over the other project's, compared with
-their state recorded before the switch). A graph that never had to move (this
+their state recorded before the switch: one that ran runs the same image again; one that
+did not run does not run, or runs the image it had). A graph that never had to move (this
 project's container already ran the release: a site-only release) is never asked to
-move; one that moved is asked again at each rollback until it is back. Read from the
+move; one that moved is asked again at each rollback until it is back. (A host graph database
+is production's first move, T044: a host whose `neo4j` unit is active is not one this
+switch is for.) Read from the
 containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
 nothing; then the kept `.env` (kept per switch in the
 state folder), the links, the images' tags (the images that served are kept under
