@@ -642,6 +642,8 @@ step_stage() {
   # The release already serving from its tree (a pipeline run again): the tree is
   # CHECKOUT's, so nothing in it is made again, and nothing is fetched.
   if [ "$(target_of "$checkout")" = "$state/trees/$commit" ]; then
+    [ "$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1/p' -- "$state/trees/$commit/docker-compose.yml")" = "$release" ] ||
+      refuse 66 "commit $commit's docker-compose.yml does not name graph release $release"
     say "release $release at $commit serves from its tree: nothing to stage"
     say ok
     return
@@ -802,6 +804,7 @@ restart_beta() {
     fi
   done
   [ -n "$failed" ] || say "beta's graph readers restarted"
+  [ -z "$failed" ]
 }
 
 # The serving parts moved to one release: what switch does forward, and rollback back.
@@ -831,12 +834,13 @@ move_serving() {
   [ -n "$ok" ]
 }
 
-# The stack through CHECKOUT, up and healthy (compose waits for each service's health
-# check), and content-node answering $1 (when known).
+# The stack through CHECKOUT, up, and content-node answering $1 (when known). Not
+# compose's --wait: a service the release does not touch that fails its health check
+# would fail every switch and every rollback alike. The smoke tests check the rest.
 up_and_answering() {
   local tries=0 got=''
-  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull --wait --wait-timeout 600) >/dev/null 2>&1 || {
-    say 'the stack did not come up healthy'
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull) >/dev/null 2>&1 || {
+    say 'the stack did not come up'
     return 1
   }
   [ -n "$1" ] || return 0
@@ -854,36 +858,47 @@ up_and_answering() {
 # tried; the record says `rolled-back` only once all of them went through, so a rollback
 # that failed part way is done again in full by the next, never called done.
 roll_back() {
-  local ok=yes
+  local ok=yes kept
   [ -n "${record[previous_tree]-}" ] || refuse 68 'no record of what served before'
+  kept="$(kept_env)"
   record[state]=rolling-back
   write_record
-  if [ -f "$state/previous.env" ] && [ -d "${record[previous_tree]}" ]; then
-    cp -- "$state/previous.env" "${record[previous_tree]}/.env" || ok=''
+  if [ -f "$kept" ] && [ -d "${record[previous_tree]}" ]; then
+    cp -- "$kept" "${record[previous_tree]}/.env" || ok=''
+  fi
+  # The graph first, only if this switch started its switch (next-release.sh's own
+  # record could otherwise send it to an older release), by the copy that switched it,
+  # through CHECKOUT pointed at that tree again: one project folder for every compose run.
+  if [ "${record[graph]-}" = started ]; then
+    if relink "$checkout" "${record[tree]}" && next_release rollback; then
+      record[graph]=''
+      write_record
+    else
+      say 'the graph did not roll back'
+      ok=''
+    fi
   fi
   move_serving "${record[previous_tree]}" "${record[previous_java_library]}" "${record[previous_pdf_export]}" \
     "${record[previous_solr]}" "${record[previous_analysis_data]}" "${record[previous_experiments]}" \
     "${record[previous_current_search]}" "${record[previous_current_analysis]}" "${record[previous_current_files]}" || ok=''
-  # The graph, through the tree that serves again, only if this switch started its
-  # switch: next-release.sh's own record could otherwise send it to an older release.
-  # Its rollback restarts Tomcat; without it, Tomcat is restarted here, so it reads the
-  # analysis files moved back.
-  if [ "${record[graph]-}" = started ]; then
-    next_release rollback || {
-      say 'the graph did not roll back'
-      ok=''
-    }
-  else
-    systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
-  fi
+  # Tomcat, to read the analysis files moved back.
+  systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
   up_and_answering "${record[previous_release]}" || ok=''
-  restart_beta
+  restart_beta || ok=''
   if [ -n "$ok" ]; then
     record[state]=rolled-back
     write_record
+  else
+    # A part that fails each time keeps the record at rolling-back, and every switch
+    # refused, until a person fixes that part and runs rollback again (README §8).
+    say 'a part of the rollback failed: fix it and run rollback again'
   fi
   [ -n "$ok" ]
 }
+
+# The serving .env kept for the rollback of this record's switch: named for it, so a
+# record never pairs with another switch's copy.
+kept_env() { printf '%s/previous-%s-%s.env' "$state" "${record[release]}" "${record[commit]}"; }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
 # anything moves, rather than leaving a record no rollback can read.
@@ -896,7 +911,7 @@ recordable() {
 }
 
 step_switch() {
-  local staged_commit staged_tag folder previous
+  local staged_commit staged_tag folder previous code service
   read_settings
   verify_release
   switch_settings
@@ -946,21 +961,31 @@ step_switch() {
       [previous_current_search]="$(target_of "$releases/current-search")"
       [previous_current_analysis]="$(target_of "$releases/current-analysis")"
       [previous_current_files]="$(target_of "$releases/current-files")"
-      [previous_java_library]="$(docker image inspect -f '{{.Id}}' -- "$project-java-library:latest" 2>/dev/null || true)"
-      [previous_pdf_export]="$(docker image inspect -f '{{.Id}}' -- "$project-pdf-export:latest" 2>/dev/null || true)"
+      [previous_java_library]=''
+      [previous_pdf_export]=''
     )
+    # The images serving under compose's name, kept under a name of their own until
+    # cleanup: by id alone, an image no longer tagged is pruned, and no rollback can
+    # put it back.
+    for service in java-library pdf-export; do
+      if docker image inspect -- "$project-$service:latest" >/dev/null 2>&1; then
+        docker tag -- "$project-$service:latest" "$project-$service:before-$commit" >/dev/null 2>&1 ||
+          fail "cannot keep $service's serving image"
+        record[previous_${service/-/_}]="$project-$service:before-$commit"
+      fi
+    done
     [[ ${record[previous_commit]} =~ ^[0-9a-f]{40}$ ]] || record[previous_commit]=''
     recordable
-    # The serving .env, kept as it was: the rollback puts it back. Kept before the
-    # record names it, so a record never points at another switch's copy.
-    cp -- "$checkout/.env" "$state/previous.env.new" && mv -f -- "$state/previous.env.new" "$state/previous.env" ||
+    # The serving .env, kept as it was, under this switch's own name: the rollback puts
+    # it back.
+    cp -- "$checkout/.env" "$(kept_env).new" && mv -f -- "$(kept_env).new" "$(kept_env)" ||
       fail 'cannot keep the serving .env'
     write_record
     say "recorded what serves: release ${record[previous_release]:-unknown}"
   fi
 
   # The release's .env, from the serving one as it was (kept above), in its tree.
-  release_env "$state/previous.env" "$tree/.env" || fail "cannot write the release's .env"
+  release_env "$(kept_env)" "$tree/.env" || fail "cannot write the release's .env"
   # From here on what serves changes: any failure goes back by itself.
   if ! move_serving "$tree" "$project-java-library:$commit" "$project-pdf-export:$commit" "$folder/search" \
     "$folder/analysis/${file_key[analysis-data]##*/}" "$folder/analysis/${file_key[analysis-experiments]##*/}" \
@@ -972,10 +997,16 @@ step_switch() {
   say 'checkout, images, search index, analysis files and current links moved'
   record[graph]=started
   write_record
-  if ! next_release switch; then
-    # next-release.sh goes back by itself when its own switch fails: not asked again.
-    record[graph]=''
-    write_record
+  code=0
+  next_release switch || code=$?
+  if [ "$code" -ne 0 ]; then
+    # Exit 2: next-release.sh refused and changed nothing, so it is not asked to roll
+    # back. Any other failure: it went back by itself, or tried to; asked again (its
+    # rollback is safe to repeat), so a graph left on the release is not missed.
+    if [ "$code" -eq 2 ]; then
+      record[graph]=''
+      write_record
+    fi
     say 'the graph did not switch: rolling back'
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
