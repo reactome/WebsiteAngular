@@ -29,7 +29,7 @@ quote or `$`).
 | `CONTENT_NODE_ENV_FILE`  | the graph credentials file `next-release.sh` is given                                      |
 | `BETA_PROJECT`           | dev only: beta's compose project, whose graph readers dev's switch restarts                |
 | `PREVIOUS_GRAPH_PROJECT` | dev's first release only: the project whose graph container served (beta's)                |
-| `DISK_MARGIN`            | the factor on the computed need; default 1.2                                               |
+| `DISK_MARGIN`            | the factor on the computed need, from 1 up; default 1.2                                    |
 | `BASE_NEED_BYTES`        | where no release is on the stack yet: what a release's images and graph took on dev's host |
 | `SERVICE_OWNERS`         | `search=<u>:<g>,analysis=<u>:<g>,files=<u>:<g>`: each unpacked folder's owner              |
 

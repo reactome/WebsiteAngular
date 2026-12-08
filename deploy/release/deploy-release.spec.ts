@@ -110,7 +110,7 @@ const stubs: Record<string, string> = {
     '    ref="${@: -1}"',
     '    [ "${@: -2:1}" = -- ] || exit 2',
     '    [ -f "$images/$ref" ] || exit 1',
-    '    if [ "$4" = "{{.Size}}" ]; then echo "${STUB_IMAGE_SIZE:-1000}"; exit 0; fi',
+    '    if [ "$4" = "{{.Id}} {{.Size}}" ]; then echo "$(cut -d" " -f1 "$images/$ref") ${STUB_IMAGE_SIZE:-1000}"; exit 0; fi',
     '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
     // The graph's container: the image the fake next-release.sh last left it on.
@@ -1474,6 +1474,19 @@ function serveOld({ stage = true } = {}): void {
     expect(staged.status, staged.stdout).toBe(0);
   }
   settle(SWITCH_SETTINGS);
+  // The graph's read-only images and their volumes, as docker holds them.
+  for (const release of [98, 99]) {
+    mkdirSync(join(scratch, 'images/reactome'), { recursive: true });
+    writeFileSync(
+      join(scratch, `images/reactome/graphdb_readonly:Release${release}`),
+      `sha256:${String(release).repeat(32)}\n`
+    );
+    rmSync(join(scratch, `volumes/candidate_graphdb-release${release}`), {
+      recursive: true,
+      force: true,
+    });
+    mkdirSync(join(scratch, `volumes/candidate_graphdb-release${release}`), { recursive: true });
+  }
 }
 const imageTag = (path: string) => /^IMAGE_TAG=(.*)$/m.exec(readFileSync(path, 'utf8'))?.[1];
 
@@ -2431,7 +2444,9 @@ describe('the disk check (T022)', () => {
     rmSync(join(state, 'stage'), { recursive: true, force: true });
     rmSync(join(scratch, 'images', `candidate-java-library:${good}`), { force: true });
     settle();
-    const small = needOf(step('check', { STUB_IMAGE_SIZE: '1000' }).stdout);
+    const smallRun = step('check', { STUB_IMAGE_SIZE: '1000' });
+    expect(smallRun.status, smallRun.stdout).toBe(0);
+    const small = needOf(smallRun.stdout);
     const large = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
     expect(large).toBeGreaterThan(small);
   });
@@ -2443,6 +2458,62 @@ describe('the disk check (T022)', () => {
     rmSync(join(state, 'stage'), { recursive: true, force: true });
     const unstaged = needOf(step('check').stdout);
     expect(staged).toBeLessThan(unstaged);
+  });
+
+  it('counts the images again until stage records them made at the commit', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    const marked = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    // As a stage stopped between its two builds: the images' mark not written.
+    rmSync(join(state, 'stage/99/images'));
+    const unmarked = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(unmarked).toBeGreaterThan(marked);
+  });
+
+  it('counts the graph again until stage records it filled', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle();
+    const marked = needOf(step('check').stdout);
+    rmSync(join(state, 'stage/99/graph'));
+    writeFileSync(join(scratch, 'volumes/candidate_graphdb-release99/store'), 'x'.repeat(100000));
+    const unmarked = needOf(step('check').stdout);
+    expect(unmarked).toBeGreaterThan(marked + 100000);
+  });
+
+  it('counts an image once, whatever names it has', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/images'));
+    settle();
+    mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
+    const id = `sha256:${'8'.repeat(64)}\n`;
+    writeFileSync(join(scratch, 'images', REGISTRY, `site:${good}`), id);
+    const one = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    writeFileSync(join(scratch, 'images', REGISTRY, `render:${good}`), id);
+    const two = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(two).toBe(one);
+  });
+
+  it('fails, rather than counting nothing, when an image of the release on the stack cannot be measured', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    rmSync(join(state, 'stage/99/graph'));
+    rmSync(join(scratch, 'images/reactome/graphdb_readonly:Release99'), { force: true });
+    settle();
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('cannot measure an image of release 99');
+  });
+
+  it.each(['0', '0.5', 'x'])('fails with DISK_MARGIN=%s', (margin) => {
+    serveOld({ stage: false });
+    settle(SETTINGS_TEXT.replace('DISK_MARGIN=1.2', `DISK_MARGIN=${margin}`));
+    publish(manifest(good));
+    const { status, stdout } = step('check');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('DISK_MARGIN is not a number from 1 up');
   });
 });
 

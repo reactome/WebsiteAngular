@@ -185,14 +185,19 @@ replaced objects as its own, and with them its word for what `main` is.
 
 Then the disk: what `stage` will add against what is free, refused (exit 67, saying
 both in bytes and GB) when it would not fit. The need is what the release on the stack
-took, as Docker and the disk report it (its published images and builds, its graph's
-image and volume), and the manifest's files (each archive as much as the same kind took
-unpacked for that release, else three times its size, and the largest once more while it
-unpacks), times `DISK_MARGIN` (1.2 unless set). Where no release is on the stack yet,
+took, as Docker and the disk report it: the stack's published images at its tag, its two
+builds and its graph's read-only image (each image once by id; images sharing layers
+are each counted whole, so the need errs large), and its graph's volume; plus the
+manifest's files (each archive as much as the same kind took unpacked for that release,
+else three times its size, and the largest file once more while it is downloaded), all
+times `DISK_MARGIN` (from 1 up; 1.2 unless set). Where no release is on the stack yet,
 `BASE_NEED_BYTES` (what a release's images and graph took on dev's host) stands in for
-the images and graph. Docker's folder and `RELEASES_DIR` are counted together when on one
-disk, else each against its own. Parts of the release already staged are not counted
-again. So `check` needs `COMPOSE_PROJECT` and `RELEASES_DIR` too.
+the images and graph. Docker's folder and `RELEASES_DIR` are counted together when on
+one device, else each against its own. What this release's stage recorded done (its
+images at the commit, its graph, each file) is not counted again. What cannot be measured
+fails the step (exit 1) rather than counting as nothing. Not counted, and left to the
+margin: the tree and git's objects in the state folder, and docker's build cache. So
+`check` needs `COMPOSE_PROJECT` and `RELEASES_DIR` too.
 
 `stage` does the same first.
 
