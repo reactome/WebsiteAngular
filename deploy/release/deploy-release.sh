@@ -106,7 +106,7 @@ refuse() {
 # command line could read as more than one word. Never sourced: a settings file that
 # is run is a second script nobody reviewed. Values are never printed (a server's
 # paths and places stay off the Jenkins log).
-readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_DATA_LINK EXPERIMENTS_LINK ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT PREVIOUS_GRAPH_PROJECT DISK_MARGIN SERVICE_OWNERS '
+readonly SETTING_KEYS=' TARGET CHECKOUT COMPOSE_PROJECT REGISTRY S3_PREFIX RELEASES_DIR SOLR_CORE_DIR ANALYSIS_DATA_LINK EXPERIMENTS_LINK ANALYSIS_RESULTS_DIR TOMCAT_UNIT SOLR_UNIT OLD_WEB_UNIT HOST_GRAPH_UNIT STATE_DIR REPOSITORY CONTENT_NODE_ENV_FILE BETA_PROJECT PREVIOUS_GRAPH_PROJECT DISK_MARGIN BASE_NEED_BYTES SERVICE_OWNERS '
 declare -A setting=()
 read_settings() {
   local line key value owner mode
@@ -287,9 +287,103 @@ verify_release() {
   say 'the installed script is the commit'"'"'s'
 }
 
+# The disk check (research R6): what stage will add on this server against what is free,
+# refused (67) below it, in check and before stage changes anything. The need is what the
+# release on the stack took, as Docker and the disk report it (its images, its builds,
+# its graph's image and volume), and the manifest's files (each archive as much as the
+# same kind took unpacked for the release on the stack, else three times its size, and
+# the largest beside its unpacked self while it is unpacked), times DISK_MARGIN. With no
+# release on the stack yet, BASE_NEED_BYTES (measured on dev's host) stands in for the
+# images and graph. What is already staged for this release is not counted again.
+gb() { awk -v b="$1" 'BEGIN { printf "%.1f GB", b / 1e9 }'; }
+image_bytes() { docker image inspect -f '{{.Size}}' -- "$1" 2>/dev/null | grep -E '^[0-9]{1,15}$' || echo 0; }
+folder_bytes() { du -sxb -- "$1" 2>/dev/null | cut -f1 | grep -E '^[0-9]{1,15}$' || echo 0; }
+free_bytes() {
+  local free
+  free="$(df --output=avail -B1 -- "$1" 2>/dev/null | tail -1 | tr -d ' ')"
+  [[ $free =~ ^[0-9]{1,15}$ ]] || fail 'cannot read the free disk'
+  echo "$free"
+}
+# $1 times DISK_MARGIN, rounded up.
+with_margin() { awk -v n="$1" -v m="$margin" 'BEGIN { x = n * m; r = int(x); if (r < x) r++; printf "%d", r }'; }
+
+margin=''
+disk_check() {
+  local stack=0 files=0 archive=0 previous='' tag ref name size unpacked root volume free need free_files need_files
+  margin="${setting[DISK_MARGIN]:-1.2}"
+  [[ $margin =~ ^[0-9]{1,2}(\.[0-9]{1,3})?$ ]] || fail 'DISK_MARGIN is not of its form'
+  read_files
+  if read_record && [ -n "${record[release]-}" ]; then
+    previous="${record[release]}"
+    tag="${record[image_tag]-}"
+    # The images, unless this commit's are here already (stage got that far).
+    if ! docker image inspect -- "$project-java-library:$commit" >/dev/null 2>&1; then
+      while IFS= read -r ref; do
+        [ -n "$tag" ] && [[ $ref == *":$tag" ]] || continue
+        stack=$((stack + $(image_bytes "$ref")))
+      done < <(docker image ls --format '{{.Repository}}:{{.Tag}}' 2>/dev/null || true)
+      for name in java-library pdf-export; do
+        stack=$((stack + $(image_bytes "$project-$name:${record[commit]-}")))
+      done
+    fi
+    # The graph's image and volume, unless this release's volume is made already.
+    if ! docker volume inspect -- "${project}_graphdb-release$release" >/dev/null 2>&1; then
+      stack=$((stack + $(image_bytes "reactome/graphdb_readonly:Release$previous")))
+      volume="$(docker volume inspect -f '{{.Mountpoint}}' -- "${project}_graphdb-release$previous" 2>/dev/null || true)"
+      [[ $volume != /* ]] || stack=$((stack + $(folder_bytes "$volume")))
+    fi
+  else
+    stack="${setting[BASE_NEED_BYTES]-}"
+    [[ $stack =~ ^[0-9]{1,15}$ ]] || fail 'no release on the stack to measure, and no BASE_NEED_BYTES in the settings'
+  fi
+  for name in solr-index analysis-data analysis-experiments release-files; do
+    [ "$(cat -- "$state/stage/$release/$name" 2>/dev/null)" != "${file_sha[$name]}" ] || continue
+    size="${file_bytes[$name]}"
+    case "$name" in
+      solr-index | release-files)
+        [ "$size" -le "$archive" ] || archive="$size"
+        unpacked=$((size * 3))
+        if [ -n "$previous" ] && [ -d "$releases/$previous/$(kind_of "$name")" ]; then
+          unpacked="$(folder_bytes "$releases/$previous/$(kind_of "$name")")"
+          [ "$unpacked" -ge "$size" ] || unpacked="$size"
+        fi
+        size="$unpacked"
+        ;;
+    esac
+    files=$((files + size))
+  done
+  files=$((files + archive))
+
+  root="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+  [[ $root == /* ]] || fail 'cannot ask docker where it keeps images'
+  need="$(with_margin "$stack")"
+  need_files="$(with_margin "$files")"
+  free="$(free_bytes "$root")"
+  free_files="$(free_bytes "$releases")"
+  # One disk for both, or each on its own.
+  if [ "$(stat -c %d -- "$root")" = "$(stat -c %d -- "$releases")" ]; then
+    need=$((need + need_files))
+    say "disk: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    [ "$need" -le "$free" ] ||
+      refuse 67 "not enough disk: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+  else
+    say "disk: images and graph need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    say "disk: files need $need_files bytes ($(gb "$need_files")), free $free_files bytes ($(gb "$free_files"))"
+    [ "$need" -le "$free" ] ||
+      refuse 67 "not enough disk for the images and graph: need $need bytes ($(gb "$need")), free $free bytes ($(gb "$free"))"
+    [ "$need_files" -le "$free_files" ] ||
+      refuse 67 "not enough disk for the files: need $need_files bytes ($(gb "$need_files")), free $free_files bytes ($(gb "$free_files"))"
+  fi
+}
+
 step_check() {
   read_settings
   verify_release
+  need project COMPOSE_PROJECT '^[a-z0-9][a-z0-9_-]*$'
+  need releases RELEASES_DIR '^/[A-Za-z0-9._/-]+$'
+  [[ $releases/ != */../* ]] || fail 'RELEASES_DIR is not of its form'
+  root_folder "$releases" RELEASES_DIR
+  disk_check
   say ok
 }
 # A top-level text field of the checked manifest: the one line JSON.stringify writes for it.
@@ -533,7 +627,7 @@ step_stage() {
   root_folder "$releases" RELEASES_DIR
   image_tag="$(manifest_text imageTag)"
   [[ $image_tag =~ ^([0-9a-f]{40}|Release[1-9][0-9]{0,3})$ ]] || refuse 66 'the checked manifest names no image tag'
-  read_files
+  disk_check
 
   make_tree
   # The serving checkout's compose settings and override, the release's own values in

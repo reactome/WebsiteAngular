@@ -70,6 +70,8 @@ const bare = join(scratch, 'repository.git');
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
+  // The free disk, as STUB_FREE says (else plenty), in df's own form.
+  df: 'printf "Avail\\n%s\\n" "${STUB_FREE:-999999999999}"',
   // Instant: a wait is the script's, not the test's.
   sleep: 'true',
   systemctl: '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ]',
@@ -97,6 +99,7 @@ const stubs: Record<string, string> = {
     '    ref="${@: -1}"',
     '    [ "${@: -2:1}" = -- ] || exit 2',
     '    [ -f "$images/$ref" ] || exit 1',
+    '    if [ "$4" = "{{.Size}}" ]; then echo "${STUB_IMAGE_SIZE:-1000}"; exit 0; fi',
     '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
     '  "inspect -f") [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
@@ -107,6 +110,12 @@ const stubs: Record<string, string> = {
     '    [ -d "$images" ] || exit 0',
     '    if [ "${@: -2:1}" = -- ]; then for f in "$images/${@: -1}":*; do [ -f "$f" ] && echo "${f##*:}"; done; exit 0; fi',
     '    (cd "$images" && find . -type f -name "*:*" | sed "s|^\\./||")',
+    '    exit 0 ;;',
+    // Where docker keeps its images, and the volumes it has (as folders here).
+    '  "info -f") mkdir -p "$scratch/docker-root" && echo "$scratch/docker-root"; exit 0 ;;',
+    '  "volume inspect")',
+    '    [ -d "$scratch/volumes/${@: -1}" ] || exit 1',
+    '    [ "$3" != -f ] || echo "$scratch/volumes/${@: -1}"',
     '    exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
@@ -428,6 +437,9 @@ git(work, 'push', '-q', elsewhere, `${pull}:refs/heads/main`);
 const state = join(scratch, 'state');
 mkdirSync(state, { mode: 0o700 });
 const mirror = join(state, 'repository.git');
+// Where release-numbered folders are unpacked, root's (the test's) alone.
+const releases = join(scratch, 'releases');
+mkdirSync(releases, { mode: 0o755 });
 
 const PREFIX = 'releases';
 const REGISTRY = 'registry.example/reactome';
@@ -443,7 +455,10 @@ const SETTINGS_TEXT = [
   `S3_PREFIX=s3://${BUCKET}/${PREFIX}`,
   `REPOSITORY=${REPOSITORY}`,
   `REGISTRY=${REGISTRY}`,
+  'COMPOSE_PROJECT=candidate',
+  `RELEASES_DIR=${releases}`,
   'DISK_MARGIN=1.2',
+  'BASE_NEED_BYTES=1000',
   '',
 ].join('\n');
 
@@ -536,7 +551,8 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     forgetImages();
     const { status, stdout } = step('check');
     expect(status, stdout).toBe(0);
-    expect(stdout).toBe(
+    expect(stdout).toMatch(/^check 99: disk: need \d+ bytes \(\d+\.\d GB\), free \d+ bytes/m);
+    expect(stdout.replace(/^check 99: disk: .*\n/m, '')).toBe(
       [
         `check 99: commit ${good} is on main`,
         `check 99: manifest: dev, commit ${good}`,
@@ -554,7 +570,7 @@ describe('check reads the manifest and checks its commit (T009)', () => {
     // commit's tag and run by its id, cut off from the network and the host.
     const docker = readFileSync(calls, 'utf8')
       .split('\n')
-      .filter((call) => call.startsWith('docker '));
+      .filter((call) => call.startsWith('docker ') && !call.startsWith('docker info'));
     expect(docker).toEqual([
       `docker image inspect -- ${REGISTRY}/content-node:${good}`,
       `docker pull --quiet -- ${REGISTRY}/content-node:${good}`,
@@ -848,15 +864,11 @@ writeFileSync(join(oldTree, '.env'), OLD_ENV);
 writeFileSync(join(oldTree, 'docker-compose.override.yml'), 'services: {}\n');
 writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
 symlinkSync(oldTree, checkout);
-const releases = join(scratch, 'releases');
-mkdirSync(releases, { mode: 0o755 });
 const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
 const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
 const STAGE_SETTINGS = [
   SETTINGS_TEXT.trimEnd(),
   `CHECKOUT=${checkout}`,
-  'COMPOSE_PROJECT=candidate',
-  `RELEASES_DIR=${releases}`,
   '# the graph credentials file, which stage only passes on',
   `CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
   `SERVICE_OWNERS=search=${user}:${group},analysis=${user}:${group},files=${user}:${group}`,
@@ -1416,6 +1428,81 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(other.status, other.stdout).toBe(68);
     serveOld({ stage: false });
     expect(step('cleanup').status).toBe(68);
+  });
+});
+
+/** The need check says, in bytes. */
+const needOf = (stdout: string) => Number(/disk: need (\d+) bytes/.exec(stdout)?.[1] ?? NaN);
+
+describe('the disk check (T022)', () => {
+  it('refuses with 67 a need one byte above the free disk, and takes one equal to it', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const first = step('check');
+    expect(first.status, first.stdout).toBe(0);
+    const need = needOf(first.stdout);
+    expect(need).toBeGreaterThan(0);
+    const short = step('check', { STUB_FREE: String(need - 1) });
+    expect(short.status, short.stdout).toBe(67);
+    expect(short.stdout).toContain(
+      `refused: not enough disk: need ${need} bytes (${(need / 1e9).toFixed(1)} GB), free ${need - 1} bytes`
+    );
+    expect(step('check', { STUB_FREE: String(need) }).status).toBe(0);
+  });
+
+  it('counts, with no release on the stack, BASE_NEED_BYTES and the files, times DISK_MARGIN', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle();
+    publish(manifest(good));
+    const keys = KEYS();
+    const archives = [keys['solr-index'], keys['release-files']].map((key) => described(key).bytes);
+    const data = [keys['analysis-data'], keys['analysis-experiments']].map(
+      (key) => described(key).bytes
+    );
+    const files =
+      archives.reduce((a, b) => a + 3 * b, 0) +
+      data.reduce((a, b) => a + b, 0) +
+      Math.max(...archives);
+    const { stdout } = step('check');
+    expect(needOf(stdout)).toBe(Math.ceil(1.2 * 1000) + Math.ceil(1.2 * files));
+    settle(SETTINGS_TEXT.replace('DISK_MARGIN=1.2', 'DISK_MARGIN=2'));
+    expect(needOf(step('check').stdout)).toBe(2 * 1000 + 2 * files);
+  });
+
+  it('refuses stage with 67 before it makes, pulls or fetches anything', () => {
+    serveOld({ stage: false });
+    unstage();
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    const { status, stdout, calls } = step('stage', { STUB_FREE: '1' });
+    expect(status, stdout).toBe(67);
+    expect(existsSync(tree)).toBe(false);
+    expect(calls.filter((call) => /^docker compose|worktree add/.test(call))).toEqual([]);
+    expect(downloads(calls)).toEqual([]);
+  });
+
+  it("measures the release on the stack: its images' sizes count", () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    // Asked for the next stage of release 99 at another commit: nothing of it is here.
+    rmSync(join(state, 'stage'), { recursive: true, force: true });
+    rmSync(join(scratch, 'images', `candidate-java-library:${good}`), { force: true });
+    settle();
+    const small = needOf(step('check', { STUB_IMAGE_SIZE: '1000' }).stdout);
+    const large = needOf(step('check', { STUB_IMAGE_SIZE: '1000000' }).stdout);
+    expect(large).toBeGreaterThan(small);
+  });
+
+  it('does not count again what is already staged', () => {
+    serveOld();
+    settle();
+    const staged = needOf(step('check').stdout);
+    rmSync(join(state, 'stage'), { recursive: true, force: true });
+    const unstaged = needOf(step('check').stdout);
+    expect(staged).toBeLessThan(unstaged);
   });
 });
 

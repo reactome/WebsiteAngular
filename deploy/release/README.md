@@ -178,6 +178,17 @@ replaced objects as its own, and with them its word for what `main` is.
 5. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
    refuses (exit 65) if they differ (§8).
 
+Then the disk: what `stage` will add against what is free, refused (exit 67, saying
+both in bytes and GB) when it would not fit. The need is what the release on the stack
+took, as Docker and the disk report it (its published images and builds, its graph's
+image and volume), and the manifest's files (each archive as much as the same kind took
+unpacked for that release, else three times its size, and the largest once more while it
+unpacks), times `DISK_MARGIN` (1.2 unless set). Where no release is on the stack yet,
+`BASE_NEED_BYTES` (what a release's images and graph took on dev's host) stands in for
+the images and graph. Docker's folder and `RELEASES_DIR` are counted together when on one
+disk, else each against its own. Parts of the release already staged are not counted
+again. So `check` needs `COMPOSE_PROJECT` and `RELEASES_DIR` too.
+
 `stage` does the same first.
 
 ## 7. What `stage` does, and what it needs
