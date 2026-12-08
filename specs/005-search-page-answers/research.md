@@ -205,12 +205,14 @@ heading.
 
 ## Open, and not ours to close
 
-- **The verifying key has to reach them, and the signing key has to be
-  provisioned on our side.** Neither half belongs in this repository, or in
-  theirs. Until the exchange happens there is nothing to build against.
-- **The endpoint is live on beta**, confirmed 18 Sep 2026 by calling it rather
-  than by being told. That morning it was `405 allow: GET` -- Chainlit's SPA
-  catch-all. Now:
+- **Closed: the keys are exchanged.** The verifying key reached them and the
+  signing key is provisioned on our side (neither half is in this repository,
+  or in theirs). By 8 Dec 2026 the answer works on beta: a search's question is
+  answered, not `refused`. The history below is kept for what it shows about
+  the contract.
+- **The endpoint was live on beta before the keys were**, confirmed 18 Sep 2026
+  by calling it rather than by being told. That morning it was `405 allow: GET` -- Chainlit's SPA
+  catch-all. Then:
 
       POST /chat/guest/api/answer   ->  HTTP 200
       event: done
@@ -219,8 +221,8 @@ heading.
   Which is the contract behaving correctly: always 200, the outcome in `state`.
   It refuses because the caller token was not a real one. So the endpoint is no
   longer the blocker -- the key is, and every call answers `refused` in 0.0s
-  until one is exchanged. That is also why the e2e stubs the stream instead of
-  calling it.
+  until one is exchanged. (The e2e stubs the stream instead of calling it, then
+  for that reason, and still, so it never depends on a third party.)
 
 - **D5 is a UX change to the search page** and wants Adam's sign-off before it
   is built, not after.
