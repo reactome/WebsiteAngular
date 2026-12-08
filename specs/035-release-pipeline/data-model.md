@@ -11,7 +11,6 @@ One press of play.
 | `RELEASE` | `^[1-9][0-9]{0,3}$`; equals the graph release `docker-compose.yml` names at `COMMIT`                                 |
 | `COMMIT`  | 40 lower-case hex characters, on `main`'s history                                                                    |
 | `ACTION`  | one of `release`, `stage-production`, `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`     |
-| `NOTIFY`  | addresses for the run's mail; may be empty                                                                           |
 | artifacts | each step's log; the smoke tests' result; Playwright's HTML report; `external-link-report/`; k6's summary per target |
 
 States: `checking` → `dev` → `dev-checked` → `awaiting-approval` → (`not-approved` |

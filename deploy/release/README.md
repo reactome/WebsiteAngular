@@ -376,15 +376,24 @@ which.
 The release server's Jenkins job runs [`Jenkinsfile`](Jenkinsfile), from `main`
 ([contracts/jenkins-job.md](../../specs/035-release-pipeline/contracts/jenkins-job.md)).
 The file is thin, by rule: it holds the job's parameters, its credentials by id, the
-stages and their order, the approval and what is archived, and nothing else. Every check
+stages and their order, the approval and what is archived, and nothing else. It sends no
+mail: a run's result, logs and reports are on its Jenkins page. Every check
 and every request is a script here with a spec of its own, which a stage runs on one line,
 so whatever later replaces Jenkins runs the same scripts in the same order:
 
-- [`check-release.sh`](check-release.sh), the Check stage: the release and commit well
-  formed, the commit on `main`, its compose file naming the release's graph, each image it
-  pulls published at the commit, the release's folder on the download site, the four files
-  in S3 (their sizes, and their SHA-256 read from the objects), and both manifests written
-  by `tools/release-check/manifest.ts`, checked again, and put in S3;
+- [`check-release.sh`](check-release.sh), the Check stage's checks: the release and
+  commit well formed, the commit on `main`, its compose file naming the release's graph,
+  each image it pulls published at the commit, and the release's folder on the download
+  site (the Check stage runs after the release's last step has published it);
+- [`upload-files.sh`](upload-files.sh), the rest of the Check stage: the four files the
+  servers' `stage` takes, packed and uploaded from the release server to the release's
+  `website` folder in S3 (the only folder the servers may read): the search index folder
+  as `solr-index.tar.gz`, the two analysis files whole, and only `diagram/`, `ehld/` and
+  `figures/` of the files folder as `release-files.tar.gz` (the Fireworks layouts are
+  retired, the species overview being Reacfoam, and not shipped); each one's
+  size and SHA-256 read before its upload and its size asked of S3 after; then both
+  manifests, written by `tools/release-check/manifest.ts` from those copies, checked
+  again, and put beside them;
 - [`remote-step.sh`](remote-step.sh), each step sent to a server with the deploy key
   (§2), its host key checked against the job's file: a short step answers; a long one is
   polled through `status` until the server records it done (0), failed or interrupted
