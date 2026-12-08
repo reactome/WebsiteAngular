@@ -225,11 +225,14 @@ describe('the smoke tests', () => {
   it('skip the certificate check with SITE_ADDRESS only', async () => {
     const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
     expect(mapped.status, mapped.stdout).toBe(0);
-    // By name, the certificate is checked, and one nothing trusts is refused.
-    // By address, so no name is resolved; the certificate names it too.
+    // Without SITE_ADDRESS the certificate is checked, and one nothing trusts is
+    // refused; by address, so no name is resolved (the certificate names it too).
     const named = await smoke({}, {}, `https://127.0.0.1:${tlsPort}`);
     expect(named.status).toBe(1);
     expect(named.stdout).toMatch(/FAIL {2}home page: .*self-signed certificate/);
+    // A refused certificate is that check's failure, not an unreachable site: the
+    // rest are tried.
+    expect(named.stdout).not.toMatch(/not tried/);
     expect(asked).toEqual([]);
   });
 
@@ -263,6 +266,10 @@ describe('the smoke tests', () => {
 
   it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
     expect((await smoke({}, { SITE_ADDRESS: '127.0.0.1', SMOKE_REQUEST_MS: '-1' })).status).toBe(2);
+    // Beyond what a timer holds: it would fire at once.
+    expect(
+      (await smoke({}, { SITE_ADDRESS: '127.0.0.1', SMOKE_RUN_MS: '2147483648' })).status
+    ).toBe(2);
     for (const args of [
       ['--base', `http://${NAME}:${port}`, '--release', '99', '--verbose', 'x'],
       ['--base', '--release', '99'],

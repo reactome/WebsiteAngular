@@ -44,11 +44,12 @@ function usage(message: string): never {
   process.exit(2);
 }
 
-/** A setting in milliseconds: a whole number above 0, else a usage error. */
+/** A setting in milliseconds: a whole number above 0 that a timer can hold (2^31 - 1), else a usage error. */
 function milliseconds(name: string, fallback: number): number {
   const given = process.env[name];
   if (given === undefined || given === '') return fallback;
-  if (!/^[1-9][0-9]*$/.test(given)) usage(`${name} must be a whole number of milliseconds`);
+  if (!/^[1-9][0-9]{0,9}$/.test(given) || Number(given) > 2_147_483_647)
+    usage(`${name} must be a whole number of milliseconds, at most 2147483647`);
   return Number(given);
 }
 
