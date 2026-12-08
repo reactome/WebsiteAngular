@@ -468,8 +468,7 @@ the answers.
   _Answered._
 - **OQ6.** On production: the unit names of Tomcat, Solr, Neo4j and the web server, Solr's
   version and core layout, and whether they match the release server's.
-  _Answered: the same units and Solr version as the release server; the core layout is
-  still to be read._
+  _Answered: the same units, Solr version and core layout as the release server._
 - **OQ7.** The deploy account on dev and production: its name, who installs the deploy
   script and its sudo line, and where the state folder goes.
   _Open: the owner's decision._
