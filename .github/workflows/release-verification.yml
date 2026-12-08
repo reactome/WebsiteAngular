@@ -24,6 +24,13 @@ name: Release verification
 # protection answered part of the run with its "Access denied" page. A blocked
 # run now fails saying so (e2e/support/release-guard.ts) rather than as a check
 # that misread the edge's page.
+#
+# So this workflow cannot verify a site behind that edge: the release checks
+# must run from a machine that can reach the site's server directly, with
+# E2E_SITE_ADDRESS (RELEASE-TESTING.md item 1), and the release pipeline (spec
+# 035) is to run them there. It stays for a site that lets GitHub's runners
+# through; against one that does not, it fails at the first check, saying it
+# was blocked.
 
 on:
   workflow_dispatch:
