@@ -78,7 +78,8 @@ test.describe('Content pages render backend data', () => {
       page.getByText(/Metabolism|Signal Transduction|Immune System/).first()
     ).toBeVisible({
       timeout: LOAD,
-    }); // And which release it lists, from the database (spec 035 T025).
+    });
+    // And which release it lists, from the database (spec 035 T025).
     await expect(page.locator('app-release-line')).toContainText(
       /^\s*Release \d+\s*·\s*[A-Z][a-z]+ \d{1,2}, \d{4}\s*$/
     );
