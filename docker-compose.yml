@@ -194,11 +194,19 @@ services:
     #
     # The alias is the name of the hand-run container this replaces, on purpose:
     # the swap is then invisible to the thing depending on it.
+    #
+    # The chat is beta's. A second project on the same host (dev beside beta,
+    # specs/035 R6) must not join its network under the same alias, or the
+    # chat's requests would reach whichever MCP answered the name last. So the
+    # network (see `networks:` at the end), its alias and the address this
+    # MCP's answers link to (REACTOME_BASE_URL below) are settings, beta's
+    # values the defaults; .env.example's candidate block keeps dev's MCP on a
+    # network of its own, linking to dev's name.
     networks:
       default: {}
       reactome_beta:
         aliases:
-          - reactome_mcp
+          - ${MCP_CHAT_ALIAS:-reactome_mcp}
     environment:
       # 0.0.0.0 *inside* the container, which the port mapping above then
       # exposes on loopback only. A container binding its own loopback would be
@@ -620,9 +628,13 @@ services:
 
 networks:
   # Created by the chatbot's own stack, not by this one -- declared external so
-  # compose joins it rather than trying to own it, and never removes it.
+  # compose joins it rather than trying to own it, and never removes it. MCP's
+  # alone (see there): a project that is not the chat's names a network of its
+  # own in MCP_CHAT_NETWORK and sets MCP_CHAT_NETWORK_EXTERNAL=false, so compose
+  # makes that one, and never owns, joins or removes the chat's.
   reactome_beta:
-    external: true
+    name: ${MCP_CHAT_NETWORK:-reactome_beta}
+    external: ${MCP_CHAT_NETWORK_EXTERNAL:-true}
   graphdb: {}
 
 volumes:
