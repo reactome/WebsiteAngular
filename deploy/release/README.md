@@ -282,15 +282,17 @@ Restaging the release that serves changes nothing. Production's first move off t
 stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 
 `rollback` puts back what the record says served: first the graph, by `next-release.sh
-rollback` from the switched tree, only if this switch had started the graph's switch
-(`next-release.sh` refusing with exit 2 changed nothing; any other failure is rolled back
-again, as its rollback is safe to repeat); then the kept `.env` (kept per switch in the
+rollback` from the switched tree, only if it moved: the switch was to another graph
+release than served (a site-only release never touches the graph) and the graph's
+container runs that release now (read from the container, not from `next-release.sh`'s
+exit code, which is 1 also when it changed nothing); then the kept `.env` (kept per switch in the
 state folder), the links, the images' tags (the images that served are kept under
 `<project>-<service>:before-<commit>` until cleanup), Tomcat and Solr restarted,
 `docker compose up -d`, beta's restarts. Every part is tried; it is recorded as done
 only when all went through, so a rollback that failed part way is done in full by the
 next. A part that fails every time keeps every switch refused: fix the part it names,
-then run `rollback` again.
+then run `rollback` again. beta not restarting fails a rollback, but not a switch that
+worked: the switch says so, for a person to restart them.
 
 ### The long steps, `status` and `cleanup`
 
