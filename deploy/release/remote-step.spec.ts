@@ -30,7 +30,9 @@ writeFileSync(knownHosts, 'not a host key\n');
 
 // The server: `<release> <step>` as its last argument. A long step answers
 // `started`; `status` answers the next of STUB_STATUS's comma-separated states for
-// the step last started (one starting `=` is the whole `last:` line's tail).
+// the step last started, as deploy-release.sh's status writes it (`done` is
+// `done (exit 0)`; one starting `=` is the whole `last:` line's tail).
+// STUB_STATUS_CODE makes every status request exit with that code.
 // STUB_CODE makes the first request exit with that code, saying so.
 writeFileSync(
   join(bin, 'ssh'),
@@ -47,12 +49,14 @@ fi
 case "$step" in
   check) echo "check $release: ok" ;;
   status)
+    [ -z "\${STUB_STATUS_CODE:-}" ] || exit "$STUB_STATUS_CODE"
     n=$(cat "$STUB_DIR/n" 2>/dev/null || echo 0)
     echo $((n + 1)) >"$STUB_DIR/n"
     IFS=, read -ra states <<<"$STUB_STATUS"
     state="\${states[$n]:-\${states[-1]}}"
     case "$state" in
       =*) echo "status $release: last: \${state#=}" ;;
+      done) echo "status $release: last: $(cat "$STUB_DIR/started") done (exit 0)" ;;
       *) echo "status $release: last: $(cat "$STUB_DIR/started") $state" ;;
     esac
     echo "status $release: ok"
@@ -119,7 +123,25 @@ describe('remote-step.sh', () => {
     expect(code).toBe(0);
     expect(requests(sent)).toEqual(['99 stage', '99 status', '99 status', '99 status']);
     expect(out).toContain('started stage 99');
-    expect(out).toContain('status 99: last: stage 99 done');
+    expect(out).toContain('status 99: last: stage 99 done (exit 0)');
+  });
+
+  it("reads deploy-release.sh's own status lines", () => {
+    // Verbatim, as deploy-release.spec.ts holds the script to print them.
+    const done = run(['99', 'switch'], { STUB_STATUS: '=switch 99 done (exit 0)' });
+    expect(done.code).toBe(0);
+    const bare = run(['99', 'switch'], { STUB_STATUS: '=switch 99 done' });
+    expect(bare.code).toBe(1);
+  });
+
+  it('asks again only while ssh cannot reach the server; any other failure of status ends it', () => {
+    const refused = run(['99', 'stage'], { STUB_STATUS_CODE: '1' });
+    expect(refused.code).toBe(1);
+    expect(refused.err).toContain('status failed (exit 1)');
+    const unreachable = run(['99', 'stage'], { STUB_STATUS_CODE: '255', STEP_DEADLINE: '2' });
+    expect(unreachable.code).toBe(1);
+    expect(unreachable.err).toContain('status not answered (ssh exit 255)');
+    expect(unreachable.err).toContain('still running after 2 s');
   });
 
   it('fails when the step is recorded failed or interrupted', () => {

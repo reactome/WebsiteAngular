@@ -44,7 +44,7 @@ function shellSteps(text: string): string[] {
 
 /** What a shell step may run: a script of this repository, or the release checks. */
 const REPO_SCRIPT =
-  /^'(?:[A-Z_]+="[^"']*" )*(?:deploy\/release\/[a-z-]+\.sh|node tools\/release-check\/[a-z-]+\.ts|npm run e2e:release)(?: [^'|;&`<>]*)?'$/;
+  /^'(?:[A-Z_]+="[^"']*" )*(?:deploy\/release\/[a-z-]+\.sh|node tools\/release-check\/[a-z-]+\.ts|npm run e2e:release)(?: (?:(?!\$\()[^'|;&`<>])*)?'$/;
 
 /** What is wrong with a Jenkinsfile, in words; none when it is right. */
 function problems(text: string, contract: string): string[] {
@@ -86,7 +86,11 @@ function problems(text: string, contract: string): string[] {
   const literals = [...code.matchAll(/'([^'\n]*)'|"([^"\n]*)"/g)].map((m) => m[1] ?? m[2] ?? '');
   for (const literal of literals) {
     if (/\b\d{1,3}(\.\d{1,3}){3}\b/.test(literal)) out.push(`an address: ${literal}`);
-    if (/\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(org|com|net|io|uk|aws|internal|example)\b/i.test(literal))
+    if (
+      /\b[a-z0-9-]+(\.[a-z0-9-]+)*\.(org|com|net|io|uk|de|eu|dev|app|cloud|edu|ac|aws|internal|local|example)\b/i.test(
+        literal
+      )
+    )
       out.push(`a host: ${literal}`);
     if (/s3:\/\/|\b[a-z_][a-z0-9_-]*@[a-z0-9.-]+/i.test(literal)) out.push(`a place: ${literal}`);
     if (/(^|[\s"'=])\/[a-z]/.test(literal)) out.push(`an absolute path: ${literal}`);
@@ -200,6 +204,15 @@ describe('the check itself', () => {
     expect(problems(planted, contract)).toContain(
       `a shell step that is not one repository script: 'deploy/release/remote-step.sh "$RELEASE" stage && rm -rf release-run'`
     );
+    const substituted = swap(
+      'sh \'deploy/release/remote-step.sh "$RELEASE" stage\'',
+      'sh \'deploy/release/remote-step.sh "$RELEASE" $(curl -s x)\''
+    );
+    expect(
+      problems(substituted, contract).some((p) =>
+        p.startsWith('a shell step that is not one repository script')
+      )
+    ).toBe(true);
     const block = swap(
       'sh \'deploy/release/remote-step.sh "$RELEASE" stage\'',
       "sh '''\n  echo hi\n'''"
