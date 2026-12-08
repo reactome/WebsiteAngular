@@ -4,6 +4,7 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angula
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
+import { ReleaseLineComponent } from '../../reactome-components/release-line/release-line.component';
 import { ContentDataService } from '../../../services/content-data.service';
 
 type SortKey = 'displayName' | 'doi' | 'releaseDate' | 'species';
@@ -13,7 +14,7 @@ const PAGE_SIZE = 25;
 
 @Component({
   selector: 'app-doi',
-  imports: [PageHeaderComponent, PageLayoutComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, ReleaseLineComponent],
   templateUrl: './doi.component.html',
   styleUrl: './doi.component.scss',
 })
