@@ -270,8 +270,8 @@ PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served
 `CHECKOUT`, `SOLR_CORE_DIR` and both analysis links must be links (else exit 1: one that
 is a file or folder would be replaced, and lost); `CHECKOUT`'s folder must be root's;
 `ANALYSIS_RESULTS_DIR` a real folder at least two levels down. The compose runs and
-`next-release.sh` all go through `CHECKOUT`, so they see one project folder. `compose up`
-waits for every service's health check.
+`next-release.sh` all go through `CHECKOUT`, so they see one project folder. The switch
+checks that content-node answers the release; the pipeline's smoke tests check the rest.
 
 The record says where the switch stands (`switching`, `switched`, `rolling-back`,
 `rolled-back`) and whether the graph's switch was started. If anything fails once the
@@ -281,11 +281,16 @@ release or commit while one is not finished is refused (exit 68): roll it back f
 Restaging the release that serves changes nothing. Production's first move off the old
 stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
 
-`rollback` puts back what the record says served: the links, the images' tags, the kept
-`.env`, `docker compose up -d`, beta's restarts, and the graph through `next-release.sh
-rollback` only if this switch had started the graph's switch (else Tomcat is restarted,
-to read the analysis files moved back). Every part is tried; it is recorded as done only
-when all went through, so a rollback that failed part way is done in full by the next.
+`rollback` puts back what the record says served: first the graph, by `next-release.sh
+rollback` from the switched tree, only if this switch had started the graph's switch
+(`next-release.sh` refusing with exit 2 changed nothing; any other failure is rolled back
+again, as its rollback is safe to repeat); then the kept `.env` (kept per switch in the
+state folder), the links, the images' tags (the images that served are kept under
+`<project>-<service>:before-<commit>` until cleanup), Tomcat and Solr restarted,
+`docker compose up -d`, beta's restarts. Every part is tried; it is recorded as done
+only when all went through, so a rollback that failed part way is done in full by the
+next. A part that fails every time keeps every switch refused: fix the part it names,
+then run `rollback` again.
 
 ## 9. Updating the installed copy (exit 65)
 
