@@ -78,19 +78,27 @@ test.describe('A DOI new in this release', () => {
           budget,
           // On it: its own diagram, or, for a pathway drawn in its parent's,
           // that diagram with it selected; either way its id is in the address.
-          // Its own diagram is the one fetched by its id, not one left over.
+          // Its own diagram (or illustration) is the one fetched by its id, not
+          // one left over.
           after: async (opened) => {
             const url = new URL(opened.url());
             if (!opened.url().includes(entry.stId)) return `drew, but landed on ${opened.url()}`;
-            if (url.searchParams.has('select')) return null;
+            if (url.searchParams.has('select'))
+              return url.searchParams.get('select') === entry.stId
+                ? null
+                : `drew, but selected ${url.searchParams.get('select')}`;
             const fetched = await opened.evaluate(
               (id) =>
                 performance
                   .getEntriesByType('resource')
-                  .some((resource) => resource.name.includes(`/diagram/${id}.json`)),
+                  .some(
+                    (resource) =>
+                      resource.name.includes(`/diagram/${id}.json`) ||
+                      resource.name.includes(`/ehld/${id}.svg`)
+                  ),
               entry.stId
             );
-            return fetched ? null : `drew, but not its own diagram (${entry.stId}.json)`;
+            return fetched ? null : `drew, but not its own diagram or illustration (${entry.stId})`;
           },
         },
         testInfo
