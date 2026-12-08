@@ -943,16 +943,19 @@ do_cleanup() {
   done
   # With the host database's data still on disk, rollback to it stays possible;
   # removing the record only ends this script's offer to do it.
-  rm -f "$STATE" "$RUNNING"
   # What is left of the other project's graph, if anything, stays this project's to
-  # remove at the next cleanup.
+  # remove at the next cleanup: noted before the record goes, so the right is never lost.
   if [ -n "$taken" ] && { docker inspect -f '{{.State.Status}}' "$from_graph" >/dev/null 2>&1 ||
     docker volume ls -q | grep -qE "^${from_project}_graphdb-release"; }; then
-    printf 'previous_project=%s\n' "$from_project" > "$STATE.taken" || true
-    note "$from_project's graph is not all removed: the next cleanup tries again"
+    if printf 'previous_project=%s\n' "$from_project" > "$STATE.taken"; then
+      note "$from_project's graph is not all removed: the next cleanup tries again"
+    else
+      note "$from_project's graph is not all removed, and $STATE.taken could not be written: remove the rest by hand"
+    fi
   else
     rm -f "$STATE.taken"
   fi
+  rm -f "$STATE" "$RUNNING"
   note "a compose override file that named an earlier graph image now names one that is gone: retire it"
   note "free on /: $(df -h --output=avail / | tail -1 | tr -d ' ')"
 }
