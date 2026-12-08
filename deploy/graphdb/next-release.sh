@@ -32,12 +32,14 @@
 # R5), so a second compose project on one host, and a server whose units are named
 # otherwise, are switched as beta is:
 #   COMPOSE_PROJECT         the compose project; else compose's own COMPOSE_PROJECT_NAME,
-#                           from the environment or .env; else websiteangular. Its
+#                           from the environment or .env; else, as compose names it, the
+#                           checkout's folder, lower case (websiteangular on beta). Its
 #                           containers and volumes are named after it.
 #   CONTENT_NODE_PORT       content-node's and java-library's ports, asked for the release
-#   JAVA_LIBRARY_PORT       they serve: from the environment, else .env, as compose reads
-#                           them (docker-compose.yml); else 4400 and 4360
-#   TOMCAT_UNIT             Tomcat's unit: tomcat9
+#   JAVA_LIBRARY_PORT       they serve: from the environment, else .env, as docker-compose.yml
+#                           takes them (spec 035 T003); else 4400 and 4360
+#   TOMCAT_UNIT             Tomcat's unit: tomcat9; its logs in TOMCAT_LOGS, else
+#                           /var/log/<the unit>
 #   HOST_GRAPH_UNIT         the host's own graph database's unit: neo4j
 #   CONTENT_NODE_ENV_FILE   the graph's credentials file; else .content-node.env in the
 #                           home of the user who ran sudo. A deploy script running this
@@ -57,7 +59,7 @@ TOMCAT_UNIT="${TOMCAT_UNIT:-tomcat9}"
 HOST_GRAPH_UNIT="${HOST_GRAPH_UNIT:-neo4j}"
 GRAPH_WAIT="${GRAPH_WAIT:-600}"
 SERVICE_WAIT="${SERVICE_WAIT:-600}"
-TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/tomcat9}"
+TOMCAT_LOGS="${TOMCAT_LOGS:-/var/log/$TOMCAT_UNIT}"
 # What served before the switch, for rollback, with the override rollback writes: in a
 # directory only root can write to, outside the checkout.
 STATE="${NEXT_RELEASE_STATE:-/var/lib/reactome-next-release/state}"
@@ -89,10 +91,14 @@ compose_setting() {
 }
 
 # The compose project, whose containers are <project>-<service>-1 and volumes
-# <project>_<volume>; given to compose too, so the two never disagree.
+# <project>_<volume>; given to compose too, so the two never disagree. Unset, the name
+# compose itself gives the checkout (its folder's name, lower case, without other
+# characters): a second checkout on the host is never taken for the first's project.
 project="${COMPOSE_PROJECT:-$(compose_setting COMPOSE_PROJECT_NAME)}"
-project="${project:-websiteangular}"
-[[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "COMPOSE_PROJECT is not a compose project name: $project"
+if [ -z "$project" ]; then
+  project="$(basename "$repo" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_-]//g; s/^[_-]*//')"
+fi
+[[ $project =~ ^[a-z0-9][a-z0-9_-]*$ ]] || die "the compose project is not a compose project name: ${project:-nothing}"
 content_node_port="$(compose_setting CONTENT_NODE_PORT)"
 content_node_port="${content_node_port:-4400}"
 java_library_port="$(compose_setting JAVA_LIBRARY_PORT)"
