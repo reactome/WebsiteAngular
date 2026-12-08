@@ -10,7 +10,8 @@ import { StatsService } from '../../../services/stats.service';
  * every release (spec 035, research R2), and the release checks now do
  * (`e2e/release/content-currency.spec.ts`). The number and the date come from
  * the database itself, as the homepage's do, so nothing is shown until it
- * answers, and nothing on the curation graph, which is not a release.
+ * answers; nor on the curation graph, which is not a release (the browser's
+ * GeneralService never asks it for a version, so `versionNow` stays empty).
  */
 @Component({
   selector: 'app-release-line',

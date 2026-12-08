@@ -45,20 +45,35 @@ test.describe('Release currency', () => {
   });
 
   // The two listings of the database's pathways name its release and date, as
-  // the old site's did (research R2): what a curator compared by eye.
+  // the old site's did (research R2): what a curator compared by eye. The line
+  // comes from the database's own information, as the homepage's does, so this
+  // checks the pages carry the release the database serves and its date; which
+  // pathways the listings mark NEW and UPDATED stays a curator's check
+  // (#check-toc-flags, #check-doi-flags).
   for (const [name, path] of [
     ['Table of Contents', '/content/toc'],
     ['DOI listing', '/content/doi'],
   ] as const) {
     test(`the ${name} names the release the database serves`, async ({ page, request }) => {
       const release = await servedRelease(request);
+      const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
+        releaseDate?: string;
+      };
+      const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
+      expect(date, "the database's release date").not.toBeNull();
+      // As the page writes it: the day itself, wherever the reader is.
+      const written = new Date(
+        Number(date?.[1]),
+        Number(date?.[2]) - 1,
+        Number(date?.[3])
+      ).toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' });
       await page.goto(path);
 
       const line = page.locator('app-release-line');
       await expect(line).toContainText(new RegExp(`Release ${release}(\\D|$)`), {
         timeout: 60_000,
       });
-      await expect(line).toContainText(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
+      await expect(line).toContainText(written);
     });
   }
 
