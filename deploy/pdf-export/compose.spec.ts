@@ -32,8 +32,11 @@ describe('the PDF service in compose', () => {
     expect(pdf).not.toMatch(/^ {6}- BIND_ADDRESS=/m);
     expect(dockerfile).toMatch(/^ {4}BIND_ADDRESS=127\.0\.0\.1 \\$/m);
     expect(dockerfile).toMatch(/^ {4}PORT=4370$/m);
-    expect(service('content-node')).toMatch(/^ {6}- PDF_SERVICE=http:\/\/127\.0\.0\.1:4370$/m);
-    expect(pdf).toContain('http://127.0.0.1:4370/health');
+    // Its port is a setting, today's the default (deploy/compose-ports.spec.ts).
+    expect(service('content-node')).toMatch(
+      /^ {6}- PDF_SERVICE=http:\/\/127\.0\.0\.1:\$\{PDF_EXPORT_PORT:-4370\}$/m
+    );
+    expect(pdf).toContain('http://127.0.0.1:${PDF_EXPORT_PORT:-4370}/health');
   });
 
   it('is built here and never pulled from or pushed to a registry', () => {
@@ -76,7 +79,7 @@ describe('the PDF service in compose', () => {
   it('is where the analysis gateway sends the reports (pdf-export spec 002, T021)', () => {
     const gateway = service('analysis-gateway');
     expect(gateway).toMatch(
-      /^ {6}- REPORT_UPSTREAM=\$\{REPORT_UPSTREAM:-http:\/\/127\.0\.0\.1:4370\}$/m
+      /^ {6}- REPORT_UPSTREAM=\$\{REPORT_UPSTREAM:-http:\/\/127\.0\.0\.1:\$\{PDF_EXPORT_PORT:-4370\}\}$/m
     );
     expect(gateway).not.toMatch(/REPORT_LIMIT/);
   });

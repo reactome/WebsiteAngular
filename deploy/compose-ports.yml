@@ -1,0 +1,34 @@
+# Where the services in the host's network listen, for a compose project on a
+# port set other than today's: dev beside beta on one host (specs/035 T003,
+# research R6). docker-compose.yml makes every port it publishes or names a
+# setting, today's value the default; the services below choose their own
+# port, from their image, so this file tells them. It is named in that
+# project's .env, after the server's override (the override's `environment` for
+# `app` replaces the base file's, and this one is merged after it):
+#
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml
+#
+# A project on today's ports never names it, so its configuration, and the
+# containers compose would recreate when it changed, stay exactly as they were.
+# Every setting is required here: a project that names this file and leaves
+# one out stops with its message rather than taking today's port, which beta
+# holds. `app` is the site's published image on a server (the override's): the
+# development container listens on 4200 inside itself and is mapped by
+# SITE_PORT alone, so it never names this file.
+services:
+  app:
+    environment:
+      - PORT=${SITE_PORT:?SITE_PORT must be set with deploy/compose-ports.yml}
+  analysis-gateway:
+    environment:
+      - GATEWAY_PORT=${ANALYSIS_GATEWAY_PORT:?ANALYSIS_GATEWAY_PORT must be set with deploy/compose-ports.yml}
+  content-node:
+    environment:
+      - CONTENT_NODE_PORT=${CONTENT_NODE_PORT:?CONTENT_NODE_PORT must be set with deploy/compose-ports.yml}
+  # Spring's own setting for server.port.
+  java-library:
+    environment:
+      - SERVER_PORT=${JAVA_LIBRARY_PORT:?JAVA_LIBRARY_PORT must be set with deploy/compose-ports.yml}
+  pdf-export:
+    environment:
+      - PORT=${PDF_EXPORT_PORT:?PDF_EXPORT_PORT must be set with deploy/compose-ports.yml}
