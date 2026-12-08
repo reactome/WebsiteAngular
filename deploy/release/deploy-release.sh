@@ -1219,7 +1219,13 @@ step_status() {
     if [ "${progress[state]}" = running ]; then
       local held=''
       if exec {held}>>"$state/lock" && flock -n "$held"; then
-        if read_progress && [ "${progress[state]}" = running ]; then progress[state]=interrupted; fi
+        local first_step="${progress[step]}" first_release="${progress[release]}"
+        if read_progress; then
+          [ "${progress[state]}" != running ] || progress[state]=interrupted
+        else
+          # Unreadable now: what was read first stands.
+          progress=([step]="$first_step" [release]="$first_release" [state]=running [exit]='')
+        fi
       fi
       [ -z "$held" ] || exec {held}>&-
     fi

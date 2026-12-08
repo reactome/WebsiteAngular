@@ -2218,6 +2218,23 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     });
   });
 
+  it('answers status even when the lock cannot be opened', () => {
+    serveOld({ stage: false });
+    rmSync(join(state, 'lock'), { force: true });
+    mkdirSync(join(state, 'lock'));
+    try {
+      writeFileSync(
+        join(state, 'progress'),
+        'step=switch\nrelease=99\nstate=running\nexit=\npid=1\n'
+      );
+      const { status, stdout } = step('status');
+      expect(status, stdout).toBe(0);
+      expect(stdout).toContain('status 99: last: switch 99 running\n');
+    } finally {
+      rmSync(join(state, 'lock'), { recursive: true });
+    }
+  });
+
   it('says interrupted for a step recorded running that nothing runs', () => {
     serveOld({ stage: false });
     writeFileSync(
