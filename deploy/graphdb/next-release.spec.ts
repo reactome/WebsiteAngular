@@ -39,7 +39,7 @@ const stubs: Record<string, string> = {
   ss: '[ "${STUB_PORT:-1}" = 1 ] && echo "LISTEN 0 4096 127.0.0.1:7687" || true',
   find: 'true',
   df: 'case "$*" in *-k*) printf "Avail\\n%s\\n" "${STUB_FREE_KB:-9000000}";; *) printf "Avail\\n9G\\n";; esac',
-  systemctl: `case "$1 $2" in "is-active "*) [ "\${STUB_NEO4J_ACTIVE:-1}" = 1 ];; "restart tomcat9") [ "\${STUB_INT_ON_TOMCAT:-0}" = 1 ] && kill -INT $PPID; [ -n "\${STUB_NEW_TOMCAT_LINE:-}" ] && echo "$STUB_NEW_TOMCAT_LINE" >> "${scratch}/tomcat/catalina.out"; [ "\${STUB_TOMCAT_FAIL:-0}" != 1 ];; "stop neo4j") [ "\${STUB_INT_ON_STOP:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_STOP_FAIL:-0}" != 1 ];; "start neo4j") [ "\${STUB_INT_ON_START:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_HOST_START_FAIL:-0}" != 1 ];; *) true;; esac`,
+  systemctl: `case "$1 $2" in "is-active "*) case "$*" in *tomcat*) [ "\${STUB_TOMCAT_ACTIVE:-1}" = 1 ];; *) [ "\${STUB_NEO4J_ACTIVE:-1}" = 1 ] && [ ! -f "${scratch}/host-stopped" ];; esac;; "restart tomcat9") [ "\${STUB_INT_ON_TOMCAT:-0}" = 1 ] && kill -INT $PPID; [ -n "\${STUB_NEW_TOMCAT_LINE:-}" ] && echo "$STUB_NEW_TOMCAT_LINE" >> "${scratch}/tomcat/catalina.out"; [ "\${STUB_TOMCAT_FAIL:-0}" != 1 ];; "stop neo4j") [ "\${STUB_INT_ON_STOP:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_STOP_FAIL:-0}" != 1 ];; "start neo4j") [ "\${STUB_INT_ON_START:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_HOST_START_FAIL:-0}" != 1 ];; *) true;; esac`,
   curl: `url="\${@: -1}"
 case "$url" in
   *:"\${STUB_CN_PORT:-4400}"/health) printf '{"release":"%s"}' "\${STUB_CN:-98}";;
@@ -49,6 +49,8 @@ case "$url" in
 esac`,
   // What compose is given besides its arguments: the project and the credentials file.
   docker: `[ "$1" = compose ] && echo "compose project=\${COMPOSE_PROJECT_NAME:-} credentials=\${CONTENT_NODE_ENV_FILE:-}" >> "${log}"
+# A service STUB_STOPPED names exists but is not running.
+if [ "$1" = inspect ]; then for stopped in \${STUB_STOPPED:-}; do case "$*" in *State.Running*"-$stopped-1"*) echo false; exit 0;; esac; done; fi
 case "$1" in
   inspect) case "$*" in *nginx-1*) echo "\${STUB_NGINX_RUNNING:-true}";; *Mounts*) echo "\${STUB_MOUNTS:-websiteangular_graphdb-release98}";; *Config.Image*State.Running*) if [ -f "${scratch}/replaced" ]; then echo "reactome/graphdb_readonly:Release98 false"; else echo "\${STUB_SERVING:-local-test/graphdb:Release97-community} \${STUB_GRAPH_RUNNING:-true}"; fi;; *State.Running*) if [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ]; then echo false; else echo "\${STUB_GRAPH_RUNNING:-true}"; fi;; *Health.Status*) echo "\${STUB_HEALTH:-healthy}";; *Config.Image*graphdb-1*) echo "\${STUB_SERVING:-local-test/graphdb:Release97-community}";; *Config.Image*) echo service-image;; *) echo "image running";; esac;;
   logs) case "$*" in *--since*) [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ] && { echo starting; exit 0; }; [ "\${STUB_HUP_ON_WAIT:-0}" = 1 ] && { kill -HUP $PPID; echo starting; exit 0; }; [ "\${STUB_GRAPH_STARTED:-1}" = 1 ] && echo "Started." || echo "starting";; *) echo "Started.";; esac;;
@@ -192,9 +194,7 @@ describe('the release switch', () => {
     const { status, calls } = run('switch', { STUB_UP_FAIL: '1', STUB_INT_ON_START: '1' });
     expect(status).toBe(1);
     const start = at(calls, /^systemctl start neo4j/);
-    expect(
-      at(calls.slice(start), /^docker compose restart content-node java-library/)
-    ).toBeGreaterThan(0);
+    expect(at(calls.slice(start), /^docker compose restart content-node$/)).toBeGreaterThan(0);
     expect(at(calls.slice(start), /^systemctl restart tomcat9/)).toBeGreaterThan(0);
   });
 
@@ -251,9 +251,7 @@ describe('the release switch', () => {
       calls,
       /^docker compose -f docker-compose\.yml -f .*\.release97\.yml up -d --no-build graphdb/
     );
-    expect(
-      at(calls.slice(back), /^docker compose restart content-node java-library/)
-    ).toBeGreaterThan(0);
+    expect(at(calls.slice(back), /^docker compose restart content-node$/)).toBeGreaterThan(0);
     expect(at(calls.slice(back), /^systemctl restart tomcat9/)).toBeGreaterThan(0);
     expect(stdout).toMatch(/release 97 serves again; docker-compose\.yml still names 98/);
     const override = readFileSync(join(scratch, 'state.release97.yml'), 'utf8');
@@ -285,7 +283,7 @@ describe('the release switch', () => {
     expect(status).toBe(1);
     expect(stdout).toMatch(/release 97 already serves/);
     expect(calls.some((call) => / -f docker-compose\.yml -f /.test(call))).toBe(false);
-    at(calls, /^docker compose restart content-node java-library/);
+    at(calls, /^docker compose restart content-node$/);
   });
 
   it('allows another attempt at a release after rolling back to the recorded previous one', () => {
@@ -373,16 +371,20 @@ describe('the release switch', () => {
     }
   });
 
-  it('starts the graph container again, and disables the host database, when that does not come back', () => {
+  it('stops and disables the host database, then starts the graph container again, when that does not come back', () => {
     const { calls, stdout } = run('switch', {
       STUB_CN: '97',
       STUB_HOST_START_FAIL: '1',
       STUB_PORT: '0',
     });
-    expect(stdout).toMatch(/starting the graph container again \(release 98,/);
+    expect(stdout).toMatch(/then starting the\s+graph container again \(release 98,/);
     const start = at(calls, /^systemctl start neo4j/);
+    // Stopped, not only disabled, before the container starts: a host database slow
+    // to start would otherwise come up beside it (T005).
+    const stop = start + at(calls.slice(start), /^systemctl stop neo4j/);
+    expect(stop).toBeGreaterThan(start);
     expect(at(calls.slice(start), /^systemctl disable neo4j/)).toBeGreaterThan(0);
-    expect(at(calls, /^docker compose start graphdb/)).toBeGreaterThan(start);
+    expect(at(calls, /^docker compose start graphdb/)).toBeGreaterThan(stop);
   });
 
   it('takes no shortcut for a release image on a volume whose name only starts the same', () => {
@@ -572,9 +574,7 @@ describe('the release switch', () => {
   it('restarts the services on the host database it went back to, once that listens', () => {
     const { calls, stdout } = run('switch', { STUB_CN: '97' });
     const start = at(calls, /^systemctl start neo4j/);
-    expect(
-      at(calls.slice(start), /^docker compose restart content-node java-library/)
-    ).toBeGreaterThan(0);
+    expect(at(calls.slice(start), /^docker compose restart content-node$/)).toBeGreaterThan(0);
     // Figures made from the release being left are dropped too.
     expect(
       at(calls.slice(start), /^docker run .*websiteangular_render-cache:\/cache/)
@@ -1028,5 +1028,95 @@ describe('the switch on another server', () => {
     expect(found.status).toBe(2);
     expect(found.stderr).toContain(`no credentials file at ${join(scratch, '.content-node.env')}`);
     expect(found.calls).toEqual([]);
+  });
+});
+
+/**
+ * Filling ahead, and a switch or rollback before the stack's services run
+ * (specs/035 T005, research R5 and R7): on a server's first move the services
+ * are not started yet, and nothing here may start them, nor run two graphs.
+ */
+describe('the switch before the stack runs', () => {
+  const STACK_STOPPED = {
+    STUB_STOPPED: 'content-node java-library render',
+    STUB_TOMCAT_ACTIVE: '0',
+  };
+
+  it('fills the release on its own, starting no graph and stopping nothing', () => {
+    const { status, calls, stdout } = run('fill');
+    expect(status, stdout).toBe(0);
+    const order = [
+      /^docker compose build --pull graphdb/,
+      /^docker volume create .*websiteangular_graphdb-release98/,
+      /^docker run --rm --entrypoint sh -v websiteangular_graphdb-release98:\/var\/lib\/neo4j\/data .* -c touch/,
+    ].map((pattern) => at(calls, pattern));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(
+      calls.filter((call) => /^systemctl |compose (up|start|restart|stop) /.test(call))
+    ).toEqual([]);
+    expect(stdout).toMatch(/release 98 is ready to switch to; nothing serves it yet/);
+  });
+
+  it('switches without filling again once fill has run', () => {
+    const { status, calls, stdout } = run('switch', { STUB_VOLUME: '1', STUB_FILLED: '1' });
+    expect(status, stdout).toBe(0);
+    expect(stdout).toMatch(/release 98's image is built and its volume filled/);
+    expect(calls.some((call) => /compose build|volume create/.test(call))).toBe(false);
+    at(calls, /^docker compose up -d graphdb/);
+  });
+
+  it('fills first when a switch finds it has not been run', () => {
+    const { status, calls } = run('switch', { STUB_VOLUME: '1', STUB_FILLED: '0' });
+    expect(status).toBe(0);
+    expect(at(calls, /^docker compose build --pull graphdb/)).toBeLessThan(
+      at(calls, /^docker compose up -d graphdb/)
+    );
+  });
+
+  it('neither fails on nor starts services that are not running, clearing their caches', () => {
+    const { status, calls, stdout } = run('switch', STACK_STOPPED);
+    expect(status, stdout).toBe(0);
+    at(calls, /^systemctl stop neo4j/);
+    at(calls, /^docker compose up -d graphdb/);
+    expect(
+      calls.filter((call) =>
+        /compose (restart|up -d (content-node|java-library|render))|restart tomcat9/.test(call)
+      )
+    ).toEqual([]);
+    at(calls, /^docker run .*websiteangular_java-library-cache:\/cache/);
+    at(calls, /^docker run .*websiteangular_render-cache:\/cache/);
+    expect(stdout).toMatch(/content-node is not running: left as it is/);
+    expect(stdout).toMatch(/Tomcat \(tomcat9\) is not running/);
+  });
+
+  it('restarts only what runs: Tomcat on the old site, not the stack', () => {
+    const { status, calls } = run('switch', { STUB_STOPPED: STACK_STOPPED.STUB_STOPPED });
+    expect(status).toBe(0);
+    at(calls, /^systemctl restart tomcat9/);
+    expect(calls.some((call) => /compose restart/.test(call))).toBe(false);
+  });
+
+  it('rolls back without starting a stopped content-node', () => {
+    const { status, calls } = run(
+      'rollback',
+      { STUB_STOPPED: 'content-node' },
+      'host_neo4j=active\n'
+    );
+    expect(status).toBe(0);
+    expect(calls.some((call) => /restart .*content-node/.test(call))).toBe(false);
+    at(calls, /^docker compose restart java-library$/);
+    at(calls, /^systemctl restart tomcat9/);
+  });
+
+  it('never starts the container while the host database could not be stopped', () => {
+    const { status, calls, stdout } = run(
+      'rollback',
+      { STUB_PORT: '0', STUB_STOP_FAIL: '1' },
+      'host_neo4j=active\n'
+    );
+    expect(status).toBe(0);
+    at(calls, /^systemctl stop neo4j/);
+    expect(calls.some((call) => /compose (start|up -d) graphdb/.test(call))).toBe(false);
+    expect(stdout).toMatch(/the graph container is not started\s+\(never two graphs\)/);
   });
 });
