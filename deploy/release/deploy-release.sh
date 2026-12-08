@@ -1091,7 +1091,8 @@ step_cleanup() {
   # container still uses is refused by docker, and stays.
   for name in java-library pdf-export; do
     while IFS= read -r tag; do
-      [[ $tag =~ ^[0-9a-f]{40}$ ]] && [ "$tag" != "$commit" ] || continue
+      # Other commits' builds, and the images kept for a rollback (before-<commit>).
+      [[ $tag =~ ^(before-)?[0-9a-f]{40}$ ]] && [ "$tag" != "$commit" ] || continue
       docker image rm -- "$project-$name:$tag" >/dev/null 2>&1 && say "$name at $tag: removed"
     done < <(docker image ls --format '{{.Tag}}' -- "$project-$name" 2>/dev/null || true)
   done
@@ -1110,7 +1111,7 @@ step_cleanup() {
     case "$name" in previous_*) record[$name]='' ;; esac
   done
   write_record
-  rm -f -- "$state/previous.env"
+  rm -f -- "$state"/previous-*.env
   say "cleaned up: release $release serves; no rollback is left"
   say ok
 }

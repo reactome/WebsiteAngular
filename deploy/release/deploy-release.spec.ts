@@ -1886,9 +1886,15 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
 
   it("cleans up the earlier releases' folders, trees and images, and leaves no rollback", () => {
     serveOld();
+    // What served java-library before, kept by the switch for a rollback.
+    writeFileSync(
+      join(scratch, 'images/candidate-java-library:latest'),
+      `sha256:${'3'.repeat(64)}\n`
+    );
     expect(step('switch').status).toBe(0);
     mkdirSync(join(releases, '98/files'), { recursive: true });
     const oldBuild = `candidate-java-library:${'b'.repeat(40)}`;
+    const kept = `candidate-java-library:before-${good}`;
     writeFileSync(join(scratch, 'images', oldBuild), `sha256:${'6'.repeat(64)}\n`);
     mkdirSync(join(scratch, 'images', REGISTRY), { recursive: true });
     writeFileSync(join(scratch, 'images', REGISTRY, `site:${'c'.repeat(40)}`), '');
@@ -1902,6 +1908,9 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     expect(existsSync(join(state, 'trees', 'd'.repeat(40)))).toBe(false);
     expect(existsSync(tree)).toBe(true);
     expect(calls).toContain(`docker image rm -- ${oldBuild}`);
+    // The image kept for the rollback goes too, and the kept .env.
+    expect(calls).toContain(`docker image rm -- ${kept}`);
+    expect(readdirSync(state).filter((name) => name.startsWith('previous-'))).toEqual([]);
     expect(calls).toContain(`docker image rm -- ${REGISTRY}/site:${'c'.repeat(40)}`);
     expect(calls).not.toContain(`docker image rm -- ${REGISTRY}/site:${good}`);
     expect(calls).toContain(
