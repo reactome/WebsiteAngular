@@ -695,7 +695,7 @@ step_stage() {
 # The server record (data-model.md): what served before the last switch, for rollback,
 # and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
 # and moved into place; read as the settings are, never sourced.
-readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
 declare -A record=()
 read_record() {
   local line key
@@ -909,11 +909,25 @@ graph_state() {
 }
 # Whether this project's graph container runs release $1.
 graph_on() { [ "$(graph_state "$project")" = "reactome/graphdb_readonly:Release$1:true" ]; }
-# Whether the graph is as it was before the switch: this project's container, and the
-# one it was taken from at a hand-over, each as recorded.
+# Whether a graph container ($1) serves as it did ($2, its state before the switch):
+# one that ran runs the same image again; one that did not run (stopped, or none) does
+# not run now, or runs the image it had (next-release.sh's rollback starts the previous
+# release's graph); none recorded for it, it does not run now. next-release.sh stops,
+# never removes, a container it rolls back from.
+served_as_before() {
+  local now before="$2"
+  now="$(graph_state "$1")"
+  case "$before" in
+    *:true) [ "$now" = "$before" ] ;;
+    *:false) [ "$now" = none ] || [[ $now == *:false ]] || [ "${now%:*}" = "${before%:*}" ] ;;
+    *) [ "$now" = none ] || [[ $now == *:false ]] ;;
+  esac
+}
+# Whether the graph serves as it did before the switch: this project's container, and
+# the one it was taken from at a hand-over (as the record names it).
 graph_back() {
-  [ "$(graph_state "$project")" = "${record[graph_before]-}" ] &&
-    { [ -z "$from_project" ] || [ "$(graph_state "$from_project")" = "${record[graph_from_before]-}" ]; }
+  served_as_before "$project" "${record[graph_before]-none}" &&
+    { [ -z "${record[graph_from]-}" ] || served_as_before "${record[graph_from]}" "${record[graph_from_before]-none}"; }
 }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
@@ -980,6 +994,7 @@ step_switch() {
       [previous_java_library]=''
       [previous_pdf_export]=''
       [graph_before]="$(graph_state "$project")"
+      [graph_from]="$from_project"
       [graph_from_before]=''
     )
     [ -z "$from_project" ] || record[graph_from_before]="$(graph_state "$from_project")"
