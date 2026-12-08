@@ -207,8 +207,8 @@ record_running() {
   } > "$RUNNING.new" && mv "$RUNNING.new" "$RUNNING" || die "could not write $RUNNING"
 }
 # Whether $1 (a compose service, or tomcat) ran when the switch began. Without a record of
-# this release's switch (a rollback on its own, or one left by another release's), whether
-# it runs now.
+# this release's switch (a rollback after a switch that ended, or a record another
+# release's switch left), whether it runs now.
 was_running() {
   if grep -qx "release=$release" "$RUNNING" 2>/dev/null; then
     grep -qx "$1" "$RUNNING"
@@ -393,6 +393,10 @@ status() {
     note "before the last switch (moved on the next switch, rollback or cleanup): $(tr '\n' ' ' < "$OLD_STATE")"
   elif [ -d "$(dirname "$STATE")" ] && [ ! -r "$(dirname "$STATE")" ]; then
     note "the record of what served before is root's: run check with sudo to see it"
+  fi
+  if [ -f "$RUNNING" ]; then
+    note "a switch left a record of what ran when it began ($(tr '\n' ' ' < "$RUNNING")):"
+    note "switch or rollback for that release restarts what it names; cleanup removes it"
   fi
   download_status || true
   return 0

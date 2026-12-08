@@ -1160,6 +1160,29 @@ describe('the switch before the stack runs', () => {
     expect(existsSync(join(scratch, 'state.running'))).toBe(false);
   });
 
+  it('clears caches without ever pulling, and keeps no record when there is nothing to go back to', () => {
+    const switched = run('switch');
+    at(switched.calls, /^docker run --rm --pull never .*:\/cache /);
+    const nothing = run(
+      'rollback',
+      { STUB_NEO4J_ACTIVE: '0', STUB_PREV_IMAGE: '0' },
+      'host_neo4j=inactive\nprevious_release=97\n',
+      false,
+      () => writeFileSync(join(scratch, 'state.running'), 'release=98\ncontent-node\n')
+    );
+    expect(nothing.status).toBe(1);
+    expect(existsSync(join(scratch, 'state.running'))).toBe(false);
+  });
+
+  it('check names a record a switch left', () => {
+    const { stdout } = run('check', {}, undefined, false, () =>
+      writeFileSync(join(scratch, 'state.running'), 'release=98\nrender\n')
+    );
+    expect(stdout).toMatch(
+      /a switch left a record of what ran when it began \(release=98 render \)/
+    );
+  });
+
   it("ignores another release's record of what ran", () => {
     const { status, calls } = run(
       'rollback',
