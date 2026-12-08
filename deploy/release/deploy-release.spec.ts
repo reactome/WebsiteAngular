@@ -101,8 +101,10 @@ const stubs: Record<string, string> = {
     '    [ -f "$images/$ref" ] || exit 1',
     '    if [ "$4" = "{{.Id}}" ]; then cut -d" " -f1 "$images/$ref"; elif [ "$3" = -f ]; then cat "$images/$ref"; fi',
     '    exit 0 ;;',
-    '  "inspect -f") [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
-    '  "restart --") exit 0 ;;',
+    // The graph's container: the image the fake next-release.sh last left it on.
+    '  "inspect -f") if [[ $3 == *Config.Image* ]]; then [ -f "$scratch/graph-image" ] && echo "$(cat "$scratch/graph-image") true"; exit $?; fi',
+    '    [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
+    '  "restart --") [ -z "${STUB_RESTART_FAILS:-}" ]; exit $? ;;',
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     '  "pull --quiet")',
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
@@ -378,7 +380,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;; switch) exit "\${STUB_GRAPH_FAILS:-0}" ;; esac\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph-image'; fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  rollback) echo reactome/graphdb_readonly:Release98 > '${scratch}/graph-image' ;;\nesac\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -1400,6 +1402,7 @@ function serveOld({ stage = true } = {}): void {
   symlinkSync(oldTree, checkout);
   writeFileSync(join(oldTree, '.env'), OLD_ENV);
   writeFileSync(join(scratch, 'answers'), '98');
+  writeFileSync(join(scratch, 'graph-image'), 'reactome/graphdb_readonly:Release98\n');
   rmSync(join(state, 'record'), { force: true });
   for (const name of readdirSync(state))
     if (/^previous-.*\.env$/.test(name)) rmSync(join(state, name), { force: true });
@@ -1612,11 +1615,75 @@ describe('switch and rollback (T020)', () => {
     );
   });
 
-  it('asks next-release.sh to roll back a graph switch that failed other than by refusing', () => {
+  it('asks next-release.sh to roll back a failed graph switch only if it left the graph moved', () => {
     serveOld();
-    const { status, calls } = step('switch', { STUB_GRAPH_FAILS: '1' });
-    expect(status).toBe(1);
-    expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(1);
+    const moved = step('switch', { STUB_GRAPH_FAILS: '1', STUB_GRAPH_MOVED: '1' });
+    expect(moved.status).toBe(1);
+    expect(moved.calls.filter((call) => call.startsWith('next-release.sh rollback'))).toHaveLength(
+      1
+    );
+    serveOld();
+    const unmoved = step('switch', { STUB_GRAPH_FAILS: '1' });
+    expect(unmoved.status).toBe(1);
+    expect(unmoved.calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+  });
+
+  it('never rolls the graph back after a site-only release, whose graph never moved', () => {
+    serveOld();
+    // Release 99's graph already serves, from a tree naming it: only the site changes.
+    writeFileSync(join(scratch, 'answers'), '99');
+    writeFileSync(join(scratch, 'graph-image'), 'reactome/graphdb_readonly:Release99\n');
+    writeFileSync(join(oldTree, 'docker-compose.yml'), COMPOSE_99);
+    try {
+      expect(step('switch').status).toBe(0);
+      expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\ngraph=\n');
+      const { status, stdout, calls } = step('rollback');
+      expect(status, stdout).toBe(0);
+      expect(calls.filter((call) => call.startsWith('next-release.sh rollback'))).toEqual([]);
+    } finally {
+      writeFileSync(
+        join(oldTree, 'docker-compose.yml'),
+        COMPOSE_99.replace('Release99', 'Release98')
+      );
+    }
+  });
+
+  it('finishes a switch whose beta restart failed, saying so; fails a rollback whose beta restart failed', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}BETA_PROJECT=beta\n`);
+    mkdirSync(join(scratch, 'running'), { recursive: true });
+    writeFileSync(join(scratch, 'running', 'beta-content-node-1'), '');
+    const switched = step('switch', { STUB_RESTART_FAILS: '1' });
+    expect(switched.status, switched.stdout).toBe(0);
+    expect(switched.stdout).toContain("beta's graph readers are not all restarted");
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\nstate=switched\n');
+    const rolled = step('rollback', { STUB_RESTART_FAILS: '1' });
+    expect(rolled.status, rolled.stdout).toBe(1);
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('\nstate=rolling-back\n');
+  });
+
+  it('restarts Tomcat on a rollback only after the analysis links are moved back', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    const { calls } = step('rollback');
+    const tomcat = calls.lastIndexOf('systemctl restart -- tomcat9');
+    const solr = calls.lastIndexOf('systemctl restart -- solr');
+    expect(tomcat).toBeGreaterThan(solr);
+    expect(solr).toBeGreaterThanOrEqual(0);
+  });
+
+  it('refuses (66) to call a release staged that serves from a commit naming another graph', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    settle(STAGE_SETTINGS);
+    writeFileSync(join(tree, 'docker-compose.yml'), COMPOSE_99.replace('Release99', 'Release98'));
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(66);
+      expect(stdout).toContain('does not name graph release 99');
+    } finally {
+      writeFileSync(join(tree, 'docker-compose.yml'), COMPOSE_99);
+    }
   });
 
   it('rolls the graph back with the copy that switched it, through CHECKOUT, before moving it back', () => {

@@ -865,10 +865,12 @@ roll_back() {
   if [ -f "$kept" ] && [ -d "${record[previous_tree]}" ]; then
     cp -- "$kept" "${record[previous_tree]}/.env" || ok=''
   fi
-  # The graph first, only if this switch started its switch (next-release.sh's own
-  # record could otherwise send it to an older release), by the copy that switched it,
-  # through CHECKOUT pointed at that tree again: one project folder for every compose run.
-  if [ "${record[graph]-}" = started ]; then
+  # The graph first, by the copy that switched it, through CHECKOUT pointed at that tree
+  # again (one project folder for every compose run), and only if it moved: this switch
+  # started the graph's switch, to another release than served, and the graph serves
+  # that release now. Otherwise next-release.sh's own record, left from an earlier
+  # switch, could send it to an older release, or have nothing to go back to.
+  if [ "${record[graph]-}" = started ] && graph_on "${record[release]}"; then
     if relink "$checkout" "${record[tree]}" && next_release rollback; then
       record[graph]=''
       write_record
@@ -884,6 +886,7 @@ roll_back() {
   systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
   up_and_answering "${record[previous_release]}" || ok=''
   restart_beta || ok=''
+  [ "${record[graph]-}" != started ] || graph_on "${record[release]}" || record[graph]=''
   if [ -n "$ok" ]; then
     record[state]=rolled-back
     write_record
@@ -899,6 +902,12 @@ roll_back() {
 # record never pairs with another switch's copy.
 kept_env() { printf '%s/previous-%s-%s.env' "$state" "${record[release]}" "${record[commit]}"; }
 
+# Whether this project's graph container runs release $1.
+graph_on() {
+  [ "$(docker inspect -f '{{.Config.Image}} {{.State.Running}}' -- "$project-graphdb-1" 2>/dev/null)" = \
+    "reactome/graphdb_readonly:Release$1 true" ]
+}
+
 # A value recorded must read back: a link target the record cannot hold is refused before
 # anything moves, rather than leaving a record no rollback can read.
 recordable() {
@@ -910,7 +919,7 @@ recordable() {
 }
 
 step_switch() {
-  local staged_commit staged_tag folder previous code service
+  local staged_commit staged_tag folder previous service
   read_settings
   verify_release
   switch_settings
@@ -994,18 +1003,15 @@ step_switch() {
     fail 'the switch failed, and was rolled back'
   fi
   say 'checkout, images, search index, analysis files and current links moved'
-  record[graph]=started
-  write_record
-  code=0
-  next_release switch || code=$?
-  if [ "$code" -ne 0 ]; then
-    # Exit 2: next-release.sh refused and changed nothing, so it is not asked to roll
-    # back. Any other failure: it went back by itself, or tried to; asked again (its
-    # rollback is safe to repeat), so a graph left on the release is not missed.
-    if [ "$code" -eq 2 ]; then
-      record[graph]=''
-      write_record
-    fi
+  # The graph's switch marked as started only when it moves the graph to another
+  # release: a site-only release leaves the graph where it is, and no rollback of it
+  # may ask next-release.sh to move it. Whether a failed switch left it moved is read
+  # from the graph itself at the rollback (graph_on), not from next-release.sh's exit.
+  if [ "${record[previous_release]-}" != "$release" ]; then
+    record[graph]=started
+    write_record
+  fi
+  if ! next_release switch; then
     say 'the graph did not switch: rolling back'
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
@@ -1016,7 +1022,8 @@ step_switch() {
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
   fi
-  restart_beta
+  # beta not restarting does not undo dev's switch, which worked: said, for a person.
+  restart_beta || say "beta's graph readers are not all restarted: restart them by hand"
   record[state]=switched
   write_record
   say "serving $release ${record[image_tag]}"
