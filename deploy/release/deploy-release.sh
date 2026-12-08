@@ -178,11 +178,14 @@ git_() {
 #   1. main fetched, and its tools/release-check/manifest.ts taken;
 #   2. the commit the manifest names, read only from the one line a manifest as written
 #      has for it (40 hex characters, nothing else), fetched and refused unless it is on
-#      main's history: no image is pulled or run for a commit main's review never saw;
+#      main's history and its deploy-release.sh is this installed copy, byte for byte:
+#      no image is pulled or run for a commit main's review never saw, nor for one
+#      whose deploy script is not the one installed here;
 #   3. content-node's image at that commit's tag, pulled from REGISTRY if it is not here,
 #      refused unless its revision label is that commit, and run by its id;
-#   4. the validator in it; then the commit it printed must be the one the image was
-#      chosen by, and only what it printed is read from there on.
+#   4. the validator in it, as nobody; then the commit it printed must be the one the
+#      image was chosen by, and only what it printed is read from there on. An image
+#      this step pulled is removed again if the manifest is refused.
 verify_release() {
   local repository work problems line code=0 installed_sum commit_sum named image id label
   need target TARGET '^(dev|production)$'
@@ -192,7 +195,8 @@ verify_release() {
   need repository REPOSITORY '^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$'
   # Where the published images are (compose's REGISTRY): a registry's host and the path
   # under it, lower case, no tag, no trailing slash.
-  need registry REGISTRY '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]+)?(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
+  # The host has a dot or a port, so docker never reads it as an account on Docker Hub.
+  need registry REGISTRY '^([a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?|[a-z0-9-]+:[0-9]+)(/[a-z0-9]+([._-][a-z0-9]+)*)+$'
   # s3://<bucket>/<release prefix>, no trailing slash: the manifest's keys lie under the
   # prefix, the bucket's part of the address only.
   need s3 S3_PREFIX '^s3://[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'
@@ -236,6 +240,17 @@ verify_release() {
     refuse 66 "commit $named is not on main's history"
   say "commit $named is on main"
 
+  # The installed copy is the commit's (FR-016): a change to this script, which decides
+  # what the key may ask for, reaches a server only by a person installing it. Checked
+  # before any image: only a commit whose script is the installed one, byte for byte,
+  # chooses an image to pull and run, not any commit main ever had.
+  installed_sum="$(sha256sum <"$INSTALLED" | cut -c1-64)" || fail 'cannot read the installed script'
+  commit_sum="$(git_ show "$named:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
+    refuse 65 "commit $named has no deploy/release/deploy-release.sh"
+  [ "$installed_sum" = "$commit_sum" ] ||
+    refuse 65 "the installed script is not commit $named's: install deploy/release/deploy-release.sh from it (deploy/release/README.md)"
+  say 'the installed script is the commit'"'"'s'
+
   # The release's content-node image, at the commit's tag: the one here, else pulled
   # from the registry. Run by the id inspected, so a tag moved between the two is not
   # what runs; and only if the image says it was built from that commit (publish-images
@@ -243,6 +258,9 @@ verify_release() {
   image="$registry/content-node:$named"
   if ! docker image inspect -- "$image" >/dev/null 2>&1; then
     docker pull --quiet -- "$image" >/dev/null 2>&1 || fail "could not pull content-node's image at commit $named"
+    # Removed again if the manifest is then refused (finish): a manifest naming one main
+    # commit after another must not fill the disk with their images.
+    pulled_image="$image"
   fi
   read -r id label < <(docker image inspect -f '{{.Id}} {{index .Config.Labels "org.opencontainers.image.revision"}}' -- "$image" 2>/dev/null) ||
     fail "could not read content-node's image at commit $named"
@@ -255,8 +273,11 @@ verify_release() {
   # options. It accepts the manifest only byte for byte as written and prints it. Only
   # what it prints is read from here on: JSON read any other way can differ from what
   # was checked (a key given twice, a number written otherwise).
+  # As nobody: the folder and the two files it reads opened to it (the manifest is not
+  # secret), nothing else of the host's.
+  chmod 0755 -- "$work" && chmod 0644 -- "$work/manifest.ts" "$work/manifest.json" || fail 'cannot open the check'"'"'s files to it'
   docker run --rm --pull never --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
-    --pids-limit 64 --memory 512m --user 0:0 --entrypoint node --env NODE_OPTIONS= -v "$work:/m:ro" "$id" \
+    --pids-limit 64 --memory 512m --user 65534:65534 --entrypoint node --env NODE_OPTIONS= -v "$work:/m:ro" "$id" \
     /m/manifest.ts validate /m/manifest.json --release "$release" --target "$target" --prefix "$prefix" \
     >"$work/checked.json" 2>"$work/problems" || code=$?
   if [ "$code" -ne 0 ]; then
@@ -264,26 +285,23 @@ verify_release() {
     # The validator's words, which quote the manifest: printable characters only, so a
     # manifest cannot write lines of its own into the caller's log.
     problems="$(LC_ALL=C tr -cd '[:print:]\n' <"$work/problems" | grep '^manifest: ' | head -20 | cut -c1-300 || true)"
+    # Node exits 1 for any uncaught error too (a newer validator than this node can
+    # strip, say): with no problem named, it is the check that failed, not the manifest.
+    [ -n "$problems" ] || fail "the manifest's check failed without naming a problem (exit 1)"
     while IFS= read -r line; do say "$line"; done <<<"$problems"
     refuse 66 "the manifest for release $release ($target) is not one"
   fi
   manifest="$(cat -- "$work/checked.json")"
+  # Checked: the image is the release's, kept for stage.
 
   # The commit, from the checked text: the one top-level line JSON.stringify writes,
   # which must be the commit the image was chosen by (and main's history checked for).
   commit="$(sed -nE 's/^  "commit": "([0-9a-f]{40})",?$/\1/p' <<<"$manifest")"
   [[ $commit =~ ^[0-9a-f]{40}$ ]] || refuse 66 'the checked manifest names no commit'
   [ "$commit" = "$named" ] || refuse 66 "the checked manifest names commit $commit, not the $named its check ran at"
+  pulled_image=''
   say "manifest: $target, commit $commit"
 
-  # The installed copy is the commit's (FR-016): a change to this script, which decides
-  # what the key may ask for, reaches a server only by a person installing it.
-  installed_sum="$(sha256sum <"$INSTALLED" | cut -c1-64)" || fail 'cannot read the installed script'
-  commit_sum="$(git_ show "$commit:deploy/release/deploy-release.sh" 2>/dev/null | sha256sum | cut -c1-64)" ||
-    refuse 65 "commit $commit has no deploy/release/deploy-release.sh"
-  [ "$installed_sum" = "$commit_sum" ] ||
-    refuse 65 "the installed script is not commit $commit's: install deploy/release/deploy-release.sh from it (deploy/release/README.md)"
-  say 'the installed script is the commit'"'"'s'
 }
 
 step_check() {
@@ -605,12 +623,14 @@ finish() {
   local status=$?
   log "$release $step: exit $status"
   if [[ $workdir == /*/deploy-release.?????????? ]] && [ ! -L "$workdir" ]; then rm -rf -- "$workdir"; fi
+  if [ -n "$pulled_image" ]; then docker image rm -- "$pulled_image" >/dev/null 2>&1 || true; fi
   exit "$status"
 }
 
 release=''
 step=''
 workdir=''
+pulled_image=''
 manifest=''
 commit=''
 # The settings and what verify_release and stage find, for the steps after them.
