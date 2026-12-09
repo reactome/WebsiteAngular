@@ -85,6 +85,7 @@ import { PhoneService } from '../shared/phone/phone';
 import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { SheetSummaryComponent } from './sheet-summary/sheet-summary.component';
 
 const DETAIL_MIN_HEIGHT = 0;
 
@@ -93,6 +94,12 @@ const DETAIL_MIN_HEIGHT = 0;
  * phone's sheet at half. The others are defaults the panel writes itself.
  */
 const CHOSEN_TABS: ReadonlySet<string> = new Set(['molecule', 'expression', 'download', 'legend']);
+
+/**
+ * How long the sheet takes to rise, in ms: angular-split's transition (0.3 s)
+ * and a frame or two for the views to learn their new size.
+ */
+const SHEET_SETTLE_MS = 400;
 
 /** How far a finger on the sheet's handle moves before it drags rather than taps, in px. */
 const SHEET_TAP_SLOP = 6;
@@ -142,6 +149,7 @@ const DROPDOWN_DURATION = 500;
     DividerDirective,
     MatDivider,
     CdkTrapFocus,
+    SheetSummaryComponent,
   ],
 })
 @UntilDestroy()
@@ -334,6 +342,8 @@ export class ViewportComponent {
 
   /** The view whose edge legend the menu's Legend slides with a mouse: none on the overview. */
   private readonly ehld = viewChild(EhldComponent);
+  /** The overview, which the sheet's Up a level asks (spec 034, T030). */
+  protected readonly reacfoam = viewChild(ReacfoamComponent);
   private readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
 
   /**
@@ -460,16 +470,33 @@ export class ViewportComponent {
    * would otherwise always open the sheet at half.
    */
   private readonly tabInLink = CHOSEN_TABS.has(untracked(this.state.tab) ?? '');
+  /** Whether it named a selection, which the sheet then shows as a tap would (T029). */
+  private readonly selectionInLink = untracked(this.state.select) !== null;
   /**
    * On a phone the details panel is a bottom sheet (spec 034, T028, FR-024):
    * the height it rests at. Peek to begin with, and again whenever the width
-   * comes back to a phone's; half for a link that names a tab, which is there
-   * to be read.
+   * comes back to a phone's; half for a link that names a tab or a
+   * selection, which is there to be read.
    */
   readonly sheet = linkedSignal<boolean, SheetHeight>({
     source: this.isPhone,
-    computation: (_phone, previous) => (previous === undefined && this.tabInLink ? 'half' : 'peek'),
+    computation: (_phone, previous) =>
+      previous === undefined && (this.tabInLink || this.selectionInLink) ? 'half' : 'peek',
   });
+  /**
+   * The selection the sheet tells of (T029, FR-024): what is selected, once
+   * loaded, and not the pathway itself, which the top bar names.
+   */
+  readonly sheetSelection = computed(() => {
+    const selected = this.state.select();
+    const obj = this.dataState.selectedElement();
+    if (selected === null || !obj || this.dataState.selectedElementLoading()) return undefined;
+    return obj.stId === this.pathwayId() ? undefined : obj;
+  });
+  /** The sheet's handle: the selection's name, or with none the pathway's. */
+  readonly sheetTitle = computed(
+    () => this.sheetSelection()?.displayName ?? this.title() ?? 'Pathway Browser'
+  );
   /** Each of the sheet's heights as a share of the height under the top bar. */
   readonly sheetShares = computed(() => sheetShares(this.contentHeight()));
   /** While a finger drags the sheet, which follows it without easing. */
@@ -499,6 +526,7 @@ export class ViewportComponent {
   );
 
   readonly diagram = viewChild(DiagramComponent);
+  private keepInViewTimer?: ReturnType<typeof setTimeout>;
   readonly content = viewChild.required<ElementRef<HTMLDivElement>>('content');
   private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
   private readonly leftTop = viewChild.required<ElementRef<HTMLDivElement>>('leftTop');
@@ -581,6 +609,32 @@ export class ViewportComponent {
         this.sheetDragging.set(false);
       });
     });
+    // On a phone a selection raises the sheet to half, where it is told of,
+    // and clearing it lowers the sheet again (T029, FR-025): a tap on a
+    // molecule, a section or a pathway, or on empty space, and a choice in the
+    // drawer. Only a change does: what the address held on arrival is the
+    // sheet's first height's to show.
+    let lastSelected = untracked(this.state.select);
+    effect(() => {
+      const selected = this.state.select();
+      if (selected === lastSelected) return;
+      lastSelected = selected;
+      untracked(() => {
+        if (!this.isPhone()) return;
+        if (selected !== null && this.sheet() === 'peek') {
+          this.sheet.set('half');
+          // Once the sheet has risen, what was tapped may be under it.
+          clearTimeout(this.keepInViewTimer);
+          this.keepInViewTimer = setTimeout(() => {
+            this.diagram()?.keepSelectionInView();
+            this.ehld()?.keepSelectionInView();
+          }, SHEET_SETTLE_MS);
+        } else if (selected === null && this.sheet() === 'half') {
+          this.sheet.set('peek');
+        }
+      });
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.keepInViewTimer));
     // An analysis's results get room: at a fifth of a laptop's height its
     // table showed its header and one row (second UI review). Not when the
     // reader has sized the panel. A phone too: its panel is the same split, and

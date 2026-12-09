@@ -4,10 +4,17 @@
     Explore pathways through beautifully illustrated, textbook-style overviews — designed to show how major biological
     mechanisms fit together.
     @if (touch()) {
-      <!-- Only what a finger can do today (spec 034, FR-009): a tap does not
-           select a section yet. -->
+      <!-- Only what a finger can do (spec 034, FR-009): a tap selects a
+           section since T029, a second opens it since T030; Open diagram is
+           the phone's sheet's. -->
       <ul>
         <li><b>Pinch to zoom, drag to move.</b></li>
+        <li><b>Tap a section</b> to see what it does.</li>
+        @if (phone()) {
+          <li><b>Tap it again</b>, or <b>Open diagram</b> in the panel, to dive into the detailed diagram.</li>
+        } @else {
+          <li><b>Tap it again</b> to dive into the detailed diagram.</li>
+        }
         <!-- The sheet is a phone's alone (spec 034, T028). -->
         @if (phone()) {
           <li><b>Swipe this panel</b> up to read more, or down to see the whole illustration.</li>
@@ -64,11 +71,15 @@
   <h3><mat-icon fontSet="symbols" class="heading-icon">search</mat-icon> Explore Reactome Pathways</h3>
   Discover all pathways in a dynamic Voronoi map — each cell scaled by its molecular content.
   @if (touch()) {
-    <!-- Only what a finger can do today (spec 034, FR-009): the way back out
-         and into a pathway's diagram come later. Fit is a phone's alone. -->
+    <!-- Only what a finger can do (spec 034, FR-009): Up a level and Open
+         diagram are the phone's sheet's (T030), and Fit a phone's alone. -->
     <ul>
       <li><b>Pinch and drag</b> to explore.</li>
       <li><b>Tap</b> a pathway to select it.</li>
+      @if (phone()) {
+        <li><b>Up a level</b> in the panel takes you back out.</li>
+        <li><b>Open diagram</b> in the panel for the step-by-step view.</li>
+      }
       @if (phoneControls()) {
         <li><b>Fit</b> resets the view.</li>
       }
