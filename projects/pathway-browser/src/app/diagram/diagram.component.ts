@@ -75,6 +75,7 @@ import type { EntityPopupTab, EntityPopupTarget } from './entity-popup/entity-po
 import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
 import { FitButtonComponent } from './fit-button/fit-button.component';
+import { TouchHintComponent } from './touch-hint/touch-hint.component';
 import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
@@ -134,6 +135,7 @@ function isTouch(event: cytoscape.EventObject): boolean {
     AnalysisLegendComponent,
     EntityPopupComponent,
     FitButtonComponent,
+    TouchHintComponent,
   ],
 })
 export class DiagramComponent implements AfterViewInit, OnDestroy {
