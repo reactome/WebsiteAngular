@@ -13,7 +13,8 @@ import { DESKTOP, PHONE, phone } from './support/phone';
 // move the illustration and the overview since T024 (phone-controls.spec.ts),
 // which also gave a phone the Fit button the overview's last sentence names.
 // T025 gave a phone the pathway list's drawer and T023 its menu, which the
-// diagram's last two sentences name.
+// diagram's next two sentences name, and T028 the details' sheet, which each
+// view's last sentence names.
 // The sentences for the rest come with the stories that make them work.
 
 const LOAD = 90_000;
@@ -35,6 +36,7 @@ const DIAGRAM: View = {
     'Tap a molecule or reaction: it is highlighted and its details open in this panel. Tap empty space to clear.',
     'Open the pathway list to find another pathway, or a reaction in this one.',
     'Analyse, compare, download are in the menu at the top right.',
+    'Swipe this panel up to read more, or down to see the whole diagram.',
   ],
   mouse: [
     'Drag to move around the pathway map.',
@@ -49,7 +51,12 @@ const OVERVIEW: View = {
   name: 'the overview',
   url: '/PathwayBrowser?tab=info',
   heading: 'Explore Reactome Pathways',
-  touch: ['Pinch and drag to explore.', 'Tap a pathway to select it.', 'Fit resets the view.'],
+  touch: [
+    'Pinch and drag to explore.',
+    'Tap a pathway to select it.',
+    'Fit resets the view.',
+    'Swipe this panel up to read more, or down to see the whole map.',
+  ],
   mouse: [
     'Drag & zoom to explore.',
     'Click to select a pathway.',
@@ -65,7 +72,10 @@ const VIEWS: readonly View[] = [
     name: 'an illustration',
     url: '/PathwayBrowser/R-HSA-1640170?tab=info',
     heading: 'EHLD: The Big Picture of Biology',
-    touch: ['Pinch to zoom, drag to move.'],
+    touch: [
+      'Pinch to zoom, drag to move.',
+      'Swipe this panel up to read more, or down to see the whole illustration.',
+    ],
     mouse: [
       'Drag to navigate across the biological landscape.',
       'Zoom in to focus on specific mechanisms or sub-pathways.',
@@ -79,9 +89,10 @@ const VIEWS: readonly View[] = [
 
 /**
  * The sentences that name a phone's controls (FR-009): Fit (FR-021), the
- * pathway list's drawer (FR-022) and the bar's menu (FR-019).
+ * pathway list's drawer (FR-022), the bar's menu (FR-019) and the details'
+ * sheet (FR-024).
  */
-const PHONE_CONTROLS = /^(Fit|Open the pathway list|Analyse, compare, download)\b/;
+const PHONE_CONTROLS = /^(Fit|Open the pathway list|Analyse, compare, download|Swipe this panel)\b/;
 const wideTouch = (view: View) => view.touch.filter((sentence) => !PHONE_CONTROLS.test(sentence));
 
 /** What a mouse has and a finger has not. */

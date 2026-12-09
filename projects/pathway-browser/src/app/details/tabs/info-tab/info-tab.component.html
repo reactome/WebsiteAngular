@@ -8,6 +8,10 @@
            select a section yet. -->
       <ul>
         <li><b>Pinch to zoom, drag to move.</b></li>
+        <!-- The sheet is a phone's alone (spec 034, T028). -->
+        @if (phone()) {
+          <li><b>Swipe this panel</b> up to read more, or down to see the whole illustration.</li>
+        }
       </ul>
     } @else {
       <ul>
@@ -36,6 +40,7 @@
         @if (phone()) {
           <li><b>Open the pathway list</b> to find another pathway, or a reaction in this one.</li>
           <li><b>Analyse, compare, download</b> are in the menu at the top right.</li>
+          <li><b>Swipe this panel</b> up to read more, or down to see the whole diagram.</li>
         }
       </ul>
     } @else {
@@ -66,6 +71,9 @@
       <li><b>Tap</b> a pathway to select it.</li>
       @if (phoneControls()) {
         <li><b>Fit</b> resets the view.</li>
+      }
+      @if (phone()) {
+        <li><b>Swipe this panel</b> up to read more, or down to see the whole map.</li>
       }
     </ul>
   } @else {

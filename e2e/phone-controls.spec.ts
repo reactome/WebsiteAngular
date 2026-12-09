@@ -90,6 +90,8 @@ const VIEWS: readonly View[] = [
       // The drawer's and the menu's, which a phone has (T025).
       'Open the pathway list to find another pathway, or a reaction in this one.',
       'Analyse, compare, download are in the menu at the top right.',
+      // The sheet's, which a phone has (T028).
+      'Swipe this panel up to read more, or down to see the whole diagram.',
     ],
   },
   {
@@ -107,7 +109,10 @@ const VIEWS: readonly View[] = [
         if (!matrix) throw new Error('the illustration has no transform');
         return { zoom: matrix.a, x: matrix.e, y: matrix.f };
       }),
-    words: ['Pinch to zoom, drag to move.'],
+    words: [
+      'Pinch to zoom, drag to move.',
+      'Swipe this panel up to read more, or down to see the whole illustration.',
+    ],
   },
   {
     name: 'the overview',
@@ -134,7 +139,12 @@ const VIEWS: readonly View[] = [
         if (!view) throw new Error('no overview');
         return { zoom: view.scale, x: view.x, y: view.y };
       }),
-    words: ['Pinch and drag to explore.', 'Tap a pathway to select it.', 'Fit resets the view.'],
+    words: [
+      'Pinch and drag to explore.',
+      'Tap a pathway to select it.',
+      'Fit resets the view.',
+      'Swipe this panel up to read more, or down to see the whole map.',
+    ],
   },
 ];
 
