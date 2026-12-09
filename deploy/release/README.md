@@ -91,6 +91,7 @@ TARGET=<dev or production>
 STATE_DIR=<the state folder>
 S3_PREFIX=s3://<bucket>/<release prefix>
 REPOSITORY=<this public repository's https:// clone address>
+REGISTRY=<the registry and path the published images are under, as compose's REGISTRY>
 ```
 
 The state folder holds the script's record and its own copy of the repository. It is
@@ -134,6 +135,19 @@ sudo chown -R root:root <checkout>
 sudo chmod -R go-w <checkout>
 ```
 
+`CHECKOUT` in the settings is a link to it, which each switch moves to the release's
+tree in the state folder (§7, §8) and a rollback moves back; compose is run through the
+link, so its containers keep one project folder. Make the link once, root's, in a
+folder writable by no one else:
+
+```sh
+sudo ln -s <checkout> <the serving link>
+```
+
+The search index Solr serves (`SOLR_CORE_DIR`) and the two analysis files Tomcat reads
+(`ANALYSIS_DATA_LINK`, `EXPERIMENTS_LINK`) are links the same way: make each a link to
+what serves now before the first switch.
+
 `check` does not touch the checkout. It fetches `main` and the commit into a bare
 repository of its own, in the state folder (§6): git, run as root in a repository
 another account could write, would take that account's configuration, hooks and
@@ -145,31 +159,208 @@ replaced objects as its own, and with them its word for what `main` is.
    AWS command line (the server's instance role; no key on the server).
 2. Fetches `main` into its own repository in the state folder (made on first use; it
    refuses one with anything in it another account owns or can write, and reads no
-   system or global git configuration, hook, replace ref or graft), and checks the
-   manifest with `main`'s
-   `tools/release-check/manifest.ts`, in the `node:24` image (the services' base image,
-   on the server once pdf-export is built; pulled by its tag otherwise), with no network. The validator takes the manifest only byte
-   for byte as written and prints it; the script reads only what it printed.
-3. Fetches the manifest's commit and refuses it (exit 66) unless it is on `main`'s history:
-   a pull request's head, which the repository serves by id, is refused.
+   system or global git configuration, hook, replace ref or graft), and takes `main`'s
+   `tools/release-check/manifest.ts` from it: never the checkout's, and never the
+   commit's, which is not yet known to be on `main`.
+3. Reads the commit the manifest names, from the one line a manifest as written has for
+   it (else exit 66), fetches it, and refuses it (exit 66) unless it is on `main`'s
+   history: a pull request's head, which the repository serves by id, is refused, and no
+   image is pulled or run for it.
 4. Compares its own bytes with the commit's `deploy/release/deploy-release.sh`, and
-   refuses (exit 65) if they differ (§7).
+   refuses (exit 65) if they differ (§8). So only a commit whose script is the installed
+   copy, byte for byte, chooses an image to pull and run.
+5. Checks the manifest with that validator, run on the node of the release's own
+   content-node image at the commit's tag, `<REGISTRY>/content-node:<commit>` (the image
+   `stage` pulls for the commit; pulled here if the server does not have it yet, and
+   removed again if the manifest is then refused). `REGISTRY` must be the `.env`'s
+   `REGISTRY`, which compose pulls from. The image is refused (exit 66) unless its
+   revision label is that commit, a check that the tag and the image agree, not proof of
+   where the image came from (anyone who can tag images here could set the label). It
+   is run by its id, as nobody: the file mounted read-only, with no network, a read-only
+   root, every capability dropped, no new privileges, and neither the image's entry point
+   nor its node options. The validator takes the manifest only byte for byte as written
+   and prints it; the script reads only what it printed, and refuses it (exit 66) unless
+   the commit printed is the one the image was chosen by. A check that fails without
+   naming a problem fails the step (exit 1) rather than refusing the manifest.
+
+Then the disk: what `stage` will add against what is free, refused (exit 67, saying
+both in bytes and GB) when it would not fit. The need is what the release on the stack
+took, as Docker and the disk report it: the stack's published images at its tag, its two
+builds and its graph's read-only image (each image once by id; images sharing layers
+are each counted whole, so the need errs large), and its graph's volume; plus the
+manifest's files (each archive as much as the same kind took unpacked for that release,
+else three times its size, and the largest file once more while it is downloaded), all
+times `DISK_MARGIN` (from 1 up; 1.2 unless set). Where no release is on the stack yet,
+`BASE_NEED_BYTES` (what a release's images and graph took on dev's host) stands in for
+the images and graph. Docker's folder and `RELEASES_DIR` are counted together when on
+one device, else each against its own. What this release's stage recorded done (its
+images at the commit, its graph, each file) is not counted again. What cannot be measured
+fails the step (exit 1) rather than counting as nothing. Not counted, and left to the
+margin: the tree and git's objects in the state folder, and docker's build cache. So
+`check` needs `COMPOSE_PROJECT` and `RELEASES_DIR` too.
 
 `stage` does the same first.
 
-## 7. Updating the installed copy (exit 65)
+## 7. What `stage` does, and what it needs
 
-`refused: the installed script is not commit <commit>'s` means the script changed on
-`main` since it was installed here. A change to it changes what the key can make root
-do, so it reaches a server only through a person:
+Everything the release needs on the server, while what serves serves on: it starts,
+stops and restarts nothing, and moves no link a service reads. Each part already done is
+said so and skipped, so a `stage` run again (after a failure, say) picks up where it
+stopped. Its settings, besides `check`'s:
+
+```text
+CHECKOUT=<the serving checkout>
+COMPOSE_PROJECT=<its compose project>
+RELEASES_DIR=<where release-numbered folders are unpacked>
+CONTENT_NODE_ENV_FILE=<the graph credentials file>
+SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>
+```
+
+`RELEASES_DIR` is root's and writable by no one else, as the state folder is.
+
+1. **The tree.** A worktree at the commit, made by git in the script's own repository in
+   the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:
+   another account may be able to write that, and git run as root there takes its
+   configuration and hooks as root's. One changed since it was made is made again. The
+   commit's `docker-compose.yml` must name graph release `<NN>` (else exit 66).
+2. **Its settings.** The serving checkout's `.env`, with `IMAGE_TAG` set to the manifest's
+   tag and `RELEASE_FILES_DIR` and `DIAGRAM_FILES_DIR` to the release's folder
+   (`<RELEASES_DIR>/<NN>/files` and its `diagram`), and its `docker-compose.override.yml`
+   (or none, if the checkout has none), copied into the tree. Both must be root's and
+   writable by no one else, and not links (else exit 1): compose, run as root, does what
+   they say. The checkout itself is only read.
+3. **The images.** `docker compose pull --ignore-buildable` in the tree, with the compose
+   files the `.env`'s `COMPOSE_FILE` names (plain, unquoted, colon-separated paths in the
+   tree; any other form, or `COMPOSE_PATH_SEPARATOR`, fails the step), else compose's
+   default; the commit's
+   `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
+   java-library and pdf-export built one at a time under the commit's own name
+   (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
+   under compose's serving name, which only the switch moves.
+4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
+   checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
+   release's folder for its kind: the search index in `<NN>/search` and the release's
+   files in `<NN>/files`, folders of their kinds' owners, unpacked by `tar` running as that
+   owner, never as root; both analysis files in `<NN>/analysis`, a folder root keeps,
+   under their names in S3 (which must differ), each made its owner's in root's download
+   folder and moved in whole. `<NN>` itself is root's alone. The two archives are `.tar`,
+   `.tar.gz` or `.tgz` (else exit 66). `SERVICE_OWNERS` never names root.
+   A file staged before with another checksum is refused (exit 68), as it may be what
+   serves; so is one already there that this script did not stage (a server set up by
+   hand, say): move it away first. All four are checked before any is touched. One a stopped `stage` left half done is made again.
+
+It ends `staged <NN> <tag>`, and records it for the switch.
+
+## 8. What `switch` and `rollback` do
+
+`switch` acts only on a release `stage` finished at the commit the manifest names (else
+exit 68). Its settings, besides `stage`'s:
+
+```text
+SOLR_CORE_DIR=<the link Solr serves its index through>
+SOLR_UNIT=<Solr's unit>
+TOMCAT_UNIT=<Tomcat's unit>
+ANALYSIS_DATA_LINK=<the link the analysis service reads its data through>
+EXPERIMENTS_LINK=<the link it reads the experiments file through>
+ANALYSIS_RESULTS_DIR=<the analysis service's results folder>
+BETA_PROJECT=<dev only: beta's compose project>
+PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
+```
+
+1. It records what serves (the server record in the state folder, root's alone: the
+   tree, the image tag, the release content-node answers, the four links' targets, the
+   releases folder's `current-*` links, java-library's and pdf-export's serving images)
+   and keeps the serving `.env`.
+2. It writes the release's `.env` in its tree (the serving one, with `IMAGE_TAG` and the
+   files folders the release's), moves `CHECKOUT` to the tree, java-library's and
+   pdf-export's serving tags to the commit's builds, the search index and both analysis
+   links to the release's files, and `current-search`, `current-analysis` and
+   `current-files` in `RELEASES_DIR` to the release's folders (beta's `.env` names
+   these); empties the analysis results; restarts Solr.
+3. The commit's `next-release.sh switch` (the graph; it restarts Tomcat and the services
+   that hold the release), then `docker compose up -d` of every service but the graph (which `next-release.sh` alone starts
+   and stops) through `CHECKOUT`, until
+   content-node answers the release.
+4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
+   pdf-export, those that run, and nothing else of beta's.
+
+`CHECKOUT`, `SOLR_CORE_DIR` and both analysis links must be links (else exit 1: one that
+is a file or folder would be replaced, and lost); `CHECKOUT`'s folder must be root's;
+`ANALYSIS_RESULTS_DIR` a real folder at least two levels down. The compose runs and
+`next-release.sh` all go through `CHECKOUT`, so they see one project folder. The switch
+checks that content-node answers the release; the pipeline's smoke tests check the rest.
+
+The record says where the switch stands (`switching`, `switched`, `rolling-back`,
+`rolled-back`) and whether the graph's switch was started. If anything fails once the
+first link has moved, the switch goes back by itself, as `rollback` does, and exits 1. A
+second `switch` after an interruption finishes the same switch; a switch to another
+release or commit while one is not finished is refused (exit 68): roll it back first.
+Restaging the release that serves changes nothing. Production's first move off the old
+stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
+
+`rollback` puts back what the record says served: first the graph, by `next-release.sh
+rollback` from the switched tree, while the graph is not as it was before the switch
+(this project's graph container, and at a hand-over the other project's, compared with
+their state recorded before the switch: one that ran runs the same image again; one that
+did not run does not run, or runs the image it had, unless that is the release switched to).
+A change to the graph's compose definition takes effect at a graph release, when
+`next-release.sh` starts the graph: never at a site-only release. A graph that never had to move (this
+project's container already ran the release: a site-only release) is never asked to
+move; one that moved is asked again at each rollback until it is back. (A host graph database
+is production's first move, T044: a host whose `neo4j` unit is active is not one this
+switch is for.) Read from the
+containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
+nothing; then the kept `.env` (kept per switch in the
+state folder), the links, the images' tags (the images that served are kept under
+`<project>-<service>:before-<commit>` until cleanup), Tomcat and Solr restarted,
+`docker compose up -d`, beta's restarts. Every part is tried; it is recorded as done
+only when all went through, so a rollback that failed part way is done in full by the
+next. A part that fails every time keeps every switch refused: fix the part it names,
+then run `rollback` again. beta not restarting fails a rollback, but not a switch that
+worked: the switch says so, for a person to restart them.
+
+### The long steps, `status` and `cleanup`
+
+`stage`, `switch`, `rollback` and `cleanup` run detached from the connection: the
+request answers `started <step> <NN>` at once, and the step runs in a session of its own,
+so a dropped connection never stops a switch half way. One step runs at a time on a
+server: a lock in the state folder, held for the step's whole length; a request while it
+is held (`check` too) is answered 75, naming the step that runs. `status` is never
+refused: it says what serves (`serving <NN> <tag>`, by the record's state: after a
+rollback, what was put back; an unfinished switch or rollback as such), what is staged
+and not serving (`staged <NN> <tag>`), and the last long step's state (`running`,
+`done`, `failed` with its exit code, or `interrupted` when it is recorded running but
+nothing holds the lock: a reboot, say) and its last lines. A step killed by a signal is
+recorded failed with the signal's code, never done. The steps' own commands' errors
+are kept apart, not in what `status` prints.
+
+`cleanup`, for the release serving only, switched to and finished (else exit 68), once
+a person has accepted it: first the record gives up the rollback (so a cleanup stopped
+part way never leaves a rollback into what it removed); then it removes the earlier
+releases' folders in `RELEASES_DIR` (never one a serving or `current-*` link resolves
+into: beta reads those), their trees and staged records, the builds of other commits and
+the images kept for a rollback, the stack's published images at other tags (only the
+stack's own names; docker keeps one a container uses), and, by `next-release.sh
+cleanup`, the earlier graphs. A release staged after the one serving keeps its folder,
+tree, builds and images, and the graphs are then left as they are.
+
+## 9. Updating the installed copy (exit 65)
+
+`refused: the installed script is not commit <commit>'s` means the commit's
+`deploy/release/deploy-release.sh` is not the installed copy, byte for byte: usually it
+changed on `main` since it was installed here, but an older commit's copy is refused
+too. A change to it changes what the key can make root do, so it reaches a server only
+through a person, and never backwards:
 
 1. read what changed, in a clone of your own (§3):
    `git diff <installed commit> <commit> -- deploy/release/deploy-release.sh`, the
    installed commit being the one whose copy has the installed copy's `sha256sum`;
-2. install the commit's copy as in §3 (the settings stay);
+2. if the commit's copy is newer than the installed one, install it as in §3 (the
+   settings stay); never install an older copy over a newer one: release a newer commit
+   instead;
 3. run the pipeline again.
 
-## 8. Trying it
+## 10. Trying it
 
 From the release server, [quickstart §2](../../specs/035-release-pipeline/quickstart.md):
 `'<NN> status'` answers, the ten hostile forms each exit 64, and the same key from any

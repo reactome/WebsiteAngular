@@ -191,10 +191,11 @@ describe('candidate.conf', () => {
 
 /**
  * ReactomeGSA's four calls are the paths exempt from the rule, and only those,
- * as regular expressions that match the whole path, case and all. They were
- * dev.conf's locations for dev's name before it served a site, which sent
- * them to the analysis service directly; dev.conf is now only its front door
- * (T014).
+ * as regular expressions that match the whole path, case and all. On beta's
+ * host, dev.conf's front door (T014) still sends these four straight to the
+ * analysis service (the owner's decision, 8 Dec 2026), so they keep working
+ * while dev is down; the exemption covers them where dev's nginx serves them
+ * (production's routing, and production itself).
  */
 const GSA_PATHS = [
   '~^/AnalysisService/identifiers/projection$',
@@ -232,6 +233,42 @@ describe('the exemption for ReactomeGSA', () => {
 
   it('keeps MCP’s exemption: its default is mcp-automation-exemption.conf’s answer', () => {
     expect(lines(map ?? '')).toContain('default $automation_exempt_path;');
+  });
+});
+
+describe('dev.conf: ReactomeGSA’s four calls skip dev’s nginx', () => {
+  const dev = read('deploy/nginx/dev.conf');
+  // dev's name's TLS server: the front door.
+  const door =
+    /^server \{\n(?:(?!^\}).*\n)*?\s*listen 443 ssl;\n(?:(?!^\}).*\n)*?\s*server_name dev\.reactome\.org;\n((?:(?!^\}).*\n)*)^\}/m.exec(
+      dev
+    )?.[1] ?? '';
+  const examples = [
+    '/AnalysisService/identifiers/projection',
+    '/AnalysisService/mapping/projection/',
+    '/AnalysisService/import/form',
+    '/AnalysisService/download/T0K3N%3D%3D/result.json',
+  ];
+
+  it('sends each straight to this host’s Tomcat, ahead of the front door', () => {
+    expect(door).toContain('proxy_pass https://candidate;');
+    const locations = lines(door).filter((line) => line.startsWith('location '));
+    for (const path of examples) {
+      const exact = locations.find((line) => line.startsWith(`location = ${path} `));
+      const regex = locations.find((line) => {
+        const m = /^location ~ (\S+) \{/.exec(line);
+        return m?.[1] !== undefined && new RegExp(m[1]).test(path);
+      });
+      const chosen = exact ?? regex;
+      expect(chosen, path).toBeDefined();
+      expect(chosen, path).toContain('proxy_pass http://analysis_direct;');
+    }
+    expect(/^upstream analysis_direct \{[^}]*?server 127\.0\.0\.1:8080;/m.test(dev)).toBe(true);
+  });
+
+  it('sends nothing else for dev’s name to Tomcat', () => {
+    const direct = lines(door).filter((line) => line.includes('analysis_direct'));
+    expect(direct).toHaveLength(4);
   });
 });
 

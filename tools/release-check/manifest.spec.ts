@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -353,6 +353,56 @@ describe('the command line', () => {
       expect(refused.status, variant.slice(0, 80)).toBe(1);
       expect(refused.stderr).toMatch(/is not as written/);
       expect(refused.stdout).toBe('');
+    }
+  });
+});
+
+/**
+ * The deploy script runs this file, taken alone from main, on the node of the
+ * release's content-node image (deploy/release/deploy-release.sh): no package, no
+ * node_modules, no other file of the repository beside it, and no loader. So it
+ * must stay one file plain node runs by stripping its types, importing nothing but
+ * Node's own modules.
+ */
+describe('the file the deploy script runs', () => {
+  const script = join(__dirname, 'manifest.ts');
+  const source = readFileSync(script, 'utf8');
+
+  it("imports Node's own modules and nothing else", () => {
+    // The whole text, comments too: a comment hides nothing from this, and a false
+    // alarm in one is cheaper than a loader missed.
+    const specifiers = [
+      ...source.matchAll(/\bfrom\s*(['"])(.*?)\1/g),
+      ...source.matchAll(/^\s*import\s*(['"])(.*?)\1/gm),
+    ].map((match) => match[2]);
+    expect(specifiers.length).toBeGreaterThan(0);
+    expect(specifiers.filter((specifier) => !specifier?.startsWith('node:'))).toEqual([]);
+    // Nor anything loaded at run time, by a builtin's way round included. A guard
+    // against accidents, not a proof: the run below is the other half.
+    expect(source).not.toMatch(
+      /\bimport\s*\(|\brequire\b|\bcreateRequire\b|\bgetBuiltinModule\b|\bWorker\b|import\.meta\.resolve|node:(module|worker_threads|vm|child_process)\b/
+    );
+  });
+
+  it('runs alone, on plain node, with no option and no other file', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'manifest-alone-'));
+    try {
+      copyFileSync(script, join(dir, 'manifest.ts'));
+      const file = join(dir, 'manifest.json');
+      const text = `${JSON.stringify(written(), null, 2)}\n`;
+      writeFileSync(file, text);
+      const result = spawnSync(
+        process.execPath,
+        [
+          join(dir, 'manifest.ts'),
+          ...['validate', file, '--release', '99', '--target', 'dev', '--prefix', PREFIX],
+        ],
+        { cwd: dir, encoding: 'utf8', env: { PATH: '/usr/bin:/bin' } }
+      );
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe(text);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
     }
   });
 });

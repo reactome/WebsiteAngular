@@ -553,7 +553,8 @@ logs_unchanged() {
 }
 
 # dev.reactome.org on beta's host is only a front door (dev.conf, specs/035
-# T014): every request goes to dev's own nginx on its loopback port, over TLS,
+# T014): every request but ReactomeGSA's four calls (which go straight to this
+# host's Tomcat) goes to dev's own nginx on its loopback port, over TLS,
 # asked under dev's name in SNI and Host alike, with the reader's address (as
 # read from Cloudflare's header) in X-Forwarded-For and nothing a request chose.
 # Run for real, with no network: a stand-in for dev's nginx on that port,
@@ -576,16 +577,24 @@ front_door() {
   docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
   server=$(docker run -d --network "container:$stub" "$@" "$image")
   containers+=("$server")
-  want='host=dev.reactome.org sni=dev.reactome.org fwd=203.0.113.7 cf=203.0.113.7 uri=/AnalysisService/import/form?a=1'
+  want='host=dev.reactome.org sni=dev.reactome.org fwd=203.0.113.7 cf=203.0.113.7 uri=/content/toc?a=1'
   for _ in $(seq 50); do
     got=$(docker exec "$stub" curl -sk -m 5 --interface 173.245.48.1 --resolve dev.reactome.org:443:127.0.0.1 \
       -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
-      'https://dev.reactome.org/AnalysisService/import/form?a=1' 2>/dev/null) && [ -n "$got" ] && break
+      'https://dev.reactome.org/content/toc?a=1' 2>/dev/null) && [ -n "$got" ] && break
     sleep 0.2
   done
   if [ "$got" != "$want" ]; then
     echo "dev's nginx was sent: ${got:-nothing}"
     echo "             not: $want"
+    return 1
+  fi
+  # ReactomeGSA's calls never reach dev's nginx: here no Tomcat listens, so 502.
+  got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code}' --interface 173.245.48.1 \
+    --resolve dev.reactome.org:443:127.0.0.1 -X POST \
+    'https://dev.reactome.org/AnalysisService/import/form' 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "ReactomeGSA's import reached ${got:-nothing}, not this host's Tomcat (502 here)"
     return 1
   fi
   docker exec "$stub" nginx -s stop
