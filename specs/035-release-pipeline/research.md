@@ -109,10 +109,12 @@ earlier step in a form `stage` takes, so for now the pipeline uploads all four t
   service reads, so each release still has its own copy and a rollback restores it.
 - **The release's files folder:** the last release step archives the whole download
   folder as one `.tgz`, with the folder under its full path on the release server. The
-  servers need only the part of it the stack reads (the diagram files, the EHLD
-  illustrations and their summary, the figures and the Fireworks layouts), about a tenth
-  of the whole; the rest stays on the download site, which `/download/` proxies to. So the
-  pipeline packs those folders alone, at the archive's top.
+  servers need only the part of it the stack reads: `diagram/` (the diagram files),
+  `ehld/` (the EHLD illustrations and their summary) and `figures/`, about a tenth of the
+  whole; the rest stays on the download site, which `/download/` proxies to. So the
+  pipeline packs those three folders alone, at the archive's top
+  (`deploy/release/upload-files.sh`). The Fireworks layouts are retired (the species
+  overview is Reacfoam) and not shipped.
 
 The pipeline's Check stage runs after that last release step, which also publishes the
 release's download folder to the download site (OQ12).
