@@ -208,40 +208,6 @@
           <a mat-menu-item [href]="citationExportUrl(dbId, 'txt')" target="_blank" rel="noopener" download>Text</a>
         </ng-template>
       </mat-menu>
-
-      @if (publicationsSorted().length) {
-        <section class="person-publications">
-          <h2>Publications</h2>
-          <ol class="publication-list">
-            @for (pub of publicationsSorted(); track pub.dbId) {
-              <li class="publication">
-                <span class="publication-title">{{ pub.heading }}</span>
-                @if (pub.journal || pub.year || pub.volume || pub.pages) {
-                  <span class="publication-meta">
-                    @if (pub.journal) {
-                      <em>{{ pub.journal }}</em>
-                    }
-                    @if (pub.year) {
-                      · {{ pub.year }}
-                    }
-                    @if (pub.volume) {
-                      · vol. {{ pub.volume }}
-                    }
-                    @if (pub.pages) {
-                      · pp. {{ pub.pages }}
-                    }
-                  </span>
-                }
-                @if (pub.pubMedIdentifier) {
-                  <a class="publication-link" [href]="pubMedUrl(pub.pubMedIdentifier)" target="_blank" rel="noopener">
-                    PubMed
-                  </a>
-                }
-              </li>
-            }
-          </ol>
-        </section>
-      }
     </article>
   }
 </app-page-layout>
