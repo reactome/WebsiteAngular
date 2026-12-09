@@ -29,7 +29,8 @@ list, or an item here whose row is not marked **human**, fails the build.
    Dec), so the **Release verification** workflow is only useful for a site
    whose edge lets the runners through. A blocked run fails saying "This run
    was blocked by the site's edge", and has checked nothing. They cover: every
-   top-level pathway draws, every pathway the announcement names opens, every
+   top-level pathway draws, every pathway the announcement names opens, a pathway
+   with a DOI new in this release is found and opens, every
    download link works, the version, news and statistics name the release
    being served, and the analysis service reads the release the content service
    does. Right: the run is green, and its log says
@@ -71,31 +72,26 @@ list, or an item here whose row is not marked **human**, fails the build.
    pathway's matching identifiers (the arrow on its row) and click the flag
    beside one. Right: that molecule is flagged in the diagram; click the flag
    again and the flag goes.
-5. **[A DOI new in this release](#check-new-doi).** How: on `/content/doi`,
-   choose **NEW** and pick a pathway. Search the site for its name; open its
-   page, `/content/detail/<stable id>`, and its diagram,
-   `/PathwayBrowser/<stable id>` (the stable id is in the DOI: a DOI such as `10.3180/R-HSA-123456.2`
-   is `R-HSA-123456`). Right: the search finds it, and both pages open on it.
-6. **[NEW and UPDATED flags in the Table of Contents](#check-toc-flags).** How:
+5. **[NEW and UPDATED flags in the Table of Contents](#check-toc-flags).** How:
    `/content/toc`. Right: the pathways marked NEW and UPDATED are the ones
    released as new and updated this time, and no others.
-7. **[NEW and UPDATED flags on the DOI page](#check-doi-flags).** How:
+6. **[NEW and UPDATED flags on the DOI page](#check-doi-flags).** How:
    `/content/doi`, with the NEW and UPDATED filters. Right: as for the Table of
    Contents.
-8. **[New illustrations (EHLDs) are there](#check-new-ehlds).** How: open each
+7. **[New illustrations (EHLDs) are there](#check-new-ehlds).** How: open each
    pathway given a new illustration this release in the Pathway Browser. Right:
    the illustration shows, not the plain diagram.
-9. **[Hovering a sub-pathway lights up its reactions](#check-subpathway-hover).**
+8. **[Hovering a sub-pathway lights up its reactions](#check-subpathway-hover).**
    How: open a diagram with coloured sub-pathways (Cell Cycle Checkpoints,
    `/PathwayBrowser/R-HSA-69620`); hover a sub-pathway in the diagram itself,
    then click it. Right:
    hovering lights up its reactions, and clicking keeps it highlighted.
-10. **[PowerPoint download opens in PowerPoint](#check-pptx).** How: download a
-    pathway that has a plain diagram, not an illustration (Cell Cycle
-    Checkpoints, `/PathwayBrowser/R-HSA-69620`), as **PPTX** and open it in PowerPoint itself. Right: it opens, and
-    every compartment, connector, entity and sub-pathway tint is a shape of its
-    own that you can select and move.
-11. **[The animated SVG's timeline](#check-svg-timeline).** How: with an
+9. **[PowerPoint download opens in PowerPoint](#check-pptx).** How: download a
+   pathway that has a plain diagram, not an illustration (Cell Cycle
+   Checkpoints, `/PathwayBrowser/R-HSA-69620`), as **PPTX** and open it in PowerPoint itself. Right: it opens, and
+   every compartment, connector, entity and sub-pathway tint is a shape of its
+   own that you can select and move.
+10. **[The animated SVG's timeline](#check-svg-timeline).** How: with an
     expression analysis on (the Microarray example), open a pathway that has an
     illustration (Cell Cycle, `/PathwayBrowser/R-HSA-1640170`), or the overview
     with nothing selected, and choose **Animated SVG** in the Download tab (it
@@ -103,55 +99,55 @@ list, or an item here whose row is not marked **human**, fails the build.
     a browser. Right: play and pause work,
     clicking a part of the timeline jumps to that sample, and hovering it shows
     the sample's name.
-12. **[A mistyped email in the analysis options](#check-analysis-email).** How:
+11. **[A mistyped email in the analysis options](#check-analysis-email).** How:
     Analyse → Quantitative; choose a method, load and save an example dataset,
     and on the options step type `someone@` as the email.
     Right: the field says what is wrong, and Continue (Next on a phone) stays
     disabled.
-13. **[The Expression tab's heatmap appears quickly](#check-expression-speed).**
+12. **[The Expression tab's heatmap appears quickly](#check-expression-speed).**
     How: select a pathway in the Pathway Browser and open the Expression tab.
     Right: the heatmap is there within a few seconds; a very large pathway
     (Signal Transduction) can take about five seconds the first time.
-14. **[The search page asks for a human check before answering](#check-answer-human-check).**
+13. **[The search page asks for a human check before answering](#check-answer-human-check).**
     Only where the site offers React-to-Me answers on the search page. How:
     search for something, click "Ask React-to-Me". Right: a challenge appears,
     then the answer; a second question in the same visit is not challenged
     again. Check this over `https://`: over plain `http://` every question is
     challenged, which looks like a fault and is not.
-15. **[The editorial calendar shows](#check-editorial-calendar).** How:
+14. **[The editorial calendar shows](#check-editorial-calendar).** How:
     `/about/editorial-calendar`. Right: it lists the pathways in curation and in
     the pipeline, not "Unable to load editorial data".
-16. **[ORCID claiming](#check-orcid).** Waiting on a backend deployment and a
+15. **[ORCID claiming](#check-orcid).** Waiting on a backend deployment and a
     new ORCID key (see `CURATOR-REPORT.md`); until then there is nothing to check.
     Once it is on: claim a work from your own person page. Right: the claim
     reaches your ORCID record.
-17. **[A partner's page still shows its diagram](#check-partner-page).** Only
+16. **[A partner's page still shows its diagram](#check-partner-page).** Only
     at the move of the public site to this one. How: open an AllianceGenome gene
     page that lists pathways. Right: the Reactome diagram draws there.
 
 ### For whoever deploys
 
-18. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
+17. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
     once the content service reports the new release (restart it on the new
     graph first), purge the edge cache by the prefix `/ContentService/`, then
     run `node tools/content-node/warm.ts https://<site> <release>`. Right: it
     runs, and names no answer as not cacheable. Until the purge, readers get the
     previous release's answers.
-19. **[The expression data is the experiments' current tables](#check-expression-current).**
+18. **[The expression data is the experiments' current tables](#check-expression-current).**
     Only when Expression Atlas has updated an experiment the Expression tab
     uses. How: `node tools/content-node/snapshot-expression.ts --out <folder>`,
     then restart the content service and purge `/ContentService/expression/*`
     at the edge. Right: it writes the tables; it refuses one that does not match
     its source.
-20. **[The Expression tab's values match the published tables](#check-expression-values).**
+19. **[The Expression tab's values match the published tables](#check-expression-values).**
     How: `node tools/content-node/snapshot-expression.ts --compare https://<site> --id <pathway>`.
     Right: 20 of 20 cells match, and it exits with no error.
-21. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
+20. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
     Only on a deployment that offers React-to-Me answers on the search page but
     has not been given their keys. How: ask a question. Right: the route
     answers `503` and no answer panel appears; it never answers without the
     human check.
-22. **[A load test after deployment](#check-load-test).** How: run a load test
+21. **[A load test after deployment](#check-load-test).** How: run a load test
     against the deployed site. Right: the site answers throughout, without
     errors, and about as fast as the previous release did.
 
@@ -192,7 +188,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 118 automated, 22 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 119 automated, 21 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -286,19 +282,19 @@ Spec 024: a heatmap of the selection's own genes, from Expression Atlas's publis
 
 ## Navigation bar
 
-| Item                                                                                   | Status                                                                                                                                                                                                                                                                                                                   |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| All six menus have dropdowns                                                           | **auto** — `nav-links.spec.ts`                                                                                                                                                                                                                                                                                           |
-| Every link in every dropdown reaches a real page                                       | **auto** — `nav-links.spec.ts` crawls all 73 and fails naming any that 404s or renders an empty shell                                                                                                                                                                                                                    |
-| About → Statistics shows the current release and date                                  | **auto** — `e2e/release/content-currency.spec.ts`. _This was stale: the markdown embedded release 95's figures because the number was typed in once. Content asks for `{release}` now and the renderer substitutes it_                                                                                                   |
-| <a id="check-toc-flags"></a>Content → Table of Contents: NEW and UPDATED flags correct | **human** — correctness depends on what curators released                                                                                                                                                                                                                                                                |
-| <a id="check-doi-flags"></a>Content → DOI: NEW/UPDATED flags on the right pathways     | **human** — as above                                                                                                                                                                                                                                                                                                     |
-| Content → Table of Contents and DOI name the release and its date                      | **auto** — `e2e/release/content-currency.spec.ts` compares each page's release line with `/data/database/version` and the database's release date; the old site showed both                                                                                                                                              |
-| <a id="check-new-doi"></a>A DOI new in this release can be found, and its pages open   | **human** — which pathways are new changes every release. Choose NEW on Content → DOI, search for one, and open its detail page and its Pathway Browser view                                                                                                                                                             |
-| Docs → Computational Inferred Events shows the current release's image                 | **auto** (the figure loads) — `e2e/release/content-currency.spec.ts`. _Whether the figure depicts the current release cannot be read off the image_                                                                                                                                                                      |
-| Download menu: every link valid and every file present                                 | **auto** — `e2e/release/download-files.spec.ts` HEADs all 74 offered files and asserts the release matches what the content service serves                                                                                                                                                                               |
-| Tools → Content Service / Analysis Service open this site's API pages                  | **auto** — `api-pages.spec.ts` opens `/ContentService`, `/ContentService/` and `/AnalysisService/` directly and expects the site header and the operations, and checks the Tools menu and page stay in the site; `serve-prod.spec.ts` checks the roots get the app while every path under them still reaches the service |
-| /gsa opens the quantitative analysis; its guided tour starts in place                  | **auto** — `legacy-links.spec.ts` (`/gsa`, `/gsa/`, `/gsa/home`), `analysis.spec.ts` (tour and citation); the content links are checked at their destination by `check:links`                                                                                                                                            |
+| Item                                                                                   | Status                                                                                                                                                                                                                                                                                                                                |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| All six menus have dropdowns                                                           | **auto** — `nav-links.spec.ts`                                                                                                                                                                                                                                                                                                        |
+| Every link in every dropdown reaches a real page                                       | **auto** — `nav-links.spec.ts` crawls all 73 and fails naming any that 404s or renders an empty shell                                                                                                                                                                                                                                 |
+| About → Statistics shows the current release and date                                  | **auto** — `e2e/release/content-currency.spec.ts`. _This was stale: the markdown embedded release 95's figures because the number was typed in once. Content asks for `{release}` now and the renderer substitutes it_                                                                                                                |
+| <a id="check-toc-flags"></a>Content → Table of Contents: NEW and UPDATED flags correct | **human** — correctness depends on what curators released                                                                                                                                                                                                                                                                             |
+| <a id="check-doi-flags"></a>Content → DOI: NEW/UPDATED flags on the right pathways     | **human** — as above                                                                                                                                                                                                                                                                                                                  |
+| Content → Table of Contents and DOI name the release and its date                      | **auto** — `e2e/release/content-currency.spec.ts` compares each page's release line with `/data/database/version` and the database's release date; the old site showed both                                                                                                                                                           |
+| <a id="check-new-doi"></a>A DOI new in this release can be found, and its pages open   | **auto** — `e2e/release/new-doi.spec.ts` takes the first NEW entry of the release's DOI list (`/ContentService/data/content/doi`), finds it by searching for its name, and opens its detail page and its Pathway Browser view on it; a list with no NEW entry fails, saying so. Which pathways should be NEW stays `#check-doi-flags` |
+| Docs → Computational Inferred Events shows the current release's image                 | **auto** (the figure loads) — `e2e/release/content-currency.spec.ts`. _Whether the figure depicts the current release cannot be read off the image_                                                                                                                                                                                   |
+| Download menu: every link valid and every file present                                 | **auto** — `e2e/release/download-files.spec.ts` HEADs all 74 offered files and asserts the release matches what the content service serves                                                                                                                                                                                            |
+| Tools → Content Service / Analysis Service open this site's API pages                  | **auto** — `api-pages.spec.ts` opens `/ContentService`, `/ContentService/` and `/AnalysisService/` directly and expects the site header and the operations, and checks the Tools menu and page stay in the site; `serve-prod.spec.ts` checks the roots get the app while every path under them still reaches the service              |
+| /gsa opens the quantitative analysis; its guided tour starts in place                  | **auto** — `legacy-links.spec.ts` (`/gsa`, `/gsa/`, `/gsa/home`), `analysis.spec.ts` (tour and citation); the content links are checked at their destination by `check:links`                                                                                                                                                         |
 
 ## Pathway Browser
 
