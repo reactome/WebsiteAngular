@@ -30,8 +30,9 @@ list, or an item here whose row is not marked **human**, fails the build.
    whose edge lets the runners through. A blocked run fails saying "This run
    was blocked by the site's edge", and has checked nothing. They cover: every
    top-level pathway draws, every pathway the announcement names opens, every
-   download link works, and the version, news and statistics name the release
-   being served. Right: the run is green, and its log says
+   download link works, the version, news and statistics name the release
+   being served, and the analysis service reads the release the content service
+   does. Right: the run is green, and its log says
    `Checking N pathways linked from` this release's announcement (if that check was skipped, or
    names an older announcement, the new pathways were not opened). A red run
    names the check that failed; ask a developer if the reason is not clear.
@@ -126,38 +127,33 @@ list, or an item here whose row is not marked **human**, fails the build.
 
 ### For whoever deploys
 
-18. **[The content service and the analysis service are on the same release](#check-database-info).**
-    How: compare `/ContentService/data/database/info` with
-    `/AnalysisService/database/name` and `/AnalysisService/database/version`.
-    Right: the same name and the same release number, the new one. Only the
-    content service reports a checksum, so there is none to compare.
-19. **[`/download/current` is the release that was published](#check-download-current).**
+18. **[`/download/current` is the release that was published](#check-download-current).**
     How: fetch a file that changes every release under `/download/current/`
     (`ReactomePathways.txt` usually does) and the same file under
     `/download/<release number>/`. Right: they are the same file, from the new
     release's folder. "This server names no release for /download/current/" is
     the other way it can be wrong.
-20. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
+19. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
     once the content service reports the new release (restart it on the new
     graph first), purge the edge cache by the prefix `/ContentService/`, then
     run `node tools/content-node/warm.ts https://<site> <release>`. Right: it
     runs, and names no answer as not cacheable. Until the purge, readers get the
     previous release's answers.
-21. **[The expression data is the experiments' current tables](#check-expression-current).**
+20. **[The expression data is the experiments' current tables](#check-expression-current).**
     Only when Expression Atlas has updated an experiment the Expression tab
     uses. How: `node tools/content-node/snapshot-expression.ts --out <folder>`,
     then restart the content service and purge `/ContentService/expression/*`
     at the edge. Right: it writes the tables; it refuses one that does not match
     its source.
-22. **[The Expression tab's values match the published tables](#check-expression-values).**
+21. **[The Expression tab's values match the published tables](#check-expression-values).**
     How: `node tools/content-node/snapshot-expression.ts --compare https://<site> --id <pathway>`.
     Right: 20 of 20 cells match, and it exits with no error.
-23. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
+22. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
     Only on a deployment that offers React-to-Me answers on the search page but
     has not been given their keys. How: ask a question. Right: the route
     answers `503` and no answer panel appears; it never answers without the
     human check.
-24. **[A load test after deployment](#check-load-test).** How: run a load test
+23. **[A load test after deployment](#check-load-test).** How: run a load test
     against the deployed site. Right: the site answers throughout, without
     errors, and about as fast as the previous release did.
 
@@ -198,7 +194,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 114 automated, 24 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 117 automated, 23 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -215,11 +211,11 @@ hand, so `tools/release-testing.spec.ts` now fails when it disagrees.
 
 ## The release as a whole
 
-| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them, from a machine that can reach the site's server directly: `E2E_BASE_URL=https://<site> E2E_SITE_ADDRESS=<its IP address> npm run e2e:release` (item 1 above). The **Release verification** workflow is turned away by the site's edge The rows marked `e2e/release/` below are only true once this has run green |
-| <a id="check-external-links"></a>Links to other sites still lead somewhere                                   | **human** — `e2e/release/external-links.spec.ts` asks for every outside link in the content and one example of each database's link template, politely, and writes a report of the broken and the moved; it fails only when it could not gather links. Whether a broken link is gone or only down for a day, or a moved one worth changing, is a reader's judgement                                         |
-| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **human** — `/ContentService/data/database/info` (name, version, checksum) against `/AnalysisService/database/name` and `/AnalysisService/database/version`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves                                                                                                           |
+| Item                                                                                                         | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="check-release-suite"></a>The release checks have been run against the site being released, and passed | **human** — nothing runs them on a schedule any more (see above), so a person starts them, from a machine that can reach the site's server directly: `E2E_BASE_URL=https://<site> E2E_SITE_ADDRESS=<its IP address> npm run e2e:release` (item 1 above). The **Release verification** workflow is turned away by the site's edge The rows marked `e2e/release/` below are only true once this has run green                                               |
+| <a id="check-external-links"></a>Links to other sites still lead somewhere                                   | **human** — `e2e/release/external-links.spec.ts` asks for every outside link in the content and one example of each database's link template, politely, and writes a report of the broken and the moved; it fails only when it could not gather links. Whether a broken link is gone or only down for a day, or a moved one worth changing, is a reader's judgement                                                                                       |
+| <a id="check-database-info"></a>The content service and the analysis service are on the same release         | **auto** — `e2e/release/database-agreement.spec.ts`: the name and release number of `/ContentService/data/database/info` against `/AnalysisService/database/name` and `/AnalysisService/database/version` (only the content service reports a checksum); that it is the new release, `tools/release-check/smoke.ts`. The analysis service reads its release from its own data file, so it can be left on the previous release while everything else moves |
 
 ## Front page
 
@@ -299,6 +295,7 @@ Spec 024: a heatmap of the selection's own genes, from Expression Atlas's publis
 | About → Statistics shows the current release and date                                  | **auto** — `e2e/release/content-currency.spec.ts`. _This was stale: the markdown embedded release 95's figures because the number was typed in once. Content asks for `{release}` now and the renderer substitutes it_                                                                                                   |
 | <a id="check-toc-flags"></a>Content → Table of Contents: NEW and UPDATED flags correct | **human** — correctness depends on what curators released                                                                                                                                                                                                                                                                |
 | <a id="check-doi-flags"></a>Content → DOI: NEW/UPDATED flags on the right pathways     | **human** — as above                                                                                                                                                                                                                                                                                                     |
+| Content → Table of Contents and DOI name the release and its date                      | **auto** — `e2e/release/content-currency.spec.ts` compares each page's release line with `/data/database/version` and the database's release date; the old site showed both                                                                                                                                              |
 | <a id="check-new-doi"></a>A DOI new in this release can be found, and its pages open   | **human** — which pathways are new changes every release. Choose NEW on Content → DOI, search for one, and open its detail page and its Pathway Browser view                                                                                                                                                             |
 | Docs → Computational Inferred Events shows the current release's image                 | **auto** (the figure loads) — `e2e/release/content-currency.spec.ts`. _Whether the figure depicts the current release cannot be read off the image_                                                                                                                                                                      |
 | Download menu: every link valid and every file present                                 | **auto** — `e2e/release/download-files.spec.ts` HEADs all 74 offered files and asserts the release matches what the content service serves                                                                                                                                                                               |
@@ -310,6 +307,7 @@ Spec 024: a heatmap of the selection's own genes, from Expression Atlas's publis
 | Item                                                                                                                              | Status                                                                                                                                                                                                                                                                                                                             |
 | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Opens with the top-level pathway list                                                                                             | **auto** — `pathway-browser.spec.ts`                                                                                                                                                                                                                                                                                               |
+| Names the release the database serves                                                                                             | **auto** — `e2e/release/content-currency.spec.ts` reads the release label beside the way home                                                                                                                                                                                                                                      |
 | Exactly the 16 documented species in the dropdown                                                                                 | **auto** — `e2e/release/release-checklist.spec.ts`                                                                                                                                                                                                                                                                                 |
 | Every top-level pathway draws a diagram                                                                                           | **auto** — `e2e/release/diagram-coverage.spec.ts` walks all 29 from the content service, so a pathway promoted to top level is covered the release it appears                                                                                                                                                                      |
 | Species switch to _Mus musculus_ still draws diagrams                                                                             | **auto** — `diagram-behaviour.spec.ts`. _This found a real bug: one node with no graph entry took the whole diagram down, so every inferred species drew a blank canvas_                                                                                                                                                           |

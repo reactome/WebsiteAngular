@@ -7,6 +7,8 @@
 //
 //   - thin: every shell step runs a script of this repository, on one line, and
 //     the file holds nothing else but parameters, credentials by id, stages,
+//     emptying the run's own `release-run` folder (whatever replaces Jenkins
+//     must empty it too),
 //     `input` and archiving, and sends no mail;
 //   - the job's parameters and credential ids are the contract's
 //     (contracts/jenkins-job.md), and every id the file names is there;
@@ -137,6 +139,11 @@ function problems(text: string, contract: string): string[] {
   ] as const) {
     if (pattern.test(code)) out.push(`a failure let through: ${form}`);
   }
+
+  // The one folder it may empty is the run's own.
+  const deletes = (code.match(/\bdeleteDir\(\)/g) ?? []).length;
+  const ownFolder = (code.match(/dir\('release-run'\)\s*\{\s*deleteDir\(\)\s*\}/g) ?? []).length;
+  if (deletes !== ownFolder) out.push('a folder emptied that is not release-run');
 
   // The job's own guards.
   if (!/options\s*\{[^}]*disableConcurrentBuilds\(\)/.test(code))
@@ -329,6 +336,11 @@ describe('the check itself', () => {
     expect(
       problems(failing, contract).some((p) => p.startsWith('a catchError that is not unstable'))
     ).toBe(true);
+  });
+
+  it("refuses emptying any folder but the run's own", () => {
+    const elsewhere = swap("dir('release-run') { deleteDir() }", "dir('..') { deleteDir() }");
+    expect(problems(elsewhere, contract)).toContain('a folder emptied that is not release-run');
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {
