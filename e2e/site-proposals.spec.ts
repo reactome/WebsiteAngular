@@ -119,4 +119,6 @@ test("the browser's details on a phone put each label over its value", async ({ 
   const value = label.locator('xpath=following-sibling::*[1]');
   const [l, v] = await Promise.all([label.boundingBox(), value.boundingBox()]);
   expect(l && v && l.y + l.height <= v.y + 1).toBe(true);
+  // With its version, as the old Pathway Browser showed it (#1270).
+  await expect(value).toHaveText(/^\s*R-HSA-109581\.\d+\s*$/);
 });
