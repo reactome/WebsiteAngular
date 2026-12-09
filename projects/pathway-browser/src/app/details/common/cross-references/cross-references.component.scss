@@ -46,7 +46,7 @@
 
   .database {
     color: var(--on-surface-variant);
-    font-size: 13px;
+    font-size: var(--pb-text-small, 0.75rem);
     overflow-wrap: anywhere;
   }
 
