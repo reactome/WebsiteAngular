@@ -20,7 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { write } from '../../tools/release-check/manifest.ts';
 
 /**
@@ -200,6 +200,24 @@ for (const [name, body] of Object.entries(stubs))
   );
 
 /**
+ * Waits until no step holds the state folder's lock (or the deadline passes). A
+ * detached step holds it a moment past recording its end, and a test that leaves one
+ * running must not have the next test's step answered 75.
+ */
+function untilLockFree(deadline = Date.now() + 60_000): void {
+  const lock = join(scratch, 'state/lock');
+  while (
+    existsSync(lock) &&
+    statSync(lock).isFile() &&
+    spawnSync('flock', ['-n', lock, 'true']).status !== 0 &&
+    Date.now() <= deadline
+  ) {
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+  }
+}
+beforeEach(() => untilLockFree());
+
+/**
  * Runs the script as the forced command does (no arguments), or as sudo does. A long
  * step answers `started <step> <release>` and runs detached: unless `detach` is asked
  * for, this waits for it to end and gives its log and exit code as the step's own.
@@ -235,6 +253,9 @@ function run(
       if (/^state=(done|failed)$/m.test(text) || Date.now() > deadline) break;
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
     }
+    // The step records its end before it exits, and holds the lock until it does: wait
+    // for the lock too, or the next step asked can find it held and answer 75.
+    untilLockFree(deadline);
     status = Number(/^exit=(\d+)$/m.exec(text)?.[1] ?? NaN);
     stdout = readFileSync(join(scratch, 'state/last.log'), 'utf8');
   }
