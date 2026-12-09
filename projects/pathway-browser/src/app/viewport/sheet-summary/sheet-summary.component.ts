@@ -9,6 +9,7 @@ import {
 } from '../../details/tabs/description-tab/first-screen/object-facts';
 import { selectionAddress } from '../../shared/share-sheet/share-address';
 import { CONTENT_DETAIL_PATH } from '../../../environments/environment';
+import { UrlStateService } from '../../services/url-state.service';
 
 /** How long Share says "Link copied", in ms (as the share sheet's Copy link). */
 const COPIED_FOR = 2000;
@@ -17,12 +18,18 @@ const COPIED_FOR = 2000;
  * What the phone's sheet says of a selection at half height, above the
  * panel's tabs (spec 034, T029, FR-024): its type, compartment and stable id
  * on one line, and its Details page and Share. Its name is the sheet's handle.
+ *
+ * And a finger's ways to what a mouse does with a right- or double-click
+ * (T030, FR-026): Open diagram for a pathway other than the one open (a
+ * double-click on a sub-pathway, an illustration's section or a pathway of
+ * the overview), and Up a level in the overview (its right-click).
  */
 @Component({
   selector: 'cr-sheet-summary',
   imports: [MatButtonModule, MatIconModule],
   templateUrl: './sheet-summary.component.html',
   styleUrl: './sheet-summary.component.scss',
+  host: { '[class.many]': 'openable() || overview()' },
 })
 export class SheetSummaryComponent {
   readonly obj = input.required<SelectableObject>();
@@ -30,16 +37,29 @@ export class SheetSummaryComponent {
   readonly pathway = input<string>();
 
   private readonly clipboard = inject(Clipboard);
+  private readonly state = inject(UrlStateService);
+
+  /** The overview, where no pathway is open. */
+  readonly overview = computed(() => this.pathway() === undefined);
+
+  /** A pathway with a diagram of its own to open: not the one already open. */
+  readonly openable = computed(() => {
+    const obj = this.obj();
+    return (
+      (obj.schemaClass === 'Pathway' || obj.schemaClass === 'TopLevelPathway') &&
+      obj.stId !== this.pathway()
+    );
+  });
 
   /**
-   * "Protein · R-HSA-141409 · cytosol", what is known of it: the compartment
-   * last, as the part a narrow phone cuts short.
+   * Protein, R-HSA-141409, cytosol: what is known of it, shown with dots
+   * between. The compartment last, as the part a narrow phone cuts short.
    */
   readonly facts = computed(() => {
     const obj = this.obj();
-    return [objectType(obj), obj.stId, compartmentNames(obj)[0]]
-      .filter((fact): fact is string => !!fact)
-      .join(' · ');
+    return [objectType(obj), obj.stId, compartmentNames(obj)[0]].filter(
+      (fact): fact is string => !!fact
+    );
   });
 
   readonly detailsPage = computed(() => `${CONTENT_DETAIL_PATH}/${this.obj().stId}`);
@@ -72,6 +92,24 @@ export class SheetSummaryComponent {
       console.error('Could not share the selection', error);
       this.copied(this.clipboard.copy(url));
     });
+  }
+
+  /** The selected pathway's diagram, the selection kept, as a double-click opens it. */
+  openDiagram() {
+    void this.state.navigateTo(this.obj().stId, {
+      queryParamsHandling: 'preserve',
+      preserveFragment: true,
+    });
+  }
+
+  /**
+   * The pathway the selection is in, selected in its place, as the overview's
+   * right-click does; above a top-level pathway, nothing.
+   */
+  upALevel() {
+    const path = this.state.path();
+    this.state.select.set(path.at(-1) ?? null);
+    this.state.path.set(path.slice(0, -1));
   }
 
   private copied(done: boolean) {

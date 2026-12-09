@@ -112,6 +112,7 @@ const VIEWS: readonly View[] = [
     words: [
       'Pinch to zoom, drag to move.',
       'Tap a section to see what it does.',
+      'Tap it again, or Open diagram in the panel, to dive into the detailed diagram.',
       'Swipe this panel up to read more, or down to see the whole illustration.',
     ],
   },
@@ -143,6 +144,8 @@ const VIEWS: readonly View[] = [
     words: [
       'Pinch and drag to explore.',
       'Tap a pathway to select it.',
+      'Up a level in the panel takes you back out.',
+      'Open diagram in the panel for the step-by-step view.',
       'Fit resets the view.',
       'Swipe this panel up to read more, or down to see the whole map.',
     ],

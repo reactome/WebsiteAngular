@@ -55,6 +55,8 @@ const OVERVIEW: View = {
   touch: [
     'Pinch and drag to explore.',
     'Tap a pathway to select it.',
+    'Up a level in the panel takes you back out.',
+    'Open diagram in the panel for the step-by-step view.',
     'Fit resets the view.',
     'Swipe this panel up to read more, or down to see the whole map.',
   ],
@@ -67,34 +69,34 @@ const OVERVIEW: View = {
   ],
 };
 
-const VIEWS: readonly View[] = [
-  DIAGRAM,
-  {
-    name: 'an illustration',
-    url: '/PathwayBrowser/R-HSA-1640170?tab=info',
-    heading: 'EHLD: The Big Picture of Biology',
-    touch: [
-      'Pinch to zoom, drag to move.',
-      'Tap a section to see what it does.',
-      'Swipe this panel up to read more, or down to see the whole illustration.',
-    ],
-    mouse: [
-      'Drag to navigate across the biological landscape.',
-      'Zoom in to focus on specific mechanisms or sub-pathways.',
-      'Hover and click a section to understand its role',
-      'Double-click on a section to dive deeper into the relevant detailed diagram.',
-      'Use the toolbar to search, and overlay experimental data.',
-    ],
-  },
-  OVERVIEW,
-];
+const ILLUSTRATION: View = {
+  name: 'an illustration',
+  url: '/PathwayBrowser/R-HSA-1640170?tab=info',
+  heading: 'EHLD: The Big Picture of Biology',
+  touch: [
+    'Pinch to zoom, drag to move.',
+    'Tap a section to see what it does.',
+    'Tap it again, or Open diagram in the panel, to dive into the detailed diagram.',
+    'Swipe this panel up to read more, or down to see the whole illustration.',
+  ],
+  mouse: [
+    'Drag to navigate across the biological landscape.',
+    'Zoom in to focus on specific mechanisms or sub-pathways.',
+    'Hover and click a section to understand its role',
+    'Double-click on a section to dive deeper into the relevant detailed diagram.',
+    'Use the toolbar to search, and overlay experimental data.',
+  ],
+};
+
+const VIEWS: readonly View[] = [DIAGRAM, ILLUSTRATION, OVERVIEW];
 
 /**
  * The sentences that name a phone's controls (FR-009): Fit (FR-021), the
  * pathway list's drawer (FR-022), the bar's menu (FR-019) and the details'
- * sheet (FR-024).
+ * sheet (FR-024) with its Up a level and Open diagram (FR-026).
  */
-const PHONE_CONTROLS = /^(Fit|Open the pathway list|Analyse, compare, download|Swipe this panel)\b/;
+const PHONE_CONTROLS =
+  /^(Fit|Open the pathway list|Analyse, compare, download|Swipe this panel|Up a level|Open diagram)\b/;
 const wideTouch = (view: View) => view.touch.filter((sentence) => !PHONE_CONTROLS.test(sentence));
 
 /** What a mouse has and a finger has not. */
@@ -154,6 +156,15 @@ test.describe('The Info tab follows the pointer, not the width', () => {
     test('names Fit only where there is one', async ({ page }) => {
       await infoTab(page, OVERVIEW, wideTouch(OVERVIEW));
       await expect(page.getByRole('button', { name: 'Fit' })).toBeHidden();
+    });
+
+    // Open diagram is the phone's sheet's (FR-026); a second tap is anyone's.
+    test('opens a section with a second tap alone', async ({ page }) => {
+      await infoTab(page, ILLUSTRATION, [
+        'Pinch to zoom, drag to move.',
+        'Tap a section to see what it does.',
+        'Tap it again to dive into the detailed diagram.',
+      ]);
     });
   });
 
