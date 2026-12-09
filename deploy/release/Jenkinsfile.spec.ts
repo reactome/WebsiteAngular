@@ -132,6 +132,8 @@ function problems(text: string, contract: string): string[] {
     ['unstable', /\bunstable\s*\(/],
     ['returnStatus', /\breturnStatus\b/],
     ['|| true', /\|\|\s*true/],
+    ['currentBuild', /\bcurrentBuild\b/],
+    ['a failure handler', /\b(failure|unsuccessful|aborted)\s*\{/],
   ] as const) {
     if (pattern.test(code)) out.push(`a failure let through: ${form}`);
   }
@@ -302,6 +304,24 @@ describe('the check itself', () => {
       '          warnError(\'smoke\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n          }\n'
     );
     expect(problems(warned, contract)).toContain('a failure let through: warnError');
+    const smoke =
+      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n';
+    for (const [form, wrapped] of [
+      ['try', `          script { try {\n  ${smoke}          } catch (e) {} }\n`],
+      ['unstable', `${smoke}          script { unstable('x') }\n`],
+      ['currentBuild', `${smoke}          script { currentBuild.result = 'SUCCESS' }\n`],
+    ] as const) {
+      expect(problems(swap(smoke, wrapped), contract), form).toContain(
+        `a failure let through: ${form}`
+      );
+    }
+    const twice = swap(
+      '    always {\n',
+      "    always {\n      catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {}\n"
+    );
+    expect(problems(twice, contract)).toContain('more than one catchError');
+    const handler = swap('    always {\n', '    failure {\n      echo "x"\n    }\n    always {\n');
+    expect(problems(handler, contract)).toContain('a failure let through: a failure handler');
     const failing = swap(
       "catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false)",
       "catchError(buildResult: 'FAILURE', stageResult: 'UNSTABLE', catchInterruptions: false)"

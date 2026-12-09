@@ -46,7 +46,8 @@ octet='(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])'
 [ -z "${extra:-}" ] || usage 'SITE is `<site name> <origin address>`, nothing more'
 
 mkdir -p -- "$WORK"
-work="$(cd -- "$WORK" && pwd)"
+# Its real path: git names a worktree by that, not by a link to it.
+work="$(cd -- "$WORK" && pwd -P)"
 tree="$work/tree"
 out="$work/$mode"
 
@@ -99,7 +100,7 @@ run() {
 # scripts are TypeScript run by node itself, and the workflows that use this image
 # put that node on it, which this does not.
 nvmrc="$(tr -d '[:space:]v' <"$tree/.nvmrc" 2>/dev/null)"
-[[ $nvmrc =~ ^[0-9]+ ]] || {
+[[ $nvmrc =~ ^[0-9]+(\.[0-9]+)*$ ]] || {
   echo "checks: the commit's .nvmrc names no node version" >&2
   exit 1
 }

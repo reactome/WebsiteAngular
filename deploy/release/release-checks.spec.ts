@@ -34,6 +34,19 @@ for arg in "$@"; do
 done
 case "$*" in *'playwright test'*) mkdir -p "$tree/playwright-report" && touch "$tree/playwright-report/index.html" ;; esac
 case "$*" in *e2e/release/external-links.spec.ts*) mkdir -p "$tree/external-link-report" ;; esac
+# With STUB_NODE (a version), run the container's node check as given, with a
+# node that reports that version, and exit as it does.
+if [ -n "\${STUB_NODE:-}" ]; then
+  while [ "$#" -gt 0 ] && [[ $1 != *playwright:v* ]]; do shift; done
+  shift
+  if [ "$1" = bash ] && [ "$2" = -c ]; then
+    mkdir -p "$STUB_DIR/node-bin"
+    printf '#!/bin/bash\\necho %s\\n' "$STUB_NODE" >"$STUB_DIR/node-bin/node"
+    chmod +x "$STUB_DIR/node-bin/node"
+    # The node check, then the command it guards, which the fake node stands for.
+    PATH="$STUB_DIR/node-bin:$PATH" bash -c "$3" || exit
+  fi
+fi
 exit "\${STUB_CODE:-0}"
 `
 );
@@ -67,6 +80,16 @@ git('init', '--quiet', '--initial-branch=main');
 git('add', '.');
 git('commit', '--quiet', '-m', 'release');
 const commit = git('rev-parse', 'HEAD');
+// Two commits beside it, one with no release-verification workflow and one whose
+// .nvmrc names no version; main stays at the first.
+git('rm', '--quiet', '.github/workflows/release-verification.yml');
+git('commit', '--quiet', '-m', 'no workflow');
+const noWorkflow = git('rev-parse', 'HEAD');
+git('checkout', '--quiet', commit, '--', '.');
+writeFileSync(join(workspace, '.nvmrc'), 'lts/latest\n');
+git('commit', '--quiet', '-am', 'no version');
+const noVersion = git('rev-parse', 'HEAD');
+git('reset', '--quiet', '--hard', commit);
 
 let runs = 0;
 function run(args: string[], env: Record<string, string> = {}) {
@@ -83,6 +106,7 @@ function run(args: string[], env: Record<string, string> = {}) {
       SITE: 'dev.example 203.0.113.7',
       WORK: join(dir, 'work'),
       STUB_CALLS: calls,
+      STUB_DIR: dir,
       ...env,
     },
   });
@@ -163,6 +187,25 @@ describe('release-checks.sh', () => {
     expect(code).toBe(0);
     expect(asked).toHaveLength(1);
     expect(existsSync(join(dir, 'work/tree/.git'))).toBe(true);
+  });
+
+  it('refuses a commit with no workflow naming the image, or no node version, running nothing', () => {
+    const workflow = run(['smoke', '99', noWorkflow]);
+    expect(workflow.code).toBe(1);
+    expect(workflow.err).toContain('no release-verification workflow');
+    expect(workflow.runs).toEqual([]);
+    const version = run(['smoke', '99', noVersion]);
+    expect(version.code).toBe(1);
+    expect(version.err).toContain('names no node version');
+    expect(version.runs).toEqual([]);
+  });
+
+  it("stops when the image's node is older than the repository's", () => {
+    const old = run(['smoke', '99', commit], { STUB_NODE: '22' });
+    expect(old.code).toBe(1);
+    expect(old.err).toContain("the image's node is 22, the repository's 24");
+    const current = run(['smoke', '99', commit], { STUB_NODE: '26' });
+    expect(current.code).toBe(0);
   });
 
   it('refuses what it is not given right, running nothing', () => {
