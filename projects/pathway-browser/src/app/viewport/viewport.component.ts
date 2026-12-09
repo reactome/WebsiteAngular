@@ -88,6 +88,12 @@ import { CdkTrapFocus } from '@angular/cdk/a11y';
 
 const DETAIL_MIN_HEIGHT = 0;
 
+/**
+ * The details panel's tabs only a reader chooses: a link naming one opens a
+ * phone's sheet at half. The others are defaults the panel writes itself.
+ */
+const CHOSEN_TABS: ReadonlySet<string> = new Set(['molecule', 'expression', 'download', 'legend']);
+
 /** How far a finger on the sheet's handle moves before it drags rather than taps, in px. */
 const SHEET_TAP_SLOP = 6;
 
@@ -447,11 +453,13 @@ export class ViewportComponent {
   );
 
   /**
-   * Whether the address named the details panel's tab on arrival, as a shared
-   * link to its Download or Legend does: read before the panel writes its own
-   * default there, as the panel itself reads it.
+   * Whether the address named one of the details panel's tabs on arrival that
+   * only a reader chooses, as a shared link to its Download or Legend does.
+   * Not the panel's defaults (Info, Details, Results), which it writes into
+   * the address itself on every load: a reload, or the address bar shared,
+   * would otherwise always open the sheet at half.
    */
-  private readonly tabInLink = untracked(this.state.tab) !== null;
+  private readonly tabInLink = CHOSEN_TABS.has(untracked(this.state.tab) ?? '');
   /**
    * On a phone the details panel is a bottom sheet (spec 034, T028, FR-024):
    * the height it rests at. Peek to begin with, and again whenever the width
@@ -466,10 +474,18 @@ export class ViewportComponent {
   readonly sheetShares = computed(() => sheetShares(this.contentHeight()));
   /** While a finger drags the sheet, which follows it without easing. */
   readonly sheetDragging = signal(false);
-  /** The divider's value, read out on a phone as the sheet's height. */
-  readonly sheetValueText = computed(() =>
-    this.isPhone() ? SHEET_HEIGHT_TEXT[this.sheet()] : undefined
-  );
+  /**
+   * The divider's value, read out on a phone as the sheet's height while it is
+   * at it: not while a finger drags it, nor while an expanded figure or the
+   * results' list fills the screen, when its percent is read out instead.
+   */
+  readonly sheetValueText = computed(() => {
+    if (!this.isPhone() || this.sheetDragging()) return undefined;
+    const height = this.sheet();
+    return this.detailShare() === this.sheetShares()[height]
+      ? SHEET_HEIGHT_TEXT[height]
+      : undefined;
+  });
   /**
    * The details panel's share when nothing else sizes it: the sheet's height
    * on a phone, and on a desktop the share the reader dragged it to.
@@ -556,6 +572,15 @@ export class ViewportComponent {
     });
     inject(DestroyRef).onDestroy(() => this.loadFailureNotice?.dismiss());
     effect(() => this.detailShare.set(this.settledShare()));
+    // A drag is forgotten when the width crosses a phone's: its handle has gone,
+    // or has just come, and no pointer event may finish it.
+    effect(() => {
+      this.isPhone();
+      untracked(() => {
+        this.sheetDrag = undefined;
+        this.sheetDragging.set(false);
+      });
+    });
     // An analysis's results get room: at a fifth of a laptop's height its
     // table showed its header and one row (second UI review). Not when the
     // reader has sized the panel. A phone too: its panel is the same split, and
@@ -572,7 +597,9 @@ export class ViewportComponent {
     });
     effect((onCleanup) => {
       if (this.dropdown() === null) {
-        this.detailShare.set(untracked(this.resultsListFills) ? 100 : this.restingShare());
+        // As the effect above has it: an expanded figure and the results' list
+        // keep all of it, whatever else changes the sheet's share.
+        this.detailShare.set(this.settledShare());
         this.detailVisible.set(true);
       } else {
         // Cancelled when the dropdown closes: a dropdown closed within the
@@ -793,7 +820,7 @@ export class ViewportComponent {
 
   onSheetPointerMove(event: PointerEvent) {
     const drag = this.sheetDrag;
-    if (drag?.pointer !== event.pointerId) return;
+    if (!this.isPhone() || drag?.pointer !== event.pointerId) return;
     const rise = drag.startY - event.clientY;
     // A finger is never still: under a few pixels it is a tap, not a drag.
     if (!drag.moved && Math.abs(rise) < SHEET_TAP_SLOP) return;
@@ -810,6 +837,8 @@ export class ViewportComponent {
     if (drag?.pointer !== event.pointerId) return;
     this.sheetDrag = undefined;
     this.sheetDragging.set(false);
+    // Off a phone since the drag began (a phone turned), there is no sheet.
+    if (!this.isPhone()) return;
     if (drag.moved) {
       this.onDetailMoved(this.detailShare());
     } else if (event.type === 'pointerup') {

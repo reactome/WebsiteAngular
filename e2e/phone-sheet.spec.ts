@@ -157,6 +157,19 @@ for (const { name: screen, use } of PHONES) {
       await expect(page.locator('cr-download-tab')).toBeVisible();
     });
 
+    test("a reload opens at peek, though the address holds the panel's own tab", async ({
+      page,
+    }) => {
+      await openDiagram(page, DIAGRAM);
+      // The panel writes its default tab into the address on every load.
+      await expect.poll(() => new URL(page.url()).searchParams.get('tab')).not.toBeNull();
+      await openDiagram(
+        page,
+        new URL(page.url()).pathname.replace('/PathwayBrowser/', '') + new URL(page.url()).search
+      );
+      await expectSheetAt(page, 'peek');
+    });
+
     test('a tap on the handle raises the sheet to half and lowers it again', async ({ page }) => {
       await openDiagram(page, DIAGRAM);
       await handle(page).tap();

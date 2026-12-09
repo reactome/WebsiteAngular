@@ -541,6 +541,7 @@
               (pointermove)="onSheetPointerMove($event)"
               (pointerup)="onSheetPointerUp($event)"
               (pointercancel)="onSheetPointerUp($event)"
+              (lostpointercapture)="onSheetPointerUp($event)"
             >
               <span class="reach start"></span>
               <span class="reach end"></span>
@@ -568,6 +569,7 @@
                     (pointermove)="onSheetPointerMove($event)"
                     (pointerup)="onSheetPointerUp($event)"
                     (pointercancel)="onSheetPointerUp($event)"
+                    (lostpointercapture)="onSheetPointerUp($event)"
                   >
                     <span class="sheet-grip" aria-hidden="true"></span>
                     <span class="sheet-title">{{ title() ?? 'Pathway Browser' }}</span>
