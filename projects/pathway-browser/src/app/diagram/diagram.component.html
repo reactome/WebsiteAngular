@@ -10,7 +10,7 @@
   (keydown.-)="zoomOut()"
 >
   <!-- Suppress the browser's own menu so the diagram's can take its place. -->
-  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="$event.preventDefault()"></div>
+  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="onContextMenu($event)"></div>
 
   <cr-flag-banner [notice]="notice()" />
 

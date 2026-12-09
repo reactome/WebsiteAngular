@@ -2164,6 +2164,17 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     );
   }
 
+  /**
+   * The browser's own menu, which the diagram's popup stands in for. A finger's
+   * long press fires one too (Chrome on Android, about when cytoscape's
+   * `taphold` opens the popup), which reaching the document would close the
+   * popup it just opened: kept here (spec 034, T030).
+   */
+  onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch') event.stopPropagation();
+  }
+
   /** A sub-pathway's or an interacting pathway's own diagram, the selection kept. */
   private openPathway(node: cytoscape.NodeSingular): void {
     void this.state.navigateTo(textData(node, 'graph.stId') ?? null, {

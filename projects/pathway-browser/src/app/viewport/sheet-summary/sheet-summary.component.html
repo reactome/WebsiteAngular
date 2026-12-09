@@ -9,7 +9,7 @@
 </p>
 <div class="actions">
   @if (overview()) {
-    <button type="button" mat-button class="up" aria-label="Up a level" (click)="upALevel()">
+    <button type="button" mat-button class="up" aria-label="Up a level" (click)="up.emit()">
       <mat-icon fontSet="symbols" aria-hidden="true">arrow_upward</mat-icon>
       <span class="label">Up a level</span>
     </button>

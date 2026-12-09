@@ -577,7 +577,12 @@
                   <!-- At half, under the handle: what is selected, its Details page and Share.
                        Out of reach at peek, where the sheet hides it. -->
                   @if (sheetSelection(); as selection) {
-                    <cr-sheet-summary [obj]="selection" [pathway]="pathwayId()" [inert]="sheet() === 'peek'" />
+                    <cr-sheet-summary
+                      [obj]="selection"
+                      [pathway]="pathwayId()"
+                      [inert]="sheet() === 'peek'"
+                      (up)="reacfoam()?.upALevel()"
+                    />
                   }
                 }
                 <!-- No box on a desktop; on a phone the panel's container, under the header. -->

@@ -342,6 +342,8 @@ export class ViewportComponent {
 
   /** The view whose edge legend the menu's Legend slides with a mouse: none on the overview. */
   private readonly ehld = viewChild(EhldComponent);
+  /** The overview, which the sheet's Up a level asks (spec 034, T030). */
+  protected readonly reacfoam = viewChild(ReacfoamComponent);
   private readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
 
   /**

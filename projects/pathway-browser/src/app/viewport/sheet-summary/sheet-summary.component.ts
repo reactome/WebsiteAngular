@@ -1,4 +1,4 @@
-import { Component, computed, DestroyRef, inject, input, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, input, output, signal } from '@angular/core';
 import { Clipboard } from '@angular/cdk/clipboard';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -10,6 +10,7 @@ import {
 import { selectionAddress } from '../../shared/share-sheet/share-address';
 import { CONTENT_DETAIL_PATH } from '../../../environments/environment';
 import { UrlStateService } from '../../services/url-state.service';
+import { isPathway } from '../../services/utils';
 
 /** How long Share says "Link copied", in ms (as the share sheet's Copy link). */
 const COPIED_FOR = 2000;
@@ -42,13 +43,19 @@ export class SheetSummaryComponent {
   /** The overview, where no pathway is open. */
   readonly overview = computed(() => this.pathway() === undefined);
 
-  /** A pathway with a diagram of its own to open: not the one already open. */
+  /** Up a level, asked of the overview, which knows where the selection is. */
+  readonly up = output<void>();
+
+  /**
+   * A pathway to open, not the one already open: in the overview any, as its
+   * double-click opens any; in a diagram or an illustration one drawn on its
+   * own, as the double-clicks there open only those. A sub-pathway drawn
+   * inside the diagram open would open that same diagram again.
+   */
   readonly openable = computed(() => {
     const obj = this.obj();
-    return (
-      (obj.schemaClass === 'Pathway' || obj.schemaClass === 'TopLevelPathway') &&
-      obj.stId !== this.pathway()
-    );
+    if (!isPathway(obj) || obj.stId === this.pathway()) return false;
+    return this.overview() || !!obj.hasDiagram || !!obj.hasEHLD;
   });
 
   /**
@@ -100,16 +107,6 @@ export class SheetSummaryComponent {
       queryParamsHandling: 'preserve',
       preserveFragment: true,
     });
-  }
-
-  /**
-   * The pathway the selection is in, selected in its place, as the overview's
-   * right-click does; above a top-level pathway, nothing.
-   */
-  upALevel() {
-    const path = this.state.path();
-    this.state.select.set(path.at(-1) ?? null);
-    this.state.path.set(path.slice(0, -1));
   }
 
   private copied(done: boolean) {

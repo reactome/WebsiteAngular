@@ -8,6 +8,7 @@ import {
   moleculeOf,
   openDiagram,
   openIllustration,
+  openOverview,
   overviewLeaf,
   sectionOf,
   selected,
@@ -30,6 +31,10 @@ import {
 
 /** A diagram with a pathway of its own drawn in it, as a box. */
 const WITH_PATHWAYS = 'R-HSA-69620';
+/** G1/S DNA Damage Checkpoints: drawn inside WITH_PATHWAYS, with no diagram of its own. */
+const DRAWN_INSIDE = 'R-HSA-69615';
+/** Olfactory Signaling Pathway: the pathway OVERVIEW_LEAF is in. */
+const LEAF_PARENT = 'R-HSA-381753';
 
 // Each test boots the Pathway Browser and waits for a view to draw.
 test.describe.configure({ timeout: 3 * 60 * 1000 });
@@ -115,6 +120,40 @@ for (const { name: screen, use } of PHONES) {
       expect(selected(page)).toBe(again.stId);
     });
 
+    test("the browser's own menu after a long press leaves the popup open", async ({ page }) => {
+      await openDiagram(page, DIAGRAM);
+      const molecule = await moleculeOf(page);
+      await press(page, molecule, 900);
+      await expect(popup(page)).toBeVisible();
+      // What Chrome on Android fires for a long press, about when the popup
+      // opens; Chrome on a desktop's emulation does not.
+      await page.evaluate((at) => {
+        // The diagram's own canvas, not the popup now over it.
+        const target = document.querySelector('cr-diagram #cytoscape canvas');
+        if (!target) throw new Error('no diagram');
+        target.dispatchEvent(
+          new PointerEvent('contextmenu', {
+            pointerType: 'touch',
+            bubbles: true,
+            cancelable: true,
+            clientX: at.x,
+            clientY: at.y,
+          })
+        );
+      }, molecule);
+      await page.waitForTimeout(500);
+      await expect(popup(page)).toBeVisible();
+    });
+
+    test('Open diagram is not offered for a pathway drawn inside the one open', async ({
+      page,
+    }) => {
+      await openDiagram(page, `${WITH_PATHWAYS}?select=${DRAWN_INSIDE}`);
+      await expect(summary(page)).toContainText(DRAWN_INSIDE);
+      await expect(summary(page).getByRole('button', { name: 'Share' })).toBeVisible();
+      await expect(summary(page).getByRole('button', { name: 'Open diagram' })).toHaveCount(0);
+    });
+
     test('a pathway box opens with a second tap, or Open diagram, each once', async ({ page }) => {
       await openDiagram(page, WITH_PATHWAYS);
       const opened = pathwaysOpened(page);
@@ -162,6 +201,14 @@ for (const { name: screen, use } of PHONES) {
       await expect.poll(() => pathwayOf(page)).toBe(stId);
       await page.waitForTimeout(1500);
       expect(opened).toEqual([stId]);
+    });
+
+    test('in the overview, Up a level from a link that names no path', async ({ page }) => {
+      // As a search's choice or a link leaves it: the selection, and no path.
+      await openOverview(page, `/PathwayBrowser/?select=${OVERVIEW_LEAF}`);
+      await expect(summary(page)).toContainText(OVERVIEW_LEAF);
+      await summary(page).getByRole('button', { name: 'Up a level' }).tap();
+      await expect.poll(() => selected(page)).toBe(LEAF_PARENT);
     });
 
     test('in the overview, Up a level and Open diagram in the sheet', async ({ page }) => {

@@ -228,23 +228,17 @@ export function offSections(page: Page) {
   });
 }
 
-/**
- * The overview, drawn and relaxed, and where to tap OVERVIEW_LEAF on it.
- *
- * A pathway with none inside it, so that a tap on its centre selects it
- * wherever the relaxation, which stops after a time, left it. A point fixed in
- * advance, or a larger pathway's centre, can fall in any of the pathways drawn
- * inside it, and most are a few pixels across on a phone.
- */
-export async function overviewLeaf(page: Page): Promise<Point> {
-  await page.goto('/PathwayBrowser/');
-  type Geometry = { polygonCenterX: number; polygonCenterY: number };
-  type Group = { stId?: string; groups?: Group[] };
-  type Foam = {
-    get(option: 'dataObject'): Group | undefined;
-    get(option: 'geometry', group: Group): Geometry | undefined;
-  };
-  type Probe = { ng?: { getComponent(el: Element): { foamTree(): Foam } | null } };
+type Geometry = { polygonCenterX: number; polygonCenterY: number };
+type Group = { stId?: string; groups?: Group[] };
+type Foam = {
+  get(option: 'dataObject'): Group | undefined;
+  get(option: 'geometry', group: Group): Geometry | undefined;
+};
+type Probe = { ng?: { getComponent(el: Element): { foamTree(): Foam } | null } };
+
+/** The overview at `address`, its pathways laid out. */
+export async function openOverview(page: Page, address: string): Promise<void> {
+  await page.goto(address);
   await expect
     .poll(
       () =>
@@ -259,6 +253,18 @@ export async function overviewLeaf(page: Page): Promise<Point> {
     .toBeGreaterThan(0);
   // Roll-out and relaxation.
   await page.waitForTimeout(6000);
+}
+
+/**
+ * The overview, drawn and relaxed, and where to tap OVERVIEW_LEAF on it.
+ *
+ * A pathway with none inside it, so that a tap on its centre selects it
+ * wherever the relaxation, which stops after a time, left it. A point fixed in
+ * advance, or a larger pathway's centre, can fall in any of the pathways drawn
+ * inside it, and most are a few pixels across on a phone.
+ */
+export async function overviewLeaf(page: Page): Promise<Point> {
+  await openOverview(page, '/PathwayBrowser/');
   return page.evaluate((leaf) => {
     const host = document.querySelector('cr-reacfoam');
     const canvas = host?.querySelector('canvas')?.getBoundingClientRect();
