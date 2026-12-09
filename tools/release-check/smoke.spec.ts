@@ -28,6 +28,8 @@ interface Site {
   interactors: boolean;
   /** The home page sent a byte at a time, slower than a request may take. */
   slow: boolean;
+  /** ReactomeGSA's paths refused to a Python client's user agent, as the automation rule would. */
+  gsaBlocked: boolean;
 }
 const RIGHT: Site = {
   contentRelease: '99',
@@ -38,9 +40,12 @@ const RIGHT: Site = {
   pathway: 'Apoptosis',
   interactors: true,
   slow: false,
+  gsaBlocked: false,
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
+/** The user agent each of ReactomeGSA's calls came with. */
+const gsaAgents: string[] = [];
 
 function answer(req: IncomingMessage, res: ServerResponse) {
   const path = req.url ?? '';
@@ -60,6 +65,37 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     setTimeout(() => (clearInterval(timer), res.end('app-root>')), 6000);
     return;
   }
+  const gsa =
+    /^\/AnalysisService\/(identifiers\/projection\?|mapping\/projection\/$|import\/form$|download\/x\/result\.json$)/.test(
+      path
+    );
+  if (gsa) gsaAgents.push(`${req.method} ${path.split('?')[0]} ${req.headers['user-agent']}`);
+  if (gsa && site.gsaBlocked && /python-requests/.test(req.headers['user-agent'] ?? ''))
+    return send(403, '<html>403 Forbidden</html>', 'text/html');
+  if (
+    req.method === 'POST' &&
+    /^\/AnalysisService\/(mapping\/projection\/|import\/form)$/.test(path)
+  ) {
+    const type = req.headers['content-type'] ?? '';
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => chunks.push(chunk));
+    req.on('end', () => {
+      const body = Buffer.concat(chunks).toString('utf8');
+      if (path.endsWith('/mapping/projection/'))
+        return send(200, JSON.stringify([{ identifier: 'P1' }]), 'application/json');
+      // A result imported whole, as the download gave it, in a form's file field.
+      if (
+        !type.startsWith('multipart/form-data') ||
+        !body.includes('name="file"') ||
+        !body.includes('{"stored":true}')
+      )
+        return send(415, 'not a result');
+      send(200, JSON.stringify({ token: 'y' }), 'application/json');
+    });
+    return;
+  }
+  if (path === '/AnalysisService/download/x/result.json')
+    return send(200, '{"stored":true}', 'application/json');
   if (path === '/ContentService/data/query/R-HSA-109581')
     return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
@@ -134,13 +170,15 @@ afterAll(async () => {
 function smoke(
   changes: Partial<Site> = {},
   env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' },
-  base = `http://${NAME}:${port}`
+  base = `http://${NAME}:${port}`,
+  more: string[] = []
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   site = { ...RIGHT, ...changes };
   asked.length = 0;
+  gsaAgents.length = 0;
   const child = spawn(
     process.execPath,
-    [join(__dirname, 'smoke.ts'), '--base', base, '--release', '99'],
+    [join(__dirname, 'smoke.ts'), '--base', base, '--release', '99', ...more],
     {
       env: { PATH: process.env['PATH'] ?? '', ...env },
     }
@@ -278,6 +316,49 @@ describe('the smoke tests', () => {
       const child = spawn(process.execPath, [join(__dirname, 'smoke.ts'), ...args]);
       expect(await new Promise((resolve) => child.on('close', resolve)), args.join(' ')).toBe(2);
     }
+  });
+
+  it('on dev, send ReactomeGSA’s four calls as its workers do, and pass', async () => {
+    const { status, stdout, stderr } = await smoke({}, undefined, undefined, ['--target', 'dev']);
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 11 passed/);
+    // Each of the four, not only the first, with a Python client's user agent.
+    expect(gsaAgents.filter((line) => /python-requests\/\S+$/.test(line))).toEqual([
+      'POST /AnalysisService/identifiers/projection python-requests/2.32.3',
+      'POST /AnalysisService/mapping/projection/ python-requests/2.32.3',
+      'GET /AnalysisService/download/x/result.json python-requests/2.32.3',
+      'POST /AnalysisService/import/form python-requests/2.32.3',
+    ]);
+    for (const call of [
+      'POST /AnalysisService/mapping/projection/',
+      'GET /AnalysisService/download/x/result.json',
+      'POST /AnalysisService/import/form',
+    ])
+      expect(asked).toContain(call);
+  });
+
+  it('on dev, fail when the automation rule refuses ReactomeGSA’s user agent', async () => {
+    const { status, stdout, stderr } = await smoke({ gsaBlocked: true }, undefined, undefined, [
+      '--target',
+      'dev',
+    ]);
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['ReactomeGSA’s calls, as its workers send them']);
+    expect(stdout).toMatch(/identifiers\/projection\?pageSize=1&page=1 answered 403/);
+  });
+
+  it('elsewhere, leave ReactomeGSA’s calls out', async () => {
+    const { status, stdout } = await smoke({ gsaBlocked: true }, undefined, undefined, [
+      '--target',
+      'production',
+    ]);
+    expect(status, stdout).toBe(0);
+    expect(stdout).toMatch(/smoke: all 10 passed/);
+    expect(asked.some((line) => /mapping|import|download\/x/.test(line))).toBe(false);
+  });
+
+  it('refuse a target that is neither dev nor production', async () => {
+    expect((await smoke({}, undefined, undefined, ['--target', 'beta'])).status).toBe(2);
   });
 
   it('refuse a SITE_ADDRESS that is not an address, and a missing release', async () => {
