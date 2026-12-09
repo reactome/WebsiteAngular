@@ -143,7 +143,7 @@ export function defaultDetailShare(hasAnalysisResult: boolean): number {
 export type SheetHeight = 'peek' | 'half' | 'full';
 
 /** The heights from lowest to highest, as the keys and a drag step through them. */
-export const SHEET_HEIGHTS: readonly SheetHeight[] = ['peek', 'half', 'full'];
+const SHEET_HEIGHTS: readonly SheetHeight[] = ['peek', 'half', 'full'];
 
 /** The sheet's header, its handle with the pathway's name, in px (the stylesheet's too). */
 export const SHEET_PEEK_HEIGHT = 48;
