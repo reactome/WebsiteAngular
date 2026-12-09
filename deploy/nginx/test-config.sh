@@ -552,6 +552,61 @@ logs_unchanged() {
   fi
 }
 
+# dev.reactome.org on beta's host is only a front door (dev.conf, specs/035
+# T014): every request but ReactomeGSA's four calls (which go straight to this
+# host's Tomcat) goes to dev's own nginx on its loopback port, over TLS,
+# asked under dev's name in SNI and Host alike, with the reader's address (as
+# read from Cloudflare's header) in X-Forwarded-For and nothing a request chose.
+# Run for real, with no network: a stand-in for dev's nginx on that port,
+# answering with what it was sent, and a request arriving from a Cloudflare
+# address. With the stand-in gone, the name answers 502.
+front_door() {
+  local image=$1
+  shift
+  local conf=deploy/nginx/dev.conf port stub server got want
+  port=$(awk '/^upstream candidate \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  [ -n "$port" ] || { echo "no candidate upstream in $conf"; return 1; }
+  printf 'server {\n  listen 127.0.0.1:%s ssl;\n  ssl_certificate /stub/cert.pem;\n  ssl_certificate_key /stub/key.pem;\n  location / {\n    default_type text/plain;\n    return 200 "host=$host sni=$ssl_server_name fwd=$http_x_forwarded_for cf=$http_cf_connecting_ip uri=$request_uri";\n  }\n}\n' \
+    "$port" >"$work/stub-front-door.conf"
+  mkdir -p "$work/front-door"
+  cp "$work/cert.pem" "$work/key.pem" "$work/front-door/"
+  chmod 644 "$work/front-door/key.pem"
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-front-door.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$work/front-door:/stub:ro" nginx:alpine)
+  containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  want='host=dev.reactome.org sni=dev.reactome.org fwd=203.0.113.7 cf=203.0.113.7 uri=/content/toc?a=1'
+  for _ in $(seq 50); do
+    got=$(docker exec "$stub" curl -sk -m 5 --interface 173.245.48.1 --resolve dev.reactome.org:443:127.0.0.1 \
+      -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
+      'https://dev.reactome.org/content/toc?a=1' 2>/dev/null) && [ -n "$got" ] && break
+    sleep 0.2
+  done
+  if [ "$got" != "$want" ]; then
+    echo "dev's nginx was sent: ${got:-nothing}"
+    echo "             not: $want"
+    return 1
+  fi
+  # ReactomeGSA's calls never reach dev's nginx: here no Tomcat listens, so 502.
+  got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code}' --interface 173.245.48.1 \
+    --resolve dev.reactome.org:443:127.0.0.1 -X POST \
+    'https://dev.reactome.org/AnalysisService/import/form' 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "ReactomeGSA's import reached ${got:-nothing}, not this host's Tomcat (502 here)"
+    return 1
+  fi
+  docker exec "$stub" nginx -s stop
+  sleep 0.5
+  got=$(docker exec "$server" curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve dev.reactome.org:443:127.0.0.1 \
+    https://dev.reactome.org/ 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "with dev's nginx not running, the name answered ${got:-nothing}, not 502"
+    return 1
+  fi
+}
+
 # The candidate's automation rule (candidate.conf, specs/035 T013): the host
 # must not be indexed, so anything announcing itself as a program is refused,
 # except ReactomeGSA's four analysis calls, which reach the analysis service
@@ -736,6 +791,15 @@ for env in dev release production candidate; do
       echo "ok   $env: with no log files named, the access log is the container's output, as before"
     else
       echo "FAIL $env: with no log files named"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = dev ]; then
+    if front_door "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: dev.reactome.org goes to dev's nginx, under its name, with the reader's address"
+    else
+      echo "FAIL $env: dev.reactome.org's front door"
       sed 's/^/     /' "$work/out"
       status=1
     fi
