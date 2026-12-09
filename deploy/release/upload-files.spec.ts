@@ -181,12 +181,28 @@ describe('upload-files.sh', () => {
     mkdirSync(join(linked, 'real/diagram'), { recursive: true });
     for (const part of ['ehld', 'figures']) mkdirSync(join(linked, part));
     symlinkSync(join(linked, 'real/diagram'), join(linked, 'diagram'));
-    for (const given of [SOURCES.replace(`release-files=${files}`, `release-files=${linked}`)]) {
-      const { code, err, calls } = run(['99', COMMIT, '7'], { FILE_SOURCES: given });
-      expect(code, given).toBe(1);
-      expect(err).toContain('a link');
-      expect(calls).toBe('');
-    }
+    const { code, err, calls } = run(['99', COMMIT, '7'], {
+      FILE_SOURCES: SOURCES.replace(`release-files=${files}`, `release-files=${linked}`),
+    });
+    expect(code).toBe(1);
+    expect(err).toContain('is a link');
+    expect(calls).toBe('');
+  });
+
+  it('takes the index folder and the files folder through a link, packing what they hold', () => {
+    const linkedIndex = join(scratch, 'index-link');
+    const linkedFiles = join(scratch, 'files-link');
+    symlinkSync(index, linkedIndex);
+    symlinkSync(files, linkedFiles);
+    const { code, folder } = run(['99', COMMIT, '7'], {
+      FILE_SOURCES: SOURCES.replace(`solr-index=${index}`, `solr-index=${linkedIndex}`).replace(
+        `release-files=${files}`,
+        `release-files=${linkedFiles}`
+      ),
+    });
+    expect(code).toBe(0);
+    expect(listed(join(folder, 'solr-index.tar.gz'))).toContain('./data/segment');
+    expect(listed(join(folder, 'release-files.tar.gz'))).toContain('diagram/file');
   });
 
   it("leaves nothing of an earlier run's in its folder for the job to keep", () => {
@@ -207,7 +223,6 @@ describe('upload-files.sh', () => {
       ),
     });
     expect(refused.code).toBe(1);
-    expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
     expect(existsSync(join(work, 'manifest-dev.json'))).toBe(false);
     expect(existsSync(join(work, 'manifest-production.json'))).toBe(false);
   });

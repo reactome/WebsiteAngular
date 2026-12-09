@@ -14,7 +14,9 @@ on one line: `deploy/release/check-release.sh` and `deploy/release/upload-files.
 (Check), `deploy/release/remote-step.sh`
 (each step sent to a server, polling `status` for the long ones),
 `tools/release-check/smoke.ts`, `npm run e2e:release`, and the load test's script. A stage
-that needs more than a line of shell gets a script instead. `deploy/release/Jenkinsfile.spec.ts`
+that needs more than a line of shell gets a script instead. The run's own folder, `release-run`, is emptied as its Check
+stage begins, so nothing an earlier run left is archived as this one's; whatever replaces
+Jenkins does the same. `deploy/release/Jenkinsfile.spec.ts`
 holds the file to this, its parameters and credential ids to this contract, and its stages
 to the order below; Jenkins' own declarative linter needs a Jenkins server, and is run
 there (T030). No shared library is loaded: archiving is Jenkins' own `archiveArtifacts`.
