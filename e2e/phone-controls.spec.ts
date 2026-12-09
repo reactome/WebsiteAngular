@@ -111,6 +111,7 @@ const VIEWS: readonly View[] = [
       }),
     words: [
       'Pinch to zoom, drag to move.',
+      'Tap a section to see what it does.',
       'Swipe this panel up to read more, or down to see the whole illustration.',
     ],
   },

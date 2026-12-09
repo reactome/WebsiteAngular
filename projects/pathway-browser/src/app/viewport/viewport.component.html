@@ -572,8 +572,12 @@
                     (lostpointercapture)="onSheetPointerUp($event)"
                   >
                     <span class="sheet-grip" aria-hidden="true"></span>
-                    <span class="sheet-title">{{ title() ?? 'Pathway Browser' }}</span>
+                    <span class="sheet-title">{{ sheetTitle() }}</span>
                   </div>
+                  <!-- At half, under the handle: what is selected, its Details page and Share. -->
+                  @if (sheetSelection(); as selection) {
+                    <cr-sheet-summary [obj]="selection" [pathway]="pathwayId()" />
+                  }
                 }
                 <!-- No box on a desktop; on a phone the panel's container, under the header. -->
                 <div class="sheet-body">

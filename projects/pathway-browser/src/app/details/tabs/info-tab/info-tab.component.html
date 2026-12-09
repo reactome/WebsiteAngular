@@ -4,10 +4,11 @@
     Explore pathways through beautifully illustrated, textbook-style overviews — designed to show how major biological
     mechanisms fit together.
     @if (touch()) {
-      <!-- Only what a finger can do today (spec 034, FR-009): a tap does not
-           select a section yet. -->
+      <!-- Only what a finger can do today (spec 034, FR-009): a tap selects a
+           section since T029; opening one comes with T030. -->
       <ul>
         <li><b>Pinch to zoom, drag to move.</b></li>
+        <li><b>Tap a section</b> to see what it does.</li>
         <!-- The sheet is a phone's alone (spec 034, T028). -->
         @if (phone()) {
           <li><b>Swipe this panel</b> up to read more, or down to see the whole illustration.</li>

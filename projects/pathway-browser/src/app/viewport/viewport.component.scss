@@ -264,6 +264,13 @@
   display: flex;
   flex-direction: column;
   background: var(--surface);
+  // The panel scrolls inside its body; the sheet itself is cut at its height,
+  // so at peek the selection's line under the handle is out of sight.
+  overflow: hidden;
+
+  > cr-sheet-summary {
+    flex: 0 0 auto;
+  }
 
   > .sheet-body {
     display: block;

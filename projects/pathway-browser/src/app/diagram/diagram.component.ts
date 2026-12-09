@@ -100,6 +100,9 @@ const END_RX = 0;
 
 const FIT_PADDING = 100;
 
+/** How far inside the view's edges a selection kept in view is, in px. */
+const IN_VIEW_MARGIN = 16;
+
 @UntilDestroy({ checkProperties: true })
 @Component({
   selector: 'cr-diagram',
@@ -864,6 +867,27 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   thumbnailLoaded() {
     const thumbnail = this.thumbnailRef()?.nativeElement;
     if (thumbnail) this.thumbnailSize.set(thumbnail.getBoundingClientRect());
+  }
+
+  /**
+   * Moves the selection into view when the view no longer shows it all, as when
+   * a phone's sheet has risen under it (spec 034, T029, FR-025); the zoom is
+   * left as the reader had it.
+   */
+  keepSelectionInView(): void {
+    const cy = this.cy;
+    if (!cy) return;
+    const selected = cy.elements(':selected');
+    if (selected.empty()) return;
+    // The container is shorter now, which cytoscape learns only when told.
+    cy.resize();
+    const box = selected.renderedBoundingBox();
+    const inView =
+      box.x1 >= IN_VIEW_MARGIN &&
+      box.y1 >= IN_VIEW_MARGIN &&
+      box.x2 <= cy.width() - IN_VIEW_MARGIN &&
+      box.y2 <= cy.height() - IN_VIEW_MARGIN;
+    if (!inView) cy.animate({ center: { eles: selected } }, { duration: 250 });
   }
 
   ngOnDestroy(): void {

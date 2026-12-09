@@ -8,8 +8,9 @@ import { DESKTOP, PHONE, phone } from './support/phone';
 //
 // The touch words are only what a finger can do today (FR-009). Measured on a
 // touch phone: in the diagram a pinch zooms, a drag moves, a tap selects and a
-// tap on empty space clears; in the illustration a drag moves, but a tap
-// selects nothing; in the overview a tap selects. A pinch and a drag zoom and
+// tap on empty space clears; in the illustration a drag moves, and a tap
+// selects a section since T029 (phone-tap.spec.ts); in the overview a tap
+// selects. A pinch and a drag zoom and
 // move the illustration and the overview since T024 (phone-controls.spec.ts),
 // which also gave a phone the Fit button the overview's last sentence names.
 // T025 gave a phone the pathway list's drawer and T023 its menu, which the
@@ -74,6 +75,7 @@ const VIEWS: readonly View[] = [
     heading: 'EHLD: The Big Picture of Biology',
     touch: [
       'Pinch to zoom, drag to move.',
+      'Tap a section to see what it does.',
       'Swipe this panel up to read more, or down to see the whole illustration.',
     ],
     mouse: [
