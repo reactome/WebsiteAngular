@@ -40,7 +40,7 @@ list, or an item here whose row is not marked **human**, fails the build.
    beside the site.
    Until it does, run its smoke tests by hand the same way:
    `SITE_ADDRESS=<the server's IP address> node tools/release-check/smoke.ts --base https://<site> --release <release number>`.
-   Right: `smoke: all 10 passed`. They check, among others, that the content
+   Right: it ends `smoke: all N passed`, N the checks it ran. They check, among others, that the content
    service serves the new release and that `/download/current/` is its folder.
 2. **[Review the external-link report](#check-external-links).** The release
    checks write it (`e2e/release/external-links.spec.ts`): every link from
