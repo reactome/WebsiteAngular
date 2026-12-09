@@ -6,7 +6,12 @@
 // person is asked to approve (dev) or rolls the release back (production).
 //
 //     SITE_ADDRESS=<origin address> node tools/release-check/smoke.ts \
-//       --base https://<site> --release 99
+//       --base https://<site> --release 99 [--target dev]
+//
+// On dev (`--target dev`), one more: the four calls ReactomeGSA makes to dev's
+// name to deliver beta's results, sent as its workers send them, with a Python
+// client's user agent, which the name's automation rule must let through
+// (deploy/nginx/common/gsa-automation-exemption.conf, specs/035 T014).
 //
 // With SITE_ADDRESS, every request for the site's name goes to that address,
 // as curl's --resolve does, keeping the name: its virtual host, its own links
@@ -53,12 +58,12 @@ function milliseconds(name: string, fallback: number): number {
   return Number(given);
 }
 
-// --base and --release, each once, and nothing else.
+// --base and --release, each once, --target at most once, and nothing else.
 const ARGS = process.argv.slice(2);
 for (let index = 0; index < ARGS.length; index += 2) {
   const name = ARGS[index] ?? '';
   const value = ARGS[index + 1];
-  if (name !== '--base' && name !== '--release') usage(`unexpected ${name}`);
+  if (name !== '--base' && name !== '--release' && name !== '--target') usage(`unexpected ${name}`);
   if (value === undefined || value.startsWith('--')) usage(`${name} has no value`);
   if (ARGS.indexOf(name) !== index) usage(`${name} given twice`);
 }
@@ -78,6 +83,9 @@ const base = (() => {
   }
 })();
 const release = option('release');
+const target = ARGS.includes('--target') ? option('target') : 'production';
+if (target !== 'dev' && target !== 'production')
+  usage(`--target ${target} is neither dev nor production`);
 if (!/^[1-9][0-9]{0,3}$/.test(release)) usage(`--release ${release} is not a release number`);
 const address = process.env['SITE_ADDRESS'] || undefined;
 if (address !== undefined && !isIP(address))
@@ -106,7 +114,7 @@ interface Answer {
 /** One request to the site, by its name; redirects are not followed. */
 function ask(
   path: string,
-  init: { method?: string; body?: string; headers?: Record<string, string> } = {}
+  init: { method?: string; body?: string | Buffer; headers?: Record<string, string> } = {}
 ): Promise<Answer> {
   const url = new URL(path, base);
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
@@ -235,6 +243,50 @@ async function analyse(example: string, interactors = false): Promise<void> {
     throw new Failed(`the ${example} example ran without interactors`);
 }
 
+/** The user agent ReactomeGSA's workers send: a Python client's. */
+const GSA_AGENT = 'python-requests/2.32.3';
+
+/**
+ * ReactomeGSA's four calls to dev's name (deploy/nginx/dev.conf), each as its
+ * workers make it: identifiers mapped and analysed, the result downloaded, and
+ * a result imported, which is how a finished analysis is delivered.
+ */
+async function gsaCalls(): Promise<void> {
+  const headers = { 'User-Agent': GSA_AGENT };
+  const data = readFileSync(join(EXAMPLES, 'uniprot.tsv'), 'utf8');
+  const result = await json('/AnalysisService/identifiers/projection?pageSize=1&page=1', {
+    method: 'POST',
+    body: data,
+    headers: { ...headers, 'Content-Type': 'text/plain' },
+  });
+  const summary = isRecord(result) ? result['summary'] : undefined;
+  const token = isRecord(summary) ? summary['token'] : undefined;
+  if (typeof token !== 'string' || !/^[\w%=-]+$/.test(token))
+    throw new Failed('the identifiers projection gave no token');
+  await json('/AnalysisService/mapping/projection/', {
+    method: 'POST',
+    body: data,
+    headers: { ...headers, 'Content-Type': 'text/plain' },
+  });
+  const stored = (await ok(`/AnalysisService/download/${token}/result.json`, { headers })).body;
+  const boundary = `smoke${createHash('sha256').update(token).digest('hex').slice(0, 16)}`;
+  const form = Buffer.concat([
+    Buffer.from(
+      `--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="result.json"\r\n` +
+        'Content-Type: application/json\r\n\r\n'
+    ),
+    stored,
+    Buffer.from(`\r\n--${boundary}--\r\n`),
+  ]);
+  const imported = await json('/AnalysisService/import/form', {
+    method: 'POST',
+    body: form,
+    headers: { ...headers, 'Content-Type': `multipart/form-data; boundary=${boundary}` },
+  });
+  if (!(isRecord(imported) && typeof imported['token'] === 'string'))
+    throw new Failed('the imported result gave no token');
+}
+
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 
 const CHECKS: [string, () => Promise<void>][] = [
@@ -302,6 +354,9 @@ const CHECKS: [string, () => Promise<void>][] = [
         );
     },
   ],
+  ...(target === 'dev'
+    ? [['ReactomeGSA’s calls, as its workers send them', gsaCalls] satisfies [string, unknown]]
+    : []),
 ];
 
 const failed: string[] = [];
