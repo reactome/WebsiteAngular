@@ -286,8 +286,9 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
   /**
    * A finger's tap on a section selects it, as a click does (spec 034, T029,
    * FR-025): svg-pan-zoom takes the touch, and no click follows it. A tap
-   * on no section clears the selection, as one on a diagram's background
-   * does. A finger that moves past the slop drags, and selects nothing, even
+   * on the section already selected opens its diagram, as a double-click
+   * does (T030, FR-026), and a tap on no section clears the selection, as
+   * one on a diagram's background does. A finger that moves past the slop drags, and selects nothing, even
    * if it comes back to where it started; a second finger makes a pinch,
    * which selects nothing either.
    */
@@ -312,8 +313,10 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
         event.target instanceof Element
           ? event.target.closest<SVGGElement>('g[id^="REGION"]')
           : null;
-      if (region && container.contains(region)) this.selectRegion(region);
-      else this.state.select.set(null);
+      if (!region || !container.contains(region)) this.state.select.set(null);
+      // A finger's double-click: a tap on the section already selected (T030).
+      else if (region === this.selectedElement()) this.openSelectedRegion();
+      else this.selectRegion(region);
     };
     const cancel = () => (press = undefined);
     const options = { capture: true, passive: true };
@@ -459,17 +462,15 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
 
       element.addEventListener('click', () => this.selectRegion(element));
 
-      element.addEventListener('dblclick', () => {
-        const idAttr = this.selectedElement()?.getAttribute('id');
-        if (idAttr) {
-          const stId = this.ehldService.getStableId(idAttr);
-          if (stId) {
-            // this.speciesService.setIgnore(false);
-            this.pathwayId.set(stId);
-          }
-        }
-      });
+      element.addEventListener('dblclick', () => this.openSelectedRegion());
     });
+  }
+
+  /** The selected section's own diagram, as a double-click opens it. */
+  private openSelectedRegion(): void {
+    const idAttr = this.selectedElement()?.getAttribute('id');
+    const stId = idAttr ? this.ehldService.getStableId(idAttr) : undefined;
+    if (stId) this.pathwayId.set(stId);
   }
 
   /** A section selected: outlined, and written to the address. */

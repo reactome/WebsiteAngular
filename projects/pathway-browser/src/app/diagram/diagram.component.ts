@@ -75,6 +75,7 @@ import type { EntityPopupTab, EntityPopupTarget } from './entity-popup/entity-po
 import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
 import { FitButtonComponent } from './fit-button/fit-button.component';
+import { TouchHintComponent } from './touch-hint/touch-hint.component';
 import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
@@ -103,6 +104,15 @@ const FIT_PADDING = 100;
 /** How far inside the view's edges a selection kept in view is, in px. */
 const IN_VIEW_MARGIN = 16;
 
+/** The boxes that stand for a pathway of their own, opened with a double-click. */
+const PATHWAY_NODES = '.SUB.Pathway, .Interacting.Pathway';
+
+/** Whether a finger made the event, not a mouse (cytoscape listens to touches as such). */
+function isTouch(event: cytoscape.EventObject): boolean {
+  const original = event.originalEvent as Event | undefined;
+  return original !== undefined && 'touches' in original;
+}
+
 @UntilDestroy({ checkProperties: true })
 @Component({
   selector: 'cr-diagram',
@@ -125,6 +135,7 @@ const IN_VIEW_MARGIN = 16;
     AnalysisLegendComponent,
     EntityPopupComponent,
     FitButtonComponent,
+    TouchHintComponent,
   ],
 })
 export class DiagramComponent implements AfterViewInit, OnDestroy {
@@ -1049,36 +1060,44 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         cy.on('zoom', () => this.controlZoom.set(this.zoomToControlTransform(cy.zoom())));
 
         style.clearCache();
-        cy.on('dblclick', '.SUB.Pathway', (e: cytoscape.EventObjectNode) => {
-          void this.state.navigateTo(textData(e.target, 'graph.stId') ?? null, {
-            queryParamsHandling: 'preserve',
-            preserveFragment: true,
-          });
-        });
+        cy.on('dblclick', '.SUB.Pathway', (e: cytoscape.EventObjectNode) =>
+          this.openPathway(e.target)
+        );
 
         // Right-click menu on entities. The old site offered Molecule /
         // Pathways / Interactors here and curators still reach for it; each
         // item is a shortcut to somewhere the details panel already goes.
         cy.on('cxttap', '.PhysicalEntity', (e: cytoscape.EventObjectNode) => {
-          const stId = textData(e.target, 'graph.stId');
-          if (!stId) return;
           const pointer = e.originalEvent as MouseEvent | undefined;
-          if (!pointer) return;
-          const acc = textData(e.target, 'acc');
-          this.popupTarget.set({
-            x: pointer.clientX,
-            y: pointer.clientY,
-            stId,
-            label:
-              textData(e.target, 'displayName') || textData(e.target, 'graph.displayName') || stId,
-            ...(acc && { acc }),
-          });
-          // Production also moves the details panel to the entity you
-          // right-clicked, so the popup and the panel agree. Flagged as an
-          // in-diagram selection, or the select effect animates a fit to the
-          // node and a right-click would yank the whole diagram around.
-          this.popupViewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
-          this.selectInDiagram(stId);
+          if (pointer) this.openPopup(cy, e.target, pointer.clientX, pointer.clientY);
+        });
+
+        // A finger's way to it, which has no right button: a long press
+        // (spec 034, T030, FR-026). A mouse held down is not one.
+        cy.on('taphold', '.PhysicalEntity', (e: cytoscape.EventObjectNode) => {
+          if (!isTouch(e)) return;
+          const view = container.getBoundingClientRect();
+          this.openPopup(
+            cy,
+            e.target,
+            view.left + e.renderedPosition.x,
+            view.top + e.renderedPosition.y
+          );
+        });
+
+        // A finger's way into a sub-pathway or an interacting pathway, which
+        // a mouse opens with a double-click: a tap on it once selected (spec
+        // 034, T030, FR-026). Whether it was selected is read as the finger
+        // goes down, before this tap selects it; a long press is not a tap.
+        let tappedSelected: cytoscape.NodeSingular | undefined;
+        cy.on('tapstart', PATHWAY_NODES, (e: cytoscape.EventObjectNode) => {
+          tappedSelected = isTouch(e) && e.target.selected() ? e.target : undefined;
+        });
+        cy.on('taphold', () => (tappedSelected = undefined));
+        cy.on('tap', PATHWAY_NODES, (e: cytoscape.EventObjectNode) => {
+          const again = tappedSelected === e.target;
+          tappedSelected = undefined;
+          if (again) this.openPathway(e.target);
         });
 
         // Right-clicking the background dismisses it.
@@ -1096,12 +1115,9 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         //
         // Where you came from is still one Back away; what you were looking at
         // was not recoverable at all.
-        cy.on('dblclick', '.Interacting.Pathway', (e: cytoscape.EventObjectNode) => {
-          void this.state.navigateTo(textData(e.target, 'graph.stId') ?? null, {
-            queryParamsHandling: 'preserve',
-            preserveFragment: true,
-          });
-        });
+        cy.on('dblclick', '.Interacting.Pathway', (e: cytoscape.EventObjectNode) =>
+          this.openPathway(e.target)
+        );
 
         const shadowNodes = cy.nodes('.Shadow');
         this.event.setSubpathwayColors(
@@ -2148,6 +2164,45 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.cy?.nodes('.Protein').map((node): unknown => node.data('acc') || node.data('iAcc'))
       )
     );
+  }
+
+  /**
+   * The browser's own menu, which the diagram's popup stands in for. A finger's
+   * long press fires one too (Chrome on Android, about when cytoscape's
+   * `taphold` opens the popup), which reaching the document would close the
+   * popup it just opened: kept here (spec 034, T030).
+   */
+  onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch') event.stopPropagation();
+  }
+
+  /** A sub-pathway's or an interacting pathway's own diagram, the selection kept. */
+  private openPathway(node: cytoscape.NodeSingular): void {
+    void this.state.navigateTo(textData(node, 'graph.stId') ?? null, {
+      queryParamsHandling: 'preserve',
+      preserveFragment: true,
+    });
+  }
+
+  /** The entity popup on a molecule, where the pointer or the finger is. */
+  private openPopup(cy: cytoscape.Core, node: cytoscape.NodeSingular, x: number, y: number): void {
+    const stId = textData(node, 'graph.stId');
+    if (!stId) return;
+    const acc = textData(node, 'acc');
+    this.popupTarget.set({
+      x,
+      y,
+      stId,
+      label: textData(node, 'displayName') || textData(node, 'graph.displayName') || stId,
+      ...(acc && { acc }),
+    });
+    // Production also moves the details panel to the entity you
+    // right-clicked, so the popup and the panel agree. Flagged as an
+    // in-diagram selection, or the select effect animates a fit to the
+    // node and a right-click would yank the whole diagram around.
+    this.popupViewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    this.selectInDiagram(stId);
   }
 
   /**
