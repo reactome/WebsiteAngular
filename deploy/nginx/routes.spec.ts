@@ -798,8 +798,8 @@ describe('the upstreams of each deployment', () => {
       for (const [address, name] of addresses)
         byAddress.set(address, [...(byAddress.get(address) ?? []), name]);
       // Tomcat hosts both Java webapps, so `content`, `analysis` where it goes
-      // to Tomcat directly, and `analysis_direct` share its address; nothing
-      // else may share one.
+      // to Tomcat directly, and `analysis_direct` (ReactomeGSA's calls on dev's
+      // name, dev.conf) share its address; nothing else may share one.
       const TOMCAT = new Set(['content', 'analysis', 'analysis_direct']);
       const shared = [...byAddress].filter(
         ([, names]) => names.length > 1 && !names.every((name) => TOMCAT.has(name))

@@ -36,8 +36,8 @@ with a shared, passphrase-protected key. Each of its steps, and what becomes of 
 |     |                                                                                                                                                                                                                        | Dropped: the rest      | No download folder or exporter output on the server; no Neo4j transaction logs (the graph is a read-only container); the CGI folder holds only empty folders; staging uses no shared temporary folder. `cleanup` removes the previous release's images, graph and staged files instead (R5).                                                                      |
 | 19  | `adjust_folders_owners_and_permissions` (`OWNERANDPERM`)                                                                                                                                                               | Replaced               | Files are unpacked with the owner each service runs as (the server's settings name them, R5); no tree is re-owned afterwards.                                                                                                                                                                                                                                     |
 | 20  | `check_services` (`CHECKSERV`): the content service answering, a detail page, an analysis of one identifier (its release-number comparison never ran: its condition was inverted, so only the HTTP status was checked) | Replaced, wider        | The smoke tests (R8), then the release checks and the load test (R9, R10).                                                                                                                                                                                                                                                                                        |
-| 21  | `send_mail` / `send_error_mail`                                                                                                                                                                                        | Replaced               | Jenkins notifies its recipients (a parameter) at the end and on failure.                                                                                                                                                                                                                                                                                          |
-| 22  | `notify_subscribers`: mail a list that a new version is out                                                                                                                                                            | Kept, optional         | A final stage after production, sent only when the list (a Jenkins credential, empty by default) is set. Whether the list is still used is asked (OQ9).                                                                                                                                                                                                           |
+| 21  | `send_mail` / `send_error_mail`                                                                                                                                                                                        | Dropped                | The pipeline sends no mail (OQ9): each run's result, logs and reports are on its Jenkins page, and Jenkins' approval step is where a person acts.                                                                                                                                                                                                                 |
+| 22  | `notify_subscribers`: mail a list that a new version is out                                                                                                                                                            | Dropped                | No list is mailed (OQ9); the release's news item on the site says a new version is out.                                                                                                                                                                                                                                                                           |
 | 23  | `tar_download_folder_and_archive` (`ZIP_ARCHIVE`), already disabled                                                                                                                                                    | Dropped                | Never called.                                                                                                                                                                                                                                                                                                                                                     |
 | 24  | `help`, `usage`, `enable_proxy_pass`                                                                                                                                                                                   | Dropped                | Jenkins' parameter form and this repository's quickstart take their place.                                                                                                                                                                                                                                                                                        |
 
@@ -84,13 +84,38 @@ experiments file, and the release's files folder that `RELEASE_FILES_DIR` and
 `DIAGRAM_FILES_DIR` name (the diagram files and what pdf-export reads). Which steps already
 archive each, and as what, is OQ2.
 
-**The servers read S3 themselves** (D2), with their own read-only access to that prefix
-(OQ1): an instance role is the plan; no key is stored on the server. Each file is checked
-against the manifest's size and SHA-256 after download and before use.
+**The servers read S3 themselves** (D2), through their instance role, with no key stored
+on the server (OQ1). They may read only each release's `website` folder, which is all the
+deploy script fetches; a manifest naming a file in another step's folder would need that
+access widened first. Each file is checked against the manifest's size and SHA-256 after
+download and before use.
 
 **Alternatives.** Jenkins copying files to the servers over SSH: refused by D2 and D3 (the
 key may only run the deploy script). Presigned addresses passed to the server: the deploy
 script takes only a release and a step (D3).
+
+**What the earlier steps archive (OQ2).** None of the four files is archived by an
+earlier step in a form `stage` takes, so for now the pipeline uploads all four to its own
+`website` folder itself, from the release server, and the manifest names those copies:
+
+- **The search index:** no step archives it (the search step archives only its exports
+  for other sites). The pipeline packs the release's index folder as a `.tar.gz`.
+- **The analysis data file:** a step archives it, but gzip-compressed, and `stage` moves
+  an analysis file in whole, never unpacking it. The pipeline uploads the file as the
+  analysis service reads it. (Taking the archived copy would need `stage` to decompress
+  it, a change to the deploy script; not done.)
+- **The experiments file:** no step builds it each release; the same file has served
+  every release since 2021. The pipeline uploads the one the release server's analysis
+  service reads, so each release still has its own copy and a rollback restores it.
+- **The release's files folder:** the last release step archives the whole download
+  folder as one `.tgz`, with the folder under its full path on the release server. The
+  servers need only the part of it the stack reads (the diagram files, the EHLD
+  illustrations and their summary, the figures and the Fireworks layouts), about a tenth
+  of the whole; the rest stays on the download site, which `/download/` proxies to. So the
+  pipeline packs those folders alone, at the archive's top.
+
+The pipeline's Check stage runs after that last release step, which also publishes the
+release's download folder to the download site (OQ12).
 
 ## R4. The deploy key and the deploy script
 
@@ -241,16 +266,19 @@ but nginx, whose candidate and production images are built from the same commit 
 differ only in the configuration file they copy.
 
 **Disk.** The host has little free disk (OQ8 gives the figure, which stays out of this
-repository). What a release adds on this host: dev's images at the new tag, the graph's
-base image, its read-only image and filled volume, the search index, the analysis files
-and the files folder, with the previous release's kept until `cleanup`. `check` estimates
-the need from what the previous release took on this host (the images' and volume's sizes
-as Docker reports them, extracted, not as downloaded), plus the manifest's file sizes
-times their measured unpacking factor, times `DISK_MARGIN` (1.2 to start), and `stage`
-refuses below it. Where there is no previous release on the stack (production's first
-staging), the figures measured on dev's host for the same release stand in. `cleanup` runs
-as soon as a release is accepted; beta's own old images are pruned by its build. A task
-measures each part on the host before the first run.
+repository). Measured (OQ8): one release's images, graph and files take more than is free
+there today, so room is made on dev's host (old releases' files and builds removed, or the
+disk grown) before dev's first release (T018); `check` and `stage` say if it is still
+short. What a release adds on this host: dev's images at the new tag, the graph's base
+image, its read-only image and filled volume, the search index, the analysis files and the
+files folder, with the previous release's kept until `cleanup`. `check` estimates the need
+from what the previous release took on this host (the images' and volume's sizes as Docker
+reports them, extracted, not as downloaded), plus the manifest's file sizes times their
+measured unpacking factor, times `DISK_MARGIN` (1.2 to start), and `stage` refuses below
+it. Where there is no previous release on the stack (production's first staging), the
+figures measured on dev's host for the same release stand in. `cleanup` runs as soon as a
+release is accepted; beta's own old images are pruned by its build. A task measures each
+part on the host before the first run.
 
 ## R7. Production's first move off the old stack
 
@@ -394,10 +422,10 @@ A declarative pipeline, `deploy/release/Jenkinsfile`, loaded from this repositor
 (a pipeline job reading the script from source control, no credentials needed for a public
 repository); the `COMMIT` parameter decides what is deployed, never which pipeline runs
 (R4). Parameters: `RELEASE`, `COMMIT`, `ACTION` (`release`, `stage-production`,
-`rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`), `NOTIFY`,
+`rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`),
 `NEW_BASELINE`. Everything else is a Jenkins credential or a global setting, by id: the
 deploy key, each target's SSH address, origin address and site name, the S3 prefixes, the
-subscribers' list, the approvers' group. `disableConcurrentBuilds()` and a lock per target
+approvers' group. `disableConcurrentBuilds()` and a lock per target
 (FR-006). The approval is an `input` step with a timeout of 72 hours, open to the
 approvers' group only, naming the release, the commit, and dev's results; it reminds the
 approver that the release tag must be made (spec 032's workflow), and the pipeline then
@@ -413,8 +441,9 @@ key), and Jenkins' own linter checks it on the server (a [server] task).
 
 ## R13. Notifications and the release document
 
-Notifications: Jenkins' mail step to `NOTIFY` at the end and on failure, through the mail
-the release server already sends with. The replacement text for the release document's
+Notifications: none by mail (OQ9). The pipeline sends no mail at the end, on failure, or
+to the old subscribers' list; a run's result, logs and reports are on its Jenkins page,
+and the approval waits there for a person. The replacement text for the release document's
 section is drafted outside this repository (D10) and handed to the owner.
 
 ## Open questions for the release server
@@ -426,25 +455,42 @@ the answers.
 - **OQ1.** How does Jenkins on the release server write to the release's place in S3, and
   can dev and production read it (instance role, policy, and whether the AWS command line
   is installed there)?
+  _Answered. Dev and production can now read it: done (T031)._
 - **OQ2.** Which earlier release steps already archive the search index, the analysis data
   file, the experiments file and the release's files folder, under which step names and
   in what form (one archive, or loose files)?
+  _Answered; see R3._
 - **OQ3.** Can a security-group rule admit port 443 on dev and production from the release
   server's address only, and is SSH from the release server to both already allowed?
+  _Answered: SSH is already allowed; 443 needs the rule (T032)._
 - **OQ4.** Which certificate does each origin present under its site's name: dev's, and
   production's (old stack now, new stack after the switch)? (The command is in R9.)
+  _Answered: dev's origin presents an origin certificate, so its checks skip validation as
+  R9 plans; production's presents a publicly trusted one, so its checks validate it._
 - **OQ5.** Can Jenkins there run containers (Playwright's image, k6's image), and with what
   memory and disk for its workspace?
+  _Answered._
 - **OQ6.** On production: the unit names of Tomcat, Solr, Neo4j and the web server, Solr's
   version and core layout, and whether they match the release server's.
+  _Answered: the same units, Solr version and core layout as the release server._
 - **OQ7.** The deploy account on dev and production: its name, who installs the deploy
   script and its sudo line, and where the state folder goes.
+  _Answered; the deploy account's name and the state folder's place are in the operator's
+  notes, and a person with root on the server installs the script and its sudo line, as
+  `deploy/release/README.md` says._
 - **OQ8.** Free disk and memory on dev's host and on production at staging time, and the
   memory the java-library and pdf-export builds take there.
+  _Answered for disk and memory; see R6. The builds' memory is measured with T017._
 - **OQ9.** Is the old subscribers' list still used, and who receives the pipeline's mail?
+  _Answered: the pipeline sends no mail, and the old list is no longer mailed (R1 rows 21
+  and 22, R12, R13)._
 - **OQ10.** Does anything on production still read the old Icons folder from the server's
   disk?
+  _Answered: only the old web server reads it, and it retires at production's first
+  switch (R7)._
 - **OQ11.** Which Jenkins plugins are installed (pipeline, credentials binding, SSH agent,
   lockable resources, mail)?
+  _Answered: all five are installed._
 - **OQ12.** Where is the release's public download folder published from, and when, so the
   pipeline's check runs after it?
+  _Answered; see R3._
