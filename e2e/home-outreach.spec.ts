@@ -146,7 +146,6 @@ test("the hero has the human pathways' Voronoi layout behind it", async ({ page 
     const hero = document.querySelector('.home-hero-band') as HTMLElement;
     return {
       image: before.backgroundImage,
-      opacity: before.opacity,
       bandImage: getComputedStyle(hero).backgroundImage,
       bandLayer: getComputedStyle(hero, '::before').content,
       overflow: getComputedStyle(hero).overflow,
@@ -154,9 +153,16 @@ test("the hero has the human pathways' Voronoi layout behind it", async ({ page 
   });
   // The layout's tile, which repeats down the page without a seam.
   expect(layer.image).toContain('/assets/home/voronoi-hsa-tile.svg');
-  // Faint: it is a background, not a picture.
-  expect(Number(layer.opacity)).toBeGreaterThan(0);
-  expect(Number(layer.opacity)).toBeLessThanOrEqual(0.15);
+  // Faint: it is a background, not a picture. Read once it has begun to fade
+  // in (0.6 s from 0): read at once, a loaded machine caught it still at 0.
+  const opacity = () =>
+    page.evaluate(() =>
+      Number(
+        getComputedStyle(document.querySelector('app-home-page') as HTMLElement, '::before').opacity
+      )
+    );
+  await expect.poll(opacity).toBeGreaterThan(0);
+  expect(await opacity()).toBeLessThanOrEqual(0.15);
   // One surface: the band draws nothing of its own, so no edge where it ends.
   expect(layer.bandImage).toBe('none');
   expect(layer.bandLayer).toBe('none');
