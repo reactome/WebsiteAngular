@@ -4,6 +4,7 @@ import { Component, OnInit, OnDestroy, ChangeDetectorRef, inject } from '@angula
 import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
+import { ReleaseLineComponent } from '../../reactome-components/release-line/release-line.component';
 import { ContentDataService } from '../../../services/content-data.service';
 
 type SortKey = 'displayName' | 'releaseDate';
@@ -16,7 +17,7 @@ const PEOPLE_SHOWN = 3;
 
 @Component({
   selector: 'app-toc',
-  imports: [PageHeaderComponent, PageLayoutComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, ReleaseLineComponent],
   templateUrl: './toc.component.html',
   styleUrl: './toc.component.scss',
 })
