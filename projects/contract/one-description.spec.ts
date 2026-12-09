@@ -289,7 +289,6 @@ const READER_ALIASES = [
   'LiteratureReference',
   'Person',
   'PersonAffiliation',
-  'PersonPublication',
   'Publication',
   'ReferenceDatabase',
   'ResultGroup',
