@@ -183,18 +183,62 @@ function emptySpot(page: Page) {
 }
 
 /** One finger put down at `at`, moved by `by`, lifted. */
-async function drag(page: Page, at: Point, by: Point): Promise<void> {
+async function drag(page: Page, at: Point, by: Point, back = false): Promise<void> {
   const cdp = await page.context().newCDPSession(page);
   const finger = (share: number) => [{ x: at.x + by.x * share, y: at.y + by.y * share, id: 0 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: finger(0) });
-  for (let step = 1; step <= 10; step++) {
+  // With `back`, out and back again, to lift where it went down.
+  const shares = Array.from({ length: 10 }, (_, step) => (step + 1) / 10);
+  for (const share of back ? [...shares, ...shares.reverse().slice(1), 0] : shares) {
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchMove',
-      touchPoints: finger(step / 10),
+      touchPoints: finger(share),
     });
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await cdp.detach();
+}
+
+/** An illustration, drawn. */
+async function openIllustration(page: Page) {
+  await page.goto(`/PathwayBrowser/${ILLUSTRATION}`);
+  await expect(page.locator('cr-ehld #ehld svg .svg-pan-zoom_viewport')).toBeAttached({
+    timeout: LOAD,
+  });
+  await page.waitForTimeout(1000);
+}
+
+/** A section's middle, where the section itself is what the finger finds. */
+function sectionOf(page: Page) {
+  return page.evaluate(() => {
+    for (const region of document.querySelectorAll('cr-ehld g[id^="REGION"]')) {
+      const box = region.getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      if (box.width < 20 || box.height < 20) continue;
+      if (document.elementFromPoint(x, y)?.closest('g[id^="REGION"]') === region) {
+        return { id: region.id, x, y };
+      }
+    }
+    throw new Error('no section to tap');
+  });
+}
+
+/** A spot of the illustration, above the sheet, in no section. */
+function offSections(page: Page) {
+  return page.evaluate(() => {
+    const view = document.querySelector('cr-ehld #ehld')?.getBoundingClientRect();
+    const sheet = document.querySelector('#bottom-panel')?.getBoundingClientRect();
+    if (!view || !sheet) throw new Error('no illustration');
+    const bottom = Math.min(view.bottom, sheet.top) - 8;
+    for (let y = view.top + 8; y < bottom; y += 6) {
+      for (let x = view.left + 8; x < view.right - 8; x += 6) {
+        const found = document.elementFromPoint(x, y);
+        if (found?.closest('cr-ehld') && !found.closest('g[id^="REGION"]')) return { x, y };
+      }
+    }
+    throw new Error('no spot outside the sections');
+  });
 }
 
 for (const { name: screen, use } of PHONES) {
@@ -315,28 +359,55 @@ for (const { name: screen, use } of PHONES) {
     test('a tap on a section of an illustration selects it and raises the sheet', async ({
       page,
     }) => {
-      await page.goto(`/PathwayBrowser/${ILLUSTRATION}`);
-      await expect(page.locator('cr-ehld #ehld svg .svg-pan-zoom_viewport')).toBeAttached({
-        timeout: LOAD,
-      });
-      await page.waitForTimeout(1000);
-      // A section's middle, where the section itself is what the finger finds.
-      const section = await page.evaluate(() => {
-        for (const region of document.querySelectorAll('cr-ehld g[id^="REGION"]')) {
-          const box = region.getBoundingClientRect();
-          const x = box.left + box.width / 2;
-          const y = box.top + box.height / 2;
-          if (box.width < 20 || box.height < 20) continue;
-          if (document.elementFromPoint(x, y)?.closest('g[id^="REGION"]') === region) {
-            return { id: region.id, x, y };
-          }
-        }
-        throw new Error('no section to tap');
-      });
+      await openIllustration(page);
+      const section = await sectionOf(page);
       await page.touchscreen.tap(section.x, section.y);
       await expect.poll(() => selected(page)).toMatch(/^R-HSA-\d+$/);
       await expect(divider(page)).toHaveAttribute('aria-valuetext', 'Half height');
       await expect(summary(page)).toContainText(selected(page) ?? 'none');
+    });
+
+    test('on an illustration, a tap off the sections clears, and a drag that comes back selects nothing', async ({
+      page,
+    }) => {
+      await openIllustration(page);
+      const section = await sectionOf(page);
+      await page.touchscreen.tap(section.x, section.y);
+      await expect.poll(() => selected(page)).toMatch(/^R-HSA-\d+$/);
+      await expect(divider(page)).toHaveAttribute('aria-valuetext', 'Half height');
+      await page.waitForTimeout(1000);
+      const spot = await offSections(page);
+      await page.touchscreen.tap(spot.x, spot.y);
+      await expect.poll(() => selected(page)).toBeNull();
+      await expect(divider(page)).toHaveAttribute('aria-valuetext', "Peek: the pathway's name");
+
+      // Out 120 px and back, lifted over the section it went down on, once
+      // the sheet is down and the illustration fitted to the space it left.
+      await page.waitForTimeout(1000);
+      const again = await sectionOf(page);
+      await drag(page, again, { x: 0, y: -120 }, true);
+      await page.waitForTimeout(500);
+      expect(selected(page)).toBeNull();
+      await expect(divider(page)).toHaveAttribute('aria-valuetext', "Peek: the pathway's name");
+    });
+
+    test('at peek the summary is out of reach', async ({ page }) => {
+      await openDiagram(page, DIAGRAM);
+      const molecule = await moleculeOf(page);
+      await page.touchscreen.tap(molecule.x, molecule.y);
+      await expect(divider(page)).toHaveAttribute('aria-valuetext', 'Half height');
+      await expect(summary(page)).not.toHaveAttribute('inert');
+      await summary(page).locator('button.share').focus();
+      await expect(summary(page).locator('button.share')).toBeFocused();
+      // Lowered by hand, the selection kept.
+      await handle(page).tap();
+      await expect(divider(page)).toHaveAttribute('aria-valuetext', "Peek: the pathway's name");
+      expect(selected(page)).toBe(molecule.stId);
+      await expect(summary(page)).toHaveAttribute('inert');
+      // Nor reached by the keyboard: focus does not land on its buttons.
+      const share = summary(page).locator('button.share');
+      await share.focus();
+      await expect(share).not.toBeFocused();
     });
 
     test('a tap on a pathway of the overview selects it and raises the sheet', async ({ page }) => {

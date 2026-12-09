@@ -285,9 +285,11 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
 
   /**
    * A finger's tap on a section selects it, as a click does (spec 034, T029,
-   * FR-025): svg-pan-zoom takes the touch, and no click follows it. A finger
-   * that moves past the slop drags, and selects nothing; a second finger makes
-   * a pinch, which selects nothing either.
+   * FR-025): svg-pan-zoom takes the touch, and no click follows it. A tap
+   * on no section clears the selection, as one on a diagram's background
+   * does. A finger that moves past the slop drags, and selects nothing, even
+   * if it comes back to where it started; a second finger makes a pinch,
+   * which selects nothing either.
    */
   private listenForTaps(container: HTMLElement): () => void {
     let press: { readonly id: number; readonly x: number; readonly y: number } | undefined;
@@ -297,24 +299,31 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
         ? { id: event.pointerId, x: event.clientX, y: event.clientY }
         : undefined;
     };
+    const moved = (event: PointerEvent, tap: NonNullable<typeof press>) =>
+      Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > DRAG_SLOP_PX;
+    const move = (event: PointerEvent) => {
+      if (press?.id === event.pointerId && moved(event, press)) press = undefined;
+    };
     const up = (event: PointerEvent) => {
       const tap = press;
       press = undefined;
-      if (tap?.id !== event.pointerId) return;
-      if (Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > DRAG_SLOP_PX) return;
+      if (tap?.id !== event.pointerId || moved(event, tap)) return;
       const region =
         event.target instanceof Element
           ? event.target.closest<SVGGElement>('g[id^="REGION"]')
           : null;
       if (region && container.contains(region)) this.selectRegion(region);
+      else this.state.select.set(null);
     };
     const cancel = () => (press = undefined);
     const options = { capture: true, passive: true };
     container.addEventListener('pointerdown', down, options);
+    container.addEventListener('pointermove', move, options);
     container.addEventListener('pointerup', up, options);
     container.addEventListener('pointercancel', cancel, options);
     return () => {
       container.removeEventListener('pointerdown', down, options);
+      container.removeEventListener('pointermove', move, options);
       container.removeEventListener('pointerup', up, options);
       container.removeEventListener('pointercancel', cancel, options);
     };

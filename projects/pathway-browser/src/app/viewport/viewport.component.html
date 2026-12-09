@@ -574,9 +574,10 @@
                     <span class="sheet-grip" aria-hidden="true"></span>
                     <span class="sheet-title">{{ sheetTitle() }}</span>
                   </div>
-                  <!-- At half, under the handle: what is selected, its Details page and Share. -->
+                  <!-- At half, under the handle: what is selected, its Details page and Share.
+                       Out of reach at peek, where the sheet hides it. -->
                   @if (sheetSelection(); as selection) {
-                    <cr-sheet-summary [obj]="selection" [pathway]="pathwayId()" />
+                    <cr-sheet-summary [obj]="selection" [pathway]="pathwayId()" [inert]="sheet() === 'peek'" />
                   }
                 }
                 <!-- No box on a desktop; on a phone the panel's container, under the header. -->

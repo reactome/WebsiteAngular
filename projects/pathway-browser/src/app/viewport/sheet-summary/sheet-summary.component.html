@@ -4,13 +4,7 @@
     <mat-icon fontSet="symbols" aria-hidden="true">open_in_new</mat-icon>
     <span class="label">Details page</span>
   </a>
-  <button
-    type="button"
-    mat-button
-    class="share"
-    [attr.aria-label]="copy() === 'copied' ? 'Link copied' : 'Share'"
-    (click)="share()"
-  >
+  <button type="button" mat-button class="share" aria-label="Share" (click)="share()">
     <mat-icon fontSet="symbols" aria-hidden="true">{{ copy() === 'copied' ? 'check' : 'share' }}</mat-icon>
     <span class="label">{{ copy() === 'copied' ? 'Link copied' : 'Share' }}</span>
   </button>
