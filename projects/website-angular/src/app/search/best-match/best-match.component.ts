@@ -8,12 +8,12 @@ import {
   firstSentences,
   summaryOf,
 } from '../../../../../pathway-browser/src/app/details/tabs/description-tab/summary';
-import type { Classed } from '../../../../../pathway-browser/src/app/services/utils';
+import type {
+  PlainGraphObject,
+  PlainPathway,
+} from '../../../../../pathway-browser/src/app/model/graph/plain.model';
 import type { SearchEntry } from '../../../model/search.model';
 import { plainText } from './best-match';
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * The best match leading a phone's search results (spec 034, FR-012): the
@@ -50,17 +50,21 @@ export class BestMatchComponent {
   private readonly functionOf = rxResource({
     params: () => ({ id: this.entry().id || plainText(this.entry().stId) }),
     stream: ({ params }) =>
-      this.http.get<unknown>(`${CONTENT_SERVICE}/data/query/${encodeURIComponent(params.id)}`).pipe(
-        map((answer) => {
-          const reference = isRecord(answer) ? answer['referenceEntity'] : undefined;
-          const summary =
-            isRecord(reference) && typeof reference['schemaClass'] === 'string'
-              ? summaryOf(reference as Classed)
-              : undefined;
-          return summary ? firstSentences(summary.text, 1) : undefined;
-        }),
-        catchError(() => of(undefined))
-      ),
+      this.http
+        .get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${encodeURIComponent(params.id)}`)
+        .pipe(
+          map((answer) => {
+            // An entity's reference entity, written out in full: its comments
+            // hold UniProt's function. A number is one written already, none.
+            const reference =
+              'referenceEntity' in answer && typeof answer.referenceEntity === 'object'
+                ? answer.referenceEntity
+                : undefined;
+            const summary = reference ? summaryOf(reference) : undefined;
+            return summary ? firstSentences(summary.text, 1) : undefined;
+          }),
+          catchError(() => of(undefined))
+        ),
   });
   protected readonly function = computed(() => this.functionOf.value());
 
@@ -68,7 +72,7 @@ export class BestMatchComponent {
     params: () => ({ accession: this.accession(), species: this.species() }),
     stream: ({ params }) =>
       this.http
-        .get<unknown>(
+        .get<PlainPathway[]>(
           `${CONTENT_SERVICE}/data/mapping/UniProt/${encodeURIComponent(params.accession)}/pathways`,
           { params: params.species ? { species: params.species } : {} }
         )
