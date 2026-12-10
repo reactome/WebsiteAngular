@@ -123,6 +123,16 @@
   margin-top: 24px;
 }
 
+// A list's ORCID claim (spec 031 FR-029), under its header, and "Claim all
+// your works" beside the iD.
+.orcid-claim-list {
+  margin: 0 0 12px;
+}
+
+.orcid-claim-all {
+  margin-top: 0.5rem;
+}
+
 .section-header {
   display: flex;
   align-items: center;

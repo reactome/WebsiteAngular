@@ -1,0 +1,71 @@
+@switch (mode()) {
+  @case ('off') {}
+  @case ('signed-out') {
+    <div class="orcid-panel">
+      <p class="orcid-question">Are you {{ name() }}?</p>
+      <a mat-flat-button class="orcid-sign-in" [href]="signIn()">Sign in with ORCID</a>
+      <a class="orcid-guide" [routerLink]="CLAIM_GUIDE">How claiming works</a>
+    </div>
+  }
+  @default {
+    <div class="orcid-panel">
+      <p class="orcid-signed-in">
+        Signed in with ORCID iD <span class="orcid-id">{{ status()?.orcid }}</span>
+      </p>
+      @if (mode() === 'other') {
+        <p class="orcid-notice">
+          You are signed in with ORCID iD {{ status()?.orcid }}, which is not this person's ORCID iD.
+        </p>
+      }
+      @if (mode() === 'no-id') {
+        <button mat-stroked-button type="button" class="orcid-let-us-know-open" (click)="letUsKnow.open()">
+          Let us know your ORCID
+        </button>
+      }
+      @if (removable() > 0) {
+        <button mat-stroked-button type="button" class="orcid-remove" [disabled]="running()" (click)="askRemove()">
+          Remove Reactome works from my ORCID record ({{ removable() }})
+        </button>
+      }
+      <button
+        mat-stroked-button
+        type="button"
+        class="orcid-disconnect"
+        [disabled]="busy() || running()"
+        (click)="askDisconnect()"
+      >
+        Disconnect Reactome from my ORCID
+      </button>
+      @if (failed()) {
+        <p class="orcid-error" role="alert">Something went wrong; please try again.</p>
+      }
+      <a class="orcid-guide" [routerLink]="CLAIM_GUIDE">How claiming works</a>
+    </div>
+  }
+}
+
+<dialog #confirm class="orcid-dialog" aria-labelledby="orcid-disconnect-title" (cancel)="cancel()">
+  <h2 id="orcid-disconnect-title">Disconnect Reactome from your ORCID record?</h2>
+  <p>
+    This signs you out and withdraws the access you gave Reactome at ORCID. Works Reactome already added stay in your
+    record; to remove them, use 'Remove Reactome works from my ORCID record' before you disconnect.
+  </p>
+  <div class="orcid-dialog-actions">
+    <button mat-button type="button" (click)="cancel()">Cancel</button>
+    <button mat-flat-button type="button" class="orcid-disconnect-confirm" (click)="disconnect()">Disconnect</button>
+  </div>
+</dialog>
+
+<dialog #confirmRemove class="orcid-dialog" aria-labelledby="orcid-remove-title" (cancel)="cancelRemove()">
+  <h2 id="orcid-remove-title">Remove Reactome works from your ORCID record?</h2>
+  <p>
+    {{ removable() }} works that Reactome added will be removed from your ORCID record. Nothing else in your record
+    changes. You can claim them again at any time from your Person page.
+  </p>
+  <div class="orcid-dialog-actions">
+    <button mat-button type="button" (click)="cancelRemove()">Cancel</button>
+    <button mat-flat-button type="button" class="orcid-remove-confirm" (click)="remove()">Remove</button>
+  </div>
+</dialog>
+
+<app-orcid-let-us-know #letUsKnow />

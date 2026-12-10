@@ -106,6 +106,9 @@ test.describe('A pathway page on a phone', () => {
 test("the browser's details on a phone put each label over its value", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/PathwayBrowser/R-HSA-109581');
+  // The details are a sheet on a phone (spec 034, T028), at peek its handle
+  // alone: raised to half by a click on that, where the panel shows.
+  await page.locator('.sheet-header').click({ timeout: BROWSER_LOAD });
   // The Overview is a closed section on a phone (spec 034, T020): opened first.
   const overview = page
     .locator('cr-description-tab')

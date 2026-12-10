@@ -365,6 +365,81 @@ describe('where nginx sends things', () => {
 });
 
 /**
+ * ORCID's endpoints and its sign-in's callback (spec 031 T020, C23): outside
+ * /ContentService, so the checks above, which read the registry's routes
+ * and the proxy test's URLs, never reach them. Node's in nginx, deployed and
+ * local, and in the dev proxy alike; the callback, whose query holds ORCID's
+ * code, in no access log; the budget on each in every deployment.
+ */
+describe("ORCID's routes", () => {
+  const ORCID_URLS = [
+    '/orcid/status',
+    '/orcid/sign-in?return=%2Fcontent%2Fdetail%2Fperson%2F1',
+    '/orcid/claim',
+    '/orcid/remove',
+    '/orcid/job',
+    '/orcid/works',
+    '/orcid/disconnect',
+    '/orcid/status/',
+    '/orcid/job/',
+    '/content/orcid/callback?code=placeholder&state=placeholder',
+    '/content/orcid/callback/?code=placeholder&state=placeholder',
+  ];
+  const CALLBACKS = ['/content/orcid/callback', '/content/orcid/callback/'];
+
+  for (const url of ORCID_URLS)
+    it(`sends ${url} to node in nginx, deployed and local, and in the dev proxy`, async () => {
+      expect([url, nginxTarget(url), nginxTarget(url, localLocations)]).toEqual([
+        url,
+        'node',
+        'node',
+      ]);
+      expect([url, await proxySendsToNode(url)]).toEqual([url, true]);
+    });
+
+  // Only the callback: the site's own /content/ pages stay the site's.
+  for (const url of [
+    '/content/orcid',
+    '/content/orcid/callbackx',
+    '/content/detail/R-HSA-1',
+    '/orcid/elsewhere',
+  ])
+    it(`leaves ${url} to the site`, async () => {
+      expect([url, nginxTarget(url), await proxySendsToNode(url)]).toEqual([url, 'site', false]);
+    });
+
+  for (const [where, list] of [
+    ['the deployments', locations],
+    ['local', localLocations],
+  ] as const)
+    for (const url of CALLBACKS)
+      it(`logs nothing of the callback in ${where}: ${url}`, () => {
+        expect([url, /^\s*access_log\s+off;/m.test(nginxLocation(url, list)?.body ?? '')]).toEqual([
+          url,
+          true,
+        ]);
+      });
+
+  for (const url of ['/orcid/status', ...CALLBACKS])
+    it(`keeps the ORCID budget on ${url}`, () => {
+      expect([url, /limit_req\s+zone=orcid_rate/.test(nginxLocation(url)?.body ?? '')]).toEqual([
+        url,
+        true,
+      ]);
+    });
+
+  it('defines the ORCID budget in every deployment', () => {
+    for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
+      expect([
+        name,
+        /^limit_req_zone\s+\$binary_remote_addr\s+zone=orcid_rate:\S+\s+rate=\S+;$/m.test(
+          readFileSync(join(__dirname, name), 'utf8')
+        ),
+      ]).toEqual([name, true]);
+  });
+});
+
+/**
  * SBML is node's on beta (spec 015 T066): dev.conf routes it before its
  * routes.conf include, so before Java's exporter location there, under the
  * exporters' budget. An event's SBGN is node's on beta the same way

@@ -10,7 +10,7 @@
   (keydown.-)="zoomOut()"
 >
   <!-- Suppress the browser's own menu so the diagram's can take its place. -->
-  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="$event.preventDefault()"></div>
+  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="onContextMenu($event)"></div>
 
   <cr-flag-banner [notice]="notice()" />
 
@@ -262,6 +262,8 @@
   </div>
   <!-- On a phone, in place of the controls above (spec 034, FR-021). -->
   <cr-fit-button (fit)="fitScreen()" />
+  <!-- Once, on a phone (spec 034, FR-023). -->
+  <cr-touch-hint />
 
   <!--  <form id="controls">-->
   <!--    <button mat-raised-button (click)="updateStyle()">Update Style</button>-->
