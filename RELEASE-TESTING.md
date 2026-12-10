@@ -190,7 +190,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 124 automated, 22 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 125 automated, 22 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -424,6 +424,12 @@ working at the production cutover, until they have moved to the supported one.
 | The old address: AllianceGenome's page as written, which polls for `Reactome`, draws                                                            | **auto** — `embed-legacy-api.spec.ts`, on a copy of their page (`specs/009-embeddable-diagram/host-page/alliance-old-address.html`), and each method of the old interface on a live diagram |
 | Against the site being released, both addresses draw on another origin's page, with every data request, and the loading picture, from that site | **auto** — `e2e/release/embed.spec.ts`. Run it against the stack that will serve reactome.org before its cutover                                                                            |
 | <a id="check-partner-page"></a>After the cutover, a partner's own gene page still shows its diagram                                             | **human** — the page is a third party's live site, deployed on their schedule, and the check is against production. Open an AllianceGenome gene page with pathways and see the diagram draw |
+
+## Installing the site as an app
+
+| Item                                                                                                                      | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| <a id="check-installable"></a>The site describes itself as an app: its manifest, its icons and the head's tags (spec 036) | **auto** — `e2e/installable.spec.ts`: the manifest as Chromium parses it (no errors, the contract's fields), every icon it and the head name fetched as a PNG at its declared size, the window's colours the top bar's in each scheme, and no service worker; `tools/app-icons/icons.spec.ts`: the committed icons against the manifest. Installing on each phone and desktop is walked once on the test site (spec 036 tasks), not every release: nothing about it changes between releases |
 
 ## Post-release
 
