@@ -144,7 +144,6 @@ export const CALLS: Call[] = [
   { file: `${PB}/details/tabs/expression-tab/expression-tab.component.ts`, method: 'expression', http: 'GET', route: '/expression/{id}', type: 'ExpressionAnswer' },
   { file: `${PB}/services/participant.service.ts`, method: 'getReferenceEntities', http: 'GET', route: '/data/participants/{id}/referenceEntities', type: 'ReferenceEntity[]' },
   { file: `${PB}/services/species.service.ts`, method: 'allSpecies', http: 'GET', route: '/data/species/main', type: 'Species[]' },
-  { file: `${PB}/services/species.service.ts`, method: 'getOrtholog', http: 'GET', route: '/data/orthology/{id}/species/{dbId}', type: 'Event', gap: 'its reader has no callers' },
   { file: `${PB}/services/species.service.ts`, method: 'getOrthologousMap', http: 'POST', route: '/data/orthologies/ids/species/{dbId}', type: '{ [p: string]: SelectableObject }' },
   { file: `${PB}/services/url-state.service.ts`, method: 'dbIdToStId', http: 'GET', route: '/data/query/{id}/stId', type: 'text' },
   { file: `${PB}/services/file-download.service.ts`, method: 'start', http: 'GET', route: '/exporter/{kind}/{file}', type: 'blob', indirect: 'the download URL is its caller’s' },
@@ -154,6 +153,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/viewport/search/search.component.ts`, method: 'selectedResultPathways', http: 'GET', route: '/search/pathways/of/{dbId}', type: 'Search.PathwayOf[]' },
 
   // website-angular
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'functionOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'pathwaysOf', http: 'GET', route: '/data/mapping/{resource}/{identifier}/pathways', type: 'PlainPathway[]' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'ngOnInit', http: 'GET', route: '/interactors/static/molecule/{acc}/withEntities', type: 'InteractionWithEntities[]' },
