@@ -21,14 +21,17 @@ const RESEARCHER = '0000-0002-1825-0097';
 type Status =
   | { enabled: false; signedIn: false }
   | { enabled: true; signedIn: false }
-  | { enabled: true; signedIn: true; orcid: string; name: string };
+  | { enabled: true; signedIn: true; orcid: string; record: string; name: string };
 
 const OFF: Status = { enabled: false, signedIn: false };
 const OUT: Status = { enabled: true, signedIn: false };
+// The sandbox's record, as on the test site: the site links where the status says (T032).
+const recordOf = (orcid: string) => `https://sandbox.orcid.org/${orcid}`;
 const signedIn = (orcid: string): Status => ({
   enabled: true,
   signedIn: true,
   orcid,
+  record: recordOf(orcid),
   name: 'Placeholder Researcher',
 });
 
@@ -106,9 +109,18 @@ test.describe("The Person page's ORCID controls", () => {
   }) => {
     await orcid(page, signedIn(PLACEHOLDER.toLowerCase()), PLACEHOLDER);
     await open(page);
-    await expect(page.locator('.orcid-signed-in')).toHaveText(
-      `Signed in with ORCID iD ${PLACEHOLDER.toLowerCase()}`
+    // As ORCID's guidelines ask (T032): the iD icon and the record's full address, linked to it.
+    const iD = page.locator('.orcid-signed-in');
+    await expect(iD).toHaveText(`Signed in with ORCID iD ${recordOf(PLACEHOLDER.toLowerCase())}`);
+    const link = iD.getByRole('link', { name: recordOf(PLACEHOLDER.toLowerCase()) });
+    await expect(link).toHaveAttribute('href', recordOf(PLACEHOLDER.toLowerCase()));
+    await expect(link.getByRole('img', { name: 'ORCID iD icon' })).toHaveJSProperty(
+      'complete',
+      true
     );
+    expect(
+      await link.getByRole('img').evaluate((img: HTMLImageElement) => img.naturalWidth)
+    ).toBeGreaterThan(0);
     await expect(page.locator('.orcid-notice')).toHaveCount(0);
     await expect(signIn(page)).toHaveCount(0);
     // The iD as text only: in no script or JSON-LD block (C39).
@@ -124,8 +136,9 @@ test.describe("The Person page's ORCID controls", () => {
     await orcid(page, signedIn(RESEARCHER), PLACEHOLDER);
     await open(page);
     await expect(page.locator('.orcid-notice')).toHaveText(
-      `You are signed in with ORCID iD ${RESEARCHER}, which is not this person's ORCID iD.`
+      "The ORCID iD you are signed in with is not this person's ORCID iD."
     );
+    await expect(page.locator('.orcid-signed-in')).toContainText(recordOf(RESEARCHER));
     await expect(disconnect(page)).toBeVisible();
   });
 
