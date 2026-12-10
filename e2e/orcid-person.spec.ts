@@ -48,15 +48,26 @@ async function orcid(page: Page, start: Status, orcidId: string | undefined) {
     status = OUT;
     return route.fulfill({ status: 204 });
   });
-  await page.route(new RegExp(`/data/person/${AUTHOR}(\\?|$)`), async (route) => {
-    const response = await route.fetch();
-    const person = (await response.json()) as Record<string, unknown>;
-    delete person['orcidId'];
-    if (orcidId) person['orcidId'] = orcidId;
-    await route.fulfill({ response, body: JSON.stringify(person) });
-  });
+  // The person itself, from the test: a recording's person cannot be changed
+  // in replay, where nothing answers behind the recordings.
+  await page.route(new RegExp(`/data/person/${AUTHOR}(\\?|$)`), (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(personWith(orcidId)),
+    })
+  );
   return { posted };
 }
+
+/** A placeholder Person, with the iD given or none (FR-026). */
+const personWith = (orcidId: string | undefined) => ({
+  dbId: Number(AUTHOR),
+  displayName: 'Placeholder Person',
+  schemaClass: 'Person',
+  className: 'Person',
+  ...(orcidId ? { orcidId } : {}),
+});
 
 const heading = (page: Page) => page.locator('h1.person-name');
 const signIn = (page: Page) => page.getByRole('link', { name: 'Sign in with ORCID' });
