@@ -117,8 +117,6 @@ export class InteractorService {
   private readonly _STATIC_URL = this._PREFIX_INTERACTOR + 'static/molecules/details';
   private readonly _PSICQUIC_RESOURCE_URL = this._PREFIX_INTERACTOR + 'psicquic/resources';
   private readonly _PSICQUIC_URL = this._PREFIX_INTERACTOR + 'psicquic/molecules/';
-  public readonly UPLOAD_URL = this._PREFIX_INTERACTOR + 'upload/tuple/';
-  public readonly UPLOAD_PSICQUIC_URL = this._PREFIX_INTERACTOR + 'upload/psicquic/url';
   private readonly _TOKEN_URL = this._PREFIX_INTERACTOR + 'token/';
 
   private readonly DISGENET_URL = this._PREFIX_DISEASE + 'findByGenes';
@@ -976,8 +974,9 @@ export class InteractorService {
       );
   }
 
-  public getInteractorsToken(name: string, url: string, body: string | FormData | undefined) {
-    return this.http.post<InteractorToken>(url, body, {
+  /** A token for custom interactors, from an upload: `upload` is `tuple/{source}` or `psicquic/url`. */
+  public getInteractorsToken(name: string, upload: string, body: string | FormData | undefined) {
+    return this.http.post<InteractorToken>(`${this._PREFIX_INTERACTOR}upload/${upload}`, body, {
       params: new HttpParams().set('name', name),
     });
   }
@@ -987,13 +986,13 @@ export class InteractorService {
    * get interactors data from that token. There are different API calls based on user's selection to generate tokens.
    *
    * @param name custom resource name
-   * @param url  different URLs, for instance, add data from a local file, the url will be UPLOAD_URL
+   * @param upload where the upload goes: `tuple/{source}` for a file, a paste or a URL, `psicquic/url` for a PSICQUIC service
    * @param body content
    * @param cy   cytoscape container
    */
   public getInteractorsFromToken(
     name: string,
-    url: string,
+    upload: string,
     body: string | FormData | undefined,
     cy: cytoscape.Core
   ): Observable<{
@@ -1001,7 +1000,7 @@ export class InteractorService {
     interactors: DrawnInteractors;
   }> {
     this.updateIdentifiers(cy);
-    return this.getInteractorsToken(name, url, body).pipe(
+    return this.getInteractorsToken(name, upload, body).pipe(
       switchMap((token) => this.fetchCustomInteractors(token, cy))
     );
   }
