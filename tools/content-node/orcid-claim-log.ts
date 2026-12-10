@@ -12,6 +12,7 @@
  */
 import { appendFile } from 'node:fs/promises';
 import type { Work } from './orcid-client.ts';
+import type { OrcidWork } from '../../projects/contract/orcid.ts';
 
 /** One line of the claim log. The first five fields are the old `OrcidClaimRecord`'s. */
 interface ClaimRecord {
@@ -73,6 +74,37 @@ export async function recordClaimed(
       at,
     } satisfies ClaimRecord)
   );
+  await append(path, lines);
+}
+
+/**
+ * Appends a line per work a removal deleted (FR-042, C42), written as each
+ * few are removed, as a claim's are. Never rejects.
+ */
+export async function recordRemoved(
+  path: string,
+  orcid: string,
+  removed: readonly OrcidWork[],
+  now: () => Date = () => new Date()
+): Promise<void> {
+  if (removed.length === 0) return;
+  const at = now().toISOString();
+  const lines = removed.map((work) =>
+    JSON.stringify({
+      stId: work.stId,
+      orcid,
+      putCode: work.putCode,
+      created: work.createdDate,
+      lastModified: work.lastModifiedDate,
+      action: 'removed',
+      at,
+    } satisfies ClaimRecord)
+  );
+  await append(path, lines);
+}
+
+/** The lines in one write, so they stay together and in order. A failure is logged by code. */
+async function append(path: string, lines: readonly string[]): Promise<void> {
   try {
     await appendFile(path, `${lines.join('\n')}\n`, { encoding: 'utf8', mode: 0o640 });
   } catch (error) {

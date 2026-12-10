@@ -459,10 +459,14 @@
           </div>
         </div>
         <div class="content" #content>
+          <!-- On a phone the details panel is a bottom sheet (spec 034, T028):
+               its drag is the sheet's own, which settles at a height, so the
+               library's is off; the keys are the divider directive's. -->
           <as-split
             direction="vertical"
             gutterSize="4"
-            useTransition="true"
+            [useTransition]="!sheetDragging()"
+            [disabled]="isPhone()"
             gutterDblClickDuration="400"
             (dragEnd)="onViewDetailDragEnd($event)"
             (gutterDblClick)="resetDetails()"
@@ -529,8 +533,15 @@
               orientation="horizontal"
               panel="after"
               [value]="detailShare()"
-              [min]="detailMinSize()"
+              [min]="isPhone() ? sheetShares().peek : detailMinSize()"
+              [heights]="isPhone() ? sheetShares() : undefined"
+              [valueText]="sheetValueText()"
               (valueChange)="onDetailMoved($event)"
+              (pointerdown)="onSheetPointerDown($event)"
+              (pointermove)="onSheetPointerMove($event)"
+              (pointerup)="onSheetPointerUp($event)"
+              (pointercancel)="onSheetPointerUp($event)"
+              (lostpointercapture)="onSheetPointerUp($event)"
             >
               <span class="reach start"></span>
               <span class="reach end"></span>
@@ -543,8 +554,41 @@
                  ~130px reserved. Removing the area from the DOM collapses it
                  reliably and does not depend on the library's hidden handling. -->
             @if (detailVisible() && panels().details) {
-              <as-split-area [size]="detailShare()" [minSize]="detailMinSize()" id="bottom-panel">
-                <cr-details-panel></cr-details-panel>
+              <as-split-area
+                [size]="detailShare()"
+                [minSize]="detailMinSize()"
+                id="bottom-panel"
+                [class.sheet]="isPhone()"
+              >
+                <!-- The sheet's handle on a phone: the pathway's name, all the
+                     sheet shows at peek, and where a finger drags it. -->
+                @if (isPhone()) {
+                  <div
+                    class="sheet-header"
+                    (pointerdown)="onSheetPointerDown($event)"
+                    (pointermove)="onSheetPointerMove($event)"
+                    (pointerup)="onSheetPointerUp($event)"
+                    (pointercancel)="onSheetPointerUp($event)"
+                    (lostpointercapture)="onSheetPointerUp($event)"
+                  >
+                    <span class="sheet-grip" aria-hidden="true"></span>
+                    <span class="sheet-title">{{ sheetTitle() }}</span>
+                  </div>
+                  <!-- At half, under the handle: what is selected, its Details page and Share.
+                       Out of reach at peek, where the sheet hides it. -->
+                  @if (sheetSelection(); as selection) {
+                    <cr-sheet-summary
+                      [obj]="selection"
+                      [pathway]="pathwayId()"
+                      [inert]="sheet() === 'peek'"
+                      (up)="reacfoam()?.upALevel()"
+                    />
+                  }
+                }
+                <!-- No box on a desktop; on a phone the panel's container, under the header. -->
+                <div class="sheet-body">
+                  <cr-details-panel></cr-details-panel>
+                </div>
               </as-split-area>
             }
           </as-split>

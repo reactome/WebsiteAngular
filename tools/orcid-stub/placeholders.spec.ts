@@ -77,11 +77,17 @@ function jsonNames(value: unknown, key = ''): string[] {
   return [];
 }
 
+/**
+ * A Playwright role's options, `getByRole('button', { name: 'Cancel' })`:
+ * there `name` is the control's accessible name, not a person's.
+ */
+const ROLE_OPTIONS = /\bgetByRole\(\s*(['"`])[^'"`]+\1\s*,\s*\{[^}]*\}/g;
+
 /** Every quoted name code gives a person, under one of the keys above. */
 function codeNames(text: string): string[] {
   const quoted =
     /\b(name|displayName|firstname|surname|givenName|familyName)\s*:\s*(['"`])([^'"`]+)\2/g;
-  return [...text.matchAll(quoted)].map((match) => match[3] ?? '');
+  return [...text.replace(ROLE_OPTIONS, '').matchAll(quoted)].map((match) => match[3] ?? '');
 }
 
 /** What C27 refuses in one file's text: iDs not on the list, names not a placeholder's. */
@@ -146,6 +152,18 @@ describe('C27: only placeholder people in the ORCID fixtures and tests', () => {
     ],
   ])('refuses %s', (_, file, text, problem) => {
     expect(problems(file, text)).toEqual([problem]);
+  });
+
+  it("reads a control's accessible name as no person's, and a person's beside it all the same", () => {
+    expect(
+      problems('x.spec.ts', "page.getByRole('button', { name: 'Disconnect', exact: true })")
+    ).toEqual([]);
+    expect(
+      problems(
+        'x.spec.ts',
+        ["page.getByRole('link', { name: 'Sign in' }); ({ name", `'${someone}' })`].join(': ')
+      )
+    ).toEqual([`x.spec.ts: name ${someone}`]);
   });
 
   it('accepts a listed iD in either case, and a placeholder name', () => {

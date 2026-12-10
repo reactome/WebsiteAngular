@@ -1,0 +1,85 @@
+@use '../../shared/phone/phone' as phone;
+
+// The selection's line and actions under the sheet's handle (spec 034, T029).
+:host {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 0 8px 0 16px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
+.facts {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  // Two lines at most, which the row's height holds: with four buttons on a
+  // narrow phone, one line had no room for the stable id.
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--on-surface-variant);
+}
+
+.fact {
+  white-space: nowrap;
+}
+
+.actions {
+  flex: 0 0 auto;
+  display: flex;
+
+  // Targets a finger can hit.
+  a,
+  button {
+    min-height: 44px;
+  }
+}
+
+// The buttons as their icons alone (each keeps its name), so the line has
+// room for the stable id: on a narrow phone, and with three or four of them
+// on any phone.
+@mixin icons-only {
+  a,
+  button {
+    min-width: 48px;
+    padding: 0 12px;
+  }
+
+  .label {
+    display: none;
+  }
+
+  .mat-icon {
+    margin: 0;
+  }
+}
+
+@media (max-width: 419px) {
+  .actions {
+    @include icons-only;
+  }
+}
+
+@media (max-width: phone.$phone-width) {
+  :host(.many) .actions {
+    @include icons-only;
+  }
+}
+
+.status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

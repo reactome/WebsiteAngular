@@ -75,9 +75,14 @@ for (const { name, use } of PHONES) {
       expect(askBox.height, 'the invitation is one line').toBeLessThanOrEqual(44);
       expect(askBox.height, 'the invitation is a touch target').toBeGreaterThanOrEqual(40);
 
+      // What the results start with near the top: for TP53, which names one
+      // protein exactly, its best-match card (spec 034, FR-012;
+      // phone-best-match.spec.ts), the rows under it.
+      const lead = page.locator('app-best-match');
+      expect((await box(lead)).y, "the results' top").toBeLessThanOrEqual(300);
+
       // A compact row: its type's icon, its name, its stable id, and no more.
       const first = page.locator('.search-entry').first();
-      expect((await box(first)).y, "the first result's top").toBeLessThanOrEqual(300);
       await expect(first.locator('.subject-icon')).toBeVisible();
       await expect(first.locator('.entry-name')).toBeVisible();
       await expect(first.locator('.entry-name .highlighting').first()).toBeVisible();

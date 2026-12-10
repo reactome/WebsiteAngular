@@ -144,7 +144,6 @@ export const CALLS: Call[] = [
   { file: `${PB}/details/tabs/expression-tab/expression-tab.component.ts`, method: 'expression', http: 'GET', route: '/expression/{id}', type: 'ExpressionAnswer' },
   { file: `${PB}/services/participant.service.ts`, method: 'getReferenceEntities', http: 'GET', route: '/data/participants/{id}/referenceEntities', type: 'ReferenceEntity[]' },
   { file: `${PB}/services/species.service.ts`, method: 'allSpecies', http: 'GET', route: '/data/species/main', type: 'Species[]' },
-  { file: `${PB}/services/species.service.ts`, method: 'getOrtholog', http: 'GET', route: '/data/orthology/{id}/species/{dbId}', type: 'Event', gap: 'its reader has no callers' },
   { file: `${PB}/services/species.service.ts`, method: 'getOrthologousMap', http: 'POST', route: '/data/orthologies/ids/species/{dbId}', type: '{ [p: string]: SelectableObject }' },
   { file: `${PB}/services/url-state.service.ts`, method: 'dbIdToStId', http: 'GET', route: '/data/query/{id}/stId', type: 'text' },
   { file: `${PB}/services/file-download.service.ts`, method: 'start', http: 'GET', route: '/exporter/{kind}/{file}', type: 'blob', indirect: 'the download URL is its caller’s' },
@@ -154,6 +153,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/viewport/search/search.component.ts`, method: 'selectedResultPathways', http: 'GET', route: '/search/pathways/of/{dbId}', type: 'Search.PathwayOf[]' },
 
   // website-angular
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'functionOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'pathwaysOf', http: 'GET', route: '/data/mapping/{resource}/{identifier}/pathways', type: 'PlainPathway[]' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'ngOnInit', http: 'GET', route: '/interactors/static/molecule/{acc}/withEntities', type: 'InteractionWithEntities[]' },
@@ -161,6 +162,8 @@ export const CALLS: Call[] = [
   { file: `${WEB}/app/content/detail/locations-tree/locations.service.ts`, method: 'fetchLocations', http: 'GET', route: '/data/detail/{id}/locationsInPWB', type: 'PathwayBrowserNode[]' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'person', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'fetchEvents', http: 'GET', route: '/data/person/{id}/{list}', type: 'SimpleEvent[] | null' },
+  // "Let us know your ORCID" (spec 031 T024): the help-desk message, whose answer is its status alone.
+  { file: `${WEB}/app/content/detail/person-detail/orcid/let-us-know.component.ts`, method: 'send', http: 'POST', route: '/contact', type: 'text', gap: 'a message that passes sends mail: the tests answer it themselves' },
   { file: `${WEB}/app/content/detail/providers/detail-data-state.provider.ts`, method: 'fetchEnhancedData', http: 'GET', route: '/data/query/enhanced/v2/{id}', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<T>' },
   { file: `${WEB}/app/content/detail/providers/detail-entity.provider.ts`, method: 'getOtherForms', http: 'GET', route: '/data/entity/{id}/otherForms', type: 'PhysicalEntity[]' },
   { file: `${WEB}/app/content/detail/providers/detail-entity.provider.ts`, method: 'getParticipatingPathways', http: 'GET', route: '/data/pathways/low/entity/{id}', type: 'Pathway[]' },
