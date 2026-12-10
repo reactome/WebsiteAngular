@@ -1,7 +1,7 @@
 import { afterNextRender, Component, DestroyRef, ElementRef, inject, signal } from '@angular/core';
 
 /** Where the hint's dismissal is kept: this browser only (spec 034, FR-023). */
-export const TOUCH_HINT_KEY = 'reactome-hint-diagram-touch';
+const TOUCH_HINT_KEY = 'reactome-hint-diagram-touch';
 
 /** Whether this browser has put the hint away. Storage that throws counts as no. */
 function dismissedBefore(): boolean {
