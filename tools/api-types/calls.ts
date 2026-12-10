@@ -144,7 +144,6 @@ export const CALLS: Call[] = [
   { file: `${PB}/details/tabs/expression-tab/expression-tab.component.ts`, method: 'expression', http: 'GET', route: '/expression/{id}', type: 'ExpressionAnswer' },
   { file: `${PB}/services/participant.service.ts`, method: 'getReferenceEntities', http: 'GET', route: '/data/participants/{id}/referenceEntities', type: 'ReferenceEntity[]' },
   { file: `${PB}/services/species.service.ts`, method: 'allSpecies', http: 'GET', route: '/data/species/main', type: 'Species[]' },
-  { file: `${PB}/services/species.service.ts`, method: 'getOrtholog', http: 'GET', route: '/data/orthology/{id}/species/{dbId}', type: 'Event', gap: 'its reader has no callers' },
   { file: `${PB}/services/species.service.ts`, method: 'getOrthologousMap', http: 'POST', route: '/data/orthologies/ids/species/{dbId}', type: '{ [p: string]: SelectableObject }' },
   { file: `${PB}/services/url-state.service.ts`, method: 'dbIdToStId', http: 'GET', route: '/data/query/{id}/stId', type: 'text' },
   { file: `${PB}/services/file-download.service.ts`, method: 'start', http: 'GET', route: '/exporter/{kind}/{file}', type: 'blob', indirect: 'the download URL is its caller’s' },
