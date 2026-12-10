@@ -3,7 +3,6 @@ import { HttpClient, HttpErrorResponse, HttpHeaders, HttpParams } from '@angular
 import cytoscape, { NodeCollection, NodeSingular } from 'cytoscape';
 import { catchError, map, Observable, of, switchMap } from 'rxjs';
 import {
-  CustomInteraction,
   DrawnInteractor,
   DrawnInteractors,
   InteractorToken,
@@ -59,6 +58,7 @@ export interface ResourceTally {
   entities: number;
 }
 import { CONTENT_SERVICE, OVERLAYS } from '../../../environments/environment';
+import { customInteractorsByAcc } from '../../services/content-reads';
 
 @Injectable({
   providedIn: 'root',
@@ -525,8 +525,7 @@ export class InteractorService {
   }
 
   public getCustomInteractorsByAcc(acc: string) {
-    const url = `${CONTENT_SERVICE}/interactors/static/molecule/enhanced/${acc}/details`;
-    return this.http.get<CustomInteraction[]>(url);
+    return customInteractorsByAcc(this.http, acc);
   }
 
   public addInteractorOccurrenceNode(
