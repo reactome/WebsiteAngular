@@ -33,7 +33,6 @@ describe('recorded answers against the API description', () => {
     'GET /ContentService/data/entity/{id}/componentOf': RELEASE_CHECK,
     'GET /ContentService/data/instance/{id}/referrers':
       'not in the recordings, which never open an instance’s referrers (calls.ts names the gap)',
-    'GET /ContentService/data/mapping/{resource}/{identifier}/pathways': RELEASE_CHECK,
     'GET /ContentService/data/mapping/{resource}/{identifier}/reactions': RELEASE_CHECK,
     'GET /ContentService/data/participants/{id}/participatingPhysicalEntities': RELEASE_CHECK,
     'GET /ContentService/data/pathway/{id}/containedEvents': RELEASE_CHECK,

@@ -153,6 +153,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/viewport/search/search.component.ts`, method: 'selectedResultPathways', http: 'GET', route: '/search/pathways/of/{dbId}', type: 'Search.PathwayOf[]' },
 
   // website-angular
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'functionOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'pathwaysOf', http: 'GET', route: '/data/mapping/{resource}/{identifier}/pathways', type: 'PlainPathway[]' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'ngOnInit', http: 'GET', route: '/interactors/static/molecule/{acc}/withEntities', type: 'InteractionWithEntities[]' },
