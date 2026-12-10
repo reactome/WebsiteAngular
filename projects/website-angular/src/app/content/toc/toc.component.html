@@ -142,6 +142,10 @@
                         <button type="button" class="more-people" (click)="showAll(pathway.stId, 'authors')">
                           + {{ more }} more
                         </button>
+                      } @else if (canFold(pathway.authors, pathway.stId, 'authors')) {
+                        <button type="button" class="more-people" (click)="showFewer(pathway.stId, 'authors')">
+                          less
+                        </button>
                       }
                     </span>
                   </td>
@@ -161,6 +165,10 @@
                         <button type="button" class="more-people" (click)="showAll(pathway.stId, 'reviewers')">
                           + {{ more }} more
                         </button>
+                      } @else if (canFold(pathway.reviewers, pathway.stId, 'reviewers')) {
+                        <button type="button" class="more-people" (click)="showFewer(pathway.stId, 'reviewers')">
+                          less
+                        </button>
                       }
                     </span>
                   </td>
@@ -178,6 +186,10 @@
                       @if (hiddenCount(pathway.editors, pathway.stId, 'editors'); as more) {
                         <button type="button" class="more-people" (click)="showAll(pathway.stId, 'editors')">
                           + {{ more }} more
+                        </button>
+                      } @else if (canFold(pathway.editors, pathway.stId, 'editors')) {
+                        <button type="button" class="more-people" (click)="showFewer(pathway.stId, 'editors')">
+                          less
                         </button>
                       }
                     </span>

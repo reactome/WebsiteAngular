@@ -149,6 +149,42 @@ for (const { name: screen, use } of PHONES) {
       await expect(xrefs.locator('cr-show-more button')).toHaveCount(0);
     });
 
+    test('External Reference: the chips stay put while the 3D viewer loads', async ({ page }) => {
+      // The viewer's spinner was a row above its box, and went when the viewer
+      // came: the chips below moved up ~48 px, and a tap on one landed on the
+      // card beneath (this file's chips test, failing on CI). The spinner is
+      // over the box now, so the box is one height from loading to drawn.
+      test.setTimeout(2 * 60 * 1000);
+      let release: () => void = () => {};
+      const held = new Promise<void>((resolve) => (release = resolve));
+      await page.route(/\/pdbe-molstar@/, async (route) => {
+        await held;
+        await route.fallback();
+      });
+      await openTP53(page);
+      const region = await openSection(page, 'External Reference');
+      const viewer = region.locator('cr-structure-viewer');
+      const chips = region.locator('cr-cross-references cr-filter-chips');
+      await expect(viewer.getByRole('progressbar', { name: 'Loading the 3D viewer' })).toBeVisible({
+        timeout: LOAD,
+      });
+      await expect(chips).toBeVisible({ timeout: LOAD });
+      // The chips' distance below the viewer's top: the page may scroll meanwhile.
+      const below = async () => {
+        const [v, c] = await Promise.all([viewer.boundingBox(), chips.boundingBox()]);
+        if (!v || !c) throw new Error('the viewer or the chips have no box');
+        return c.y - v.y;
+      };
+      const before = await below();
+
+      release();
+      await expect(viewer.locator('.structure-container .msp-plugin')).toBeAttached({
+        timeout: LOAD,
+      });
+      await expect(viewer.getByRole('progressbar')).toHaveCount(0);
+      expect(await below()).toBe(before);
+    });
+
     test('Other Pathways: grouped by top-level pathway, the counts adding up', async ({ page }) => {
       await openTP53(page);
       const region = await openSection(page, 'Other Pathways');

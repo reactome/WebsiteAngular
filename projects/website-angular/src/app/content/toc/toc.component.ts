@@ -252,6 +252,23 @@ export class TocComponent implements OnInit, OnDestroy {
     this.peopleInFull.add(`${stId} ${role}`);
   }
 
+  /**
+   * Whether a list the reader opened can be folded again: long enough to have
+   * been cut, opened by asking (not by a search, which shows every list in
+   * full).
+   */
+  canFold(people: SimplePerson[] | undefined, stId: string, role: PeopleRole): boolean {
+    return (
+      (people?.length ?? 0) > PEOPLE_SHOWN &&
+      this.searchQuery.trim() === '' &&
+      this.peopleInFull.has(`${stId} ${role}`)
+    );
+  }
+
+  showFewer(stId: string, role: PeopleRole): void {
+    this.peopleInFull.delete(`${stId} ${role}`);
+  }
+
   private inFull(stId: string, role: PeopleRole): boolean {
     return this.searchQuery.trim() !== '' || this.peopleInFull.has(`${stId} ${role}`);
   }
