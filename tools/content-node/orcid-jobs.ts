@@ -36,7 +36,7 @@ export const KEEP_MS = 60 * 60 * 1000;
  * request, and its member API allows a few requests a second per client,
  * so a few at a time, the next few only once these are answered.
  */
-export const REMOVE_AT_ONCE = 4;
+const REMOVE_AT_ONCE = 4;
 
 type StoppedBecause = NonNullable<OrcidJob['stoppedBecause']>;
 
