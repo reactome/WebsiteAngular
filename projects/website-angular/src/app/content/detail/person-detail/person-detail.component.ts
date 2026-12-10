@@ -11,6 +11,9 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 import { MatButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { PageLayoutComponent } from '../../../page-layout/page-layout.component';
+import { OrcidOutcomeComponent } from './orcid/orcid-outcome.component';
+import { OrcidPanelComponent } from './orcid/orcid-panel.component';
+import { OrcidService } from './orcid/orcid.service';
 import {
   CONTENT_SERVICE,
   CONTENT_DETAIL_PATH,
@@ -72,6 +75,8 @@ const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && err
     MatMenuItem,
     MatMenuTrigger,
     MatTooltip,
+    OrcidOutcomeComponent,
+    OrcidPanelComponent,
   ],
   templateUrl: './person-detail.component.html',
   styleUrl: './person-detail.component.scss',
@@ -80,6 +85,10 @@ export class PersonDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
   private destroyRef = inject(DestroyRef);
+  private orcid = inject(OrcidService);
+
+  /** Whether the ORCID feature is on (spec 031): the label shows then on a Person without an iD too. */
+  readonly orcidOn = computed(() => this.orcid.status()?.enabled === true);
 
   readonly person = signal<Person | null>(null);
   readonly loading = signal(true);
@@ -103,6 +112,8 @@ export class PersonDetailComponent implements OnInit {
   protected readonly CONTENT_DETAIL_PATH = CONTENT_DETAIL_PATH;
 
   ngOnInit() {
+    // Each visit reads the sign-in afresh: it may have ended, or begun in another tab.
+    void this.orcid.refresh();
     // paramMap (not snapshot) so navigating between /content/detail/person/A
     // and /content/detail/person/B re-fetches; switchMap so A's answers,
     // arriving late, are dropped rather than drawn over B's.
