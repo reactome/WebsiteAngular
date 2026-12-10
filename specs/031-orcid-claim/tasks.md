@@ -59,7 +59,7 @@ This spec replaces spec 006's T110, which now points here.
 - [ ] T018 [P] [US3] Retired: the site writes the "Let us know" text itself (FR-038); T024 does it.
 - [x] T019 [P] [US2] `GET /orcid/works`: the session's own record, narrowed to Reactome-sourced works. C21. (#1186)
 - [ ] T030 [US6] `POST /orcid/remove` (Story 6, FR-042): the Reactome-sourced works from the session's record, deleted a few at a time within ORCID's rate limit as a job (shared slot with claims), 404 counted as already gone, a stopped job's count, a `removed` claim-log line per work removed. C41, C42. `listWorks` now leaves out a Reactome-sourced work without an `other-id` or an integer put-code: decide whether removal must see those too (FR-042 says every work Reactome's client added).
-- [ ] T029 [US3] FR-039: the contact endpoint adds the session's iD to an ORCID help-desk message ("----- Added by the server -----", "Signed-in ORCID iD: …") only when the request's `Origin` is the site's own, reading the session through `sessions.ts`; contact's other answers stay as spec 006 D23 has them. C37.
+- [x] T029 [US3] FR-039: the contact endpoint adds the session's iD to an ORCID help-desk message ("----- Added by the server -----", "Signed-in ORCID iD: …") only when the request's `Origin` is the site's own, reading the session through `sessions.ts`; contact's other answers stay as spec 006 D23 has them. C37. **Done (#1292):** the ORCID router answers the iD, `server.ts` hands the endpoint a way to ask it, so the contact family imports no other.
 
 ## Phase 6: Routing
 
