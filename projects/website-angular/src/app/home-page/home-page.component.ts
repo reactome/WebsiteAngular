@@ -18,6 +18,7 @@ import { HomeApiDataComponent } from './home-api-data/home-api-data.component';
 import { HomeRelatedComponent } from './home-related/home-related.component';
 import { TileComponent } from '../reactome-components/tile/tile.component';
 import { HomeShortcutsComponent } from './home-shortcuts/home-shortcuts.component';
+import { OrcidOutcomeComponent } from '../content/detail/person-detail/orcid/orcid-outcome.component';
 import { CuratorHomeShortcutsComponent } from './curator-home-shortcuts/curator-home-shortcuts.component';
 import { NavOptionsService } from '../../services/nav-options.service';
 import { IS_CURATOR } from '../../../../pathway-browser/src/environments/environment';
@@ -31,6 +32,7 @@ import { picturesOf, slidesWith, type Slide } from './home-carousel/slides';
   selector: 'app-home-page',
   standalone: true,
   imports: [
+    OrcidOutcomeComponent,
     RouterLink,
     HomeCarouselComponent,
     MatIcon,

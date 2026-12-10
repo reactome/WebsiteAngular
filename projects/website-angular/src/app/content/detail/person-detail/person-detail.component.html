@@ -23,13 +23,18 @@
         }
       </header>
 
+      <app-orcid-outcome />
+
       <dl class="person-meta">
-        @if (p.orcidId) {
+        @if (p.orcidId || orcidOn()) {
           <dt>ORCID</dt>
           <dd>
-            <a [href]="'https://orcid.org/' + p.orcidId" target="_blank" rel="noopener">
-              {{ p.orcidId }}
-            </a>
+            @if (p.orcidId) {
+              <a [href]="'https://orcid.org/' + p.orcidId" target="_blank" rel="noopener">
+                {{ p.orcidId }}
+              </a>
+            }
+            <app-orcid-panel [dbId]="p.dbId" [orcidId]="p.orcidId" [name]="p.displayName" />
           </dd>
         }
         @if (p.project) {
