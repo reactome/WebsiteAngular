@@ -23,6 +23,17 @@ export class DescriptionOverviewComponent {
   readonly obj = input.required<DatabaseObject>();
   readonly showSpecies = input<boolean>(true);
 
+  /**
+   * The stable identifier with its version (`R-HSA-1257604.6`), as the old
+   * Pathway Browser and the pathway's own page show it; the bare one where an
+   * object has no version.
+   */
+  readonly stableId: Signal<string | undefined> = computed(() => {
+    const obj = this.obj();
+    const versioned = 'stIdVersion' in obj ? obj.stIdVersion : undefined;
+    return versioned || ('stId' in obj ? obj.stId : undefined);
+  });
+
   readonly category: Signal<string | undefined> = computed(() =>
     getProperty(this.obj(), DataKeys.CATEGORY)
   );
