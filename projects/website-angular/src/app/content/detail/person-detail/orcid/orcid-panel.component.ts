@@ -13,6 +13,7 @@ import {
 import { Router, RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { OrcidService } from './orcid.service';
+import { LetUsKnowComponent } from './let-us-know.component';
 import { orcidMode, signInUrl } from './orcid';
 
 /** The user guide's page on claiming (FR-029). */
@@ -29,7 +30,7 @@ const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
   selector: 'app-orcid-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink],
+  imports: [MatButton, RouterLink, LetUsKnowComponent],
   templateUrl: './orcid-panel.component.html',
   styleUrl: './orcid-panel.component.scss',
 })

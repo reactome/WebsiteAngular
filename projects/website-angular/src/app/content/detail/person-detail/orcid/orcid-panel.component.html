@@ -17,6 +17,11 @@
           You are signed in with ORCID iD {{ status()?.orcid }}, which is not this person's ORCID iD.
         </p>
       }
+      @if (mode() === 'no-id') {
+        <button mat-stroked-button type="button" class="orcid-let-us-know-open" (click)="letUsKnow.open()">
+          Let us know your ORCID
+        </button>
+      }
       @if (removable() > 0) {
         <button mat-stroked-button type="button" class="orcid-remove" [disabled]="running()" (click)="askRemove()">
           Remove Reactome works from my ORCID record ({{ removable() }})
@@ -62,3 +67,5 @@
     <button mat-flat-button type="button" class="orcid-remove-confirm" (click)="remove()">Remove</button>
   </div>
 </dialog>
+
+<app-orcid-let-us-know #letUsKnow />
