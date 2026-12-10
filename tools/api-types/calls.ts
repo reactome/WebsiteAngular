@@ -162,6 +162,8 @@ export const CALLS: Call[] = [
   { file: `${WEB}/app/content/detail/locations-tree/locations.service.ts`, method: 'fetchLocations', http: 'GET', route: '/data/detail/{id}/locationsInPWB', type: 'PathwayBrowserNode[]' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'person', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/content/detail/person-detail/person-detail.component.ts`, method: 'fetchEvents', http: 'GET', route: '/data/person/{id}/{list}', type: 'SimpleEvent[] | null' },
+  // "Let us know your ORCID" (spec 031 T024): the help-desk message, whose answer is its status alone.
+  { file: `${WEB}/app/content/detail/person-detail/orcid/let-us-know.component.ts`, method: 'send', http: 'POST', route: '/contact', type: 'text', gap: 'a message that passes sends mail: the tests answer it themselves' },
   { file: `${WEB}/app/content/detail/providers/detail-data-state.provider.ts`, method: 'fetchEnhancedData', http: 'GET', route: '/data/query/enhanced/v2/{id}', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<T>' },
   { file: `${WEB}/app/content/detail/providers/detail-entity.provider.ts`, method: 'getOtherForms', http: 'GET', route: '/data/entity/{id}/otherForms', type: 'PhysicalEntity[]' },
   { file: `${WEB}/app/content/detail/providers/detail-entity.provider.ts`, method: 'getParticipatingPathways', http: 'GET', route: '/data/pathways/low/entity/{id}', type: 'Pathway[]' },
