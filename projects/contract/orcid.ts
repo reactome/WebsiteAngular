@@ -9,6 +9,12 @@ export interface OrcidStatus {
   signedIn: boolean;
   /** Only when signed in. */
   orcid?: string;
+  /**
+   * Only when signed in: the record's address at the ORCID the service signs
+   * in with, `https://orcid.org/{orcid}` (the sandbox's on a test site), which
+   * the site shows and links the iD as (spec 031 T032).
+   */
+  record?: string;
   /** Only when signed in; ORCID's name for the account, which may be empty. */
   name?: string;
   /** Only when signed in with the iD `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022): that Person's dbId. */

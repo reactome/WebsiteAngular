@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { OrcidStatus } from '../../../../../../../contract/orcid.ts';
-import { orcidMode, outcomeOf, sameOrcid, signInUrl } from './orcid';
+import { orcidMode, outcomeOf, recordOf, sameOrcid, signInUrl } from './orcid';
 
 // Spec 031: which controls a Person page shows (FR-029, FR-037, FR-022), and
 // a sign-in's outcome in words (FR-030). The iDs are ORCID's documented
@@ -49,6 +49,23 @@ describe('orcidMode (C24, C29, C35)', () => {
   it("treats the test site's mapped Person as the sandbox account's own (FR-022)", () => {
     expect(orcidMode(signedIn(SECOND, 2), without)).toBe('own');
     expect(orcidMode(signedIn(SECOND, 2), own)).toBe('other');
+  });
+});
+
+describe('recordOf (T032)', () => {
+  const iD = '0000-0002-1825-0097';
+  it("links the record the status names: the sandbox's on a test site", () => {
+    const status: OrcidStatus = {
+      enabled: true,
+      signedIn: true,
+      orcid: iD,
+      record: `https://sandbox.orcid.org/${iD}`,
+    };
+    expect(recordOf(status)).toBe(`https://sandbox.orcid.org/${iD}`);
+  });
+
+  it("falls back to orcid.org's for a status without one, from an older service", () => {
+    expect(recordOf({ enabled: true, signedIn: true, orcid: iD })).toBe(`https://orcid.org/${iD}`);
   });
 });
 

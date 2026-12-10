@@ -272,6 +272,8 @@ export function orcidRouter() {
       enabled: true,
       signedIn: true,
       orcid: session.orcid,
+      // At the ORCID signed in with: the sandbox's record on a test site (T032).
+      record: `${orcid.authBase}/${session.orcid}`,
       name: session.name,
       // Only to the mapped iD's own session (FR-022, C44); never beside
       // production, which orcidSettings refuses.
