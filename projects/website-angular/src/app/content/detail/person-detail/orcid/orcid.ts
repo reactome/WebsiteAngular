@@ -32,6 +32,14 @@ export function orcidMode(
   return sameOrcid(person.orcidId, status.orcid) ? 'own' : 'other';
 }
 
+/**
+ * The signed-in iD's record, as the status names it: at the ORCID the service
+ * signs in with, the sandbox's on a test site (T032). orcid.org's for a
+ * status without it, from a service older than the site.
+ */
+export const recordOf = (status: OrcidStatus | undefined): string =>
+  status?.record ?? `https://orcid.org/${status?.orcid ?? ''}`;
+
 /** What the callback put in the address (endpoints.md §3), read and then removed. */
 export interface Outcome {
   kind: 'signed-in' | 'declined' | 'failed';

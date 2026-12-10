@@ -49,7 +49,7 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 - **Answers**: 200 `OrcidStatus`:
   - disabled: `{"enabled":false,"signedIn":false}`;
   - signed out: `{"enabled":true,"signedIn":false}`;
-  - signed in: `{"enabled":true,"signedIn":true,"orcid":"0000-0002-1825-0097","name":"Placeholder Researcher"}`, and `"testPerson":<dbId>` when the session's iD is the one `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022).
+  - signed in: `{"enabled":true,"signedIn":true,"orcid":"0000-0002-1825-0097","record":"https://orcid.org/0000-0002-1825-0097","name":"Placeholder Researcher"}`, and `"testPerson":<dbId>` when the session's iD is the one `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022). `record` is the iD's record at the ORCID the service signs in with, `{ORCID_AUTH_BASE}/{orcid}`: the sandbox's on a test site. The site shows the iD as that address and links it there (T032), and the claim summary's "Visit your ORCID record" goes there too.
 - Touches the session's last use. Never answers an error but 500.
 
 ### 2. `GET /orcid/sign-in`

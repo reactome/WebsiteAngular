@@ -16,7 +16,7 @@ import { MatProgressBar } from '@angular/material/progress-bar';
 import type { OrcidJob, OrcidList } from '../../../../../../../contract/orcid.ts';
 import { OrcidService } from './orcid.service';
 import { confirmation, LISTS, type Lists, summaryLines } from './claim';
-import { signInUrl } from './orcid';
+import { recordOf, signInUrl } from './orcid';
 
 /** Every list: "Claim all your works". */
 export const ALL_LISTS: readonly OrcidList[] = LISTS.map((one) => one.list);
@@ -55,7 +55,7 @@ export class OrcidJobComponent {
     return job ? summaryLines(job) : [];
   });
   /** The signed-in iD's record, not the Person's (C32). */
-  readonly record = computed(() => `https://orcid.org/${this.orcid.status()?.orcid ?? ''}`);
+  readonly record = computed(() => recordOf(this.orcid.status()));
 
   private readonly confirm = viewChild.required<ElementRef<HTMLDialogElement>>('confirm');
   private readonly summary = viewChild.required<ElementRef<HTMLDialogElement>>('summary');

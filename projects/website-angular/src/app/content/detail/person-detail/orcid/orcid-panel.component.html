@@ -9,13 +9,21 @@
   }
   @default {
     <div class="orcid-panel">
+      <!-- As ORCID's iD display guidelines ask (T032, research R16): the iD
+           icon, and the record's full address, linked to it. -->
       <p class="orcid-signed-in">
-        Signed in with ORCID iD <span class="orcid-id">{{ status()?.orcid }}</span>
+        Signed in with ORCID iD
+        <a class="orcid-id" [href]="record()" target="_blank" rel="noopener"
+          ><img ngSrc="/assets/icons/general/orcid.svg" alt="ORCID iD icon" width="16" height="16" />{{ record() }}</a
+        >
       </p>
       @if (mode() === 'other') {
-        <p class="orcid-notice">
-          You are signed in with ORCID iD {{ status()?.orcid }}, which is not this person's ORCID iD.
-        </p>
+        <p class="orcid-notice">The ORCID iD you are signed in with is not this person's ORCID iD.</p>
+      }
+      @if (mode() === 'no-id') {
+        <button mat-stroked-button type="button" class="orcid-let-us-know-open" (click)="letUsKnow.open()">
+          Let us know your ORCID
+        </button>
       }
       @if (removable() > 0) {
         <button mat-stroked-button type="button" class="orcid-remove" [disabled]="running()" (click)="askRemove()">
@@ -62,3 +70,5 @@
     <button mat-flat-button type="button" class="orcid-remove-confirm" (click)="remove()">Remove</button>
   </div>
 </dialog>
+
+<app-orcid-let-us-know #letUsKnow />

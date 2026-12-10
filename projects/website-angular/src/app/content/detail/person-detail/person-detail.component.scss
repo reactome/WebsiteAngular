@@ -360,48 +360,6 @@
   color: var(--on-surface-variant);
 }
 
-.person-publications {
-  margin-top: 24px;
-  h2 {
-    font-size: 1.25rem;
-    font-weight: 500;
-    border-bottom: 1px solid var(--outline-variant);
-    padding-bottom: 6px;
-    margin-bottom: 12px;
-  }
-}
-
-.publication-list {
-  list-style: decimal inside;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.publication {
-  line-height: 1.5;
-}
-
-.publication-title {
-  font-weight: 500;
-  color: var(--on-surface);
-}
-
-.publication-meta {
-  display: block;
-  font-size: 0.875rem;
-  color: var(--on-surface-variant);
-  margin-top: 2px;
-}
-
-.publication-link {
-  display: inline-block;
-  margin-top: 2px;
-  font-size: 0.875rem;
-}
-
 .person-load-error {
   margin: 8px 0;
   padding: 8px 12px;

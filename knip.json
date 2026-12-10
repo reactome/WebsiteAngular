@@ -23,6 +23,7 @@
     "tools/java-parity/parity.ts",
     "tools/library-update/check-library-update.ts",
     "tools/phone/measure-weight.ts",
+    "tools/app-icons/generate.ts",
     "tools/release-check/smoke.ts",
     "projects/contract/routes.ts",
     "projects/contract/graph-core.ts"

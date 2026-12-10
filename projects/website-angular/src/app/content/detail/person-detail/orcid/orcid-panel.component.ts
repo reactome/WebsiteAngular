@@ -10,10 +10,12 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { NgOptimizedImage } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { OrcidService } from './orcid.service';
-import { orcidMode, signInUrl } from './orcid';
+import { LetUsKnowComponent } from './let-us-know.component';
+import { orcidMode, recordOf, signInUrl } from './orcid';
 
 /** The user guide's page on claiming (FR-029). */
 const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
@@ -29,7 +31,7 @@ const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
   selector: 'app-orcid-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink],
+  imports: [MatButton, NgOptimizedImage, RouterLink, LetUsKnowComponent],
   templateUrl: './orcid-panel.component.html',
   styleUrl: './orcid-panel.component.scss',
 })
@@ -43,6 +45,8 @@ export class OrcidPanelComponent {
   readonly name = input.required<string>();
 
   readonly status = this.orcid.status;
+  /** The signed-in iD's record, shown and linked as ORCID's guidelines ask (T032). */
+  readonly record = computed(() => recordOf(this.status()));
   readonly mode = computed(() =>
     orcidMode(this.status(), { dbId: this.dbId(), orcidId: this.orcidId() })
   );
