@@ -33,6 +33,7 @@ interface Ran {
  * the token and the sample's name the service answered with.
  */
 async function runExample(page: Page): Promise<Ran> {
+  const hierarchy = hierarchyOf(page);
   await page.goto('/PathwayBrowser/?analysisTab=qualitative');
   const answer = page.waitForResponse(
     (response) =>
@@ -54,7 +55,40 @@ async function runExample(page: Page): Promise<Ran> {
   const body: unknown = await (await answer).json();
   const summary = isRecord(body) && isRecord(body['summary']) ? body['summary'] : {};
   await expect(page).toHaveURL(/[?&]analysis=/, { timeout: LOAD });
+  // The result's hierarchy, read to its end, so the recording holds it whole.
+  await hierarchy;
   return { token: String(summary['token']), name: String(summary['sampleName']) };
+}
+
+const HIERARCHY = /\/data\/eventsHierarchy\/[^?]*\?.*token=/;
+
+/**
+ * Settles once the pathways' hierarchy with a result's counts has been asked
+ * for from now on and none of its requests is still arriving: a test that
+ * moves on while one is records it cut off.
+ */
+function hierarchyOf(page: Page): Promise<void> {
+  let asked = 0;
+  const pending = new Set<unknown>();
+  page.on('request', (request) => {
+    if (!HIERARCHY.test(request.url())) return;
+    asked++;
+    pending.add(request);
+  });
+  const done = (request: { url(): string }) => pending.delete(request);
+  page.on('requestfinished', done);
+  page.on('requestfailed', done);
+  const settled = () =>
+    expect
+      .poll(() => asked > 0 && pending.size === 0, {
+        timeout: LOAD,
+        message: 'the hierarchy arrived',
+      })
+      .toBe(true);
+  // Twice, a moment apart: the page may ask again once the first has come.
+  return settled()
+    .then(() => page.waitForTimeout(1500))
+    .then(settled);
 }
 
 /** The analysis form, opened by the address as a link to it opens it. */
@@ -93,11 +127,13 @@ for (const { name: screen, use } of PHONES) {
         true
       );
 
+      const reopened = hierarchyOf(page);
       await entry.tap();
       await expect(opened(page)).not.toHaveClass(/\bopen\b/);
       await expect
         .poll(() => decodeURIComponent(new URL(page.url()).searchParams.get('analysis') ?? ''))
         .toBe(decodeURIComponent(ran.token));
+      await reopened;
 
       // Clear: gone from the form and from storage.
       await openForm(page);
