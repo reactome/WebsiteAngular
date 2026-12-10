@@ -65,6 +65,13 @@ export interface OrcidWork {
 }
 
 /** Every error the ORCID endpoints answer: JSON, never ORCID's own words. */
+/**
+ * The subject of "Let us know your ORCID"'s message (FR-038): the site writes
+ * it, and the contact endpoint adds the signed-in iD only to a message with
+ * it (FR-039).
+ */
+export type OrcidContactSubject = '[ORCID] Please add my orcid into Reactome';
+
 export interface OrcidError {
   status: number;
   code: OrcidErrorCode;

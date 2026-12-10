@@ -528,5 +528,16 @@ export function orcidRouter() {
     }
   );
 
-  return router;
+  /**
+   * The iD of the request's live session, for the contact endpoint (FR-039):
+   * only when the feature is on and the request's Origin is the site's own,
+   * since the cookie also reaches the service from a sibling subdomain. A
+   * use of the session, as any of its requests is.
+   */
+  const signedInOrcid = (request: express.Request): string | undefined => {
+    if (!orcid.enabled || request.get('Origin') !== orcid.siteOrigin) return undefined;
+    return store.use(sessionIdOf(request, orcid.siteOrigin))?.orcid;
+  };
+
+  return Object.assign(router, { signedInOrcid });
 }
