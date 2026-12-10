@@ -465,6 +465,10 @@ NOTE: This is an automatically generated message.
         }
         @if (!loading && !error && !hasNoResults && results) {
           @if (results.results && results.results.length) {
+            <!-- On a phone, a gene or protein the query names exactly leads (spec 034, FR-012). -->
+            @if (isPhone() && bestMatch; as match) {
+              <app-best-match [entry]="match" [link]="getDetailLink(match)" />
+            }
             @if (grouped) {
               <!-- Grouped view -->
               @for (group of results.results; track group.typeName) {

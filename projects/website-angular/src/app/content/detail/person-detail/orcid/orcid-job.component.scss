@@ -1,0 +1,30 @@
+@use 'orcid-dialog';
+
+.orcid-progress {
+  margin: 1rem 0;
+  padding: 1rem;
+  border-radius: 8px;
+  background: color-mix(in srgb, #a6ce39 12%, transparent);
+
+  h2 {
+    margin: 0 0 0.75rem;
+    font-size: 1.1rem;
+  }
+
+  p {
+    margin: 0.5rem 0 0;
+  }
+}
+
+.orcid-summary {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: start;
+  gap: 0.25rem 1.5rem;
+
+  dd {
+    margin: 0;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}
