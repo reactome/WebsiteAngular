@@ -22,6 +22,7 @@ import { TissueAnalysisComponent } from './tissue-analysis/tissue-analysis.compo
 import { SpeciesAnalysisComponent } from './species-analysis/species-analysis.component';
 import { IS_CURATOR } from '../../../environments/environment';
 import { PhoneService } from '../../shared/phone/phone';
+import { RecentAnalysesComponent } from './recent-analyses/recent-analyses.component';
 
 @Component({
   selector: 'cr-analysis-form',
@@ -37,6 +38,7 @@ import { PhoneService } from '../../shared/phone/phone';
     QuantitativeAnalysisComponent,
     TissueAnalysisComponent,
     SpeciesAnalysisComponent,
+    RecentAnalysesComponent,
   ],
   templateUrl: './analysis-form.component.html',
   styleUrl: './analysis-form.component.scss',
