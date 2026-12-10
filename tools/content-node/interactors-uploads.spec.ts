@@ -1467,19 +1467,23 @@ describe("T023's third review: what is counted, and what is removed", () => {
     const size = await tupleSize();
     process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(2 * size + Math.floor(size / 2));
     // a kept ten hours ago, b now: c fits once a is a day old, in fourteen hours.
-    const tenHoursAgo = Date.now() - 10 * 3_600_000;
-    const clock = vi.spyOn(Date, 'now').mockReturnValue(tenHoursAgo);
+    // The clock held at "now" too, so the wait is exact: on a loaded machine
+    // the uploads took long enough to move a running clock's past its slack.
+    // Twenty seconds into a minute: a is counted from its minute's start, so
+    // it stops counting twenty seconds before a day after it was kept.
+    const now = Date.now() - (Date.now() % 60_000) + 20_000;
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now - 10 * 3_600_000);
+    let refused;
     try {
       expect((await post('tuple/content?name=a', TUPLE, from('192.0.2.90'))).status).toBe(200);
+      clock.mockReturnValue(now);
+      expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.90'))).status).toBe(200);
+      refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.90'));
     } finally {
       clock.mockRestore();
     }
-    expect((await post('tuple/content?name=b', TUPLE, from('192.0.2.90'))).status).toBe(200);
-    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.90'));
     expect(refused.status).toBe(429);
-    const wait = Number(refused.headers['retry-after']);
-    expect(wait).toBeGreaterThan(14 * 3600 - 60);
-    expect(wait).toBeLessThanOrEqual(14 * 3600);
+    expect(Number(refused.headers['retry-after'])).toBe(14 * 3600 - 20);
   });
 
   it('refuses a second upload under way before counting it against the rate', async () => {

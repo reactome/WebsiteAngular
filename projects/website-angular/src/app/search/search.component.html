@@ -763,8 +763,9 @@ NOTE: This is an automatically generated message.
             }
           }
 
-          <!-- Pagination -->
-          @if (totalPages > 1) {
+          <!-- Pagination: the flat view's only. Grouped, each type pages itself,
+               and a page of the whole search showed each type again (#1273). -->
+          @if (!grouped && totalPages > 1) {
             <nav class="pagination">
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(0)">First</button>
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(currentPage - 1)">
