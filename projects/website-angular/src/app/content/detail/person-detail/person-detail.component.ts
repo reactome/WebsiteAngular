@@ -14,6 +14,9 @@ import { PageLayoutComponent } from '../../../page-layout/page-layout.component'
 import { OrcidOutcomeComponent } from './orcid/orcid-outcome.component';
 import { OrcidPanelComponent } from './orcid/orcid-panel.component';
 import { OrcidService } from './orcid/orcid.service';
+import { ALL_LISTS, OrcidJobComponent } from './orcid/orcid-job.component';
+import { claimCounts, LISTS, type Lists } from './orcid/claim';
+import { orcidMode } from './orcid/orcid';
 import {
   CONTENT_SERVICE,
   CONTENT_DETAIL_PATH,
@@ -77,6 +80,7 @@ const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && err
     MatTooltip,
     OrcidOutcomeComponent,
     OrcidPanelComponent,
+    OrcidJobComponent,
   ],
   templateUrl: './person-detail.component.html',
   styleUrl: './person-detail.component.scss',
@@ -89,6 +93,33 @@ export class PersonDetailComponent implements OnInit {
 
   /** Whether the ORCID feature is on (spec 031): the label shows then on a Person without an iD too. */
   readonly orcidOn = computed(() => this.orcid.status()?.enabled === true);
+  /** The signed-in person's own page: the claim buttons show (FR-029, FR-037). */
+  readonly ownPage = computed(() => {
+    const person = this.person();
+    return (
+      person !== null &&
+      orcidMode(this.orcid.status(), { dbId: person.dbId, orcidId: person.orcidId }) === 'own'
+    );
+  });
+  /** A claim or removal runs: every claim button waits (FR-034). */
+  readonly orcidRunning = this.orcid.running;
+  /** The four lists, as a claim counts them. */
+  readonly claimLists = computed<Lists>(() => ({
+    authoredPathways: this.authoredPathways(),
+    reviewedPathways: this.reviewedPathways(),
+    authoredReactions: this.authoredReactions(),
+    reviewedReactions: this.reviewedReactions(),
+  }));
+  /** "Claim all your works (N)": each event once (FR-032). */
+  readonly claimAllCount = computed(() => {
+    const { pathways, reactions } = claimCounts(this.claimLists(), ALL_LISTS);
+    return pathways + reactions;
+  });
+  protected readonly ALL_LISTS = ALL_LISTS;
+  /** A section's claim button: its list, and its words. */
+  protected claimOf(key: SectionKey) {
+    return LISTS.find((one) => one.key === key);
+  }
 
   readonly person = signal<Person | null>(null);
   readonly loading = signal(true);

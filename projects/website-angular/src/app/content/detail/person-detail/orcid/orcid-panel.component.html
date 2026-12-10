@@ -17,7 +17,13 @@
           You are signed in with ORCID iD {{ status()?.orcid }}, which is not this person's ORCID iD.
         </p>
       }
-      <button mat-stroked-button type="button" class="orcid-disconnect" [disabled]="busy()" (click)="askDisconnect()">
+      <button
+        mat-stroked-button
+        type="button"
+        class="orcid-disconnect"
+        [disabled]="busy() || running()"
+        (click)="askDisconnect()"
+      >
         Disconnect Reactome from my ORCID
       </button>
       @if (failed()) {
