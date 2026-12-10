@@ -482,7 +482,10 @@ export class SearchComponent implements OnInit, OnDestroy {
 
     this.searchSub = forkJoin({
       results: this.searchService
-        .search(this.query, this.filters, this.currentPage, this.pageSize)
+        // Grouped, the first page always: each type pages itself below. A
+        // later page of the whole search held only the larger types' rest,
+        // each shown again under its heading, the same count beside it (#1273).
+        .search(this.query, this.filters, this.grouped ? 0 : this.currentPage, this.pageSize)
         .pipe(catchError((err) => this.handleSearchError(err))),
       facets: this.searchService
         .getFacets(this.query, this.filters)
