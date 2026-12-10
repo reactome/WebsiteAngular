@@ -17,6 +17,16 @@
           You are signed in with ORCID iD {{ status()?.orcid }}, which is not this person's ORCID iD.
         </p>
       }
+      @if (mode() === 'no-id') {
+        <button mat-stroked-button type="button" class="orcid-let-us-know-open" (click)="letUsKnow.open()">
+          Let us know your ORCID
+        </button>
+      }
+      @if (removable() > 0) {
+        <button mat-stroked-button type="button" class="orcid-remove" [disabled]="running()" (click)="askRemove()">
+          Remove Reactome works from my ORCID record ({{ removable() }})
+        </button>
+      }
       <button
         mat-stroked-button
         type="button"
@@ -45,3 +55,17 @@
     <button mat-flat-button type="button" class="orcid-disconnect-confirm" (click)="disconnect()">Disconnect</button>
   </div>
 </dialog>
+
+<dialog #confirmRemove class="orcid-dialog" aria-labelledby="orcid-remove-title" (cancel)="cancelRemove()">
+  <h2 id="orcid-remove-title">Remove Reactome works from your ORCID record?</h2>
+  <p>
+    {{ removable() }} works that Reactome added will be removed from your ORCID record. Nothing else in your record
+    changes. You can claim them again at any time from your Person page.
+  </p>
+  <div class="orcid-dialog-actions">
+    <button mat-button type="button" (click)="cancelRemove()">Cancel</button>
+    <button mat-flat-button type="button" class="orcid-remove-confirm" (click)="remove()">Remove</button>
+  </div>
+</dialog>
+
+<app-orcid-let-us-know #letUsKnow />

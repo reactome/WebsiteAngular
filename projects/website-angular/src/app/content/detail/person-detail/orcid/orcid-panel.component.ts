@@ -2,15 +2,18 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  effect,
   ElementRef,
   inject,
   input,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MatButton } from '@angular/material/button';
 import { OrcidService } from './orcid.service';
+import { LetUsKnowComponent } from './let-us-know.component';
 import { orcidMode, signInUrl } from './orcid';
 
 /** The user guide's page on claiming (FR-029). */
@@ -27,7 +30,7 @@ const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
   selector: 'app-orcid-panel',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [MatButton, RouterLink],
+  imports: [MatButton, RouterLink, LetUsKnowComponent],
   templateUrl: './orcid-panel.component.html',
   styleUrl: './orcid-panel.component.scss',
 })
@@ -50,7 +53,20 @@ export class OrcidPanelComponent {
   readonly failed = signal(false);
   protected readonly CLAIM_GUIDE = CLAIM_GUIDE;
 
+  /** "Remove Reactome works from my ORCID record (N)": on the person's own page, once the record holds any (FR-029). */
+  readonly removable = computed(() =>
+    this.mode() === 'own' ? (this.orcid.works()?.length ?? 0) : 0
+  );
+
   private readonly confirm = viewChild<ElementRef<HTMLDialogElement>>('confirm');
+  private readonly confirmRemove = viewChild<ElementRef<HTMLDialogElement>>('confirmRemove');
+
+  constructor() {
+    // The record's works, read when the page turns out to be the signed-in person's own.
+    effect(() => {
+      if (this.mode() === 'own') untracked(() => void this.orcid.loadWorks());
+    });
+  }
 
   /** The sign-in, coming back to this page. */
   signIn(): string {
@@ -64,6 +80,19 @@ export class OrcidPanelComponent {
 
   cancel() {
     this.confirm()?.nativeElement.close();
+  }
+
+  askRemove() {
+    this.confirmRemove()?.nativeElement.showModal();
+  }
+
+  cancelRemove() {
+    this.confirmRemove()?.nativeElement.close();
+  }
+
+  async remove() {
+    this.confirmRemove()?.nativeElement.close();
+    await this.orcid.remove();
   }
 
   async disconnect() {
