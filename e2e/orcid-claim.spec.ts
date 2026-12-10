@@ -92,11 +92,17 @@ async function serve(
     claims.push(route.request().postDataJSON());
     await (options.claim ?? ((r: Route) => json(r, 202, job({}))))(route);
   });
-  await page.route(new RegExp(`/data/person/${AUTHOR}(\\?|$)`), async (route) => {
-    const response = await route.fetch();
-    const person = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, body: JSON.stringify({ ...person, orcidId: PLACEHOLDER }) });
-  });
+  // The person itself, from the test: a recording's person cannot be changed
+  // in replay, where nothing answers behind the recordings. A placeholder (FR-026).
+  await page.route(new RegExp(`/data/person/${AUTHOR}(\\?|$)`), (route) =>
+    json(route, 200, {
+      dbId: Number(AUTHOR),
+      displayName: 'Placeholder Person',
+      schemaClass: 'Person',
+      className: 'Person',
+      orcidId: PLACEHOLDER,
+    })
+  );
   for (const [key, list] of Object.entries(LISTS))
     await page.route(new RegExp(`/data/person/${AUTHOR}/${key}(\\?|$)`), (route) =>
       json(route, 200, list)
