@@ -80,6 +80,8 @@ async function serve(
       enabled: true,
       signedIn: true,
       orcid: PLACEHOLDER,
+      // The sandbox's, as on the test site: the summary links where the status says (T032).
+      record: `https://sandbox.orcid.org/${PLACEHOLDER}`,
       name: 'Placeholder Researcher',
     })
   );
@@ -207,7 +209,7 @@ test.describe('Claiming from the Person page', () => {
     await expect(summary.locator('dd')).toHaveText(['5', '4', '1']);
     await expect(summary.getByRole('link', { name: 'Visit your ORCID record' })).toHaveAttribute(
       'href',
-      `https://orcid.org/${PLACEHOLDER}`
+      `https://sandbox.orcid.org/${PLACEHOLDER}`
     );
     await summary.getByRole('button', { name: 'Close' }).click();
     await expect(claimAll(page)).toBeEnabled();
