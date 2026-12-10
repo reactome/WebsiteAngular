@@ -1,0 +1,95 @@
+// One line above the form's kinds until opened: the form's own steps keep the
+// height, and an open list scrolls within its share of it.
+:host {
+  display: block;
+  flex: none;
+}
+
+details {
+  border-bottom: 1px solid var(--outline-variant);
+}
+
+summary {
+  display: flex;
+  align-items: center;
+  // A touch target (WCAG 2.5.5).
+  min-height: 44px;
+  padding: 0 16px;
+  font-weight: 500;
+  cursor: pointer;
+
+  &::before {
+    content: '▸';
+    margin-right: 8px;
+    color: var(--primary);
+  }
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+details[open] summary::before {
+  content: '▾';
+}
+
+.body {
+  max-height: 40cqh;
+  overflow-y: auto;
+  padding: 0 16px 8px;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+button {
+  min-height: 44px;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+.open {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 0;
+  text-align: left;
+}
+
+.name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.date {
+  flex: none;
+  color: var(--on-surface-variant);
+  font-size: 14px;
+}
+
+.clear {
+  padding: 0 12px;
+  margin-left: -12px;
+  color: var(--primary);
+  font-weight: 500;
+}
