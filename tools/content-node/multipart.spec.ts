@@ -133,6 +133,12 @@ describe('a crafted body of 50 MB, the most an upload may be', () => {
     ],
   ];
 
+  // Wall-clock time, so with room for a loaded machine: a limit of 30 s failed
+  // pre-push runs while other work shared the host. The reading it guards
+  // against takes hours, so two minutes tells the two apart as surely
+  // (the describe allows each case 300 s).
+  const LIMIT_MS = 120_000;
+
   it.each(bodies)('reads %s in time linear in its size', (_, type, make) => {
     const body = make();
     const started = performance.now();
@@ -141,7 +147,7 @@ describe('a crafted body of 50 MB, the most an upload may be', () => {
     expect(read).toBeDefined();
     // Measured at 0.2 to 8 s on the development host; a reading quadratic in
     // the body (the second review's trim took 24 s for 2 MB) takes hours.
-    expect(took).toBeLessThan(30_000);
+    expect(took).toBeLessThan(LIMIT_MS);
   });
 
   it('reads each part’s headers once, however many delimiters precede them', () => {
