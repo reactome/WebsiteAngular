@@ -45,6 +45,8 @@ export class OrcidPanelComponent {
     orcidMode(this.status(), { dbId: this.dbId(), orcidId: this.orcidId() })
   );
   readonly busy = signal(false);
+  /** A claim or removal runs: disconnecting waits (FR-034). */
+  readonly running = this.orcid.running;
   readonly failed = signal(false);
   protected readonly CLAIM_GUIDE = CLAIM_GUIDE;
 

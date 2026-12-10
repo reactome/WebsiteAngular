@@ -35,6 +35,17 @@
               </a>
             }
             <app-orcid-panel [dbId]="p.dbId" [orcidId]="p.orcidId" [name]="p.displayName" />
+            @if (ownPage() && claimAllCount() > 0) {
+              <button
+                mat-flat-button
+                type="button"
+                class="orcid-claim-all"
+                [disabled]="orcidRunning()"
+                (click)="orcidJob.ask(ALL_LISTS)"
+              >
+                Claim all your works ({{ claimAllCount() }})
+              </button>
+            }
           </dd>
         }
         @if (p.project) {
@@ -57,6 +68,8 @@
           </dd>
         }
       </dl>
+
+      <app-orcid-job #orcidJob [dbId]="p.dbId" [lists]="claimLists()" />
 
       @if (contributionsFailed()) {
         <p class="person-load-error" role="alert">
@@ -94,6 +107,18 @@
             <h2>{{ title }}</h2>
             <span class="section-count">{{ rows.length }}</span>
           </button>
+          <!-- A list's own claim, only beside a list with rows, its whole length counted (FR-029, FR-032). -->
+          @if (ownPage() && rows.length > 0 && claimOf(key); as claim) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="orcid-claim-list"
+              [disabled]="orcidRunning()"
+              (click)="orcidJob.ask([claim.list])"
+            >
+              Claim {{ claim.label }} ({{ rows.length }})
+            </button>
+          }
           @if (isSectionExpanded(key)) {
             @if (rows.length > FILTER_THRESHOLD) {
               <div class="section-filter">

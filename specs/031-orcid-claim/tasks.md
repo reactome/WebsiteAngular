@@ -79,7 +79,7 @@ This spec replaces spec 006's T110, which now points here.
 ## Phase 8: The whole flow, and the sandbox
 
 - [ ] T026 A whole-flow test: the real server and the stub, a cookie-keeping client following every redirect from `GET /orcid/sign-in` through the stub's authorise page and the callback, then a claim followed to its end through `GET /orcid/job`, a second claim (all conflicts), a removal, a claim again, and disconnecting (the stub sees the token revoked).
-- [ ] T027 [US4] After T001 and T002: deploy on the test site with the sandbox settings and walk [quickstart.md](quickstart.md) §3 (SC-001); record the outcome here, without iDs, names or host names. Check also that the old works' links (`/content/detail/{stId}`, `/PathwayBrowser/#/{stId}`) open the right pages on the new site.
+- [ ] T027 [US4] After T001 and T002: deploy on the test site with the sandbox settings and walk [quickstart.md](quickstart.md) §3 (SC-001); record the outcome here, without iDs, names or host names. Check also that the old works' links (`/content/detail/{stId}`, `/PathwayBrowser/#/{stId}`) open the right pages on the new site. **Open (T023):** the summary's "Visit your ORCID record" links to `https://orcid.org/{iD}`; with the sandbox, the record is on ORCID's sandbox host, and `GET /orcid/status` does not say which ORCID is configured. Decide before the walk whether the status names the record's address.
 - [ ] T028 Close out: tick spec 006's T110 with this spec's PRs; register rows to "live on beta"; `RELEASE-TESTING.md` and `CURATOR-REPORT.md` rows for the claim flow (**auto** naming T026's and the site's specs, **human** for the sandbox walk).
 
 ## Dependencies
