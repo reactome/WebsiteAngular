@@ -30,7 +30,7 @@ import { personEvents, personWhere } from './person-lists.ts';
 import type { PersonEventLabel, PersonRole } from './person-lists.ts';
 import { createJobStore } from './orcid-jobs.ts';
 import { claimedEvents, toWork } from './orcid-works.ts';
-import { recordClaimed } from './orcid-claim-log.ts';
+import { recordClaimed, recordRemoved } from './orcid-claim-log.ts';
 import type {
   OrcidClaimRequest,
   OrcidError,
@@ -389,6 +389,36 @@ export function orcidRouter() {
         : fail(response, 502, 'orcid.unavailable');
     }
     response.json(works satisfies OrcidWork[]);
+  });
+
+  // Removes the works Reactome added (endpoints.md §6, FR-042): the works
+  // are the ones `works` lists, read now from the session's own record, so
+  // what the page counted is what is removed. Each removed work goes to the
+  // claim log as it is removed (C42).
+  router.post('/orcid/remove', async (request, response) => {
+    if (!orcid.enabled) return fail(response, 404, 'orcid.disabled');
+    const session = store.use(sessionIdOf(request, orcid.siteOrigin));
+    if (!session) return fail(response, 401, 'orcid.signed-out');
+    if (jobs.running(session)) return fail(response, 409, 'orcid.job-running');
+    const works = await listWorks(session.orcid, session.token);
+    if (!Array.isArray(works)) {
+      if (works.failure === 'signed-out') {
+        store.end(session.id, 'signed-out');
+        return fail(response, 401, 'orcid.signed-out');
+      }
+      return works.failure === 'too-long'
+        ? fail(response, 504, 'orcid.too-long')
+        : fail(response, 502, 'orcid.unavailable');
+    }
+    if (works.length === 0) return fail(response, 404, 'orcid.nothing-to-remove');
+    // As a claim's lists: the session may have ended while ORCID answered.
+    if (!store.holds(session.id, session.token)) return fail(response, 401, 'orcid.signed-out');
+    const orcidId = session.orcid;
+    const job = jobs.startRemove(session, works, (removed) =>
+      recordRemoved(orcid.claimLog, orcidId, removed)
+    );
+    if (!job) return fail(response, 409, 'orcid.job-running');
+    response.status(202).json(job);
   });
 
   router.get('/orcid/sign-in', (request, response) => {
