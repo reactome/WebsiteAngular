@@ -17,12 +17,12 @@
  * Shared, not a leaf: the sessions, the client and the works are leaves it
  * uses, and the ORCID endpoints use it.
  */
-import type { OrcidJob } from '../../projects/contract/orcid.ts';
+import type { OrcidJob, OrcidWork } from '../../projects/contract/orcid.ts';
 import { ABSOLUTE_MS, SWEEP_MS } from './sessions.ts';
 import type { Session } from './sessions.ts';
-import { addWorks } from './orcid-client.ts';
+import { addWorks, deleteWork } from './orcid-client.ts';
 import { settings } from './settings.ts';
-import type { Work } from './orcid-client.ts';
+import type { Failure, Work } from './orcid-client.ts';
 import { batches, countBulk } from './orcid-works.ts';
 import type { Counts } from './orcid-works.ts';
 import type { AddedWork } from './orcid-claim-log.ts';
@@ -31,6 +31,12 @@ import type { AddedWork } from './orcid-claim-log.ts';
 export const JOB_LIMIT_MS = 30 * 60 * 1000;
 /** A finished or stopped job is kept this long, until the next starts. */
 export const KEEP_MS = 60 * 60 * 1000;
+/**
+ * How many deletes a removal sends at once (R15): ORCID deletes one work a
+ * request, and its member API allows a few requests a second per client,
+ * so a few at a time, the next few only once these are answered.
+ */
+export const REMOVE_AT_ONCE = 4;
 
 type StoppedBecause = NonNullable<OrcidJob['stoppedBecause']>;
 
@@ -156,6 +162,76 @@ export function createJobStore(options: JobStoreOptions) {
     return false;
   }
 
+  /** A new running job for the session, its flag set. */
+  function begin(session: Session, kind: OrcidJob['kind'], total: number): Job {
+    sweep();
+    const job: Job = {
+      view: {
+        kind,
+        state: 'running',
+        total,
+        done: 0,
+        added: 0,
+        alreadyPresent: 0,
+        removed: 0,
+        alreadyGone: 0,
+        failed: 0,
+      },
+      sessionId: session.id,
+      orcid: session.orcid,
+      token: session.token,
+      signedInAt: session.signedInAt,
+      startedAt: now(),
+      endedAt: undefined,
+    };
+    jobs.set(session.id, job);
+    options.sessions.setJobRunning(session.id, true);
+    return job;
+  }
+
+  /** Runs the job in the background, ending it however its run ends; answers it as it starts. */
+  function launch(
+    job: Job,
+    run: () => Promise<StoppedBecause | undefined>,
+    what: string
+  ): OrcidJob {
+    void run()
+      .catch(() => {
+        console.error(`[ORCID] ${what} failed`);
+        return 'orcid.unavailable' as const;
+      })
+      .then((stopped) => finish(job, stopped))
+      .catch(() => console.error('[ORCID] ending a job failed'));
+    return { ...job.view };
+  }
+
+  /**
+   * Why a request ORCID failed stops the job. At its 401 the session that
+   * holds the token ends (FR-008), and the job stays readable by its
+   * identifier; a job moved to a same-iD sign-in holds the old session's
+   * token, not the new one's, and that session is left. A request that
+   * fails or times out as a whole (C13) is unavailable: the 30 minutes and
+   * the 8 hours are the job's too-long, not this.
+   */
+  function stoppedBy(job: Job, failure: Failure): StoppedBecause {
+    if (failure.failure !== 'signed-out') return 'orcid.unavailable';
+    if (options.sessions.holds(job.sessionId, job.token ?? ''))
+      options.sessions.end(job.sessionId, 'signed-out');
+    return 'orcid.signed-out';
+  }
+
+  /**
+   * What a job does after each batch (the claim log). Its own failure --
+   * thrown, rejected or never settling -- never changes the job (FR-023);
+   * it is awaited, so lines are written in order, but only so long: a write
+   * that hangs would keep the job running, and its token held, for good.
+   */
+  function after(step: () => void | Promise<void>): Promise<void> {
+    return within(Promise.resolve().then(step), afterBatchMs).catch(() =>
+      console.error('[ORCID] after a batch: failed')
+    );
+  }
+
   return {
     running,
 
@@ -183,28 +259,7 @@ export function createJobStore(options: JobStoreOptions) {
       afterBatch: (added: AddedWork[]) => void | Promise<void> = () => {}
     ): OrcidJob | undefined {
       if (running(session)) return undefined;
-      sweep();
-      const job: Job = {
-        view: {
-          kind: 'claim',
-          state: 'running',
-          total: works.length,
-          done: 0,
-          added: 0,
-          alreadyPresent: 0,
-          removed: 0,
-          alreadyGone: 0,
-          failed: 0,
-        },
-        sessionId: session.id,
-        orcid: session.orcid,
-        token: session.token,
-        signedInAt: session.signedInAt,
-        startedAt: now(),
-        endedAt: undefined,
-      };
-      jobs.set(session.id, job);
-      options.sessions.setJobRunning(session.id, true);
+      const job = begin(session, 'claim', works.length);
 
       const run = async (): Promise<StoppedBecause | undefined> => {
         for (const batch of batches(works)) {
@@ -212,18 +267,7 @@ export function createJobStore(options: JobStoreOptions) {
           if (stopped) return stopped;
           const answer = await addWorks(job.orcid, job.token ?? '', batch);
           if (!Array.isArray(answer)) {
-            if (answer.failure === 'signed-out') {
-              // ORCID no longer takes the token: the session that holds it
-              // ends (FR-008), and the job stays readable by its
-              // identifier. A job moved to a same-iD sign-in holds the old
-              // session's token, not the new one's: that session is left.
-              if (options.sessions.holds(job.sessionId, job.token ?? ''))
-                options.sessions.end(job.sessionId, 'signed-out');
-              return 'orcid.signed-out';
-            }
-            // A request that fails or times out as a whole (C13): the 30
-            // minutes and the 8 hours are the job's too-long, not this.
-            return 'orcid.unavailable';
+            return stoppedBy(job, answer);
           }
           add(job, countBulk(answer));
           const added = answer.flatMap((item, at) => {
@@ -239,26 +283,61 @@ export function createJobStore(options: JobStoreOptions) {
                 ]
               : [];
           });
-          // The log's own failure, thrown, rejected or never settling, never
-          // changes the job (FR-023); it is awaited, so its lines are
-          // written in order, but only so long: a write that hangs would
-          // keep the job running, and its token held, for good.
-          if (added.length > 0)
-            await within(
-              Promise.resolve().then(() => afterBatch(added)),
-              afterBatchMs
-            ).catch(() => console.error('[ORCID] after a batch: failed'));
+          if (added.length > 0) await after(() => afterBatch(added));
         }
         return undefined;
       };
-      void run()
-        .catch(() => {
-          console.error('[ORCID] a claim failed');
-          return 'orcid.unavailable' as const;
-        })
-        .then((stopped) => finish(job, stopped))
-        .catch(() => console.error('[ORCID] ending a job failed'));
-      return { ...job.view };
+      return launch(job, run, 'a claim');
+    },
+
+    /**
+     * Starts removing the works Reactome added (FR-042, R15): one delete a
+     * work, `REMOVE_AT_ONCE` at a time, the counts updated as each few are
+     * answered; ORCID's 404 counts as already gone. Stops as a claim does:
+     * at ORCID's 401 (the session ends), at a request ORCID fails, or at the
+     * limits, having counted -- and told `afterRemoved` of -- every work
+     * already removed (C42). Answers the job as it starts; undefined when
+     * one runs.
+     */
+    startRemove(
+      session: Session,
+      works: readonly OrcidWork[],
+      afterRemoved: (removed: OrcidWork[]) => void | Promise<void> = () => {}
+    ): OrcidJob | undefined {
+      if (running(session)) return undefined;
+      const job = begin(session, 'remove', works.length);
+
+      const run = async (): Promise<StoppedBecause | undefined> => {
+        for (let at = 0; at < works.length; at += REMOVE_AT_ONCE) {
+          const stopped = limit(job);
+          if (stopped) return stopped;
+          const few = works.slice(at, at + REMOVE_AT_ONCE);
+          const answers = await Promise.all(
+            few.map((work) => deleteWork(job.orcid, job.token ?? '', work.putCode))
+          );
+          // Every answer is counted, those beside a failure too: a delete
+          // ORCID answered happened, whatever its neighbour met.
+          const removed: OrcidWork[] = [];
+          let failure: Failure | undefined;
+          answers.forEach((answer, i) => {
+            if (typeof answer !== 'string') {
+              failure ??= answer;
+              return;
+            }
+            job.view.done++;
+            if (answer === 'removed') {
+              job.view.removed++;
+              const work = few[i];
+              if (work) removed.push(work);
+            } else if (answer === 'gone') job.view.alreadyGone++;
+            else job.view.failed++;
+          });
+          if (removed.length > 0) await after(() => afterRemoved(removed));
+          if (failure) return stoppedBy(job, failure);
+        }
+        return undefined;
+      };
+      return launch(job, run, 'a removal');
     },
 
     /** The session's running or last job, as the endpoints answer it. */
