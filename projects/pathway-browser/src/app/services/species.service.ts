@@ -115,13 +115,6 @@ export class SpeciesService {
       );
   }
 
-  getOrtholog(identifier: string | number | null, speciesDbID: number): Observable<Event | null> {
-    if (!identifier) return of(null);
-    return this.http.get<Event>(
-      `${CONTENT_SERVICE}/data/orthology/${identifier}/species/${speciesDbID}`
-    );
-  }
-
   private setShortName(s: Species): ListedSpecies {
     // A one-word name has no species part, and used to end in "undefined".
     const [genus = '', species = '', ..._] = s.displayName.split(' ');
