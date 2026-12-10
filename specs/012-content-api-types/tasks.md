@@ -86,7 +86,7 @@
 ## Phase 7: User Story 5 — one definition per shape (P3)
 
 - [x] T028 [US5] Merge the duplicated shapes of research R7 into one definition each: Person (three), the search entry, result group and facets, the tree node, the small event projections, the reference entity, TocPathway/DoiPathway. Each reader switched; the check covers the one definition. (spec 016: the contract holds one definition each, and `one-description.spec.ts` refuses a second, #706; Person #856, search #689 and #691, tree node #852, TocPathway and DoiPathway #713.)
-- [ ] T029 [US5] Merge the copied services: pathway-browser's entity, data-state and interactor services and their website provider copies become one, read by both applications; the JSOG flatten written once; the two citation reads use `CONTENT_SERVICE`. Run both applications' e2e suites. _Still open: the website's detail providers (`detail-entity`, `detail-data-state`, `detail-interactor`) remain copies, and the citation reads build `/ContentService` from `environment.host`, not `CONTENT_SERVICE`._
+- [x] T029 [US5] Merge the copied services: pathway-browser's entity, data-state and interactor services and their website provider copies become one, read by both applications; the JSOG flatten written once; the two citation reads use `CONTENT_SERVICE`. Run both applications' e2e suites. **Done (#1301)**: the shared reads are `services/content-reads.ts`, called by both applications' services and the website's stand-ins; `flattenJsog` is the one flatten; the citation reads use `CONTENT_SERVICE`.
 
 ---
 

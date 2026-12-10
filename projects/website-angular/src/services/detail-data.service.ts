@@ -1,11 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { map, Observable, of } from 'rxjs';
-import { CONTENT_SERVICE } from '../../../../projects/pathway-browser/src/environments/environment';
-import {
-  JSOGDeserializer,
-  type JsogObject,
-} from '../../../../projects/pathway-browser/src/app/utils/JSOGDeserializer';
+import { Observable } from 'rxjs';
+import { enhancedData } from '../../../../projects/pathway-browser/src/app/services/content-reads';
 import { DatabaseObject } from '../../../../projects/pathway-browser/src/app/model/graph/database-object.model';
 
 @Injectable({
@@ -17,18 +13,6 @@ export class DetailDataService {
   fetchEnhancedData<T extends DatabaseObject>(
     id: string | number | null
   ): Observable<T | undefined> {
-    if (id === null) return of(undefined);
-    const url = `${CONTENT_SERVICE}/data/query/enhanced/v2/${id}`;
-    return this.http
-      .get<JsogObject<T>>(url, {
-        params: {
-          fetchIncomingRelationships: true,
-          summariseReferenceEntity: true,
-          includeDisease: true,
-          includeRef: true,
-          view: 'nested-aggregated',
-        },
-      })
-      .pipe(map((response) => new JSOGDeserializer().deserialize(response)));
+    return enhancedData<T>(this.http, id);
   }
 }
