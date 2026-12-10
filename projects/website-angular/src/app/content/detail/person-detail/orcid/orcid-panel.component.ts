@@ -14,7 +14,7 @@ import { OrcidService } from './orcid.service';
 import { orcidMode, signInUrl } from './orcid';
 
 /** The user guide's page on claiming (FR-029). */
-export const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
+const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
 
 /**
  * The Person page's ORCID controls (spec 031 FR-029): sign-in for a visitor
