@@ -7,6 +7,7 @@ import type {
   OrcidJob,
   OrcidList,
   OrcidStatus,
+  OrcidWork,
 } from '../../../../../../../contract/orcid.ts';
 import { ORCID_BASE } from './orcid';
 
@@ -58,6 +59,12 @@ export class OrcidService {
   readonly job = signal<OrcidJob | undefined>(undefined);
   /** Whether a job runs: every claim, removal and disconnect control waits (FR-034). */
   readonly running = computed(() => this.job()?.state === 'running');
+  /**
+   * The works Reactome added to the signed-in record (`GET /orcid/works`),
+   * read on the signed-in person's own page; undefined until read, or when
+   * they could not be (FR-029, FR-042).
+   */
+  readonly works = signal<readonly OrcidWork[] | undefined>(undefined);
   /** The last request's failure, to show (FR-031). */
   readonly error = signal<ShownError | undefined>(undefined);
 
@@ -68,6 +75,7 @@ export class OrcidService {
     try {
       const status = await firstValueFrom(this.http.get<OrcidStatus>(`${ORCID_BASE}/status`));
       this.status.set(status);
+      if (!status.signedIn) this.works.set(undefined);
       if (status.signedIn && !this.polling) await this.findRunning();
     } catch {
       this.status.set(undefined);
@@ -82,6 +90,20 @@ export class OrcidService {
     } catch {
       // No job (404), or none readable: nothing to show.
     }
+  }
+
+  /** Reads the works Reactome added. A failure hides the removal control: never an error on the page. */
+  async loadWorks(): Promise<void> {
+    try {
+      this.works.set(await firstValueFrom(this.http.get<OrcidWork[]>(`${ORCID_BASE}/works`)));
+    } catch {
+      this.works.set(undefined);
+    }
+  }
+
+  /** Starts removing the works Reactome added (endpoints.md §6, FR-042). */
+  async remove(): Promise<void> {
+    await this.start(() => this.http.post<OrcidJob>(`${ORCID_BASE}/remove`, null));
   }
 
   /** Starts a claim of the Person's chosen lists (endpoints.md §5). */
@@ -104,6 +126,8 @@ export class OrcidService {
     this.job.set(job);
     this.stopPolling();
     if (job.state === 'running') this.polling = setTimeout(() => void this.poll(), POLL_MS);
+    // A job that ended changed what the record holds: the removal's count follows.
+    else void this.loadWorks();
   }
 
   private async poll(): Promise<void> {

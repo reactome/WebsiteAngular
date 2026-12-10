@@ -83,6 +83,8 @@ async function serve(
       name: 'Placeholder Researcher',
     })
   );
+  // No work Reactome added yet: the removal control stays away (T031).
+  await page.route(/\/orcid\/works\/?(\?|$)/, (route) => json(route, 200, []));
   await page.route(/\/orcid\/job\/?(\?|$)/, (route) => {
     const answer = jobs[Math.min(polled, jobs.length - 1)];
     polled++;
