@@ -1,4 +1,4 @@
-import type { Affiliation, Person as GraphPerson, Publication } from '../../../contract/graph.ts';
+import type { Affiliation, Person as GraphPerson } from '../../../contract/graph.ts';
 
 export type { SimpleEvent } from '../../../contract/person.ts';
 
@@ -9,5 +9,3 @@ export type { SimpleEvent } from '../../../contract/person.ts';
 export type Person = GraphPerson<number>;
 /** One of a person's affiliations, as that answer writes it. */
 export type PersonAffiliation = Affiliation<number>;
-/** One of a person's publications, as that answer writes it. */
-export type PersonPublication = Publication<number>;
