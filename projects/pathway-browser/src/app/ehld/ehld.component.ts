@@ -40,7 +40,7 @@ import { ViewLegendService } from '../legend/view-legend.service';
 import { parseEhldSvg } from './ehld-svg';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
 import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
-import { ClientPoint, listenForTouchGestures } from '../shared/touch/touch-gestures';
+import { ClientPoint, DRAG_SLOP_PX, listenForTouchGestures } from '../shared/touch/touch-gestures';
 
 @Component({
   selector: 'cr-ehld',
@@ -273,12 +273,88 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
       pinch: (scale, centre) => this.pinch(scale, centre),
       pinchEnd: () => (this.pinching = undefined),
     });
+    this.stopTaps = this.listenForTaps(this.ehldContainer().nativeElement);
     // For the details panel's Legend tab on a phone (spec 034, T026).
     this.viewLegend.offer(this, { element: this.legendElement().nativeElement });
   }
 
   /** Stops listening for a pinch. */
   private stopGestures: (() => void) | undefined;
+  /** Stops listening for a finger's taps. */
+  private stopTaps: (() => void) | undefined;
+
+  /**
+   * A finger's tap on a section selects it, as a click does (spec 034, T029,
+   * FR-025): svg-pan-zoom takes the touch, and no click follows it. A tap
+   * on the section already selected opens its diagram, as a double-click
+   * does (T030, FR-026), and a tap on no section clears the selection, as
+   * one on a diagram's background does. A finger that moves past the slop drags, and selects nothing, even
+   * if it comes back to where it started; a second finger makes a pinch,
+   * which selects nothing either.
+   */
+  private listenForTaps(container: HTMLElement): () => void {
+    let press: { readonly id: number; readonly x: number; readonly y: number } | undefined;
+    const down = (event: PointerEvent) => {
+      if (event.pointerType !== 'touch') return;
+      press = event.isPrimary
+        ? { id: event.pointerId, x: event.clientX, y: event.clientY }
+        : undefined;
+    };
+    const moved = (event: PointerEvent, tap: NonNullable<typeof press>) =>
+      Math.hypot(event.clientX - tap.x, event.clientY - tap.y) > DRAG_SLOP_PX;
+    const move = (event: PointerEvent) => {
+      if (press?.id === event.pointerId && moved(event, press)) press = undefined;
+    };
+    const up = (event: PointerEvent) => {
+      const tap = press;
+      press = undefined;
+      if (tap?.id !== event.pointerId || moved(event, tap)) return;
+      const region =
+        event.target instanceof Element
+          ? event.target.closest<SVGGElement>('g[id^="REGION"]')
+          : null;
+      if (!region || !container.contains(region)) this.state.select.set(null);
+      // A finger's double-click: a tap on the section already selected (T030).
+      else if (region === this.selectedElement()) this.openSelectedRegion();
+      else this.selectRegion(region);
+    };
+    const cancel = () => (press = undefined);
+    const options = { capture: true, passive: true };
+    container.addEventListener('pointerdown', down, options);
+    container.addEventListener('pointermove', move, options);
+    container.addEventListener('pointerup', up, options);
+    container.addEventListener('pointercancel', cancel, options);
+    return () => {
+      container.removeEventListener('pointerdown', down, options);
+      container.removeEventListener('pointermove', move, options);
+      container.removeEventListener('pointerup', up, options);
+      container.removeEventListener('pointercancel', cancel, options);
+    };
+  }
+
+  /**
+   * Moves the selected section into view when the view no longer shows it all,
+   * as when a phone's sheet has risen under it (spec 034, T029); the zoom is
+   * left as the reader had it.
+   */
+  keepSelectionInView(): void {
+    const region = this.selectedElement();
+    const panZoom = this.panZoomInstance;
+    if (!region || !panZoom) return;
+    const view = this.ehldContainer().nativeElement.getBoundingClientRect();
+    const box = region.getBoundingClientRect();
+    const margin = 16;
+    const inView =
+      box.left >= view.left + margin &&
+      box.top >= view.top + margin &&
+      box.right <= view.right - margin &&
+      box.bottom <= view.bottom - margin;
+    if (inView) return;
+    panZoom.panBy({
+      x: view.left + view.width / 2 - (box.left + box.width / 2),
+      y: view.top + view.height / 2 - (box.top + box.height / 2),
+    });
+  }
   /** The zoom a pinch began at, and where its centre last was. */
   private pinching: { readonly zoom: number; centre: ClientPoint } | undefined;
 
@@ -384,31 +460,32 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
         }
       });
 
-      element.addEventListener('click', () => {
-        const selected = this.selectedElement();
-        if (selected) this.ehldService.removeOutline(selected, this.flaggedElements());
-        this.selectedElement.set(element);
+      element.addEventListener('click', () => this.selectRegion(element));
 
-        const idAttr = this.selectedElement()?.getAttribute('id');
-        if (idAttr) {
-          const stId = this.ehldService.getStableId(idAttr);
-          if (stId) this.state.select.set(stId);
-        }
-
-        this.ehldService.applyOutline(element, this.flaggedElements());
-      });
-
-      element.addEventListener('dblclick', () => {
-        const idAttr = this.selectedElement()?.getAttribute('id');
-        if (idAttr) {
-          const stId = this.ehldService.getStableId(idAttr);
-          if (stId) {
-            // this.speciesService.setIgnore(false);
-            this.pathwayId.set(stId);
-          }
-        }
-      });
+      element.addEventListener('dblclick', () => this.openSelectedRegion());
     });
+  }
+
+  /** The selected section's own diagram, as a double-click opens it. */
+  private openSelectedRegion(): void {
+    const idAttr = this.selectedElement()?.getAttribute('id');
+    const stId = idAttr ? this.ehldService.getStableId(idAttr) : undefined;
+    if (stId) this.pathwayId.set(stId);
+  }
+
+  /** A section selected: outlined, and written to the address. */
+  private selectRegion(element: SVGGElement): void {
+    const selected = this.selectedElement();
+    if (selected) this.ehldService.removeOutline(selected, this.flaggedElements());
+    this.selectedElement.set(element);
+
+    const idAttr = this.selectedElement()?.getAttribute('id');
+    if (idAttr) {
+      const stId = this.ehldService.getStableId(idAttr);
+      if (stId) this.state.select.set(stId);
+    }
+
+    this.ehldService.applyOutline(element, this.flaggedElements());
   }
 
   private loadAnalysis() {
@@ -474,6 +551,7 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
   ngOnDestroy(): void {
     this.resizeObserver.disconnect();
     this.stopGestures?.();
+    this.stopTaps?.();
     this.download.figureGone(this);
     this.viewLegend.withdraw(this);
     if (this.panZoomInstance) {

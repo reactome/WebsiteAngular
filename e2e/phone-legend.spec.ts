@@ -95,6 +95,14 @@ function legendGraph(legend: Locator) {
 
 /** The Legend tab, a touch target, tapped and selected. */
 async function tapLegendTab(page: Page) {
+  // The panel is a sheet (T028): at peek its handle alone, so raised by a tap
+  // on that first, as a reader would.
+  const handle = page.locator('.sheet-header');
+  const separator = page.getByRole('separator', { name: 'Resize the details panel' });
+  if ((await separator.getAttribute('aria-valuetext')) === "Peek: the pathway's name") {
+    await handle.tap();
+    await expect(separator).toHaveAttribute('aria-valuetext', 'Half height');
+  }
   const tab = legendTab(page);
   await expect(tab).toBeEnabled();
   const box = await boxOf(tab);

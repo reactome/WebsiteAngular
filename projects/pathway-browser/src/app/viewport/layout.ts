@@ -130,3 +130,74 @@ export const ANALYSIS_DETAIL_SHARE = 45;
 export function defaultDetailShare(hasAnalysisResult: boolean): number {
   return hasAnalysisResult ? ANALYSIS_DETAIL_SHARE : DEFAULT_DETAIL_SHARE;
 }
+
+/**
+ * A phone's details panel is a bottom sheet (spec 034, FR-024): it rests at one
+ * of three heights, and a drag or a key settles it at one of them.
+ *
+ * - **peek**: the sheet's header alone, the pathway's name on its handle, so
+ *   the diagram keeps the rest of the screen, and at least 80% of it (SC-005);
+ * - **half**: half the height under the top bar;
+ * - **full**: all of it, the diagram behind.
+ */
+export type SheetHeight = 'peek' | 'half' | 'full';
+
+/** The heights from lowest to highest, as the keys and a drag step through them. */
+const SHEET_HEIGHTS: readonly SheetHeight[] = ['peek', 'half', 'full'];
+
+/** The sheet's header, its handle with the pathway's name, in px (the stylesheet's too). */
+export const SHEET_PEEK_HEIGHT = 48;
+
+/** The most of the height the sheet may take at peek: the diagram keeps 80% (SC-005). */
+export const SHEET_PEEK_MAX_SHARE = 20;
+
+/**
+ * Each height's share, in percent, of the height the split has, which is the
+ * visible height under the top bar. Peek is the header's height, no more than
+ * a fifth: a screen too short for the header gives it the fifth, and the
+ * diagram its 80%.
+ */
+export function sheetShares(contentHeight: number): Record<SheetHeight, number> {
+  const peek =
+    contentHeight > 0
+      ? Math.min(SHEET_PEEK_MAX_SHARE, (SHEET_PEEK_HEIGHT * 100) / contentHeight)
+      : SHEET_PEEK_MAX_SHARE;
+  return { peek, half: 50, full: 100 };
+}
+
+/** The height nearest a share, where a drag that ends there settles. */
+export function nearestSheetHeight(
+  share: number,
+  shares: Record<SheetHeight, number>
+): SheetHeight {
+  let nearest: SheetHeight = 'peek';
+  for (const height of SHEET_HEIGHTS) {
+    if (Math.abs(shares[height] - share) < Math.abs(shares[nearest] - share)) nearest = height;
+  }
+  return nearest;
+}
+
+/**
+ * Where a key moves the sheet's divider to, as a share, or undefined for a key
+ * it ignores: the window splitter's keys (FR-027), stepping between the three
+ * heights rather than by a few percent. Up raises it to the next height and
+ * Down lowers it, with Shift too; Home is peek and End full. From a share
+ * between two heights, which a resized screen can leave, a step goes to the
+ * next height in its direction.
+ */
+export function sheetKeyTarget(
+  key: string,
+  value: number,
+  shares: Record<SheetHeight, number>
+): number | undefined {
+  const stops = SHEET_HEIGHTS.map((height) => shares[height]);
+  // Within half a percent is at a height: a share is kept to some decimals.
+  const near = 0.5;
+  if (key === 'Home') return stops[0];
+  if (key === 'End') return stops[stops.length - 1];
+  if (key === 'ArrowUp')
+    return stops.find((stop) => stop > value + near) ?? stops[stops.length - 1];
+  if (key === 'ArrowDown')
+    return [...stops].reverse().find((stop) => stop < value - near) ?? stops[0];
+  return undefined;
+}
