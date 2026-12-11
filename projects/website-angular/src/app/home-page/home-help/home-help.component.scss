@@ -10,4 +10,4 @@
   margin: 0.67em 0;
 }
 
-@include link-cards.link-cards;
+@include link-cards.link-cards(3);
