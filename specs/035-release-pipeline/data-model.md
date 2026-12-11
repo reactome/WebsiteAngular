@@ -6,12 +6,12 @@ No database. Five things are written and read across the pipeline and the server
 
 One press of play.
 
-| Field     | Rule                                                                                                                 |
-| --------- | -------------------------------------------------------------------------------------------------------------------- |
-| `RELEASE` | `^[1-9][0-9]{0,3}$`; equals the graph release `docker-compose.yml` names at `COMMIT`                                 |
-| `COMMIT`  | 40 lower-case hex characters, on `main`'s history                                                                    |
-| `ACTION`  | one of `release`, `stage-production`, `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`     |
-| artifacts | each step's log; the smoke tests' result; Playwright's HTML report; `external-link-report/`; k6's summary per target |
+| Field     | Rule                                                                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `RELEASE` | `^[1-9][0-9]{0,3}$`; equals the graph release `docker-compose.yml` names at `COMMIT`                                                               |
+| `COMMIT`  | 40 lower-case hex characters, on `main`'s history                                                                                                  |
+| `ACTION`  | one of `release`, `stage-production`, `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`                                   |
+| artifacts | each step's log; the smoke tests' result; Playwright's HTML report; `external-link-report/`; k6's summary per target (deferred with the load test) |
 
 States: `checking` → `dev` → `dev-checked` → `awaiting-approval` → (`not-approved` |
 `production` → `production-checked` | `rolled-back`). Any failure before `production`
@@ -61,6 +61,8 @@ Owned by root, mode 0600, in a folder no one else can write (as `next-release.sh
 state is).
 
 ## Load baseline (S3)
+
+_Deferred with the load test (spec.md User Story 4)._
 
 Per target, outside any release's folder: `<pipeline prefix>/load-baseline-<target>.json`:
 the release and commit it was measured on, and for each scenario its request count,

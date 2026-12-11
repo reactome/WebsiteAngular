@@ -147,9 +147,6 @@ list, or an item here whose row is not marked **human**, fails the build.
     has not been given their keys. How: ask a question. Right: the route
     answers `503` and no answer panel appears; it never answers without the
     human check.
-21. **[A load test after deployment](#check-load-test).** How: run a load test
-    against the deployed site. Right: the site answers throughout, without
-    errors, and about as fast as the previous release did.
 
 ## How this document works
 
@@ -188,7 +185,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 126 automated, 21 that need a person, 0 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 126 automated, 20 that need a person, 1 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -438,7 +435,7 @@ working at the production cutover, until they have moved to the supported one.
 | `/tag/release` page visible                                       | **auto** — `e2e/release/content-currency.spec.ts` covers the listing that replaced it. _Production's `/tag/release` is a tag page listing the 21 release announcements; ours lists all 39 of them at `/about/news`, so the content is not missing. What is missing is that one URL: an inbound link or bookmark to `/tag/release` 404s here, which a redirect would fix if anyone relies on it_                                                                                                             |
 | <a id="check-orcid"></a>ORCID claiming works                      | **human** — blocked on a backend deploy; see the curator report                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | <a id="check-edge-cache"></a>Content API edge cache refreshed     | **human** — once the release is live and the content API reports the new release number (restart it on the new graph first: it holds a few answers in memory): purge the edge cache by prefix `/ContentService/`, then run `node tools/content-node/warm.ts https://<site> <release>`. It refuses to run if the API reports another release, asks for the answers most pages start from, and names any that come back not cacheable. Until the purge, readers get the previous release's answers (spec 011) |
-| <a id="check-load-test"></a>The deployed site holds up under load | **human** — a load test is run against the deployed site after deployment, not from a test runner: the site answers throughout, without errors, and about as fast as the previous release did                                                                                                                                                                                                                                                                                                               |
+| <a id="check-load-test"></a>The deployed site holds up under load | **gap** — not done for this release (deferred, 8 Dec): the edge (Cloudflare) caches almost everything a reader asks for, so a load test of the origin says little about what readers meet. The pipeline's load test (spec 035, User Story 4, `tools/load-test/`) is kept for later, to show what to improve; until then nobody runs one before a release                                                                                                                                                    |
 
 ## What a test cannot do
 

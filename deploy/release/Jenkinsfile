@@ -29,7 +29,6 @@ pipeline {
       choices: ['release', 'stage-production', 'rollback-dev', 'rollback-production', 'cleanup-dev', 'cleanup-production'],
       description: 'What this run does (specs/035-release-pipeline/data-model.md)'
     )
-    booleanParam(name: 'NEW_BASELINE', defaultValue: false, description: "Replace the load baseline with this run's")
   }
 
   stages {

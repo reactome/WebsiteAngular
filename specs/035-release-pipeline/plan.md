@@ -12,9 +12,11 @@ release's place in S3, and drives each server through one forced-command deploy 
 (`deploy/release/deploy-release.sh`) that accepts only `<release> <step>`: `check`,
 `stage`, `switch`, `rollback`, `cleanup`, `status`. Servers pull their images and files
 themselves. After dev's switch, the pipeline runs the smoke tests, the release checks and
-the external-link report through the origin under the site's name, then the k6 load test;
+the external-link report through the origin under the site's name, then the k6 load test
+(deferred: not for this release, spec.md User Story 4);
 it waits for a person's approval; checks the release tag; stages and switches production;
-checks it the same way, with a brief load test; and rolls back on a failed smoke test.
+checks it the same way, with a brief load test (deferred too); and rolls back on a failed
+smoke test.
 dev moves beside beta on its host as a second compose project, which makes the services'
 ports settings. Production's first switch also retires the old web server and the host's
 graph database, in an order that never runs two graphs. The old script's every step is

@@ -107,16 +107,19 @@ makes to dev's name still answer.
 
 ## Phase 6: User Story 4 - The load test is a gate, not a chore (Priority: P2)
 
+**Deferred (user, 8 Dec): not for this release; Cloudflare caches almost everything. Kept to
+learn what to improve later.** Its tasks stay open and nothing else waits on them.
+
 **Goal**: k6 against dev after each deploy, briefly against production after its switch.
 
 **Independent Test**: two runs against dev, the first recording the baseline; a threshold
 below what dev achieves fails the run, naming it.
 
-- [ ] T035 [P] [US4] `tools/load-test/`: the four scenarios, the dev and production profiles, the thresholds and the edge-page check (research R10), TypeScript with k6's types (`@types/k6` pinned), the k6 scripts in `tools/load-test/k6/`, type-checked by `tools/tsconfig.json` and never imported under Node; origin mapping through k6's `hosts`, certificate checks skipped only with an address. Seen failing: a run against a local stub answering the edge's page.
-- [ ] T036 [P] [US4] `tools/load-test/compare.ts`: a run's summary against the baseline (a scenario's 95th percentile above 1.5 times the baseline's fails, naming the figures); `tools/load-test/compare.spec.ts`; `tools/load-test` joins `tools/load.spec.ts`'s `SERVICES`. Seen failing: a summary 1.6 times the baseline passes with the factor read the wrong way.
-- [ ] T037 [US4] The load stages in `deploy/release/Jenkinsfile` (dev after its checks; production after its smoke tests), `NEW_BASELINE`, the baseline read from and written to S3; the Jenkinsfile spec checks the baseline is written only on a first run or `NEW_BASELINE`. Seen failing: a copy writing it on every run.
-- [ ] T038 [server] [US4] The first run against dev records the baseline; tune the profiles and thresholds against it, and record the chosen thresholds (not the figures) in `specs/035-release-pipeline/research.md` R10 and `tools/load-test/` (a pull request of its own, reviewed as any other).
-- [ ] T039 [US4] `#check-load-test` becomes **auto** in `RELEASE-TESTING.md` naming `tools/load-test/` and the pipeline's load stage, and leaves the list; counts updated. Seen failing: `tools/release-testing.spec.ts` with the item left in the list.
+- [ ] T035 [P] [US4] **Deferred.** `tools/load-test/`: the four scenarios, the dev and production profiles, the thresholds and the edge-page check (research R10), TypeScript with k6's types (`@types/k6` pinned), the k6 scripts in `tools/load-test/k6/`, type-checked by `tools/tsconfig.json` and never imported under Node; origin mapping through k6's `hosts`, certificate checks skipped only with an address. Seen failing: a run against a local stub answering the edge's page.
+- [ ] T036 [P] [US4] **Deferred.** `tools/load-test/compare.ts`: a run's summary against the baseline (a scenario's 95th percentile above 1.5 times the baseline's fails, naming the figures); `tools/load-test/compare.spec.ts`; `tools/load-test` joins `tools/load.spec.ts`'s `SERVICES`. Seen failing: a summary 1.6 times the baseline passes with the factor read the wrong way.
+- [ ] T037 [US4] **Deferred.** The load stages in `deploy/release/Jenkinsfile` (dev after its checks; production after its smoke tests), `NEW_BASELINE`, the baseline read from and written to S3; the Jenkinsfile spec checks the baseline is written only on a first run or `NEW_BASELINE`. Seen failing: a copy writing it on every run.
+- [ ] T038 [server] [US4] **Deferred.** The first run against dev records the baseline; tune the profiles and thresholds against it, and record the chosen thresholds (not the figures) in `specs/035-release-pipeline/research.md` R10 and `tools/load-test/` (a pull request of its own, reviewed as any other).
+- [ ] T039 [US4] **Deferred.** `#check-load-test` becomes **auto** in `RELEASE-TESTING.md` naming `tools/load-test/` and the pipeline's load stage, and leaves the list; counts updated. Seen failing: `tools/release-testing.spec.ts` with the item left in the list.
 
 ---
 
@@ -129,7 +132,7 @@ green; a declined one leaves production untouched.
 
 - [ ] T040 [US2] Production in `deploy/release/deploy-release.sh`: `stage` pulls the commit's images when `Release<NN>` does not exist yet; `switch` refuses (exit 66) until the git tag `Release<NN>` is on the manifest's commit and on every image at its digests, then runs at that tag. Seen failing: a tag on another commit accepted with the check removed.
 - [ ] T041 [US2] The approval in `deploy/release/Jenkinsfile`: an `input` open to the approvers' group, 72 hours, showing the release, commit and dev's results and reminding of the release-tag workflow; then the release tag's digests checked against the commit's. The Jenkinsfile spec: no production stage outside the approval's branch, and `submitter` set. Seen failing: a copy with the production stage before the `input`.
-- [ ] T042 [US2] Production's stages in `deploy/release/Jenkinsfile`: `check`, `stage` (done if staged ahead), `switch`; its checks (smoke failure: `rollback` automatically; release-check or load failure: an `input` to keep or roll back; the external-link report, unstable at worst); the finish (the edge-cache purge and warming printed; no mail, research R13). Seen failing: a copy that rolls back on a release-check failure without asking.
+- [ ] T042 [US2] Production's stages in `deploy/release/Jenkinsfile`: `check`, `stage` (done if staged ahead), `switch`; its checks (smoke failure: `rollback` automatically; release-check failure (and, once US4 is taken up, load failure): an `input` to keep or roll back; the external-link report, unstable at worst); the finish (the edge-cache purge and warming printed; no mail, research R13). Seen failing: a copy that rolls back on a release-check failure without asking.
 - [ ] T043 [US2] `ACTION` values `stage-production`, `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production` in `deploy/release/Jenkinsfile`, each sending only its one step; spec cases for each. Seen failing: a copy whose `cleanup-production` also sends `cleanup` to dev.
 
 ---
@@ -150,7 +153,7 @@ green; a declined one leaves production untouched.
 
 ## Phase 9: Polish and cross-cutting
 
-- [ ] T049 `RELEASE-TESTING.md` item 1 and its row `#check-release-suite`: the pipeline runs the release checks; a person reads the run's result (where, what right looks like). The comments in `.github/workflows/release-verification.yml` and `RELEASE-TESTING.md` that call spec 035 "upcoming" point at the pipeline. And `NOT_YET` in `deploy/release-server/public.spec.ts` is empty: every file this spec meant to add is there and scanned. Seen failing: `tools/release-testing.spec.ts` with the item's link changed to a row that does not exist.
+- [ ] T049 `RELEASE-TESTING.md` item 1 and its row `#check-release-suite`: the pipeline runs the release checks; a person reads the run's result (where, what right looks like). The comments in `.github/workflows/release-verification.yml` and `RELEASE-TESTING.md` that call spec 035 "upcoming" point at the pipeline. And `NOT_YET` in `deploy/release-server/public.spec.ts` holds only `tools/load-test` (deferred with US4, which takes it off): every other file this spec meant to add is there and scanned. Seen failing: `tools/release-testing.spec.ts` with the item's link changed to a row that does not exist.
 - [ ] T050 [P] `deploy/release-server/README.md` §9: a release on production is the pipeline's (`deploy/release/`); the hand steps stay as the way to recover when the pipeline cannot run.
 - [ ] T051 [owner] Replace the release document's pass-to-production section with the drafted text (kept outside this repository, D10), pasted by a person; the old script is retired, not edited. Tick in `specs/035-release-pipeline/tasks.md`.
 
@@ -167,11 +170,12 @@ green; a declined one leaves production untouched.
 - **US1 (T019–T034)**: T019 after T005, T009; T020 after T019; T021 after T020; T022 after
   T019; T023 after T006, T021; T029 after T007, T023; T034 after T012, T018, T022, T029–T033.
   T024, T027 and T028 each touch `RELEASE-TESTING.md`: merge them one at a time.
-- **US4 (T035–T039)**: T037 after T029, T035, T036; T038 after T034, T037; T039 after T038.
-- **US2 (T040–T043)**: after US1; T041 after T037; T042 after T041; T043 after T042.
+- **US4 (T035–T039)**, deferred: T037 after T029, T035, T036; T038 after T034, T037; T039
+  after T038. Nothing else waits on them.
+- **US2 (T040–T043)**: after US1; T041 after T029; T042 after T041; T043 after T042.
 - **US3 (T044–T048)**: T044 after T020, T040; T046 after T043, T044; T047 after T012, T043,
   T045, T046; T048 after T042, T047.
-- **Polish (T049–T051)**: T049 after T029 and after T039 (same file); T051 after T048.
+- **Polish (T049–T051)**: T049 after T029; T051 after T048.
 
 ## Parallel opportunities
 
@@ -179,18 +183,19 @@ green; a declined one leaves production untouched.
   `public.spec.ts`'s list).
 - T015 beside T013.
 - T025 and T026 beside the US1 tasks that touch `RELEASE-TESTING.md`.
-- T035 and T036 beside the US1 server tasks.
+- T035 and T036 beside the US1 server tasks, when US4 is taken up.
 
 ## Implementation strategy
 
 1. **MVP**: Setup, Foundational, US6, US5, US1: a release to dev by pressing play, checked,
    stopping before production. Rehearse it (T034) before going on.
-2. **Then** US4 (the load gate) and US2 (approval and production).
+2. **Then** US2 (approval and production). US4 (the load gate) is deferred: not for this
+   release.
 3. **Last** US3, the one-off move of production, rehearsed on dev's host first; then the
    release itself (T048) and the document (T051).
 
 ## Summary
 
-51 tasks: Setup 2, Foundational 5, US6 5, US5 6, US1 16, US4 5, US2 4, US3 5, Polish 3.
+51 tasks: Setup 2, Foundational 5, US6 5, US5 6, US1 16, US4 5 (deferred), US2 4, US3 5, Polish 3.
 Marked [server]: T011, T012, T017, T018, T030, T033, T034, T038, T045, T046, T047, T048
 (12). Marked [owner]: T002, T031, T032, T051 (4).
