@@ -125,7 +125,10 @@ test('publication authors link to their person pages', async ({ page }) => {
   // recording keeps the truncated answers (scripts/check-har.mjs refuses them).
   await page.waitForLoadState('networkidle');
   await page.goto(href);
-  await expect(page.locator('app-person-detail')).toContainText(/Publications|Authored/, {
+  // A person's name, which only a person found has: not "Person not found",
+  // nor the page's failure. (Not a list heading: this author authored nothing
+  // in Reactome, and the page lists no publications since #1273.)
+  await expect(page.locator('app-person-detail .person-name')).toHaveText(/\S/, {
     timeout: 25_000,
   });
 });

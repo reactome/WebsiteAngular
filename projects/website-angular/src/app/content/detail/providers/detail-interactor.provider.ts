@@ -2,7 +2,7 @@ import { inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { InteractorService } from '../../../../../../pathway-browser/src/app/interactors/services/interactor.service';
-import { CONTENT_SERVICE } from '../../../../../../pathway-browser/src/environments/environment';
+import { customInteractorsByAcc } from '../../../../../../pathway-browser/src/app/services/content-reads';
 import type {
   CustomInteraction,
   ResourceAndType,
@@ -16,8 +16,7 @@ export class DetailInteractorService implements Partial<InteractorService> {
   identifiers = '';
 
   getCustomInteractorsByAcc(acc: string): Observable<CustomInteraction[]> {
-    const url = `${CONTENT_SERVICE}/interactors/static/molecule/enhanced/${acc}/details`;
-    return this.http.get<CustomInteraction[]>(url);
+    return customInteractorsByAcc(this.http, acc);
   }
 }
 
