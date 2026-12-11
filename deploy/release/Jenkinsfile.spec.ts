@@ -61,7 +61,9 @@ function problems(text: string, contract: string): string[] {
   const parameters = [
     ...code.matchAll(/\b(string|choice|booleanParam)\(\s*name: '([A-Z_]+)'/g),
   ].map((m) => `${m[1]} ${m[2]}`);
-  const wanted = ['string RELEASE', 'string COMMIT', 'choice ACTION', 'booleanParam NEW_BASELINE'];
+  // NEW_BASELINE comes with the load test (US4, deferred): a control that does
+  // nothing until then is not offered.
+  const wanted = ['string RELEASE', 'string COMMIT', 'choice ACTION'];
   if (parameters.join(', ') !== wanted.join(', '))
     out.push(`parameters ${parameters.join(', ')}, not ${wanted.join(', ')}`);
   const choices = /name: 'ACTION',\s*choices: \[([^\]]*)\]/.exec(code)?.[1];
@@ -283,8 +285,8 @@ describe('the check itself', () => {
       'credential release-dev-root is not in contracts/jenkins-job.md'
     );
     const extra = swap(
-      "booleanParam(name: 'NEW_BASELINE'",
-      "string(name: 'HOST', defaultValue: ''),\n    booleanParam(name: 'NEW_BASELINE'"
+      "choice(\n      name: 'ACTION'",
+      "string(name: 'HOST', defaultValue: ''),\n    choice(\n      name: 'ACTION'"
     );
     expect(problems(extra, contract).some((p) => p.startsWith('parameters '))).toBe(true);
   });

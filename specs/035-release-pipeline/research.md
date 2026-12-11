@@ -431,7 +431,7 @@ A declarative pipeline, `deploy/release/Jenkinsfile`, loaded from this repositor
 repository); the `COMMIT` parameter decides what is deployed, never which pipeline runs
 (R4). Parameters: `RELEASE`, `COMMIT`, `ACTION` (`release`, `stage-production`,
 `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production`),
-`NEW_BASELINE`. Everything else is a Jenkins credential or a global setting, by id: the
+`NEW_BASELINE` (with the load test, deferred: R10). Everything else is a Jenkins credential or a global setting, by id: the
 deploy key, each target's SSH address, origin address and site name, the S3 prefixes, the
 approvers' group. `disableConcurrentBuilds()` and a lock per target
 (FR-006). The approval is an `input` step with a timeout of 72 hours, open to the
