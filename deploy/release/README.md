@@ -370,3 +370,39 @@ other machine is refused by sshd. Each request, allowed or refused, is in syslog
 A request that sudo itself refuses (no sudo line, or one that does not match) exits 1
 with sudo's own message, as a failed step does; `sudo -n -l` as the deploy account shows
 which.
+
+## 11. The pipeline that sends the steps
+
+The release server's Jenkins job runs [`Jenkinsfile`](Jenkinsfile), from `main`
+([contracts/jenkins-job.md](../../specs/035-release-pipeline/contracts/jenkins-job.md)).
+The file is thin, by rule: it holds the job's parameters, its credentials by id, the
+stages and their order, the approval and what is archived, and nothing else. It sends no
+mail: a run's result, logs and reports are on its Jenkins page. Every check
+and every request is a script here with a spec of its own, which a stage runs on one line,
+so whatever later replaces Jenkins runs the same scripts in the same order:
+
+- [`check-release.sh`](check-release.sh), the Check stage's checks: the release and
+  commit well formed, the commit on `main`, its compose file naming the release's graph,
+  each image it pulls published at the commit, and the release's folder on the download
+  site (the Check stage runs after the release's last step has published it);
+- [`upload-files.sh`](upload-files.sh), the rest of the Check stage: the four files the
+  servers' `stage` takes, packed and uploaded from the release server to the release's
+  `website` folder in S3 (the only folder the servers may read): the search index's core
+  folder (the level the servers' `SOLR_CORE_DIR` links to, not served while it is packed) as `solr-index.tar.gz`, the two analysis files whole, and only `diagram/`, `ehld/` and
+  `figures/` of the files folder (each a folder, not a link to one, which tar would pack as
+  a link) as `release-files.tar.gz` (the Fireworks layouts are
+  retired, the species overview being Reacfoam, and not shipped); each one's
+  size and SHA-256 read before its upload and its size asked of S3 after; then both
+  manifests, written by `tools/release-check/manifest.ts` from those copies, checked
+  again, and put beside them;
+- [`remote-step.sh`](remote-step.sh), each step sent to a server with the deploy key
+  (§2), its host key checked against the job's file: a short step answers; a long one is
+  polled through `status` until the server records it done (0), failed or interrupted
+  (1); a refusal's code (64 to 75) is the script's own.
+
+A stage that needs more than a line of shell gets a script instead;
+[`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's
+parameters and credential ids, and to the stages' order. Jenkins' declarative linter
+needs a Jenkins server, and is run there when the job is made (spec 035 T030). The job's
+checkout must not be shallow: `check-release.sh` asks git whether the commit is on `main`'s
+history, which a shallow clone cannot answer.
