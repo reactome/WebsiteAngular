@@ -10,7 +10,7 @@ import type { PlainEvent } from '../../../../pathway-browser/src/app/model/graph
 import { getProperty } from '../../../../pathway-browser/src/app/services/utils';
 import type { DatabaseObject } from '../../../../pathway-browser/src/app/model/graph/database-object.model';
 import {
-  JSOGDeserializer,
+  flattenJsog,
   type JsogObject,
 } from '../../../../pathway-browser/src/app/utils/JSOGDeserializer';
 
@@ -326,7 +326,7 @@ export class IdgService {
         params: { includeRef: true },
       })
       .pipe(
-        map((response) => new JSOGDeserializer().deserialize(response)),
+        map((response) => flattenJsog(response)),
         map((object) => {
           // A pathway's first summation.
           const [first] = getProperty(object, 'summation') ?? [];

@@ -425,12 +425,15 @@ test.describe('Search page React-to-Me answer', () => {
     // Cloudflare's widget is stubbed rather than loaded: the point here is our
     // own loop -- refusal, challenge, exchange, retry -- not Cloudflare's
     // rendering, and an e2e that reached out to them would be testing their
-    // uptime.
+    // uptime. It solves when the test says so: solving on a timer of its own
+    // (50 ms) could take the challenge away before the test had seen it, and
+    // on CI it did.
     await page.addInitScript(() => {
-      (window as unknown as { turnstile: unknown }).turnstile = {
+      const w = window as unknown as { turnstile: unknown; __solveTurnstile?: () => void };
+      w.turnstile = {
         render: (el: HTMLElement, options: { callback: (token: string) => void }) => {
           el.textContent = 'stub widget';
-          setTimeout(() => options.callback('solved-token'), 50);
+          w.__solveTurnstile = () => options.callback('solved-token');
           return 'stub';
         },
       };
@@ -463,9 +466,13 @@ test.describe('Search page React-to-Me answer', () => {
 
     // The challenge appears instead of an answer, and no answer has been given.
     await expect(page.locator('.search-answer__challenge')).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.search-answer__challenge')).toContainText('stub widget');
     await expect(panel(page)).toHaveCount(0);
 
     // The widget solves, the exchange happens, and the question is asked again.
+    await page.evaluate(() => {
+      (window as unknown as { __solveTurnstile: () => void }).__solveTurnstile();
+    });
     await expect(panel(page)).toBeVisible({ timeout: 20_000 });
     await expect(panel(page)).toContainText('CDK5 bound to p25');
     await expect(page.locator('.search-answer__challenge')).toHaveCount(0);
