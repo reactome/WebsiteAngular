@@ -51,15 +51,21 @@ describe('recorded answers against the API description', () => {
     'GET /ContentService/search/query/paginated': 'no call of the site reads it',
   };
 
+  // The whole check reads 450 MB of recorded answers (about 25 s, most of it
+  // parsing them): run once and shared by the two tests that read it, so
+  // neither nears its limit on a loaded machine.
+  let whole: ReturnType<typeof check> | undefined;
+  const checked = () => (whole ??= check(description, answers));
+
   it('has a recorded answer for every route the contract describes, but those listed', () => {
-    const { counted } = check(description, answers);
+    const { counted } = checked();
     expect([...counted].filter(([, n]) => n === 0).map(([route]) => route)).toEqual(
       Object.keys(UNRECORDED)
     );
   }, 60_000);
 
   it('finds every recorded answer of a described route as the description says', () => {
-    expect(check(description, answers).found.slice(0, 40)).toEqual([]);
+    expect(checked().found.slice(0, 40)).toEqual([]);
   }, 60_000);
 
   // The search entry is exactly one of its kinds (FR-004): a check that could
