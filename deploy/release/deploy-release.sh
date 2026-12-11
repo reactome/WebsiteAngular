@@ -839,8 +839,15 @@ step_stage() {
   fi
 
   read_compose_files
-  compose pull --quiet --ignore-buildable >/dev/null 2>&1 || fail "could not pull the images at $image_tag"
-  say "images at $image_tag: pulled"
+  # Production's tag is the release's, Release<NN>, which spec 032's workflow makes on the
+  # day: staged days ahead, it may not exist yet. So production pulls the commit's images,
+  # the very images that tag is copied from (by digest); the switch checks the tag names
+  # them, and then runs at it. The tree's .env keeps the release's tag throughout.
+  pull_tag="$image_tag"
+  [ "$target" != production ] || pull_tag="$commit"
+  (export IMAGE_TAG="$pull_tag" && compose pull --quiet --ignore-buildable) >/dev/null 2>&1 ||
+    fail "could not pull the images at $pull_tag"
+  say "images at $pull_tag: pulled"
   # The graph's read-only image and its volume, as next-release.sh makes them, starting
   # no graph: the commit's own copy, which is on main (verify_release).
   env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" COMPOSE_FILE="$compose_files" \
@@ -1132,6 +1139,46 @@ recordable() {
   [[ ${record[previous_tree]} == /* ]] || fail "CHECKOUT's target is not an absolute path"
 }
 
+# Production runs the release's write-once tag (FR-005, research R5): until spec 032's
+# workflow has made it, the switch is refused (66), changing nothing. The git tag
+# Release<NN> must name the manifest's commit (as the repository has it now, peeled
+# through an annotated tag), and every published image the release runs must be at
+# Release<NN> the image stage pulled at the commit: each is pulled at the tag (its layers
+# are here already), so the stack then runs at it, and its id, the digest of its content,
+# must be the commit's image's. dev runs at the commit's tag, and is not checked here.
+release_tagged() {
+  local tag="Release$release" repository refs tagged ref name images id got found=''
+  [ "$target" = production ] || return 0
+  [ "$image_tag" = "$tag" ] || refuse 66 "release $release is staged at $image_tag, not $tag"
+  need repository REPOSITORY '^https://[A-Za-z0-9.-]+(:[0-9]+)?/[A-Za-z0-9._/-]+$'
+  # Absent is an empty answer; a repository that cannot answer fails the step instead.
+  refs="$(git_ ls-remote --tags "$repository" "refs/tags/$tag" "refs/tags/$tag^{}" 2>/dev/null)" ||
+    fail "could not ask the repository for the git tag $tag"
+  tagged="$(awk -v ref="refs/tags/$tag" '$2 == ref { direct = $1 } $2 == ref "^{}" { peeled = $1 }
+    END { print (peeled != "" ? peeled : direct) }' <<<"$refs")"
+  [ -n "$tagged" ] ||
+    refuse 66 "there is no git tag $tag yet: make the release tag (spec 032's workflow), then switch again"
+  [ "$tagged" = "$commit" ] || refuse 66 "the git tag $tag names $tagged, not the manifest's commit $commit"
+  say "git tag $tag: on $commit"
+  # The images the release runs, as compose reads its files at the tag.
+  read_compose_files
+  images="$(export IMAGE_TAG="$tag" && compose config --images 2>/dev/null)" || fail "cannot list the release's images"
+  while IFS= read -r ref; do
+    [[ $ref == "$registry"/* ]] || continue
+    [[ $ref =~ ^"$registry"/([a-z0-9]+([._-][a-z0-9]+)*):"$tag"$ ]] || refuse 66 "the release runs ${ref#"$registry"/}, not at $tag"
+    name="${BASH_REMATCH[1]}"
+    read -r id < <(docker image inspect -f '{{.Id}}' -- "$registry/$name:$commit" 2>/dev/null) &&
+      [[ $id =~ ^sha256:[0-9a-f]{64}$ ]] || refuse 68 "$name's image at $commit is not here: stage release $release again"
+    docker pull --quiet -- "$registry/$name:$tag" >/dev/null 2>&1 ||
+      refuse 66 "could not pull $name at $tag: make the release tag (spec 032's workflow), then switch again"
+    read -r got < <(docker image inspect -f '{{.Id}}' -- "$registry/$name:$tag" 2>/dev/null) || got=''
+    [ "$got" = "$id" ] || refuse 66 "$name's $tag is not commit $commit's image: a release's tag never moves"
+    found=yes
+  done <<<"$images"
+  [ -n "$found" ] || fail 'the release runs no image of the registry'
+  say "images at $tag: commit $commit's"
+}
+
 step_switch() {
   local staged_commit staged_tag folder previous service
   read_settings
@@ -1165,6 +1212,8 @@ step_switch() {
         ;;
     esac
   fi
+  # Production: the release's tag, on the commit and its images, before anything moves.
+  release_tagged
 
   # What serves, recorded before anything moves, unless a switch to this release was
   # interrupted (the record is already its own, and what serves is half moved).
@@ -1562,6 +1611,7 @@ project=''
 releases=''
 tree=''
 image_tag=''
+pull_tag=''
 entries=()
 checkout=''
 envfile=''
