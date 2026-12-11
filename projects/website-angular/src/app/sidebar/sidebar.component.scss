@@ -86,7 +86,7 @@ $transition-speed: 0.25s;
   }
 
   .section-title {
-    font-size: 1rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     color: var(--on-surface);
     margin: 0;
@@ -115,7 +115,7 @@ $transition-speed: 0.25s;
   padding: 0.6rem 1rem;
   color: var(--on-surface);
   text-decoration: none;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
   transition: all 0.2s ease;
   border-left: 3px solid transparent;
 
@@ -217,13 +217,13 @@ $transition-speed: 0.25s;
     padding: 0.5rem 0.75rem;
 
     .section-title {
-      font-size: 0.9375rem;
+      font-size: var(--text-body, 1rem);
     }
   }
 
   .sidebar-link {
     padding: 0.5rem 0.75rem;
-    font-size: 0.8125rem;
+    font-size: var(--text-small, 0.875rem);
   }
 }
 
@@ -256,7 +256,7 @@ $transition-speed: 0.25s;
     border-radius: 6px;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
     font: inherit;
-    font-size: 0.9375rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     text-align: left;
     cursor: pointer;

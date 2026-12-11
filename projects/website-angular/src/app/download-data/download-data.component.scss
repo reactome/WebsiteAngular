@@ -11,7 +11,7 @@
   // stretched the badge across the page.
   align-self: flex-start;
   width: fit-content;
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   padding: 4px 12px;
   border-radius: 12px;
@@ -35,7 +35,7 @@
   flex-shrink: 0;
 
   .toc-title {
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
@@ -57,7 +57,7 @@
   a {
     display: block;
     padding: 5px 12px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     color: var(--primary);
     opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
     text-decoration: none;
@@ -107,7 +107,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 20px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 600;
   color: var(--primary);
   margin: 0 0 12px;
@@ -125,7 +125,7 @@
 }
 
 .section-desc {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.6;
   color: var(--primary);
   opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
@@ -144,7 +144,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 16px;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   color: var(--primary);
   margin: 0 0 10px;
@@ -193,13 +193,13 @@
   }
 
   h3 {
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     margin: 0;
   }
 
   p {
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     line-height: 1.5;
     opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
     margin: 0;
@@ -209,7 +209,7 @@
     position: absolute;
     top: 12px;
     right: 12px;
-    font-size: 16px;
+    font-size: var(--text-body, 1rem);
     opacity: 0.3;
   }
 }
@@ -273,12 +273,12 @@
   }
 
   .dl-label {
-    font-size: 14px;
+    font-size: var(--text-small, 0.875rem);
     font-weight: 500;
   }
 
   .dl-desc {
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
     white-space: nowrap;
     overflow: hidden;
@@ -299,7 +299,7 @@
   border-radius: 6px;
   color: var(--primary);
   opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   transition:
     opacity 0.15s ease,
     background 0.15s ease;
@@ -344,7 +344,7 @@
   }
 
   p {
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     line-height: 1.6;
     color: var(--primary);
     opacity: 0.88; // text: 0.5-0.75 fell under 4.5:1 on white (axe, 24 Nov 2026)
@@ -368,14 +368,14 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
 }
 
 thead th {
   text-align: left;
   padding: 10px 16px;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--primary);
@@ -432,7 +432,7 @@ tbody {
   gap: 4px;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   letter-spacing: 0.03em;
   text-decoration: none;
@@ -473,7 +473,7 @@ tbody {
 
 @media (max-width: 768px) {
   .section-title {
-    font-size: 18px;
+    font-size: var(--text-subheading, 1.125rem);
   }
 
   .service-cards {
@@ -483,7 +483,7 @@ tbody {
   thead th,
   tbody td {
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
   }
 
   .download-item {

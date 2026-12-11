@@ -29,7 +29,7 @@
 // size it had as an h1, and a line height of its own -- the body's 20px under
 // 28px text made a title that wraps, on a phone, overlap itself.
 .stat-header {
-  font-size: 28px;
+  font-size: var(--text-title, 1.75rem);
   font-weight: 700;
   line-height: 1.2;
   margin: 0.67em 0;
@@ -46,7 +46,7 @@
 // One slim band under the tools (outreach, 24 Nov 2026): the numbers are not
 // links, and as a block of 48px icons above the tools they outweighed them.
 .stat-header {
-  font-size: 1.05rem;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -57,7 +57,7 @@
 
 .stat-header-link {
   margin-left: 12px;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   white-space: nowrap;
 }

@@ -72,7 +72,7 @@ $transition: all 0.3s ease;
   margin: 10px 0 6px;
   text-align: center;
   color: #ff6b6b;
-  font-size: 1.02rem;
+  font-size: var(--text-body, 1rem);
   line-height: 1.25;
 }
 
@@ -80,7 +80,7 @@ $transition: all 0.3s ease;
   margin: 0;
   text-align: center;
   color: #ff6b6b;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.4;
 }
 
@@ -194,7 +194,7 @@ $transition: all 0.3s ease;
 
 .home-hero-lead {
   margin: 0 0 16px;
-  font-size: 18px;
+  font-size: var(--text-subheading, 1.125rem);
   line-height: 1.4;
   color: var(--on-surface-variant, #40484c);
 }
@@ -206,7 +206,7 @@ $transition: all 0.3s ease;
 
 .home-hero-examples {
   margin: 12px 0 0;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant, #40484c);
 
   .home-hero-example {

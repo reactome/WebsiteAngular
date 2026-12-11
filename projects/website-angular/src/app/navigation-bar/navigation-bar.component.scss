@@ -210,7 +210,7 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   padding: 9px 12px;
   color: var(--primary);
   text-decoration: none;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.35;
 
   &.current {
@@ -324,7 +324,7 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
 
   .dropdown-link {
     padding-block: 7px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
   }
 }
 
@@ -381,7 +381,7 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
   .nav-link {
     height: 52px;
     padding: 0 8px;
-    font-size: 16px;
+    font-size: var(--text-body, 1rem);
 
     &:hover {
       color: var(--primary);
@@ -424,7 +424,7 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
 
   .dropdown-link {
     padding: 12px 8px;
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
   }
 
   // Submenus open in place, under their row, a step in and marked by a rule.

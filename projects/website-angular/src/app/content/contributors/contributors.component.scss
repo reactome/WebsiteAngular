@@ -8,7 +8,7 @@
       background: #2d5a7b;
       color: white;
       border-radius: 4px;
-      font-size: 0.75rem;
+      font-size: var(--text-caption, 0.75rem);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -17,7 +17,7 @@
 
     h1 {
       margin: 8px 0;
-      font-size: 1.75rem;
+      font-size: var(--text-title, 1.75rem);
       color: #1a1a1a;
     }
 
@@ -49,7 +49,7 @@
         border: none;
         background: none;
         outline: none;
-        font-size: 0.95rem;
+        font-size: var(--text-body, 1rem);
         color: #333;
 
         &::placeholder {
@@ -84,7 +84,7 @@
       border-radius: 4px;
       background: white;
       color: #495057;
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
       font-weight: 500;
       cursor: pointer;
       transition: all 0.15s;
@@ -103,7 +103,7 @@
   }
 
   .results-info {
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     color: #666;
     margin-bottom: 12px;
   }
@@ -148,7 +148,7 @@
   .contributors-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
 
     th {
       text-align: left;
@@ -217,7 +217,7 @@
   .orcid-link {
     color: #2d5a7b;
     text-decoration: none;
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
 
     &:hover {
       text-decoration: underline;
@@ -241,7 +241,7 @@
       border-radius: 6px;
       background: white;
       color: #2d5a7b;
-      font-size: 0.875rem;
+      font-size: var(--text-small, 0.875rem);
       cursor: pointer;
 
       &:hover:not(:disabled) {
@@ -259,7 +259,7 @@
     }
 
     .page-info {
-      font-size: 0.85rem;
+      font-size: var(--text-small, 0.875rem);
       color: #666;
     }
   }
@@ -272,12 +272,12 @@
 
       .letter-chip {
         padding: 3px 7px;
-        font-size: 0.75rem;
+        font-size: var(--text-caption, 0.75rem);
       }
     }
 
     .contributors-table {
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
 
       th,
       td {

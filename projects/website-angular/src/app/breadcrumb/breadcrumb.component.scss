@@ -1,6 +1,6 @@
 .breadcrumb {
   padding: 0.75rem 0;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 .breadcrumb-list {
@@ -41,7 +41,7 @@
 
 .breadcrumb-separator {
   color: var(--on-surface);
-  font-size: 1.125rem;
+  font-size: var(--text-subheading, 1.125rem);
   user-select: none;
   align-content: center;
 }
@@ -53,7 +53,7 @@
 
 @media (max-width: 768px) {
   .breadcrumb {
-    font-size: 0.8125rem;
+    font-size: var(--text-small, 0.875rem);
   }
 
   .breadcrumb-link.home-link .material-symbols-outlined {

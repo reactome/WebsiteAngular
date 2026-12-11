@@ -17,7 +17,7 @@
 .label {
   margin: 0;
   color: var(--primary);
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -25,7 +25,7 @@
 
 h2 {
   margin: 2px 0 0;
-  font-size: 20px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 600;
   overflow-wrap: anywhere;
 
@@ -38,18 +38,18 @@ h2 {
 .accession {
   margin: 0;
   color: var(--on-surface-variant);
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
 }
 
 .function {
   margin: 8px 0 0;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.45;
 }
 
 .source {
   color: var(--on-surface-variant);
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   white-space: nowrap;
 }
 

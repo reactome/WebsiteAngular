@@ -29,7 +29,7 @@
 
 .news-title {
   margin: 0;
-  font-size: 1.6rem;
+  font-size: var(--text-title, 1.75rem);
   font-weight: 600;
   letter-spacing: -0.01em;
 }
@@ -37,7 +37,7 @@
 .news-all {
   color: var(--news-ink-soft);
   text-decoration: none;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
   white-space: nowrap;
   display: inline-flex;
   align-items: center;
@@ -107,7 +107,7 @@
   border: 1px solid color-mix(in srgb, var(--news-release) 70%, transparent);
   color: var(--news-release);
   font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-size: 0.72rem;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 500;
   letter-spacing: 0.02em;
 }
@@ -121,7 +121,7 @@
   background: var(--news-chip);
   border: 1px solid var(--news-spine);
   color: var(--news-ink-faint);
-  font-size: 0.68rem;
+  font-size: var(--text-caption, 0.75rem);
   box-sizing: border-box;
   transition: background 150ms ease;
 }
@@ -142,13 +142,13 @@
 
 .news-date {
   font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-size: 0.68rem;
+  font-size: var(--text-caption, 0.75rem);
   letter-spacing: 0.04em;
   color: var(--news-ink-faint);
 }
 
 .news-headline {
-  font-size: 0.95rem;
+  font-size: var(--text-body, 1rem);
   font-weight: 500;
   line-height: 1.35;
   text-decoration: underline;
@@ -167,7 +167,7 @@
 
 .news-summary {
   margin-top: 0.25rem;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.45;
   color: var(--news-ink-soft);
   display: -webkit-box;
@@ -191,7 +191,7 @@
 .news-empty {
   margin: 0;
   color: var(--news-ink-soft);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 // Narrow columns cannot afford a 3.6rem gutter; drop the version chips onto

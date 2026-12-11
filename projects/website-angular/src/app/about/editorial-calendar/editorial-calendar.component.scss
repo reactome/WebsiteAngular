@@ -46,7 +46,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 20px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 600;
   color: var(--primary);
   margin: 0 0 16px;
@@ -57,7 +57,7 @@
   }
 
   .count {
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     font-weight: 600;
     background: var(--primary);
     color: var(--on-primary);
@@ -80,7 +80,7 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
 }
 
 thead {
@@ -88,7 +88,7 @@ thead {
     text-align: left;
     padding: 12px 16px;
     font-weight: 600;
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--primary);
@@ -138,7 +138,7 @@ tbody {
 }
 
 .tbd {
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 500;
   color: var(--primary);
   opacity: 0.35;
@@ -147,17 +147,17 @@ tbody {
 
 @media (max-width: 768px) {
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 
   .section-title {
-    font-size: 18px;
+    font-size: var(--text-subheading, 1.125rem);
   }
 
   thead th,
   tbody td {
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
   }
 
   .pathway-name {

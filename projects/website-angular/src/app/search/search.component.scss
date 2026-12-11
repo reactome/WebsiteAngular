@@ -19,7 +19,7 @@ $border-radius: 8px;
 .result-count {
   margin: 0;
   color: var(--on-surface-variant);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 .group-toggle-btn {
@@ -31,7 +31,7 @@ $border-radius: 8px;
   border-radius: 6px;
   background: none;
   color: var(--primary);
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   cursor: pointer;
   transition: background 0.15s ease;
@@ -58,7 +58,7 @@ $border-radius: 8px;
   text-align: center;
   padding: $spacing * 2;
   color: var(--on-surface-variant);
-  font-size: 1.1rem;
+  font-size: var(--text-subheading, 1.125rem);
 }
 
 .error {
@@ -140,14 +140,14 @@ $border-radius: 8px;
   border: none;
   background: var(--primary);
   color: var(--on-primary);
-  font-size: 0.95rem;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   cursor: pointer;
   text-align: left;
 }
 
 .facet-toggle {
-  font-size: 1.2rem;
+  font-size: var(--text-subheading, 1.125rem);
   line-height: 1;
 }
 
@@ -186,7 +186,7 @@ $border-radius: 8px;
   gap: 8px;
   padding: 4px 16px;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.4;
 
   &:hover {
@@ -253,13 +253,13 @@ $border-radius: 8px;
 
   h2 {
     margin: 0;
-    font-size: 1.1rem;
+    font-size: var(--text-subheading, 1.125rem);
     color: var(--primary);
   }
 }
 
 .group-toggle {
-  font-size: 1.2rem;
+  font-size: var(--text-subheading, 1.125rem);
   color: var(--primary);
 }
 
@@ -318,7 +318,7 @@ $border-radius: 8px;
   border: none;
   background: none;
   color: var(--on-surface-variant);
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
   border-radius: 4px;
 
@@ -355,7 +355,7 @@ $border-radius: 8px;
   gap: 8px;
   flex-wrap: wrap;
   padding: 4px 0;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 .form-name {
@@ -368,13 +368,13 @@ $border-radius: 8px;
 }
 
 .form-id {
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   color: var(--on-surface-variant);
   font-family: monospace;
 }
 
 .form-compartment {
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   color: var(--on-surface-variant);
   font-style: italic;
 }
@@ -382,7 +382,7 @@ $border-radius: 8px;
 .protein-loading-msg {
   padding: 12px 0;
   color: var(--on-surface-variant);
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   font-style: italic;
 }
 
@@ -419,7 +419,7 @@ $border-radius: 8px;
 }
 
 .entry-id {
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
   font-family: monospace;
 }
@@ -442,20 +442,20 @@ $border-radius: 8px;
   padding: 1px 8px;
   background: color-mix(in srgb, var(--primary) 12%, transparent);
   border-radius: 12px;
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   font-style: italic;
   color: var(--on-surface);
 }
 
 .entry-compartments {
   margin-top: 4px;
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
 }
 
 .entry-summation {
   margin: 6px 0 0;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.5;
   color: var(--on-surface);
 
@@ -469,7 +469,7 @@ $border-radius: 8px;
 
 .entry-reference {
   margin-top: 4px;
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
 
   a {
@@ -500,7 +500,7 @@ $border-radius: 8px;
   border-radius: 16px;
   background: color-mix(in srgb, var(--primary) 10%, transparent);
   color: var(--on-surface);
-  font-size: 0.8rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
 
   &:hover {
@@ -513,7 +513,7 @@ $border-radius: 8px;
   }
 
   .chip-remove {
-    font-size: 1rem;
+    font-size: var(--text-body, 1rem);
     line-height: 1;
     color: var(--on-surface-variant);
   }
@@ -535,7 +535,7 @@ $border-radius: 8px;
   }
 
   .empty-state-note {
-    font-size: 0.9rem;
+    font-size: var(--text-small, 0.875rem);
   }
 }
 
@@ -560,13 +560,13 @@ $border-radius: 8px;
     h2 {
       margin: 0 0 16px;
       color: var(--primary);
-      font-size: 1.5rem;
+      font-size: var(--text-heading, 1.5rem);
     }
 
     p {
       margin: 0;
       color: var(--on-surface);
-      font-size: 1.1rem;
+      font-size: var(--text-subheading, 1.125rem);
     }
   }
 
@@ -606,7 +606,7 @@ $border-radius: 8px;
     padding: 8px 12px;
     border: 1px solid #ddd;
     border-radius: 4px;
-    font-size: 0.95rem;
+    font-size: var(--text-body, 1rem);
     font-family: inherit;
     color: var(--on-surface);
     background: white;
@@ -654,7 +654,7 @@ $border-radius: 8px;
   .field-error {
     display: block;
     margin-top: 4px;
-    font-size: 0.825rem;
+    font-size: var(--text-small, 0.875rem);
     color: #c62828;
   }
 
@@ -697,7 +697,7 @@ $border-radius: 8px;
     padding: 10px 24px;
     border: none;
     border-radius: 4px;
-    font-size: 0.95rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     cursor: pointer;
     transition: all 0.2s;
@@ -820,7 +820,7 @@ $border-radius: 8px;
   color: var(--primary);
   border-radius: 4px;
   cursor: pointer;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
 
   :host-context(.dark) & {
     background: var(--surface);
@@ -846,7 +846,7 @@ $border-radius: 8px;
 .page-ellipsis {
   padding: 6px 4px;
   color: var(--on-surface-variant);
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   user-select: none;
 }
 
@@ -862,7 +862,7 @@ $border-radius: 8px;
   border: 1px solid var(--primary);
   border-radius: 4px;
   color: var(--primary);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
 
   .material-symbols-rounded {
@@ -878,7 +878,7 @@ $border-radius: 8px;
     color: var(--on-primary);
     border-radius: 10px;
     padding: 0 6px;
-    font-size: 0.8rem;
+    font-size: var(--text-small, 0.875rem);
   }
 }
 
@@ -894,7 +894,7 @@ $border-radius: 8px;
   border: 1px solid var(--primary);
   border-radius: 4px;
   color: var(--primary);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
 
   &:hover {
@@ -1014,7 +1014,7 @@ $border-radius: 8px;
 
   .chip-kind {
     flex: none;
-    font-size: 0.75rem;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     color: var(--on-surface-variant);
   }
@@ -1034,7 +1034,7 @@ $border-radius: 8px;
     border-radius: 20px;
     background: var(--surface);
     color: var(--on-surface);
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
     white-space: nowrap;
     cursor: pointer;
 

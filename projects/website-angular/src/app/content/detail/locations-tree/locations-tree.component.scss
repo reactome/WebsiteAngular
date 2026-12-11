@@ -21,14 +21,14 @@
 }
 
 .species-label {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
   white-space: nowrap;
 }
 
 .species-select {
   font-family: 'Roboto', sans-serif;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   padding: 2px 6px;
   border: 1px solid var(--outline-variant);
   border-radius: 4px;
@@ -47,7 +47,7 @@
   border: none;
   cursor: pointer;
   font-family: 'Roboto', sans-serif;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   color: var(--primary);
   white-space: nowrap;
@@ -83,7 +83,7 @@
   padding: 2px 6px;
   border-radius: 50px;
   font-family: 'Roboto', sans-serif;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 24px;
   color: var(--on-surface);
   text-align: left;
@@ -182,7 +182,7 @@ ul.tree li {
   margin: 0;
   padding: 0 0 0 12px;
   position: relative;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 22px;
 
   // Horizontal connector line
@@ -221,14 +221,14 @@ ul.tree li {
 }
 
 .node-name {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 20px;
   letter-spacing: 0.25px;
   color: var(--on-surface);
 }
 
 .leaf-link {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 20px;
   letter-spacing: 0.25px;
   color: var(--primary);
@@ -240,7 +240,7 @@ ul.tree li {
 }
 
 .node-species {
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   color: var(--on-surface-variant); // the outline grey was 4.47:1, just under (axe, 24 Nov 2026)
   white-space: nowrap;
   margin-left: 2px;
@@ -249,5 +249,5 @@ ul.tree li {
 .no-locations {
   margin: 0;
   color: color-mix(in srgb, currentcolor 65%, transparent);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
 }

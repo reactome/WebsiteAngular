@@ -53,13 +53,13 @@ $shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 .large-button {
   height: 185px;
   width: 185px;
-  font-size: 24px;
+  font-size: var(--text-heading, 1.5rem);
 }
 
 .medium-button {
   height: 100px;
   width: 100px;
-  font-size: 20px;
+  font-size: var(--text-subheading, 1.125rem);
 }
 
 .small-button {
