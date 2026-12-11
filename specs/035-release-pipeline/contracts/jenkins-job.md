@@ -13,10 +13,11 @@ request to a server is a script in this repository with its own spec, which a st
 on one line: `deploy/release/check-release.sh` and `deploy/release/upload-files.sh`
 (Check), `deploy/release/remote-step.sh`
 (each step sent to a server, polling `status` for the long ones),
-`tools/release-check/smoke.ts`, `npm run e2e:release`, and the load test's script. A stage
-that needs more than a line of shell gets a script instead. The run's own folder, `release-run`, is emptied as its Check
-stage begins, so nothing an earlier run left is archived as this one's; whatever replaces
-Jenkins does the same. `deploy/release/Jenkinsfile.spec.ts`
+`deploy/release/release-checks.sh` (`tools/release-check/smoke.ts`, `npm run e2e:release`
+and the external-link report, in Playwright's image), and the load test's script. A stage
+that needs more than a line of shell gets a script instead. The run's own folder,
+`release-run`, is emptied as its Check stage begins, so nothing an earlier run left is
+archived as this one's; whatever replaces Jenkins does the same. `deploy/release/Jenkinsfile.spec.ts`
 holds the file to this, its parameters and credential ids to this contract, and its stages
 to the order below; Jenkins' own declarative linter needs a Jenkins server, and is run
 there (T030). No shared library is loaded: archiving is Jenkins' own `archiveArtifacts`.
@@ -39,8 +40,8 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 | `release-deploy-key`      | SSH private key | the deploy key (no passphrase)                                                                                                                                               |
 | `release-dev-ssh`         | secret text     | dev's SSH user and address                                                                                                                                                   |
 | `release-production-ssh`  | secret text     | production's SSH user and address                                                                                                                                            |
-| `release-dev-site`        | secret text     | dev's site name and origin address                                                                                                                                           |
-| `release-production-site` | secret text     | production's site name and origin address                                                                                                                                    |
+| `release-dev-site`        | secret text     | dev's `<site name> <origin address>`                                                                                                                                         |
+| `release-production-site` | secret text     | production's `<site name> <origin address>`                                                                                                                                  |
 | `release-s3-prefix`       | secret text     | the release's private place in S3                                                                                                                                            |
 | `release-load-prefix`     | secret text     | the load baselines' place in S3                                                                                                                                              |
 | `release-approvers`       | secret text     | the Jenkins group that may approve                                                                                                                                           |
