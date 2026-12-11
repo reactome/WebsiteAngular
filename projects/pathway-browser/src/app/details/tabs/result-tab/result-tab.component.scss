@@ -21,7 +21,7 @@
   font-family: 'Roboto', sans-serif;
   font-style: normal;
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--pb-text-body, 0.875rem);
   line-height: 20px;
   // Room for the name, two lines of it, before it is cut: at a fifth of the
   // panel on one line, "Transcriptional Regulation by TP53" read "Transcriptional
@@ -403,7 +403,7 @@ mat-expansion-panel {
       display: inline-flex;
       align-items: center;
       gap: 4px;
-      font-size: 12px;
+      font-size: var(--pb-text-small, 0.75rem);
     }
 
     > td.mat-column-entities-fdr::before {
