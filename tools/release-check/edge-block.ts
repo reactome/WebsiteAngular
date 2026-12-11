@@ -62,7 +62,7 @@ export function blockedMessage(url: string, reason: string): string {
   return (
     `This run was blocked by the site's edge, not answered by the site: ${reason} for ${url}. ` +
     'Nothing about the release was checked by the step that failed. Run the release checks ' +
-    'from a machine the site lets through, or against the origin directly (E2E_SITE_ADDRESS, ' +
-    'RELEASE-TESTING.md item 1).'
+    'from a machine the site lets through, or against the origin directly (E2E_SITE_ADDRESS ' +
+    'for the release checks, SITE_ADDRESS for the smoke tests: RELEASE-TESTING.md item 1).'
   );
 }
