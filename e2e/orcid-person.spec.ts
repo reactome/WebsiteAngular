@@ -74,8 +74,7 @@ const personWith = (orcidId: string | undefined) => ({
 
 const heading = (page: Page) => page.locator('h1.person-name');
 const signIn = (page: Page) => page.getByRole('link', { name: 'Sign in with ORCID' });
-const disconnect = (page: Page) =>
-  page.getByRole('button', { name: 'Disconnect Reactome from my ORCID' });
+const disconnect = (page: Page) => page.getByRole('button', { name: 'Sign out of ORCID' });
 
 async function open(page: Page, path = PAGE) {
   await page.goto(path);
@@ -140,25 +139,31 @@ test.describe("The Person page's ORCID controls", () => {
     );
     await expect(page.locator('.orcid-signed-in')).toContainText(recordOf(RESEARCHER));
     await expect(disconnect(page)).toBeVisible();
+    await expect(page.locator('.orcid-sign-out-note')).toHaveText(
+      "Signing out also ends Reactome's access to your ORCID record. Works already added stay there."
+    );
   });
 
+  // Signing out also withdraws Reactome's access (FR-016), and the page says
+  // so under the button: "Disconnect Reactome from my ORCID" read as unlinking
+  // the Person from the iD (Dec 2026).
   test('disconnect only once confirmed, then offer sign-in again (C40)', async ({ page }) => {
     const { posted } = await orcid(page, signedIn(PLACEHOLDER), PLACEHOLDER);
     await open(page);
     await disconnect(page).click();
     const dialog = page.getByRole('dialog', {
-      name: 'Disconnect Reactome from your ORCID record?',
+      name: 'Sign out of ORCID?',
     });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText(
-      'This signs you out and withdraws the access you gave Reactome at ORCID.'
+      'Reactome will no longer be able to add works to your ORCID record.'
     );
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
     expect(posted).toEqual([]);
 
     await disconnect(page).click();
-    await dialog.getByRole('button', { name: 'Disconnect', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Sign out', exact: true }).click();
     await expect(signIn(page)).toBeVisible();
     expect(posted).toHaveLength(1);
   });
