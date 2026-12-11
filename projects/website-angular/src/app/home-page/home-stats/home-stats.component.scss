@@ -93,3 +93,34 @@
 .stat-count {
   font-weight: 600;
 }
+
+// Where the band is wide enough, each label on one line and the white between
+// the numbers even (a curator, Dec 2026). Equal columns with each number at
+// its start left short ones ("Drugs") with a wide gap after them and squeezed
+// "Literature References" onto two lines at 1280 px; at 1024 px it was alone
+// on a second row. Six in a row where they fit, three by two before that,
+// each column as wide as its widest number and the space shared between
+// them. Narrower, as above: the labels wrap within two columns, so nothing
+// runs past a phone's edge (spec 034, T043).
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+@container (min-width: 560px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    column-gap: 24px;
+  }
+
+  .stat-label {
+    white-space: nowrap;
+  }
+}
+
+@container (min-width: 1060px) {
+  .stats-grid {
+    grid-template-columns: repeat(6, auto);
+  }
+}

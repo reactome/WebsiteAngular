@@ -129,3 +129,79 @@ test("without the database's date, the heading states no date", async ({ page })
   await expect(heading).not.toContainText('·');
   await expect(heading).not.toContainText('2026');
 });
+
+/** The six numbers, each with the row it is on and its drawn extent (icon to text). */
+async function band(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.route('**/stats/summary_stats.json', (route) =>
+    route.fulfill({
+      contentType: 'application/json',
+      body: JSON.stringify([
+        { name: 'pathway', value: '2883' },
+        { name: 'rxn', value: '16423' },
+        { name: 'netProt', value: '11469' },
+        { name: 'chemicals', value: '2188' },
+        { name: 'chemDrug', value: '1000' },
+        { name: 'protDrug', value: '102' },
+        { name: 'litRef', value: '43308' },
+      ]),
+    })
+  );
+  await page.goto('/');
+  const counts = page.locator('app-home-stats .stat-count');
+  await expect(counts.last()).toHaveText(/\d/, { timeout: 60_000 });
+  return page.locator('app-home-stats .stat-item').evaluateAll((items) =>
+    items.map((item) => {
+      const label = item.querySelector('.stat-label') as HTMLElement;
+      const parts = [...item.children].map((child) => child.getBoundingClientRect());
+      return {
+        row: Math.round(item.getBoundingClientRect().top),
+        left: Math.min(...parts.map((r) => r.left)),
+        right: Math.max(...parts.map((r) => r.right)),
+        lines: Math.round(
+          label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight)
+        ),
+      };
+    })
+  );
+}
+
+/** The white between neighbours on a row, or between columns. */
+const gaps = (lefts: number[], rights: number[]) =>
+  lefts.slice(1).map((left, i) => left - (rights[i] ?? 0));
+
+// A curator: the numbers sat at the starts of equal columns, so the white
+// between them was uneven, from 26 to 101 px at 1280 px, and "Literature
+// References" was squeezed onto two lines; at 1024 px it was alone on a
+// second row.
+for (const width of [1440, 1280]) {
+  test(`at ${String(width)} px the numbers are one row, evenly spaced, each on one line`, async ({
+    page,
+  }) => {
+    const items = await band(page, width);
+    expect(new Set(items.map((item) => item.row)).size).toBe(1);
+    expect(items.map((item) => item.lines)).toEqual([1, 1, 1, 1, 1, 1]);
+    const between = gaps(
+      items.map((item) => item.left),
+      items.map((item) => item.right)
+    );
+    expect(Math.max(...between) - Math.min(...between)).toBeLessThanOrEqual(2);
+  });
+}
+
+for (const width of [1024, 820]) {
+  test(`at ${String(width)} px the numbers are three by two, the columns evenly spaced`, async ({
+    page,
+  }) => {
+    const items = await band(page, width);
+    expect(new Set(items.map((item) => item.row)).size).toBe(2);
+    expect(items.map((item) => item.lines)).toEqual([1, 1, 1, 1, 1, 1]);
+    // Each column from its leftmost start to its rightmost end.
+    const columns = [0, 1, 2].map((c) => [items[c], items[c + 3]]);
+    const between = gaps(
+      columns.map((pair) => Math.min(...pair.map((item) => item?.left ?? 0))),
+      columns.map((pair) => Math.max(...pair.map((item) => item?.right ?? 0)))
+    );
+    expect(Math.max(...between) - Math.min(...between)).toBeLessThanOrEqual(2);
+  });
+}
