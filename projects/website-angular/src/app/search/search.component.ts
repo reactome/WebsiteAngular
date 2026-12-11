@@ -43,6 +43,8 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 /** Our own route: ContentService's /contact takes only an hCaptcha token. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
+import { BestMatchComponent } from './best-match/best-match.component';
+import { bestMatchOf } from './best-match/best-match';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
 import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
 
@@ -67,6 +69,7 @@ export interface FilterChipGroup {
     MatIcon,
     MatTooltip,
     SearchAnswerComponent,
+    BestMatchComponent,
   ],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
@@ -142,6 +145,8 @@ export class SearchComponent implements OnInit, OnDestroy {
   }
   suggestedTerms: string[] = [];
   results: ShownResult | null = null;
+  /** The gene or protein the query names exactly, on the first page of results (spec 034, FR-012). */
+  bestMatch: SearchEntry | undefined;
   facets: FacetResponse | null = null;
   /**
    * The filters the results on show were found with: the address's change at
@@ -464,6 +469,8 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   private doSearch(): void {
     this.cancelSearchRequests();
+    // The query the results answer: the box may change before they arrive.
+    const query = this.query;
     this.loading = true;
     this.error = '';
     this.hasNoResults = false;
@@ -475,7 +482,10 @@ export class SearchComponent implements OnInit, OnDestroy {
 
     this.searchSub = forkJoin({
       results: this.searchService
-        .search(this.query, this.filters, this.currentPage, this.pageSize)
+        // Grouped, the first page always: each type pages itself below. A
+        // later page of the whole search held only the larger types' rest,
+        // each shown again under its heading, the same count beside it (#1273).
+        .search(this.query, this.filters, this.grouped ? 0 : this.currentPage, this.pageSize)
         .pipe(catchError((err) => this.handleSearchError(err))),
       facets: this.searchService
         .getFacets(this.query, this.filters)
@@ -592,6 +602,7 @@ export class SearchComponent implements OnInit, OnDestroy {
           // out biology when the user selected a Pages-only filter.
           res.numberOfMatches = (selectedCats.length ? 0 : biologyTotal) + visiblePages.length;
           this.results = res;
+          this.bestMatch = this.currentPage === 0 ? bestMatchOf(query, res.results) : undefined;
           this.shownFilters = this.filters;
           this.facets = facets;
           this.totalPages = this.totalPages = Math.max(

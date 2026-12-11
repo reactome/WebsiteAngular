@@ -1,0 +1,40 @@
+@use 'orcid-dialog';
+
+.orcid-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.orcid-question,
+.orcid-signed-in,
+.orcid-notice,
+.orcid-error {
+  margin: 0;
+}
+
+.orcid-notice,
+.orcid-error {
+  flex-basis: 100%;
+}
+
+.orcid-error {
+  color: var(--error, #b3261e);
+}
+
+.orcid-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+
+  img {
+    flex: none;
+  }
+}
+
+.orcid-guide {
+  font-size: 0.875rem;
+}

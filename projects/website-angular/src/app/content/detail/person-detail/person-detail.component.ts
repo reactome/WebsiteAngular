@@ -11,40 +11,17 @@ import { MatMenu, MatMenuContent, MatMenuItem, MatMenuTrigger } from '@angular/m
 import { MatButton } from '@angular/material/button';
 import { MatTooltip } from '@angular/material/tooltip';
 import { PageLayoutComponent } from '../../../page-layout/page-layout.component';
+import { OrcidOutcomeComponent } from './orcid/orcid-outcome.component';
+import { OrcidPanelComponent } from './orcid/orcid-panel.component';
+import { OrcidService } from './orcid/orcid.service';
+import { ALL_LISTS, OrcidJobComponent } from './orcid/orcid-job.component';
+import { claimCounts, LISTS, type Lists } from './orcid/claim';
+import { orcidMode } from './orcid/orcid';
 import {
   CONTENT_SERVICE,
   CONTENT_DETAIL_PATH,
 } from '../../../../../../pathway-browser/src/environments/environment';
-import {
-  Person,
-  PersonAffiliation,
-  PersonPublication,
-  SimpleEvent,
-} from '../../../../model/person.model';
-
-/** A publication as the page lists it: what each kind has, the rest left out. */
-interface PublicationRow {
-  dbId: number;
-  heading: string;
-  journal?: string;
-  year?: number;
-  volume?: number;
-  pages?: string;
-  pubMedIdentifier?: number;
-}
-
-/** The fields the page shows, by kind: only an article has a journal, a volume and a PubMed id. */
-function publicationRow(pub: PersonPublication): PublicationRow {
-  const row: PublicationRow = { dbId: pub.dbId, heading: pub.title || pub.displayName };
-  if (pub.schemaClass === 'URL') return row;
-  row.year = pub.year;
-  if (pub.pages !== undefined) row.pages = pub.pages;
-  if (pub.schemaClass === 'Book') return row;
-  if (pub.journal !== undefined) row.journal = pub.journal;
-  if (pub.volume !== undefined) row.volume = pub.volume;
-  if (pub.pubMedIdentifier !== undefined) row.pubMedIdentifier = pub.pubMedIdentifier;
-  return row;
-}
+import { Person, PersonAffiliation, SimpleEvent } from '../../../../model/person.model';
 
 /** The objects of a list, without the dbIds that stand for objects written earlier in the answer. */
 const objects = <T extends object>(list: (T | number)[] | undefined): T[] =>
@@ -72,6 +49,9 @@ const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && err
     MatMenuItem,
     MatMenuTrigger,
     MatTooltip,
+    OrcidOutcomeComponent,
+    OrcidPanelComponent,
+    OrcidJobComponent,
   ],
   templateUrl: './person-detail.component.html',
   styleUrl: './person-detail.component.scss',
@@ -80,6 +60,37 @@ export class PersonDetailComponent implements OnInit {
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
   private destroyRef = inject(DestroyRef);
+  private orcid = inject(OrcidService);
+
+  /** Whether the ORCID feature is on (spec 031): the label shows then on a Person without an iD too. */
+  readonly orcidOn = computed(() => this.orcid.status()?.enabled === true);
+  /** The signed-in person's own page: the claim buttons show (FR-029, FR-037). */
+  readonly ownPage = computed(() => {
+    const person = this.person();
+    return (
+      person !== null &&
+      orcidMode(this.orcid.status(), { dbId: person.dbId, orcidId: person.orcidId }) === 'own'
+    );
+  });
+  /** A claim or removal runs: every claim button waits (FR-034). */
+  readonly orcidRunning = this.orcid.running;
+  /** The four lists, as a claim counts them. */
+  readonly claimLists = computed<Lists>(() => ({
+    authoredPathways: this.authoredPathways(),
+    reviewedPathways: this.reviewedPathways(),
+    authoredReactions: this.authoredReactions(),
+    reviewedReactions: this.reviewedReactions(),
+  }));
+  /** "Claim all your works (N)": each event once (FR-032). */
+  readonly claimAllCount = computed(() => {
+    const { pathways, reactions } = claimCounts(this.claimLists(), ALL_LISTS);
+    return pathways + reactions;
+  });
+  protected readonly ALL_LISTS = ALL_LISTS;
+  /** A section's claim button: its list, and its words. */
+  protected claimOf(key: SectionKey) {
+    return LISTS.find((one) => one.key === key);
+  }
 
   readonly person = signal<Person | null>(null);
   readonly loading = signal(true);
@@ -92,17 +103,13 @@ export class PersonDetailComponent implements OnInit {
   readonly reviewedPathways = signal<SimpleEvent[]>([]);
   readonly reviewedReactions = signal<SimpleEvent[]>([]);
 
-  readonly publicationsSorted = computed(() =>
-    objects<PersonPublication>(this.person()?.publications)
-      .map(publicationRow)
-      .sort((a, b) => (b.year ?? 0) - (a.year ?? 0))
-  );
-
   readonly affiliations = computed(() => objects<PersonAffiliation>(this.person()?.affiliation));
 
   protected readonly CONTENT_DETAIL_PATH = CONTENT_DETAIL_PATH;
 
   ngOnInit() {
+    // Each visit reads the sign-in afresh: it may have ended, or begun in another tab.
+    void this.orcid.refresh();
     // paramMap (not snapshot) so navigating between /content/detail/person/A
     // and /content/detail/person/B re-fetches; switchMap so A's answers,
     // arriving late, are dropped rather than drawn over B's.
@@ -170,10 +177,6 @@ export class PersonDetailComponent implements OnInit {
         return EMPTY;
       })
     );
-  }
-
-  pubMedUrl(pmid: number): string {
-    return `https://pubmed.ncbi.nlm.nih.gov/${pmid}`;
   }
 
   // Build a /ContentService/citation/export?... URL for a given event so

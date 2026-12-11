@@ -1,0 +1,38 @@
+@use 'orcid-dialog';
+
+.orcid-let-us-know h2 {
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.orcid-let-us-know-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-weight: 500;
+  }
+
+  input,
+  textarea {
+    font: inherit;
+    padding: 0.5rem;
+    border: 1px solid var(--outline, #888);
+    border-radius: 4px;
+    color: inherit;
+    background: transparent;
+  }
+
+  input[readonly] {
+    opacity: 0.75;
+  }
+}
+
+.orcid-error {
+  margin: 0;
+  color: var(--error, #b3261e);
+}

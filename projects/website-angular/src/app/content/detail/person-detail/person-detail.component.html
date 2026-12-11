@@ -23,13 +23,29 @@
         }
       </header>
 
+      <app-orcid-outcome />
+
       <dl class="person-meta">
-        @if (p.orcidId) {
+        @if (p.orcidId || orcidOn()) {
           <dt>ORCID</dt>
           <dd>
-            <a [href]="'https://orcid.org/' + p.orcidId" target="_blank" rel="noopener">
-              {{ p.orcidId }}
-            </a>
+            @if (p.orcidId) {
+              <a [href]="'https://orcid.org/' + p.orcidId" target="_blank" rel="noopener">
+                {{ p.orcidId }}
+              </a>
+            }
+            <app-orcid-panel [dbId]="p.dbId" [orcidId]="p.orcidId" [name]="p.displayName" />
+            @if (ownPage() && claimAllCount() > 0) {
+              <button
+                mat-flat-button
+                type="button"
+                class="orcid-claim-all"
+                [disabled]="orcidRunning()"
+                (click)="orcidJob.ask(ALL_LISTS)"
+              >
+                Claim all your works ({{ claimAllCount() }})
+              </button>
+            }
           </dd>
         }
         @if (p.project) {
@@ -52,6 +68,8 @@
           </dd>
         }
       </dl>
+
+      <app-orcid-job #orcidJob [dbId]="p.dbId" [lists]="claimLists()" />
 
       @if (contributionsFailed()) {
         <p class="person-load-error" role="alert">
@@ -89,6 +107,18 @@
             <h2>{{ title }}</h2>
             <span class="section-count">{{ rows.length }}</span>
           </button>
+          <!-- A list's own claim, only beside a list with rows, its whole length counted (FR-029, FR-032). -->
+          @if (ownPage() && rows.length > 0 && claimOf(key); as claim) {
+            <button
+              mat-stroked-button
+              type="button"
+              class="orcid-claim-list"
+              [disabled]="orcidRunning()"
+              (click)="orcidJob.ask([claim.list])"
+            >
+              Claim {{ claim.label }} ({{ rows.length }})
+            </button>
+          }
           @if (isSectionExpanded(key)) {
             @if (rows.length > FILTER_THRESHOLD) {
               <div class="section-filter">
@@ -208,40 +238,6 @@
           <a mat-menu-item [href]="citationExportUrl(dbId, 'txt')" target="_blank" rel="noopener" download>Text</a>
         </ng-template>
       </mat-menu>
-
-      @if (publicationsSorted().length) {
-        <section class="person-publications">
-          <h2>Publications</h2>
-          <ol class="publication-list">
-            @for (pub of publicationsSorted(); track pub.dbId) {
-              <li class="publication">
-                <span class="publication-title">{{ pub.heading }}</span>
-                @if (pub.journal || pub.year || pub.volume || pub.pages) {
-                  <span class="publication-meta">
-                    @if (pub.journal) {
-                      <em>{{ pub.journal }}</em>
-                    }
-                    @if (pub.year) {
-                      · {{ pub.year }}
-                    }
-                    @if (pub.volume) {
-                      · vol. {{ pub.volume }}
-                    }
-                    @if (pub.pages) {
-                      · pp. {{ pub.pages }}
-                    }
-                  </span>
-                }
-                @if (pub.pubMedIdentifier) {
-                  <a class="publication-link" [href]="pubMedUrl(pub.pubMedIdentifier)" target="_blank" rel="noopener">
-                    PubMed
-                  </a>
-                }
-              </li>
-            }
-          </ol>
-        </section>
-      }
     </article>
   }
 </app-page-layout>

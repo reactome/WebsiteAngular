@@ -143,6 +143,10 @@
           "claim-your-work": {
             "label": "Claim Your Work in ORCID",
             "link": "/documentation/userguide/claim-your-work"
+          },
+          "install-the-app": {
+            "label": "Install Reactome as an App",
+            "link": "/documentation/userguide/install-the-app"
           }
         }
       },
