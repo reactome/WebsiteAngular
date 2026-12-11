@@ -73,7 +73,7 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 ### 4. `POST /orcid/disconnect`
 
 - **Inputs**: the session cookie; no body.
-- **Does**: deletes the session; clears the cookie (`Max-Age=0`); revokes the token at ORCID (FR-016), best effort, not waited on. The site calls it from "Disconnect Reactome from my ORCID", after FR-041's confirmation.
+- **Does**: deletes the session; clears the cookie (`Max-Age=0`); revokes the token at ORCID (FR-016), best effort, not waited on. The site calls it from "Sign out of ORCID", after FR-041's confirmation.
 - **Answers**: 204, also when there was no session.
 - **Errors**: 403 `orcid.origin`; 409 `orcid.job-running` while a job runs (the site disables the control meanwhile).
 

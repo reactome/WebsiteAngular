@@ -37,8 +37,11 @@
         [disabled]="busy() || running()"
         (click)="askDisconnect()"
       >
-        Disconnect Reactome from my ORCID
+        Sign out of ORCID
       </button>
+      <p class="orcid-sign-out-note">
+        Signing out also ends Reactome's access to your ORCID record. Works already added stay there.
+      </p>
       @if (failed()) {
         <p class="orcid-error" role="alert">Something went wrong; please try again.</p>
       }
@@ -48,14 +51,14 @@
 }
 
 <dialog #confirm class="orcid-dialog" aria-labelledby="orcid-disconnect-title" (cancel)="cancel()">
-  <h2 id="orcid-disconnect-title">Disconnect Reactome from your ORCID record?</h2>
+  <h2 id="orcid-disconnect-title">Sign out of ORCID?</h2>
   <p>
-    This signs you out and withdraws the access you gave Reactome at ORCID. Works Reactome already added stay in your
-    record; to remove them, use 'Remove Reactome works from my ORCID record' before you disconnect.
+    Reactome will no longer be able to add works to your ORCID record. Works already added stay in it; to remove them,
+    use 'Remove Reactome works from my ORCID record' first.
   </p>
   <div class="orcid-dialog-actions">
     <button mat-button type="button" (click)="cancel()">Cancel</button>
-    <button mat-flat-button type="button" class="orcid-disconnect-confirm" (click)="disconnect()">Disconnect</button>
+    <button mat-flat-button type="button" class="orcid-disconnect-confirm" (click)="disconnect()">Sign out</button>
   </div>
 </dialog>
 
