@@ -47,8 +47,8 @@ Made by the project's owner, 7 and 8 Dec 2026, and not reopened by this spec:
   almost everything; kept to learn what to improve later (User Story 4)._ k6 scripts in this repository; Jenkins runs them against dev after
   each deploy and briefly against production right after its switch, with pass/fail
   thresholds (of the order of 95% of answers within 1 s and under 1% errors, tuned in
-  research), the first run recording a baseline. This replaces the load test a person
-  runs today (RELEASE-TESTING.md, `#check-load-test`).
+  research), the first run recording a baseline. It is to replace the load test a person
+  ran by hand (RELEASE-TESTING.md, `#check-load-test`), which is not done for this release.
 - **D9. Past the edge.** The edge (Cloudflare) turns automated runs away. dev and
   production accept port 443 from the release server directly (a security-group rule,
   in addition to the edge, which readers still come through), and the checks map the site's

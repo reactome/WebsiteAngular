@@ -65,7 +65,8 @@ person, by its anchor.
 Leaving the list: `#check-database-info`, `#check-new-doi`, `#check-download-current` and
 `#check-load-test` (R10): four, as SC-006 asks. `#check-release-suite` stays, reworded: the
 pipeline runs the checks; a person reads the run's result. Each row that leaves is marked
-**auto** with its spec named, and `tools/release-testing.spec.ts` keeps the list and the
+**auto** with its spec named (`#check-load-test` is a **gap** instead while the load test
+is deferred, R10), and `tools/release-testing.spec.ts` keeps the list and the
 "Where it stands" counts in step.
 
 ## R3. Files through S3
@@ -371,6 +372,11 @@ the load test check for the edge's block page the same way, reusing
 `tools/release-check/edge-block.ts`.
 
 ## R10. The load test (k6)
+
+_Deferred (user, 8 Dec): not for this release; the edge (Cloudflare) caches almost
+everything. Kept to learn what to improve later (spec.md User Story 4). Until it is taken
+up, `#check-load-test` is a **gap** and off the manual list, and nobody runs a load test
+before a release._
 
 **Where.** `tools/load-test/`: the k6 scenarios in `tools/load-test/k6/`, TypeScript run by
 k6 directly (k6 runs TypeScript since 0.57) and type-checked with k6's types, reached

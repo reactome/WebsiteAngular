@@ -132,7 +132,7 @@ green; a declined one leaves production untouched.
 
 - [ ] T040 [US2] Production in `deploy/release/deploy-release.sh`: `stage` pulls the commit's images when `Release<NN>` does not exist yet; `switch` refuses (exit 66) until the git tag `Release<NN>` is on the manifest's commit and on every image at its digests, then runs at that tag. Seen failing: a tag on another commit accepted with the check removed.
 - [ ] T041 [US2] The approval in `deploy/release/Jenkinsfile`: an `input` open to the approvers' group, 72 hours, showing the release, commit and dev's results and reminding of the release-tag workflow; then the release tag's digests checked against the commit's. The Jenkinsfile spec: no production stage outside the approval's branch, and `submitter` set. Seen failing: a copy with the production stage before the `input`.
-- [ ] T042 [US2] Production's stages in `deploy/release/Jenkinsfile`: `check`, `stage` (done if staged ahead), `switch`; its checks (smoke failure: `rollback` automatically; release-check or load failure: an `input` to keep or roll back; the external-link report, unstable at worst); the finish (subscribers' mail when set; the edge-cache purge and warming printed; the run's mail). Seen failing: a copy that rolls back on a release-check failure without asking.
+- [ ] T042 [US2] Production's stages in `deploy/release/Jenkinsfile`: `check`, `stage` (done if staged ahead), `switch`; its checks (smoke failure: `rollback` automatically; release-check failure (and, once US4 is taken up, load failure): an `input` to keep or roll back; the external-link report, unstable at worst); the finish (subscribers' mail when set; the edge-cache purge and warming printed; the run's mail). Seen failing: a copy that rolls back on a release-check failure without asking.
 - [ ] T043 [US2] `ACTION` values `stage-production`, `rollback-dev`, `rollback-production`, `cleanup-dev`, `cleanup-production` in `deploy/release/Jenkinsfile`, each sending only its one step; spec cases for each. Seen failing: a copy whose `cleanup-production` also sends `cleanup` to dev.
 
 ---
@@ -153,7 +153,7 @@ green; a declined one leaves production untouched.
 
 ## Phase 9: Polish and cross-cutting
 
-- [ ] T049 `RELEASE-TESTING.md` item 1 and its row `#check-release-suite`: the pipeline runs the release checks; a person reads the run's result (where, what right looks like). The comments in `.github/workflows/release-verification.yml` and `RELEASE-TESTING.md` that call spec 035 "upcoming" point at the pipeline. And `NOT_YET` in `deploy/release-server/public.spec.ts` is empty: every file this spec meant to add is there and scanned. Seen failing: `tools/release-testing.spec.ts` with the item's link changed to a row that does not exist.
+- [ ] T049 `RELEASE-TESTING.md` item 1 and its row `#check-release-suite`: the pipeline runs the release checks; a person reads the run's result (where, what right looks like). The comments in `.github/workflows/release-verification.yml` and `RELEASE-TESTING.md` that call spec 035 "upcoming" point at the pipeline. And `NOT_YET` in `deploy/release-server/public.spec.ts` holds only `tools/load-test` (deferred with US4, which takes it off): every other file this spec meant to add is there and scanned. Seen failing: `tools/release-testing.spec.ts` with the item's link changed to a row that does not exist.
 - [ ] T050 [P] `deploy/release-server/README.md` §9: a release on production is the pipeline's (`deploy/release/`); the hand steps stay as the way to recover when the pipeline cannot run.
 - [ ] T051 [owner] Replace the release document's pass-to-production section with the drafted text (kept outside this repository, D10), pasted by a person; the old script is retired, not edited. Tick in `specs/035-release-pipeline/tasks.md`.
 
@@ -196,6 +196,6 @@ green; a declined one leaves production untouched.
 
 ## Summary
 
-51 tasks: Setup 2, Foundational 5, US6 5, US5 6, US1 16, US4 5, US2 4, US3 5, Polish 3.
+51 tasks: Setup 2, Foundational 5, US6 5, US5 6, US1 16, US4 5 (deferred), US2 4, US3 5, Polish 3.
 Marked [server]: T011, T012, T017, T018, T030, T033, T034, T038, T045, T046, T047, T048
 (12). Marked [owner]: T002, T031, T032, T051 (4).

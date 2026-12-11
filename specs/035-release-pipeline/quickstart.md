@@ -51,9 +51,10 @@ anywhere but the release server, the second times out.
 
 In Jenkins: `RELEASE=<NN>`, `COMMIT=<full id>`, `ACTION=release`; let the approval lapse
 or decline it. Right: dev serves the commit (its content service reports `<NN>`); the run
-keeps the smoke result, the release checks' report, the external-link report and k6's
-summary; production's `status` is unchanged. Then make a check fail (a threshold below
-what dev achieves, in a branch) and rerun: the run stops before the approval (SC-002).
+keeps the smoke result, the release checks' report and the external-link report (k6's
+summary too, once the load test is taken up); production's `status` is unchanged. Then
+make a check fail (a release check in a branch expecting another release number) and
+rerun: the run stops before the approval (SC-002).
 
 ## 5. Rehearse production's first move on dev's host (SC-003)
 
