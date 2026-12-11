@@ -228,7 +228,12 @@ export function offSections(page: Page) {
   });
 }
 
-type Geometry = { polygonCenterX: number; polygonCenterY: number };
+type Geometry = {
+  polygonCenterX: number;
+  polygonCenterY: number;
+  boxTop: number;
+  boxHeight: number;
+};
 type Group = { stId?: string; groups?: Group[] };
 type Foam = {
   get(option: 'dataObject'): Group | undefined;
@@ -280,4 +285,32 @@ export async function overviewLeaf(page: Page): Promise<Point> {
     if (!at) throw new Error(`${leaf} is not on the map`);
     return { x: canvas.left + at.polygonCenterX, y: canvas.top + at.polygonCenterY };
   }, OVERVIEW_LEAF);
+}
+
+/**
+ * Where the overview is drawn, and where `stId` is drawn on it, in px from the
+ * page's top: what the sheet's rise must leave in view (spec 034, T046).
+ */
+export async function overviewPlace(
+  page: Page,
+  stId: string
+): Promise<{ mapBottom: number; top: number; bottom: number }> {
+  return page.evaluate((wanted) => {
+    const host = document.querySelector('cr-reacfoam');
+    const canvas = host?.querySelector('canvas')?.getBoundingClientRect();
+    const probe = (window as unknown as Probe).ng;
+    const foamTree = host && probe?.getComponent(host)?.foamTree();
+    if (!canvas || !foamTree) throw new Error('no overview');
+    const find = (groups: Group[] = []): Group | undefined =>
+      groups.find((group) => group.stId === wanted) ??
+      groups.map((group) => find(group.groups)).find(Boolean);
+    const group = find(foamTree.get('dataObject')?.groups);
+    const at = group && foamTree.get('geometry', group);
+    if (!at) throw new Error(`${wanted} is not on the map`);
+    return {
+      mapBottom: canvas.bottom,
+      top: canvas.top + at.boxTop,
+      bottom: canvas.top + at.boxTop + at.boxHeight,
+    };
+  }, stId);
 }
