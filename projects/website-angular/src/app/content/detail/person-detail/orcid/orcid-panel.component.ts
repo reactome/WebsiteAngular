@@ -23,7 +23,7 @@ const CLAIM_GUIDE = '/documentation/userguide/claim-your-work';
 /**
  * The Person page's ORCID controls (spec 031 FR-029): sign-in for a visitor
  * not signed in, on every Person page; once signed in, the signed-in iD and
- * "Disconnect Reactome from my ORCID", behind FR-041's confirmation, and on
+ * "Sign out of ORCID", behind FR-041's confirmation, and on
  * a Person with another iD the notice that it is not theirs. Nothing while
  * the feature is off, or its status unread.
  */
