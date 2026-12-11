@@ -71,7 +71,9 @@ const bare = join(scratch, 'repository.git');
 // the id and the revision label inspect prints); a pull makes one, labelled with its
 // tag unless STUB_LABEL says otherwise, and fails when STUB_PULL_FAILS is set; a run
 // runs the manifest's validator in this node, its mounted folder's path put back, and
-// prints another commit than the validator did when STUB_PRINT_COMMIT says so.
+// prints another commit than the validator did when STUB_PRINT_COMMIT says so. With a
+// registry folder here (`registry/<registry path>/<name>:<tag>`, production's cases), a
+// pull, docker's or compose's, copies what it holds, and fails for a tag it does not.
 const stubs: Record<string, string> = {
   sudo: '[ "$1" = -n ] && [ "$2" = -- ] && shift 2 && exec "$@"; exit 1',
   logger: 'true',
@@ -106,6 +108,12 @@ const stubs: Record<string, string> = {
   ].join('\n'),
   docker: [
     'images="$scratch/images"',
+    // The images compose's files name (two of the registry's, the graph and a build), at
+    // IMAGE_TAG as compose reads it: the environment's, else the .env's.
+    'listed() {',
+    '  local tag="${IMAGE_TAG:-$(sed -n "s/^IMAGE_TAG=//p" .env | tail -1)}" registry="$(sed -n "s/^REGISTRY=//p" .env | tail -1)"',
+    '  printf "%s\\n" "$registry/content-node:$tag" "$registry/site:$tag" reactome/graphdb_readonly:Release99 "$1-java-library:latest"',
+    '}',
     'case "$1 $2" in',
     '  "image inspect")',
     '    ref="${@: -1}"',
@@ -136,6 +144,7 @@ const stubs: Record<string, string> = {
     '    [ "$3" = -- ] && [ "$#" = 4 ] || exit 2',
     '    [ -z "${STUB_PULL_FAILS:-}" ] || exit 1',
     '    mkdir -p "$(dirname "$images/$4")"',
+    '    if [ -d "$scratch/registry" ]; then [ -f "$scratch/registry/$4" ] && cp "$scratch/registry/$4" "$images/$4"; exit $?; fi',
     '    printf "sha256:%s %s\\n" "$(printf %064d 7)" "${STUB_LABEL:-${4##*:}}" > "$images/$4"',
     '    exit 0 ;;',
     '  "run --rm") ;;',
@@ -145,8 +154,15 @@ const stubs: Record<string, string> = {
     '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
     '    project="$3"; shift 3',
     '    case "$1" in',
-    '      pull) [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1 ;;',
-    '      config) printf "%s\\n" content-node graphdb nginx ;;',
+    '      pull)',
+    '        [ -z "${STUB_COMPOSE_PULL_FAILS:-}" ] || exit 1',
+    '        [ -d "$scratch/registry" ] || exit 0',
+    '        for ref in $(listed "$project"); do',
+    '          case "$ref" in reactome/*|"$project"-*) continue ;; esac',
+    '          [ -f "$scratch/registry/$ref" ] || exit 1',
+    '          mkdir -p "$(dirname "$images/$ref")" && cp "$scratch/registry/$ref" "$images/$ref"',
+    '        done ;;',
+    '      config) if [ "${2:-}" = --images ]; then listed "$project"; else printf "%s\\n" content-node graphdb nginx; fi ;;',
     // up: content-node comes up answering the release the compose file names.
     '      up) [ -n "${STUB_UNHEALTHY:-}" ] || sed -nE "s/.*Release([0-9]+).*/\\1/p" docker-compose.yml > "$scratch/answers" ;;',
     '      build)',
@@ -2848,5 +2864,141 @@ describe('the settings (T009)', () => {
     const { stdout } = step('check');
     for (const value of [state, BUCKET, PREFIX, REPOSITORY, REGISTRY, dirname(state)])
       expect(stdout).not.toContain(value);
+  });
+});
+
+/**
+ * Production (T040): the manifest's tag is the release's, `Release99`, which spec 032's
+ * workflow makes on the day, by digest from the commit's images, then the git tag. The
+ * registry here is a folder of the images it holds; the git tag is pushed to the bare
+ * repository by the case that needs it.
+ */
+const registry = join(scratch, 'registry');
+const PRODUCTION_STAGE = STAGE_SETTINGS.replace('TARGET=dev\n', 'TARGET=production\n');
+const PRODUCTION_SWITCH = SWITCH_SETTINGS.replace('TARGET=dev\n', 'TARGET=production\n');
+/** Puts `<name>:<tag>` in the registry: image `id` (a digit), built from `label`. */
+function inRegistry(name: string, tag: string, id: number, label = good): void {
+  mkdirSync(join(registry, REGISTRY), { recursive: true });
+  writeFileSync(
+    join(registry, REGISTRY, `${name}:${tag}`),
+    `sha256:${String(id).repeat(64)} ${label}\n`
+  );
+}
+/** The git tag Release99 on `commit`, annotated as the workflow makes it; none: removed. */
+function gitTag(commit: string | null): void {
+  spawnSync('/usr/bin/git', ['--git-dir', bare, 'update-ref', '-d', 'refs/tags/Release99']);
+  if (commit === null) return;
+  git(work, 'tag', '-f', '-a', 'Release99', '-m', 'Reactome release 99', commit);
+  git(work, 'push', '-q', '-f', bare, 'refs/tags/Release99');
+}
+/** Release 98 serving, release 99 staged for production; the commit's images published. */
+function stageProduction(): ReturnType<typeof step> {
+  serveOld({ stage: false });
+  rmSync(registry, { recursive: true, force: true });
+  inRegistry('content-node', good, 1);
+  inRegistry('site', good, 2);
+  gitTag(null);
+  settle(PRODUCTION_STAGE);
+  publish(manifest(good, { target: 'production' }), 99, 'production');
+  unstage();
+  const staged = step('stage');
+  settle(PRODUCTION_SWITCH);
+  return staged;
+}
+const pulledAt = (tag: string) =>
+  readdirSync(join(scratch, 'images', REGISTRY)).filter((name) => name.endsWith(`:${tag}`));
+/** Nothing moved: release 98's tree serves, and no switch was recorded. */
+function nothingMoved(): void {
+  expect(readlinkSync(checkout)).toBe(oldTree);
+  expect(existsSync(join(state, 'record'))).toBe(false);
+  expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+}
+
+describe('production: the release tag (T040)', () => {
+  afterAll(() => {
+    rmSync(registry, { recursive: true, force: true });
+    gitTag(null);
+  });
+
+  it("stages with the commit's images while Release99 does not exist yet", () => {
+    const { status, stdout } = stageProduction();
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(`stage 99: images at ${good}: pulled\n`);
+    expect(stdout.endsWith('stage 99: staged 99 Release99\nstage 99: ok\n'), stdout).toBe(true);
+    expect(pulledAt(good).sort()).toEqual([`content-node:${good}`, `site:${good}`]);
+    expect(pulledAt('Release99')).toEqual([]);
+    // The tree's .env keeps the release's tag, which the switch runs at.
+    expect(imageTag(join(tree, '.env'))).toBe('Release99');
+  });
+
+  it('refuses (66) to switch with no git tag Release99, moving nothing', () => {
+    expect(stageProduction().status).toBe(0);
+    inRegistry('content-node', 'Release99', 1);
+    inRegistry('site', 'Release99', 2);
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('there is no git tag Release99 yet: make the release tag');
+    nothingMoved();
+    expect(calls.filter((call) => call.includes(':Release99'))).toEqual([]);
+  });
+
+  it('refuses (66) the git tag Release99 on another commit, moving nothing', () => {
+    expect(stageProduction().status).toBe(0);
+    inRegistry('content-node', 'Release99', 1);
+    inRegistry('site', 'Release99', 2);
+    gitTag(changed);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(
+      `the git tag Release99 names ${changed}, not the manifest's commit ${good}`
+    );
+    nothingMoved();
+  });
+
+  it('refuses (66) while an image has no Release99, moving nothing', () => {
+    expect(stageProduction().status).toBe(0);
+    inRegistry('content-node', 'Release99', 1);
+    gitTag(good);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain('could not pull site at Release99: make the release tag');
+    nothingMoved();
+  });
+
+  it("refuses (66) Release99 on an image other than the commit's, moving nothing", () => {
+    expect(stageProduction().status).toBe(0);
+    inRegistry('content-node', 'Release99', 1);
+    // Built from the commit, even: another image all the same.
+    inRegistry('site', 'Release99', 3);
+    gitTag(good);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(66);
+    expect(stdout).toContain(`site's Release99 is not commit ${good}'s image`);
+    nothingMoved();
+  });
+
+  it('switches once the tag is on the commit and on every image, and runs at it', () => {
+    expect(stageProduction().status).toBe(0);
+    inRegistry('content-node', 'Release99', 1);
+    inRegistry('site', 'Release99', 2);
+    gitTag(good);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout).toContain(`switch 99: git tag Release99: on ${good}\n`);
+    expect(stdout).toContain(`switch 99: images at Release99: commit ${good}'s\n`);
+    expect(stdout.endsWith('switch 99: serving 99 Release99\nswitch 99: ok\n'), stdout).toBe(true);
+    expect(readlinkSync(checkout)).toBe(tree);
+    expect(imageTag(join(checkout, '.env'))).toBe('Release99');
+    expect(pulledAt('Release99').sort()).toEqual(['content-node:Release99', 'site:Release99']);
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('image_tag=Release99\n');
+  });
+
+  it('checks nothing of the kind on dev, which runs at the commit', () => {
+    rmSync(registry, { recursive: true, force: true });
+    gitTag(null);
+    serveOld();
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout).not.toContain('Release99:');
   });
 });

@@ -414,6 +414,13 @@ services:
       # left empty, so node does not use it: no cache, and uploads answer 503.
       - ${PSICQUIC_CACHE_DIR:-psicquic-cache-unset}:/data/psicquic-cache
       - ${CUSTOM_INTERACTORS_DIR:-custom-interactors-unset}:/data/custom-interactors
+      # "Claim your work" (spec 031): the claim log, one line per work Reactome
+      # added to or removed from an ORCID record, kept for good. ORCID_CLAIMS_DIR
+      # (in .env) names this host's folder, mounted read-write; ORCID_CLAIM_LOG
+      # is set to a file in it. Unset, a named volume is mounted and
+      # ORCID_CLAIM_LOG left empty here, so the settings file's value, if any,
+      # is used, and without one the feature stays off.
+      - ${ORCID_CLAIMS_DIR:-orcid-claims-unset}:/data/orcid-claims
     environment:
       - CONTENT_NODE_ENV_FILE=/run/secrets/content-node.env
       # The SBML service (java-library, spec 015): node is its only client.
@@ -425,6 +432,7 @@ services:
       - EXPRESSION_FILES=${EXPRESSION_FILES_DIR:+/data/expression}
       - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
       - CUSTOM_INTERACTORS=${CUSTOM_INTERACTORS_DIR:+/data/custom-interactors}
+      - ORCID_CLAIM_LOG=${ORCID_CLAIMS_DIR:+/data/orcid-claims/claims.jsonl}
     # Runs as the owner of that file, which is 0600 and should stay that way.
     # The image's own `node` user is uid 1000 and cannot read it, so the service
     # started, reported "graph credentials: MISSING", and answered 500 -- a
@@ -649,6 +657,7 @@ volumes:
   # content-node's fallbacks when its two folders are unset; never written to.
   psicquic-cache-unset:
   custom-interactors-unset:
+  orcid-claims-unset:
   # nginx's when its two log folders are unset (above); written to only if a
   # server names log files without setting them.
   nginx-logs-unset:
