@@ -103,6 +103,7 @@ function run(args: string[], env: Record<string, string> = {}) {
       HOME: scratch,
       ACTION: 'release',
       REGISTRY: 'registry.example/reactome',
+      APPROVERS: 'release-approvers',
       STUB_CALLS: calls,
       ...env,
     },
@@ -163,6 +164,9 @@ describe('check-release.sh', () => {
       [['99', onMain], { ACTION: 'deploy' }],
       [['99', onMain], { REGISTRY: 'reactome' }],
       [['99', onMain], { DOWNLOAD_SITE: 'http://download.example' }],
+      // An empty approvers' group: the approval would be anyone's.
+      [['99', onMain], { APPROVERS: '' }],
+      [['99', onMain], { APPROVERS: ' , ' }],
     ] as [string[], Record<string, string>][]) {
       const { code, calls } = run(args, env);
       expect(code, `${args.join(' ')} ${JSON.stringify(env)}`).toBe(2);

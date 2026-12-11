@@ -13,6 +13,9 @@
 # folder (research R3, OQ12). Settings, from the job's credentials:
 #   REGISTRY       where the published images are (the registry's host and path)
 #   DOWNLOAD_SITE  the public download site (https://download.reactome.org)
+#   APPROVERS      the Jenkins group that may approve production (T041): an empty one
+#                  would leave the approval open to anyone who can run the job, so the
+#                  run is refused here, before anything is uploaded or deployed
 #
 # In order, each refusing with what it found:
 #   1. the release and commit are well formed;
@@ -48,6 +51,8 @@ DOWNLOAD_SITE="${DOWNLOAD_SITE:-https://download.reactome.org}"
 [[ $REGISTRY =~ ^([a-z0-9-]+(\.[a-z0-9-]+)+(:[0-9]+)?|[a-z0-9-]+:[0-9]+)(/[a-z0-9]+([._-][a-z0-9]+)*)+$ ]] ||
   usage 'REGISTRY is not <host>/<path>'
 [[ $DOWNLOAD_SITE =~ ^https://[a-z0-9.-]+$ ]] || usage 'DOWNLOAD_SITE is not https://<name>'
+approvers="${APPROVERS:-}"
+[ -n "${approvers//[[:space:],]/}" ] || usage "APPROVERS is empty: the approval would be open to anyone"
 echo "check: release $release at $commit"
 
 # 2. On main's history: the commit decides what is deployed, and only what main has

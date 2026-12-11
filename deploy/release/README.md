@@ -409,6 +409,17 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   archived; the smoke tests' result is in the run's log. The image's node must be at least
   the one `.nvmrc` names, or the step fails saying so; the origin's address is IPv4 (docker's
   default network has no IPv6). The job runs its steps on the docker host itself.
+- the approval, the one stage that is not a script: Jenkins' `input`, which only the
+  approvers' group (the `release-approvers` credential) may answer, for 72 hours, naming
+  the release, the commit and where dev's reports are, and reminding the approver to make
+  the release tag first (the "Tag release images" workflow). Every stage that touches
+  production is inside the `Approval` stage, after the question, so a run declined, timed
+  out or aborted leaves production untouched. The Check stage refuses an empty group,
+  which would leave the question open to anyone who can run the job.
+- [`check-release-tag.sh`](check-release-tag.sh), the Release tag stage after the
+  approval: the git tag `Release<NN>` names the commit, and every image the commit's
+  compose file pulls is at `Release<NN>` the manifest it is at the commit. It checks the
+  tag, never makes it; production's own `switch` checks it again.
 
 A stage that needs more than a line of shell gets a script instead;
 [`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's
