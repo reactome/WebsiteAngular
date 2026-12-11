@@ -193,9 +193,7 @@ test.describe('Claiming from the Person page', () => {
       'This goes on if you leave this page; come back to see how it ended.'
     );
     await expect(claimAll(page)).toBeDisabled();
-    await expect(
-      page.getByRole('button', { name: 'Disconnect Reactome from my ORCID' })
-    ).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Sign out of ORCID' })).toBeDisabled();
     await expect(progress).toContainText('3 of 5 works', { timeout: 10_000 });
 
     const summary = page.getByRole('dialog', { name: 'Claiming finished' });

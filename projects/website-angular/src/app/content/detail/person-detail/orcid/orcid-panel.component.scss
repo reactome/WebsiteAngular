@@ -11,13 +11,21 @@
 .orcid-question,
 .orcid-signed-in,
 .orcid-notice,
+.orcid-sign-out-note,
 .orcid-error {
   margin: 0;
 }
 
 .orcid-notice,
+.orcid-sign-out-note,
 .orcid-error {
   flex-basis: 100%;
+}
+
+// What signing out also does (FR-041), under the button.
+.orcid-sign-out-note {
+  font-size: var(--text-small, 0.875rem);
+  color: var(--on-surface-variant, #40484c);
 }
 
 .orcid-error {

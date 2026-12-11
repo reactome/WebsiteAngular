@@ -2,11 +2,37 @@
 // Access): an icon, a name and what it is for, in a row. Proposal of the
 // second UI review (23 Nov 2026): the 184px circles they replace made each
 // section a screen tall and said nothing about where a link went.
-@mixin link-cards {
+//
+// $wide: the most cards on a row, a divisor of the section's count, so every
+// row is full. As many columns of 260px as fitted left a blank slot after four
+// cards at 1440px and one card alone on a row at 1024px (a curator, Dec 2026).
+// Two to a row below that, and one on a phone; every card one height.
+$card-min: 260px;
+$card-gap: 12px;
+
+@mixin link-cards($wide) {
+  :host {
+    display: block;
+    container-type: inline-size;
+  }
+
   .link-cards {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 12px;
+    grid-template-columns: 1fr;
+    grid-auto-rows: 1fr;
+    gap: $card-gap;
+  }
+
+  @container (min-width: #{2 * $card-min + $card-gap}) {
+    .link-cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @container (min-width: #{$wide * $card-min + ($wide - 1) * $card-gap}) {
+    .link-cards {
+      grid-template-columns: repeat($wide, 1fr);
+    }
   }
 
   .link-card {
