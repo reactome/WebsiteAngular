@@ -13,7 +13,10 @@
 //   - the job's parameters and credential ids are the contract's
 //     (contracts/jenkins-job.md), and every id the file names is there;
 //   - no host, address, key or path is written in it;
-//   - the stages run in the contract's order, each server's steps under its lock.
+//   - the stages run in the contract's order, each server's steps under its lock;
+//   - production only past the approval (T041): every stage touching it inside the
+//     Approval stage, after the question, which the approvers' group alone may
+//     answer, for 72 hours.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -22,9 +25,9 @@ const ROOT = join(import.meta.dirname, '..', '..');
 const FILE = join(import.meta.dirname, 'Jenkinsfile');
 const CONTRACT = join(ROOT, 'specs/035-release-pipeline/contracts/jenkins-job.md');
 
-/** The stages' names, in the order the file has them, as each stage's body. */
-function stages(text: string): { name: string; body: string }[] {
-  const found: { name: string; body: string }[] = [];
+/** The stages, in the order the file has them (nested ones too): name, body, and where. */
+function stages(text: string): { name: string; body: string; start: number; end: number }[] {
+  const found: { name: string; body: string; start: number; end: number }[] = [];
   const opening = /^\s*stage\('([^']+)'\)\s*\{/gm;
   let match: RegExpExecArray | null;
   while ((match = opening.exec(text))) {
@@ -34,7 +37,12 @@ function stages(text: string): { name: string; body: string }[] {
       if (text[end] === '{') depth++;
       else if (text[end] === '}') depth--;
     }
-    found.push({ name: match[1] ?? '', body: text.slice(opening.lastIndex, end - 1) });
+    found.push({
+      name: match[1] ?? '',
+      body: text.slice(opening.lastIndex, end - 1),
+      start: match.index,
+      end,
+    });
   }
   return found;
 }
@@ -154,9 +162,10 @@ function problems(text: string, contract: string): string[] {
   if (/\b(mail|emailext)\b/.test(code)) out.push('mail sent');
   if (!/archiveArtifacts/.test(code)) out.push('nothing archived');
 
-  // The stages, in the contract's order (so far: Check, dev, dev checks).
+  // The stages, in the contract's order (so far: Check, dev, dev checks, then the
+  // approval's branch: the question, the release tag).
   const order = stages(code).map((stage) => stage.name);
-  const expected = ['Check', 'dev', 'dev checks'];
+  const expected = ['Check', 'dev', 'dev checks', 'Approval', 'Ask the approvers', 'Release tag'];
   if (order.join(', ') !== expected.join(', '))
     out.push(`stages ${order.join(', ')}, not ${expected.join(', ')}`);
   for (const stage of stages(code)) {
@@ -170,6 +179,9 @@ function problems(text: string, contract: string): string[] {
           `Check runs ${scripts.join(' ') || 'nothing'}, not check-release.sh upload-files.sh`
         );
       if (sends.length) out.push('Check sends a step to a server');
+      // An empty group would open the approval to anyone: check-release.sh refuses it.
+      if (!/credentialsId: 'release-approvers', variable: 'APPROVERS'/.test(stage.body))
+        out.push("Check does not check the approvers' group");
     }
     if (stage.name === 'dev checks') {
       const modes = [
@@ -210,6 +222,52 @@ function problems(text: string, contract: string): string[] {
       if (/release-production/.test(stage.body)) out.push('dev names production');
     }
   }
+  out.push(...approvalProblems(code));
+  return out;
+}
+
+/**
+ * The approval (T041): one question, in the first stage of the Approval stage,
+ * which only the approvers' group (a credential) may answer, timing out after 72
+ * hours, naming the release, the commit, dev's results and the release-tag
+ * workflow; and nothing of production's anywhere but after it, inside Approval.
+ */
+function approvalProblems(code: string): string[] {
+  const out: string[] = [];
+  const all = stages(code);
+  const approval = all.find((stage) => stage.name === 'Approval');
+  const ask = all.find((stage) => stage.name === 'Ask the approvers');
+  if (!approval || !ask || ask.start < approval.start || ask.end > approval.end) {
+    out.push('no Ask the approvers stage inside Approval');
+    return out;
+  }
+  if (all.some((stage) => stage.start > approval.start && stage.start < ask.start))
+    out.push('a stage inside Approval before the question');
+  const inputs = [...ask.body.matchAll(/\binput\s*\(/g)];
+  if (inputs.length !== 1) out.push(`the approval asks ${inputs.length} questions, not one`);
+  if (
+    !/withCredentials\(\[string\(credentialsId: 'release-approvers', variable: 'APPROVERS'\)\]\)\s*\{\s*timeout\(time: 72, unit: 'HOURS'\)\s*\{\s*input\(/.test(
+      ask.body
+    )
+  )
+    out.push("the approval is not the approvers' alone for 72 hours");
+  const question = /\binput\(([\s\S]*?)\n\s*\)/.exec(ask.body)?.[1] ?? '';
+  if (!/^\s*submitter: env\.APPROVERS$/m.test(question)) out.push('the approval has no submitter');
+  for (const [what, pattern] of [
+    ['the release', /\$\{params\.RELEASE\}/],
+    ['the commit', /\$\{params\.COMMIT\}/],
+    ["dev's results", /release-run\/dev/],
+    ['the release-tag workflow', /Tag release images/],
+  ] as const) {
+    if (!pattern.test(question)) out.push(`the approval does not name ${what}`);
+  }
+  // Production's: its credentials, the release tag's check, a stage named for it.
+  const production =
+    /release-production|check-release-tag\.sh|stage\('[^']*(?:production|Release tag|Finish)[^']*'\)/gi;
+  for (const found of code.matchAll(production)) {
+    if (found.index < ask.end || found.index > approval.end)
+      out.push(`production's ${found[0]} outside the approval's branch`);
+  }
   return out;
 }
 
@@ -236,7 +294,7 @@ describe('the check itself', () => {
   it('refuses the dev stage before Check', () => {
     const moved = jenkinsfile.replace(dev, '\n').replace('  stages {\n', `  stages {${dev}`);
     expect(problems(moved, contract)).toContain(
-      'stages dev, Check, dev checks, not Check, dev, dev checks'
+      'stages dev, Check, dev checks, Approval, Ask the approvers, Release tag, not Check, dev, dev checks, Approval, Ask the approvers, Release tag'
     );
   });
 
@@ -343,6 +401,49 @@ describe('the check itself', () => {
   it("refuses emptying any folder but the run's own", () => {
     const elsewhere = swap("dir('release-run') { deleteDir() }", "dir('..') { deleteDir() }");
     expect(problems(elsewhere, contract)).toContain('a folder emptied that is not release-run');
+  });
+
+  it('refuses production before the question, or outside the approval', () => {
+    const tag =
+      /\n {8}\/\/ Checked, never made[\s\S]*?\n {8}stage\('Release tag'\) \{[\s\S]*?\n {8}\}\n/.exec(
+        jenkinsfile
+      )?.[0];
+    expect(tag).toBeDefined();
+    const before = jenkinsfile
+      .replace(tag ?? '', '\n')
+      .replace(
+        "      stages {\n        stage('Ask the approvers')",
+        `      stages {${tag}        stage('Ask the approvers')`
+      );
+    expect(problems(before, contract)).toContain(
+      "production's stage('Release tag') outside the approval's branch"
+    );
+    const production = `    stage('production') {\n      steps {\n        withCredentials([string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')]) {\n          sh 'deploy/release/remote-step.sh "$RELEASE" switch'\n        }\n      }\n    }\n\n`;
+    const outside = swap("    stage('Approval') {\n", `${production}    stage('Approval') {\n`);
+    expect(problems(outside, contract)).toContain(
+      "production's stage('production') outside the approval's branch"
+    );
+    expect(problems(outside, contract)).toContain(
+      "production's release-production outside the approval's branch"
+    );
+  });
+
+  it('refuses an approval anyone may give, without its timeout, or naming too little', () => {
+    const anyone = swap('                  submitter: env.APPROVERS\n', '');
+    expect(problems(anyone, contract)).toContain('the approval has no submitter');
+    const forever = swap("timeout(time: 72, unit: 'HOURS')", "timeout(time: 720, unit: 'HOURS')");
+    expect(problems(forever, contract)).toContain(
+      "the approval is not the approvers' alone for 72 hours"
+    );
+    const silent = swap('with the Tag release images workflow', 'with the workflow');
+    expect(problems(silent, contract)).toContain(
+      'the approval does not name the release-tag workflow'
+    );
+    const unchecked = swap(
+      "          string(credentialsId: 'release-registry', variable: 'REGISTRY'),\n          string(credentialsId: 'release-approvers', variable: 'APPROVERS')\n",
+      "          string(credentialsId: 'release-registry', variable: 'REGISTRY')\n"
+    );
+    expect(problems(unchecked, contract)).toContain("Check does not check the approvers' group");
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {

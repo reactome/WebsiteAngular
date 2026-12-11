@@ -14,7 +14,8 @@ on one line: `deploy/release/check-release.sh` and `deploy/release/upload-files.
 (Check), `deploy/release/remote-step.sh`
 (each step sent to a server, polling `status` for the long ones),
 `deploy/release/release-checks.sh` (`tools/release-check/smoke.ts`, `npm run e2e:release`
-and the external-link report, in Playwright's image), and the load test's script once the
+and the external-link report, in Playwright's image), `deploy/release/check-release-tag.sh`
+(the release tag, after the approval), and the load test's script once the
 load test is taken up (deferred, spec.md User Story 4). A stage
 that needs more than a line of shell gets a script instead. The run's own folder,
 `release-run`, is emptied as its Check stage begins, so nothing an earlier run left is
@@ -73,4 +74,6 @@ Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file)
 8. **Finish**: the edge-cache purge and warming printed for a person. No mail: the run's
    page holds its result.
 
-No stage after 4 runs without the approval; the Jenkinsfile spec holds this.
+No stage after 4 runs without the approval: stages 5 to 8 are inside the Approval stage,
+after its question; the Jenkinsfile spec holds this. The Check stage refuses an empty
+approvers' group, which would open the question to anyone who can run the job.
