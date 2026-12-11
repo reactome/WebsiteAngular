@@ -28,8 +28,8 @@ decided in [research.md](research.md) R1, and the old manual checks in R2.
 Groovy declarative pipeline (Jenkinsfile); TypeScript on Node 24 (smoke tests, checks);
 TypeScript run by k6 (load test)
 
-**Primary Dependencies**: Jenkins (pipeline, credentials, SSH agent, lockable resources,
-mail: OQ11); OpenSSH forced commands; Docker Compose 2.24+; the AWS command line on the
+**Primary Dependencies**: Jenkins (pipeline, credentials, SSH agent, lockable resources:
+OQ11; no mail, R13); OpenSSH forced commands; Docker Compose 2.24+; the AWS command line on the
 servers (OQ1); Playwright's published image; k6's published image
 
 **Storage**: S3, the release's private place, per-step folders (R3); each server's state

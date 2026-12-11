@@ -1,0 +1,91 @@
+// The release pipeline (spec 035, contracts/jenkins-job.md): a release to dev by
+// pressing play, then, with a person's approval, to production.
+//
+// Thin, by rule: this file holds only the job's parameters, its credentials by
+// id, the stages and their order, the approval (`input`) and what is archived.
+// It sends no mail: a run's result, logs and reports are on its Jenkins page, and
+// the approval waits there (research R13).
+// Every check and every request to a server is a script in this repository,
+// with its own spec, which a stage only runs: Jenkins is the scheduler for now,
+// and whatever replaces it (GitHub Actions, GoCD) runs the same scripts in the
+// same order. A stage needing more than a line of shell gets a script instead.
+// deploy/release/Jenkinsfile.spec.ts holds the file to this.
+//
+// Loaded from main, never from COMMIT: COMMIT decides what is deployed, not
+// which pipeline runs (research R4, R12). No host, address, key or path is
+// written here; each is a credential named by its id.
+pipeline {
+  agent any
+
+  options {
+    disableConcurrentBuilds()
+  }
+
+  parameters {
+    string(name: 'RELEASE', defaultValue: '', description: 'The release number, e.g. 99')
+    string(name: 'COMMIT', defaultValue: '', description: 'The commit of main to deploy (40 hex characters)')
+    choice(
+      name: 'ACTION',
+      choices: ['release', 'stage-production', 'rollback-dev', 'rollback-production', 'cleanup-dev', 'cleanup-production'],
+      description: 'What this run does (specs/035-release-pipeline/data-model.md)'
+    )
+    booleanParam(name: 'NEW_BASELINE', defaultValue: false, description: "Replace the load baseline with this run's")
+  }
+
+  stages {
+    // After the release's last step, which publishes its download folder: the
+    // checks, then the release's files uploaded and the manifests written.
+    stage('Check') {
+      steps {
+        // Nothing an earlier run left is archived as this run's.
+        dir('release-run') { deleteDir() }
+        withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
+          sh 'deploy/release/check-release.sh "$RELEASE" "$COMMIT"'
+        }
+        withCredentials([
+          string(credentialsId: 'release-s3-prefix', variable: 'S3_PREFIX'),
+          string(credentialsId: 'release-file-sources', variable: 'FILE_SOURCES')
+        ]) {
+          sh 'WORK="$WORKSPACE/release-run/upload" deploy/release/upload-files.sh "$RELEASE" "$COMMIT" "$BUILD_NUMBER"'
+        }
+      }
+    }
+
+    stage('dev') {
+      steps {
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" check'
+            sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+            sh 'deploy/release/remote-step.sh "$RELEASE" switch'
+          }
+        }
+      }
+    }
+
+    // Smoke tests, then the release checks: either failing ends the run before any
+    // approval. The external-link report is a person's to read, so it can mark the
+    // run unstable but never fail it.
+    stage('dev checks') {
+      steps {
+        withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
+          catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+            sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: 'release-run/**', excludes: 'release-run/**/*.tar.gz, release-run/*/tree/**', allowEmptyArchive: true
+    }
+  }
+}

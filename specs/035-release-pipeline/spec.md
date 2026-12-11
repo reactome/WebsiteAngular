@@ -269,8 +269,8 @@ logged.
 - **FR-007**: Every step MUST be safe to run again: a step that is already done says so and
   changes nothing.
 - **FR-008**: Each run MUST keep its logs and the reports of every check (smoke tests,
-  release checks, the external-link report, the load test) with the run, and MUST notify
-  its recipients at the end and on failure.
+  release checks, the external-link report, the load test) with the run, on its page,
+  where its result is read; it sends no mail (research R13, OQ9).
 
 **Files and servers**
 
