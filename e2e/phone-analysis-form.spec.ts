@@ -794,8 +794,11 @@ async function openOptions(page: Page, chips = '.example-chips') {
  * three are three places (a step that fits is checked where it is).
  */
 async function expectFooterAtBottom(page: Page, what: string, scrolls = true) {
-  const end = await scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
-  if (scrolls) expect(end, `${what}: the form longer than the screen`).toBeGreaterThan(100);
+  const extent = () => scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
+  // Polled: an opened list's rows are laid out after the tap that opens it.
+  if (scrolls)
+    await expect.poll(extent, `${what}: the form longer than the screen`).toBeGreaterThan(100);
+  const end = await extent();
   for (const [where, y] of [
     ['top', 0],
     ['middle', end / 2],
@@ -1041,6 +1044,7 @@ for (const { name: screen, use } of PHONES) {
         timeout: LOAD,
       });
       await tapInForm(moreRows(page).first());
+      await expect(moreRows(page).first()).toHaveAttribute('aria-expanded', 'true');
       await expectFooterAtBottom(page, "tissue's data step, its list opened");
       await expectStepNamesWhole(page, 'Tissue');
 
