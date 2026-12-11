@@ -113,6 +113,91 @@ pipeline {
             }
           }
         }
+
+        // As dev, under production's own lock. A stage done days ahead
+        // (ACTION=stage-production) is said done by the server, part by part.
+        stage('production') {
+          steps {
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+              ]) {
+                sh 'deploy/release/remote-step.sh "$RELEASE" check'
+                sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+                sh 'deploy/release/remote-step.sh "$RELEASE" switch'
+              }
+            }
+          }
+        }
+
+        // The smoke tests failing roll production back at once, asking no one. The
+        // release checks failing mark the run failed and leave the answer to a
+        // person (the next stage). The external-link report: unstable at worst.
+        stage('production checks') {
+          steps {
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET'),
+                string(credentialsId: 'release-production-site', variable: 'SITE')
+              ]) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/production-checks.sh smoke "$RELEASE" "$COMMIT"'
+              }
+            }
+            withCredentials([string(credentialsId: 'release-production-site', variable: 'SITE')]) {
+              catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
+              }
+              catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+              }
+            }
+          }
+        }
+
+        // Only when production's release checks failed: an approver keeps the
+        // release or rolls it back. Unanswered for 72 hours, the run ends and the
+        // release keeps serving.
+        stage('keep or roll back') {
+          when {
+            expression { currentBuild.currentResult == 'FAILURE' }
+          }
+          steps {
+            withCredentials([string(credentialsId: 'release-approvers', variable: 'APPROVERS')]) {
+              timeout(time: 72, unit: 'HOURS') {
+                script {
+                  env.DECISION = input(
+                    message: "Release ${params.RELEASE} serves on production, and its smoke tests passed, but its release checks failed: their report is archived on the page of this run (release-run/production). Keep it serving, or roll production back to the release before?",
+                    ok: 'Answer',
+                    submitter: env.APPROVERS,
+                    parameters: [choice(name: 'DECISION', choices: ['keep', 'roll back'], description: 'keep: the release serves on; roll back: the release before serves again')]
+                  )
+                }
+              }
+            }
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+              ]) {
+                sh 'deploy/release/production-checks.sh decide "$RELEASE" "$COMMIT"'
+              }
+            }
+          }
+        }
+
+        // What is left for a person, printed: no mail (research R13).
+        stage('Finish') {
+          steps {
+            withCredentials([string(credentialsId: 'release-production-site', variable: 'SITE')]) {
+              sh 'deploy/release/finish.sh "$RELEASE"'
+            }
+          }
+        }
       }
     }
   }

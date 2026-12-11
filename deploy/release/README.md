@@ -420,6 +420,21 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   approval: the git tag `Release<NN>` names the commit, and every image the commit's
   compose file pulls is at `Release<NN>` the manifest it is at the commit. It checks the
   tag, never makes it; production's own `switch` checks it again.
+- production's stages, inside `Approval` after the release tag: `production` sends
+  `check`, `stage` (a stage done days ahead, `ACTION=stage-production`, is said done part
+  by part) and `switch` under the `release-production` lock;
+  `production checks` runs [`production-checks.sh`](production-checks.sh) `smoke`, the
+  smoke tests, which roll production back at once when they fail, asking no one, and end
+  the run; then the release checks (`release-checks.sh suite`), whose failure marks the
+  run failed and goes on; then the external-link report, unstable at worst. Only when the
+  release checks failed, `keep or roll back` asks an approver (the approvers' group, 72
+  hours) whether to keep the release or roll it back, and `production-checks.sh decide`
+  does what was answered: kept, the run goes on, failed; rolled back, it ends. Unanswered,
+  the run ends and the release keeps serving. A rollback is never sent from the
+  Jenkinsfile itself, only by `production-checks.sh` for one of those two reasons.
+- [`finish.sh`](finish.sh), the Finish stage: prints what is left for a person (the edge
+  cache purged, then warmed with `tools/content-node/warm.ts` at the release, then the
+  two cleanups once the release is judged good). It sends no mail and does none of it.
 
 A stage that needs more than a line of shell gets a script instead;
 [`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's

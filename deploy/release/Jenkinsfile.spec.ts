@@ -16,7 +16,10 @@
 //   - the stages run in the contract's order, each server's steps under its lock;
 //   - production only past the approval (T041): every stage touching it inside the
 //     Approval stage, after the question, which the approvers' group alone may
-//     answer, for 72 hours.
+//     answer, for 72 hours;
+//   - production's stages (T042): its steps under its lock; its smoke tests rolling
+//     it back by themselves, its release checks failing leaving the answer to an
+//     approver, never rolled back unasked; the finish printed.
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -65,9 +68,11 @@ function problems(text: string, contract: string): string[] {
     .filter((line) => !/^\s*\/\//.test(line))
     .join('\n');
 
-  // Parameters: the contract's, by name and kind.
+  // Parameters: the contract's, by name and kind, in the job's parameters block (a
+  // question's own parameters are its answer, not the job's).
+  const block = /\n {2}parameters \{([\s\S]*?)\n {2}\}/.exec(code)?.[1] ?? '';
   const parameters = [
-    ...code.matchAll(/\b(string|choice|booleanParam)\(\s*name: '([A-Z_]+)'/g),
+    ...block.matchAll(/\b(string|choice|booleanParam)\(\s*name: '([A-Z_]+)'/g),
   ].map((m) => `${m[1]} ${m[2]}`);
   // NEW_BASELINE comes with the load test (US4, deferred): a control that does
   // nothing until then is not offered.
@@ -135,9 +140,35 @@ function problems(text: string, contract: string): string[] {
   }
   if (/\bload\s*\(?\s*['"]/.test(code)) out.push('logic in the Jenkinsfile: load');
 
-  // Nothing else lets a failing step pass: one catchError (the external-link
-  // report's, checked with its stage), and no other form.
-  if ((code.match(/\bcatchError\b/g) ?? []).length > 1) out.push('more than one catchError');
+  // Nothing else lets a failing step pass: catchError only around an external-link
+  // report (unstable at worst) or production's release checks (failed, the answer
+  // then an approver's), and no other form.
+  const catches = [...code.matchAll(/\bcatchError\(([^)]*)\)\s*\{([^}]*)\}/g)];
+  if (catches.length !== (code.match(/\bcatchError\b/g) ?? []).length)
+    out.push('a catchError of another form');
+  const UNSTABLE = "buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false";
+  const FAILED = "buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false";
+  for (const [, settings = '', body = ''] of catches) {
+    const only = shellSteps(body);
+    const one = only.length === 1 ? (only[0] ?? '') : '';
+    if (/release-checks\.sh external-links /.test(one)) {
+      if (settings !== UNSTABLE)
+        out.push(`a catchError that is not unstable at worst: ${settings}`);
+    } else if (/release-run\/production" deploy\/release\/release-checks\.sh suite /.test(one)) {
+      if (settings !== FAILED) out.push(`production's release checks caught as ${settings}`);
+    } else out.push(`a catchError around something else: ${body.trim()}`);
+  }
+  // currentBuild once: the condition on which an approver is asked to keep or roll
+  // back, which reads the result and never sets it.
+  const decided = /when \{\s*expression \{ currentBuild\.currentResult == 'FAILURE' \}\s*\}/;
+  const unread = code.replace(decided, '');
+  // A script block once: the approver's answer, taken from the question.
+  const scripts = [...code.matchAll(/\bscript\s*\{([\s\S]*?)\n\s*\}\n/g)];
+  if (
+    scripts.length > 1 ||
+    (scripts[0] && !/^\s*env\.DECISION = input\(/.test(scripts[0][1] ?? ''))
+  )
+    out.push('a script block that is not the answer to keep or roll back');
   for (const [form, pattern] of [
     ['warnError', /\bwarnError\b/],
     ['try', /\btry\s*\{/],
@@ -147,7 +178,7 @@ function problems(text: string, contract: string): string[] {
     ['currentBuild', /\bcurrentBuild\b/],
     ['a failure handler', /\b(failure|unsuccessful|aborted)\s*\{/],
   ] as const) {
-    if (pattern.test(code)) out.push(`a failure let through: ${form}`);
+    if (pattern.test(unread)) out.push(`a failure let through: ${form}`);
   }
 
   // The one folder it may empty is the run's own.
@@ -165,7 +196,18 @@ function problems(text: string, contract: string): string[] {
   // The stages, in the contract's order (so far: Check, dev, dev checks, then the
   // approval's branch: the question, the release tag).
   const order = stages(code).map((stage) => stage.name);
-  const expected = ['Check', 'dev', 'dev checks', 'Approval', 'Ask the approvers', 'Release tag'];
+  const expected = [
+    'Check',
+    'dev',
+    'dev checks',
+    'Approval',
+    'Ask the approvers',
+    'Release tag',
+    'production',
+    'production checks',
+    'keep or roll back',
+    'Finish',
+  ];
   if (order.join(', ') !== expected.join(', '))
     out.push(`stages ${order.join(', ')}, not ${expected.join(', ')}`);
   for (const stage of stages(code)) {
@@ -212,6 +254,65 @@ function problems(text: string, contract: string): string[] {
           out.push(`a catchError that is not unstable at worst: ${settings}`);
       }
     }
+    if (stage.name === 'production') {
+      if (sends.join(' ') !== 'check stage switch')
+        out.push(`production sends ${sends.join(' ') || 'nothing'}, not check stage switch`);
+      if (!/lock\(resource: 'release-production'\)/.test(stage.body))
+        out.push('production is not under its lock');
+      if (!/credentialsId: 'release-production-ssh'/.test(stage.body))
+        out.push("production's steps are not sent to production");
+      if (/release-dev/.test(stage.body)) out.push('production names dev');
+    }
+    if (stage.name === 'production checks') {
+      const steps = shellSteps(stage.body).map((step) => step.replace(/^'WORK="[^"]*" /, "'"));
+      const wanted = [
+        `'deploy/release/production-checks.sh smoke "$RELEASE" "$COMMIT"'`,
+        `'deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'`,
+        `'deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'`,
+      ];
+      if (steps.join(' ') !== wanted.join(' '))
+        out.push(`production checks run ${steps.join(' ') || 'nothing'}, not ${wanted.join(' ')}`);
+      if (!/WORK="\$WORKSPACE\/release-run\/production"/.test(stage.body))
+        out.push("production checks' reports are not production's");
+      if (!/credentialsId: 'release-production-site'/.test(stage.body))
+        out.push("production checks are not of production's site");
+      // The smoke tests roll back by themselves: under production's lock, never caught.
+      const lenient = [...stage.body.matchAll(/catchError\([^)]*\)\s*\{([^}]*)\}/g)]
+        .map((m) => m[1] ?? '')
+        .join('\n');
+      if (lenient.includes('production-checks.sh smoke'))
+        out.push("production's smoke tests cannot fail the run");
+      if (
+        !/lock\(resource: 'release-production'\)\s*\{[^}]*production-checks\.sh smoke/.test(
+          stage.body
+        )
+      )
+        out.push("production's smoke tests are not under its lock");
+      if (/release-dev/.test(stage.body)) out.push('production checks name dev');
+    }
+    if (stage.name === 'keep or roll back') {
+      if (!decided.test(stage.body))
+        out.push('keep or roll back is not asked only when the release checks failed');
+      const asked = stage.body.search(
+        /withCredentials\(\[string\(credentialsId: 'release-approvers', variable: 'APPROVERS'\)\]\)\s*\{\s*timeout\(time: 72, unit: 'HOURS'\)\s*\{\s*script \{\s*env\.DECISION = input\(/
+      );
+      const question = /\binput\(([\s\S]*?)\n\s*\)/.exec(stage.body)?.[1] ?? '';
+      if (asked < 0 || !/^\s*submitter: env\.APPROVERS,?$/m.test(question))
+        out.push("keep or roll back is not the approvers' to answer, for 72 hours");
+      if (!/choices: \['keep', 'roll back'\]/.test(question))
+        out.push('keep or roll back does not offer keep and roll back');
+      const steps = shellSteps(stage.body);
+      if (steps.join(' ') !== `'deploy/release/production-checks.sh decide "$RELEASE" "$COMMIT"'`)
+        out.push(`keep or roll back runs ${steps.join(' ') || 'nothing'}, not the answer`);
+      if (asked < 0 || stage.body.indexOf('production-checks.sh decide') < asked)
+        out.push('production rolled back before an approver answers');
+    }
+    if (stage.name === 'Finish') {
+      if (shellSteps(stage.body).join(' ') !== `'deploy/release/finish.sh "$RELEASE"'`)
+        out.push('Finish does not print what is left');
+      if (!/credentialsId: 'release-production-site'/.test(stage.body))
+        out.push("Finish does not name production's site");
+    }
     if (stage.name === 'dev') {
       if (sends.join(' ') !== 'check stage switch')
         out.push(`dev sends ${sends.join(' ') || 'nothing'}, not check stage switch`);
@@ -222,6 +323,10 @@ function problems(text: string, contract: string): string[] {
       if (/release-production/.test(stage.body)) out.push('dev names production');
     }
   }
+  // A rollback is production-checks.sh's, after a failed smoke test or an
+  // approver's answer: never sent straight from the release's stages.
+  if (/remote-step\.sh "\$RELEASE" rollback/.test(code))
+    out.push('a rollback sent without its reason');
   out.push(...approvalProblems(code));
   return out;
 }
@@ -294,7 +399,7 @@ describe('the check itself', () => {
   it('refuses the dev stage before Check', () => {
     const moved = jenkinsfile.replace(dev, '\n').replace('  stages {\n', `  stages {${dev}`);
     expect(problems(moved, contract)).toContain(
-      'stages dev, Check, dev checks, Approval, Ask the approvers, Release tag, not Check, dev, dev checks, Approval, Ask the approvers, Release tag'
+      'stages dev, Check, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish, not Check, dev, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish'
     );
   });
 
@@ -386,7 +491,7 @@ describe('the check itself', () => {
       '    always {\n',
       "    always {\n      catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {}\n"
     );
-    expect(problems(twice, contract)).toContain('more than one catchError');
+    expect(problems(twice, contract)).toContain('a catchError around something else: ');
     const handler = swap('    always {\n', '    failure {\n      echo "x"\n    }\n    always {\n');
     expect(problems(handler, contract)).toContain('a failure let through: a failure handler');
     const failing = swap(
@@ -444,6 +549,59 @@ describe('the check itself', () => {
       "          string(credentialsId: 'release-registry', variable: 'REGISTRY')\n"
     );
     expect(problems(unchecked, contract)).toContain("Check does not check the approvers' group");
+  });
+
+  it('refuses production rolled back on a release-check failure without asking', () => {
+    const ask =
+      /\n {12}withCredentials\(\[string\(credentialsId: 'release-approvers'[\s\S]*?\n {12}\}\n(?= {12}lock)/.exec(
+        jenkinsfile.slice(jenkinsfile.indexOf("stage('keep or roll back')"))
+      )?.[0];
+    expect(ask).toBeDefined();
+    // The question gone, production rolled back straight after the failed checks.
+    const unasked = jenkinsfile
+      .replace(ask ?? '', '\n')
+      .replace(
+        'deploy/release/production-checks.sh decide "$RELEASE" "$COMMIT"',
+        'deploy/release/remote-step.sh "$RELEASE" rollback'
+      );
+    const found = problems(unasked, contract);
+    expect(found).toContain('a rollback sent without its reason');
+    expect(found).toContain('production rolled back before an approver answers');
+    // Or the release checks run as the smoke tests are, rolling back by themselves.
+    const asSmoke = swap(
+      'release-run/production" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"',
+      'release-run/production" deploy/release/production-checks.sh smoke "$RELEASE" "$COMMIT"'
+    );
+    expect(problems(asSmoke, contract).some((p) => p.startsWith('production checks run '))).toBe(
+      true
+    );
+  });
+
+  it("refuses production's smoke tests caught, its steps unlocked, and a second script", () => {
+    const smoke =
+      '                sh \'WORK="$WORKSPACE/release-run/production" deploy/release/production-checks.sh smoke "$RELEASE" "$COMMIT"\'\n';
+    const caught = swap(
+      smoke,
+      `                catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {\n  ${smoke}                }\n`
+    );
+    expect(problems(caught, contract)).toContain("production's smoke tests cannot fail the run");
+    const unlocked = jenkinsfile.replaceAll(
+      "lock(resource: 'release-production')",
+      "lock(resource: 'release-dev')"
+    );
+    expect(problems(unlocked, contract)).toContain('production is not under its lock');
+    const script = swap(
+      "    stage('dev') {\n      steps {\n",
+      "    stage('dev') {\n      steps {\n        script {\n          echo 'x'\n        }\n"
+    );
+    expect(problems(script, contract)).toContain(
+      'a script block that is not the answer to keep or roll back'
+    );
+    const result = swap(
+      "expression { currentBuild.currentResult == 'FAILURE' }",
+      "expression { currentBuild.result = 'SUCCESS' }"
+    );
+    expect(problems(result, contract)).toContain('a failure let through: currentBuild');
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {
