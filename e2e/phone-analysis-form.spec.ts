@@ -840,6 +840,23 @@ async function expectStepNamesWhole(page: Page, what: string) {
   const labels = panel(page).locator('.mat-step-text-label');
   expect(await labels.count(), `${what}: steps`).toBeGreaterThan(1);
   const width = page.viewportSize()?.width ?? 0;
+  // A type's form slides in from the side when its tab is chosen: measured
+  // before it stops, its last step's name was still off the screen's edge.
+  // Waited for, not assumed: a name that stays off the screen still fails.
+  await expect
+    .poll(
+      () =>
+        labels.evaluateAll(
+          (all, width) =>
+            all.every((label) => {
+              const box = label.getBoundingClientRect();
+              return box.left >= 0 && box.right <= width;
+            }),
+          width
+        ),
+      { message: `${what}: the step names settled on the screen` }
+    )
+    .toBe(true);
   const boxes: { name: string; box: Box }[] = [];
   for (const label of await labels.all()) {
     const name = (await label.textContent())?.trim() ?? '';

@@ -1,10 +1,10 @@
 @if (obj()) {
   <div id="overview-container">
     <div class="common-container">
-      @if (obj().stId) {
+      @if (stableId(); as stableId) {
         <div class="row">
           <div class="label">Stable identifier</div>
-          <div class="value">{{ obj().stId }}</div>
+          <div class="value">{{ stableId }}</div>
         </div>
       }
       <div class="row">

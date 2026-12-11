@@ -1,0 +1,18 @@
+@if (recent.list().length) {
+  <details>
+    <summary>Recent analyses on this phone ({{ recent.list().length }})</summary>
+    <div class="body">
+      <ul>
+        @for (analysis of recent.list(); track analysis.token) {
+          <li>
+            <button type="button" class="open" (click)="open(analysis)">
+              <span class="name">{{ analysis.name }}</span>
+              <span class="date">{{ analysis.date | date: 'mediumDate' }}</span>
+            </button>
+          </li>
+        }
+      </ul>
+      <button type="button" class="clear" (click)="recent.clear()">Clear</button>
+    </div>
+  </details>
+}

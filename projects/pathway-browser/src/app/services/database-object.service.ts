@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { map, Observable, Subject } from 'rxjs';
 import { DatabaseObject } from '../model/graph/database-object.model';
-import { JSOGDeserializer, type JsogObject } from '../utils/JSOGDeserializer';
+import { flattenJsog, type JsogObject } from '../utils/JSOGDeserializer';
 import { CONTENT_SERVICE } from '../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 
@@ -37,6 +37,6 @@ export class DatabaseObjectService {
           fetchIncomingRelationships: true,
         },
       })
-      .pipe(map((response) => new JSOGDeserializer().deserialize(response)));
+      .pipe(map((response) => flattenJsog(response)));
   }
 }

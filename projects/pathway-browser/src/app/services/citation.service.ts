@@ -1,7 +1,7 @@
 import { computed, inject, Injectable, Injector, Signal, signal } from '@angular/core';
 import { Observable } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
-import { environment } from '../../environments/environment';
+import { CONTENT_SERVICE } from '../../environments/environment';
 import { isPathway } from './utils';
 import { DataStateService } from './data-state.service';
 import { AnalysisService } from './analysis.service';
@@ -90,8 +90,8 @@ export class CitationService {
   });
 
   getCitation(id: string): Observable<string | PathwayCitation> {
-    const staticUrl = `${environment.host}/ContentService/citation/static/${id}`;
-    const pathwayUrl = `${environment.host}/ContentService/citation/pathway/${id}?dateAccessed=${this.currentDate}`;
+    const staticUrl = `${CONTENT_SERVICE}/citation/static/${id}`;
+    const pathwayUrl = `${CONTENT_SERVICE}/citation/pathway/${id}?dateAccessed=${this.currentDate}`;
     return this.isStatic()
       ? this.http.get(`${staticUrl}`, { responseType: 'text' })
       : this.http.get<PathwayCitation>(`${pathwayUrl}`);
@@ -137,7 +137,7 @@ export class CitationService {
     const formats = Object.values(ExportFormat);
     let url: DownloadUrl;
     for (const format of formats) {
-      const link = `${environment.host}/ContentService/citation/export?id=${id}&ext=${format}&isPathway=${isPathway}&dateAccessed=${this.currentDate}`;
+      const link = `${CONTENT_SERVICE}/citation/export?id=${id}&ext=${format}&isPathway=${isPathway}&dateAccessed=${this.currentDate}`;
       url = { url: link, format: format };
       urls.push(url);
     }

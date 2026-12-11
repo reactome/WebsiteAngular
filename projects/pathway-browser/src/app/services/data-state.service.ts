@@ -4,7 +4,8 @@ import { catchError, forkJoin, map, Observable, of, throwError } from 'rxjs';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { UrlStateService } from './url-state.service';
 import { CONTENT_SERVICE } from '../../environments/environment';
-import { JSOGDeserializer, type JsogObject } from '../utils/JSOGDeserializer';
+import { flattenJsog } from '../utils/JSOGDeserializer';
+import { enhancedData, type EnhancedOptions } from './content-reads';
 import { DatabaseObject } from '../model/graph/database-object.model';
 import { Pathway } from '../model/graph/event/pathway.model';
 import type { Event } from '../model/graph/event/event.model';
@@ -227,28 +228,9 @@ export class DataStateService {
 
   fetchEnhancedData<T extends DatabaseObject>(
     id: string | number | null,
-    params?: Partial<{
-      fetchIncomingRelationships: boolean;
-      summariseReferenceEntity: boolean;
-      includeDisease: boolean;
-    }>
+    params?: Partial<EnhancedOptions>
   ): Observable<T | undefined> {
-    const url = `${CONTENT_SERVICE}/data/query/enhanced/v2/${id}`;
-    if (id === null) return of(undefined);
-    if (!isReferenceEntityStId(id.toString()) && params) params.includeDisease = true; // Always include disease data for non summary elements
-
-    return this.http
-      .get<JsogObject<T>>(url, {
-        params: {
-          fetchIncomingRelationships: true,
-          summariseReferenceEntity: true,
-          includeDisease: true,
-          ...params,
-          includeRef: true,
-          view: 'nested-aggregated',
-        },
-      })
-      .pipe(map(this.flattenReferences));
+    return enhancedData<T>(this.http, id, params);
   }
 
   /**
@@ -268,7 +250,7 @@ export class DataStateService {
       })
       .pipe(
         map((lineages) => this.findBestAncestors(lineages, path).reverse()),
-        map(this.flattenReferences),
+        map(flattenJsog),
         // An event that hangs off no top-level pathway - a freshly cloned
         // curation pathway, say - makes the backend answer 404 rather than an
         // empty list. That is not an error for the caller: it has no ancestors.
@@ -280,10 +262,6 @@ export class DataStateService {
             : throwError(() => error)
         )
       );
-  }
-
-  flattenReferences<T>(response: JsogObject<T>): T {
-    return new JSOGDeserializer().deserialize(response);
   }
 
   private findBestAncestors(lineages: Event[][], path: string[]): Event[] {

@@ -107,6 +107,51 @@ test.describe('The person page', () => {
     await expect(page.locator('.person-load-error')).toHaveCount(0);
   });
 
+  // The release curator's ask (#1273): a contributor's page lists what they
+  // authored and reviewed, not their publications. A placeholder contributor
+  // with one publication, and empty lists, all answered here.
+  test('lists no publications', async ({ page }) => {
+    await page.route(person(AUTHOR), (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          dbId: Number(AUTHOR),
+          displayName: `Person ${AUTHOR}, P`,
+          schemaClass: 'Person',
+          className: 'Person',
+          surname: `Person ${AUTHOR}`,
+          firstname: 'P',
+          publications: [
+            {
+              dbId: 1,
+              displayName: 'A placeholder article',
+              title: 'A placeholder article',
+              schemaClass: 'LiteratureReference',
+              className: 'LiteratureReference',
+              journal: 'A Journal',
+              year: 2020,
+              pubMedIdentifier: 1,
+            },
+          ],
+        }),
+      })
+    );
+    for (const list of [
+      'authoredPathways',
+      'authoredReactions',
+      'reviewedPathways',
+      'reviewedReactions',
+    ])
+      await page.route(person(AUTHOR, list), (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      );
+    await page.goto(`/content/detail/person/${AUTHOR}`);
+    await expect(heading(page)).toHaveText(`Person ${AUTHOR}, P`, { timeout: LOAD });
+    await expect(page.getByRole('heading', { name: 'Publications' })).toHaveCount(0);
+    await expect(page.getByText('A placeholder article')).toHaveCount(0);
+  });
+
   test('names the contributor in the breadcrumb', async ({ page }) => {
     const name = nameIn(page.waitForResponse(person(AUTHOR)));
     await page.goto(`/content/detail/person/${AUTHOR}`);

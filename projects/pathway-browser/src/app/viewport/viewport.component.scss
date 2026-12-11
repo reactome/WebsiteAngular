@@ -252,6 +252,73 @@
   container: bottom-panel / size;
 }
 
+// A phone's bottom sheet (spec 034, T028): the handle with the pathway's name,
+// and under it the panel, which is then the container its sizes are read from.
+// On a desktop the body draws no box, and the panel is laid out as before.
+.sheet-body {
+  display: contents;
+}
+
+#bottom-panel.sheet {
+  container-type: normal;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  // The panel scrolls inside its body; the sheet itself is cut at its height,
+  // so at peek the selection's line under the handle is out of sight.
+  overflow: hidden;
+
+  > cr-sheet-summary {
+    flex: 0 0 auto;
+  }
+
+  > .sheet-body {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    container: bottom-panel / size;
+  }
+}
+
+// layout.ts's SHEET_PEEK_HEIGHT: all the sheet shows at peek.
+.sheet-header {
+  flex: 0 0 48px;
+  height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface);
+  // The sheet's drag is the page's, not a scroll or the browser's own gesture.
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.sheet-grip {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--on-surface-variant);
+  opacity: 0.6;
+}
+
+.sheet-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
+}
+
 .custom-gutter {
   background: var(--primary);
   width: 100%;
@@ -768,6 +835,11 @@ cr-interactor-threshold {
   }
 
   .right-panel .top {
+    display: none;
+  }
+
+  // The sheet's handle has its own grip (T028): one is enough.
+  .divider.horizontal .grip {
     display: none;
   }
 
