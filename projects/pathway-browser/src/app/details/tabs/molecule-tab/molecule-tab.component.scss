@@ -38,8 +38,8 @@
   gap: 8px;
   height: calc(100cqh - var(--bottom-panel-tabs-header-height) - 20px);
   overflow-y: auto;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--pb-text-body, 0.875rem);
+  font-weight: 500;
   text-align: right;
 
   // Sticky
