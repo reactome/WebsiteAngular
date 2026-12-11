@@ -38,7 +38,10 @@ pipeline {
       steps {
         // Nothing an earlier run left is archived as this run's.
         dir('release-run') { deleteDir() }
-        withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
+        withCredentials([
+          string(credentialsId: 'release-registry', variable: 'REGISTRY'),
+          string(credentialsId: 'release-approvers', variable: 'APPROVERS')
+        ]) {
           sh 'deploy/release/check-release.sh "$RELEASE" "$COMMIT"'
         }
         withCredentials([
@@ -76,6 +79,38 @@ pipeline {
           sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
           catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
             sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+          }
+        }
+      }
+    }
+
+    // Production follows only once a person approves: every stage that touches it
+    // is inside this one, after the question, so a run declined, timed out or
+    // aborted ends here, production untouched. The approvers' group is a
+    // credential; the question waits 72 hours, then the run ends.
+    stage('Approval') {
+      stages {
+        stage('Ask the approvers') {
+          steps {
+            withCredentials([string(credentialsId: 'release-approvers', variable: 'APPROVERS')]) {
+              timeout(time: 72, unit: 'HOURS') {
+                input(
+                  message: "Deploy release ${params.RELEASE} at commit ${params.COMMIT} to production? dev serves it, and its smoke tests and release checks passed: their reports, the external-link report among them, are archived on the page of this run (release-run/dev). Before approving, make the release tag with the Tag release images workflow (commit ${params.COMMIT}, release ${params.RELEASE}): the next stage checks it, and production runs it.",
+                  ok: 'Deploy to production',
+                  submitter: env.APPROVERS
+                )
+              }
+            }
+          }
+        }
+
+        // Checked, never made: Release<NN> on the commit and on every image, at the
+        // commit's manifests.
+        stage('Release tag') {
+          steps {
+            withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
+              sh 'deploy/release/check-release-tag.sh "$RELEASE" "$COMMIT"'
+            }
           }
         }
       }
