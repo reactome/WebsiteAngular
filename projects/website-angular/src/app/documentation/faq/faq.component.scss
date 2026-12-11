@@ -27,7 +27,7 @@
   background: none;
   border: none;
   font-weight: bold;
-  font-size: large;
+  font-size: var(--text-subheading, 1.125rem);
 }
 
 /* Tabs */
