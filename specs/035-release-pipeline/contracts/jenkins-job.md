@@ -3,51 +3,74 @@
 A pipeline job on the release server's Jenkins, reading `deploy/release/Jenkinsfile` from
 this public repository's `main`, never from the `COMMIT` parameter (research R4, R12).
 
+## Thin, by rule
+
+Jenkins is the scheduler for now; GitHub Actions, GoCD or another may take its place. So the
+Jenkinsfile holds only the job's parameters, its credentials by id, the stages and their
+order, the approval (`input`) and what is archived. It sends no mail (research R13): a
+run's result, logs and reports are on its Jenkins page, and the approval waits there. Every check and every
+request to a server is a script in this repository with its own spec, which a stage runs
+on one line: `deploy/release/check-release.sh` and `deploy/release/upload-files.sh`
+(Check), `deploy/release/remote-step.sh`
+(each step sent to a server, polling `status` for the long ones),
+`deploy/release/release-checks.sh` (`tools/release-check/smoke.ts`, `npm run e2e:release`
+and the external-link report, in Playwright's image), and the load test's script once the
+load test is taken up (deferred, spec.md User Story 4). A stage
+that needs more than a line of shell gets a script instead. The run's own folder,
+`release-run`, is emptied as its Check stage begins, so nothing an earlier run left is
+archived as this one's; whatever replaces Jenkins does the same. `deploy/release/Jenkinsfile.spec.ts`
+holds the file to this, its parameters and credential ids to this contract, and its stages
+to the order below; Jenkins' own declarative linter needs a Jenkins server, and is run
+there (T030). No shared library is loaded: archiving is Jenkins' own `archiveArtifacts`.
+
 ## Parameters
 
-| Parameter      | Default   | Rule                                                        |
-| -------------- | --------- | ----------------------------------------------------------- |
-| `RELEASE`      | none      | `^[1-9][0-9]{0,3}$`                                         |
-| `COMMIT`       | none      | 40 lower-case hex characters, on `main`                     |
-| `ACTION`       | `release` | see data-model.md                                           |
-| `NOTIFY`       | empty     | mail addresses                                              |
-| `NEW_BASELINE` | false     | replace the load baseline with this run's (a person's call) |
+| Parameter      | Default   | Rule                                                                                                                              |
+| -------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `RELEASE`      | none      | `^[1-9][0-9]{0,3}$`                                                                                                               |
+| `COMMIT`       | none      | 40 lower-case hex characters, on `main`                                                                                           |
+| `ACTION`       | `release` | see data-model.md                                                                                                                 |
+| `NEW_BASELINE` | false     | replace the load baseline with this run's (a person's call); deferred with the load test (US4): not in the Jenkinsfile until then |
 
 ## Credentials and settings, by id
 
 Values live in Jenkins only; the Jenkinsfile names ids.
 
-| Id                        | Kind            | Holds                                     |
-| ------------------------- | --------------- | ----------------------------------------- |
-| `release-deploy-key`      | SSH private key | the deploy key (no passphrase)            |
-| `release-dev-ssh`         | secret text     | dev's SSH user and address                |
-| `release-production-ssh`  | secret text     | production's SSH user and address         |
-| `release-dev-site`        | secret text     | dev's site name and origin address        |
-| `release-production-site` | secret text     | production's site name and origin address |
-| `release-s3-prefix`       | secret text     | the release's private place in S3         |
-| `release-subscribers`     | secret text     | the subscribers' list; empty: no mail     |
-| `release-load-prefix`     | secret text     | the load baselines' place in S3           |
-| `release-approvers`       | secret text     | the Jenkins group that may approve        |
-| `release-known-hosts`     | secret file     | the two servers' host keys                |
+| Id                        | Kind            | Holds                                                                                                                                                                        |
+| ------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `release-deploy-key`      | SSH private key | the deploy key (no passphrase)                                                                                                                                               |
+| `release-dev-ssh`         | secret text     | dev's SSH user and address                                                                                                                                                   |
+| `release-production-ssh`  | secret text     | production's SSH user and address                                                                                                                                            |
+| `release-dev-site`        | secret text     | dev's `<site name> <origin address>`                                                                                                                                         |
+| `release-production-site` | secret text     | production's `<site name> <origin address>`                                                                                                                                  |
+| `release-s3-prefix`       | secret text     | the release's private place in S3                                                                                                                                            |
+| `release-load-prefix`     | secret text     | the load baselines' place in S3 (deferred with the load test, US4)                                                                                                           |
+| `release-approvers`       | secret text     | the Jenkins group that may approve                                                                                                                                           |
+| `release-known-hosts`     | secret file     | the two servers' host keys                                                                                                                                                   |
+| `release-file-sources`    | secret text     | the four files' places on the release server, one `<name>=<absolute path>` per line: the search index folder, the analysis data and experiments files, the files folder (R3) |
+| `release-registry`        | secret text     | where the published images are (`REGISTRY`, as the servers' settings name it)                                                                                                |
 
 Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file).
 
 ## Stages (for `ACTION=release`)
 
-1. **Check**: parameters; graph release at the commit; images at the commit in the
-   registry; every file in S3 with its checksum; write both manifests.
+1. **Check**, after the release's last step has published its download folder:
+   parameters; the commit on `main`; graph release at the commit; images at the commit in
+   the registry; the release's folder on the download site (`check-release.sh`); then the
+   four files packed and uploaded to the release's `website` folder, each with its size
+   and checksum, and both manifests written there (`upload-files.sh`, research R3).
 2. **dev**: `check`, `stage`, `switch` (polled through `status`).
 3. **dev checks**: smoke tests; release checks; external-link report (unstable at worst);
-   load test.
+   load test (deferred, US4).
 4. **Approval**: `input`, open to the approvers' group only, 72-hour timeout, showing the release, the commit and dev's
    results.
 5. **Release tag**: checks (does not make) `Release<NN>` on every image, at the commit's
    digests, and the git tag on the commit.
 6. **Production**: `check`, `stage` (skipped as done if staged ahead), `switch`.
 7. **Production checks**: smoke tests (failure: `rollback`, automatically); release checks
-   and brief load test (failure: an `input` asking to keep or roll back); the external-link
+   and brief load test, deferred with US4 (failure: an `input` asking to keep or roll back); the external-link
    report (unstable at worst).
-8. **Finish**: the subscribers' mail if set; the edge-cache purge and warming printed for a
-   person; the run's mail. A failure at any stage mails `NOTIFY` too.
+8. **Finish**: the edge-cache purge and warming printed for a person. No mail: the run's
+   page holds its result.
 
 No stage after 4 runs without the approval; the Jenkinsfile spec holds this.

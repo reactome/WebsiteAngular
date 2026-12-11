@@ -335,6 +335,8 @@ const CHECKS: [string, () => Promise<void>][] = [
         await text('/AnalysisService/database/name'),
         await text('/AnalysisService/database/version'),
       ];
+      // A name, not an empty one: two services both answering nothing agree.
+      if (!content[0]) throw new Failed('the content service names no database');
       if (content.join(' ') !== analysis.join(' '))
         throw new Failed(
           `the content service reads ${content.join(' ')}, the analysis service ${analysis.join(' ')}`

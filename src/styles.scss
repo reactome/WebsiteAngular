@@ -743,6 +743,17 @@ body.page-voronoi {
   }
 }
 
+// The Pathway Browser's three text sizes (its details panel, tree and tabs): a title, the
+// body (headings are the body's size, semi-bold), and small text for labels,
+// counts and captions. Seven sizes from 10px to 22px read as noise.
+:root {
+  // In rem, so a reader's larger browser font enlarges them (WCAG 1.4.4):
+  // 18px, 14px and 12px at the default 16px.
+  --pb-text-title: 1.125rem;
+  --pb-text-body: 0.875rem;
+  --pb-text-small: 0.75rem;
+}
+
 // The site's type scale, in rem so a reader's larger browser font enlarges it
 // (WCAG 1.4.4): about 45 sizes, px and rem mixed, came down to these seven.
 // Icons are sized as icons and keep their own. 40, 28, 24, 18, 16, 14 and 12px

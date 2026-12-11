@@ -43,11 +43,12 @@ Made by the project's owner, 7 and 8 Dec 2026, and not reopened by this spec:
   (`npm run e2e:release`, run with `E2E_SITE_ADDRESS` set to the server's address); the
   external-link report (a report only, never failing the run). A failed smoke test or
   release check stops the pipeline before production.
-- **D8. Load testing.** k6 scripts in this repository; Jenkins runs them against dev after
+- **D8. Load testing.** _Deferred (8 Dec): not for this release, since the edge caches
+  almost everything; kept to learn what to improve later (User Story 4)._ k6 scripts in this repository; Jenkins runs them against dev after
   each deploy and briefly against production right after its switch, with pass/fail
   thresholds (of the order of 95% of answers within 1 s and under 1% errors, tuned in
-  research), the first run recording a baseline. This replaces the load test a person
-  runs today (RELEASE-TESTING.md, `#check-load-test`).
+  research), the first run recording a baseline. It is to replace the load test a person
+  ran by hand (RELEASE-TESTING.md, `#check-load-test`), which is not done for this release.
 - **D9. Past the edge.** The edge (Cloudflare) turns automated runs away. dev and
   production accept port 443 from the release server directly (a security-group rule,
   in addition to the edge, which readers still come through), and the checks map the site's
@@ -147,6 +148,10 @@ measure the disk used; switch, check, roll back, and see the old services serve 
 ---
 
 ### User Story 4 - The load test is a gate, not a chore (Priority: P2)
+
+**Deferred (8 Dec)**: not for this release; the edge (Cloudflare) caches almost everything.
+Kept to learn what to improve later. Where another story or requirement names the load
+test, that part waits for this one.
 
 The load test a person ran by hand before each release runs in the pipeline, against dev
 after each deploy and briefly against production after its switch, and fails the run when
@@ -264,8 +269,8 @@ logged.
 - **FR-007**: Every step MUST be safe to run again: a step that is already done says so and
   changes nothing.
 - **FR-008**: Each run MUST keep its logs and the reports of every check (smoke tests,
-  release checks, the external-link report, the load test) with the run, and MUST notify
-  its recipients at the end and on failure.
+  release checks, the external-link report, the load test) with the run, on its page,
+  where its result is read; it sends no mail (research R13, OQ9).
 
 **Files and servers**
 
@@ -316,7 +321,7 @@ logged.
 - **FR-021**: After each switch the pipeline MUST run the smoke tests, the release checks and
   the external-link report against the server's origin under the site's own name; the
   external-link report MUST never fail the run.
-- **FR-022**: The pipeline MUST run the load test against dev after each deploy and a briefer
+- **FR-022** (deferred with User Story 4): The pipeline MUST run the load test against dev after each deploy and a briefer
   one against production after its switch, failing on its thresholds or on a marked
   regression from its baseline; the first run MUST record the baseline.
 - **FR-023**: Each item of the old manual "Items to check" list MUST be automated in the
