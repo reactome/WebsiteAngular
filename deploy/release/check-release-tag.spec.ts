@@ -38,19 +38,16 @@ const origin = join(scratch, 'origin.git');
 const checkout = join(scratch, 'checkout');
 // Never the caller's environment: inside a worktree's pre-push hook git exports GIT_DIR
 // and the like, and a git run with them acts on the repository being pushed.
+const GIT_ENV = {
+  PATH: '/usr/bin:/bin',
+  HOME: scratch,
+  GIT_AUTHOR_NAME: 'Test',
+  GIT_AUTHOR_EMAIL: 'test@example',
+  GIT_COMMITTER_NAME: 'Test',
+  GIT_COMMITTER_EMAIL: 'test@example',
+};
 const git = (cwd: string, ...args: string[]) =>
-  execFileSync('git', args, {
-    cwd,
-    encoding: 'utf8',
-    env: {
-      PATH: '/usr/bin:/bin',
-      HOME: scratch,
-      GIT_AUTHOR_NAME: 'Test',
-      GIT_AUTHOR_EMAIL: 'test@example',
-      GIT_COMMITTER_NAME: 'Test',
-      GIT_COMMITTER_EMAIL: 'test@example',
-    },
-  }).trim();
+  execFileSync('git', args, { cwd, encoding: 'utf8', env: GIT_ENV }).trim();
 const COMPOSE = [
   'services:',
   '  render:',
@@ -79,8 +76,12 @@ git(checkout, 'push', '--quiet', 'origin', 'main');
 
 /** The git tag Release99 on `commit` in origin, annotated as the workflow makes it; none: removed. */
 function tagged(commit: string | null): void {
-  spawnSync('git', ['--git-dir', origin, 'update-ref', '-d', 'refs/tags/Release99']);
-  spawnSync('git', ['-C', checkout, 'tag', '-d', 'Release99']);
+  // Never the caller's environment here either: removing a tag with GIT_DIR set
+  // would remove it from the repository being pushed.
+  spawnSync('git', ['--git-dir', origin, 'update-ref', '-d', 'refs/tags/Release99'], {
+    env: GIT_ENV,
+  });
+  spawnSync('git', ['-C', checkout, 'tag', '-d', 'Release99'], { env: GIT_ENV });
   if (commit === null) return;
   git(checkout, 'tag', '-a', 'Release99', '-m', 'Reactome release 99', commit);
   git(checkout, 'push', '--quiet', 'origin', 'refs/tags/Release99');

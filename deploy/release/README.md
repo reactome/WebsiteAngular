@@ -236,7 +236,11 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
    `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
    java-library and pdf-export built one at a time under the commit's own name
    (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
-   under compose's serving name, which only the switch moves.
+   under compose's serving name, which only the switch moves. On production the
+   manifest's tag is the release's, `Release<NN>`, made on the day by spec 032's
+   workflow, so it may not exist yet: production pulls the commit's images (`IMAGE_TAG`
+   set to the commit for the pull alone), the images that tag is copied from by digest;
+   the tree's `.env` keeps `Release<NN>`.
 4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
    checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
    release's folder for its kind: the search index in `<NN>/search` and the release's
@@ -267,6 +271,13 @@ BETA_PROJECT=<dev only: beta's compose project>
 PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
 ```
 
+0. On production, before anything moves, the release's tag (FR-005): the git tag
+   `Release<NN>` must name the manifest's commit (asked of the repository by
+   `ls-remote`, an annotated tag peeled), and every image of the registry the release's
+   compose files name must be pulled at `Release<NN>` as the very image `stage` pulled at
+   the commit (the same id, the digest of its content). Until spec 032's workflow has made
+   the tag, the switch is refused (exit 66), changing nothing; it then runs at that tag.
+   dev runs at the commit's tag, and is not checked for one.
 1. It records what serves (the server record in the state folder, root's alone: the
    tree, the image tag, the release content-node answers, the four links' targets, the
    releases folder's `current-*` links, java-library's and pdf-export's serving images)
