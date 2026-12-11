@@ -129,6 +129,12 @@ describe('check-release.sh', () => {
     expect(calls).toContain('https://download.reactome.org/99/ReactomePathways.txt');
   });
 
+  it('checks the same for production staged ahead (ACTION=stage-production)', () => {
+    const { code, out } = run(['99', onMain], { ACTION: 'stage-production' });
+    expect(code).toBe(0);
+    expect(out).toContain('check: ok');
+  });
+
   it("refuses a commit only on a pull request's head", () => {
     const { code, err, calls } = run(['99', prOnly]);
     expect(code).toBe(1);
@@ -161,6 +167,7 @@ describe('check-release.sh', () => {
       [['99', onMain.toUpperCase()], {}],
       [['99', onMain, '7'], {}],
       [['99', onMain], { ACTION: 'cleanup-production' }],
+      [['99', onMain], { ACTION: 'rollback-dev' }],
       [['99', onMain], { ACTION: 'deploy' }],
       [['99', onMain], { REGISTRY: 'reactome' }],
       [['99', onMain], { DOWNLOAD_SITE: 'http://download.example' }],

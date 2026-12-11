@@ -19,7 +19,9 @@
 //     answer, for 72 hours;
 //   - production's stages (T042): its steps under its lock; its smoke tests rolling
 //     it back by themselves, its release checks failing leaving the answer to an
-//     approver, never rolled back unasked; the finish printed.
+//     approver, never rolled back unasked; the finish printed;
+//   - ACTION (T043): each top-level stage runs for the actions its `when` names, so
+//     each action sends what the contract says and nothing else (`sendsFor`).
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -198,6 +200,7 @@ function problems(text: string, contract: string): string[] {
   const order = stages(code).map((stage) => stage.name);
   const expected = [
     'Check',
+    'stage-production',
     'dev',
     'dev checks',
     'Approval',
@@ -207,6 +210,10 @@ function problems(text: string, contract: string): string[] {
     'production checks',
     'keep or roll back',
     'Finish',
+    'rollback-dev',
+    'rollback-production',
+    'cleanup-dev',
+    'cleanup-production',
   ];
   if (order.join(', ') !== expected.join(', '))
     out.push(`stages ${order.join(', ')}, not ${expected.join(', ')}`);
@@ -324,10 +331,99 @@ function problems(text: string, contract: string): string[] {
     }
   }
   // A rollback is production-checks.sh's, after a failed smoke test or an
-  // approver's answer: never sent straight from the release's stages.
-  if (/remote-step\.sh "\$RELEASE" rollback/.test(code))
-    out.push('a rollback sent without its reason');
+  // approver's answer, or a person's own call (ACTION=rollback-<target>): never
+  // sent straight from the release's stages.
+  for (const stage of topLevel(code)) {
+    if (/^rollback-(dev|production)$/.test(stage.name)) continue;
+    if (/remote-step\.sh "\$RELEASE" rollback/.test(stage.body))
+      out.push('a rollback sent without its reason');
+  }
+  // Each action sends what the contract says, and nothing else.
+  for (const action of ACTIONS) {
+    const sent = sendsFor(code, action).join(', ');
+    if (sent !== SENDS[action].join(', '))
+      out.push(
+        `ACTION=${action} sends ${sent || 'nothing'}, not ${SENDS[action].join(', ') || 'nothing'}`
+      );
+  }
+  for (const stage of topLevel(code)) {
+    const when = actionsOf(stage);
+    if (!when.length) out.push(`stage ${stage.name} runs whatever ACTION is`);
+    if (/^when\s*\{[\s\S]*\b(expression|not|allOf|branch|beforeAgent)\b/.test(stage.head))
+      out.push(`stage ${stage.name}'s when is not ACTION's alone`);
+    // A run without Check empties the run's folder itself.
+    if (
+      !when.includes('release') &&
+      !when.includes('stage-production') &&
+      !/^\s*\/\/[^\n]*\n\s*dir\('release-run'\) \{ deleteDir\(\) \}|^\s*dir\('release-run'\) \{ deleteDir\(\) \}/.test(
+        stage.body.slice(stage.body.indexOf('steps {') + 'steps {'.length)
+      )
+    )
+      out.push(`stage ${stage.name} archives what an earlier run left`);
+  }
+  const checked = topLevel(code).find((stage) => stage.name === 'Check');
+  if (checked && actionsOf(checked).sort().join(' ') !== 'release stage-production')
+    out.push(`Check runs for ${actionsOf(checked).join(' ')}, not release stage-production`);
   out.push(...approvalProblems(code));
+  return out;
+}
+
+/** The job's actions, and the steps each sends, as `<target> <step>` (T043). */
+const ACTIONS = [
+  'release',
+  'stage-production',
+  'rollback-dev',
+  'rollback-production',
+  'cleanup-dev',
+  'cleanup-production',
+] as const;
+const SENDS: Record<(typeof ACTIONS)[number], string[]> = {
+  release: [
+    'dev check',
+    'dev stage',
+    'dev switch',
+    'production check',
+    'production stage',
+    'production switch',
+  ],
+  'stage-production': ['production stage'],
+  'rollback-dev': ['dev rollback'],
+  'rollback-production': ['production rollback'],
+  'cleanup-dev': ['dev cleanup'],
+  'cleanup-production': ['production cleanup'],
+};
+
+/** The stages directly under `stages`, with what comes before their steps (`head`). */
+function topLevel(code: string) {
+  const all = stages(code);
+  return all
+    .filter((stage) => !all.some((other) => other.start < stage.start && stage.end <= other.end))
+    .map((stage) => {
+      const at = stage.body.search(/\n\s*(steps|stages) \{/);
+      return { ...stage, head: (at < 0 ? stage.body : stage.body.slice(0, at)).trim() };
+    });
+}
+/** The ACTION values a top-level stage's `when` names. */
+function actionsOf(stage: { head: string }): string[] {
+  return [...stage.head.matchAll(/environment name: 'ACTION', value: '([a-z-]+)'/g)].map(
+    (m) => m[1] ?? ''
+  );
+}
+/**
+ * What a run with ACTION=`action` sends, in order: each remote-step.sh step of each
+ * stage the action runs, as `<target> <step>`, the target the SSH credential bound
+ * nearest before it.
+ */
+function sendsFor(code: string, action: string): string[] {
+  const out: string[] = [];
+  for (const stage of topLevel(code)) {
+    if (!actionsOf(stage).includes(action)) continue;
+    for (const send of stage.body.matchAll(/remote-step\.sh "\$RELEASE" ([a-z]+)/g)) {
+      const before = stage.body.slice(0, send.index);
+      const targets = [...before.matchAll(/credentialsId: 'release-(dev|production)-ssh'/g)];
+      out.push(`${targets.at(-1)?.[1] ?? 'nowhere'} ${send[1]}`);
+    }
+  }
   return out;
 }
 
@@ -369,9 +465,16 @@ function approvalProblems(code: string): string[] {
   // Production's: its credentials, the release tag's check, a stage named for it.
   const production =
     /release-production|check-release-tag\.sh|stage\('[^']*(?:production|Release tag|Finish)[^']*'\)/gi;
+  // Outside it, only in a stage no release runs (ACTION=stage-production, a rollback,
+  // a cleanup: a person's own call, sending its one step).
+  const others = topLevel(code).filter(
+    (stage) =>
+      stage.name !== 'Approval' && actionsOf(stage).length && !actionsOf(stage).includes('release')
+  );
   for (const found of code.matchAll(production)) {
-    if (found.index < ask.end || found.index > approval.end)
-      out.push(`production's ${found[0]} outside the approval's branch`);
+    if (found.index > ask.end && found.index < approval.end) continue;
+    if (others.some((stage) => found.index >= stage.start && found.index < stage.end)) continue;
+    out.push(`production's ${found[0]} outside the approval's branch`);
   }
   return out;
 }
@@ -382,6 +485,12 @@ const contract = readFileSync(CONTRACT, 'utf8');
 describe('deploy/release/Jenkinsfile', () => {
   it('is thin, names what the contract does, and runs its stages in order', () => {
     expect(problems(jenkinsfile, contract)).toEqual([]);
+  });
+});
+
+describe('each ACTION sends its own steps, to its own server, and nothing else (T043)', () => {
+  it.each(ACTIONS)('%s', (action) => {
+    expect(sendsFor(jenkinsfile, action)).toEqual(SENDS[action]);
   });
 });
 
@@ -399,7 +508,7 @@ describe('the check itself', () => {
   it('refuses the dev stage before Check', () => {
     const moved = jenkinsfile.replace(dev, '\n').replace('  stages {\n', `  stages {${dev}`);
     expect(problems(moved, contract)).toContain(
-      'stages dev, Check, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish, not Check, dev, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish'
+      'stages dev, Check, stage-production, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish, rollback-dev, rollback-production, cleanup-dev, cleanup-production, not Check, stage-production, dev, dev checks, Approval, Ask the approvers, Release tag, production, production checks, keep or roll back, Finish, rollback-dev, rollback-production, cleanup-dev, cleanup-production'
     );
   });
 
@@ -591,8 +700,8 @@ describe('the check itself', () => {
     );
     expect(problems(unlocked, contract)).toContain('production is not under its lock');
     const script = swap(
-      "    stage('dev') {\n      steps {\n",
-      "    stage('dev') {\n      steps {\n        script {\n          echo 'x'\n        }\n"
+      "    stage('dev') {\n      when { environment name: 'ACTION', value: 'release' }\n      steps {\n",
+      "    stage('dev') {\n      when { environment name: 'ACTION', value: 'release' }\n      steps {\n        script {\n          echo 'x'\n        }\n"
     );
     expect(problems(script, contract)).toContain(
       'a script block that is not the answer to keep or roll back'
@@ -602,6 +711,46 @@ describe('the check itself', () => {
       "expression { currentBuild.result = 'SUCCESS' }"
     );
     expect(problems(result, contract)).toContain('a failure let through: currentBuild');
+  });
+
+  it('refuses a cleanup-production that also cleans up dev', () => {
+    const both = swap(
+      "      when { environment name: 'ACTION', value: 'cleanup-dev' }",
+      "      when {\n        anyOf {\n          environment name: 'ACTION', value: 'cleanup-dev'\n          environment name: 'ACTION', value: 'cleanup-production'\n        }\n      }"
+    );
+    expect(problems(both, contract)).toContain(
+      'ACTION=cleanup-production sends dev cleanup, production cleanup, not production cleanup'
+    );
+    const stray = swap(
+      "      when { environment name: 'ACTION', value: 'cleanup-production' }",
+      "      when { environment name: 'ACTION', value: 'cleanup-production' }\n      // stray"
+    ).replace(
+      /(stage\('cleanup-production'\)[\s\S]*?sh 'deploy\/release\/remote-step\.sh "\$RELEASE" cleanup'\n)/,
+      "$1            withCredentials([string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')]) {\n              sh 'deploy/release/remote-step.sh \"$RELEASE\" cleanup'\n            }\n"
+    );
+    expect(problems(stray, contract)).toContain(
+      'ACTION=cleanup-production sends production cleanup, dev cleanup, not production cleanup'
+    );
+  });
+
+  it('refuses a stage for every action, a rollback in the release, and a run archiving old reports', () => {
+    const always = swap(
+      "    stage('dev') {\n      when { environment name: 'ACTION', value: 'release' }\n",
+      "    stage('dev') {\n"
+    );
+    expect(problems(always, contract)).toContain('stage dev runs whatever ACTION is');
+    const back = swap(
+      '            sh \'deploy/release/remote-step.sh "$RELEASE" switch\'\n          }\n        }\n      }\n    }\n\n    // Smoke',
+      '            sh \'deploy/release/remote-step.sh "$RELEASE" switch\'\n            sh \'deploy/release/remote-step.sh "$RELEASE" rollback\'\n          }\n        }\n      }\n    }\n\n    // Smoke'
+    );
+    expect(problems(back, contract)).toContain('a rollback sent without its reason');
+    const stale = jenkinsfile.replace(
+      /(stage\('rollback-dev'\)[\s\S]*?)\n {8}\/\/ No Check[^\n]*\n {8}dir\('release-run'\) \{ deleteDir\(\) \}/,
+      '$1'
+    );
+    expect(problems(stale, contract)).toContain(
+      'stage rollback-dev archives what an earlier run left'
+    );
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {
