@@ -38,12 +38,16 @@ stub(
 /** A checkout and its origin: main at a commit naming release 99, and a PR's head. */
 const origin = join(scratch, 'origin.git');
 const checkout = join(scratch, 'checkout');
+// Never the caller's environment: inside a worktree's pre-push hook git exports
+// GIT_DIR and the like, and a git run with them acts on the repository being
+// pushed, not on the ones made here (an `init --bare` once made it bare).
 const git = (cwd: string, ...args: string[]) =>
   execFileSync('git', args, {
     cwd,
     encoding: 'utf8',
     env: {
-      ...process.env,
+      PATH: '/usr/bin:/bin',
+      HOME: scratch,
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example',
       GIT_COMMITTER_NAME: 'Test',
