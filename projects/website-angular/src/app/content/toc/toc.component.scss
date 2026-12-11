@@ -10,7 +10,7 @@
       background: #2d5a7b;
       color: white;
       border-radius: 4px;
-      font-size: 0.75rem;
+      font-size: var(--text-caption, 0.75rem);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -19,7 +19,7 @@
 
     h1 {
       margin: 8px 0;
-      font-size: 1.75rem;
+      font-size: var(--text-title, 1.75rem);
       color: var(--on-surface);
     }
 
@@ -51,7 +51,7 @@
         border: none;
         background: none;
         outline: none;
-        font-size: 0.95rem;
+        font-size: var(--text-body, 1rem);
         color: var(--on-surface);
 
         &::placeholder {
@@ -82,7 +82,7 @@
     .status-chip {
       padding: 5px 14px;
       border-radius: 4px;
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
       font-weight: 700;
       text-transform: uppercase;
       cursor: pointer;
@@ -133,7 +133,7 @@
   }
 
   .results-info {
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     color: var(--on-surface-variant);
     margin-bottom: 12px;
   }
@@ -178,7 +178,7 @@
   .toc-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
 
     th {
       text-align: left;
@@ -283,7 +283,7 @@
 
     .sub-indicator {
       color: var(--on-surface-variant);
-      font-size: 1rem;
+      font-size: var(--text-body, 1rem);
     }
   }
 
@@ -293,7 +293,7 @@
   }
 
   .species-name {
-    font-size: 0.8rem;
+    font-size: var(--text-small, 0.875rem);
     color: var(--on-surface-variant);
     font-style: italic;
   }
@@ -302,7 +302,7 @@
     display: inline-block;
     padding: 1px 6px;
     border-radius: 3px;
-    font-size: 0.7rem;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 700;
     text-transform: uppercase;
     width: fit-content;
@@ -319,7 +319,7 @@
   }
 
   .doi-link {
-    font-size: 0.8rem;
+    font-size: var(--text-small, 0.875rem);
     color: var(--primary);
     text-decoration: none;
 
@@ -358,7 +358,7 @@
 @media (max-width: 768px) {
   .toc-page {
     .toc-table {
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
 
       th,
       td {

@@ -6,7 +6,7 @@
   margin-bottom: 28px;
 
   p {
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     line-height: 1.7;
     color: var(--primary);
     margin: 0;
@@ -19,7 +19,7 @@
 }
 
 .summary {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
   opacity: 0.6;
   margin-bottom: 24px;
@@ -74,13 +74,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 18px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 600;
   color: var(--primary);
   margin: 0 0 12px;
 
   .count {
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     background: var(--primary);
     color: var(--on-primary);
@@ -102,14 +102,14 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
 }
 
 thead th {
   text-align: left;
   padding: 10px 16px;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--primary);
@@ -198,7 +198,7 @@ tbody {
 
   .doc-subtitle {
     display: block;
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 400;
     opacity: 0.5;
     margin-top: 2px;
@@ -217,7 +217,7 @@ td.doc-links {
   gap: 4px;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   letter-spacing: 0.03em;
   text-decoration: none;
@@ -293,16 +293,16 @@ td.doc-links {
 
 @media (max-width: 768px) {
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 
   .topic-title {
-    font-size: 16px;
+    font-size: var(--text-body, 1rem);
   }
 
   thead th,
   tbody td {
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
   }
 }

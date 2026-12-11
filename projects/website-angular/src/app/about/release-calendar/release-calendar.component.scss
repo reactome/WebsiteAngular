@@ -61,7 +61,7 @@
   padding-top: 8px;
 
   span {
-    font-size: 18px;
+    font-size: var(--text-subheading, 1.125rem);
     font-weight: 700;
     color: var(--primary);
     opacity: 0.85;
@@ -142,13 +142,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   color: var(--primary);
 }
 
 .date {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
   opacity: 0.6;
 
@@ -159,7 +159,7 @@
 
 .latest-badge,
 .upcoming-badge {
-  font-size: 10px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -200,7 +200,7 @@
   }
 
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 }
 

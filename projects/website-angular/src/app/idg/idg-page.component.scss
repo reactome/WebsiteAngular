@@ -93,7 +93,7 @@
 
   .stid {
     display: block;
-    font-size: 0.75rem;
+    font-size: var(--text-caption, 0.75rem);
     color: var(--mat-sys-on-surface-variant, #666);
   }
 
@@ -108,11 +108,11 @@
 
 .provenance {
   margin-top: 2rem;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--mat-sys-on-surface-variant, #555);
 
   h3 {
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
     margin-bottom: 0.25rem;
   }
 
@@ -158,13 +158,13 @@
 
 .quiet {
   margin: 0.25rem 0 0;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--mat-sys-on-surface-variant, #667);
 }
 
 .failed {
   color: var(--mat-sys-error, #b3261e);
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 // The score distribution: bars for kept buckets, faded for dropped ones. Plain
@@ -213,7 +213,7 @@
 
 .more {
   margin-top: 0.75rem;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 // Significance against how well studied. Points are positioned elements rather
@@ -224,7 +224,7 @@
 
   figcaption {
     max-width: 46rem;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
     color: var(--mat-sys-on-surface-variant, #556);
     margin-bottom: 0.5rem;
   }
@@ -268,7 +268,7 @@
       position: absolute;
       top: 0.25rem;
       left: 0.4rem;
-      font-size: 0.7rem;
+      font-size: var(--text-caption, 0.75rem);
       color: var(--mat-sys-on-surface-variant, #667);
     }
   }
@@ -278,7 +278,7 @@
     align-items: center;
     gap: 0.5rem;
     margin-top: 0.35rem;
-    font-size: 0.75rem;
+    font-size: var(--text-caption, 0.75rem);
     color: var(--mat-sys-on-surface-variant, #667);
 
     .scale {
@@ -308,7 +308,7 @@
   text-align: center;
   border-radius: 50%;
   background: var(--mat-sys-outline-variant, #e0e0e0);
-  font-size: 0.7rem;
+  font-size: var(--text-caption, 0.75rem);
   cursor: help;
 }
 
@@ -320,7 +320,7 @@
 
   figcaption {
     font-weight: 600;
-    font-size: 0.9375rem;
+    font-size: var(--text-body, 1rem);
     margin-bottom: 0.4rem;
   }
 
@@ -374,7 +374,7 @@
     position: absolute;
     top: 0.25rem;
     left: 0.4rem;
-    font-size: 0.7rem;
+    font-size: var(--text-caption, 0.75rem);
     color: var(--mat-sys-on-surface-variant, #667);
     z-index: 1;
   }
@@ -383,7 +383,7 @@
     display: flex;
     justify-content: space-between;
     margin-top: 0.3rem;
-    font-size: 0.75rem;
+    font-size: var(--text-caption, 0.75rem);
     color: var(--mat-sys-on-surface-variant, #667);
 
     span:only-child {
@@ -398,7 +398,7 @@
     margin: 0.5rem 0 0;
     padding: 0;
     list-style: none;
-    font-size: 0.75rem;
+    font-size: var(--text-caption, 0.75rem);
 
     .dot {
       display: inline-block;
@@ -424,7 +424,7 @@
   justify-content: flex-end;
   gap: 0.75rem;
   margin-top: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: var(--text-small, 0.875rem);
 
   select {
     font: inherit;
@@ -453,14 +453,14 @@
   }
 
   tr.detail h3 {
-    font-size: 0.9375rem;
+    font-size: var(--text-body, 1rem);
     margin: 0.5rem 0 0.25rem;
   }
 
   .summation {
     max-width: 60rem;
     margin: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
     // The text carries its own paragraph breaks now that the markup is gone.
     white-space: pre-line;
   }
@@ -470,7 +470,7 @@
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
 
     li {
       padding-left: calc(var(--depth) * 1.25rem);
@@ -482,7 +482,7 @@
 // supporting evidence for the table, not the point of the page.
 .interactors {
   margin-top: 1rem;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 
   summary {
     cursor: pointer;
@@ -513,7 +513,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.2rem;
-  font-size: 0.8125rem;
+  font-size: var(--text-small, 0.875rem);
 
   mat-icon {
     font-size: 1rem;

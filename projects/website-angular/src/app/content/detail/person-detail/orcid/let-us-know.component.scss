@@ -1,7 +1,7 @@
 @use 'orcid-dialog';
 
 .orcid-let-us-know h2 {
-  font-size: 1.05rem;
+  font-size: var(--text-body, 1rem);
   line-height: 1.4;
 }
 

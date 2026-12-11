@@ -23,7 +23,7 @@ $sidebar-width: 320px;
   border-radius: $border-radius;
   background: none;
   color: var(--on-surface);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
   margin-bottom: 12px;
 
@@ -64,7 +64,7 @@ $sidebar-width: 320px;
 
   h3 {
     margin: 0;
-    font-size: 0.95rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     color: var(--on-surface);
   }
@@ -91,7 +91,7 @@ $sidebar-width: 320px;
     border: none;
     background: none;
     outline: none;
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     color: var(--on-surface);
     min-width: 0;
 
@@ -176,7 +176,7 @@ $sidebar-width: 320px;
   display: flex;
   align-items: baseline;
   gap: 4px;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
   text-align: left;
   min-width: 0;
 }
@@ -190,7 +190,7 @@ $sidebar-width: 320px;
 
 .node-count {
   color: #999;
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   flex-shrink: 0;
   background: none;
   border: none;
@@ -220,14 +220,14 @@ $sidebar-width: 320px;
 
   h1 {
     margin: 0;
-    font-size: 1.6rem;
+    font-size: var(--text-title, 1.75rem);
     color: var(--on-surface);
     font-family: 'Roboto Mono', monospace;
   }
 
   .instance-count {
     color: var(--on-surface-variant);
-    font-size: 0.9rem;
+    font-size: var(--text-small, 0.875rem);
   }
 }
 
@@ -248,7 +248,7 @@ $sidebar-width: 320px;
   padding: 10px 20px;
   border: none;
   background: none;
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   color: var(--on-surface-variant);
   cursor: pointer;
@@ -272,7 +272,7 @@ $sidebar-width: 320px;
   margin-bottom: $spacing;
 
   h2 {
-    font-size: 1rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     color: var(--on-surface-variant);
     text-transform: uppercase;
@@ -285,7 +285,7 @@ $sidebar-width: 320px;
 }
 
 .section-desc {
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
   margin: 0 0 12px;
 }
@@ -295,7 +295,7 @@ $sidebar-width: 320px;
   border: 1px solid rgba(0, 0, 0, 0.15);
   border-radius: 4px;
   padding: 2px 8px;
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   color: var(--primary);
   cursor: pointer;
   text-transform: none;
@@ -318,7 +318,7 @@ $sidebar-width: 320px;
 .attr-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 
   th {
     text-align: left;
@@ -363,7 +363,7 @@ $sidebar-width: 320px;
 
 .attr-name {
   font-family: 'Roboto Mono', monospace;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface);
 }
 
@@ -377,7 +377,7 @@ $sidebar-width: 320px;
   text-align: center;
   padding: 1px 6px;
   border-radius: 3px;
-  font-size: 0.75rem;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   font-family: 'Roboto Mono', monospace;
   background: rgba(0, 0, 0, 0.06);
@@ -418,7 +418,7 @@ $sidebar-width: 320px;
 }
 
 .attr-origin {
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 // --- Back button ---
@@ -433,7 +433,7 @@ $sidebar-width: 320px;
   border-radius: 6px;
   background: none;
   color: var(--on-surface);
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
   transition: all 0.15s ease;
 
@@ -458,7 +458,7 @@ $sidebar-width: 320px;
 }
 
 .entries-count {
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
 }
 
@@ -469,7 +469,7 @@ $sidebar-width: 320px;
 .entries-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 
   th {
     text-align: left;
@@ -543,7 +543,7 @@ $sidebar-width: 320px;
   border-radius: 6px;
   background: none;
   color: var(--on-surface);
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: pointer;
   transition: all 0.15s ease;
 
@@ -619,7 +619,7 @@ $sidebar-width: 320px;
 .instructions {
   margin-top: $spacing;
   color: var(--on-surface-variant);
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.6;
 
   hr {

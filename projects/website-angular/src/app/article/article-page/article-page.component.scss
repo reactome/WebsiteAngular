@@ -21,13 +21,13 @@ $max-content-width: 1200px;
   color: var(--on-surface);
 
   h1 {
-    font-size: 2.5rem;
+    font-size: var(--text-display, 2.5rem);
     font-weight: 700;
     margin-bottom: $spacing-unit;
   }
 
   p {
-    font-size: 1.125rem;
+    font-size: var(--text-subheading, 1.125rem);
     color: var(--on-surface-variant);
     max-width: 600px;
     margin: 0 auto;
@@ -53,7 +53,7 @@ $max-content-width: 1200px;
 
   p {
     margin-top: $spacing-unit;
-    font-size: 1rem;
+    font-size: var(--text-body, 1rem);
   }
 }
 
@@ -106,7 +106,7 @@ $max-content-width: 1200px;
     margin-bottom: calc($spacing-unit / 2);
 
     time {
-      font-size: 0.875rem;
+      font-size: var(--text-small, 0.875rem);
       color: var(--on-surface-variant);
     }
   }
@@ -122,14 +122,14 @@ $max-content-width: 1200px;
       background: var(--primary);
       color: var(--on-primary);
       border-radius: 12px;
-      font-size: 0.7rem;
+      font-size: var(--text-caption, 0.75rem);
       text-transform: uppercase;
       font-weight: 600;
     }
   }
 
   h2 {
-    font-size: 1.25rem;
+    font-size: var(--text-subheading, 1.125rem);
     font-weight: 600;
     margin: calc($spacing-unit / 2) 0;
     line-height: 1.3;
@@ -145,7 +145,7 @@ $max-content-width: 1200px;
   }
 
   .excerpt {
-    font-size: 0.9375rem;
+    font-size: var(--text-body, 1rem);
     color: var(--on-surface-variant);
     line-height: 1.5;
     margin-bottom: $spacing-unit;
@@ -172,7 +172,7 @@ $max-content-width: 1200px;
     color: var(--primary);
     text-decoration: none;
     font-weight: 600;
-    font-size: 0.9375rem;
+    font-size: var(--text-body, 1rem);
     margin-top: auto;
     padding: 8px 0;
 
@@ -212,11 +212,11 @@ $max-content-width: 1200px;
 
   .page-header {
     h1 {
-      font-size: 1.75rem;
+      font-size: var(--text-title, 1.75rem);
     }
 
     p {
-      font-size: 1rem;
+      font-size: var(--text-body, 1rem);
     }
   }
 
