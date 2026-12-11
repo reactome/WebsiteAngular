@@ -43,10 +43,26 @@
     padding: 8px 0;
   }
 
+  // Full width: the column aligns its children to the start, and a frame
+  // shrunk to its content would give the viewer's 100% nothing to fill.
+  .structure-frame {
+    position: relative;
+    width: 100%;
+  }
+
   .structure-container {
     width: 100%;
     position: relative;
     height: 220px;
+  }
+
+  // Over the viewer's box while it loads, so the box's height is the page's
+  // from the first frame to the last.
+  .viewer-loading {
+    position: absolute;
+    inset: 0;
+    justify-content: center;
+    padding: 0;
   }
 }
 

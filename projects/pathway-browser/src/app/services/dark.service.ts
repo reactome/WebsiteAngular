@@ -13,7 +13,11 @@ export class DarkService {
 
     effect(() => {
       const value = this.isDark();
-      localStorage.setItem('is-dark', JSON.stringify(value));
+      try {
+        localStorage.setItem('is-dark', JSON.stringify(value));
+      } catch {
+        // Storage refused (blocked or full): the theme holds for this page only.
+      }
       if (value) this._body?.classList.add('dark');
       else this._body?.classList.remove('dark');
     });
@@ -23,7 +27,12 @@ export class DarkService {
     //   if (e.key === 'is-dark') this.isDark = JSON.parse(e.newValue || 'false');
     // });
 
-    const localValue = localStorage.getItem('is-dark');
+    let localValue: string | null = null;
+    try {
+      localValue = localStorage.getItem('is-dark');
+    } catch {
+      // Storage refused: the reader's system preference decides, below.
+    }
     if (localValue) this.isDark.set(JSON.parse(localValue) === true);
     else if (window.matchMedia('(prefers-color-scheme)').media !== 'not all') {
       this.isDark.set(window.matchMedia('(prefers-color-scheme: dark)').matches);
