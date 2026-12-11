@@ -15,7 +15,8 @@ on one line: `deploy/release/check-release.sh` and `deploy/release/upload-files.
 (each step sent to a server, polling `status` for the long ones),
 `deploy/release/release-checks.sh` (`tools/release-check/smoke.ts`, `npm run e2e:release`
 and the external-link report, in Playwright's image), `deploy/release/check-release-tag.sh`
-(the release tag, after the approval), and the load test's script once the
+(the release tag, after the approval), `deploy/release/production-checks.sh` (what a
+failed check on production does), `deploy/release/finish.sh` (what is left, printed), and the load test's script once the
 load test is taken up (deferred, spec.md User Story 4). A stage
 that needs more than a line of shell gets a script instead. The run's own folder,
 `release-run`, is emptied as its Check stage begins, so nothing an earlier run left is
@@ -73,6 +74,11 @@ Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file)
    report (unstable at worst).
 8. **Finish**: the edge-cache purge and warming printed for a person. No mail: the run's
    page holds its result.
+
+Stage 7's question, keep or roll back, is asked only when the release checks failed; it
+is the approvers' (the same group, 72 hours), and unanswered the run ends with the release
+serving. The smoke tests' rollback and the one answered are `production-checks.sh`'s: the
+Jenkinsfile sends no rollback of its own.
 
 No stage after 4 runs without the approval: stages 5 to 8 are inside the Approval stage,
 after its question; the Jenkinsfile spec holds this. The Check stage refuses an empty
