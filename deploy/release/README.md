@@ -446,6 +446,13 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
 - [`finish.sh`](finish.sh), the Finish stage: prints what is left for a person (the edge
   cache purged, then warmed with `tools/content-node/warm.ts` at the release, then the
   two cleanups once the release is judged good). It sends no mail and does none of it.
+- `ACTION` picks the stages, each top-level stage's `when` naming the actions it runs for:
+  `release` runs all of the above; `stage-production` runs Check and then sends `stage`
+  alone to production (days ahead: it changes nothing that serves, so no approval);
+  `rollback-dev`, `rollback-production`, `cleanup-dev` and `cleanup-production` each send
+  their one step to their one server under its lock, by `RELEASE` alone, and nothing
+  else (no Check: each empties the run's folder itself). The server refuses a rollback
+  or cleanup of a release that is not its last switch's.
 
 A stage that needs more than a line of shell gets a script instead;
 [`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's

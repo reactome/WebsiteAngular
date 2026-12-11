@@ -80,6 +80,22 @@ is the approvers' (the same group, 72 hours), and unanswered the run ends with t
 serving. The smoke tests' rollback and the one answered are `production-checks.sh`'s: the
 Jenkinsfile sends no rollback of its own.
 
+## Stages for the other actions
+
+Each top-level stage's `when` names the `ACTION` values it runs for, and nothing else.
+
+| `ACTION`              | Runs                                              |
+| --------------------- | ------------------------------------------------- |
+| `release`             | stages 1 to 8 above                               |
+| `stage-production`    | Check (stage 1), then `stage` alone to production |
+| `rollback-dev`        | `rollback` alone to dev                           |
+| `rollback-production` | `rollback` alone to production                    |
+| `cleanup-dev`         | `cleanup` alone to dev                            |
+| `cleanup-production`  | `cleanup` alone to production                     |
+
+Each sends under its server's lock, and a run without Check empties `release-run` itself.
+The Jenkinsfile spec holds each action to its row.
+
 No stage after 4 runs without the approval: stages 5 to 8 are inside the Approval stage,
 after its question; the Jenkinsfile spec holds this. The Check stage refuses an empty
 approvers' group, which would open the question to anyone who can run the job.

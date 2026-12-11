@@ -34,7 +34,16 @@ pipeline {
   stages {
     // After the release's last step, which publishes its download folder: the
     // checks, then the release's files uploaded and the manifests written.
+    // ACTION picks the stages: release runs Check, dev, its checks and, approved,
+    // production; stage-production runs Check and production's stage alone; each
+    // rollback and cleanup sends its one step to its one server, nothing else.
     stage('Check') {
+      when {
+        anyOf {
+          environment name: 'ACTION', value: 'release'
+          environment name: 'ACTION', value: 'stage-production'
+        }
+      }
       steps {
         // Nothing an earlier run left is archived as this run's.
         dir('release-run') { deleteDir() }
@@ -53,7 +62,26 @@ pipeline {
       }
     }
 
+    // Days ahead of the release (ACTION=stage-production): production staged, what
+    // serves untouched (a stage changes nothing that serves). No approval: the
+    // switch, on the day, is the release's.
+    stage('stage-production') {
+      when { environment name: 'ACTION', value: 'stage-production' }
+      steps {
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+          }
+        }
+      }
+    }
+
     stage('dev') {
+      when { environment name: 'ACTION', value: 'release' }
       steps {
         lock(resource: 'release-dev') {
           withCredentials([
@@ -73,6 +101,7 @@ pipeline {
     // approval. The external-link report is a person's to read, so it can mark the
     // run unstable but never fail it.
     stage('dev checks') {
+      when { environment name: 'ACTION', value: 'release' }
       steps {
         withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
           sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
@@ -89,6 +118,7 @@ pipeline {
     // aborted ends here, production untouched. The approvers' group is a
     // credential; the question waits 72 hours, then the run ends.
     stage('Approval') {
+      when { environment name: 'ACTION', value: 'release' }
       stages {
         stage('Ask the approvers') {
           steps {
@@ -196,6 +226,78 @@ pipeline {
             withCredentials([string(credentialsId: 'release-production-site', variable: 'SITE')]) {
               sh 'deploy/release/finish.sh "$RELEASE"'
             }
+          }
+        }
+      }
+    }
+
+    // A person's own call, by RELEASE alone (COMMIT is not read): back to what
+    // served before the last switch, or the releases before the one serving
+    // removed once it is judged good. The server refuses either for a release
+    // that is not its last switch's.
+    stage('rollback-dev') {
+      when { environment name: 'ACTION', value: 'rollback-dev' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" rollback'
+          }
+        }
+      }
+    }
+
+    stage('rollback-production') {
+      when { environment name: 'ACTION', value: 'rollback-production' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" rollback'
+          }
+        }
+      }
+    }
+
+    stage('cleanup-dev') {
+      when { environment name: 'ACTION', value: 'cleanup-dev' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" cleanup'
+          }
+        }
+      }
+    }
+
+    stage('cleanup-production') {
+      when { environment name: 'ACTION', value: 'cleanup-production' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" cleanup'
           }
         }
       }

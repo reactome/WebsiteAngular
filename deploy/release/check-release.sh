@@ -5,8 +5,9 @@
 #
 #     check-release.sh <release> <commit>
 #
-# ACTION, the job's parameter, must be `release`: the job's other actions
-# (data-model.md) are spec 035 T043's, and until then refused here.
+# ACTION, the job's parameter, must be `release` or `stage-production` (production
+# staged days ahead: the same checks, and the same files and manifests uploaded);
+# the job's other actions (rollbacks, cleanups) run no Check, and are refused here.
 #
 # Run from a checkout of this repository whose `origin` is the public one (the
 # job's own workspace), after the release's last step has published its download
@@ -41,9 +42,9 @@ commit="$2"
 [[ $release =~ ^[1-9][0-9]{0,3}$ ]] || usage "RELEASE $release is not a release number"
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || usage 'COMMIT is not 40 lower-case hex characters'
 case "${ACTION:-}" in
-  release) ;;
-  stage-production | rollback-dev | rollback-production | cleanup-dev | cleanup-production)
-    usage "ACTION ${ACTION} is not built yet (spec 035 T043)" ;;
+  release | stage-production) ;;
+  rollback-dev | rollback-production | cleanup-dev | cleanup-production)
+    usage "ACTION ${ACTION} runs no Check" ;;
   *) usage "ACTION ${ACTION:-} is not one of the job's actions" ;;
 esac
 DOWNLOAD_SITE="${DOWNLOAD_SITE:-https://download.reactome.org}"
