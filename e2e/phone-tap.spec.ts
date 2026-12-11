@@ -5,6 +5,7 @@ import {
   DIAGRAM_NAME,
   OVERVIEW_LEAF,
   overviewLeaf,
+  overviewPlace,
   divider,
   drag,
   emptySpot,
@@ -207,11 +208,22 @@ for (const { name: screen, use } of PHONES) {
       await expect(share).not.toBeFocused();
     });
 
-    test('a tap on a pathway of the overview selects it and raises the sheet', async ({ page }) => {
+    test('a tap on a pathway of the overview selects it, raises the sheet and keeps it in view', async ({
+      page,
+    }) => {
       const cell = await overviewLeaf(page);
       await page.touchscreen.tap(cell.x, cell.y);
       await expect.poll(() => selected(page)).toBe(OVERVIEW_LEAF);
       await expect(divider(page)).toHaveAttribute('aria-valuetext', 'Half height');
+      // The map drawn again in the space the sheet left, the pathway on it
+      // (T046): drawn for the space it had, the map ran on under the sheet.
+      const sheetTop = (await divider(page).boundingBox())?.y ?? 0;
+      await expect
+        .poll(async () => {
+          const place = await overviewPlace(page, OVERVIEW_LEAF);
+          return place.mapBottom <= sheetTop + 1 && place.bottom <= place.mapBottom;
+        })
+        .toBe(true);
       // Still selected once what is known of it has loaded.
       await expect(summary(page)).toBeVisible();
       expect(selected(page)).toBe(OVERVIEW_LEAF);
