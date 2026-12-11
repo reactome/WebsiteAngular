@@ -64,12 +64,16 @@ writeFileSync(
   join(workspace, '.github/workflows/release-verification.yml'),
   `jobs:\n  verify:\n    container:\n      image: ${IMAGE}\n`
 );
+// Never the caller's environment: inside a worktree's pre-push hook git exports
+// GIT_DIR and the like, and a git run with them would commit to, and reset, the
+// repository being pushed rather than the one made here.
 const git = (...args: string[]) =>
   execFileSync('git', args, {
     cwd: workspace,
     encoding: 'utf8',
     env: {
-      ...process.env,
+      PATH: '/usr/bin:/bin',
+      HOME: scratch,
       GIT_AUTHOR_NAME: 'Test',
       GIT_AUTHOR_EMAIL: 'test@example',
       GIT_COMMITTER_NAME: 'Test',
