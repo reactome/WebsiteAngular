@@ -1,0 +1,138 @@
+# Contract: what a page's head carries, the robots file and the sitemap
+
+What the server sends for each kind of address, before any script runs, and what
+the site keeps current as a reader moves around without a reload. `ORIGIN` is
+the deployment's public origin (the public site's address on production; each
+deployment's own elsewhere, so a test site's canonical addresses never name the
+public site). Values are HTML-escaped where they are inserted.
+
+## The head, by kind of address
+
+| Address                                                       | `<title>`                                         | description                                                                         | picture                                               | canonical                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
+| `/`                                                           | `Reactome Pathway Knowledgebase`                  | the site's description (below)                                                      | default card                                          | `ORIGIN/`                                                 |
+| a content page (`/about/…`, `/documentation/…`, news, …)      | `pageTitle(title, section)`, as the tab shows now | the page's `description` frontmatter if any, else its first paragraph as plain text | default card                                          | `ORIGIN/<path>`, no trailing slash, legacy paths resolved |
+| a route with a fixed `title` (`/download-data`, `/idg`, …)    | `pageTitle(route title)`                          | the site's description                                                              | default card                                          | `ORIGIN/<path>`                                           |
+| `/content/detail/<stId>` (event, entity)                      | `pageTitle("<displayName> (<stId>)")`             | the summation, plain text, cut at a word at about 160 characters                    | the diagram card for a pathway with one; else default | `ORIGIN/content/detail/<stId>`                            |
+| `/content/detail/<dbId>` or a legacy form                     | as for its stable id                              | as for its stable id                                                                | as for its stable id                                  | the stable id's address (constitution IV)                 |
+| `/PathwayBrowser/<stId>` (query ignored)                      | `pageTitle(displayName, "Pathway Browser")`       | as the detail page                                                                  | as the detail page                                    | `ORIGIN/PathwayBrowser/<stId>`                            |
+| `/content/query?q=…`, `/PathwayBrowser` without an id, others | the route's title or the site's                   | the site's description                                                              | default card                                          | the path without the query                                |
+| an address that is not a page                                 | `pageTitle("Page not found")`                     | none                                                                                | none                                                  | none; status 404, `noindex`                               |
+
+`pageTitle` is `projects/website-angular/src/utils/page-title.ts`'s, so the
+server and the tab never disagree. The site's description is one sentence, kept
+in one place, read by both the server and the site:
+
+> Reactome is a free, open-source, curated and peer-reviewed pathway database,
+> with tools to visualise, interpret and analyse pathway knowledge.
+
+## The tags
+
+```html
+<title>…</title>
+<meta name="description" content="…" />
+<link rel="canonical" href="…" />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="Reactome" />
+<meta property="og:title" content="…" />
+<!-- the title without " · Reactome" -->
+<meta property="og:description" content="…" />
+<meta property="og:url" content="…" />
+<!-- the canonical address -->
+<meta property="og:image" content="…" />
+<!-- absolute; PNG or JPEG -->
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="…" />
+<meta name="twitter:card" content="summary_large_image" />
+<script type="application/ld+json">
+  …
+</script>
+<!-- home page and pathways only -->
+```
+
+Twitter's own title, description and picture tags are not added: its cards read
+the Open Graph tags when its own are missing.
+
+## Pictures
+
+- **Default card**: `assets/share/reactome-card.png`, 1200 × 630, the Reactome
+  logo on the site's background, made by a script from the committed logo files
+  (as spec 036's icons are).
+- **A pathway's card**: a PNG of the pathway's diagram or illustration at most
+  1200 px wide, from the source research R8 settles. Link-card readers do not
+  read SVG, and give up within a few seconds, so the picture must already exist
+  or come back quickly.
+
+## Structured description (Bioschemas, research R7)
+
+Home page, `DataCatalog` (profile `0.3-RELEASE-2019_07_01`):
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "DataCatalog",
+  "dct:conformsTo": "https://bioschemas.org/profiles/DataCatalog/0.3-RELEASE-2019_07_01",
+  "@id": "ORIGIN/",
+  "name": "Reactome",
+  "description": "<the site's description>",
+  "url": "ORIGIN/",
+  "keywords": ["pathways", "reactions", "biological processes", "systems biology"],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "provider": { "@type": "Organization", "name": "Reactome", "url": "ORIGIN/" },
+  "dataset": { "@type": "Dataset", "name": "Reactome pathways", "url": "ORIGIN/PathwayBrowser" }
+}
+```
+
+A pathway's page, `Dataset` (profile `1.0-RELEASE`):
+
+```json
+{
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  "dct:conformsTo": "https://bioschemas.org/profiles/Dataset/1.0-RELEASE",
+  "@id": "ORIGIN/content/detail/<stId>",
+  "identifier": "<stId>",
+  "name": "<displayName>",
+  "description": "<summation, plain text, at least 50 characters>",
+  "url": "ORIGIN/content/detail/<stId>",
+  "keywords": ["pathway", "<species name>"],
+  "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "version": "<release number>",
+  "isPartOf": { "@type": "DataCatalog", "@id": "ORIGIN/", "name": "Reactome" },
+  "creator": { "@type": "Organization", "name": "Reactome" },
+  "citation": "<the pathway's literature references' DOIs or PubMed addresses, where it has any>"
+}
+```
+
+The `@context` also maps `dct` to `http://purl.org/dc/terms/`. A summary shorter
+than the profile's 50 characters is followed by the object's species and type
+("A pathway in Homo sapiens") so the field is still valid. Reactions and other
+objects get no structured description in this spec.
+
+## robots.txt
+
+On the production profile only:
+
+```text
+User-agent: *
+Allow: /
+Sitemap: ORIGIN/sitemap.xml
+```
+
+The named AI and SEO crawlers stay refused by nginx (`block-ai-crawlers.conf`),
+as now, whatever the file says. Every other deployment keeps today's file
+(`Disallow: /`), unchanged.
+
+## sitemap.xml
+
+On the production profile only (elsewhere, 404). A sitemap index naming:
+
+- `sitemap-pages.xml`: every content page and every route with a fixed title,
+  at its canonical address, with `lastmod` from the content's date where it has
+  one;
+- `sitemap-events-<n>.xml`: the stable-id detail page of every pathway and
+  reaction in the species covered (spec Assumptions), at most 50,000 addresses
+  and 50 MB per file, with the release's date as `lastmod`.
+
+Every address listed answers 200, and none is a database id.

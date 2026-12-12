@@ -1,0 +1,221 @@
+# Tasks: Accessibility, search and sharing, and error pages
+
+**Input**: Design documents from `specs/038-site-quality/`
+
+**Prerequisites**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/), [quickstart.md](quickstart.md)
+
+**Tests**: requested. Story 1 is a test, and every task's new check is seen failing first (constitution III).
+
+## Format: `[ID] [P?] [Story] [When] Description`
+
+- **[P]**: can run in parallel (different files, no dependencies on incomplete tasks)
+- **[Story]**: US1 accessibility, US2 search and sharing, US3 error pages
+- **[When]**: **before** = safe to land before release 99 reaches the public site
+  (17–18 Dec 2026): tests, measurements and documents only, changing nothing a
+  reader sees. **after** = waits until the release is out.
+
+Every task is one pull request, reviewed adversarially before merging, and ticks
+itself here with its PR number in the same pull request. A task that changes
+every page (marked **all pages**) runs the full end-to-end suite and attaches
+before-and-after screenshots of the page list, at both widths, for the user.
+
+## Phase 1: Setup
+
+- [x] T001 [before] Measure: the axe sample, the served HTML, the robots file, the
+      rendering, the Bioschemas profiles and the error states on the beta site
+      (research R1 to R9). **Done (this PR)**.
+- [ ] T002 [before] Check what the public deployment answers for `/robots.txt`
+      once release 99's build is on it (research R5): on the release server, and on
+      the public server through its own origin, never through the public address
+      from this host. Record the outcome here in one line, without host names. If it
+      is the build's `Disallow: /`, T003 is release-blocking.
+- [ ] T003 [US2] [before, only if T002 finds the build's file] Serve `/robots.txt`
+      by profile in `projects/website-angular/src/scripts/serve-prod.js`: on
+      `SITE_PROFILE=production`, `User-agent: *` / `Allow: /` (no `Sitemap` line until
+      T022); every other profile, today's `public/robots.txt`, byte for byte. Test in
+      `serve-prod.spec.ts` for both profiles; prove it fails by serving the build's
+      file on production. One file, no page changes, so safe before the release.
+
+## Phase 2: Foundational, the accessibility harness (blocks US1's fixes)
+
+- [ ] T004 [US1] [before] Add `@axe-core/playwright` (and its `axe-core`) as dev
+      dependencies; diff `package-lock.json` at every depth (no other version moves).
+      Write `e2e/accessibility/pages.ts`, the page list of
+      [contracts/accessibility-check.md](contracts/accessibility-check.md), and a
+      check that every route in `app.routes.ts` and the Pathway Browser's routes is
+      listed or named as a redirect. Record the recordings the new pages need
+      (`npm run e2e:record`, against the local backend, placeholder people), and
+      `npm run check:har`.
+- [ ] T005 [US1] [before] Write `e2e/accessibility/check.spec.ts`: for each page
+      and view, wait for its `ready` element (fail if it never shows, never report an
+      empty page as clean), run axe with the WCAG 2.0/2.1 A and AA and 2.2 AA tags,
+      and compare with `e2e/accessibility/known-problems.json` both ways. Write
+      `update-known.ts` (refuses a rise without `--allow-rise "<reason>"`). Generate
+      the first list from a run, with DeltaSignal's problems under their own key and
+      reason. Add the list's total to `scripts/check-baseline-totals.mjs`. Prove it
+      fails: a nameless button (rise), and one known problem fixed without updating
+      (fall). Comment in the spec what axe cannot see. Record it **auto** in
+      `RELEASE-TESTING.md` and `CURATOR-REPORT.md`.
+- [ ] T006 [US1] [before] Write `e2e/keyboard.spec.ts` (contract's last
+      section). What fails today is listed in the test as known gaps, by control, and
+      each fix in T011 removes its gap; a gap that starts passing fails the test until
+      removed, as the known list does. Prove it fails with `outline: none` on the
+      header menus' focus.
+
+**Checkpoint**: the check and the keyboard test are in the suite; nothing a reader
+sees has changed. Everything below waits for the release.
+
+## Phase 3: User Story 1 - Readers using assistive technology (Priority: P1) 🎯 MVP
+
+**Goal**: the known-problems list at zero, except problems recorded with a reason.
+
+**Independent test**: quickstart §1, first two items; the list's total falls in each PR.
+
+- [ ] T007 [P] [US1] [after] [all pages] Target size (WCAG 2.2, 2.5.8): the
+      footer's links (41 elements on every page, research R2), the detail page's
+      extra links, and whatever else the check lists, given 24 × 24 px targets or
+      spacing, within the type scale.
+- [ ] T008 [P] [US1] [after] Names and labels: controls and images the check lists
+      as nameless (`button-name`, `link-name`, `image-alt`, `aria-*-name`,
+      `label`), across the website and the Pathway Browser.
+- [ ] T009 [P] [US1] [after] [all pages] Contrast, light theme
+      (`color-contrast`, `link-in-text-block`): links in running text told apart by
+      more than colour (an underline), and the colours the check lists.
+- [ ] T010 [P] [US1] [after] [all pages] Contrast, dark theme: the same rules in
+      the dark views.
+- [ ] T011 [US1] [after] Keyboard and focus: the keyboard test's known gaps, and
+      the check's `nested-interactive`, `scrollable-region-focusable` and
+      focus-order problems (the API pages' 126 nested controls, research R2).
+- [ ] T012 [P] [US1] [after] Landmarks and headings: `region`, `landmark-*`,
+      `heading-order`, `page-has-heading-one`, `list`/`listitem` and the rest of the
+      structural rules the check lists.
+- [ ] T013 [US1] [after] What is left: each remaining problem fixed or given a
+      reason in the known list (DeltaSignal's, third-party widgets'), and research.md
+      updated with the final counts. The list holds nothing without a reason.
+
+## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
+
+**Goal**: the page as first sent carries its own head; robots and sitemap on the
+public site; 404 for non-pages.
+
+**Independent test**: quickstart §1 (the head) and §2.
+
+- [ ] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
+      for 20 pathways (diagrams and illustrations, small and large), the render
+      service's PNG at `maxSize=1200` on the beta site, spaced: time to first byte
+      cold and warm, and size. Decide between it and a pre-made release figure;
+      record the decision in research R8. Measurement only.
+- [ ] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
+      default card, 1200 × 630, from the committed logo files, into
+      `projects/website-angular/src/assets/share/reactome-card.png`. Join
+      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG.
+- [ ] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
+      head for an address, per [contracts/head.md](contracts/head.md), from the
+      staged content index, the routes' titles (shared with the site's
+      `page-title.ts`) and the content service (name, summation, species, diagram,
+      literature), with a bounded in-memory cache and a 1.5 s limit after which the
+      site's default head is sent. Plain-text descriptions cut at a word. Join
+      `SERVICES` in `tools/load.spec.ts`.
+- [ ] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
+      T016's module before sending it, on every profile (canonical addresses use the
+      deployment's own origin). Tests in `serve-prod.spec.ts` against a fixture build
+      and a stub content service, fetching without scripts; prove they fail with the
+      step bypassed. Check the head on the beta site with quickstart §2.
+- [ ] T018 [US2] [after] The site keeps the head current on navigation: a head
+      service beside `pageTitle` sets the description, card tags and canonical
+      address wherever pages set their titles today (article, page, detail, search,
+      the Pathway Browser's viewport). End-to-end test: navigate home → content page
+      → pathway and read the head at each step; prove it fails without the service.
+- [ ] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
+      on the home page and `Dataset` on each pathway's detail page and Pathway
+      Browser address, from T016. Unit test against the profiles' required and
+      recommended fields; check three pages in a structured-data validator and record
+      the result here.
+- [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
+      T014 decided: if that is a new size option on the render service, add it there
+      with its tests and cache rule; then the head names it for pathways with a
+      diagram or illustration, and falls back to the default card when it is missing
+      or slow. Check ten cards on the beta site load as PNG under 1 MB.
+- [ ] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
+      server answers 404, with the same page, for a content-shaped path with no
+      content and for a stable id the content service does not know; the routes the
+      server treats as pages are held to `app.routes.ts` by a test. Prove it fails
+      with a route removed from the server's list. Check the e2e suite's addresses
+      all still answer 200.
+- [ ] T022 [US2] [after] The sitemap (contracts/head.md): `tools/site-head/sitemap.ts`
+      builds it at server start on `SITE_PROFILE=production` only (404 elsewhere),
+      from the content index and the events hierarchy of the species covered; the
+      robots file gains its `Sitemap` line. Unit test the split and that no database
+      id appears; check every address in a sample of 200 answers 200 on the beta site.
+- [ ] T023 [US2] [after] Walk quickstart §3's first three items on the public
+      site and record the outcomes here (no host names). The search-console step is
+      for whoever holds those accounts.
+
+## Phase 5: User Story 3 - When something goes wrong (Priority: P3)
+
+**Goal**: every state of research R6 in the words of contracts/messages.md.
+
+**Independent test**: quickstart §1, the states.
+
+- [ ] T024 [US3] [after] Write `classifyFailure` and its unit tests, and the
+      state component (`app-state-message`: situation, thing, next steps, role).
+      Write `e2e/state-messages.spec.ts` with every state of research R6, each
+      failure simulated, expected to fail on today's code where its words change
+      (marked `test.fail` until its task lands, each removed by that task).
+- [ ] T025 [P] [US3] [after] Detail pages (pathway, interactor, person, icon):
+      `not-found` names the kind and the id and offers a search; `unavailable` and
+      `slow` replace "Entity not found" for service failures.
+- [ ] T026 [P] [US3] [after] The Pathway Browser: pathway not found, load failed,
+      the diagram and illustration failures, the analysis form's failures (keeping
+      `describeAnalysisFailure`'s specific reasons for `not-accepted`), and the
+      analysis result with no identifiers recognised.
+- [ ] T027 [P] [US3] [after] Search: no results (suggestions, the report form
+      kept), and the search service's 502, 503 and 504.
+- [ ] T028 [P] [US3] [after] The not-found page gains a search box filled from the
+      path's words; the bare `/404` route shows the same page; its breadcrumb no
+      longer makes a page name out of the missing path.
+- [ ] T029 [US3] [after] Slow services: after 10 s a page still waiting says so
+      (contracts/messages.md, "Still waiting"), on the detail page, the Pathway
+      Browser and search.
+- [ ] T030 [P] [US3] [after] The list pages' "Unable to load … Please try again
+      later." (calendars, table of contents, DOIs, contributors, icon library,
+      resources, collaboration, schema): the `unavailable` or `failed` message with
+      "Try again".
+
+## Phase 6: Polish & Cross-Cutting
+
+- [ ] T031 [after] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the head, robots,
+      sitemap and states as **auto** rows naming their specs; the screen-reader walk
+      (quickstart §3, last item) as a once-only walk, not a per-release row.
+- [ ] T032 [after] The screen-reader walk; anything it finds becomes a task here.
+
+## Dependencies
+
+- T002 → T003 (only if needed).
+- T004 → T005 → T006 → T007–T013 (the fixes lower the list the check holds).
+- T014 → T020 (the picture's source); T015, T016 → T017 → T018, T019, T020, T021, T022 → T023.
+- T003 → T022 (the robots file's `Sitemap` line).
+- T024 → T025–T030; T029 after T025–T027 (it adds to the same pages).
+- The three stories are independent of each other once Phase 2 is in, except that
+  the state messages (US3) join the accessibility page list (US1) as they land.
+
+## Before and after the release
+
+| Before release 99 (safe)                         | After release 99     |
+| ------------------------------------------------ | -------------------- |
+| T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032 |
+| T003, only if T002 finds the build's robots file |                      |
+
+## Parallel opportunities
+
+- Before the release: T002 and T014 (both measurements) beside T004–T006.
+- After: T007–T010 and T012 touch different rules (rebase in series: one ratchet
+  file); T015 beside T016; T025–T028 and T030 touch different pages.
+
+## Implementation strategy
+
+The harness first (T004–T006): from then on no change can add a problem unseen,
+which is what makes the fixes safe to share among several pull requests. Then the
+fixes, the largest counts first (target size, contrast). Search and sharing after
+the release, the server head (T016, T017) before the extras that build on it. The
+error pages last, the shared classification first.
