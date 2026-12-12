@@ -671,6 +671,58 @@ describe('serve-prod as a deployment named when it is served', () => {
     }
   }, 40_000);
 
+  // The build's robots.txt keeps crawlers off beta (a crawl once took its host
+  // down), and every deployment serves the same build: reactome.org on it would
+  // have told search engines to leave the public site alone (spec 038 T003).
+  it('lets crawlers in on reactome.org alone, however robots.txt is spelled', async () => {
+    const BUILD = 'User-agent: *\nDisallow: /\n';
+    await writeFile(path.join(dist, 'robots.txt'), BUILD, 'utf8');
+    const { request } = await import('node:http');
+    const get = (port: number, raw: string) =>
+      new Promise<[number | undefined, string, string | undefined]>((resolve, reject) => {
+        const call = request({ host: '127.0.0.1', port, path: raw }, (response) => {
+          let body = '';
+          response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+          response.on('end', () =>
+            resolve([response.statusCode, body, response.headers['content-type']])
+          );
+        });
+        call.on('error', reject);
+        call.end();
+      });
+    const serve = async (profile: string) => {
+      const port = await freePort();
+      const child = spawn('node', [SCRIPT], {
+        env: {
+          ...process.env,
+          DIST_DIR: dist,
+          PORT: String(port),
+          HOST: '127.0.0.1',
+          SITE_PROFILE: profile,
+          HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+          HEALTH_RENDER: 'http://127.0.0.1:9/health',
+          HEALTH_MCP: 'http://127.0.0.1:9/health',
+        },
+        stdio: 'ignore',
+      });
+      expect(await waitForServer(`http://127.0.0.1:${port}`), `${profile} serves`).toBe(true);
+      return { port, child };
+    };
+    const production = await serve('production');
+    try {
+      for (const raw of ['/robots.txt', '//robots.txt', '/%72obots.txt', '/a/..%2Frobots.txt']) {
+        const [status, body, type] = await get(production.port, raw);
+        expect([raw, status, body]).toEqual([raw, 200, 'User-agent: *\nAllow: /\n']);
+        expect(type).toMatch(/^text\/plain/);
+      }
+    } finally {
+      production.child.kill('SIGTERM');
+    }
+    // Every other deployment keeps the build's file, byte for byte.
+    const [status, body] = await get(Number(new URL(base).port), '/robots.txt');
+    expect([status, body]).toEqual([200, BUILD]);
+  }, 40_000);
+
   it('refuses to start with a name it cannot serve', async () => {
     // Beta is a real deployment, but a build's, not one chosen when serving: a
     // name reached both ways is two deployments sharing hosts by accident.

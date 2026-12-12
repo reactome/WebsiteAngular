@@ -355,6 +355,11 @@ function contentNamed(filePath) {
   const inBuildRoot = relative.length === 1 || (relative.length === 2 && relative[0] === 'media');
   return inBuildRoot && CONTENT_NAMED.test(relative[relative.length - 1]);
 }
+// The build's robots.txt keeps every crawler off (a crawl of beta once took its
+// host down), and every deployment serves the same build. reactome.org is the
+// one to index, so production answers its own (specs/038 T003); every other
+// deployment keeps the build's file.
+const PRODUCTION_ROBOTS = 'User-agent: *\nAllow: /\n';
 // Asked for by name, the page is still this deployment's, not the build's:
 // however the name is spelled, since the static files below decode and
 // normalise a path before they look (//index.html, /%69ndex.html, a/..%2F).
@@ -367,6 +372,10 @@ if (PROFILE_LINE)
       return next();
     }
     if (asked === '/index.html') return servePage(req, res);
+    if (asked === '/robots.txt' && SITE_PROFILE === 'production') {
+      res.setHeader('Cache-Control', 'no-cache');
+      return res.type('text/plain').send(PRODUCTION_ROBOTS);
+    }
     return next();
   });
 app.use(
