@@ -22,7 +22,11 @@ describe('finish.sh', () => {
     expect(err).toBe('');
     expect(code).toBe(0);
     expect(out).toContain('purge the edge cache for site.example');
-    expect(out).toContain('node tools/content-node/warm.ts https://site.example 99');
+    // In the content-node image at the release tag: the release server has no node.
+    expect(out).toContain(
+      '<registry>/content-node:Release99 node tools/content-node/warm.ts https://site.example 99'
+    );
+    expect(out).toContain('docker run --rm --read-only --cap-drop ALL');
     expect(out).toContain('ACTION=cleanup-production');
     expect(out).not.toContain('203.0.113.7');
   });

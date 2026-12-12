@@ -431,7 +431,18 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   retired, the species overview being Reacfoam, and not shipped); each one's
   size and SHA-256 read before its upload and its size asked of S3 after; then both
   manifests, written by `tools/release-check/manifest.ts` from those copies, checked
-  again, and put beside them;
+  again, and put beside them. The release server has no Node.js and runs no tool on its
+  host but docker, git, ssh and the shell's own (spec 035 research R20,
+  [`host-tools.spec.ts`](host-tools.spec.ts)): `manifest.ts` runs on the node of the
+  release's content-node image at the commit (`<REGISTRY>/content-node:<commit>`, pulled,
+  refused unless its revision label is the commit, run by its ID with no network, a
+  read-only root, no capability and no new privilege, as the invoking user, the
+  checkout's `tools/release-check` and the run's folder mounted read-only), as `check`
+  runs it on the servers (§6); every AWS call runs in the AWS CLI's official image, by
+  version and digest from [`tool-images.env`](tool-images.env), with the host's network
+  so the instance role answers (no credentials passed; `AWS_REGION` and
+  `AWS_DEFAULT_REGION` passed in when set), the one file it uploads mounted read-only.
+  By hand, see [Running `upload-files.sh` by hand](#running-upload-filessh-by-hand);
 - [`remote-step.sh`](remote-step.sh), each step sent to a server with the deploy key
   (§2), its host key checked against the job's file: a short step answers; a long one is
   polled through `status` until the server records it done (0), failed or interrupted
@@ -470,8 +481,9 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   the run ends and the release keeps serving. A rollback is never sent from the
   Jenkinsfile itself, only by `production-checks.sh` for one of those two reasons.
 - [`finish.sh`](finish.sh), the Finish stage: prints what is left for a person (the edge
-  cache purged, then warmed with `tools/content-node/warm.ts` at the release, then the
-  two cleanups once the release is judged good). It sends no mail and does none of it.
+  cache purged, then warmed with `tools/content-node/warm.ts` at the release, run in the
+  release's content-node image since the release server has no node, then the two
+  cleanups once the release is judged good). It sends no mail and does none of it.
 - `ACTION` picks the stages, each top-level stage's `when` naming the actions it runs for:
   `release` runs all of the above; `stage-production` runs Check and then sends `stage`
   alone to production (days ahead: it changes nothing that serves, so no approval);
@@ -479,6 +491,34 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   their one step to their one server under its lock, by `RELEASE` alone, and nothing
   else (no Check: each empties the run's folder itself). The server refuses a rollback
   or cleanup of a release that is not its last switch's.
+
+### Running `upload-files.sh` by hand
+
+On the release server, from a checkout of `main` (its `tools/release-check` and
+`tool-images.env` are what run), as a user who may run docker, with the job's settings
+given as environment variables, never written in a file here:
+
+```sh
+S3_PREFIX='s3://<bucket>/<release prefix>' \
+FILE_SOURCES='solr-index=<the search index core folder>
+analysis-data=<the analysis data file>
+analysis-experiments=<the experiments file>
+release-files=<the release files folder>' \
+WORK='<a folder of this run, on a disk with room for the packed index and files>' \
+REGISTRY='<registry host>/<path>' \
+  deploy/release/upload-files.sh <release> <commit> <run number>
+```
+
+`<release>` is the release number (`99`), `<commit>` the 40-character commit of `main`
+being released, and `<run number>` a positive number naming this run in the manifests'
+`createdBy` (the Jenkins build number when the job runs it). The settings are the
+credentials' values (`release-s3-prefix`, `release-file-sources`, `release-registry`);
+`FILE_SOURCES` is four lines, each path absolute. Before the first run, check that the
+user can run docker (`docker info`), that the AWS CLI's image in `tool-images.env`
+pulls and the instance role answers in it
+(`docker run --rm --network host <that image> sts get-caller-identity`), and that
+content-node's image is published at the commit (`check-release.sh` checks every image
+the commit pulls). The listing and both manifests are left in `WORK`.
 
 A stage that needs more than a line of shell gets a script instead;
 [`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's
