@@ -43,7 +43,7 @@ const TYPES = [
       'Enrichment analysis is a statistical test that determines whether certain Reactome ' +
       'pathways are over-represented (enriched) in the submitted data.',
     /** From the text that "More about this" shows. */
-    more: 'numerical data associated to those names',
+    more: 'numerical data associated with those names',
   },
   {
     tab: 'Quantitative',
@@ -705,7 +705,7 @@ const OPTIONS = [
     on: true,
     sentence: 'All non-human identifiers are converted to their human equivalents',
     explanation: [
-      'Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).',
+      'Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc.).',
       'Reactome curates human pathways and infers their existence in other species using ' +
         'orthology information from the PANTHER knowledge base.',
       'When this option is selected, all non-human identifiers in your sample are mapped to ' +
@@ -718,9 +718,9 @@ const OPTIONS = [
     sentence: 'IntAct interactors are used to increase the analysis background',
     explanation: [
       'Selecting this option will take interactors into account when performing the analysis.',
-      'Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to ' +
+      'Only gene symbols, chemical names and UniProt or ChEBI identifiers can be used to ' +
         'identify interactors.',
-      'Curated entities and interactors backgrounds may overlap (e.g. entities can interact ' +
+      'Curated entities and interactor backgrounds may overlap (e.g. entities can interact ' +
         'with themselves (dimers) or with other entities in the diagram).',
       'The analysis result uses the union of both backgrounds. Entities in the overlapping ' +
         'area are only counted once.',

@@ -120,7 +120,7 @@
     display: flex;
     justify-content: center;
     font-weight: 400;
-    font-size: 15px;
+    font-size: var(--pb-text-body, 0.875rem);
     padding-top: 5px;
   }
 
@@ -131,7 +131,7 @@
     flex-direction: column;
 
     span {
-      font-size: 12px;
+      font-size: var(--pb-text-small, 0.75rem);
     }
 
     img {

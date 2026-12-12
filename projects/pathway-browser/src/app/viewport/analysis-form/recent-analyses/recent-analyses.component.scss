@@ -84,7 +84,7 @@ button {
 .date {
   flex: none;
   color: var(--on-surface-variant);
-  font-size: 14px;
+  font-size: var(--pb-text-body, 0.875rem);
 }
 
 .clear {
