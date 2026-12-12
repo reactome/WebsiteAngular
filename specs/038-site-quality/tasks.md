@@ -24,17 +24,20 @@ before-and-after screenshots of the page list, at both widths, for the user.
 - [x] T001 [before] Measure: the axe sample, the served HTML, the robots file, the
       rendering, the Bioschemas profiles and the error states on the beta site
       (research R1 to R9). **Done (this PR)**.
-- [ ] T002 [before] Check what the public deployment answers for `/robots.txt`
+- [x] T002 [before] Check what the public deployment answers for `/robots.txt`
       once release 99's build is on it (research R5): on the release server, and on
       the public server through its own origin, never through the public address
       from this host. Record the outcome here in one line, without host names. If it
       is the build's `Disallow: /`, T003 is release-blocking.
-- [ ] T003 [US2] [before, only if T002 finds the build's file] Serve `/robots.txt`
+      Outcome (12 Dec, from the configuration): no server answers it on its own;
+      production's nginx sends `/robots.txt` to the site, which served the build's
+      `Disallow: /`. Release-blocking, so T003 was done (#1339).
+- [x] T003 [US2] [before, only if T002 finds the build's file] Serve `/robots.txt`
       by profile in `projects/website-angular/src/scripts/serve-prod.js`: on
       `SITE_PROFILE=production`, `User-agent: *` / `Allow: /` (no `Sitemap` line until
       T022); every other profile, today's `public/robots.txt`, byte for byte. Test in
       `serve-prod.spec.ts` for both profiles; prove it fails by serving the build's
-      file on production. One file, no page changes, so safe before the release.
+      file on production. One file, no page changes, so safe before the release. (#1339)
 
 ## Phase 2: Foundational, the accessibility harness (blocks US1's fixes)
 
