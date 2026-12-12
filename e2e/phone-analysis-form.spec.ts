@@ -718,7 +718,7 @@ const OPTIONS = [
     sentence: 'IntAct interactors are used to increase the analysis background',
     explanation: [
       'Selecting this option will take interactors into account when performing the analysis.',
-      'Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to ' +
+      'Only gene symbols, chemical names and UniProt or ChEBI identifiers can be used to ' +
         'identify interactors.',
       'Curated entities and interactor backgrounds may overlap (e.g. entities can interact ' +
         'with themselves (dimers) or with other entities in the diagram).',
