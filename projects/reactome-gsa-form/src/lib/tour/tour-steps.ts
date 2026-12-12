@@ -59,7 +59,7 @@ export const STEPS: GsaTourStep[] = [
   {
     anchorId: 'source.example',
     title: 'Example data',
-    content: 'The simplest way to perform quickly an analysis: use one of the bellow examples',
+    content: 'The simplest way to perform quickly an analysis: use one of the below examples',
     scrollContainer: '#scroll-container-dataset',
   },
   {
@@ -83,7 +83,7 @@ export const STEPS: GsaTourStep[] = [
     title: 'Dataset annotation',
     content:
       'In this step, you need to provide meta-data on the different samples in the dataset, like condition, gender, etc.<br> ' +
-      'Because you are using an exemple, the data is already annotated for you.',
+      'Because you are using an example, the data is already annotated for you.',
     scrollContainer: '#scroll-container-dataset',
   },
   {
@@ -128,7 +128,7 @@ export const STEPS: GsaTourStep[] = [
     title: 'Save dataset',
     content:
       'Click on the "Save" button.<br>' +
-      'All datatasets must be saved to continue further the analysis',
+      'All datasets must be saved to continue further the analysis',
     nextOnAnchorClick: true,
     scrollContainer: '#scroll-container-dataset',
   },
@@ -154,7 +154,7 @@ export const STEPS: GsaTourStep[] = [
     title: 'Options',
     content:
       'You can choose what type of output you want from your analysis using these options, <br>' +
-      'and be warned by mail when the analysis is over by providing it bellow',
+      'and be warned by mail when the analysis is over by providing it below',
     delayBeforeStepShow: 500,
     isAsync: true,
     scrollContainer: '#scroll-container-options',
