@@ -269,6 +269,8 @@ EXPERIMENTS_LINK=<the link it reads the experiments file through>
 ANALYSIS_RESULTS_DIR=<the analysis service's results folder>
 BETA_PROJECT=<dev only: beta's compose project>
 PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
+OLD_WEB_UNIT=<production's first move only: the old web server's unit>
+HOST_GRAPH_UNIT=<production's first move only: the host graph database's unit>
 ```
 
 0. On production, before anything moves, the release's tag (FR-005): the git tag
@@ -306,8 +308,33 @@ The record says where the switch stands (`switching`, `switched`, `rolling-back`
 first link has moved, the switch goes back by itself, as `rollback` does, and exits 1. A
 second `switch` after an interruption finishes the same switch; a switch to another
 release or commit while one is not finished is refused (exit 68): roll it back first.
-Restaging the release that serves changes nothing. Production's first move off the old
-stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
+Restaging the release that serves changes nothing.
+
+### Production's first move off the old stack
+
+With `OLD_WEB_UNIT` and `HOST_GRAPH_UNIT` set (both or neither, else exit 1), `switch`
+is research R7's first move: both units must be active (else exit 1, nothing moved: the
+two settings come out once the first move is done), and are recorded. Then, as above,
+the links and tags move, and:
+
+1. the commit's `next-release.sh switch`, told the host graph database's unit, stops and
+   disables that database, then starts the graph container, then restarts Tomcat; the
+   stack's services are not running, so it restarts none (FR-019's first half). The
+   switch then checks the host database no longer runs (never two graphs);
+2. every service but the graph and nginx comes up, on the graph container, until
+   content-node answers the release;
+3. the old web server is stopped and disabled, and only then nginx is started on the
+   public ports; it must stay up (running, its restart count unchanged) for 15 seconds
+   (FR-019's second half).
+
+Any failure rolls it back. Its rollback, by the units the record names (whatever the
+settings say by then), stops the stack's services, nginx with them; enables and starts
+the old web server; then `next-release.sh rollback`, told the host database's unit,
+stops the graph container before it starts that database (FR-020); then the links, the
+`.env` and Tomcat and Solr as above. The stack is not brought up again, and the
+rollback is done only when the host database runs again. An interrupted first move is
+finished as it began. Without the two settings, a host whose `neo4j` unit is active is
+refused (exit 1): its graph would be taken for the one a rollback goes back to.
 
 `rollback` puts back what the record says served: first the graph, by `next-release.sh
 rollback` from the switched tree, while the graph is not as it was before the switch
@@ -317,9 +344,8 @@ did not run does not run, or runs the image it had, unless that is the release s
 A change to the graph's compose definition takes effect at a graph release, when
 `next-release.sh` starts the graph: never at a site-only release. A graph that never had to move (this
 project's container already ran the release: a site-only release) is never asked to
-move; one that moved is asked again at each rollback until it is back. (A host graph database
-is production's first move, T044: a host whose `neo4j` unit is active is not one this
-switch is for.) Read from the
+move; one that moved is asked again at each rollback until it is back (at the first
+move, the host graph database running again too). Read from the
 containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
 nothing; then the kept `.env` (kept per switch in the
 state folder), the links, the images' tags (the images that served are kept under
