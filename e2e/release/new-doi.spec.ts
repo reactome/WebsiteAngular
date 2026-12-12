@@ -38,7 +38,7 @@ async function newEntry(request: APIRequestContext): Promise<DoiPathway> {
   return first;
 }
 
-test.describe('A DOI new in this release', () => {
+test.describe('A DOI new in this release', { tag: '@middle' }, () => {
   test.describe.configure({ timeout: 4 * 60 * 1000 });
 
   test('is found by search, and its detail page and Pathway Browser view open on it', async ({
