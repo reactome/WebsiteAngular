@@ -22,6 +22,16 @@ ports settings. Production's first switch also retires the old web server and th
 graph database, in an order that never runs two graphs. The old script's every step is
 decided in [research.md](research.md) R1, and the old manual checks in R2.
 
+**Amendment of 2026-12-12** (spec.md, research R14 to R24): the release checks run in full
+once, from a second job (`deploy/release/checks.Jenkinsfile`) against the release server's
+own site, writing a result record; the move pipeline (`deploy/release/Jenkinsfile`) refuses
+unless the record matches its commit and images, stages both servers, waits for a person,
+switches dev (smoke tests and the middle set), waits again, snapshots production, switches
+it (smoke tests, rolled back on failure; the middle set), cleans up both servers once their
+middle sets passed, and snapshots production again. Pauses hold no executor; certificates
+are always validated; every tool runs in a container; a release hold keeps the release
+server's site still between the two jobs.
+
 ## Technical Context
 
 **Language/Version**: Bash (the deploy script, beside `deploy/graphdb/next-release.sh`);
@@ -116,6 +126,19 @@ e2e/release/
 ├── content-currency.spec.ts    # + Pathway Browser version, toc and doi release
 └── diagram-coverage.spec.ts    # + one inferred pathway
 RELEASE-TESTING.md              # four items leave the manual list; item 1 reworded
+# Amendment of 2026-12-12 (research R14 to R24):
+deploy/release/checks.Jenkinsfile        # the release checks job, and its spec
+deploy/release/check-record.sh           # the move's Check reads the record
+deploy/release/check-middle.sh           # cleanup's gate
+deploy/release/check-disk.sh             # both jobs, first step
+deploy/release/release-hold.sh           # set by the checks job, cleared by the move job
+deploy/release/snapshot.sh               # production's snapshots, in the AWS CLI's image
+deploy/release/tool-images.env           # the AWS CLI's image, by version and digest
+deploy/release/trust/                    # Cloudflare's Origin CA root, for dev
+deploy/release/host-tools.spec.ts        # no node, npx, python, java, aws or R on the host
+tools/release-check/record.ts            # the result and middle records
+tools/release-check/build-outputs.ts     # the build-time checks
+tools/release-check/certificates.spec.ts # no path ignores certificate errors
 deploy/release-server/public.spec.ts   # scans this spec's files
 ```
 

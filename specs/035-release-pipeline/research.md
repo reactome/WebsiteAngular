@@ -1,8 +1,8 @@
 # Research: The release pipeline
 
-Decisions D1 to D10 are the owner's (spec.md). This file records what was looked up and
+Decisions D1 to D10, and A1 to A10 of the amendment of 2026-12-12, are the owner's (spec.md). This file records what was looked up and
 decided to carry them out. Everything server-specific is a placeholder in angle brackets;
-the questions only the release server can answer are at the end (OQ1 to OQ12), written
+the questions only the release server can answer are at the end (OQ1 to OQ18), written
 generically.
 
 ## R1. The old script, step by step
@@ -61,6 +61,9 @@ person, by its anchor.
 | `/download/current` compared with the release                     | Automated                              | The smoke tests fetch a file that changes every release under `/download/current/` and under `/download/<release>/` and expect the same bytes. Today `#check-download-current` (person); it leaves the list.                                                                                                          |
 | News                                                              | Covered                                | `e2e/release/content-currency.spec.ts` ("the latest news item is for the current release").                                                                                                                                                                                                                           |
 | Stats                                                             | Covered                                | `e2e/release/content-currency.spec.ts` ("the statistics page names the current release").                                                                                                                                                                                                                             |
+
+_Amended 2026-12-12: where each item now runs (smoke, the middle set, or the full checks on
+the release server) is R17's table._
 
 Leaving the list: `#check-database-info`, `#check-new-doi`, `#check-download-current` and
 `#check-load-test` (R10): four, as SC-006 asks. `#check-release-suite` stays, reworded: the
@@ -369,7 +372,8 @@ fails. `curl --resolve <site name>:443:<origin address> https://<site name>/` wi
 own name has a publicly trusted certificate, and dev's name an origin certificate
 (`deploy/nginx/dev.conf`); production's new nginx presents a publicly trusted one
 (`production.conf`). What dev's own nginx will present, and the old production's, is
-OQ4. Where it is an origin certificate, the checks skip certificate validation:
+OQ4. _Superseded 2026-12-12 by R18: no check skips validation; dev's origin certificate is
+validated against Cloudflare's Origin CA root._ Where it is an origin certificate, the checks skip certificate validation:
 `E2E_SITE_ADDRESS` already does for Playwright; the smoke script and k6
 (`insecureSkipTLSVerify`) are set the same way, only when the address is given, so a check
 against the public name never skips it. A setup task records the answer for each target.
@@ -416,6 +420,10 @@ the run. A person replaces the baseline deliberately (a parameter), never a run 
 
 ## R11. Release checks from Jenkins
 
+_Amended 2026-12-12 (R14, R17): the full release checks run once, from the release checks
+pipeline against the release server's own site; dev and production get the smoke tests and
+the middle set._
+
 `npm run e2e:release` with `E2E_BASE_URL=https://<site name>`, `E2E_SITE_ADDRESS=<origin
 address>`, from the commit's checkout, in Playwright's published image at the version
 `package.json` pins (`tools/workflows.spec.ts` already pins it for CI). From the site's own
@@ -439,7 +447,8 @@ repository); the `COMMIT` parameter decides what is deployed, never which pipeli
 `NEW_BASELINE` (with the load test, deferred: R10). Everything else is a Jenkins credential or a global setting, by id: the
 deploy key, each target's SSH address, origin address and site name, the S3 prefixes, the
 approvers' group. `disableConcurrentBuilds()` and a lock per target
-(FR-006). The approval is an `input` step with a timeout of 72 hours, open to the
+(FR-006). The approval is an `input` step with a timeout of 72 hours (_amended 2026-12-12, R15, R16:
+two pauses of 24 hours, open to a list of user IDs_), open to the
 approvers' group only, naming the release, the commit, and dev's results; it reminds the
 approver that the release tag must be made (spec 032's workflow), and the pipeline then
 checks the tag's digests equal the commit's (public registry, no credentials) before
@@ -458,6 +467,313 @@ Notifications: none by mail (OQ9). The pipeline sends no mail at the end, on fai
 to the old subscribers' list; a run's result, logs and reports are on its Jenkins page,
 and the approval waits there for a person. The replacement text for the release document's
 section is drafted outside this repository (D10) and handed to the owner.
+
+## R14. Three pipelines (amendment of 2026-12-12)
+
+**Decision (owner, A1).** The chatbot embeddings pipeline (another repository) is an
+upstream release step like the others. The website's part splits in two: the **release
+checks** pipeline, which checks the release once, in full, on the release server, and
+writes a result record; and the **move** pipeline, today's `deploy/release/Jenkinsfile`,
+which refuses unless the record matches what it is asked to move.
+
+**Where the checks pipeline's Jenkinsfile lives: `deploy/release/checks.Jenkinsfile`.**
+Beside the move pipeline's, because:
+
+- it runs the same scripts (`release-checks.sh`, the disk check, the release hold, the
+  aws-cli and content-node wrappers), by the same relative paths, so neither pipeline
+  copies the other's glue;
+- `deploy/release` is already scanned whole by the public check (`SCANNED` in
+  `deploy/release-server/public.spec.ts`), so the new file is held to the allowlist with no
+  new entry, and `Jenkinsfile.spec.ts`'s checker (its "thin, by rule" reading, its refusals
+  of hosts, addresses and Groovy doing the work) is reused for it by a sibling spec,
+  `checks.Jenkinsfile.spec.ts`;
+- a Jenkins pipeline job names its script by path ("Script Path"), so a second file in the
+  same folder is a second job with no other setting.
+
+A folder of its own (`deploy/release-checks/Jenkinsfile`) was rejected: it would reach into
+`deploy/release/` for every script, and need its own `SCANNED` entry and checker.
+
+**Why the record.** The release server's own site serves the release's data before dev or
+production does, and updates its images nightly from `main`. Checking it is checking the
+release; the record says which commit and images were checked, so the move pipeline can
+refuse anything else (R23).
+
+## R15. Pauses that hold no executor (amendment)
+
+The release server's Jenkins has two executors on its built-in node and no agents. Today's
+Jenkinsfile has `agent any` at the top, so its `input` waits, for up to 72 hours, on one of
+them. A run waiting twice for 24 hours would hold half the server's capacity for two days.
+
+**Decision.** `agent none` at the top; each stage that runs a step on the machine names
+`agent any` itself; the two pauses (and `ACTION=cleanup-production`'s question) are stages
+with no agent, whose `timeout` and `input` run outside any node, on the controller's
+lightweight executor, which counts against neither executor. The wait is one constant at the
+top of the file (`def PAUSE_HOURS = 24`, before `pipeline {}`), held by the Jenkinsfile spec.
+On timeout the run is aborted and nothing more is sent.
+
+**What follows from it:**
+
+- **The checkout.** Each `agent any` stage would check out `main` again by default, and
+  `main` may move during a day's pause, so a later stage could run other scripts than the
+  earlier ones. So `options { skipDefaultCheckout() }`; the first stage checks out and
+  writes the commit it got into the run's folder; every later stage first runs a guard that
+  refuses unless the workspace's `HEAD` is that commit. With one node and
+  `disableConcurrentBuilds()`, Jenkins allocates the job's one workspace each time, so the
+  checkout is still there; if it is not, the guard fails the stage rather than run other
+  code.
+- **Archiving.** The top-level `post { always { archiveArtifacts } }` needs a workspace,
+  which `agent none` does not give, so each agent stage archives its own outputs in its own
+  `post`. `archiveArtifacts` adds to what the run already archived. The excludes stay
+  (archives, trees).
+- **Credentials in a pause.** The approvers' list comes from a credential. Whether
+  `withCredentials` binds a string outside a node on the installed plugins is checked on the
+  server (OQ18); if it does not, an agent stage just before the pause reads it into the
+  run's environment (a list of user IDs is not a secret, only kept out of the repository).
+- **Concurrency.** `disableConcurrentBuilds()` stays, so a run waiting at a pause queues the
+  job's other actions (a rollback of dev, say) behind it: abort the waiting run first. Locks
+  are taken inside agent stages only, never across a pause.
+
+## R16. Approvers on a Jenkins with no groups (amendment)
+
+Jenkins on the release server keeps its own user database, has no groups, and lets every
+logged-in user do anything. So `submitter` (which takes user IDs or group names, comma
+separated) is the comma-separated list of user IDs the `release-approvers` credential holds;
+`check-release.sh` already refuses an empty one and keeps doing so. While every logged-in
+user may also edit the job, its credentials, or replay a run with a changed script, the
+`submitter` gate is advisory: it records who pressed play and stops a mistaken press, not a
+determined one. Tightening it is an [owner] task: matrix-based (or role-based)
+authorization, so that only approvers may build the release jobs and answer their questions,
+and only administrators may configure jobs, replay runs or manage credentials. Production's
+cleanup asks an approver; a rollback stays open to anyone who can run the job, because a way
+back must never wait for a particular person.
+
+## R17. Three levels of check, and the old list mapped onto them (amendment)
+
+**The levels (A4).**
+
+| Level      | Where                                      | What                                                                                                                                                                                                                                                                                                                                                          | On failure                                                                                                |
+| ---------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| Smoke      | dev and production, after each switch      | `tools/release-check/smoke.ts` (`release-checks.sh smoke`)                                                                                                                                                                                                                                                                                                    | production: rolled back at once (`production-checks.sh smoke`); dev: the run ends before the second pause |
+| Middle set | dev and production, before cleanup on each | the smoke tests; the Analysis tab shows no warning; a new DOI found by search, its detail page and Pathway Browser view; the Table of Contents' NEW and UPDATED items carry the release date; a diagram, the details panel and an inferred pathway in the Pathway Browser; news and statistics name the release; `/download/current/` is the release's folder | its middle record says failed; cleanup on that server stays refused; nothing rolls back (AQ3)             |
+| Full       | the release server's own site, once        | every release check (`e2e/release/`, the `release` project), the external-link report (unstable at worst), and the build-time checks below                                                                                                                                                                                                                    | the result record says failed; the move pipeline refuses it                                               |
+
+**The middle set, as built:** release checks tagged `@middle` (Playwright's tag, selected
+with `--grep @middle`), run by a new mode, `release-checks.sh middle`, after the smoke tests.
+Most items exist already as tests: `new-doi.spec.ts` (the DOI), `content-currency.spec.ts`
+(news, statistics, the Table of Contents' release line), `diagram-coverage.spec.ts` (the
+inferred pathway). The task adds what has none: the Analysis tab's warning on the UniProt
+example's result, the Table of Contents' NEW and UPDATED items against the release date, and
+a diagram with its details panel. A spec holds the tagged set to the list above, so a test
+cannot drop out of it unseen. The result goes into a middle record per server and release
+(data-model.md), in the release's checks folder in S3, which cleanup's gate reads.
+
+**The old "Items to check", by level.** The release operating procedure's items to check
+after a pass to production are the eleven of R2.
+
+| Item (R2)                                               | Level now                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Content and analysis databases agree                    | smoke (its database agreement); full (`database-agreement`)                                    |
+| The Pathway Browser shows the database version          | full (`content-currency`)                                                                      |
+| The analysis tab's flags                                | middle (database agreement + the result names the served release, AQ4); flag buttons: a person |
+| An inferred pathway                                     | middle; full (`diagram-coverage`)                                                              |
+| UniProt, microarray and interactor analyses             | smoke (they run); a person (sensible, `#check-analysis-new-release`)                           |
+| `/content/toc` and `/content/doi` show the release date | middle (NEW and UPDATED items); full (`content-currency`)                                      |
+| A NEW DOI is searchable, with its pages                 | middle; full (`new-doi`)                                                                       |
+| Downloads                                               | full (`download-files`, and the build-time sizes below)                                        |
+| `/download/current` is the release                      | smoke, so middle too                                                                           |
+| News                                                    | middle; full                                                                                   |
+| Stats                                                   | middle; full                                                                                   |
+
+Not applicable any more: the MySQL slice and dump (D2, FR-010), the e-mails (R13), and
+diffing the old pass-to-production script (retired, R1).
+
+**The build-time checks (full only, FR-030).** A new script, `tools/release-check/
+build-outputs.ts`, run in the content-node image at the commit with the release build's
+outputs mounted read-only (their places on the release server are a Jenkins credential,
+`release-build-outputs`, `<name>=<absolute path>` lines, as `release-file-sources` does for
+the upload). Each figure goes into the record, so the next release compares with it:
+
+- **Diagram files**: the count in the release's files folder's `diagram/` against the
+  previous release's record, not below 95% of it (a starting margin, tuned by measurement).
+  With no previous record (the first release checked this way), the count is recorded and
+  the check is unstable, not failed.
+- **Download files**: each named file in the release's folder on the download site is there
+  and at least 90% of the size of the same file in the previous release's folder (both asked
+  by `HEAD`): the exporters' files, SBML, BioPAX, the interactors, the book and the GO-CAMs.
+  The list is a constant beside the script, taken from the release's download folder and the
+  Download page's catalogue (`download-files.spec.ts` reads the same page), each name once.
+- **The search index's icon mapping files and the sitemaps**: present, not empty, and made
+  for this release (by the release they name, else by a time after the release build began;
+  which one each carries is OQ17).
+- **BioModels cross-references**: present in the release's data, at least 90% as many as the
+  previous record's.
+
+## R18. Certificates, always validated (amendment)
+
+**Today.** Two places skip validation whenever the site's name is mapped to an address:
+`tools/release-check/smoke.ts` passes `rejectUnauthorized: false` with its lookup, and
+`playwright.config.ts` sets `ignoreHTTPSErrors: true` when `E2E_SITE_ADDRESS` is given.
+`deploy/release/release-checks.sh` always passes both addresses, so every check the pipeline
+runs skips validation. (`tools/phone/measure-weight.ts` does the same when it maps a name,
+outside the release checks.)
+
+**Decision (A5).** No path skips validation. A trust setting, `SITE_TRUST`, per server:
+
+- `public` (the release server, production): the system's trusted roots, as for any reader.
+  The name is mapped, not changed, so the certificate is checked against the site's name.
+- `cloudflare-origin` (dev): Cloudflare's published Origin CA root, kept in this repository
+  under `deploy/release/trust/` with its SHA-256 fingerprint, which a spec holds (so a changed
+  file fails). It is public, so the repository is the reviewable place for it. The name and
+  the expiry are still checked: only the root differs. Which of Cloudflare's Origin CA roots
+  (RSA, ECC) dev's certificate chains to is read from dev (OQ16, T055).
+
+The setting is a literal in each Jenkinsfile stage (not a secret: which kind of certificate
+a server presents is visible to anyone who connects), passed by `release-checks.sh`.
+
+- **Node** (the smoke tests, Playwright's API requests, the build-time checks):
+  `NODE_EXTRA_CA_CERTS` names the root for `cloudflare-origin`, nothing for `public`; the
+  `rejectUnauthorized: false` goes.
+- **The browser** (Chromium, in Playwright's image): `ignoreHTTPSErrors` goes. For
+  `cloudflare-origin`, an NSS database in the container's `HOME` holding only that root as a
+  trusted CA, made at the start of the run (`certutil`, from Playwright's image if it carries
+  it, else from a small pinned image, measured in the task). Chromium's
+  `--ignore-certificate-errors-spki-list` is not used: it accepts a key without checking the
+  name or expiry.
+- **A test** (`tools/release-check/certificates.spec.ts`) reads every tracked source file but
+  specs (TypeScript, JavaScript, shell, both Jenkinsfiles) and refuses
+  `ignoreHTTPSErrors` set to anything but `false`, `rejectUnauthorized: false`,
+  `NODE_TLS_REJECT_UNAUTHORIZED`, `--ignore-certificate-errors` (and its `-spki-list` form),
+  `insecureSkipTLSVerify`, `curl -k` or `--insecure`, and `wget --no-check-certificate`.
+  The load test (deferred) takes the same setting when it is built (T035's skip is
+  superseded).
+
+**Reaching the release server's own site.** Its checks map the site's name to the loopback
+address of the release server itself. `release-checks.sh` runs Playwright in docker's
+default network today, where the container's loopback is its own, so for the release server
+it runs with `--network host` (a setting of the script, held by its spec to the release
+server's target only).
+
+## R19. Snapshots of production (amendment)
+
+**How.** A script, `deploy/release/snapshot.sh <before|after|prune> <release>`, runs the AWS
+CLI in its official image, pinned by version and digest (R20), with `--network host`, so the
+instance metadata service answers within the default hop limit and the release server's
+instance role is used (no keys). Volume IDs come from a Jenkins credential,
+`release-production-volumes` (one per line), never from the repository.
+
+- `before`: after the second press of play and the release tag's check, before production's
+  switch. One snapshot per volume, tagged at creation (`reactome-release-pipeline=website`,
+  `release=<NN>`, `kind=before`, `run=<run number>`); then waits, printing progress, until
+  each is `completed` (the CLI's own waiter gives up after ten minutes, so it is asked again
+  until a deadline of hours), and fails on `error` or the deadline. A failure stops the run
+  before the switch.
+- `after`: the same, `kind=after`, once production's middle set passed and cleanup is done.
+- `prune`: lists the snapshots carrying the pipeline's tag, groups them by `release`, keeps
+  the three highest releases (this one among them) and deletes the rest; a snapshot without
+  the pipeline's tag is never listed, so never deleted.
+
+The IDs are printed in the stage's log and written to `release-run/production/snapshots.txt`,
+which the stage archives, so they are on the run's page. A failed `after` leaves the release
+serving and the run failed; `ACTION=cleanup-production` (its cleanup already done, so said
+done) takes it again.
+
+**Permissions ([owner]).** The instance role has no EC2 permissions today. It needs
+`ec2:CreateSnapshot` on production's volumes and on snapshots, `ec2:CreateTags` on snapshots
+at creation only, `ec2:DescribeSnapshots`, and `ec2:DeleteSnapshot` on snapshots tagged
+`reactome-release-pipeline=website` only. Whether production is in the release server's
+account and region is OQ15.
+
+## R20. Every tool in a container (amendment)
+
+The release server has no Node.js. What the pipelines' scripts run on the host today:
+
+| Script                 | Host tools                                        | Change                                                                       |
+| ---------------------- | ------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `upload-files.sh`      | `node` (`manifest.ts`), `aws`, `tar`, `sha256sum` | `node` and `aws` into containers (a bug: the first real run fails at `node`) |
+| `check-release.sh`     | `git`, `docker`, `curl`, `sed`                    | none                                                                         |
+| `check-release-tag.sh` | `git`, `docker`, `awk`, `sed`                     | none                                                                         |
+| `remote-step.sh`       | `ssh`                                             | none                                                                         |
+| `release-checks.sh`    | `git`, `docker`, `sed`, `find`                    | none (node and npx run inside Playwright's image already)                    |
+| `production-checks.sh` | the scripts above                                 | none                                                                         |
+| `finish.sh`            | none; it prints a `node` command for a person     | the printed command says to run it in the content-node image                 |
+
+**Node and TypeScript steps** run in the release's content-node image at the commit
+(`<REGISTRY>/content-node:<commit>`, pulled, its revision label checked against the commit,
+run by its ID), with no network, a read-only root, every capability dropped, as the job's
+user, the script's folder mounted read-only: as the deploy script already runs `manifest.ts`
+on the servers (T010a). The TypeScript run is the job's checkout's (`main`'s), as today.
+**Playwright** stays in its image, named by the commit's release-verification workflow.
+**AWS** runs in the AWS CLI's official image, by version and digest, named in one file,
+`deploy/release/tool-images.env`, which a spec holds to that form.
+
+**The test** (`deploy/release/host-tools.spec.ts`) reads both Jenkinsfiles' `sh` steps and
+every script they run, and refuses `node`, `npx`, `python` (any version), `java`, `aws` or
+`R` in command position, outside a `docker run`'s arguments and outside text printed for a
+person.
+
+**Not covered: `deploy/release/deploy-release.sh`.** It runs on dev and production, not the
+release server, as root, from a copy a person installed; those servers have the AWS CLI
+(OQ1), and its node step already runs in the content-node image. Moving its `aws` calls into
+a container would mean installing a new copy on both servers; whether to is OQ14.
+
+## R21. The release hold (amendment)
+
+The release server's site updates itself nightly; the update skips while a Jenkins `sh`
+step runs, but a run waiting at a pause runs none. **Decision (A8):** a flag file, at a place
+a Jenkins credential (`release-hold-file`) names, which the job's user can write. The checks
+pipeline sets it as it begins (`deploy/release/release-hold.sh set <release>`, writing the
+release, the run and the time); the move pipeline clears it at its finish, after production's
+after snapshot (`release-hold.sh clear`). A run that stops early leaves it set, so a new run
+still finds the site, and so the record, as they were; when a release is given up, the
+operator clears it by hand. The update script lives on the server, not here: honouring the
+hold (skip, and log that it skipped) is a [server] task. The record's match (FR-031) is the
+safety net: a missed hold makes the move refuse, never move something unchecked.
+
+## R22. Disk before starting (amendment)
+
+Each pipeline's first step is `deploy/release/check-disk.sh <need in GB>`, which reads the
+free space of the workspace's file system and of docker's data root (`docker info`), and
+refuses with `free <F> GB, needs <N> GB` (exit 1) when either is short. The needs: the move
+pipeline's is what `upload-files.sh` packs in the workspace (the search index and the files
+folder's three parts, measured with `du` before packing) plus the content-node image, times a
+margin; the checks pipeline's is a fixed starting figure (Playwright's image, the commit's
+tree with its `node_modules`, the reports), overridable by a Jenkins setting and tuned from
+the first runs.
+
+## R23. The record, and the images that are not published (amendment)
+
+**Reading what the site serves.** The release server's site is a compose project (its name a
+Jenkins credential, `release-site-project`). Its running containers are found by compose's
+own label (`docker ps --filter label=com.docker.compose.project=<project>`), and each image
+inspected: a published image has a registry digest (`RepoDigests`) and the revision label
+`org.opencontainers.image.revision`, which every published image carries
+(`.github/workflows/publish-images.yml`); all labels must name one commit, which is the
+record's commit. The release is the one the site's content service reports.
+
+**java-library and pdf-export** are never published (docker-compose.yml): each server builds
+them. The record names each by its local image ID, and its revision label if it has one
+(today none: compose builds them without one). The move pipeline requires both named in a
+passed record, but compares them with nothing: there is no registry copy, and each server
+builds its own from `COMMIT`'s sources (the deploy script's `stage`, FR-011). The risk, that
+the release server built them from another commit than its published images, is bounded by
+their pinned sources (`deploy/java/PINS.md`) and is OQ13's to close.
+
+**The graph.** The release server runs its host's graph database, not the graph container
+(docker-compose.yml, spec 032 D4), so the record names the release the content service
+reports, not a graph image.
+
+## R24. Production's stage, and the release tag (amendment)
+
+As built (T040): production's `stage` pulls the commit's images while `Release<NN>` does not
+exist yet; its `switch` refuses (exit 66) until the git tag `Release<NN>` names the
+manifest's commit and every image pulled at `Release<NN>` is, by ID, the one staged. So
+**production may be staged before the first pause**, unattended, with no tag. The pipeline's
+own check of the tag (`check-release-tag.sh`) moves to **after the second press of play**,
+before production's snapshot and switch; both pauses' messages remind the approver to make
+the tag first. A missing tag ends the run there, production untouched; a rerun finds both
+servers staged and dev already serving (`switch` says so) and stops again at the pauses.
+Chained, the checks show production runs what was checked: the record's digests are the
+commit's (Check), and the tag's manifests are the commit's (Release tag).
 
 ## Open questions for the release server
 
@@ -479,7 +795,7 @@ the answers.
 - **OQ4.** Which certificate does each origin present under its site's name: dev's, and
   production's (old stack now, new stack after the switch)? (The command is in R9.)
   _Answered: dev's origin presents an origin certificate, so its checks skip validation as
-  R9 plans; production's presents a publicly trusted one, so its checks validate it._
+  R9 plans (superseded 2026-12-12, R18: validated against Cloudflare's Origin CA root); production's presents a publicly trusted one, so its checks validate it._
 - **OQ5.** Can Jenkins there run containers (Playwright's image, k6's image), and with what
   memory and disk for its workspace?
   _Answered._
@@ -507,3 +823,21 @@ the answers.
 - **OQ12.** Where is the release's public download folder published from, and when, so the
   pipeline's check runs after it?
   _Answered; see R3._
+
+Raised by the amendment of 2026-12-12 (for the owner or the operator; answered in the same
+way, by number only):
+
+- **OQ13.** Should java-library and pdf-export be built with the commit as their revision
+  label (a build argument in `docker-compose.yml`), so the record can tie them to the commit
+  (R23)?
+- **OQ14.** Should the deploy script's `aws` calls on dev and production move into the AWS
+  CLI's image too, at the cost of installing a new copy on both servers (R20)?
+- **OQ15.** Answered 2026-12-12 by the release server's session: production is in the
+  same AWS account, so the release server's instance role can be given the snapshot
+  permissions (T066); the region is to be confirmed with them (R19).
+- **OQ16.** Which of Cloudflare's Origin CA roots, RSA or ECC, signs dev's origin
+  certificate (R18)?
+- **OQ17.** Where does the release build leave the search index's icon mapping files, the
+  sitemaps and the BioModels cross-references, and what marks each as this release's (R17)?
+- **OQ18.** On the installed plugins, do `timeout`, `input` and `withCredentials` (a string)
+  work in a stage with no agent (R15)?
