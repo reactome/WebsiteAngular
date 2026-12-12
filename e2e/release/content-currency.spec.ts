@@ -54,27 +54,31 @@ test.describe('Release currency', () => {
     ['Table of Contents', '/content/toc'],
     ['DOI listing', '/content/doi'],
   ] as const) {
-    test(`the ${name} names the release the database serves`, async ({ page, request }) => {
-      const release = await servedRelease(request);
-      const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
-        releaseDate?: string;
-      };
-      const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
-      expect(date, "the database's release date").not.toBeNull();
-      // As the page writes it: the day itself, wherever the reader is.
-      const written = new Date(
-        Number(date?.[1]),
-        Number(date?.[2]) - 1,
-        Number(date?.[3])
-      ).toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' });
-      await page.goto(path);
+    test(
+      `the ${name} names the release the database serves`,
+      { tag: '@middle' },
+      async ({ page, request }) => {
+        const release = await servedRelease(request);
+        const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
+          releaseDate?: string;
+        };
+        const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
+        expect(date, "the database's release date").not.toBeNull();
+        // As the page writes it: the day itself, wherever the reader is.
+        const written = new Date(
+          Number(date?.[1]),
+          Number(date?.[2]) - 1,
+          Number(date?.[3])
+        ).toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' });
+        await page.goto(path);
 
-      const line = page.locator('app-release-line');
-      await expect(line).toContainText(new RegExp(`Release ${release}(\\D|$)`), {
-        timeout: 60_000,
-      });
-      await expect(line).toContainText(written);
-    });
+        const line = page.locator('app-release-line');
+        await expect(line).toContainText(new RegExp(`Release ${release}(\\D|$)`), {
+          timeout: 60_000,
+        });
+        await expect(line).toContainText(written);
+      }
+    );
   }
 
   test('the computationally-inferred-events page shows its figure', async ({ page, request }) => {
@@ -117,28 +121,32 @@ test.describe('Release currency', () => {
     await expect(page.locator('app-page-layout')).toContainText(/Reactome/, { timeout: 60_000 });
   });
 
-  test('the statistics page names the current release', async ({ page, request }) => {
-    const release = await servedRelease(request);
-    await page.goto('/about/statistics');
+  test(
+    'the statistics page names the current release',
+    { tag: '@middle' },
+    async ({ page, request }) => {
+      const release = await servedRelease(request);
+      await page.goto('/about/statistics');
 
-    // The figures are release artefacts embedded from the bucket, and the
-    // content used to name release 95 because the number was typed into the
-    // markdown once. It asks for {release} now, so this checks the substitution
-    // as much as the content.
-    const embeds = page.locator('iframe[src*="download.reactome.org"]');
-    // Same again: the markdown body, and so the iframes in it, are rendered
-    // after the page's own request comes back.
-    await expect(embeds.first()).toBeAttached({ timeout: 60_000 });
-    expect(await embeds.count(), 'embedded statistics figures').toBeGreaterThan(0);
-    for (const embed of await embeds.all()) {
-      expect(await embed.getAttribute('src')).toContain(`/${release}/stats/`);
+      // The figures are release artefacts embedded from the bucket, and the
+      // content used to name release 95 because the number was typed into the
+      // markdown once. It asks for {release} now, so this checks the substitution
+      // as much as the content.
+      const embeds = page.locator('iframe[src*="download.reactome.org"]');
+      // Same again: the markdown body, and so the iframes in it, are rendered
+      // after the page's own request comes back.
+      await expect(embeds.first()).toBeAttached({ timeout: 60_000 });
+      expect(await embeds.count(), 'embedded statistics figures').toBeGreaterThan(0);
+      for (const embed of await embeds.all()) {
+        expect(await embed.getAttribute('src')).toContain(`/${release}/stats/`);
+      }
+
+      // And the document really is that release's, not merely addressed as it.
+      // .first(): "release_stats" is a substring of "ordered_release_stats" too.
+      const figure = page.frameLocator('iframe[src$="/release_stats.html"]').locator('body');
+      await expect(figure).toContainText(new RegExp(`Version ${release}\\b`), { timeout: 60_000 });
     }
-
-    // And the document really is that release's, not merely addressed as it.
-    // .first(): "release_stats" is a substring of "ordered_release_stats" too.
-    const figure = page.frameLocator('iframe[src$="/release_stats.html"]').locator('body');
-    await expect(figure).toContainText(new RegExp(`Version ${release}\\b`), { timeout: 60_000 });
-  });
+  );
 
   test('the statistics charts fit their frames rather than scrolling', async ({ page }) => {
     await page.goto('/about/statistics');
@@ -162,18 +170,22 @@ test.describe('Release currency', () => {
     }
   });
 
-  test('the latest news item is for the current release', async ({ page, request }) => {
-    const release = await servedRelease(request);
-    await page.goto('/about/news');
+  test(
+    'the latest news item is for the current release',
+    { tag: '@middle' },
+    async ({ page, request }) => {
+      const release = await servedRelease(request);
+      await page.goto('/about/news');
 
-    // Announcements are imported verbatim from the current site by
-    // `npm run import:news`; nothing generates their prose. This asserts the
-    // import has been run for the release being served.
-    const newest = page
-      .locator('a')
-      .filter({ hasText: /V\d+ Released/ })
-      .first();
-    await expect(newest).toBeVisible({ timeout: 60_000 });
-    await expect(newest).toContainText(`V${release} Released`);
-  });
+      // Announcements are imported verbatim from the current site by
+      // `npm run import:news`; nothing generates their prose. This asserts the
+      // import has been run for the release being served.
+      const newest = page
+        .locator('a')
+        .filter({ hasText: /V\d+ Released/ })
+        .first();
+      await expect(newest).toBeVisible({ timeout: 60_000 });
+      await expect(newest).toContainText(`V${release} Released`);
+    }
+  );
 });

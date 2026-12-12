@@ -29,7 +29,7 @@ function isDatabaseInfo(value: unknown): value is DatabaseInfo {
   return typeof name === 'string' && name !== '' && typeof version === 'number';
 }
 
-test.describe('The database', () => {
+test.describe('The database', { tag: '@middle' }, () => {
   test('the content service and the analysis service are on the same release', async ({
     request,
   }) => {
