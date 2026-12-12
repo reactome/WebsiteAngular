@@ -489,7 +489,7 @@ export const TEXTBOOK = {
 
 export const INFO_PANELS: Record<string, string> = {
   identifierMapping:
-    'These files map external database identifiers (UniProt, ChEBI, ENSEMBL, miRBase, NCBI, GtoP) to Reactome pathways and reactions. Three mapping levels are provided: lowest level pathways only, all hierarchy levels, and all reactions.',
+    'These files map external database identifiers (UniProt, ChEBI, Ensembl, miRBase, NCBI, GtoP) to Reactome pathways and reactions. Three mapping levels are provided: lowest level pathways only, all hierarchy levels, and all reactions.',
   peMapping:
     'Physical Entity (PE) mapping files link identifiers to Reactome using Physical Entity stable IDs rather than pathway-level mappings. These are useful when you need to reference specific molecular instances within pathways.',
   biomodels:

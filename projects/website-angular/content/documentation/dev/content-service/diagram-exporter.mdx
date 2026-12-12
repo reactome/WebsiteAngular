@@ -7,7 +7,7 @@ category: "documentation"
 
 ### Introduction
 
-In Reactome, pathway diagrams are stored using a custom format. Aimming to allow researchers to include images of their favourite pathway diagrams into their publications, posters or presentations, we have developed the diagram exporter. This tool makes it easy to export pathway diagrams in bitmap format, allowing users to specify the output format, the quality and the decorators. The diagram exporter has been deployed as part of our [Content Service](</ContentService/#/exporter>), which constitutes an easy API that provides access to the Reactome knowledgebase. To learn more about the Content Service and how you can use it, have a look [here](</documentation/dev/content-service>).
+In Reactome, pathway diagrams are stored using a custom format. Aiming to allow researchers to include images of their favourite pathway diagrams into their publications, posters or presentations, we have developed the diagram exporter. This tool makes it easy to export pathway diagrams in bitmap format, allowing users to specify the output format, the quality and the decorators. The diagram exporter has been deployed as part of our [Content Service](</ContentService/#/exporter>), which constitutes an easy API that provides access to the Reactome knowledgebase. To learn more about the Content Service and how you can use it, have a look [here](</documentation/dev/content-service>).
 
 This tutorial will walk you through the simple steps of using this tool to generate images of your favourite pathway diagram.
 
@@ -66,7 +66,7 @@ The selection and flagging arguments work in exactly the same way for EHLDs.
 
 ### Analysis overlay
 
-Reactome offers a pathway analysis service that supports enrichment and expression analysis. The diagram exporter allows you to overlay the results of the analysis on top of the exported diagrams. To do so, use the _token_ argument to specify the unique token assosiated with the performed analysis. To learn more about our Analysis Service and how to use it have a look to this [page](</documentation/dev/analysis>).
+Reactome offers a pathway analysis service that supports enrichment and expression analysis. The diagram exporter allows you to overlay the results of the analysis on top of the exported diagrams. To do so, use the _token_ argument to specify the unique token associated with the performed analysis. To learn more about our Analysis Service and how to use it have a look to this [page](</documentation/dev/analysis>).
 
 In the next example, we use the token acquired from an overrepresentation analysis, to overlay the results on top of a diagram and export it in high quality (7) jpeg format.
     
@@ -75,7 +75,7 @@ In the next example, we use the token acquired from an overrepresentation analys
 
 ![Figure 7](/uploads/documentation/dev/content-service/diagram-exporter/Fig7.jpeg)
 
-In the same way, we can overlay the results of an expression analysis on top of a diagram and export it in our prefered format and quality. In case the submitted sample (for this type of analysis) includes more than one column, we can specify it by using the _column_ argument, like in the following example.
+In the same way, we can overlay the results of an expression analysis on top of a diagram and export it in our preferred format and quality. In case the submitted sample (for this type of analysis) includes more than one column, we can specify it by using the _column_ argument, like in the following example.
 
 Please keep in mind that in case a column is not specified (null), the first one is selected by default. Also in case a column is not specified and the requested format is gif, then an animated image with all the columns is generated.
     
@@ -100,7 +100,7 @@ When you run an expression analysis and want to export an animated GIF with a fr
 
 ![Figure 10](/uploads/documentation/dev/content-service/diagram-exporter/Fig10.gif)
 
-In the same way, you can export animaged gifs of EHLDs
+In the same way, you can export animated gifs of EHLDs
     
     
     [/ContentService/exporter/diagram/R-HSA-69278.gif?quality=7&sel=R-HSA-69242&token=](</ContentService/exporter/diagram/R-HSA-69278.gif?quality=7&sel=R-HSA-69242&token=>)
@@ -118,14 +118,14 @@ Reactome provides several color profiles for diagram and analysis. You can use _
 
 ### Arguments
 
-The folowing table presents a full list of the supported arguments alond with their default values.
+The following table presents a full list of the supported arguments alond with their default values.
 
 Name| Description| Values| Default  
 ---|---|---|---  
 _quality_ |  Quality of the image |  1 - 10 |  5  
 _format_ |  Format of the image |  png, jpg, jpeg, gif |  png  
-_flags_ |  List of elements to be flagged |  stId, dbId, identifer, geneName |  null  
-_selection_ |  List of elements to be selected |  stId, dbId, identifer, geneName |  null  
+_flags_ |  List of elements to be flagged |  stId, dbId, identifier, geneName |  null  
+_selection_ |  List of elements to be selected |  stId, dbId, identifier, geneName |  null  
 _diagramProfile_ |  Color profile for diagram |  modern, standard |  modern  
 _analysisProfile_ |  Color profile for analysis |  standard, strosobar, copper plus |  standard  
 _token_ |  Analysis token |  String |  null  

@@ -227,7 +227,7 @@ export class IconService {
     { name: 'download-tab', tooltip: 'Download Tab', route: 'download-tab' },
     { name: 'double-arrow-right', tooltip: 'Double Arrow Right', route: 'double-arrow-right' },
     { name: 'reference', tooltip: 'References', route: 'reference' },
-    { name: 'orcid', tooltip: 'Orcid', route: 'orcid' },
+    { name: 'orcid', tooltip: 'ORCID', route: 'orcid' },
     { name: 'search', tooltip: 'Search', route: 'search' },
     { name: 'intact', tooltip: 'IntAct', route: 'intact' },
     { name: 'select', tooltip: 'Select', route: 'select' },
