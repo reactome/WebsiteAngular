@@ -54,7 +54,7 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 | `release-approvers`       | secret text     | the Jenkins group that may approve (_amended: user IDs, comma separated_)                                                                                                    |
 | `release-known-hosts`     | secret file     | the two servers' host keys                                                                                                                                                   |
 | `release-file-sources`    | secret text     | the four files' places on the release server, one `<name>=<absolute path>` per line: the search index folder, the analysis data and experiments files, the files folder (R3) |
-| `release-registry`        | secret text     | where the published images are (`REGISTRY`, as the servers' settings name it)                                                                                                |
+| `release-registry`        | secret text     | where the published images are (`REGISTRY`, as the servers' settings name it), for `check-release.sh`, `check-release-tag.sh` and `upload-files.sh` (T053)                   |
 
 Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file).
 

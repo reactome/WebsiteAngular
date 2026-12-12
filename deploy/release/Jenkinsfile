@@ -55,7 +55,8 @@ pipeline {
         }
         withCredentials([
           string(credentialsId: 'release-s3-prefix', variable: 'S3_PREFIX'),
-          string(credentialsId: 'release-file-sources', variable: 'FILE_SOURCES')
+          string(credentialsId: 'release-file-sources', variable: 'FILE_SOURCES'),
+          string(credentialsId: 'release-registry', variable: 'REGISTRY')
         ]) {
           sh 'WORK="$WORKSPACE/release-run/upload" deploy/release/upload-files.sh "$RELEASE" "$COMMIT" "$BUILD_NUMBER"'
         }

@@ -486,6 +486,15 @@ describe('deploy/release/Jenkinsfile', () => {
   it('is thin, names what the contract does, and runs its stages in order', () => {
     expect(problems(jenkinsfile, contract)).toEqual([]);
   });
+
+  it("gives upload-files.sh the registry, for content-node's image at the commit (T053)", () => {
+    const upload = /withCredentials\(\[([^\]]*)\]\)\s*\{\s*sh '[^']*upload-files\.sh/.exec(
+      jenkinsfile
+    )?.[1];
+    expect(upload).toBeDefined();
+    for (const id of ['release-s3-prefix', 'release-file-sources', 'release-registry'])
+      expect(upload).toContain(`credentialsId: '${id}'`);
+  });
 });
 
 describe('each ACTION sends its own steps, to its own server, and nothing else (T043)', () => {

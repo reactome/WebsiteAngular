@@ -2,8 +2,11 @@
 //
 // deploy/release/upload-files.sh (spec 035 T023, research R3): the release's four
 // files packed and uploaded to its `website` folder, and the two manifests written
-// from what was uploaded. aws is a stand-in on PATH, S3 a folder here; tar,
-// sha256sum and node (tools/release-check/manifest.ts) are the real ones.
+// from what was uploaded. The release server has neither node nor the AWS CLI (research
+// R20), so neither is on the script's PATH here: docker is a stand-in, running the AWS
+// CLI's part against a folder standing for S3, and content-node's node as this node,
+// on tools/release-check/manifest.ts through the mounts it is given; tar and sha256sum
+// are the real ones.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
@@ -17,7 +20,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 import { validate } from '../../tools/release-check/manifest.ts';
 
@@ -29,13 +32,83 @@ mkdirSync(bin);
 const BUCKET = 'bucket';
 const PREFIX = 'releases';
 const COMMIT = 'a'.repeat(40);
+const REGISTRY = 'registry.example/reactome';
+const IMAGE_ID = `sha256:${'c'.repeat(64)}`;
+const AWS_IMAGE = /^AWS_CLI_IMAGE=(.*)$/m.exec(
+  readFileSync(join(import.meta.dirname, 'tool-images.env'), 'utf8')
+)?.[1];
 
-// aws: `s3 cp <file> s3://…` copies into the folder STUB_S3 names (failing for a key
-// STUB_FAIL_KEY ends with); head-object prints the stored size, or STUB_SIZE.
+// The script's PATH: the stand-in, and the host's own tools it may use, one by one, so
+// neither node nor aws can be reached however the host running this is set up.
+const tools = join(scratch, 'tools');
+mkdirSync(tools);
+for (const tool of [
+  'bash',
+  'cat',
+  'cp',
+  'cut',
+  'dirname',
+  'gzip',
+  'id',
+  'mkdir',
+  'rm',
+  'sed',
+  'sha256sum',
+  'stat',
+  'tar',
+]) {
+  const found = (process.env['PATH'] ?? '')
+    .split(delimiter)
+    .map((folder) => join(folder, tool))
+    .find((path) => existsSync(path));
+  if (!found) throw new Error(`${tool} is not on this PATH`);
+  symlinkSync(found, join(tools, tool));
+}
+
+// docker, standing in for the registry and the two images. `pull` succeeds but for an
+// image STUB_PULL_FAIL names; `image inspect` answers IMAGE_ID and the revision label
+// STUB_LABEL. `run`, its options read and its mounts' sources put back for their
+// targets in the arguments (a mount not read-only refused): the AWS CLI's image copies
+// `s3 cp <file> s3://…` into the folder STUB_S3 names (failing for a key STUB_FAIL_KEY
+// ends with), and head-object prints the stored size, or STUB_SIZE; IMAGE_ID with
+// node as its entry point is this node. Each call is logged, whole, to STUB_CALLS.
 writeFileSync(
-  join(bin, 'aws'),
+  join(bin, 'docker'),
   `#!/bin/bash
-printf 'aws %s\\n' "$*" >>"$STUB_CALLS"
+printf 'docker %s\\n' "$*" >>"$STUB_CALLS"
+case "$1" in
+  pull)
+    [ -n "\${STUB_PULL_FAIL:-}" ] && [ "\${@: -1}" = "$STUB_PULL_FAIL" ] && exit 1
+    exit 0 ;;
+  image)
+    echo "${IMAGE_ID} $STUB_LABEL"; exit 0 ;;
+  run) shift ;;
+  *) exit 1 ;;
+esac
+sources=(); targets=(); entrypoint=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --rm|--read-only) shift ;;
+    --mount)
+      [[ $2 =~ ^type=bind,source=([^,]+),target=([^,]+),readonly$ ]] || exit 99
+      sources+=("\${BASH_REMATCH[1]}"); targets+=("\${BASH_REMATCH[2]}"); shift 2 ;;
+    --entrypoint) entrypoint="$2"; shift 2 ;;
+    --*) shift 2 ;;
+    *) break ;;
+  esac
+done
+image="$1"; shift
+args=()
+for arg in "$@"; do
+  for i in "\${!targets[@]}"; do
+    t="\${targets[$i]}"
+    if [ "$arg" = "$t" ]; then arg="\${sources[$i]}"; elif [[ $arg == "$t"/* ]]; then arg="\${sources[$i]}\${arg#"$t"}"; fi
+  done
+  args+=("$arg")
+done
+set -- "\${args[@]}"
+if [ "$image" = "${IMAGE_ID}" ] && [ "$entrypoint" = node ]; then exec "${process.execPath}" "$@"; fi
+[ "$image" = "${AWS_IMAGE}" ] || exit 98
 if [ "$1 $2" = "s3 cp" ]; then
   to="\${@: -1}"; from="\${@: -2:1}"
   [ -n "\${STUB_FAIL_KEY:-}" ] && [[ $to == *"$STUB_FAIL_KEY" ]] && exit 1
@@ -48,7 +121,7 @@ fi
 exit 1
 `
 );
-chmodSync(join(bin, 'aws'), 0o755);
+chmodSync(join(bin, 'docker'), 0o755);
 
 // The release server's sources: the index folder, the two analysis files, and the
 // files folder with the three parts the stack reads, and the Fireworks layouts and
@@ -85,13 +158,15 @@ function run(args: string[], env: Record<string, string> = {}) {
     encoding: 'utf8',
     timeout: 60_000,
     env: {
-      PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
+      PATH: `${bin}:${tools}`,
       HOME: scratch,
       S3_PREFIX: `s3://${BUCKET}/${PREFIX}`,
       FILE_SOURCES: SOURCES,
       WORK: join(dir, 'work'),
+      REGISTRY,
       STUB_CALLS: calls,
       STUB_S3: s3,
+      STUB_LABEL: COMMIT,
       ...env,
     },
   });
@@ -144,6 +219,59 @@ describe('upload-files.sh', () => {
         expect(file.bytes, file.name).toBe(readFileSync(stored).length);
       }
     }
+  });
+
+  it('runs node and the AWS CLI only in their images, as the invoking user, cut off from the host', () => {
+    const { code, calls } = run(['99', COMMIT, '7']);
+    expect(code).toBe(0);
+    const lines = calls.trim().split('\n');
+    const user = `--user ${process.getuid?.()}:${process.getgid?.()}`;
+    // content-node's image at the commit, pulled and inspected, then run by its ID.
+    expect(lines).toContain(`docker pull --quiet -- ${REGISTRY}/content-node:${COMMIT}`);
+    expect(lines).toContain(`docker pull --quiet -- ${AWS_IMAGE}`);
+    const node = lines.filter((line) => line.includes('--entrypoint node'));
+    // Written and checked, for each target.
+    expect(node).toHaveLength(4);
+    for (const line of node) {
+      for (const flag of [
+        '--network none',
+        '--read-only',
+        '--cap-drop ALL',
+        '--security-opt no-new-privileges',
+        '--pull never',
+        user,
+      ])
+        expect(line, flag).toContain(flag);
+      expect(line).toContain(`${IMAGE_ID} /release-check/manifest.ts `);
+      expect(line).toMatch(/,target=\/release-check,readonly /);
+    }
+    const aws = lines.filter((line) => line.includes(` ${AWS_IMAGE} `));
+    // Four files uploaded and asked for, two manifests uploaded.
+    expect(aws).toHaveLength(10);
+    for (const line of aws) {
+      for (const flag of ['--network host', '--read-only', '--cap-drop ALL', '--pull never', user])
+        expect(line, flag).toContain(flag);
+      // No credentials: the instance role answers.
+      expect(line).not.toMatch(/AWS_(ACCESS_KEY|SECRET|SESSION|PROFILE)|\.aws/);
+    }
+    // Every docker call is one of those: nothing else runs.
+    expect(lines.length).toBe(2 + 1 + node.length + aws.length);
+  });
+
+  it("refuses content-node's image unless it was built from the commit, uploading nothing", () => {
+    for (const label of ['b'.repeat(40), '']) {
+      const { code, err, calls, folder } = run(['99', COMMIT, '7'], { STUB_LABEL: label });
+      expect(code, label).toBe(1);
+      expect(err).toContain(`content-node's image tagged ${COMMIT} was not built from it`);
+      expect(calls).not.toContain(' run ');
+      expect(existsSync(folder)).toBe(false);
+    }
+    const unpulled = run(['99', COMMIT, '7'], {
+      STUB_PULL_FAIL: `${REGISTRY}/content-node:${COMMIT}`,
+    });
+    expect(unpulled.code).toBe(1);
+    expect(unpulled.err).toContain("could not pull content-node's image at commit");
+    expect(unpulled.calls).not.toContain(' run ');
   });
 
   it('fails when an upload fails, or S3 keeps another size, writing no manifest', () => {
@@ -235,6 +363,8 @@ describe('upload-files.sh', () => {
       [['99', COMMIT], {}],
       [['99', COMMIT, '7'], { S3_PREFIX: 'bucket/releases' }],
       [['99', COMMIT, '7'], { FILE_SOURCES: '' }],
+      [['99', COMMIT, '7'], { REGISTRY: '' }],
+      [['99', COMMIT, '7'], { REGISTRY: 'reactome' }],
     ] as [string[], Record<string, string>][]) {
       const { code, calls } = run(args, env);
       expect(code, `${args.join(' ')} ${JSON.stringify(env)}`).toBe(2);

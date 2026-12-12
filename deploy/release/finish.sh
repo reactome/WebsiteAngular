@@ -27,8 +27,9 @@ printf 'finish: %s\n' \
   "release $release serves on https://$site. Left for a person, in this order:" \
   "  1. purge the edge cache for $site (everything), so no reader is served the" \
   "     previous release's pages (tools/content-node/CACHING.md);" \
-  "  2. warm it, from a checkout of the release's commit:" \
-  "       node tools/content-node/warm.ts https://$site $release" \
+  "  2. warm it, in the release's content-node image (the release server has no node;" \
+  "     <registry> is the release-registry credential's value):" \
+  "       docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges <registry>/content-node:Release$release node tools/content-node/warm.ts https://$site $release" \
   "     which asks for nothing until the site reports release $release;" \
   "  3. once the release is judged good, run this job with ACTION=cleanup-production" \
   "     and ACTION=cleanup-dev, to remove the previous release from each server."
