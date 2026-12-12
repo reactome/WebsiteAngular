@@ -99,7 +99,7 @@ function reactionsInPage(): number {
 // whose diagram file (the release's own, on the download site) has reactions;
 // at most TRIES files are asked for, gently, so a release where none has
 // reactions fails by name rather than at the test's timeout.
-test.describe('An inferred pathway', () => {
+test.describe('An inferred pathway', { tag: '@middle' }, () => {
   test('of the release draws its reactions', async ({ context, request }, testInfo) => {
     const listed = await request.get('/ContentService/data/species/main');
     expect(listed.ok(), "the content service listed the release's species").toBe(true);
