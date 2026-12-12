@@ -18,7 +18,11 @@
 # one out stops with its message rather than taking today's port, which beta
 # holds. `app` is the site's published image on a server (the override's): the
 # development container listens on 4200 inside itself and is mapped by
-# SITE_PORT alone, so it never names this file.
+# SITE_PORT alone, so it never names this file. The render service is in the
+# host's network on a server too, but the override itself gives it RENDER_PORT
+# and SITE_PORT (with today's as defaults, for a server on today's set), and
+# its health check, which an environment here could not; app's `:?` below
+# already stops a project missing either.
 services:
   # The site's server: its port, the proxy table it serves (proxy.conf.js),
   # and what its /health asks (serve-prod.js).

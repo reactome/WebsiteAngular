@@ -61,6 +61,22 @@ const TODAY_REFERENCES = [
 ];
 
 /**
+ * Where each port reaches the host on a server (spec 032's override), on
+ * today's ports: the release server's and production's. The override resets
+ * the site's development container (on a server the site is the published
+ * image, in the host's network), and puts the render service in the host's
+ * network beside it (T041): it publishes nothing, listens on the port its
+ * callers name, checks itself there, and draws the site on loopback.
+ */
+const SERVER_REFERENCES = [
+  ...TODAY_REFERENCES.filter(
+    (reference) => !reference.startsWith('app ') && reference !== 'render publishes 4310'
+  ),
+  'render RENDER_PORT 4310',
+  'render healthcheck 4310',
+].sort();
+
+/**
  * What deploy/compose-ports.yml adds for a project on another set: where the
  * services in the host's network listen, and where they reach the others,
  * which their images otherwise fix at today's ports. The site's is its
@@ -84,9 +100,10 @@ const OVERLAY: Record<string, Setting> = {
 interface Service {
   network_mode?: string;
   networks?: Record<string, { aliases?: string[] } | null>;
-  ports?: { published?: string }[];
+  ports?: { published?: string; target?: number }[];
   environment?: Record<string, string | null>;
   healthcheck?: { test?: string[] };
+  build?: { context?: string; dockerfile?: string };
 }
 
 /** Every port on the host the configuration names, as `<service> <where> <port>`. */
@@ -229,6 +246,13 @@ describe('the ports in docker-compose.yml', () => {
     expect(new Set([...ports, ...Object.values(TODAY)]).size).toBe(ports.length * 2);
   });
 
+  it('are today’s on a server on today’s ports, as the release server’s and production’s are', () => {
+    const server = override();
+    expect(references(config(server.settings, ['docker-compose.yml', server.file]))).toEqual(
+      SERVER_REFERENCES
+    );
+  });
+
   it('are the candidate’s set everywhere with it, today’s nowhere', () => {
     expect(candidate['COMPOSE_FILE']).toBe(
       'docker-compose.yml:docker-compose.override.yml:deploy/compose-ports.yml'
@@ -245,11 +269,8 @@ describe('the ports in docker-compose.yml', () => {
       const name = SETTINGS.find((setting) => TODAY[setting] === port);
       return name ? reference.replace(/\d+$/, candidate[name] ?? '') : reference;
     };
-    // The site's development container's ports and settings are reset by the
-    // override: on a server the site is the published image, in the host's
-    // network.
     const expected = [
-      ...TODAY_REFERENCES.filter((reference) => !reference.startsWith('app ')).map(moved),
+      ...SERVER_REFERENCES.map(moved),
       ...Object.entries(OVERLAY).map(([where, name]) => `${where} ${candidate[name]}`),
     ].sort();
     expect(found).toEqual(expected);
@@ -333,6 +354,155 @@ describe('the ports in docker-compose.yml', () => {
     expect(() =>
       config(settings, ['docker-compose.yml', server.file, 'deploy/compose-ports.yml'])
     ).toThrow(/CONTENT_NODE_PORT must be set/);
+  });
+});
+
+/**
+ * What is wrong with how a server's services reach each other (spec 032 T041).
+ * On a server every service the stack reaches on the host listens on the
+ * host's loopback: the site image (HOST=127.0.0.1), content-node, the gateway,
+ * java-library, pdf-export, and the ports compose publishes. A bridged
+ * container's `host.docker.internal` is the bridge's gateway, never that
+ * loopback, so an address through it is refused: the render service drawing
+ * the site that way failed every figure. And a service in the host's network
+ * that listens on 0.0.0.0 is on the host's public interface: an image whose
+ * own setting says 0.0.0.0 (right for a bridged container behind a
+ * loopback-published port) must be told loopback there.
+ */
+function serverReach(read: Config, dockerfiles: Record<string, string>): string[] {
+  const wrong: string[] = [];
+  const loopback = /^(127\.0\.0\.1|localhost|::1)$/;
+  for (const [name, service] of Object.entries(read.services)) {
+    const words = [
+      ...Object.entries(service.environment ?? {}).map(([key, value]) => [key, value ?? '']),
+      ...(service.healthcheck?.test ?? []).map((word) => ['healthcheck', word]),
+    ];
+    if (service.network_mode !== 'host') {
+      // Its own loopback is its own: the ports it listens on there are fine.
+      const own = new Set([
+        ...(service.ports ?? []).map((port) => String(port.target)),
+        ...Object.entries(service.environment ?? {})
+          .filter(([key]) => /PORT$/.test(key))
+          .map(([, value]) => value ?? ''),
+      ]);
+      for (const [key, value = ''] of words) {
+        if (/\bhost\.docker\.internal\b/.test(value))
+          wrong.push(`${name} ${key}: ${value} is the bridge's gateway, not the host's loopback`);
+        for (const [, port = ''] of value.matchAll(/(?:\b127\.0\.0\.1|\blocalhost|\[::1\]):(\d+)/g))
+          if (!own.has(port))
+            wrong.push(`${name} ${key}: ${value} is its own loopback, not the host's`);
+      }
+      continue;
+    }
+    for (const [key = '', value = ''] of words)
+      if (/(^|_)(HOST|BIND_ADDRESS)$/.test(key) && !loopback.test(value))
+        wrong.push(`${name} ${key}=${value} listens beyond loopback`);
+    const dockerfile = dockerfiles[name];
+    if (!dockerfile) continue;
+    for (const [, key = ''] of readFileSync(dockerfile, 'utf8').matchAll(
+      /\b([A-Z][A-Z0-9_]*)=0\.0\.0\.0\b/g
+    ))
+      if (!loopback.test(service.environment?.[key] ?? ''))
+        wrong.push(`${name} ${key}: its image's 0.0.0.0, not told loopback`);
+  }
+  return wrong;
+}
+
+/**
+ * Each service's Dockerfile, as the base file builds it; `app`'s on a server
+ * is the site's published image (the override's), from deploy/site.
+ */
+function dockerfilesOf(read: Config): Record<string, string> {
+  const files: Record<string, string> = {};
+  for (const [name, service] of Object.entries(read.services)) {
+    const { context, dockerfile } = service.build ?? {};
+    if (context) files[name] = join(context, dockerfile ?? 'Dockerfile');
+  }
+  files['app'] = join(ROOT, 'deploy/site/Dockerfile');
+  return files;
+}
+
+describe('a server’s services reaching each other', () => {
+  const dockerfiles = dockerfilesOf(config({}, ['docker-compose.yml']));
+  /** The server's configuration, on today's ports or on the candidate's. */
+  const serverConfig = (set: 'today' | 'candidate'): Config => {
+    const server = override();
+    if (set === 'today') return config(server.settings, ['docker-compose.yml', server.file]);
+    const settings = { ...server.settings };
+    for (const name of SETTINGS) settings[name] = candidate[name] ?? '';
+    return config(settings, ['docker-compose.yml', server.file, 'deploy/compose-ports.yml']);
+  };
+
+  it('reads each image’s Dockerfile', () => {
+    expect(Object.keys(dockerfiles)).toEqual(
+      expect.arrayContaining(['app', 'render', 'content-node', 'mcp'])
+    );
+    for (const file of Object.values(dockerfiles))
+      expect(readFileSync(file, 'utf8')).toMatch(/^FROM /m);
+  });
+
+  it.each(['today', 'candidate'] as const)(
+    'reach the host only on its loopback, and listen on nothing else, on %s’s ports',
+    (set) => {
+      expect(serverReach(serverConfig(set), dockerfiles)).toEqual([]);
+    }
+  );
+
+  it('sees a bridged service reaching the site through the bridge’s gateway', () => {
+    const read = serverConfig('today');
+    const render = read.services['render'] ?? {};
+    const bridged: Config = {
+      ...read,
+      services: {
+        ...read.services,
+        render: {
+          ...render,
+          network_mode: 'bridge',
+          environment: { ...render.environment, RENDER_BASE: 'http://host.docker.internal:4200' },
+        },
+      },
+    };
+    expect(serverReach(bridged, dockerfiles)).toEqual([
+      "render RENDER_BASE: http://host.docker.internal:4200 is the bridge's gateway, not the host's loopback",
+    ]);
+    const own = {
+      ...bridged,
+      services: {
+        ...bridged.services,
+        render: {
+          ...bridged.services['render'],
+          environment: { ...render.environment, RENDER_BASE: 'http://127.0.0.1:4200' },
+        },
+      },
+    };
+    expect(serverReach(own, dockerfiles)).toEqual([
+      "render RENDER_BASE: http://127.0.0.1:4200 is its own loopback, not the host's",
+    ]);
+  });
+
+  it('sees a service in the host’s network listening on its image’s 0.0.0.0', () => {
+    const read = serverConfig('today');
+    const render = read.services['render'] ?? {};
+    const environment = { ...render.environment };
+    delete environment['RENDER_HOST'];
+    const open: Config = {
+      ...read,
+      services: { ...read.services, render: { ...render, environment } },
+    };
+    expect(serverReach(open, dockerfiles)).toEqual([
+      "render RENDER_HOST: its image's 0.0.0.0, not told loopback",
+    ]);
+    const told: Config = {
+      ...read,
+      services: {
+        ...read.services,
+        render: { ...render, environment: { ...environment, RENDER_HOST: '0.0.0.0' } },
+      },
+    };
+    expect(serverReach(told, dockerfiles)).toEqual([
+      'render RENDER_HOST=0.0.0.0 listens beyond loopback',
+      "render RENDER_HOST: its image's 0.0.0.0, not told loopback",
+    ]);
   });
 });
 

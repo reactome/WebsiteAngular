@@ -86,7 +86,18 @@ the `app` service becomes the published site image, and every published service 
 content-node, render, analysis-gateway, mcp, nginx) loses its `build:` and names its image
 with `${REGISTRY:?…}` and `${IMAGE_TAG:?…}`, so a setting missing from `.env` stops
 `docker compose` with its name rather than falling back to the base file's
-`registry.invalid` and `main`.
+`registry.invalid` and `main`. The render service also joins the host's network there
+(`network_mode: host`, `RENDER_HOST=127.0.0.1`, `RENDER_PORT`, `RENDER_BASE` on the
+site's loopback port, its own health check): the site image listens on the host's
+loopback only, which a bridged container cannot reach, and without it every exported
+figure (`/ContentService/exporter/diagram/<id>.svg`) answers 500. Check it once the stack
+is up (§2):
+
+```sh
+docker compose config render | grep -E 'network_mode|RENDER_(HOST|PORT|BASE)'
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
+  127.0.0.1:4400/ContentService/exporter/diagram/R-HSA-73857.svg   # 200 image/svg+xml
+```
 
 **The site-local folder** (`NGINX_SITE_LOCAL`): the server's own nginx configuration,
 copied from [`deploy/nginx/site-local-examples`](../nginx/site-local-examples) and filled
