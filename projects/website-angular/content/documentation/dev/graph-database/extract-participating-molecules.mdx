@@ -235,7 +235,7 @@ The result for v63 returns 3 subpathways:
     └────────────┴─────────────┴──────────────────────────────────────────────────────────────────────────┘
     
 
-It is important to note that subpathways might contain other subpathways, so to get ALL the supathways of R-HSA-198933, the query is as follows:
+It is important to note that subpathways might contain other subpathways, so to get ALL the subpathways of R-HSA-198933, the query is as follows:
     
     
     //ALL subpathways for the pathway with stable identifier R-HSA-198933
@@ -358,7 +358,7 @@ As shown in the table below, this pathway contains 51 reactions for v63:
 In this case let's use the reaction "**IKKB phosphorylates SNAP23** " with identifier **R-HSA-8863895**. Reactions have inputs, outputs, catalysts and regulations, so to know the participants of a reaction, all these slots have to be taken into account. Please note that the physical entity acting as catalyst is stored in the "physicalEntity" slot of the class "CatalystActivity" and the one belonging to the regulation is stored in the "regulator" slot of the "Regulation" class. So the query is as follows:
     
     
-    //First level paticipating molecules for reaction R-HSA-8863895
+    //First level participating molecules for reaction R-HSA-8863895
     MATCH (r:ReactionLikeEvent{stId:"R-HSA-8863895"})-[:input|output|catalystActivity|physicalEntity|regulatedBy|regulator*]->(pe:PhysicalEntity)
     RETURN DISTINCT r.stId AS Reaction, pe.stId as Participant, pe.displayName AS DisplayName
     
@@ -386,7 +386,7 @@ The result of it is 6 physical entities, where two of them are complexes:
 As shown above, to break down complexes and sets into their participants, the "hasComponent", "hasMember" and "hasCandidate" slots have to be taken into account. Adding them into the previous query will retrieve ALL the participants of the reaction:
     
     
-    //ALL paticipating molecules for reaction R-HSA-8863895
+    //ALL participating molecules for reaction R-HSA-8863895
     MATCH (r:ReactionLikeEvent{stId:"R-HSA-8863895"})-[:input|output|catalystActivity|physicalEntity|regulatedBy|regulator|hasComponent|hasMember|hasCandidate*]->(pe:PhysicalEntity)
     RETURN DISTINCT r.stId AS Reaction, pe.stId as Participant, pe.displayName AS DisplayName
     
@@ -446,7 +446,7 @@ The aim of this tutorial was to describe a number of different queries to the Re
 Starting from the pathway "**Class I MHC mediated antigen processing & presentation**" with identifier **R-HSA-983169** , first we need to find out all the reactions contained in it. For each reaction we want to find their participants and for the cases of complexes and sets, we want to break them down into single physical entities. Finally, for each physical entity we are interested in their identifier and resource:
     
     
-    //ALL paticipating molecules for pathway R-HSA-983169
+    //ALL participating molecules for pathway R-HSA-983169
     MATCH (p:Pathway{stId:"R-HSA-983169"})-[:hasEvent*]->(rle:ReactionLikeEvent),
           (rle)-[:input|output|catalystActivity|physicalEntity|regulatedBy|regulator|hasComponent|hasMember|hasCandidate*]->(pe:PhysicalEntity),
           (pe)-[:referenceEntity]->(re:ReferenceEntity)-[:referenceDatabase]->(rd:ReferenceDatabase)
