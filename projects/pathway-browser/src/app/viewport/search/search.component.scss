@@ -35,8 +35,13 @@
     }
   }
 
+  // Stretched to the row's height, the field's text centred in it (the
+  // browser centres an input's text in its box), and the suggestion with it.
   .text-container {
     flex: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
     position: relative;
     // Keeps the text, the placeholder included, inside the pill's right end.
     min-width: 0;
@@ -49,7 +54,6 @@
       border: none;
       color: light-dark(var(--on-primary), var(--on-primary-container));
       font: var(--mat-sys-body-medium);
-      vertical-align: sub;
       padding: 0;
       text-overflow: ellipsis;
 
@@ -66,8 +70,9 @@
 
     .suggest-preview {
       position: absolute;
+      top: 50%;
+      transform: translateY(-50%);
       font: var(--mat-sys-body-medium);
-      vertical-align: sub;
       opacity: 0.5;
     }
   }

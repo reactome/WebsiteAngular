@@ -133,6 +133,25 @@ describe('the Pathway Browser type scale', () => {
     expect(outside).toEqual([]);
   });
 
+  it("sets the panels' headings in the title step, sections' in the body", () => {
+    const at = (file: string, context: string) =>
+      all
+        .filter(
+          (size) =>
+            size.property === 'font-size' && size.file.endsWith(file) && size.context === context
+        )
+        .map((size) => size.value);
+    const form = (type: string) => `analysis-form/${type}-analysis/${type}-analysis.component.scss`;
+    // Each analysis form's heading heads the whole panel, as the entity popup's does.
+    for (const type of ['qualitative', 'quantitative', 'species', 'tissue'])
+      expect(at(form(type), '.header .title')).toEqual(['var(--pb-text-title, 1.125rem)']);
+    expect(at('entity-popup.component.scss', '.entity-popup__title')).toEqual([
+      'var(--pb-text-title, 1.125rem)',
+    ]);
+    // The analysis summary heads a section of the Results tab.
+    expect(at('analysis-summary.component.scss', 'h3')).toEqual(['var(--pb-text-body, 0.875rem)']);
+  });
+
   it('defines the three sizes once, in rem', () => {
     const styles = readFileSync(join(ROOT, 'src/styles.scss'), 'utf8');
     for (const [step, rem] of [

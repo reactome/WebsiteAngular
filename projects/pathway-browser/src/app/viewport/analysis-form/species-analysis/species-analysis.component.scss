@@ -28,16 +28,21 @@
 }
 
 .header {
+  // The panel's heading, with room under it before the paragraph.
   .title {
-    font: var(--mat-sys-title-small);
+    display: block;
+    margin-bottom: 8px;
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
     font-weight: 600;
+    line-height: 1.5rem;
     color: var(--primary);
   }
 
   .description {
     column-count: 2;
     column-gap: 20px;
-    text-align: justify;
+    text-align: left;
     color: var(--on-surface);
     font: var(--mat-sys-body-medium);
   }

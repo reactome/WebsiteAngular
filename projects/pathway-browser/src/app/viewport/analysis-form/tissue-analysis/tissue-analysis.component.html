@@ -26,7 +26,7 @@
       <div class="experiment" [class.one-experiment]="summaries().length === 1">
         <div class="experiment-selector-wrapper">
           <mat-form-field class="experiment-selector" subscriptSizing="dynamic">
-            <mat-label>Experience</mat-label>
+            <mat-label>Experiment</mat-label>
             <mat-select [(value)]="experiment">
               @for (summary of summaries(); track summary.id) {
                 <mat-option [value]="summary" [matTooltip]="tooltip(summary)"
