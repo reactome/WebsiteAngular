@@ -145,7 +145,7 @@ Pathway Enrichment Results
 
 Perform GSEA Analysis
 
-![Congigure GSEA Analysis](/uploads/tools/reactome-fiviz/ConfigureGSEAAnalysis.png)
+![Configure GSEA Analysis](/uploads/tools/reactome-fiviz/ConfigureGSEAAnalysis.png)
 
 Configure GSEA Analysis
 
@@ -165,7 +165,7 @@ Overlay Gene Scores
 
 Gene Score Overlay Results
 
-**Note** : If an entitiy (e.g. a complex or an EntitySet) is composed of more than one gene, the score for the entity is the mean of all genes annotated for that entity. To remove overlaid gene scores in the pathway diagram, use popup menu "Remove Gene Scores". To view the distribution of scores for genes annotated in the displayed pathway diagram, choose "Plot View" in the "Gene Scores" tab in Cytoscape Results Panel (see below).
+**Note** : If an entity (e.g. a complex or an EntitySet) is composed of more than one gene, the score for the entity is the mean of all genes annotated for that entity. To remove overlaid gene scores in the pathway diagram, use popup menu "Remove Gene Scores". To view the distribution of scores for genes annotated in the displayed pathway diagram, choose "Plot View" in the "Gene Scores" tab in Cytoscape Results Panel (see below).
 
 ![Gene Score Distribution](/uploads/tools/reactome-fiviz/GeneScoreDistribution.png)
 
@@ -203,7 +203,7 @@ FailedPathwaysList
 
 BatchResults
 
-**Note** : There are 7 columns in this table: ReactomePathway for pathway names analyzed by the App; AverageUpIPA shows how much a pathway is up-perturbated by comparing to a random background (IPA: integrated pathway activity. See the above PARADIGM paper for details); AverageDownIPA shows how much a pathway is down-perturbated; CombinedPValue is a p-value indicating how significant this pathway is perturbed based on pathway outputs and the Fisher's method; MinimumPValue is the minimum p-value for pathway outputs; the last two columns are FDRs for two p-values based on the Benjamini–Hochberg method. AverageUpIPA or AverageDownIPA may be NaN, which indicates there is no detected up or down perturbation based on this analysis. The FDR filtering works based on the FDR values displayed in the last two columns with "OR" operation.
+**Note** : There are 7 columns in this table: ReactomePathway for pathway names analyzed by the App; AverageUpIPA shows how much a pathway is up-perturbed by comparing to a random background (IPA: integrated pathway activity. See the above PARADIGM paper for details); AverageDownIPA shows how much a pathway is down-perturbed; CombinedPValue is a p-value indicating how significant this pathway is perturbed based on pathway outputs and the Fisher's method; MinimumPValue is the minimum p-value for pathway outputs; the last two columns are FDRs for two p-values based on the Benjamini–Hochberg method. AverageUpIPA or AverageDownIPA may be NaN, which indicates there is no detected up or down perturbation based on this analysis. The FDR filtering works based on the FDR values displayed in the last two columns with "OR" operation.
      5. **Save the results:** To keep the results, use the popup menu in the table, "Export Annotations", to save the results into an external text file. The saved results can be loaded later on by using popup menu, "Load Graphical Model Results", in the pathway tree.
   2. **Run graphical model analysis for a single pathway:** This feature is used to perform a graphical model analysis for a pathway displayed in the Cytoscape desktop.
      1. **Open a pathway:** As before, you can choose a pathway in the pathway tree, and open its diagram in the Cytoscape desktop. Or you can choose an interesting pathway from the batch analysis results table by choosing popup menu, "View in Diagram".
@@ -298,7 +298,7 @@ Clicking the Simulate button invokes the constrained fuzzy logic model simulatio
 
 ![](/uploads/tools/reactome-fiviz/ActiveAKT_Inhibition.png)
 
-Active AKT in Inihibition
+Active AKT in Inhibition
 
   
 
@@ -340,7 +340,7 @@ Mechismo Reaction View
 
 Mechismo Interaction View
 
-**Note** : To make the FI network view simplier, check "Show FIs Only for Selected" at the left-bottom corner for the pathway diagram view. You may choose a reaction or complex and then view extracted FIs for the selected object in the pathway diagram view. Some of reactions and complexes may not contain any FI (e.g. a complex composed of a protein and a chemical or a reaction between a protein and a chemical).
+**Note** : To make the FI network view simpler, check "Show FIs Only for Selected" at the left-bottom corner for the pathway diagram view. You may choose a reaction or complex and then view extracted FIs for the selected object in the pathway diagram view. Some of reactions and complexes may not contain any FI (e.g. a complex composed of a protein and a chemical or a reaction between a protein and a chemical).
   3. **Visualize structural variants in the protein-protein 3D structures** : In the FI network view, choose the popup menu called "Fetch Mechismo Results" to bring the view for protein-protein interaction 3D models. Structural variants collected from the TCGA data set are mapped to the original protein-protein interaction 3D structures based on the [Mechismo](<https://pubmed.ncbi.nlm.nih.gov/25392414/>) platform. 
 
 ![Mechismo Structure View](/uploads/tools/reactome-fiviz/MechismoStructureView.png)
@@ -377,15 +377,15 @@ Reactome FI Sub-Network
 
 ![Popup Menu for Network](/uploads/tools/reactome-fiviz/PopupMenu_4.png)
 
-  * **Fetch FI annotations** : query detailed information on selected FIs. Three FI related edge attribues will be created: FI Annotation, FI Direction, and FI Score. Edges will be displayed based on FI direction attribute values. In the following screenshot, "->" for activating/catalyzing, "-|" for inhibition, "-" for FIs extracted from complexes or inputs, and "---" for predicted FIs. See the "VizMapper" tab, Edge Source Arrow Shape and Edge Target Arrow Shape values for details. 
+  * **Fetch FI annotations** : query detailed information on selected FIs. Three FI related edge attributes will be created: FI Annotation, FI Direction, and FI Score. Edges will be displayed based on FI direction attribute values. In the following screenshot, "->" for activating/catalyzing, "-|" for inhibition, "-" for FIs extracted from complexes or inputs, and "---" for predicted FIs. See the "VizMapper" tab, Edge Source Arrow Shape and Edge Target Arrow Shape values for details. 
 
 ![](/uploads/tools/reactome-fiviz/FIAnnotations.png)
 
 FI Annotations
 
   
-**Note** : Here is a short explanation about displayed columns: GeneSet for pathways collected in the Reactome FI network hit by the query gene list; RatioOfProteinInGeneSet for ratios of numbers of genes contained in pathways to total genes in the Reactome FI network; NumberOfProteinInGeneSet for numbers of genes in pathways; ProteinFromNetwork for numbers of hit genes from the query gene list; P-value for pvalues calculated based on binomial test; FDR for FDRs calculated based on p-values using Benjamini-Hocherberg method; Nodes for hit genes in pathways.
-  * **Analyze network functions** : pathway or GO term ennrichment analysis for the displayed network. You can choose to filter enrichment results by a FDR cutoff value. Also you can choose to display nodes in the network panel for a selected row or rows by checking "Hide nodes in not selected rows". The letter in parentheses after each pathway gene set name corresponds to the source of the pathway annotations: C - CellMap, R – Reactome, K – KEGG, N – NCI PID, P - Panther, and B – BioCarta. The following screenshot shows results from a pathway enrichment analysis. 
+**Note** : Here is a short explanation about displayed columns: GeneSet for pathways collected in the Reactome FI network hit by the query gene list; RatioOfProteinInGeneSet for ratios of numbers of genes contained in pathways to total genes in the Reactome FI network; NumberOfProteinInGeneSet for numbers of genes in pathways; ProteinFromNetwork for numbers of hit genes from the query gene list; P-value for pvalues calculated based on binomial test; FDR for FDRs calculated based on p-values using Benjamini-Hochberg method; Nodes for hit genes in pathways.
+  * **Analyze network functions** : pathway or GO term enrichment analysis for the displayed network. You can choose to filter enrichment results by a FDR cutoff value. Also you can choose to display nodes in the network panel for a selected row or rows by checking "Hide nodes in not selected rows". The letter in parentheses after each pathway gene set name corresponds to the source of the pathway annotations: C - CellMap, R – Reactome, K – KEGG, N – NCI PID, P - Panther, and B – BioCarta. The following screenshot shows results from a pathway enrichment analysis. 
 
 ![](/uploads/tools/reactome-fiviz/PathwayAnnotations.png)
 
@@ -406,7 +406,7 @@ Network Modules
 #### PGM Impact Analysis
 
   1. We have developed a probabilistic graphical model (PGM)-based functional impact analysis using the Reactome FI network by integrating multiple omics data types together. The current version of ReactomeFIViz supports four omics data types: CNV, mRNA expression, DNA methylation, and somatic mutation. PGMs used for this analysis are based on [Markov random field (MRF)](<https://en.wikipedia.org/wiki/Markov_random_field>). Currently we support two types of MRFs: [Pairwise MRF](<https://class.coursera.org/pgm/lecture/31>) and [Nearest neighbor Gibbs MRF](<http://journals.plos.org/plosgenetics/article?id=10.1371/journal.pgen.1001353>). You can choose one of these two models. We recommend pair-wise MRF for its simplicity.
-  2. To perform PGM-based functional impact analysis, choose menu, Apps/Rectome FI/PGM Impact Analysis/Analyze. You can enter your omics data by using the PGM configuration dialog. 
+  2. To perform PGM-based functional impact analysis, choose menu, Apps/Reactome FI/PGM Impact Analysis/Analyze. You can enter your omics data by using the PGM configuration dialog. 
 
 ![](/uploads/tools/reactome-fiviz/ReactomeFIPGMInput.png)
 
@@ -492,7 +492,7 @@ Cancer Drug Interaction Details View
 
 You can also select multiple rows in the table to perform pathway enrichment analysis by clicking "Overlay Targets to Pathways". See [Pathway Enrichment Analysis](<#Pathway_Enrichment_Analysis>) for details about pathway enrichment analysis results.
 
-Drug targets plot view (below) provides a stagged plot of bar charts for evidence-supported interactions between the selected drug and all its targets, suggesting primary target(s) and secondary targets in a single graphical view.
+Drug targets plot view (below) provides a stacked plot of bar charts for evidence-supported interactions between the selected drug and all its targets, suggesting primary target(s) and secondary targets in a single graphical view.
 
 ![DrugTargetsPlotView](/uploads/tools/reactome-fiviz/DrugTargetsPlotView.png)
 
@@ -512,13 +512,13 @@ Drugs in Pathway Diagram
 
   
 
-To view the detailed information about the interaction between the displayed drug and its targeted entity, choose the link and use pupup menu "Show Details" to bring up the drug targets view. 
+To view the detailed information about the interaction between the displayed drug and its targeted entity, choose the link and use popup menu "Show Details" to bring up the drug targets view. 
 
 ![](/uploads/tools/reactome-fiviz/ViewDrugDetailsInPathway.png)
 
 View Details
 
-  4. **Perform systems pathway impact analysis** : In the cancer drug list table (see above), you may perform pathway impact analysis for all Reactome pathways having entity level view drawn by choosing the "Run Pathway Impact Analysis" button. After the analysis is done, the impact results are displayed in the table labled with the selected drug in the Cytoscape Table Panel. See below for an example of the results for Imatinib:
+  4. **Perform systems pathway impact analysis** : In the cancer drug list table (see above), you may perform pathway impact analysis for all Reactome pathways having entity level view drawn by choosing the "Run Pathway Impact Analysis" button. After the analysis is done, the impact results are displayed in the table labeled with the selected drug in the Cytoscape Table Panel. See below for an example of the results for Imatinib:
 
 ![PathwayImpactAnalysisTable](/uploads/tools/reactome-fiviz/PathwayImpactAnalysisTable.png)
 
@@ -539,11 +539,11 @@ Fetch Cancer Drugs in FI Network
 Show Drug Target In FI Network
 
   
-**Note** : To remove overlaid drugs in the FI network view, use popup menu, "Reactome FI/Overlay Cancer Drugs/Remove Drugs"; As in the Pathway diagram view, you can also apply filters by using "Filte Drugs" popup menu; To view the details about an interaction between a drug and a target, select the edge, and then use popup menu "Reactome FI/Show Drug/Target Interaction Details". (You may need to zoom into the selected edge.)
+**Note** : To remove overlaid drugs in the FI network view, use popup menu, "Reactome FI/Overlay Cancer Drugs/Remove Drugs"; As in the Pathway diagram view, you can also apply filters by using "Filter Drugs" popup menu; To view the details about an interaction between a drug and a target, select the edge, and then use popup menu "Reactome FI/Show Drug/Target Interaction Details". (You may need to zoom into the selected edge.)
 
 #### Visualize DrugCentral Drugs
 
-Visualize drugs collected in DrugCentral is simlar with cancer drugs collected in Cancer Targetome. You can use popup menu "View DrugCentral Drugs" in the pathway tree to list all drugs collected in the DrugCentral database, "Fetch DrugCentral Drugs" popup menu in the pathway diagram view to overlay drugs onto pathways, or "ReactomeFI/Overlay Drugs/Fetch DrugCentral Drugs" to overlay drugs onto the FI network in the network view.
+Visualize drugs collected in DrugCentral is similar with cancer drugs collected in Cancer Targetome. You can use popup menu "View DrugCentral Drugs" in the pathway tree to list all drugs collected in the DrugCentral database, "Fetch DrugCentral Drugs" popup menu in the pathway diagram view to overlay drugs onto pathways, or "ReactomeFI/Overlay Drugs/Fetch DrugCentral Drugs" to overlay drugs onto the FI network in the network view.
 
 #### Simulate Impact of Drugs on Pathway Activities
 
@@ -553,7 +553,7 @@ Overlaying cancer drugs onto the contexts of Reactome pathways and its FI networ
 
 Imatinib in Pathway
 
-  1. **Set up new simulation for drug** : In the pathway diagram view, use popup menu, "Run Logic Model Analysis". In the New Simulation dialog, enter a name (e.g. Imtatinib) and default value for the simulation, and then choose the mode for the AND gate as in the regular logic model simulation. To perform drug simulation, choose the Drug Application tab and a drug data source, and then click the "..." button to bring up the Drug Selection dialog. **  
+  1. **Set up new simulation for drug** : In the pathway diagram view, use popup menu, "Run Logic Model Analysis". In the New Simulation dialog, enter a name (e.g. Imatinib) and default value for the simulation, and then choose the mode for the AND gate as in the regular logic model simulation. To perform drug simulation, choose the Drug Application tab and a drug data source, and then click the "..." button to bring up the Drug Selection dialog. **  
 Note** : You will need to adjust the drug filters to show all targets for Imatinib as displayed in the following screenshot. Based on the collected annotations for interactions between cancer drugs and their targets, default modification types will be selected (as expected, most of them are inhibition). Strengths of modifications are pre-configured based on affinities collected in our aggregated drug/target database.   
 
 ![](/uploads/tools/reactome-fiviz/ImatinibNewSimulation_1.png)
@@ -611,12 +611,12 @@ You may also use the "Compare" button to check the detailed difference in the co
 p-S456-ABL1 Values
 
   
-**Note** : From the above comparison, we can see that application of imatinib will significantly impact the formation of the complex in HDR, an effect of imanitib on DNA repair pathway has been reported by others (e.g. [Imatinib (STI571) induces DNA damage in BCR/ABL-expressing leukemic cells but not in normal lymphocytes](<https://www.ncbi.nlm.nih.gov/pubmed/15840387>)). You may see a little bit different simulation results because of update in pathway annotations in new versions of ReactomeFIViz.
+**Note** : From the above comparison, we can see that application of imatinib will significantly impact the formation of the complex in HDR, an effect of imatinib on DNA repair pathway has been reported by others (e.g. [Imatinib (STI571) induces DNA damage in BCR/ABL-expressing leukemic cells but not in normal lymphocytes](<https://www.ncbi.nlm.nih.gov/pubmed/15840387>)). You may see a little bit different simulation results because of update in pathway annotations in new versions of ReactomeFIViz.
 
 ### Perform scRNA-seq Data Analysis and Visualization
 
-ReactomeFIViz implements a suite of features for users to conduct scRNA-seq data analysis and visualization. To do this, we have packaged several popuplar Python packages developed for scRNA-seq data analysis and visualization together into a Python standalone application. These packages include [scanpy](<https://scanpy.readthedocs.io/en/stable/>) for routine scRNA-seq data analysis and visualization and [scVelo](<https://scvelo.readthedocs.io>) for RNA velocity based data analysis and visualization.   
-**Note** : For scRNA-seq data analysis and visualization, you need to have Python 3.7 installed at your computer. If you have not installed Python at your computer, you can do so by downloading an installer from [https://www.python.org/downloads](<https://www.python.org/downloads/>) for your computer. We have tested Python 3.7 only and thefore suggest that you use 3.7 for these features. However, you don't need to install our standalone Python application indepedently from ReactomeFIViz. When needed, ReactomeFIViz will automatically download and update the application for you as long as you point to the correct Python application path (i.e. directory and application file).
+ReactomeFIViz implements a suite of features for users to conduct scRNA-seq data analysis and visualization. To do this, we have packaged several popular Python packages developed for scRNA-seq data analysis and visualization together into a Python standalone application. These packages include [scanpy](<https://scanpy.readthedocs.io/en/stable/>) for routine scRNA-seq data analysis and visualization and [scVelo](<https://scvelo.readthedocs.io>) for RNA velocity based data analysis and visualization.   
+**Note** : For scRNA-seq data analysis and visualization, you need to have Python 3.7 installed at your computer. If you have not installed Python at your computer, you can do so by downloading an installer from [https://www.python.org/downloads](<https://www.python.org/downloads/>) for your computer. We have tested Python 3.7 only and therefore suggest that you use 3.7 for these features. However, you don't need to install our standalone Python application independently from ReactomeFIViz. When needed, ReactomeFIViz will automatically download and update the application for you as long as you point to the correct Python application path (i.e. directory and application file).
 
 #### Standard Analysis via Scanpy
 
@@ -627,7 +627,7 @@ ReactomeFIViz implements a suite of features for users to conduct scRNA-seq data
 scRNA-seq Analysis Configuration
 
 ReactomeFIViz supports scRNA-seq data generated from mouse and human. You should choose the species for your data and the format. If your data is in the 10x-Genomics-mtx format, you should choose the directory containing the files in that format. You may check an imputation method. Currently, ReactomeFIViz supports the [MAGIC](<https://github.com/KrishnaswamyLab/MAGIC>) approach only. You may also check total_counts and/or pct_counts_mt for [regress out](<https://scanpy.readthedocs.io/en/stable/api/scanpy.pp.regress_out.html?highlight=regressout#scanpy.pp.regress_out>) to control unwanted variations.   
-**Note** : All analysis steps and their paramters are logged into CytoscapeConfiguration/ReactomeFIViz/ReactomeFIViz.{date}.log in your user folder for your review.
+**Note** : All analysis steps and their parameters are logged into CytoscapeConfiguration/ReactomeFIViz/ReactomeFIViz.{date}.log in your user folder for your review.
   2. **Configure Python for ReactomeFIViz:** If you have not done so, you will be asked to set up Python for ReactomeFIViz using the following configuration dialog when ReactomeFIViz downloads the Reactome Python app for scRNA-seq data analysis and visualization. 
 
 ![Set up Python](/uploads/tools/reactome-fiviz/SetupPython.png)
@@ -635,8 +635,8 @@ ReactomeFIViz supports scRNA-seq data generated from mouse and human. You should
 Set up Python
 
 **Note** : Currently only Python 3.7 is supported.  
-ReactomeFIViz uses the functions provided by scanpy for pre-processing, normalization, UMAP analysis, cell clustering and all other scRNA-seq analysis except imputation, which is handled by [MAGIC](<https://github.com/KrishnaswamyLab/MAGIC>), if checked. See details in the scanpy document: <https://scanpy.readthedocs.io/en/stable/api/index.html>. For paramters used for these functions, open the ReactomeFIViz.{data}.log file (see above).
-  3. **Visuzlize Cell Networks** : Dependent on the sample size and the computing power, it may take several minutes to finish the analysis. After that, two networks, one for cell clusters and another for single cells, are displayed in Cytoscape and listed under "SingleCellClusterNetwork" and "SingleCellNetwork" in the left-side, Network tab, respectively. 
+ReactomeFIViz uses the functions provided by scanpy for pre-processing, normalization, UMAP analysis, cell clustering and all other scRNA-seq analysis except imputation, which is handled by [MAGIC](<https://github.com/KrishnaswamyLab/MAGIC>), if checked. See details in the scanpy document: <https://scanpy.readthedocs.io/en/stable/api/index.html>. For parameters used for these functions, open the ReactomeFIViz.{data}.log file (see above).
+  3. **Visualize Cell Networks** : Dependent on the sample size and the computing power, it may take several minutes to finish the analysis. After that, two networks, one for cell clusters and another for single cells, are displayed in Cytoscape and listed under "SingleCellClusterNetwork" and "SingleCellNetwork" in the left-side, Network tab, respectively. 
 
 ![ScRNA-seq Cluster Network](/uploads/tools/reactome-fiviz/ScClusterNetwork.png)
 
@@ -655,12 +655,12 @@ ScRNA-seq Standard Analysis Popup Menus
 
      * **Load Gene Expression** : Overlay expression value for a gene onto the network. You may enter the gene name from the input dialog after clicking this menu.   
 **Note** : Cell clusters use the median values of cells in the clusters for coloring for gene expression and cell features (below).
-     * **Load Cell Features** : Overlay cell features by choosing a sub-menu, e.g., n_genes (total genes), n_genes_by_counts (total genes having counts), total_counts, total_count_mt (for mitonchorian genes), pct_counts_mt (percent of mitochondria genes), and leiden (network clustering results based on the [Leiden](<https://arxiv.org/abs/1810.08473>) algorithm).  
-**Note** : Both the cell cluster network and the single cell network are colored based on the leiden clustering results when they are rendered after the analysis. To get back to the orignal colors, choose Load Cell Feature/leiden.
+     * **Load Cell Features** : Overlay cell features by choosing a sub-menu, e.g., n_genes (total genes), n_genes_by_counts (total genes having counts), total_counts, total_count_mt (for mitochondrial genes), pct_counts_mt (percent of mitochondria genes), and leiden (network clustering results based on the [Leiden](<https://arxiv.org/abs/1810.08473>) algorithm).  
+**Note** : Both the cell cluster network and the single cell network are colored based on the leiden clustering results when they are rendered after the analysis. To get back to the original colors, choose Load Cell Feature/leiden.
      * **CytoTrace Analysis** : Perform CytoTrace analysis to predict the differential state of cells based on the number of detected expressed genes per cell. ReactomeFIViz provides a Python implementation of CytoTrace based on the original R code published in <https://cytotrace.stanford.edu>. For details about CytoTrace, see the original paper: [Single-cell transcriptional diversity is a hallmark of developmental potential](<https://science.sciencemag.org/content/367/6476/405.long>). You can find more information in the CytoTrace's web site: <https://cytotrace.stanford.edu>.   
 **Note** : The analysis may take several minutes. After the analysis, cells will be colored based on predicted differential state values scaled between 0 and 1: 0 for most differentiated (yellow) and 1 for least differentiated (blue). The analysis results are cached in ReactomeFIViz and listed in a new column called "cytotrace" in the Node Table at the bottom. When you choose this menu again after the analysis, the results will be overlaid without performing another analysis. A new menu item called "cytotrace" will be added to the "Load Cell Features" popup menu too so that you can load these results directly.   
 **Note** : You may not see this menu item after the analysis. Try to switch to another network view and then come back to refresh the menu items.
-     * **Diffusion Pseudotime Analysis (DPT)** : Perform cell trajectory inference based on network diffusion. For details about the algorithm, see [scanpy.tl.dpt](<https://scanpy.readthedocs.io/en/stable/api/scanpy.tl.dpt.html>) and the original paper: [PAGA: graph abstraction reconciles clustering with trajectory inference through a topology preserving map of single cells](<https://doi.org/10.1186/s13059-019-1663-x>). To conduct this analysis, the id of a cell that should be regarded as the root of the trajectory is needed. If you have some idea what this cell is, you may enter it directly in the following dialog. If you don't know what it is but have some idea in which cluster or clusters the root may reside, you can enter the cluster(s) in the second text field. ReactomeFIViz will try to infer a possibe cell root for you in your specified cluster(s) based on [PageRank](<https://en.wikipedia.org/wiki/PageRank>). For details about the cell root inference algorithm, see [infer_cell_root](<https://github.com/reactome-fi/fi_sc_analysis/blob/5cd26c200d6860e4a27df12fd1716709685bfe63/python/scpy4reactome/ScanpyWrapper.py#L455>). 
+     * **Diffusion Pseudotime Analysis (DPT)** : Perform cell trajectory inference based on network diffusion. For details about the algorithm, see [scanpy.tl.dpt](<https://scanpy.readthedocs.io/en/stable/api/scanpy.tl.dpt.html>) and the original paper: [PAGA: graph abstraction reconciles clustering with trajectory inference through a topology preserving map of single cells](<https://doi.org/10.1186/s13059-019-1663-x>). To conduct this analysis, the id of a cell that should be regarded as the root of the trajectory is needed. If you have some idea what this cell is, you may enter it directly in the following dialog. If you don't know what it is but have some idea in which cluster or clusters the root may reside, you can enter the cluster(s) in the second text field. ReactomeFIViz will try to infer a possible cell root for you in your specified cluster(s) based on [PageRank](<https://en.wikipedia.org/wiki/PageRank>). For details about the cell root inference algorithm, see [infer_cell_root](<https://github.com/reactome-fi/fi_sc_analysis/blob/5cd26c200d6860e4a27df12fd1716709685bfe63/python/scpy4reactome/ScanpyWrapper.py#L455>). 
 
 ![Configure Cell Root for DPT](/uploads/tools/reactome-fiviz/ConfigCellRootForDPT.png)
 
@@ -673,9 +673,9 @@ After the DPT analysis, cells will be colored based on DPT values ranged from 0 
 
 ![Choose Cell Groups for Differential Expression Analysis](/uploads/tools/reactome-fiviz/ScDiffChooseGroups.png)
 
-Choose Cell Groups for Differentila Expression Analysis
+Choose Cell Groups for Differential Expression Analysis
 
-The differential expression analysis result is displayed in the following table. You may choose one or more filteres by clicking the "Add" button to filter genes displayed in the table. To create a FI network for the filtered genes displayed in the table, click the "Build FI Network" button. To conduct a pathway enrichment analysis, you can choose Binomial_test or [GSEA](<#Gene_Set.2FMutation_Analysis>). The Binomial_test will use the filtered, displayed genes in the table while the GSEA analysis will use gene rank by the score, including genes that are not displayed in the table. 
+The differential expression analysis result is displayed in the following table. You may choose one or more filters by clicking the "Add" button to filter genes displayed in the table. To create a FI network for the filtered genes displayed in the table, click the "Build FI Network" button. To conduct a pathway enrichment analysis, you can choose Binomial_test or [GSEA](<#Gene_Set.2FMutation_Analysis>). The Binomial_test will use the filtered, displayed genes in the table while the GSEA analysis will use gene rank by the score, including genes that are not displayed in the table. 
 
 ![Differential Expression Analysis Result](/uploads/tools/reactome-fiviz/ScDiffExpResultTable.png)
 
@@ -687,20 +687,20 @@ Differential Expression Analysis Result
 
 One Human Gene Mapped to Multiple Mouse Genes
 
-     * **Build Regulatory Network** : Infer an underlying gene regulatory network between transcriptional factors (TFs) and their targets for one or more cell clusters. This approach is inspirted by Qiu et al's [Inferring Causal Gene Regulatory Networks from Coupled Single-Cell Expression Dynamics Using Scribe](<https://www.sciencedirect.com/science/article/abs/pii/S2405471220300363>). However, the current implementation provided by ReactomeFIViz uses time-delayed gene co-expression to infer potential causal relationships between TFs and their targers instead of "restricted directed information (RDI)" and limits the causal relationships search between TFs and their targets based on TF/target interactions provided by [dorothea](<https://saezlab.github.io/dorothea/>). To perform this analysis, set up parameters in the following dialog: 
+     * **Build Regulatory Network** : Infer an underlying gene regulatory network between transcriptional factors (TFs) and their targets for one or more cell clusters. This approach is inspired by Qiu et al's [Inferring Causal Gene Regulatory Networks from Coupled Single-Cell Expression Dynamics Using Scribe](<https://www.sciencedirect.com/science/article/abs/pii/S2405471220300363>). However, the current implementation provided by ReactomeFIViz uses time-delayed gene co-expression to infer potential causal relationships between TFs and their targets instead of "restricted directed information (RDI)" and limits the causal relationships search between TFs and their targets based on TF/target interactions provided by [dorothea](<https://saezlab.github.io/dorothea/>). To perform this analysis, set up parameters in the following dialog: 
 
-![Gene Regulatory Network Infernece Setup](/uploads/tools/reactome-fiviz/ScRegNetSetup.png)
+![Gene Regulatory Network Inference Setup](/uploads/tools/reactome-fiviz/ScRegNetSetup.png)
 
 Gene Regulatory Network Inference Setup
 
-**Note** : You may choose Spearman, Pearson, or Kendal for gene expression correlaiton calculation. The cell time type is one of latent_time, velocity_pseudotime, cytotrace or dpt_pseudotime, which are cell properties calculated during trajectory inference. The first two types are generated during an RNA velocity analysis (See below). If ReactomeFIViz cannot find any of these variables, you will be asked to perform the dpt_pseudotime analysis first. The time delay is used to conduct a delayed gene co-expression calculation. For example, the expression of a TF is [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] and the expresison of one of its target is [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]. If the time delay = 4, the correlation between [1, 2, 3, 4, 5, 6] and [15, 16, 17, 18, 19, 20] is calculated. The time delay in the above dialog is for the maximum time delay. Therefore, if you enter 7 for the time delay, the actual time delay values used for correlation calculation are [1, 2, 3, 4, 5, 6, 7]. The correlation is calculated 7 times and the maximum value of those calculated correlation values is used. For the cell groups, you may choose all, one of cell clusters, or multiple cell clusters (hold the command key under Mac or the control key under Windows).   
+**Note** : You may choose Spearman, Pearson, or Kendall for gene expression correlation calculation. The cell time type is one of latent_time, velocity_pseudotime, cytotrace or dpt_pseudotime, which are cell properties calculated during trajectory inference. The first two types are generated during an RNA velocity analysis (See below). If ReactomeFIViz cannot find any of these variables, you will be asked to perform the dpt_pseudotime analysis first. The time delay is used to conduct a delayed gene co-expression calculation. For example, the expression of a TF is [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] and the expression of one of its target is [11, 12, 13, 14, 15, 16, 17, 18, 19, 20]. If the time delay = 4, the correlation between [1, 2, 3, 4, 5, 6] and [15, 16, 17, 18, 19, 20] is calculated. The time delay in the above dialog is for the maximum time delay. Therefore, if you enter 7 for the time delay, the actual time delay values used for correlation calculation are [1, 2, 3, 4, 5, 6, 7]. The correlation is calculated 7 times and the maximum value of those calculated correlation values is used. For the cell groups, you may choose all, one of cell clusters, or multiple cell clusters (hold the command key under Mac or the control key under Windows).   
 It may take several minutes to calculate the correlation for all TF/target interactions and then build the regulatory network. The following is an example showing how a final gene regulatory network looks like: 
 
 ![Partial Gene Regulatory Network](/uploads/tools/reactome-fiviz/PartialGeneRegNet.png)
 
 Partial Gene Regulatory Network
 
-**Note** : A style called "Regulatory Network Style" is created for rendering the generated gene regulatory network. With this style, TFs are rendered as diamonds while their targets as circles. The original [dorothea](<https://saezlab.github.io/dorothea/>) interactions provide annotation: -> for activation and -| for inhibition. Red for positive correlation while blue for negative correlaiton. The calculated correlation may not match the original annotation in dorothea. For example, in the above figure, the interaction between Insm1, a TF and one of its target, Scg3, is annotated as an inhibition. However, the actual calculated Spearman correlation is positive. The edge width is proportional to the absolute correlation value. You may investigate this style inside Cytoscape for more information.
+**Note** : A style called "Regulatory Network Style" is created for rendering the generated gene regulatory network. With this style, TFs are rendered as diamonds while their targets as circles. The original [dorothea](<https://saezlab.github.io/dorothea/>) interactions provide annotation: -> for activation and -| for inhibition. Red for positive correlation while blue for negative correlation. The calculated correlation may not match the original annotation in dorothea. For example, in the above figure, the interaction between Insm1, a TF and one of its target, Scg3, is annotated as an inhibition. However, the actual calculated Spearman correlation is positive. The edge width is proportional to the absolute correlation value. You may investigate this style inside Cytoscape for more information.
      * **Project New Data** : Project another data set onto the displayed network. This feature uses the [ingest](<https://scanpy.readthedocs.io/en/stable/api/scanpy.tl.ingest.html>) function in scanpy to integrate a new dataset onto the dataset used to generate the network, showing where cells in the new dataset can be mapped to the displayed network. To perform this analysis, enter the data file in the following dialog: 
 
 ![Project New Data Configuration](/uploads/tools/reactome-fiviz/ProjectNewDataConfig.png)
@@ -829,7 +829,7 @@ Survival analysis is based on a server-side R script to do either coxph or Kapla
 
 Survival Analysis Menu
 
-In the survival analysis dialog (below), double click the text field to select a file containing survival information for samples used to build the displayed FI sub-network (Note: you cannot do survival analysis if you use a gene set file only to construct the displayed FI subnetweork). You can choose either coxph or Kaplan-Meier model to do survival analysis. If you choose the Kaplan-Meier model, you have to select a module for analysis. In the Kaplan-Meier analysis, all samples will be divided into two groups: samples having no mutated genes in the selected module (group 1) and samples having mutated genes in module (group 2). It is recommended to run the coxph module first without selecting any module in order to see which module is most significantly related to survival times. After that, you can focus on some specific modules for survival analysis.
+In the survival analysis dialog (below), double click the text field to select a file containing survival information for samples used to build the displayed FI sub-network (Note: you cannot do survival analysis if you use a gene set file only to construct the displayed FI subnetwork). You can choose either coxph or Kaplan-Meier model to do survival analysis. If you choose the Kaplan-Meier model, you have to select a module for analysis. In the Kaplan-Meier analysis, all samples will be divided into two groups: samples having no mutated genes in the selected module (group 1) and samples having mutated genes in module (group 2). It is recommended to run the coxph module first without selecting any module in order to see which module is most significantly related to survival times. After that, you can focus on some specific modules for survival analysis.
 
 ![](/uploads/tools/reactome-fiviz/SurvivalAnalysisDialog.png)
 
