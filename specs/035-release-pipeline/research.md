@@ -313,6 +313,11 @@ time, off-peak, and a task measures it (OQ8).
    half).
 6. The server's own health checks; on failure, roll back by itself.
 
+As built (T044), step 3's links move before step 2, with the checkout, which
+`next-release.sh` is run through (so it is the release's copy, reading the release's
+compose file); Tomcat's restart in step 2 then reads the new graph and analysis files at
+once. FR-019 holds the order of the graph and the stack, and of the two web servers.
+
 **Rollback** is the reverse, from the record: stop nginx and the stack's services; start
 the old web server; `next-release.sh rollback`, which stops the container before it starts
 the host's Neo4j, and, the stack's services being stopped, restarts none of them; the

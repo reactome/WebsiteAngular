@@ -83,11 +83,22 @@ const stubs: Record<string, string> = {
   ln: '[ -z "${STUB_LN_SAYS:-}" ] || echo "$STUB_LN_SAYS" >&2; exec /bin/ln "$@"',
   // Instant: a wait is the script's, not the test's.
   sleep: 'true',
-  // is-active: no unit active (a host graph database only when STUB_HOST_GRAPH_ACTIVE).
+  // is-active: a unit started here (`units/<unit>.active`), and a host graph database
+  // named neo4j when STUB_HOST_GRAPH_ACTIVE. stop and start, disable and enable, keep
+  // those files; STUB_STOP_FAILS and STUB_START_FAILS name a unit that will not stop, or
+  // start.
   systemctl: [
-    'if [ "$1" = is-active ]; then [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ] && [ "${@: -1}" = neo4j ]; exit $?; fi',
+    'unit="${@: -1}"',
+    'if [ "$1" = is-active ]; then { [ -n "${STUB_HOST_GRAPH_ACTIVE:-}" ] && [ "$unit" = neo4j ]; } || [ -f "$scratch/units/$unit.active" ]; exit $?; fi',
     '[ -z "${STUB_SYSTEMCTL_HANGS:-}" ] || /bin/sleep 30',
-    '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ]',
+    '[ -z "${STUB_SYSTEMCTL_FAILS:-}" ] || exit 1',
+    'mkdir -p "$scratch/units"',
+    'case "$1" in',
+    '  stop) [ "$unit" != "${STUB_STOP_FAILS:-}" ] || exit 1; rm -f "$scratch/units/$unit.active" ;;',
+    '  start) [ "$unit" != "${STUB_START_FAILS:-}" ] || exit 1; touch "$scratch/units/$unit.active" ;;',
+    '  disable) rm -f "$scratch/units/$unit.enabled" ;;',
+    '  enable) touch "$scratch/units/$unit.enabled" ;;',
+    'esac',
   ].join('\n'),
   // content-node's health: the release the stack last came up on.
   curl: 'printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)"',
@@ -124,7 +135,10 @@ const stubs: Record<string, string> = {
     '    exit 0 ;;',
     // The graph's container: the image the fake next-release.sh last left it on.
     '  "inspect -f") if [[ $3 == *Config.Image* ]]; then [ -f "$scratch/graph/${@: -1}" ] && cat "$scratch/graph/${@: -1}"; exit $?; fi',
-    '    [ -f "$scratch/running/${@: -1}" ] && echo true; exit $? ;;',
+    // A container's running state, and its restart count (the file's content).
+    '    [ -f "$scratch/running/${@: -1}" ] || exit 1',
+    '    if [[ $3 == *RestartCount* ]]; then echo "true $(cat "$scratch/running/${@: -1}")"; else echo true; fi',
+    '    exit 0 ;;',
     '  "restart --") [ -z "${STUB_RESTART_FAILS:-}" ]; exit $? ;;',
     '  "image rm") rm -f "$images/${@: -1}"; exit 0 ;;',
     // ls: one name's tags, or every image as <repository>:<tag>.
@@ -163,8 +177,14 @@ const stubs: Record<string, string> = {
     '          mkdir -p "$(dirname "$images/$ref")" && cp "$scratch/registry/$ref" "$images/$ref"',
     '        done ;;',
     '      config) if [ "${2:-}" = --images ]; then listed "$project"; else printf "%s\\n" content-node graphdb nginx; fi ;;',
-    // up: content-node comes up answering the release the compose file names.
-    '      up) [ -n "${STUB_UNHEALTHY:-}" ] || sed -nE "s/.*Release([0-9]+).*/\\1/p" docker-compose.yml > "$scratch/answers" ;;',
+    // up: content-node comes up answering the release the compose file names, and each
+    // service named runs (nginx not, with STUB_NGINX_DOWN: it could not bind); stop
+    // stops those named.
+    '      up)',
+    '        [ -n "${STUB_UNHEALTHY:-}" ] || sed -nE "s/.*Release([0-9]+).*/\\1/p" docker-compose.yml > "$scratch/answers"',
+    '        mkdir -p "$scratch/running"',
+    '        for s in "${@:2}"; do case "$s" in -*) ;; nginx) [ -n "${STUB_NGINX_DOWN:-}" ] || echo 0 > "$scratch/running/$project-$s-1" ;; *) echo 0 > "$scratch/running/$project-$s-1" ;; esac; done ;;',
+    '      stop) for s in "${@:2}"; do rm -f "$scratch/running/$project-$s-1"; done ;;',
     '      build)',
     '        n=$(( $(cat "$scratch/built" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$scratch/built"',
     // The image the name held stays, by its id, as docker keeps it.
@@ -468,7 +488,7 @@ writeFileSync(join(work, 'docker-compose.yml'), COMPOSE_99);
 mkdirSync(join(work, 'deploy/graphdb'), { recursive: true });
 writeFileSync(
   join(work, 'deploy/graphdb/next-release.sh'),
-  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      mkdir -p '${scratch}/graph'\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  cleanup) [ -z "\${STUB_CLEANUP_FAILS:-}" ] ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done ;;\nesac\n`
+  `#!/bin/bash\nprintf '%s\\n' "next-release.sh $* COMPOSE_PROJECT=$COMPOSE_PROJECT CONTENT_NODE_ENV_FILE=$CONTENT_NODE_ENV_FILE\${HOST_GRAPH_UNIT:+ HOST_GRAPH_UNIT=$HOST_GRAPH_UNIT}" >> '${calls}'\n[ "$1" != fill ] || printf '%s\\n' "  fill files \${COMPOSE_FILE:-}" >> '${calls}'\nprintf '%s\\n' "  next-release from $(cd "$(dirname "$0")/../.." && pwd -P) as $(cd "$(dirname "$0")/../.." && pwd)" >> '${calls}'\ncase "$1" in\n  fill) [ -z "\${STUB_FILL_FAILS:-}" ] ;;\n  switch)\n    mkdir -p '${scratch}/graph'\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] && systemctl is-active --quiet -- "\${HOST_GRAPH_UNIT:-neo4j}"; then touch '${scratch}/graph/host'; [ -n "\${STUB_HOST_KEPT:-}" ] || { systemctl stop -- "\${HOST_GRAPH_UNIT:-neo4j}"; systemctl disable -- "\${HOST_GRAPH_UNIT:-neo4j}"; }; fi\n    if [ -z "\${STUB_GRAPH_FAILS:-}" ] || [ -n "\${STUB_GRAPH_MOVED:-}" ]; then\n      for c in "$COMPOSE_PROJECT" \${PREVIOUS_GRAPH_PROJECT:-}; do f='${scratch}/graph'/$c-graphdb-1; if [ ! -e "$f.saved" ]; then touch "$f.saved"; if [ -f "$f" ]; then cp "$f" "$f.before"; else rm -f "$f.before"; fi; fi; done\n      [ -z "\${PREVIOUS_GRAPH_PROJECT:-}" ] || [ ! -f '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1 ] || sed -i 's/:true$/:false/' '${scratch}/graph'/$PREVIOUS_GRAPH_PROJECT-graphdb-1\n      sed -nE 's/.*(Release[0-9]+).*/reactome\\/graphdb_readonly:\\1:true/p' "$(dirname "$0")/../../docker-compose.yml" > '${scratch}/graph'/$COMPOSE_PROJECT-graphdb-1\n      printf '%s\\n' "  graph container started" >> '${calls}'\n    fi\n    exit "\${STUB_GRAPH_FAILS:-0}" ;;\n  cleanup) [ -z "\${STUB_CLEANUP_FAILS:-}" ] ;;\n  rollback)\n    [ -z "\${STUB_ROLLBACK_FAILS:-}" ] || exit 1\n    [ -z "\${STUB_ROLLBACK_NOOP:-}" ] || exit 0\n    for c in "$COMPOSE_PROJECT" \${STUB_ROLLBACK_OWN_ONLY:-\${PREVIOUS_GRAPH_PROJECT:-}}; do f='${scratch}/graph'/$c-graphdb-1; if [ "$c" = "$COMPOSE_PROJECT" ] && [ -n "\${PREVIOUS_GRAPH_PROJECT:-}" ]; then rm -f "$f.before"; [ ! -f "$f" ] || sed -i "s/:true$/:false/" "$f"; elif [ -f "$f.before" ]; then sed "s/:false$/:true/" "$f.before" > "$f"; rm -f "$f.before"; elif [ -f "$f" ]; then sed -i "s/:true$/:false/" "$f"; fi; rm -f "$f.saved"; done\n    if [ -f '${scratch}/graph/host' ]; then printf '%s\\n' "  graph containers stopped" >> '${calls}'; systemctl enable -- "\${HOST_GRAPH_UNIT:-neo4j}"; systemctl start -- "\${HOST_GRAPH_UNIT:-neo4j}" && rm -f '${scratch}/graph/host'; fi ;;\nesac\n`
 );
 git(work, 'add', '-A');
 git(work, 'commit', '-q', '-m', 'good');
@@ -1521,6 +1541,7 @@ function serveOld({ stage = true } = {}): void {
   for (const name of ['current-search', 'current-analysis', 'current-files'])
     rmSync(join(releases, name), { force: true });
   rmSync(join(scratch, 'running'), { recursive: true, force: true });
+  rmSync(join(scratch, 'units'), { recursive: true, force: true });
   if (stage) {
     settle(STAGE_SETTINGS);
     publish(manifest(good));
@@ -1660,13 +1681,16 @@ describe('switch and rollback (T020)', () => {
     ).toEqual([]);
   });
 
-  it('leaves the first move off the old stack to its own task', () => {
-    serveOld();
-    settle(`${SWITCH_SETTINGS}OLD_WEB_UNIT=apache2\n`);
-    const { status, stdout } = step('switch');
-    expect(status, stdout).toBe(1);
-    expect(stdout).toContain('T044');
-    expect(readlinkSync(checkout)).toBe(oldTree);
+  it("fails with one of the first move's two units set without the other, moving nothing", () => {
+    for (const unit of ['OLD_WEB_UNIT=apache2', 'HOST_GRAPH_UNIT=neo4j']) {
+      serveOld();
+      settle(`${SWITCH_SETTINGS}${unit}\n`);
+      const { status, stdout, calls } = step('switch');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain('OLD_WEB_UNIT and HOST_GRAPH_UNIT are set together');
+      expect(readlinkSync(checkout)).toBe(oldTree);
+      expect(calls.filter((call) => /^(docker (compose|tag)|next-release)/.test(call))).toEqual([]);
+    }
   });
 
   it('rolls a switch back to what the record says served, and says so done again', () => {
@@ -1858,11 +1882,11 @@ describe('switch and rollback (T020)', () => {
     expect(calls).toContain('docker compose -p candidate up -d --quiet-pull -- content-node nginx');
   });
 
-  it('leaves a host with its graph database running to the first move', () => {
+  it('fails on a host whose graph database runs unless the first move is set, moving nothing', () => {
     serveOld();
     const { status, stdout } = step('switch', { STUB_HOST_GRAPH_ACTIVE: '1' });
     expect(status, stdout).toBe(1);
-    expect(stdout).toContain('T044');
+    expect(stdout).toContain('needs OLD_WEB_UNIT and HOST_GRAPH_UNIT');
     expect(readlinkSync(checkout)).toBe(oldTree);
   });
 
@@ -2180,6 +2204,179 @@ describe('switch and rollback (T020)', () => {
 });
 
 /** Holds the state folder's lock, as a running step does, until the call returns. */
+/** The old stack serving release 98 (production before its first move): its web server
+ * and host graph database active and enabled, no graph container, content-node not
+ * running; release 99 staged; the settings naming the two units. */
+const FIRST_MOVE_SETTINGS = `${SWITCH_SETTINGS}OLD_WEB_UNIT=old-web\nHOST_GRAPH_UNIT=host-graph\n`;
+function serveOldStack(): void {
+  serveOld();
+  settle(FIRST_MOVE_SETTINGS);
+  rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+  rmSync(join(scratch, 'answers'));
+  mkdirSync(join(scratch, 'units'), { recursive: true });
+  for (const unit of ['old-web', 'host-graph'])
+    for (const mark of ['active', 'enabled'])
+      writeFileSync(join(scratch, `units/${unit}.${mark}`), '');
+}
+/** Whether a unit is active and enabled, as the fake systemctl keeps it. */
+const unit = (name: string) => ({
+  active: existsSync(join(scratch, `units/${name}.active`)),
+  enabled: existsSync(join(scratch, `units/${name}.enabled`)),
+});
+/** Where a call is in the log, which must have it once. */
+function at(calls: string[], call: string): number {
+  expect(
+    calls.filter((line) => line === call),
+    call
+  ).toHaveLength(1);
+  return calls.indexOf(call);
+}
+
+describe("production's first move off the old stack (T044)", () => {
+  it("switches in research R7's order: the host graph out before the graph container, the stack after both, the old web server out before nginx (FR-019)", () => {
+    serveOldStack();
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(stdout.endsWith(`switch 99: serving 99 ${good}\nswitch 99: ok\n`), stdout).toBe(true);
+    expect(calls).toContain(
+      `next-release.sh switch COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')} HOST_GRAPH_UNIT=host-graph`
+    );
+    // The graph: the host database stopped before the container starts.
+    const hostStopped = at(calls, 'systemctl stop -- host-graph');
+    const graphStarted = at(calls, '  graph container started');
+    expect(hostStopped).toBeLessThan(graphStarted);
+    // The stack's services, but nginx, only after both, on the graph container.
+    const stackUp = at(calls, 'docker compose -p candidate up -d --quiet-pull -- content-node');
+    expect(stackUp).toBeGreaterThan(graphStarted);
+    // nginx only once the old web server is stopped and disabled.
+    const nginxUp = at(calls, 'docker compose -p candidate up -d --quiet-pull -- nginx');
+    expect(at(calls, 'systemctl stop -- old-web')).toBeLessThan(nginxUp);
+    expect(at(calls, 'systemctl disable -- old-web')).toBeLessThan(nginxUp);
+    expect(nginxUp).toBeGreaterThan(stackUp);
+    expect(unit('old-web')).toEqual({ active: false, enabled: false });
+    expect(unit('host-graph')).toEqual({ active: false, enabled: false });
+    const record = readFileSync(join(state, 'record'), 'utf8');
+    expect(record).toContain('old_web_unit=old-web\n');
+    expect(record).toContain('host_graph_unit=host-graph\n');
+    expect(record).toContain('state=switched\n');
+  });
+
+  it('rolls the first move back: the stack stopped before the old web server starts, the container before the host graph, both units restored (FR-020)', () => {
+    serveOldStack();
+    expect(step('switch').status).toBe(0);
+    // Taken out of the settings after the move: the rollback goes by the record.
+    settle(SWITCH_SETTINGS);
+    const { status, stdout, calls } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(calls).toContain(
+      `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')} HOST_GRAPH_UNIT=host-graph`
+    );
+    const stackStopped = at(calls, 'docker compose -p candidate stop -- content-node nginx');
+    expect(stackStopped).toBeLessThan(at(calls, 'systemctl start -- old-web'));
+    expect(at(calls, '  graph containers stopped')).toBeLessThan(
+      at(calls, 'systemctl start -- host-graph')
+    );
+    // The old stack serves alone: nothing of the stack's is brought up again.
+    expect(calls.filter((call) => call.includes(' up -d'))).toEqual([]);
+    expect(unit('old-web')).toEqual({ active: true, enabled: true });
+    expect(unit('host-graph')).toEqual({ active: true, enabled: true });
+    expect(existsSync(join(scratch, 'running/candidate-nginx-1'))).toBe(false);
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain(':false');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('state=rolled-back\n');
+  });
+
+  it('rolls itself back when nginx cannot take the public ports: the old stack serves again', () => {
+    serveOldStack();
+    const { status, stdout } = step('switch', { STUB_NGINX_DOWN: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('nginx did not stay up on the public ports');
+    expect(stdout).toContain('the switch failed, and was rolled back');
+    expect(unit('old-web')).toEqual({ active: true, enabled: true });
+    expect(unit('host-graph')).toEqual({ active: true, enabled: true });
+    expect(readlinkSync(checkout)).toBe(oldTree);
+  });
+
+  it('rolls itself back when the host graph database still runs after the graph switched: never two graphs', () => {
+    serveOldStack();
+    const { status, stdout, calls } = step('switch', { STUB_HOST_KEPT: '1' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('never two graphs');
+    expect(calls.filter((call) => call.includes(' up -d'))).toEqual([]);
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain(':false');
+    expect(unit('host-graph').active).toBe(true);
+    expect(unit('old-web').active).toBe(true);
+  });
+
+  it('fails a rollback whose host graph database did not start again, its container stopped', () => {
+    serveOldStack();
+    expect(step('switch').status).toBe(0);
+    const { status, stdout } = step('rollback', { STUB_START_FAILS: 'host-graph' });
+    expect(status, stdout).toBe(1);
+    expect(readFileSync(join(scratch, 'graph/candidate-graphdb-1'), 'utf8')).toContain(':false');
+    expect(stdout).toContain('the graph is not back as it was before the switch');
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('state=rolling-back\n');
+    // Asked again, until it is back.
+    const again = step('rollback');
+    expect(again.status, again.stdout).toBe(0);
+    expect(unit('host-graph').active).toBe(true);
+  });
+
+  it('rolls back by the record on a host whose graph database runs again, its settings gone', () => {
+    serveOld();
+    settle(`${SWITCH_SETTINGS}OLD_WEB_UNIT=old-web\nHOST_GRAPH_UNIT=neo4j\n`);
+    rmSync(join(scratch, 'graph/candidate-graphdb-1'));
+    mkdirSync(join(scratch, 'units'), { recursive: true });
+    for (const name of ['old-web', 'neo4j'])
+      for (const mark of ['active', 'enabled'])
+        writeFileSync(join(scratch, `units/${name}.${mark}`), '');
+    expect(step('switch').status).toBe(0);
+    // The old web server will not start: the rollback stops part way, neo4j running again.
+    const failed = step('rollback', { STUB_START_FAILS: 'old-web' });
+    expect(failed.status, failed.stdout).toBe(1);
+    expect(unit('neo4j').active).toBe(true);
+    settle(SWITCH_SETTINGS);
+    const { status, stdout } = step('rollback');
+    expect(status, stdout).toBe(0);
+    expect(unit('old-web')).toEqual({ active: true, enabled: true });
+  });
+
+  it('fails with the units set but the old stack not serving, moving nothing', () => {
+    serveOldStack();
+    rmSync(join(scratch, 'units/old-web.active'));
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain('the old stack does not serve');
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(
+      calls.filter((call) =>
+        /^(docker (compose|tag)|next-release|systemctl (?!is-active))/.test(call)
+      )
+    ).toEqual([]);
+  });
+
+  it('finishes an interrupted first move as it began, whatever the settings say now', () => {
+    serveOldStack();
+    expect(step('switch').status).toBe(0);
+    const record = join(state, 'record');
+    writeFileSync(
+      record,
+      readFileSync(record, 'utf8').replace('state=switched', 'state=switching')
+    );
+    // Stopped before the old web server was: it serves again.
+    for (const mark of ['active', 'enabled'])
+      writeFileSync(join(scratch, `units/old-web.${mark}`), '');
+    settle(SWITCH_SETTINGS);
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(at(calls, 'systemctl stop -- old-web')).toBeLessThan(
+      at(calls, 'docker compose -p candidate up -d --quiet-pull -- nginx')
+    );
+    expect(unit('old-web').active).toBe(false);
+  });
+});
+
 function holdingTheLock<T>(during: () => T): T {
   // In a group of its own, so flock's sleep, which holds the lock, ends with it.
   const holder = spawn('flock', [join(state, 'lock'), 'sleep', '30'], {
@@ -2311,7 +2508,9 @@ describe('cleanup, status and the long steps run detached (T021)', () => {
     let pid = 0;
     while (!pid && Date.now() < deadline) {
       pid = Number(/^pid=(\d+)$/m.exec(readFileSync(progress, 'utf8'))?.[1] ?? 0);
-      if (!pid || !readFileSync(calls, 'utf8').includes('systemctl ')) {
+      // The call that hangs (is-active answers at once): killed at any other point, bash
+      // can be parsing a $(...) when the trap runs, and exits 2 with a syntax error.
+      if (!pid || !readFileSync(calls, 'utf8').includes('systemctl restart ')) {
         pid = 0;
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
       }
