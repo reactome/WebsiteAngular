@@ -250,6 +250,21 @@ nginx. It differs from the release server in three ways: it runs a release's ima
 a commit's; its nginx and site are production's; and it runs the stack's own graph
 database container in place of the host's, from the next release on.
 
+**A release on production is the pipeline's** ([`deploy/release/`](../release/README.md),
+spec 035): the release pipeline's job on this server stages it days ahead
+(`ACTION=stage-production`), switches production after dev's checks and a person's
+approval, checks it, and rolls it back at once if its smoke tests fail (or when the
+approvers ask, if its release checks fail), through the deploy script on production
+([`deploy/release/deploy-release.sh`](../release/deploy-release.sh): `stage`, `switch`,
+`rollback`, `cleanup`). Its first switch is the move off the old stack (the old web
+server and the host's graph database) in the order research R7 sets. The release tag
+below is still made by a person, before approving. The hand steps further down (**The
+first start**, **At a release**, **Rolling back**) stay as the way to recover when the
+pipeline cannot run: Jenkins down, the deploy key refused, or a step the deploy script
+cannot finish. The pipeline's next switch records what serves from `CHECKOUT` and the
+links it moves (deploy/release/README.md §5, §8), so a recovery by hand leaves them
+naming what it left serving; `status` says what the deploy script last did.
+
 **The release's tag.** On release day every published image gets a write-once tag
 `Release<NN>` (`Release99`, say), the same name as the graph image's, and the commit gets
 a git tag of the same name; the release-tag workflow makes both. So production's `IMAGE_TAG`
