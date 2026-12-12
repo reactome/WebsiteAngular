@@ -81,11 +81,19 @@ services:
     # than relying on the compose network because on the dev box the site itself
     # runs on the host, not in compose; a deployment where both are containers can
     # drop this line and reach it by service name.
+    #
+    # A server (specs/032 contracts/compose-override.md) runs the site's image
+    # in the host's network, listening on the host's loopback alone, which this
+    # container's host.docker.internal (the bridge's gateway) is not: its
+    # override puts this service in the host's network too, on
+    # 127.0.0.1:${RENDER_PORT}, drawing 127.0.0.1:${SITE_PORT} (T041).
     ports:
       - '127.0.0.1:${RENDER_PORT:-4310}:4310'
     environment:
       # What it renders. The service name when the site is a container here, the
-      # host when it is not -- which is the case on the dev box.
+      # host when it is not -- which is the case on the dev box, whose site
+      # listens on every interface. Never through the gateway to a site on
+      # loopback alone, as a server's is (see above).
       - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:${SITE_PORT:-4200}}
       - RENDER_CACHE=/cache
       - RENDER_CONCURRENCY=${RENDER_CONCURRENCY:-2}

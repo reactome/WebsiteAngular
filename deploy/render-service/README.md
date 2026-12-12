@@ -11,10 +11,25 @@ docker compose logs -f render
 curl -s http://127.0.0.1:4310/health
 ```
 
-On this box the site itself runs on the host rather than in compose, so the
-container renders `host.docker.internal:4200` and publishes 4310 **on loopback**
-for the host's `serve-prod` to proxy. Where both are containers, drop the
-`ports:` line and set `RENDER_BASE=http://app:4200`.
+On this box the site itself runs on the host rather than in compose, listening
+on every interface, so the container renders `host.docker.internal:4200` and
+publishes 4310 **on loopback** for the host's `serve-prod` to proxy. Where both
+are containers on compose's network, drop the `ports:` line and set
+`RENDER_BASE=http://app:4200`.
+
+On a server (the release server, production, and dev beside beta), the site is
+its published image in the host's network, listening on the host's loopback
+only. `host.docker.internal` is the bridge's gateway, not that loopback, so a
+bridged render service is refused (`page.goto: net::ERR_CONNECTION_REFUSED`) and
+every figure answers 500. The server's override
+([`contracts/compose-override.md`](../../specs/032-release-server/contracts/compose-override.md))
+therefore runs this service in the host's network as well: `RENDER_HOST=127.0.0.1`
+(the image's own `0.0.0.0` would be the host's public interface there),
+`RENDER_PORT=${RENDER_PORT}`, `RENDER_BASE=http://127.0.0.1:${SITE_PORT}`, no
+published ports, and a health check on its own port. Its callers (content-node,
+pdf-export, the site, nginx) already reach it at `127.0.0.1:${RENDER_PORT}`.
+`deploy/compose-ports.spec.ts` checks the server's configuration on both port
+sets.
 
 Two things that cost time getting this up, both worth knowing:
 
