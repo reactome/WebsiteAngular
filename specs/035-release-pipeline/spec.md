@@ -4,7 +4,8 @@
 
 **Created**: 2026-12-08
 
-**Status**: Draft
+**Status**: Draft; amended 2026-12-12 ([Amendment of 2026-12-12](#amendment-of-2026-12-12):
+three pipelines, two pauses, checks in full on the release server only)
 
 **Input**: User description: a pipeline, kept in this repository, that releases the website
 to dev and then to production when someone presses play. It runs on the release server's
@@ -18,7 +19,9 @@ approves it there. It replaces the old Website repository's manual script
 Made by the project's owner, 7 and 8 Dec 2026, and not reopened by this spec:
 
 - **D1. Where it runs.** On the release server's Jenkins. It deploys dev first; production
-  follows only after a person approves it in Jenkins (an input step).
+  follows only after a person approves it in Jenkins (an input step). _Amended 2026-12-12
+  (A1, A2): two pipelines in this repository, the release checks and the move; the move
+  waits for a person twice (A2)._
 - **D2. Files go through S3.** The pipeline puts what the servers need in S3, in the
   per-step archive layout the other release steps already use, and each server pulls it
   from there. Production and dev no longer get a MySQL copy of the graph database.
@@ -39,7 +42,9 @@ Made by the project's owner, 7 and 8 Dec 2026, and not reopened by this spec:
   reverse. The new graph container never starts before the old graph database stops:
   memory is too tight for both. Staging must fit the free disk. Later releases pull the
   new images and data alongside the running ones, then switch.
-- **D7. Checks after each deploy.** Smoke tests; the release checks
+- **D7. Checks after each deploy.** _Superseded 2026-12-12 by A4: the release checks run in
+  full once, on the release server; dev and production get the smoke tests and the middle
+  set only._ Smoke tests; the release checks
   (`npm run e2e:release`, run with `E2E_SITE_ADDRESS` set to the server's address); the
   external-link report (a report only, never failing the run). A failed smoke test or
   release check stops the pipeline before production.
@@ -78,10 +83,11 @@ pipeline's log shows each check's result.
 1. **Given** a release whose images are published and whose files are in S3, **When** the
    pipeline runs, **Then** dev serves that commit's images, its content service reports
    the release number, and its analysis service names the same release.
-2. **Given** the same, **When** dev's switch is done, **Then** the smoke tests, the release
+2. _Superseded 2026-12-12 (A4, US8): after dev's switch only the smoke tests and the middle
+   set run; the release checks run on the release server (US7)._ **Given** the same, **When** dev's switch is done, **Then** the smoke tests, the release
    checks and the load test run against dev's origin under dev's own name, and their
    reports are kept with the run.
-3. **Given** any smoke test or release check fails on dev, **When** the run ends, **Then**
+3. _Amended 2026-12-12: a smoke test or the middle set._ **Given** any smoke test or release check fails on dev, **When** the run ends, **Then**
    production was not touched, and the run says which check failed.
 4. **Given** a release number that is malformed, or names a release whose files or images
    are not all there, **When** the pipeline starts, **Then** it stops before changing any
@@ -105,13 +111,16 @@ untouched.
 **Acceptance Scenarios**:
 
 1. **Given** dev passed, **When** nobody approves, **Then** production is never changed,
-   and the run ends as not approved after its time limit.
-2. **Given** approval, **When** production is staged and switched, **Then** its smoke
+   and the run ends as not approved after its time limit. _Amended 2026-12-12 (A2): the
+   limit is 24 hours, at each of two pauses._
+2. _Superseded 2026-12-12 (A4): production gets the smoke tests and the middle set, not the
+   release checks._ **Given** approval, **When** production is staged and switched, **Then** its smoke
    tests, release checks and brief load test run against its origin, and their reports are
    kept with the run.
 3. **Given** production's smoke tests fail after the switch, **When** the pipeline sees it,
    **Then** it rolls production back to what served before, and says so.
-4. **Given** production's release checks or load test fail after the switch, **When** the
+4. _Superseded 2026-12-12 (A4): no release checks on production, so no keep-or-roll-back
+   question; a failed middle set leaves the release serving, uncleaned, for a person._ **Given** production's release checks or load test fail after the switch, **When** the
    pipeline sees it, **Then** it asks a person whether to keep the release or roll back,
    rather than deciding alone.
 
@@ -256,13 +265,14 @@ logged.
   well formed, that it is the graph release named by the commit's compose file, that every
   published image exists for the commit, and that every file the servers will pull is in
   S3 with its checksum.
-- **FR-003**: The pipeline MUST deploy dev, then check dev, then wait for a person's approval
+- **FR-003** (_superseded 2026-12-12 by FR-032 and FR-033_): The pipeline MUST deploy dev, then check dev, then wait for a person's approval
   in Jenkins before anything is done to production; without approval within a set time,
   the run ends with production untouched.
-- **FR-004**: A failed smoke test or release check on dev MUST stop the run before
+- **FR-004** (_superseded 2026-12-12 by FR-035_): A failed smoke test or release check on dev MUST stop the run before
   production.
 - **FR-005**: Production MUST run the release's write-once tag (spec 032), and the pipeline
-  MUST check the tag names the same images dev was checked with (every image but nginx,
+  MUST check the tag names the same images dev was checked with (_amended 2026-12-12, FR-031,
+  FR-034: the images the release checks pipeline checked, which dev also runs_) (every image but nginx,
   whose candidate and production images are built from the same commit) before switching
   production to it.
 - **FR-006**: Two runs MUST never deploy at once.
@@ -286,7 +296,8 @@ logged.
   disk cannot hold what it will fetch and build, saying how much it needs.
 - **FR-013**: A switch MUST record what served before it, and a rollback MUST restore that.
   The previous release's images, graph and files MUST stay until a person runs the cleanup
-  step.
+  step. (_Amended 2026-12-12, FR-036: cleanup follows the middle set, in the release's own
+  run, or by a person's run of the job._)
 
 **The deploy key**
 
@@ -318,7 +329,7 @@ logged.
 
 **Checks**
 
-- **FR-021**: After each switch the pipeline MUST run the smoke tests, the release checks and
+- **FR-021** (_superseded 2026-12-12 by FR-027 and FR-035_): After each switch the pipeline MUST run the smoke tests, the release checks and
   the external-link report against the server's origin under the site's own name; the
   external-link report MUST never fail the run.
 - **FR-022** (deferred with User Story 4): The pipeline MUST run the load test against dev after each deploy and a briefer
@@ -393,3 +404,356 @@ logged.
 - Moving Tomcat, Solr or the analysis service into containers.
 - Any change to the old Website repository or its script, which is retired by this spec,
   not edited.
+
+## Amendment of 2026-12-12
+
+Decided by the project's owner on 12 Dec 2026, after the pipeline above was built and
+before its first real run. Where this section and the text above disagree, this section
+wins; the text above is kept, with what it replaces marked _superseded_ or _amended_, so
+the history of the decision stays readable. Research: [research.md](research.md) R14 to
+R24. Tasks: [tasks.md](tasks.md) Phase 10.
+
+### What changes, in short
+
+The one pipeline becomes three. The chatbot embeddings pipeline (another repository) runs
+first, as one more upstream release step. Then a new **release checks** pipeline, started
+by a person once every other release pipeline has finished, runs the release checks in full
+once, against the release server's own site, and writes a **result record**. Then the
+**move** pipeline (today's `deploy/release/Jenkinsfile`, simplified) refuses unless that
+record passed for exactly the commit and images it is asked to move; stages both servers
+unattended; waits for a person; switches dev; waits for a person again; and switches
+production, taking a snapshot of production before and after. dev and production get the
+smoke tests after each switch and a short **middle set** before the previous release is
+cleaned up on each, never the full release checks.
+
+### Decisions
+
+- **A1. Three pipelines.** (a) The chatbot embeddings pipeline, out of scope here but for
+  being upstream. (b) The **release checks** pipeline: a Jenkinsfile of its own in this
+  repository, `deploy/release/checks.Jenkinsfile` (R14), its own Jenkins job. (c) The
+  **move** pipeline: `deploy/release/Jenkinsfile`, simplified.
+- **A2. Two pauses.** The move pipeline waits for a person twice: after both servers are
+  staged, and after dev is switched and checked. Each pause waits 24 hours (a constant at
+  the top of the Jenkinsfile); unanswered, the run stops and nothing more moves. A pause
+  never holds one of the release server's two executors (R15).
+- **A3. Approvers.** Jenkins on the release server has its own user database, no groups, and
+  lets every logged-in user do anything. So a pause's `submitter` is a comma-separated list
+  of user IDs from the `release-approvers` credential, and the gate is advisory until
+  Jenkins' authorization is tightened (an [owner] task, R16). Production's cleanup needs an
+  approver; a rollback stays open to anyone who can run the job.
+- **A4. Three levels of check on a server.** (i) The smoke tests after each switch
+  (`tools/release-check/smoke.ts`; production rolls back on their failure). (ii) The
+  **middle set** before cleanup removes the previous release from that server: the smoke
+  tests, the Analysis tab showing no warning flag, a DOI new in this release found by search
+  with its detail page and Pathway Browser view, the Table of Contents' NEW and UPDATED
+  items matching the release date, a few Pathway Browser pages (a diagram, the details
+  panel, an inferred pathway), news and statistics naming the new release, and
+  `/download/current/` resolving to the new release's folder. No external links, no long
+  suite. (iii) The **full** release checks, on the release server only, with build-time
+  checks from the release's operating procedure added (R17). Not applicable any more: the
+  MySQL slice and dump, the e-mails, and diffing the old pass-to-production script.
+- **A5. Certificates are always validated.** Each server has a trust setting: the release
+  server and production present publicly trusted certificates, validated normally; dev
+  presents a Cloudflare Origin CA certificate, validated against Cloudflare's published
+  Origin CA root, its name and expiry still checked. Today's skipping of validation whenever
+  the site's address is mapped goes (R18).
+- **A6. Snapshots of production, every release.** Before: after the second press of play,
+  just before the switch. After: once the middle set has passed and cleanup is done. The
+  pipeline waits for each to complete, shows their IDs on the run's page, keeps the last
+  three releases' pairs and deletes older ones. dev gets none (R19).
+- **A7. Everything in containers.** Every tool runs inside a Docker image; the Jenkinsfiles
+  and their scripts are shell glue (docker, git, ssh and standard shell utilities). The
+  release server has no Node.js (R20).
+- **A8. A release hold.** The release server's nightly self-update skips only while a
+  Jenkins `sh` step runs, not while a run waits at a pause. A flag file the checks pipeline
+  sets and the move pipeline clears at its end holds the update off; the record's match is
+  the safety net (R21).
+- **A9. Disk first.** Each pipeline checks the release server's free disk before it starts,
+  and refuses early naming the free space and the need (R22).
+- **A10. Load testing** stays deferred (User Story 4, unchanged).
+
+### User Story 7 - The release is checked once, in full, on the release server (Priority: P1)
+
+Once every other release pipeline has finished, a person presses play on the release checks
+job with the release number. The release server's own site, which already serves the
+release's data, is checked in full, together with what the release build made, and the job
+writes a result record naming exactly what was checked.
+
+**Why this priority**: the release checks take long and reach out to other sites; running
+them once, where the release is built, replaces running them on dev and again on production,
+and the record lets the move pipeline prove it moves what was checked.
+
+**Independent Test**: run the job for a release; its record names the release, the commit
+the site serves, every image's digest (or local ID) and the result, and is in the release's
+place in S3 and on the run's page. Run it again: a new record replaces it.
+
+**Acceptance Scenarios**:
+
+1. **Given** the release server's site serving the release, **When** the job runs, **Then**
+   the smoke tests, every release check and the build-time checks run against the site at
+   its name mapped to the release server's own loopback address, with its certificate
+   validated, and the record says passed.
+2. **Given** a broken external link, **When** the job runs, **Then** the run is unstable, not
+   failed, and the record still says passed, naming the external-link report as broken.
+3. **Given** any release check or build-time check fails, **When** the job ends, **Then** the
+   record says failed, and is written all the same.
+4. **Given** the site's images change while the job runs (a self-update), **When** the job
+   reads them again at its end, **Then** the record says failed, naming the change.
+5. **Given** a release server with too little free disk, **When** the job starts, **Then** it
+   refuses before anything runs, naming the free space and the need.
+
+### User Story 8 - A checked release moves to dev and production with two presses of play (Priority: P1)
+
+A person starts the move pipeline with the release number and the commit. It refuses unless
+the latest record passed for exactly that commit and its images; stages both servers; waits;
+switches dev and checks it; waits; then snapshots, switches and checks production, cleans up
+both servers, and snapshots production again.
+
+**Why this priority**: it is the release itself, now with a person's word before dev and
+before production, and no long suite in between.
+
+**Independent Test**: with a passed record, run the pipeline; at the first pause both
+servers are staged and nothing serves differently; after the first play dev serves the
+release, its smoke tests and middle set green; after the second, production does, both are
+cleaned up and the snapshot pair is listed. With a record for another commit, the run stops
+at Check.
+
+**Acceptance Scenarios**:
+
+1. **Given** no record, a failed record, or one for another release, commit or image,
+   **When** the move pipeline starts, **Then** it stops at Check before anything is sent to
+   a server, saying to rerun the release checks pipeline.
+2. **Given** a passed record, **When** the run reaches the first pause, **Then** both servers
+   are staged, nothing that serves has changed, and no executor is held while it waits.
+3. **Given** a pause unanswered for 24 hours, **When** it lapses, **Then** the run stops and
+   nothing more moves.
+4. **Given** dev's smoke tests or middle set fail, **When** the run ends, **Then** production
+   serves what it served before (it was only staged), and nothing more is sent to it.
+5. **Given** the second press of play, **When** the release tag does not name the commit,
+   **Then** the run stops before production's snapshot or switch.
+6. **Given** production's smoke tests fail after its switch, **When** the pipeline sees it,
+   **Then** it rolls production back at once.
+7. **Given** production's middle set fails, **When** the run ends, **Then** the release
+   serves, nothing is cleaned up on either server, and cleanup stays refused until the
+   middle set passes for that release on that server.
+
+### User Story 9 - Production can be put back from a snapshot (Priority: P2)
+
+Every release leaves a snapshot of production's volumes from just before its switch and
+from just after its cleanup, listed on the run's page, with the last three releases' pairs
+kept.
+
+**Why this priority**: the rollback step restores what the deploy script recorded; a
+snapshot is the way back when that is not enough.
+
+**Independent Test**: after a release, the run's page lists two snapshot IDs per volume,
+tagged with the release; after the fourth release, the first release's pair is gone and no
+other snapshot was touched.
+
+**Acceptance Scenarios**:
+
+1. **Given** the second press of play and the release tag checked, **When** the run reaches
+   production, **Then** a snapshot of each of production's volumes completes before the
+   switch begins, and a failed snapshot stops the run with nothing moved.
+2. **Given** the middle set passed and cleanup done, **When** the run nears its end,
+   **Then** the after snapshots complete and are listed.
+3. **Given** more than three releases' pairs, **When** the after snapshots are done,
+   **Then** the oldest pairs, and only snapshots this pipeline tagged, are deleted.
+
+### Edge cases (amendment)
+
+- The release server's site updates itself between the checks and the move: the record no
+  longer matches the commit or images, and the move pipeline refuses, saying to rerun the
+  checks. The release hold makes this rare; it does not make it impossible.
+- A move run is abandoned at a pause: the release hold stays set, so a new run still finds
+  the record matching; the operator clears it by hand when the release is given up.
+- The release tag is made only after the first pause: allowed; it is checked after the
+  second press of play (R24).
+- java-library and pdf-export are built on each server and have no registry digest: the
+  record names their local image IDs, and the move pipeline does not compare them (R23).
+- A snapshot after the switch fails: the release serves, the run fails, and
+  `ACTION=cleanup-production` (cleanup, already done, says so) takes the after snapshot
+  again.
+
+### Functional Requirements (amendment)
+
+**Pipelines**
+
+- **FR-026**: The release MUST go through three pipelines in order: the chatbot embeddings
+  pipeline (another repository), the release checks pipeline
+  (`deploy/release/checks.Jenkinsfile`) and the move pipeline (`deploy/release/Jenkinsfile`),
+  each its own Jenkins job, each started by a person.
+- **FR-027**: The release checks pipeline MUST take the release number, run the smoke tests,
+  every release check (the `release` project of `e2e/release/`) and the build-time checks
+  (FR-030) against the release server's own site, at its name mapped to the release
+  server's loopback address, validating its certificate; the external-link report MUST mark
+  the run unstable at worst, never failed. It MUST be rerunnable on its own.
+- **FR-028**: The release checks pipeline MUST read what the release server's site serves
+  before its checks and again after them: the commit (every published image's revision
+  label, which must agree), each published image's registry digest, each locally built
+  image's ID, and the release its content service reports, which must be the release asked
+  for. A difference between the two readings MUST fail the record.
+- **FR-029**: Every run of the release checks pipeline MUST write a result record
+  ([contracts/checks-record.md](contracts/checks-record.md)), passed or failed, to the
+  release's own folder in the private releases place in S3, beside the other steps' outputs,
+  and archive it with the checks' reports on the run's page.
+- **FR-030**: The full checks MUST include the release build's own outputs: the diagram
+  files' count against the previous release's, within a margin; each download file present
+  and not much smaller than the previous release's (the exporters' files, SBML, BioPAX,
+  interactors, the book, GO-CAMs); the search index's icon mapping files and the sitemaps
+  present and made for this release; BioModels cross-references present.
+- **FR-031**: The move pipeline's Check MUST refuse unless the latest record says passed for
+  the release asked for, its commit is `COMMIT`, every published image it names has the
+  registry digest that image has at `COMMIT` and the revision label `COMMIT`, and both
+  locally built images are named in it; a refusal MUST say to rerun the release checks.
+- **FR-032**: The move pipeline MUST run, for `ACTION=release`: Check; staging of dev and
+  production (each `check` then `stage`), unattended; the first pause; dev's switch, smoke
+  tests and middle set; the second pause; the release tag's check; production's snapshot
+  before; production's switch and smoke tests; production's middle set; cleanup of
+  production then dev; production's snapshot after; the finish. It MUST NOT run the full
+  release checks on dev or production.
+- **FR-033**: Each pause MUST wait at most a fixed time (24 hours, one constant), after which
+  the run stops and nothing more moves; it MUST NOT hold an executor while it waits; every
+  stage of one run MUST use the checkout of `main` the run began with; each stage MUST
+  archive its own outputs.
+- **FR-034**: Production MAY be staged before the release tag exists (its `stage` pulls the
+  commit's images); the release tag MUST be checked after the second press of play and
+  before production's snapshot and switch, and production's own `switch` MUST check it again.
+- **FR-035**: After each switch the smoke tests MUST run; on production their failure MUST
+  roll production back at once; on dev their failure, or the middle set's, MUST end the run
+  before the second pause. The middle set MUST run on each server after its smoke tests and
+  MUST record its result for that release, commit and server.
+- **FR-036**: Cleanup of a server MUST be refused unless the middle set passed on that server
+  for that release and the commit it serves. In a release run, cleanup follows production's
+  middle set; `ACTION=cleanup-production` MUST first be approved by an approver; cleanup of
+  dev and every rollback stay open to anyone who can run the job. The middle set MUST be
+  rerunnable alone for each server.
+- **FR-037**: The pauses and production's cleanup question MUST be answerable only by the user
+  IDs in the `release-approvers` credential (Jenkins' `submitter`); an empty list MUST be
+  refused. Until Jenkins' authorization is tightened, this gate is advisory, and the
+  documentation MUST say so.
+
+**Cross-cutting**
+
+- **FR-038**: No check MUST skip certificate validation. Each server's trust setting is
+  `public` (the system's trusted roots) or `cloudflare-origin` (Cloudflare's published Origin
+  CA root, kept in this repository with its fingerprint), and the name and expiry are always
+  checked. A test MUST refuse any code path that ignores certificate errors.
+- **FR-039**: The move pipeline MUST snapshot every volume of production named in Jenkins,
+  before the switch and after cleanup (A6), wait for each snapshot to complete, list the IDs
+  in the log and in an archived file, tag them with the release, the kind and the pipeline,
+  keep the last three releases' pairs and delete older ones, never touching a snapshot
+  without the pipeline's tag. A failed snapshot before the switch MUST stop the run with
+  nothing moved. AWS is reached from a pinned aws-cli image with the instance role; volume
+  IDs live in Jenkins only.
+- **FR-040**: Every tool the pipelines run MUST run in a Docker image: node and TypeScript
+  steps in the release's content-node image at the commit (its revision label checked),
+  Playwright in its pinned image, AWS in a pinned aws-cli image. A test MUST refuse host
+  calls to `node`, `npx`, `python`, `java`, `aws` or `R` in both Jenkinsfiles and the scripts
+  they run. (`deploy/release/deploy-release.sh`, which runs on dev and production, is outside
+  this rule: R20.)
+- **FR-041**: The release checks pipeline MUST set the release hold at its start; the move
+  pipeline MUST clear it at its finish. The release server's self-update MUST skip while the
+  hold is set (a server task: its script is not in this repository).
+- **FR-042**: Each pipeline MUST check the release server's free disk before its first step
+  and refuse early, naming the free space and the need.
+- **FR-043**: The load test stays deferred (FR-022 unchanged).
+
+### Key entities (amendment)
+
+- **Result record**: one per run of the release checks pipeline: the release, the commit, each
+  image's digest and revision (or local ID), each check's result, the build-time figures,
+  the reports' places, passed or failed.
+- **Middle record**: one per server and release: the middle set's result for a commit, read
+  by cleanup's gate.
+- **Snapshot pair**: production's before and after snapshots of a release, tagged.
+- **Release hold**: a flag file on the release server.
+
+### Success criteria (amendment)
+
+- **SC-008**: The move pipeline refuses every run whose record is missing, failed, or for
+  another release, commit or image (spec cases for each, and a rehearsal with a stale record).
+- **SC-009**: While a move run waits at either pause, both of the release server's executors
+  are free (seen in a rehearsal).
+- **SC-010**: After each production release, a before and after snapshot of each volume exist,
+  and no more than three releases' pairs.
+- **SC-011**: No code path of the checks or the pipelines ignores a certificate error (a test).
+- **SC-012**: No host call to `node`, `npx`, `python`, `java`, `aws` or `R` in the Jenkinsfiles
+  or their scripts (a test).
+
+### Open questions and assumptions (amendment)
+
+Assumptions made in writing this amendment, each to be confirmed or changed by the owner;
+the tasks proceed on them until then:
+
+- **AQ1.** In a release run, production's cleanup needs no further question: the second press
+  of play is an approver's. Only `ACTION=cleanup-production` asks an approver.
+- **AQ2.** dev's middle set runs right after dev's smoke tests, before the second pause, so
+  the person pressing play sees it; dev's cleanup waits until production's middle set has
+  passed, so dev keeps its way back while production is in doubt.
+- **AQ3.** A failed middle set on production does not roll back (the smoke tests passed): the
+  release serves, and a person reruns the middle set (`ACTION=middle-production`) or rolls
+  back.
+- **AQ4.** The Analysis tab's "warning flag" is the warning the tab shows on an analysis
+  result; the flag buttons beside found identifiers stay a person's check
+  (`#check-analysis-flags`).
+- **AQ5.** `ACTION=stage-production` stays, for staging production days ahead.
+- **AQ6.** The cleanup gate lives in the pipeline (a script reading the middle record), not in
+  the deploy script: the forced command's grammar stays `<release> <step>`.
+- **AQ7.** The before snapshot is waited for before the switch, which lengthens the time from
+  the second press to the switch by the snapshot's duration.
+
+Open questions, generic, for the owner or the release server's operator: research.md OQ13 to
+OQ18.
+
+## Clarifications
+
+### Session 2026-12-12
+
+- Q: One pipeline or several? → A: Three: the chatbot embeddings pipeline (other
+  repository), a new website release checks pipeline with its own Jenkinsfile here, and the
+  existing move pipeline, simplified.
+- Q: Where and when do the full release checks run? → A: Once, on the release server, against
+  its own site at its name mapped to the loopback address, with a publicly trusted
+  certificate validated; started by a person pressing play after every other release
+  pipeline has finished. Broken external links mark the run unstable, never failed.
+- Q: What ties the checks to what is moved? → A: A result record: release, commit, every
+  image's registry digest and revision label (local image IDs for java-library and
+  pdf-export, which are built on the server), pass or fail, the reports' places; archived
+  with the release's other step outputs in the private releases place in S3. The move
+  pipeline refuses unless it passed for exactly that commit and those images; the release
+  server's site updates itself nightly, so a mismatch means rerun the checks.
+- Q: What does the move pipeline do? → A: Check (the record), stage both servers unattended,
+  pause, switch dev and smoke test, pause, snapshot production, switch production and smoke
+  test (rolled back on failure), middle checks on production, cleanup, snapshot production,
+  the finish list. No full release checks on dev or production; the keep-or-roll-back stage
+  goes.
+- Q: How long does a pause wait, and what may it hold? → A: 24 hours each, a configurable
+  constant; on timeout the run stops and nothing moves. It must not hold an executor: the
+  server has two, on the built-in node, and no agents.
+- Q: Who may approve? → A: A comma-separated list of user IDs from the `release-approvers`
+  credential (Jenkins there has no groups, and logged-in users can do anything, so the gate is
+  advisory until authorization is tightened: an owner task). Production's cleanup needs an
+  approver; rollback stays open to anyone who can run the job.
+- Q: Which checks run where? → A: Smoke after each switch; the middle set before cleanup on
+  each server; the full set on the release server only, with the release operating
+  procedure's build-time checks added. The MySQL slice and dump, the e-mails and diffing the
+  old script no longer apply.
+- Q: Certificates? → A: Never skip validation. The release server and production: publicly
+  trusted. dev: a Cloudflare Origin CA certificate, validated against Cloudflare's published
+  Origin CA root, name and expiry checked. A test that no path ignores certificate errors.
+- Q: Snapshots? → A: Production, every release: before (after the second press, just before
+  the switch) and after (middle checks passed, cleanup done); waited for, IDs on the run
+  page, the last three releases' pairs kept. aws-cli in a pinned image with the instance
+  role, which needs EC2 snapshot permissions (an owner task). Volume IDs in Jenkins, never in
+  the repository. dev: none.
+- Q: Tools on the release server? → A: Every tool in a Docker image; the release server has no
+  Node.js, so `upload-files.sh`'s direct `node` call is a bug the first real run would hit.
+  A test refuses host calls to node, npx, python, java, aws and R.
+- Q: The nightly self-update during a release? → A: A release hold flag the checks pipeline
+  sets and the move pipeline clears; the self-update script on that server honours it (a
+  server task); the record's match is the safety net.
+- Q: Disk? → A: Each pipeline checks free space before starting and refuses early, naming the
+  free space and the need (the release server's disk was nearly full during a release
+  build).
+- Q: Load testing? → A: Still deferred.

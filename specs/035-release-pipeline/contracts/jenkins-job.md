@@ -1,5 +1,9 @@
 # Contract: the Jenkins job
 
+_Amended 2026-12-12: two jobs, the release checks and the move; the move's stages, its two
+pauses and its approvers change. The amendment's section at the end wins where the two
+disagree; what it replaces is marked superseded below._
+
 A pipeline job on the release server's Jenkins, reading `deploy/release/Jenkinsfile` from
 this public repository's `main`, never from the `COMMIT` parameter (research R4, R12).
 
@@ -47,7 +51,7 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 | `release-production-site` | secret text     | production's `<site name> <origin address>`                                                                                                                                  |
 | `release-s3-prefix`       | secret text     | the release's private place in S3                                                                                                                                            |
 | `release-load-prefix`     | secret text     | the load baselines' place in S3 (deferred with the load test, US4)                                                                                                           |
-| `release-approvers`       | secret text     | the Jenkins group that may approve                                                                                                                                           |
+| `release-approvers`       | secret text     | the Jenkins group that may approve (_amended: user IDs, comma separated_)                                                                                                    |
 | `release-known-hosts`     | secret file     | the two servers' host keys                                                                                                                                                   |
 | `release-file-sources`    | secret text     | the four files' places on the release server, one `<name>=<absolute path>` per line: the search index folder, the analysis data and experiments files, the files folder (R3) |
 | `release-registry`        | secret text     | where the published images are (`REGISTRY`, as the servers' settings name it)                                                                                                |
@@ -55,6 +59,8 @@ Values live in Jenkins only; the Jenkinsfile names ids.
 Host keys are checked (`StrictHostKeyChecking yes` against the known-hosts file).
 
 ## Stages (for `ACTION=release`)
+
+_Superseded 2026-12-12 by "The move job's stages" below; kept for the history._
 
 1. **Check**, after the release's last step has published its download folder:
    parameters; the commit on `main`; graph release at the commit; images at the commit in
@@ -99,3 +105,87 @@ The Jenkinsfile spec holds each action to its row.
 No stage after 4 runs without the approval: stages 5 to 8 are inside the Approval stage,
 after its question; the Jenkinsfile spec holds this. The Check stage refuses an empty
 approvers' group, which would open the question to anyone who can run the job.
+
+## Amendment of 2026-12-12
+
+Two jobs on the release server's Jenkins, both reading their file from `main`: the
+**release checks** job (`deploy/release/checks.Jenkinsfile`, research R14) and the **move**
+job (`deploy/release/Jenkinsfile`). Both stay thin by the rule above, and both run every
+tool in a container (research R20).
+
+### Both jobs
+
+- `agent none` at the top; each stage that runs a step names `agent any`; a pause is a
+  stage with no agent (research R15). `options { skipDefaultCheckout() }`; the first stage
+  checks out and records the commit, and every later stage refuses unless the workspace is
+  still at it. Each agent stage archives its own outputs.
+- The first step is the disk check (`deploy/release/check-disk.sh`, research R22).
+- Certificates are validated; each stage that checks a site names its `SITE_TRUST`
+  (`public` or `cloudflare-origin`) as a literal (research R18).
+
+### The release checks job
+
+Parameter: `RELEASE`. Stages, in order:
+
+1. **Disk and hold**: the disk check; the release hold set (`release-hold.sh set`).
+2. **What the site serves**: the commit, the images' digests and labels, the local images'
+   IDs and the release, read from the release server's site (research R23); refused unless
+   the site reports `RELEASE`.
+3. **Smoke**: `release-checks.sh smoke` against the release server's own site, its name at
+   the loopback address, with host networking, `SITE_TRUST=public`.
+4. **Suite**: `release-checks.sh suite`, every release check but the external-link report.
+5. **External links**: that report alone, under `catchError` (unstable at worst).
+6. **Build outputs**: `tools/release-check/build-outputs.ts` (research R17).
+7. **Record**: the site read again; the record written (passed or failed), validated, put in
+   S3 (`website-checks/`), and archived with the reports, in the stage's `post`, so a failed
+   check still leaves a record.
+
+A failed smoke, suite or build-output check fails the run, the record saying so.
+
+### The move job's stages (for `ACTION=release`)
+
+1. **Check**: the disk check; `check-release.sh` (as today; the approvers now a list of user
+   IDs); the record (`check-record.sh`, contracts/checks-record.md); `upload-files.sh`.
+2. **Stage**: `check` and `stage` to dev, then to production, each under its lock,
+   unattended (production needs no release tag yet, research R24).
+3. **First pause**: `input`, the approvers' user IDs only, `PAUSE_HOURS` (24); reminds the
+   approver of the release tag.
+4. **dev**: `switch`; `release-checks.sh smoke` (`SITE_TRUST=cloudflare-origin`); the middle
+   set (`release-checks.sh middle`) and its record. A failure ends the run.
+5. **Second pause**: as the first, naming dev's results.
+6. **Release tag**: `check-release-tag.sh`, as today.
+7. **Snapshot before**: `snapshot.sh before` (research R19).
+8. **production**: `check`, `stage` (done), `switch`; `production-checks.sh smoke`
+   (`SITE_TRUST=public`), which rolls back on failure; the middle set and its record.
+9. **Cleanup**: `check-middle.sh` then `cleanup` for production, then for dev.
+10. **Snapshot after**: `snapshot.sh after`, then `snapshot.sh prune`.
+11. **Finish**: `release-hold.sh clear`; `finish.sh` (the edge cache's purge and warming).
+
+Gone: dev's and production's `suite` and `external-links` runs, and `keep or roll back`
+(with `production-checks.sh decide`).
+
+### The move job's other actions
+
+| `ACTION`              | Runs                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------- |
+| `release`             | stages 1 to 11 above                                                                                 |
+| `stage-production`    | Check, then `stage` alone to production                                                              |
+| `middle-dev`          | the middle set on dev and its record (`COMMIT` must be what dev serves)                              |
+| `middle-production`   | the middle set on production and its record                                                          |
+| `rollback-dev`        | `rollback` alone to dev (anyone who can run the job)                                                 |
+| `rollback-production` | `rollback` alone to production (anyone who can run the job)                                          |
+| `cleanup-dev`         | `check-middle.sh`, then `cleanup` alone to dev                                                       |
+| `cleanup-production`  | an approver's `input` (`PAUSE_HOURS`), `check-middle.sh`, `cleanup`, `snapshot.sh after` and `prune` |
+
+### Credentials added or changed
+
+| Id                           | Kind        | Holds                                                                                         |
+| ---------------------------- | ----------- | --------------------------------------------------------------------------------------------- |
+| `release-approvers`          | secret text | the user IDs that may answer a pause or production's cleanup question, comma separated        |
+| `release-production-volumes` | secret text | production's volume IDs, one per line (snapshots)                                             |
+| `release-site-project`       | secret text | the compose project of the release server's own site                                          |
+| `release-server-site`        | secret text | the release server's own `<site name> <loopback address>`                                     |
+| `release-hold-file`          | secret text | the release hold's absolute path on the release server                                        |
+| `release-build-outputs`      | secret text | the release build's outputs the build-time checks read, one `<name>=<absolute path>` per line |
+
+The approvers' gate is advisory until Jenkins' authorization is tightened (research R16).
