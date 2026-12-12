@@ -1,5 +1,6 @@
 @use '@angular/material' as mat;
 @use '../../details/common/flag-button/flag-button.customise' as flag-button;
+@use '../../shared/phone/phone' as phone;
 
 :host {
   width: 100%;
@@ -47,7 +48,7 @@
       background: transparent;
       border: none;
       color: light-dark(var(--on-primary), var(--on-primary-container));
-      font: var(--mat-sys-body-large);
+      font: var(--mat-sys-body-medium);
       vertical-align: sub;
       padding: 0;
       text-overflow: ellipsis;
@@ -65,7 +66,7 @@
 
     .suggest-preview {
       position: absolute;
-      font: var(--mat-sys-body-large);
+      font: var(--mat-sys-body-medium);
       vertical-align: sub;
       opacity: 0.5;
     }
@@ -482,4 +483,13 @@
 
 .no-result-message.failed {
   color: var(--mat-sys-error, #b3261e);
+}
+
+// A phone keeps the field's 16px (spec 034): iOS zooms the page in on a field
+// whose text is smaller, when it takes the focus.
+@media (max-width: phone.$phone-width) {
+  .input .text-container input,
+  .input .text-container .suggest-preview {
+    font: var(--mat-sys-body-large);
+  }
 }

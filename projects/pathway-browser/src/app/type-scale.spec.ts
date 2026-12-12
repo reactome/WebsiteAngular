@@ -8,24 +8,35 @@ import { describe, expect, it } from 'vitest';
  * from 10px to 22px, and its side links were the loudest text on the panel
  * (raised at the release review, 8 Dec 2026).
  *
- * Every font size in the details panel, the event tree and the tabs is one of
- * the three, except an icon's (sized as an icon) and the phone layout's own
- * (spec 034, designed apart).
+ * Every font size in the Pathway Browser is one of the three, except an icon's
+ * (sized as an icon), `inherit`, and the phone layout's own (spec 034, designed
+ * apart). A `font` shorthand counts too: a Material type token sets a size, and
+ * only those already one of the three (14px and 12px, in rem) pass.
+ *
+ * Labels drawn in the diagram's canvas are not text styles: they are set in
+ * code, not here.
  */
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const APP = join(ROOT, 'projects/pathway-browser/src/app');
 const SCALE = /^var\(--pb-text-(title|body|small), [0-9.]+rem\)$/;
 
-/** Where the scale applies: folders read whole, and single files. */
-const COVERED = [
-  join(APP, 'details/tabs'),
-  join(APP, 'details/common'),
-  join(APP, 'details/details.component.scss'),
-  join(APP, 'event-hierarchy'),
-];
+/** Where the scale applies: the whole app. */
+const COVERED = [APP];
+
+/**
+ * Left out: the DeltaSignal panel is another feature, built and styled in its
+ * own work and switched on per deployment; its sizes are its owners' to bring
+ * onto the scale, not this test's to change under them.
+ */
+const LEFT_OUT = [join(APP, 'deltasignal')];
+
+/** Material type tokens whose size is already a step: 14px and 12px, in rem. */
+const ON_SCALE_TOKEN =
+  /^var\(--mat-sys-(body-medium|label-large|title-small|body-small|label-medium)\)( !important)?$/;
 
 function scssFiles(path: string): string[] {
+  if (LEFT_OUT.includes(path)) return [];
   if (statSync(path).isFile()) return path.endsWith('.scss') ? [path] : [];
   return readdirSync(path).flatMap((name) => scssFiles(join(path, name)));
 }
@@ -34,40 +45,73 @@ interface Size {
   file: string;
   line: number;
   selector: string;
+  /** The selectors and at-rules it sits in, outermost first. */
+  context: string;
+  /** `font-size`, or the `font` shorthand. */
+  property: string;
   value: string;
 }
 
-/** Each `font-size` with the innermost selector it is set in. */
+/** Each `font-size` and `font` with the innermost selector (or list) it is set in. */
 function sizes(file: string): Size[] {
   const found: Size[] = [];
   const selectors: string[] = [];
+  // A selector list's earlier lines, each ending in a comma.
+  let list = '';
   readFileSync(file, 'utf8')
     .split('\n')
     .forEach((text, index) => {
       const code = text.replace(/\/\/.*$/, '');
       const open = /^\s*([^{}]*?)\s*\{/.exec(code);
-      if (open) selectors.push(open[1] ?? '');
-      const size = /font-size:\s*([^;]+);/.exec(code);
-      if (size)
+      if (open) selectors.push(list + (open[1] ?? ''));
+      list = /^[^{};]*,\s*$/.test(code) ? `${list}${code.trim()} ` : '';
+      for (const size of code.matchAll(/(?<![\w-])(font-size|font):\s*([^;]+);/g))
         found.push({
           file: relative(ROOT, file),
           line: index + 1,
           selector: selectors.at(-1) ?? '',
-          value: (size[1] ?? '').trim(),
+          context: selectors.join(' '),
+          property: size[1] ?? '',
+          value: (size[2] ?? '').trim(),
         });
       for (const _ of code.matchAll(/\}/g)) selectors.pop();
     });
   return found;
 }
 
-/** An icon's size, or the phone layout's: not text the scale governs. */
+/**
+ * The phone layout's own (spec 034): under its media query or a phone-named
+ * selector, and the parts drawn only on a phone, whose names do not say so:
+ * the bottom sheet's handle and summary, the drawer's head, the share sheet,
+ * the Fit button and the touch hint.
+ */
+const PHONE_FILES = [
+  '/phone-list/',
+  '/sheet-summary/',
+  '/share-sheet/',
+  '/fit-button/',
+  '/touch-hint/',
+];
+const PHONE = /phone|\.sheet-title|\.drawer-head/i;
+
+/** Glyphs drawn as icons whose selectors do not say so: the summary's "i" and sparkle. */
+const ICONS = new Set(
+  ['.info', '.sparkle'].map(
+    (selector) =>
+      `projects/pathway-browser/src/app/analysis-summary/analysis-summary.component.scss ${selector}`
+  )
+);
+
+/** An icon's size, one inherited, text hidden (0), or the phone layout's. */
 function exempt(size: Size): boolean {
   return (
     /icon/i.test(size.selector) ||
+    ICONS.has(`${size.file} ${size.selector}`) ||
     /^calc\(var\(--size/.test(size.value) ||
     size.value === 'inherit' ||
-    /phone/i.test(size.selector) ||
-    size.file.includes('/phone-list/')
+    size.value === '0' ||
+    PHONE.test(size.context) ||
+    PHONE_FILES.some((part) => size.file.includes(part))
   );
 }
 
@@ -75,13 +119,17 @@ describe('the Pathway Browser type scale', () => {
   const all = COVERED.flatMap(scssFiles).flatMap(sizes);
 
   it('reads the files it covers', () => {
-    expect(all.length).toBeGreaterThan(40);
+    expect(all.length).toBeGreaterThan(200);
   });
 
-  it('sizes all text in the details panel, the tree and the tabs from the scale', () => {
+  it('sizes all text in the Pathway Browser from the scale', () => {
     const outside = all
-      .filter((size) => !exempt(size) && !SCALE.test(size.value))
-      .map((size) => `${size.file}:${size.line} ${size.selector} ${size.value}`);
+      .filter(
+        (size) =>
+          !exempt(size) &&
+          !(size.property === 'font-size' ? SCALE : ON_SCALE_TOKEN).test(size.value)
+      )
+      .map((size) => `${size.file}:${size.line} ${size.selector} ${size.property}: ${size.value}`);
     expect(outside).toEqual([]);
   });
 
@@ -93,6 +141,10 @@ describe('the Pathway Browser type scale', () => {
       ['small', '0.75rem'],
     ] as const)
       expect(styles).toContain(`--pb-text-${step}: ${rem};`);
+  });
+
+  it('leaves out the DeltaSignal panel alone, a folder that is there', () => {
+    expect(LEFT_OUT.map((path) => statSync(path).isDirectory())).toEqual([true]);
   });
 
   it('falls back to the same sizes wherever it is used', () => {

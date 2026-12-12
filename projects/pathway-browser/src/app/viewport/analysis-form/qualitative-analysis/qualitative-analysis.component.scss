@@ -29,7 +29,8 @@
 
 .header {
   .title {
-    font: var(--mat-sys-title-medium);
+    font: var(--mat-sys-title-small);
+    font-weight: 600;
     color: var(--primary);
   }
 
@@ -279,7 +280,9 @@
       .header {
         .title {
           text-align: center;
-          font: var(--mat-sys-headline-medium);
+          font: var(--mat-sys-body-medium);
+          font-size: var(--pb-text-title, 1.125rem);
+          line-height: 1.5rem;
           margin-bottom: 0;
         }
 
@@ -303,7 +306,8 @@
         .title {
           color: var(--primary, #006782);
           text-align: center;
-          font: var(--mat-sys-headline-small);
+          font: var(--mat-sys-title-small);
+          font-weight: 600;
           margin: 0;
         }
 

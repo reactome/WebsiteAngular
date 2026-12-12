@@ -117,7 +117,9 @@
 
   .title {
     padding: 0 20px;
-    font: var(--mat-sys-headline-small);
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    line-height: 1.5rem;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
@@ -239,7 +241,7 @@
   }
 
   .hint {
-    font-size: 0.85em;
+    font-size: var(--pb-text-small, 0.75rem);
     opacity: 0.7;
   }
 }
@@ -547,12 +549,12 @@
   max-width: 80%;
 
   span:first-child {
-    font-size: 10px;
+    font-size: var(--pb-text-small, 0.75rem);
     height: 16px;
   }
 
   span:last-child {
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     height: 20px;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -748,7 +750,7 @@
   }
 }
 .beta {
-  font: var(--mat-sys-label-small);
+  font: var(--mat-sys-label-medium);
   color: var(--warn);
   background: var(--surface);
   border-radius: 10px;

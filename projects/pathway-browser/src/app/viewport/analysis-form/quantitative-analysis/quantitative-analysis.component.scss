@@ -67,7 +67,8 @@ svg.background {
   }
 
   .title {
-    font: var(--mat-sys-title-medium);
+    font: var(--mat-sys-title-small);
+    font-weight: 600;
     color: var(--primary);
   }
 
