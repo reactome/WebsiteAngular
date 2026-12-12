@@ -85,11 +85,6 @@ wrapper() {
 # Every line the caller reads: `<step> <release>: <what>`.
 say() { printf '%s %s: %s\n' "$step" "$release" "$*" || true; }
 
-not_built() {
-  say "failed: not built yet ($1)"
-  exit 1
-}
-
 fail() {
   say "failed: $*"
   exit 1
@@ -877,14 +872,14 @@ step_stage() {
 # The server record (data-model.md): what served before the last switch, for rollback,
 # and what that switch moved to. KEY=value lines in STATE_DIR, root's alone, written whole
 # and moved into place; read as the settings are, never sourced.
-readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from graph_from_before previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
+readonly RECORD_KEYS=' release commit image_tag tree state graph graph_before graph_from graph_from_before old_web_unit host_graph_unit previous_release previous_commit previous_image_tag previous_tree previous_solr previous_analysis_data previous_experiments previous_current_search previous_current_analysis previous_current_files previous_java_library previous_pdf_export '
 declare -A record=()
 read_record() {
   local line key
   record=()
   [ -f "$state/record" ] || return 1
   while IFS= read -r line || [ -n "$line" ]; do
-    [[ $line =~ ^([a-z_]+)=([A-Za-z0-9._/:-]*)$ ]] || fail 'the server record is not KEY=value'
+    [[ $line =~ ^([a-z_]+)=([A-Za-z0-9@._/:-]*)$ ]] || fail 'the server record is not KEY=value'
     key="${BASH_REMATCH[1]}"
     case "$RECORD_KEYS" in *" $key "*) ;; *) fail "the server record has an unknown key $key" ;; esac
     record[$key]="${BASH_REMATCH[2]}"
@@ -944,12 +939,15 @@ switch_settings() {
   for name in "$state" "$checkout" "$releases" "$envfile" "$solr" "$data_link" "$experiments_link" "$results"; do
     [[ $name/ != */../* ]] && [[ $name/ != */./* ]] || fail 'a path in the settings has a . or .. part'
   done
-  # Production's first move off the old stack is research R7's order, its own task: set
-  # for it, or a host graph database running (next-release.sh would take its unit,
-  # neo4j unless told otherwise, for the graph to go back to).
-  if [ -n "${setting[OLD_WEB_UNIT]-}" ] || [ -n "${setting[HOST_GRAPH_UNIT]-}" ] ||
-    systemctl is-active --quiet neo4j 2>/dev/null; then
-    not_built 'spec 035 T044: the first move off the old stack'
+  # Production's first move off the old stack (research R7): the old web server's unit
+  # and the host graph database's, both or neither.
+  old_web="${setting[OLD_WEB_UNIT]-}"
+  host_graph="${setting[HOST_GRAPH_UNIT]-}"
+  for name in "$old_web" "$host_graph"; do
+    [ -z "$name" ] || [[ $name =~ ^[A-Za-z0-9@._-]+$ ]] || fail 'OLD_WEB_UNIT and HOST_GRAPH_UNIT are unit names'
+  done
+  if [ -n "$old_web$host_graph" ] && { [ -z "$old_web" ] || [ -z "$host_graph" ]; }; then
+    fail 'OLD_WEB_UNIT and HOST_GRAPH_UNIT are set together (production'"'"'s first move) or not at all'
   fi
   # The serving checkout and the three things Solr and Tomcat read are links the switch
   # moves (README §5): one that is a file or folder would be replaced, and lost.
@@ -964,12 +962,15 @@ switch_settings() {
 }
 
 # next-release.sh, run through CHECKOUT (the tree it names now), as the deploy script's
-# settings say: this project, its credentials file, its Tomcat, and the project the
-# graph is taken from when that is another's. Through CHECKOUT, so it and the compose
-# runs after it see one project folder, and compose recreates nothing for a path.
+# settings say: this project, its credentials file, its Tomcat, the project the graph is
+# taken from when that is another's, and at the first move the host graph database's
+# unit (its switch stops that database before it starts the container, and its rollback
+# stops the container before it starts that database again: FR-019, FR-020). Through
+# CHECKOUT, so it and the compose runs after it see one project folder, and compose
+# recreates nothing for a path.
 next_release() {
   env COMPOSE_PROJECT="$project" CONTENT_NODE_ENV_FILE="$envfile" TOMCAT_UNIT="$tomcat_unit" \
-    ${from_project:+PREVIOUS_GRAPH_PROJECT="$from_project"} \
+    ${from_project:+PREVIOUS_GRAPH_PROJECT="$from_project"} ${host_unit:+HOST_GRAPH_UNIT="$host_unit"} \
     bash -- "$checkout/deploy/graphdb/next-release.sh" "$1" >/dev/null 2>&1
 }
 
@@ -1018,17 +1019,22 @@ move_serving() {
   [ -n "$ok" ]
 }
 
-# The stack through CHECKOUT, up, and content-node answering $1 (when known). Not
-# compose's --wait: a service the release does not touch that fails its health check
-# would fail every switch and every rollback alike. The smoke tests check the rest.
+# The stack's services through CHECKOUT, one a line, but the graph, which next-release.sh
+# alone starts and stops (up -d of a tree whose .env names the graph's profile would
+# otherwise start this project's graph beside the one a hand-over's rollback started
+# again), and but $1 when given. Sets `services`; fails with none.
+stack_services() {
+  services="$(cd -- "$checkout" && docker compose -p "$project" config --services 2>/dev/null |
+    grep -vx -e graphdb ${1:+-e "$1"})" && [ -n "$services" ]
+}
+
+# The stack through CHECKOUT, up, but $2 when given, and content-node answering $1 (when
+# known). Not compose's --wait: a service the release does not touch that fails its
+# health check would fail every switch and every rollback alike. The smoke tests check
+# the rest.
 up_and_answering() {
-  local tries=0 got=''
-  local services
-  # Every service but the graph, which next-release.sh alone starts and stops: up -d of
-  # a tree whose .env names the graph's profile would otherwise start this project's
-  # graph beside the one a hand-over's rollback started again.
-  services="$(cd -- "$checkout" && docker compose -p "$project" config --services 2>/dev/null | grep -vx graphdb)" &&
-    [ -n "$services" ] || {
+  local tries=0 got='' services
+  stack_services "${2-}" || {
     say 'the stack did not come up'
     return 1
   }
@@ -1048,17 +1054,70 @@ up_and_answering() {
   return 1
 }
 
+# Production's first move (research R7): the old web server out, then nginx in on the
+# public ports, which the old one holds until it stops (FR-019's second half). Disabled,
+# or it would take the ports back at the next boot. nginx must stay up a while: one that
+# cannot bind is restarted by its policy, over and over, and looks running between.
+old_web_to_nginx() {
+  local before now tries=0
+  systemctl stop -- "$old_web" >/dev/null 2>&1 || {
+    say 'the old web server did not stop'
+    return 1
+  }
+  systemctl disable -- "$old_web" >/dev/null 2>&1 || {
+    say 'the old web server could not be disabled'
+    return 1
+  }
+  say 'the old web server stopped and disabled'
+  (cd -- "$checkout" && docker compose -p "$project" up -d --quiet-pull -- nginx) >/dev/null 2>&1 || {
+    say 'nginx did not start'
+    return 1
+  }
+  before="$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' -- "$project-nginx-1" 2>/dev/null || true)"
+  while [ "$tries" -lt 3 ]; do
+    sleep 5
+    now="$(docker inspect -f '{{.State.Running}} {{.RestartCount}}' -- "$project-nginx-1" 2>/dev/null || true)"
+    if [[ $now != true\ * ]] || [ "$now" != "$before" ]; then
+      say 'nginx did not stay up on the public ports'
+      return 1
+    fi
+    tries=$((tries + 1))
+  done
+  say 'nginx serves the public ports'
+}
+
 # Back to what the record says served before: the reverse of switch. Every part is
 # tried; the record says `rolled-back` only once all of them went through, so a rollback
 # that failed part way is done again in full by the next, never called done.
 roll_back() {
-  local ok=yes kept
+  local ok=yes kept services
   [ -n "${record[previous_tree]-}" ] || refuse 68 'no record of what served before'
   kept="$(kept_env)"
   record[state]=rolling-back
   write_record
   if [ -f "$kept" ] && [ -d "${record[previous_tree]}" ]; then
     cp -- "$kept" "${record[previous_tree]}/.env" || ok=''
+  fi
+  # The first move's (research R7), by the units the record names: the stack's services
+  # stopped, nginx with them, so the old web server can take the public ports again; it
+  # starts; and the graph's rollback below stops the container before the host graph
+  # database starts (next-release.sh, told its unit).
+  old_web="${record[old_web_unit]-}"
+  host_unit="${record[host_graph_unit]-}"
+  if [ -n "$old_web" ]; then
+    # shellcheck disable=SC2086 # one service a word; their names have no space
+    if stack_services && (cd -- "$checkout" && docker compose -p "$project" stop -- $services) >/dev/null 2>&1; then
+      say "the stack's services stopped"
+    else
+      say "the stack's services did not stop"
+      ok=''
+    fi
+    if systemctl enable -- "$old_web" >/dev/null 2>&1 && systemctl start -- "$old_web" >/dev/null 2>&1; then
+      say 'the old web server serves again'
+    else
+      say 'the old web server did not start again'
+      ok=''
+    fi
   fi
   # The graph first, by the copy that switched it, through CHECKOUT pointed at that tree
   # again (one project folder for every compose run), and only while it is not as it
@@ -1079,7 +1138,8 @@ roll_back() {
     "${record[previous_current_search]}" "${record[previous_current_analysis]}" "${record[previous_current_files]}" || ok=''
   # Tomcat, to read the analysis files moved back.
   systemctl restart -- "$tomcat_unit" >/dev/null 2>&1 || ok=''
-  up_and_answering "${record[previous_release]}" || ok=''
+  # The old stack serves without the stack's services, which stay stopped.
+  [ -n "$old_web" ] || up_and_answering "${record[previous_release]}" || ok=''
   restart_beta || ok=''
   if [ -n "$ok" ]; then
     record[state]=rolled-back
@@ -1122,11 +1182,13 @@ served_as_before() {
     *) [ "$now" = none ] || [[ $now == *:false ]] ;;
   esac
 }
-# Whether the graph serves as it did before the switch: this project's container, and
-# the one it was taken from at a hand-over (as the record names it).
+# Whether the graph serves as it did before the switch: this project's container, the
+# one it was taken from at a hand-over (as the record names it), and at the first move
+# the host graph database, running again.
 graph_back() {
   served_as_before "$project" "${record[graph_before]-none}" &&
-    { [ -z "${record[graph_from]-}" ] || served_as_before "${record[graph_from]}" "${record[graph_from_before]-none}"; }
+    { [ -z "${record[graph_from]-}" ] || served_as_before "${record[graph_from]}" "${record[graph_from_before]-none}"; } &&
+    { [ -z "${record[host_graph_unit]-}" ] || systemctl is-active --quiet -- "${record[host_graph_unit]}" 2>/dev/null; }
 }
 
 # A value recorded must read back: a link target the record cannot hold is refused before
@@ -1134,7 +1196,7 @@ graph_back() {
 recordable() {
   local key
   for key in "${!record[@]}"; do
-    [[ ${record[$key]} =~ ^[A-Za-z0-9._/:-]*$ ]] || fail "what serves cannot be recorded ($key): see README §5"
+    [[ ${record[$key]} =~ ^[A-Za-z0-9@._/:-]*$ ]] || fail "what serves cannot be recorded ($key): see README §5"
   done
   [[ ${record[previous_tree]} == /* ]] || fail "CHECKOUT's target is not an absolute path"
 }
@@ -1212,6 +1274,25 @@ step_switch() {
         ;;
     esac
   fi
+  # Production's first move (research R7): the old web server and the host graph database
+  # serve, both, or the settings are stale (they are set only until the first move is
+  # done). An interrupted switch is finished as it began, whatever the settings say now.
+  host_unit=''
+  if [ "${record[state]-}" = switching ]; then
+    old_web="${record[old_web_unit]-}"
+    host_unit="${record[host_graph_unit]-}"
+  elif [ -n "$host_graph" ]; then
+    systemctl is-active --quiet -- "$old_web" 2>/dev/null && systemctl is-active --quiet -- "$host_graph" 2>/dev/null ||
+      fail 'OLD_WEB_UNIT and HOST_GRAPH_UNIT are set, but the old stack does not serve: they are taken out of the settings once the first move is done'
+    host_unit="$host_graph"
+    say 'the old stack serves: this is the first move off it'
+  fi
+  # Not the first move, and a host graph database running: next-release.sh would take it
+  # (neo4j, its default) for the graph a rollback goes back to, and the stack would come
+  # up beside it. (Switch only: a rollback goes by the record.)
+  if [ -z "$host_unit" ] && systemctl is-active --quiet -- neo4j 2>/dev/null; then
+    fail 'a host graph database (neo4j) runs: the first move off the old stack needs OLD_WEB_UNIT and HOST_GRAPH_UNIT (README §8)'
+  fi
   # Production: the release's tag, on the commit and its images, before anything moves.
   release_tagged
 
@@ -1239,6 +1320,8 @@ step_switch() {
       [graph_before]="$(graph_state "$project")"
       [graph_from]="$from_project"
       [graph_from_before]=''
+      [old_web_unit]="$old_web"
+      [host_graph_unit]="$host_unit"
     )
     [ -z "$from_project" ] || record[graph_from_before]="$(graph_state "$from_project")"
     # The images serving under compose's name, kept under a name of their own until
@@ -1280,14 +1363,29 @@ step_switch() {
     record[graph]=started
     write_record
   fi
+  # The graph, then the stack's services on it (at the first move, the host graph
+  # database stopped by next-release.sh before the container starts, and the services'
+  # memory asked for only once the host database's is freed: FR-019's first half), then at
+  # the first move nginx, once the old web server has let the public ports go (its second
+  # half).
   if ! next_release switch; then
     say 'the graph did not switch: rolling back'
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
   fi
+  if [ -n "$host_unit" ] && systemctl is-active --quiet -- "$host_unit" 2>/dev/null; then
+    say 'the host graph database still runs beside the graph container: rolling back (never two graphs)'
+    roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
+    fail 'the switch failed, and was rolled back'
+  fi
   say "graph release $release serves"
-  if ! up_and_answering "$release"; then
+  if ! up_and_answering "$release" ${old_web:+nginx}; then
     say 'the stack did not come up on the release: rolling back'
+    roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
+    fail 'the switch failed, and was rolled back'
+  fi
+  if [ -n "$old_web" ] && ! old_web_to_nginx; then
+    say 'nginx did not take the public ports from the old web server: rolling back'
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
   fi
@@ -1333,7 +1431,7 @@ step_cleanup() {
 
   # No rollback from here on: the record says so before anything goes.
   for name in $RECORD_KEYS; do
-    case "$name" in previous_*) record[$name]='' ;; esac
+    case "$name" in previous_* | old_web_unit | host_graph_unit) record[$name]='' ;; esac
   done
   write_record
   rm -f -- "$state"/previous-*.env
@@ -1623,6 +1721,10 @@ experiments_link=''
 results=''
 beta=''
 from_project=''
+# The first move's units (research R7): the settings', or the record's for a rollback.
+old_web=''
+host_graph=''
+host_unit=''
 if [ "$#" -eq 0 ]; then
   wrapper
 else

@@ -49,13 +49,13 @@ only when a person starts it (`ACTION=cleanup-<target>`), once the release is ac
 
 What served before the last switch, so `rollback` can restore it:
 
-| Field                  | Meaning                                                             |
-| ---------------------- | ------------------------------------------------------------------- |
-| `previous_release`     | the release served before                                           |
-| `previous_image_tag`   | its image tag                                                       |
-| `previous_files`       | its files folder, index folder, analysis data and experiments files |
-| `old_stack`            | `active` when the old web server and graph served (first move only) |
-| `step`, `state`, `log` | the running or last step, `running`/`done`/`failed`, its log's name |
+| Field                             | Meaning                                                                                                   |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `previous_release`                | the release served before                                                                                 |
+| `previous_image_tag`              | its image tag                                                                                             |
+| `previous_files`                  | its files folder, index folder, analysis data and experiments files                                       |
+| `old_web_unit`, `host_graph_unit` | the old web server's and the host graph database's units, both active before the switch (first move only) |
+| `step`, `state`, `log`            | the running or last step, `running`/`done`/`failed`, its log's name                                       |
 
 Owned by root, mode 0600, in a folder no one else can write (as `next-release.sh`'s
 state is).
