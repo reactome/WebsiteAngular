@@ -570,19 +570,19 @@ cannot drop out of it unseen. The result goes into a middle record per server an
 **The old "Items to check", by level.** The release operating procedure's items to check
 after a pass to production are the eleven of R2.
 
-| Item (R2)                                               | Level now                                                                                        |
-| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| Content and analysis databases agree                    | smoke (its database agreement); full (`database-agreement`)                                      |
-| The Pathway Browser shows the database version          | full (`content-currency`)                                                                        |
-| The analysis tab's flags                                | middle (no warning on a result, AQ4); the flag buttons stay a person's (`#check-analysis-flags`) |
-| An inferred pathway                                     | middle; full (`diagram-coverage`)                                                                |
-| UniProt, microarray and interactor analyses             | smoke (they run); a person (sensible, `#check-analysis-new-release`)                             |
-| `/content/toc` and `/content/doi` show the release date | middle (NEW and UPDATED items); full (`content-currency`)                                        |
-| A NEW DOI is searchable, with its pages                 | middle; full (`new-doi`)                                                                         |
-| Downloads                                               | full (`download-files`, and the build-time sizes below)                                          |
-| `/download/current` is the release                      | smoke, so middle too                                                                             |
-| News                                                    | middle; full                                                                                     |
-| Stats                                                   | middle; full                                                                                     |
+| Item (R2)                                               | Level now                                                                                      |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Content and analysis databases agree                    | smoke (its database agreement); full (`database-agreement`)                                    |
+| The Pathway Browser shows the database version          | full (`content-currency`)                                                                      |
+| The analysis tab's flags                                | middle (database agreement + the result names the served release, AQ4); flag buttons: a person |
+| An inferred pathway                                     | middle; full (`diagram-coverage`)                                                              |
+| UniProt, microarray and interactor analyses             | smoke (they run); a person (sensible, `#check-analysis-new-release`)                           |
+| `/content/toc` and `/content/doi` show the release date | middle (NEW and UPDATED items); full (`content-currency`)                                      |
+| A NEW DOI is searchable, with its pages                 | middle; full (`new-doi`)                                                                       |
+| Downloads                                               | full (`download-files`, and the build-time sizes below)                                        |
+| `/download/current` is the release                      | smoke, so middle too                                                                           |
+| News                                                    | middle; full                                                                                   |
+| Stats                                                   | middle; full                                                                                   |
 
 Not applicable any more: the MySQL slice and dump (D2, FR-010), the e-mails (R13), and
 diffing the old pass-to-production script (retired, R1).
@@ -832,8 +832,9 @@ way, by number only):
   (R23)?
 - **OQ14.** Should the deploy script's `aws` calls on dev and production move into the AWS
   CLI's image too, at the cost of installing a new copy on both servers (R20)?
-- **OQ15.** Is production in the release server's AWS account and region, so the release
-  server's instance role can snapshot production's volumes (R19)?
+- **OQ15.** Answered 2026-12-12 by the release server's session: production is in the
+  same AWS account, so the release server's instance role can be given the snapshot
+  permissions (T066); the region is to be confirmed with them (R19).
 - **OQ16.** Which of Cloudflare's Origin CA roots, RSA or ECC, signs dev's origin
   certificate (R18)?
 - **OQ17.** Where does the release build leave the search index's icon mapping files, the

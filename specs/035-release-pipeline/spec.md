@@ -444,7 +444,7 @@ cleaned up on each, never the full release checks.
 - **A4. Three levels of check on a server.** (i) The smoke tests after each switch
   (`tools/release-check/smoke.ts`; production rolls back on their failure). (ii) The
   **middle set** before cleanup removes the previous release from that server: the smoke
-  tests, the Analysis tab showing no warning flag, a DOI new in this release found by search
+  tests, an analysis result naming the served release (AQ4), a DOI new in this release found by search
   with its detail page and Pathway Browser view, the Table of Contents' NEW and UPDATED
   items matching the release date, a few Pathway Browser pages (a diagram, the details
   panel, an inferred pathway), news and statistics naming the new release, and
@@ -694,9 +694,13 @@ the tasks proceed on them until then:
 - **AQ3.** A failed middle set on production does not roll back (the smoke tests passed): the
   release serves, and a person reruns the middle set (`ACTION=middle-production`) or rolls
   back.
-- **AQ4.** The Analysis tab's "warning flag" is the warning the tab shows on an analysis
-  result; the flag buttons beside found identifiers stay a person's check
-  (`#check-analysis-flags`).
+- **AQ4.** The old Analysis tab's red or yellow "warning flag" meant the analysis
+  service's data did not match the graph database (an analysis file from another
+  build). The new Pathway Browser shows no such warning, so the check in its spirit is
+  the database agreement the smoke tests already make (content and analysis services
+  on the same release and database), plus an analysis result whose summary names the
+  release being served. The flag buttons beside found identifiers stay a person's
+  check (`#check-analysis-flags`).
 - **AQ5.** `ACTION=stage-production` stays, for staging production days ahead.
 - **AQ6.** The cleanup gate lives in the pipeline (a script reading the middle record), not in
   the deploy script: the forced command's grammar stays `<release> <step>`.
