@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, NEVER, timeout } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { classifyFailure } from './failure';
+import { classifyFailure, classifyThirdPartyFailure } from './failure';
 
 const http = (status: number) => new HttpErrorResponse({ status });
 
@@ -54,5 +54,17 @@ describe('classifyFailure', () => {
   it('reads a fetch Response as it reads an HttpErrorResponse', () => {
     expect(classifyFailure(new Response(null, { status: 503 }))).toBe('unavailable');
     expect(classifyFailure(new Response(null, { status: 404 }))).toBe('not-found');
+  });
+});
+
+// The calendars, resources and collaboration pages read published Google
+// Sheets live: when one fails, nobody at Reactome is at fault.
+describe('classifyThirdPartyFailure', () => {
+  it('calls any failure of a third party unavailable, except a time-out', () => {
+    for (const status of [0, 403, 404, 500, 502, 503]) {
+      expect(classifyThirdPartyFailure(http(status)), `HTTP ${status}`).toBe('unavailable');
+    }
+    expect(classifyThirdPartyFailure(new Error('something else'))).toBe('unavailable');
+    expect(classifyThirdPartyFailure(http(504))).toBe('slow');
   });
 });

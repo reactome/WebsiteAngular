@@ -6,6 +6,8 @@ import { debounceTime, takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { ReleaseLineComponent } from '../../reactome-components/release-line/release-line.component';
 import { ContentDataService } from '../../../services/content-data.service';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
 
 type SortKey = 'displayName' | 'releaseDate';
 type SortDir = 'asc' | 'desc';
@@ -17,7 +19,7 @@ const PEOPLE_SHOWN = 3;
 
 @Component({
   selector: 'app-toc',
-  imports: [PageHeaderComponent, PageLayoutComponent, ReleaseLineComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, ReleaseLineComponent, StateMessageComponent],
   templateUrl: './toc.component.html',
   styleUrl: './toc.component.scss',
 })
@@ -28,7 +30,8 @@ export class TocComponent implements OnInit, OnDestroy {
   // explicitly that the view needs re-rendering.
   private cdr = inject(ChangeDetectorRef);
   loading = true;
-  error = false;
+  /** Why the list could not be read, if it could not. */
+  failure: FailureClass | undefined;
 
   allPathways: TocPathway[] = [];
   filteredPathways: TocPathway[] = [];
@@ -90,7 +93,7 @@ export class TocComponent implements OnInit, OnDestroy {
 
   loadData() {
     this.loading = true;
-    this.error = false;
+    this.failure = undefined;
     this.contentDataService.getTocPathways().subscribe({
       next: (data) => {
         this.allPathways = data;
@@ -106,8 +109,8 @@ export class TocComponent implements OnInit, OnDestroy {
           this.loadDoisForSubpathways();
         }
       },
-      error: () => {
-        this.error = true;
+      error: (error: unknown) => {
+        this.failure = classifyFailure(error);
         this.loading = false;
         this.cdr.markForCheck();
       },

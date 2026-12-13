@@ -27,14 +27,11 @@
       </div>
     }
 
-    @if (error) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load pathway data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the list of pathways seeking reviewers" (retry)="load()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <div class="summary">
         <span class="summary-count">{{ entries.length }}</span> pathways seeking reviewers across
         <span class="summary-count">{{ topics.length }}</span> topics

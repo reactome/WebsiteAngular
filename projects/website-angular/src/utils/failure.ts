@@ -38,6 +38,17 @@ export function classifyFailure(error: unknown): FailureClass {
   return 'failed';
 }
 
+/**
+ * Classifies a failed request to a third party the site reads directly, such
+ * as a published Google Sheet. Whatever it answered, the fault is not
+ * Reactome's and the reader can only wait it out: a time-out is `slow`, and
+ * everything else is `unavailable`, never `failed` (kept for the services' own
+ * faults) or `not-found` (the page asked for no id of the reader's).
+ */
+export function classifyThirdPartyFailure(error: unknown): FailureClass {
+  return classifyFailure(error) === 'slow' ? 'slow' : 'unavailable';
+}
+
 function classifyStatus(status: number): FailureClass {
   switch (status) {
     // 410: the analysis service's answer for a result it no longer holds,

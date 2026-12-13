@@ -3,6 +3,8 @@ import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { RouterLink } from '@angular/router';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyThirdPartyFailure, type FailureClass } from '../../../utils/failure';
 
 interface PathwayEntry {
   number: number;
@@ -22,7 +24,7 @@ const HTML_URL =
 
 @Component({
   selector: 'app-collaboration',
-  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink],
+  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink, StateMessageComponent],
   templateUrl: './collaboration.component.html',
   styleUrl: './collaboration.component.scss',
 })
@@ -34,17 +36,25 @@ export class CollaborationComponent implements OnInit {
 
   entries: PathwayEntry[] = [];
   loading = true;
-  error = false;
+  /** Why the list could not be read; the sheet is a third party's. */
+  failure: FailureClass | undefined;
 
   ngOnInit() {
+    this.load();
+  }
+
+  /** Reads the list, again when the reader presses Try again. */
+  load() {
+    this.loading = true;
+    this.failure = undefined;
     this.http.get(HTML_URL, { responseType: 'text' }).subscribe({
       next: (html) => {
         this.entries = this.parseHtml(html);
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.error = true;
+      error: (error: unknown) => {
+        this.failure = classifyThirdPartyFailure(error);
         this.loading = false;
         this.cdr.markForCheck();
       },

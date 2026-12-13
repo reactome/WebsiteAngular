@@ -6,6 +6,8 @@ import { takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { InstanceBrowserComponent } from './instance-browser/instance-browser.component';
 import { ContentDataService } from '../../../services/content-data.service';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
 
 interface FlatTreeNode {
   className: string;
@@ -16,7 +18,7 @@ interface FlatTreeNode {
 
 @Component({
   selector: 'app-schema',
-  imports: [PageLayoutComponent, RouterLink, InstanceBrowserComponent],
+  imports: [PageLayoutComponent, RouterLink, InstanceBrowserComponent, StateMessageComponent],
   templateUrl: './schema.component.html',
   styleUrl: './schema.component.scss',
 })
@@ -68,10 +70,18 @@ export class SchemaComponent implements OnInit, OnDestroy {
 
   // Overall
   loading = true;
-  error = false;
+  /** Why the data model could not be read, if it could not. */
+  failure: FailureClass | undefined;
   sidebarOpen = false;
 
   ngOnInit() {
+    this.loadModel();
+  }
+
+  /** Reads the data model, again when the reader presses Try again. */
+  loadModel() {
+    this.loading = true;
+    this.failure = undefined;
     this.contentDataService
       .getSchemaModel()
       .pipe(takeUntil(this.destroy$))
@@ -111,8 +121,8 @@ export class SchemaComponent implements OnInit, OnDestroy {
           });
           this.cdr.markForCheck();
         },
-        error: () => {
-          this.error = true;
+        error: (error: unknown) => {
+          this.failure = classifyFailure(error);
           this.loading = false;
           this.cdr.markForCheck();
         },
