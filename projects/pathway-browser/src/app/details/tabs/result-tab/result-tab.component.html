@@ -112,6 +112,16 @@
       }
     </div>
   }
+  <!-- None of the identifiers recognised (spec 038): said, with what Reactome
+       accepts, rather than an empty table; the list not found stays below. -->
+  @if (analysis.nothingRecognised()) {
+    <app-state-message class="nothing-recognised" situation="no-identifiers" [level]="3">
+      <div class="nothing-recognised-steps">
+        <a routerLink="/documentation/userguide/analysis">The user guide on the data to submit</a>
+        <button type="button" mat-stroked-button (click)="backToForm()">Back to the analysis form</button>
+      </div>
+    </app-state-message>
+  }
   <!-- What the currently selected molecule did across the samples. The pathway
        table below answers which pathways came up; this answers what the thing
        you just clicked was doing (#146). -->

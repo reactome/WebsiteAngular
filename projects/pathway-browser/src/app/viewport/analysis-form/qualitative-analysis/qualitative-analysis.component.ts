@@ -22,7 +22,8 @@ import { MatButton } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { ReactomeTableModule, Settings, TableComponent } from 'reactome-table';
 import { HttpClient } from '@angular/common/http';
-import { describeAnalysisFailure } from '../analysis-failure';
+import { analysisFailure, type AnalysisFailure } from '../analysis-failure';
+import { StateMessageComponent } from '../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { UntilDestroy, untilDestroyed } from '@ngneat/until-destroy';
 import { map, skip, switchMap, take } from 'rxjs';
@@ -74,6 +75,7 @@ async function readClipboard(): Promise<string | undefined> {
 @Component({
   selector: 'cr-qualitative-analysis',
   imports: [
+    StateMessageComponent,
     TypeDescriptionComponent,
     MatStepper,
     MatStep,
@@ -358,7 +360,7 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
   // STEP 3 Analysis
   readonly analysisLaunched = signal(false);
   readonly analysisAvailable = signal(false);
-  readonly analysisError = signal<string | null>(null);
+  readonly analysisError = signal<AnalysisFailure | null>(null);
   readonly lottieCanvas = viewChild<ElementRef<HTMLCanvasElement>>('lottie');
   lottieEnd?: DotLottie;
   token: string | null = null;
@@ -387,7 +389,7 @@ export class QualitativeAnalysisComponent implements AfterViewInit {
         // told the analysis failed.
         error: (error: unknown) => {
           this.analysisLaunched.set(false);
-          this.analysisError.set(describeAnalysisFailure(error));
+          this.analysisError.set(analysisFailure(error));
         },
       });
   }
