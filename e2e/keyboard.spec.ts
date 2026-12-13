@@ -10,10 +10,14 @@
  *   - reached     Tab got there within 80 presses of the control before it
  *   - focus seen  something drawn only while it has the focus (an outline, a
  *                 ring, a focus indicator) has a contrast of at least 3:1 with
- *                 the background behind it (WCAG 2.4.7, measured as 2.4.13 asks)
+ *                 the background behind it (WCAG 2.4.7, measured as 2.4.13 asks),
+ *                 in the light theme and again in the dark (a gap there is
+ *                 listed under "<control>, dark")
  *   - operated    Enter, Space or the arrows do what its role promises
  *   - Escape      a menu or dialog it opens closes with Escape, and the focus
  *                 comes back to it
+ *   - hidden      once closed, nothing in the panel it opens takes the focus
+ *                 (the closed panel is out of sight, but was still in the Tab order)
  *
  * A control Tab does not reach is focused directly so the rest is still asked.
  * What fails today is listed below as known gaps, by control; a fix (T011)
@@ -25,45 +29,16 @@ import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
 import { DESKTOP } from './support/phone';
 
-type Gap = 'unreached' | 'focus-unseen' | 'inoperable' | 'escape';
+type Gap = 'unreached' | 'focus-unseen' | 'inoperable' | 'escape' | 'hidden-focus';
 
 /**
- * What fails today, by page and control (13 Dec 2026). Only ever shorter.
- *
- *   menu            the arrow does not open a header menu (it opens on hover
- *                   only), so its pages are out of a keyboard's reach
- *   theme toggle    Material's switch shows its focus as a faint halo, under 3:1
- *   search          the search box sets `outline: none` and draws nothing else
- *   tree            the Pathway Browser's tree items take the focus, but the
- *                   arrows neither open nor close a branch; and every item is
- *                   two Tab stops, so the controls after the tree are more than
- *                   80 presses away
- *   analysis form   so: unreached; and Escape does not close the form
- *   layout menu,
- *   details tabs    Material's icon buttons and tabs show their focus as a tint
+ * What fails today, by page and control. Only ever shorter; empty since T011,
+ * which fixed the twelve controls listed on 13 Dec 2026 (the header menus, the
+ * theme switch's and Material's focus rings, the search box's ring, the tree's
+ * arrows and Tab stops, the analysis form's Escape) and the closed analysis
+ * form's hidden fields taking the focus.
  */
-const KNOWN_GAPS: Record<string, Record<string, Gap[]>> = {
-  home: {
-    menu: ['inoperable'],
-    'theme toggle': ['focus-unseen'],
-    search: ['focus-unseen'],
-  },
-  'pathway page': {
-    menu: ['inoperable'],
-    'theme toggle': ['focus-unseen'],
-  },
-  'search page': {
-    menu: ['inoperable'],
-    'theme toggle': ['focus-unseen'],
-    search: ['focus-unseen'],
-  },
-  'pathway browser': {
-    tree: ['inoperable'],
-    'analysis form': ['unreached', 'escape'],
-    'layout menu': ['focus-unseen'],
-    'details tabs': ['focus-unseen'],
-  },
-};
+const KNOWN_GAPS: Record<string, Record<string, Gap[]>> = {};
 
 const LOAD = 90_000;
 const PRESSES = 80;
@@ -97,10 +72,13 @@ async function tabTo(page: Page, target: Locator): Promise<boolean> {
  * outline, ring or border of a focus indicator inside it (Material's) or of its
  * ::before and ::after, or of a wrapper up to three levels out (a ring drawn on
  * focus-within). Measured focused, then blurred, then focused again, so a border
- * or shadow it always has does not count as a focus ring.
+ * or shadow it always has does not count as a focus ring; a frame after each
+ * change, as Material marks focus with a class; a pseudo-element only while
+ * it has content and is displayed, as it is only drawn then; and an outline
+ * drawn inside the control against the control's own background.
  */
 function focusRingContrast(target: Locator): Promise<number> {
-  return target.evaluate((el) => {
+  return target.evaluate(async (el) => {
     const element = el as HTMLElement;
     const rgba = (value: string): number[] | null => {
       const m = value.match(/rgba?\(([^)]+)\)/);
@@ -126,17 +104,35 @@ function focusRingContrast(target: Locator): Promise<number> {
         break;
       }
     }
-    const ratio = (c: number[]) => {
+    // An outline drawn inside the control (a negative offset) lies on the
+    // control's own background, where it has one.
+    const ownColor = rgba(getComputedStyle(element).backgroundColor);
+    const own = ownColor && (ownColor[3] ?? 1) >= 0.99 ? ownColor : back;
+    const ratio = (c: number[], behind: number[]) => {
       const a = c[3] ?? 1;
-      const blended = [0, 1, 2].map((i) => (c[i] ?? 0) * a + (back[i] ?? 0) * (1 - a));
-      const [x, y] = [luminance(blended), luminance(back)];
+      const blended = [0, 1, 2].map((i) => (c[i] ?? 0) * a + (behind[i] ?? 0) * (1 - a));
+      const [x, y] = [luminance(blended), luminance(behind)];
       return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
     };
     const rings = (): Map<string, string> => {
       const found = new Map<string, string>();
       const look = (where: string, s: CSSStyleDeclaration, borders: boolean) => {
-        if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1)
-          found.set(`${where} outline ${s.outlineColor}`, s.outlineColor);
+        // A ::before or ::after with no content, or hidden, is not drawn,
+        // whatever its border says: Material's focus indicator is one, given
+        // content only while its control has the focus, and shown only where
+        // its strong indicators are on.
+        if (
+          where.includes('::') &&
+          (s.content === 'none' || s.content === 'normal' || s.display === 'none')
+        )
+          return;
+        if (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1) {
+          const inside = where === 'self' && parseFloat(s.outlineOffset) < 0;
+          found.set(
+            `${where} ${inside ? 'inner-outline' : 'outline'} ${s.outlineColor}`,
+            s.outlineColor
+          );
+        }
         for (const shadow of s.boxShadow.match(/rgba?\([^)]*\)/g) ?? [])
           found.set(`${where} shadow ${shadow}`, shadow);
         if (borders && s.borderTopStyle !== 'none' && parseFloat(s.borderTopWidth) >= 1)
@@ -157,15 +153,24 @@ function focusRingContrast(target: Locator): Promise<number> {
         });
       return found;
     };
+    // Two frames after each change: Material marks a control's focus with a
+    // class set when the view next updates, not at once, and its ring with it.
+    const settle = () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
     const withFocus = rings();
     element.blur();
+    await settle();
     const without = rings();
     element.focus();
+    await settle();
     let best = 0;
     for (const [key, color] of withFocus) {
       if (without.has(key)) continue;
       const c = rgba(color);
-      if (c && (c[3] ?? 1) > 0) best = Math.max(best, ratio(c));
+      if (c && (c[3] ?? 1) > 0)
+        best = Math.max(best, ratio(c, key.includes('inner-outline') ? own : back));
     }
     return best;
   });
@@ -209,6 +214,29 @@ async function opensAndEscapes(
   return [];
 }
 
+/**
+ * Whether anything inside a closed panel can still take the focus: it is out
+ * of sight, so a reader tabbing through it would lose the focus there.
+ */
+function takesFocusWhileHidden(panel: Locator): Promise<boolean> {
+  return panel.evaluate((root) => {
+    const before = document.activeElement;
+    const candidates = root.querySelectorAll<HTMLElement>(
+      'a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    let took = false;
+    for (const element of candidates) {
+      element.focus();
+      if (document.activeElement === element) {
+        took = true;
+        break;
+      }
+    }
+    if (before instanceof HTMLElement) before.focus();
+    return took;
+  });
+}
+
 /** A switch or toggle: the key flips what it says, and the same key (or `back`) flips it back. */
 async function flips(
   page: Page,
@@ -235,16 +263,30 @@ const HEADER: Control[] = [
     name: 'menu',
     target: (page) => page.locator('.nav-list a.nav-link', { hasText: 'Docs' }),
     // A menu with a top link: the link keeps Enter, so the arrow opens it.
-    operate: (page) =>
-      opensAndEscapes(
-        page,
-        page.locator('.nav-list a.nav-link', { hasText: 'Docs' }),
-        'ArrowDown',
-        page
-          .locator('.nav-list > .nav-item', { hasText: 'Docs' })
-          .locator(':scope > .dropdown-menu a')
-          .first()
-      ),
+    operate: async (page, target) => {
+      const links = page
+        .locator('.nav-list > .nav-item', { hasText: 'Docs' })
+        .locator(':scope > .dropdown-menu a');
+      const gaps = await opensAndEscapes(page, target, 'ArrowDown', links.first());
+      if (gaps.length) return gaps;
+      // Opened again: the focus on its first page, and the arrow on to the next.
+      await page.keyboard.press('ArrowDown');
+      const first = await expect
+        .poll(() => focused(links.first()), { timeout: 2_000 })
+        .toBe(true)
+        .then(() => true)
+        .catch(() => false);
+      await page.keyboard.press('ArrowDown');
+      const next = await expect
+        .poll(() => focused(links.nth(1)), { timeout: 2_000 })
+        .toBe(true)
+        .then(() => true)
+        .catch(() => false);
+      await page.keyboard.press('Escape');
+      await expect(links.first()).toBeHidden({ timeout: 2_000 });
+      await target.focus();
+      return first && next ? [] : ['inoperable'];
+    },
   },
   {
     name: 'theme toggle',
@@ -370,32 +412,72 @@ const PAGES: readonly KeyboardPage[] = [
           opensAndEscapes(page, target, 'Enter', page.locator('#species-panel')),
       },
       {
-        // A tree is worked with the arrows: right opens a branch, left closes it.
         name: 'tree',
         target: (page) => page.locator('cr-event-hierarchy [role="treeitem"]').first(),
-        operate: (page, target) =>
-          flips(
-            page,
-            'ArrowRight',
+        // The arrows: down to the open branch (the pathway's own, already read),
+        // left closes it and right opens it again, down moves into it, and up
+        // comes back to it.
+        operate: async (page) => {
+          const active = page.locator('cr-event-hierarchy [role="treeitem"]:focus');
+          const branch = () =>
+            page.evaluate(() => {
+              const item = document.activeElement;
+              return item?.getAttribute('role') === 'treeitem'
+                ? `${item.getAttribute('st-id')} ${item.getAttribute('aria-expanded')} ${item.querySelectorAll('[role="treeitem"]').length}`
+                : null;
+            });
+          const settles = (
+            read: () => Promise<string | null>,
+            test: (v: string | null) => boolean
+          ) =>
+            expect
+              .poll(async () => test(await read()), { timeout: 2_000 })
+              .toBe(true)
+              .then(() => true)
+              .catch(() => false);
+          for (let press = 0; press < 40; press++) {
+            if ((await branch())?.includes(' true ')) break;
+            await page.keyboard.press('ArrowDown');
+          }
+          const open = await branch();
+          if (!open?.includes(' true ')) return ['inoperable'];
+          const id = open.split(' ')[0] ?? '';
+          await page.keyboard.press('ArrowLeft');
+          const closed = await settles(branch, (v) => v === `${id} false 0`);
+          await page.keyboard.press('ArrowRight');
+          const reopened = await settles(branch, (v) => v === open);
+          await page.keyboard.press('ArrowDown');
+          const inside = await settles(
             () =>
-              target.evaluate(
-                (item) =>
-                  `${item.getAttribute('aria-expanded')} ${item.querySelectorAll('[role="treeitem"]').length}`
-              ),
-            'ArrowLeft'
-          ),
+              active
+                .evaluate(
+                  (el) =>
+                    el.parentElement?.closest('[role="treeitem"]')?.getAttribute('st-id') ?? null
+                )
+                .catch(() => null),
+            (v) => v === id
+          );
+          await page.keyboard.press('ArrowUp');
+          const back = await settles(branch, (v) => v === open);
+          return closed && reopened && inside && back ? [] : ['inoperable'];
+        },
       },
       {
         name: 'analysis form',
         target: (page) => page.getByRole('button', { name: /Analyze/ }),
-        operate: (page, target) =>
-          opensAndEscapes(
+        operate: async (page, target) => {
+          const gaps = await opensAndEscapes(
             page,
             target,
             'Enter',
             page.locator('.dropdown.open cr-analysis-form'),
             () => target.click()
-          ),
+          );
+          await expect(page.locator('.dropdown.open cr-analysis-form')).toHaveCount(0);
+          if (await takesFocusWhileHidden(page.locator('cr-analysis-form')))
+            gaps.push('hidden-focus');
+          return gaps;
+        },
       },
       {
         name: 'layout menu',
@@ -444,7 +526,10 @@ test.describe('the keyboard reaches and works the main controls', () => {
   for (const entry of PAGES) {
     test(entry.key, async ({ page }) => {
       test.setTimeout(4 * 60_000);
-      await page.addInitScript(() => localStorage.setItem('is-dark', 'false'));
+      // The light theme first; the dark pass below sets its own choice.
+      await page.addInitScript(() => {
+        if (localStorage.getItem('is-dark') === null) localStorage.setItem('is-dark', 'false');
+      });
       await page.goto(entry.url);
       await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
 
@@ -460,6 +545,19 @@ test.describe('the keyboard reaches and works the main controls', () => {
         if ((await focusRingContrast(target)) < 3) found.push('focus-unseen');
         found.push(...(await control.operate(page, target)));
         if (found.length) gaps[control.name] = found;
+      }
+
+      // The focus rings again in the dark theme, each control reached from the
+      // top as before (a ring the light theme sees can vanish in the dark).
+      await page.evaluate(() => localStorage.setItem('is-dark', 'true'));
+      await page.goto(entry.url);
+      await expect(page.locator('body')).toHaveClass(/\bdark\b/, { timeout: LOAD });
+      await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
+      for (const control of entry.controls) {
+        const target = control.target(page);
+        await expect(target, `${control.name} is on the page`).toBeAttached({ timeout: LOAD });
+        if (!(await tabTo(page, target))) await target.focus();
+        if ((await focusRingContrast(target)) < 3) gaps[`${control.name}, dark`] = ['focus-unseen'];
       }
 
       expect(

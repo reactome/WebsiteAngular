@@ -88,6 +88,19 @@ cr-quantitative-analysis {
   color-scheme: dark;
 }
 
+// Keyboard focus (spec 038, T011). Material's controls (switches, icon buttons,
+// tabs) showed their focus as a faint tint, under 3:1; its strong focus
+// indicators draw a ring in the primary colour instead, only while a control
+// has the keyboard's focus. Declared on body, where the dark theme sets its
+// own --primary, so the ring follows the theme.
+body {
+  @include mat.strong-focus-indicators(
+    (
+      border-color: var(--primary),
+    )
+  );
+}
+
 body {
   height: 100%;
   overflow-y: auto;
