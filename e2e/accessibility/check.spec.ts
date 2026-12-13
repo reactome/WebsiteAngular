@@ -79,13 +79,18 @@ async function measure(page: Page, scope: 'page' | 'deltasignal'): Promise<Measu
   return { counts, elements, advice, contrastToReview: contrast?.nodes.length ?? 0 };
 }
 
-/** What differs from the list, one message per rule, naming the page and view. */
-function compare(key: string, view: View, measured: Measured): string[] {
+/**
+ * What differs from the list, one message per rule, naming the page and view.
+ * `byRule` (a page drawn from live data, `liveData`): only a rule appearing or
+ * disappearing counts, not a listed rule's count moving.
+ */
+function compare(key: string, view: View, measured: Measured, byRule = false): string[] {
   const listed = knownCounts(key, view);
   const messages: string[] = [];
   for (const rule of new Set([...Object.keys(listed), ...Object.keys(measured.counts)])) {
     const now = measured.counts[rule] ?? 0;
     const was = listed[rule] ?? 0;
+    if (byRule && now > 0 && was > 0) continue;
     if (now > was) {
       messages.push(
         `NEW: ${key}, ${view}, ${rule}: ${now} elements, the list allows ${was}\n` +
@@ -154,7 +159,7 @@ for (const screen of ['desktop', 'phone'] as const) {
           await load(page, entry, screen, theme);
           const measured = await measure(page, 'page');
           views[view] = measured.counts;
-          problems.push(...compare(entry.key, view, measured));
+          problems.push(...compare(entry.key, view, measured, entry.liveData));
           const advice = Object.entries(measured.advice).map(([rule, n]) => `${rule} ${n}`);
           testInfo.annotations.push({
             type: 'accessibility',

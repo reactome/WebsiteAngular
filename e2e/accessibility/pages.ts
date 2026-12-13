@@ -36,6 +36,14 @@ export interface CheckedPage {
   readonly screens?: readonly Screen[];
   /** How long the page may take to be ready; the Pathway Browser boots slowly. */
   readonly load?: number;
+  /**
+   * Drawn from data read live (a published Google Sheet), not from a
+   * recording: a row added there adds elements, so its counts move without
+   * any change here. Held to the list by rule rather than by count: a rule the
+   * list does not name fails, as does one the list names that is gone, but a
+   * listed rule's count may move.
+   */
+  readonly liveData?: true;
 }
 
 const PB_LOAD = 90_000;
@@ -111,8 +119,8 @@ function detailsTab(tab: string, ready: string, screens?: readonly Screen[]): Ch
 // The calendars, resources and collaboration read published Google Sheets,
 // live, as the site does (e2e/support/backend.ts allows that host): each waits
 // for the sheet's rows, so it is never checked half drawn. A sheet that changes
-// shape can change their counts; that is the sheet's owners' change, and the
-// list is lowered or the reason recorded as for any other.
+// shape can change their counts; that is the sheet's owners' change, so they
+// are held to the list by rule, not by count (`liveData`).
 export const PAGES: readonly CheckedPage[] = [
   // The home page and the content pages, one of each layout.
   { key: 'home', url: '/', ready: 'app-home-help .link-card' },
@@ -161,13 +169,29 @@ export const PAGES: readonly CheckedPage[] = [
     ready: 'app-contributors a[href*="/content/detail/person/"]',
   },
   { key: 'partners', url: '/community/partners', ready: 'app-partners h1' },
-  { key: 'resources', url: '/community/resources', ready: 'app-resources .table-wrapper' },
-  { key: 'collaboration', url: '/community/collaboration', ready: 'app-collaboration .summary' },
-  { key: 'release-calendar', url: '/about/release-calendar', ready: '.release-card' },
+  {
+    key: 'resources',
+    url: '/community/resources',
+    ready: 'app-resources .table-wrapper',
+    liveData: true,
+  },
+  {
+    key: 'collaboration',
+    url: '/community/collaboration',
+    ready: 'app-collaboration .summary',
+    liveData: true,
+  },
+  {
+    key: 'release-calendar',
+    url: '/about/release-calendar',
+    ready: '.release-card',
+    liveData: true,
+  },
   {
     key: 'editorial-calendar',
     url: '/about/editorial-calendar',
     ready: 'app-editorial-calendar .table-wrapper',
+    liveData: true,
   },
   { key: 'toc', url: '/content/toc', ready: '.pathway-row .pathway-name' },
   { key: 'doi', url: '/content/doi', ready: 'app-doi :text-matches("10\\\\.\\\\d{4,}")' },
