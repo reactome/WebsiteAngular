@@ -139,6 +139,7 @@
   },
   "detail-protein": {
     "desktop-dark": {
+      "link-name": 1,
       "target-size": 110
     },
     "desktop-light": {
@@ -150,6 +151,9 @@
     },
     "phone-light": {
       "target-size": 40
+    },
+    "reasons": {
+      "link-name": "the 3D structure viewer's logo link, unnamed; counted only when the viewer has drawn before the check runs"
     }
   },
   "detail-reaction": {
