@@ -155,10 +155,31 @@ function focusRingContrast(target: Locator): Promise<number> {
     };
     // Two frames after each change: Material marks a control's focus with a
     // class set when the view next updates, not at once, and its ring with it.
-    const settle = () =>
-      new Promise<void>((resolve) =>
+    // Then whatever is still fading (a theme's colours, a switch's handle) is
+    // let finish, for at most 3 s: a ring read mid-fade is neither state's,
+    // and read so on CI the dark theme's toggle once measured unseen. Endless
+    // animations (a spinner) are not waited for.
+    const settle = async () => {
+      await new Promise<void>((resolve) =>
         requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
       );
+      const ending = document
+        .getAnimations()
+        .filter((animation) =>
+          Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))
+        )
+        .map((animation) =>
+          animation.finished.then(
+            () => undefined,
+            () => undefined
+          )
+        );
+      await Promise.race([
+        Promise.all(ending),
+        new Promise<void>((resolve) => setTimeout(resolve, 3_000)),
+      ]);
+    };
+    await settle();
     const withFocus = rings();
     element.blur();
     await settle();
@@ -194,14 +215,15 @@ async function opensAndEscapes(
     if (!(await popup.isVisible().catch(() => false))) return ['inoperable'];
   }
   await page.keyboard.press('Escape');
+  // 5 s, not 2: a closing animation on a busy CI runner overran 2 s once.
   const closed = await expect(popup)
-    .toBeHidden({ timeout: 2_000 })
+    .toBeHidden({ timeout: 5_000 })
     .then(() => true)
     .catch(() => false);
   const back =
     closed &&
     (await expect
-      .poll(() => focused(target), { timeout: 2_000 })
+      .poll(() => focused(target), { timeout: 5_000 })
       .toBe(true)
       .then(() => true)
       .catch(() => false));
