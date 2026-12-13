@@ -392,7 +392,6 @@ test.describe('Search', () => {
   test('says nothing matched, suggests what to try, and keeps the report form', async ({
     page,
   }) => {
-    test.fail(true, 'T027 removes this mark');
     await page.goto(`/content/query?q=${NO_MATCH}`);
     await expect(page.locator('div.no-results')).toBeVisible({ timeout: LOAD });
     const message = page.getByRole('status').filter({ hasText: `No results for "${NO_MATCH}"` });
@@ -405,7 +404,6 @@ test.describe('Search', () => {
     test(`says the search service is unavailable when it answers ${failure}, and asks for no report`, async ({
       page,
     }) => {
-      test.fail(true, 'T027 removes this mark');
       const reached = await fail(page, search, failure);
       await page.goto('/content/query?q=apoptosis');
       await reached();
@@ -417,7 +415,6 @@ test.describe('Search', () => {
   }
 
   test('says the search service is slow when it answers 504', async ({ page }) => {
-    test.fail(true, 'T027 removes this mark');
     const reached = await fail(page, search, 504);
     await page.goto('/content/query?q=apoptosis');
     await reached();

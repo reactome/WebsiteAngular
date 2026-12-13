@@ -61,7 +61,7 @@ const results = (page: Page) => page.locator('.result-count');
 /** A result: on a phone the count is left to the type chips (spec 034, FR-011). */
 const firstResult = (page: Page) => page.locator('.entry-name').first();
 const panel = (page: Page) => page.locator('.search-answer__panel');
-const noResults = (page: Page) => page.getByRole('heading', { name: /No results found/ });
+const noResults = (page: Page) => page.getByRole('heading', { name: /No results for/ });
 
 async function openHome(page: Page) {
   await page.goto('/', { waitUntil: 'domcontentloaded' });

@@ -181,7 +181,7 @@ test.describe('On a phone', () => {
 
   test('no results: no filters to show', async ({ page }) => {
     await page.goto('/content/query?q=xyzzy_no_match_99999');
-    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /No results for/ })).toBeVisible({
       timeout: LOAD,
     });
     await expect(page.getByRole('button', { name: /filters/i })).toHaveCount(0);

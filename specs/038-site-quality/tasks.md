@@ -195,8 +195,8 @@ public site; 404 for non-pages.
       the diagram and illustration failures, the analysis form's failures (keeping
       `describeAnalysisFailure`'s specific reasons for `not-accepted`), and the
       analysis result with no identifiers recognised. **Done (#1348)**.
-- [ ] T027 [P] [US3] [after] Search: no results (suggestions, the report form
-      kept), and the search service's 502, 503 and 504.
+- [x] T027 [P] [US3] [after] Search: no results (suggestions, the report form
+      kept), and the search service's 502, 503 and 504. **Done (#1347)**.
 - [ ] T028 [P] [US3] [after] The not-found page gains a search box filled from the
       path's words; the bare `/404` route shows the same page; its breadcrumb no
       longer makes a page name out of the missing path.

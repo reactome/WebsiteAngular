@@ -7,7 +7,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { provideRouter, Router } from '@angular/router';
 import { ActivatedRoute, type Params } from '@angular/router';
 import { BehaviorSubject, firstValueFrom, of } from 'rxjs';
-import { SearchComponent } from './search.component';
+import { SearchComponent, searchFailureOf } from './search.component';
 import { AskAiRequest } from './answer/ask-ai';
 
 function makeEntry(overrides: Partial<SearchEntry> = {}): SearchEntry {
@@ -141,6 +141,21 @@ describe('SearchComponent', () => {
         )
       ).toBeNull();
       expect(await answered(new HttpErrorResponse({ status: 404, error: null }))).toBeNull();
+    });
+  });
+
+  describe('why a search failed', () => {
+    it('is a wait the reader can sit out for 502, 503, 504 and no answer', () => {
+      expect(searchFailureOf(new HttpErrorResponse({ status: 503 }))).toBe('unavailable');
+      expect(searchFailureOf(new HttpErrorResponse({ status: 502 }))).toBe('unavailable');
+      expect(searchFailureOf(new HttpErrorResponse({ status: 0 }))).toBe('unavailable');
+      expect(searchFailureOf(new HttpErrorResponse({ status: 504 }))).toBe('slow');
+    });
+
+    it("is the service's own fault otherwise: a search names no object to be not found", () => {
+      expect(searchFailureOf(new HttpErrorResponse({ status: 500 }))).toBe('failed');
+      expect(searchFailureOf(new HttpErrorResponse({ status: 404 }))).toBe('failed');
+      expect(searchFailureOf(new HttpErrorResponse({ status: 400 }))).toBe('failed');
     });
   });
 
@@ -431,13 +446,59 @@ describe('SearchComponent, a page reused between searches', () => {
     params.next({ q: 'nothing-matches' });
     page.hasNoResults = true;
     page.results = { numberOfMatches: 0, results: [] } as unknown as SearchComponent['results'];
-    page.error = 'failed';
+    page.failure = 'unavailable';
     params.next({});
     expect(page.hasNoResults).toBe(false);
     expect(page.results).toBeNull();
-    expect(page.error).toBe('');
+    expect(page.failure).toBeNull();
     expect(page.loading).toBe(false);
     expect(page.browsing).toBe(true);
+  });
+
+  /** Answers the search's requests: the results with `status`, the rest as usual. */
+  function answerSearch(status: number, body: unknown = 'down') {
+    for (const request of http.match((r) => r.url.endsWith('/search/query')))
+      request.flush(body, { status, statusText: String(status) });
+    for (const request of http.match((r) => r.url.endsWith('/search/facet_query')))
+      request.flush({});
+    for (const request of http.match('/site-search-index.json')) request.flush([]);
+  }
+
+  for (const [status, failure] of [
+    [503, 'unavailable'],
+    [502, 'unavailable'],
+    [504, 'slow'],
+    [500, 'failed'],
+  ] as const) {
+    it(`says the search is ${failure} when the service answers ${status}, never "no results"`, () => {
+      page.ngOnInit();
+      params.next({ q: 'apoptosis' });
+      answerSearch(status);
+      expect(page.failure).toBe(failure);
+      expect(page.hasNoResults).toBe(false);
+      expect(page.loading).toBe(false);
+      // No results below to be "ready now": the answer's invitation goes too.
+      expect(page.showsAnswer).toBe(false);
+    });
+  }
+
+  it('says no results, not a failure, for the 404 that found no entries', () => {
+    page.ngOnInit();
+    params.next({ q: 'nothing-matches' });
+    answerSearch(404, { code: 404, messages: ['No entries found for query: nothing-matches'] });
+    expect(page.failure).toBeNull();
+    expect(page.hasNoResults).toBe(true);
+  });
+
+  it('asks again in place when the reader tries again', () => {
+    page.ngOnInit();
+    params.next({ q: 'apoptosis' });
+    answerSearch(503);
+    expect(page.failure).toBe('unavailable');
+    page.retrySearch();
+    expect(page.loading).toBe(true);
+    expect(page.failure).toBeNull();
+    expect(http.match((r) => r.url.endsWith('/search/query'))).toHaveLength(1);
   });
 
   it('keeps the search on show when Enter asks for it again', () => {

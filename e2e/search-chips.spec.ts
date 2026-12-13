@@ -180,7 +180,7 @@ test.describe('The search page on a 390 px phone, finding nothing', () => {
     // A filter carried over to a search with no results: no facets, so no
     // chips; the row of chosen filters is the way to take it off.
     await page.goto('/content/query?q=xyzzy_no_match_99999&species=Mus%20musculus');
-    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /No results for/ })).toBeVisible({
       timeout: LOAD,
     });
     await expect(page.locator('.phone-chips')).toHaveCount(0);

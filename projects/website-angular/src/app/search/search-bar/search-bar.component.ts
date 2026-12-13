@@ -107,6 +107,7 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
   readonly askAiLabel = computed(() => (this.text().trim() ? ASK_AI_LABEL : OPEN_CHAT_LABEL));
 
   readonly queryInput = viewChild<ElementRef<HTMLTextAreaElement>>('queryInput');
+  private readonly syntaxHelpButton = viewChild<ElementRef<HTMLButtonElement>>('syntaxHelpButton');
 
   /** The hint the box has room for; see `PLACEHOLDERS`. */
   readonly placeholder = signal<string>(PLACEHOLDERS[0]);
@@ -169,6 +170,19 @@ export class SearchBarComponent implements OnChanges, AfterViewInit {
     // A pixel spare: the canvas and the page's own layout of the text can
     // differ by a fraction of one.
     this.placeholder.set(fittingPlaceholder(room - 1, (hint) => measure.measureText(hint).width));
+  }
+
+  /**
+   * Opens the query syntax help from elsewhere on the page (the search page's
+   * no-results message), and takes the reader to it: focus on its toggle, the
+   * table just below.
+   */
+  openSyntaxHelp(): void {
+    this.syntaxHelpOpen = true;
+    this.cdr.markForCheck();
+    const button = this.syntaxHelpButton()?.nativeElement;
+    button?.focus();
+    button?.scrollIntoView({ block: 'nearest' });
   }
 
   onInput(event: Event): void {
