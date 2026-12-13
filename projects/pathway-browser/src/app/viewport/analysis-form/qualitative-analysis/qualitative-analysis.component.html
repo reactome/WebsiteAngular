@@ -226,19 +226,20 @@
     } @else {
       <div class="options-wrapper">
         <div class="options-container">
-          <div
-            class="card-checkbox flex-one"
-            role="checkbox"
-            tabindex="0"
-            aria-labelledby="option-project-to-human"
-            aria-describedby="option-project-to-human-description"
-            [attr.aria-checked]="projectToHuman()"
-            [class.checked]="projectToHuman()"
-            (click)="toggle(projectToHuman)"
-            (keydown.space)="toggleByKey($event, projectToHuman)"
-            (keydown.enter)="toggleByKey($event, projectToHuman)"
-          >
-            <div class="card-content">
+          <div class="card-checkbox flex-one" [class.checked]="projectToHuman()" (click)="toggle(projectToHuman)">
+            <!-- The checkbox is the card's scrolling content, not the whole card:
+                 its explanations scroll, and a keyboard scrolls only what has
+                 the focus (spec 038, T011). A click anywhere on the card toggles it. -->
+            <div
+              class="card-content"
+              role="checkbox"
+              tabindex="0"
+              aria-labelledby="option-project-to-human"
+              aria-describedby="option-project-to-human-description"
+              [attr.aria-checked]="projectToHuman()"
+              (keydown.space)="toggleByKey($event, projectToHuman)"
+              (keydown.enter)="toggleByKey($event, projectToHuman)"
+            >
               <div class="header">
                 <p class="title" id="option-project-to-human">Project to Human</p>
                 <p class="description" id="option-project-to-human-description">
@@ -259,21 +260,23 @@
           </div>
           <div
             class="card-checkbox flex-one"
-            role="checkbox"
-            tabindex="0"
-            aria-labelledby="option-include-interactors"
-            aria-describedby="option-include-interactors-description"
-            [attr.aria-checked]="includeInteractors()"
             [class.checked]="includeInteractors()"
             (click)="toggle(includeInteractors)"
-            (keydown.space)="toggleByKey($event, includeInteractors)"
-            (keydown.enter)="toggleByKey($event, includeInteractors)"
             (mouseenter)="interactorsIllustrationLottie?.play()"
             (focusin)="interactorsIllustrationLottie?.play()"
             (mouseleave)="interactorsIllustrationLottie?.pause()"
             (focusout)="interactorsIllustrationLottie?.pause()"
           >
-            <div class="card-content">
+            <div
+              class="card-content"
+              role="checkbox"
+              tabindex="0"
+              aria-labelledby="option-include-interactors"
+              aria-describedby="option-include-interactors-description"
+              [attr.aria-checked]="includeInteractors()"
+              (keydown.space)="toggleByKey($event, includeInteractors)"
+              (keydown.enter)="toggleByKey($event, includeInteractors)"
+            >
               <div class="header">
                 <p class="title" id="option-include-interactors">Include Interactors</p>
                 <p class="description" id="option-include-interactors-description">

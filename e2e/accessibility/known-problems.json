@@ -9,49 +9,5 @@
     "reasons": {
       "link-name": "the 3D structure viewer's logo link, unnamed; counted only when the viewer has drawn before the check runs"
     }
-  },
-  "pb-analysis-qualitative-options": {
-    "desktop-dark": {
-      "scrollable-region-focusable": 2
-    },
-    "desktop-light": {
-      "scrollable-region-focusable": 2
-    }
-  },
-  "pb-analysis-result": {
-    "desktop-dark": {
-      "nested-interactive": 1
-    },
-    "desktop-light": {
-      "nested-interactive": 1
-    }
-  },
-  "pb-reacfoam": {
-    "desktop-dark": {
-      "scrollable-region-focusable": 1
-    },
-    "desktop-light": {
-      "scrollable-region-focusable": 1
-    },
-    "phone-dark": {
-      "scrollable-region-focusable": 1
-    },
-    "phone-light": {
-      "scrollable-region-focusable": 1
-    }
-  },
-  "pb-tab-info": {
-    "desktop-dark": {
-      "scrollable-region-focusable": 1
-    },
-    "desktop-light": {
-      "scrollable-region-focusable": 1
-    },
-    "phone-dark": {
-      "scrollable-region-focusable": 1
-    },
-    "phone-light": {
-      "scrollable-region-focusable": 1
-    }
   }
 }

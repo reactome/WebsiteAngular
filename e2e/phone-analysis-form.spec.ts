@@ -1367,7 +1367,7 @@ test.describe('1280 px: unchanged', () => {
     // The same sentences and explanations as a phone's cards.
     for (const [i, option] of OPTIONS.entries()) {
       const card = cards.nth(i);
-      await expect(card).toHaveAttribute('aria-checked', String(option.on));
+      await expect(card.getByRole('checkbox')).toHaveAttribute('aria-checked', String(option.on));
       await expect(card.locator('.description')).toHaveText(option.sentence);
       await expect(card.locator('.explanations p:not(.title)')).toHaveText([...option.explanation]);
     }

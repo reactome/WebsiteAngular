@@ -47,7 +47,7 @@
     </div>
   }
 
-  <nav class="navbar-nav">
+  <nav class="navbar-nav" (keydown.escape)="closeHamburgerFromKeyboard($event)">
     @if (windowWidth <= hamburgerBreakpoint) {
       <button
         type="button"
@@ -73,11 +73,25 @@
           >
             @if (asNavOption(option.value); as navOption) {
               <div class="nav-link-wrapper">
-                @if (!navOption.external) {
+                @if (windowWidth <= hamburgerBreakpoint && hasDropdownLinks(navOption.dropdownLinks)) {
+                  <!-- In the menu a top item opens its section in place: a button,
+                       which a keyboard reaches and Enter or Space works (spec 038,
+                       T011); it was a link with no address, out of the Tab order. -->
+                  <button
+                    type="button"
+                    class="nav-link has-dropdown"
+                    [attr.aria-expanded]="activeDropdown === option.key"
+                    (keydown)="openFromKeyboard($event, option.key)"
+                  >
+                    <mat-icon>
+                      {{ navOption.icon }}
+                    </mat-icon>
+                    {{ navOption.label }}
+                    <mat-icon class="dropdown-arrow"> keyboard_arrow_down </mat-icon>
+                  </button>
+                } @else if (!navOption.external) {
                   <a
-                    [routerLink]="
-                      windowWidth > hamburgerBreakpoint || navOption.label === 'Download' ? navOption.link : null
-                    "
+                    [routerLink]="navOption.link"
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
                     [attr.aria-expanded]="
@@ -93,12 +107,9 @@
                       <mat-icon class="dropdown-arrow"> keyboard_arrow_down </mat-icon>
                     }
                   </a>
-                }
-                @if (navOption.external) {
+                } @else {
                   <a
-                    [attr.href]="
-                      windowWidth > hamburgerBreakpoint || navOption.label === 'Download' ? navOption.link : null
-                    "
+                    [attr.href]="navOption.link"
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
                     [attr.aria-expanded]="

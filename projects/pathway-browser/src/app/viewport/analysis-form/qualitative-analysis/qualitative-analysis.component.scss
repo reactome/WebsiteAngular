@@ -256,9 +256,15 @@
       border-radius: 20px;
       transition: all 500ms ease-in-out;
 
-      &:focus-visible {
+      // The ring around the whole card while its checkbox, the scrolling
+      // content inside, has the focus.
+      &:has(> .card-content:focus-visible) {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
+      }
+
+      .card-content:focus-visible {
+        outline: none;
       }
 
       border: 1px solid var(--outline);
