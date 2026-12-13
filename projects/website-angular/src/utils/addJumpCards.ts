@@ -9,7 +9,7 @@
 //   <hN><a href="#X"> Label </a></hN>
 // becomes:
 //   <a class="jump-card" href="#X">
-//     <span class="jump-card-icon material-symbols-rounded">ICON</span>
+//     <span class="jump-card-icon material-symbols-rounded" aria-hidden="true">ICON</span>
 //     <span class="jump-card-label">Label</span>
 //   </a>
 // and consecutive cards are wrapped in <div class="jump-card-grid">.
@@ -17,7 +17,7 @@
 // Inputs:
 //   <a href="HREF">__Label</a>
 // becomes:
-//   <a href="HREF"><span class="link-icon material-symbols-rounded">ICON</span>Label</a>
+//   <a href="HREF"><span class="link-icon material-symbols-rounded" aria-hidden="true">ICON</span>Label</a>
 
 const ICON_BY_ANCHOR: Record<string, string> = {
   MoreInfo: 'help',
@@ -64,7 +64,7 @@ export default function addJumpCards(html: string): string {
       const text = clean(label);
       const icon = iconForLink(href, text);
       const descSpan = desc?.trim() ? `<span class="jump-card-desc">${desc.trim()}</span>` : '';
-      return `<a class="jump-card" href="${href}"><span class="jump-card-icon material-symbols-rounded">${icon}</span><span class="jump-card-label">${text}</span>${descSpan}</a>`;
+      return `<a class="jump-card" href="${href}"><span class="jump-card-icon material-symbols-rounded" aria-hidden="true">${icon}</span><span class="jump-card-label">${text}</span>${descSpan}</a>`;
     }
   );
 
@@ -78,7 +78,7 @@ export default function addJumpCards(html: string): string {
     (_m: string, href: string, label: string) => {
       const text = clean(label);
       const icon = iconForLink(href, text);
-      return `<a href="${href}"><span class="link-icon material-symbols-rounded">${icon}</span>${text}</a>`;
+      return `<a href="${href}"><span class="link-icon material-symbols-rounded" aria-hidden="true">${icon}</span>${text}</a>`;
     }
   );
 

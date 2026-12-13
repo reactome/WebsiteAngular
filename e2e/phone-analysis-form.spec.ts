@@ -1225,7 +1225,7 @@ test.describe("a 390 px phone: the GSA form's guided tour", () => {
   }) => {
     await openForm(page, TYPES[1]);
     await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
-    const start = typeHeader(page).getByRole('button', { name: 'Guided tour' });
+    const start = typeHeader(page).getByRole('button', { name: 'Guided tour', exact: true });
     await expect(start).toBeVisible();
     await tapWhereItIs(start);
     const card = page.locator('.tour-step');

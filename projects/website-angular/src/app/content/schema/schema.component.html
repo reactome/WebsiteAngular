@@ -12,7 +12,7 @@
       <div class="schema-layout">
         <!-- Mobile sidebar toggle -->
         <button type="button" class="sidebar-toggle" (click)="toggleSidebar()">
-          <span class="material-symbols-rounded">{{ sidebarOpen ? 'close' : 'account_tree' }}</span>
+          <span aria-hidden="true" class="material-symbols-rounded">{{ sidebarOpen ? 'close' : 'account_tree' }}</span>
           Class Hierarchy
         </button>
 
@@ -22,7 +22,7 @@
             <h3>Data Model</h3>
           </div>
           <div class="tree-search">
-            <span class="material-symbols-rounded search-icon">search</span>
+            <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
             <input
               type="text"
               placeholder="Filter classes..."
@@ -30,8 +30,8 @@
               (input)="onTreeSearch($event)"
             />
             @if (treeSearchQuery) {
-              <button type="button" class="clear-btn" (click)="clearTreeSearch()">
-                <span class="material-symbols-rounded">close</span>
+              <button type="button" class="clear-btn" aria-label="Clear search" (click)="clearTreeSearch()">
+                <span aria-hidden="true" class="material-symbols-rounded">close</span>
               </button>
             }
           </div>
@@ -46,9 +46,11 @@
                   <button
                     type="button"
                     class="expand-btn"
+                    [attr.aria-label]="(node.expanded ? 'Collapse ' : 'Expand ') + node.className"
+                    [attr.aria-expanded]="node.expanded"
                     (click)="toggleTreeNode(node.className); $event.stopPropagation()"
                   >
-                    <span class="material-symbols-rounded">
+                    <span aria-hidden="true" class="material-symbols-rounded">
                       {{ node.expanded ? 'expand_more' : 'chevron_right' }}
                     </span>
                   </button>
@@ -271,7 +273,7 @@
             } @else if (activeTab === 'entries') {
               @if (selectedInstanceId) {
                 <button type="button" class="back-btn" (click)="clearSelectedInstance()">
-                  <span class="material-symbols-rounded">arrow_back</span>
+                  <span aria-hidden="true" class="material-symbols-rounded">arrow_back</span>
                   Back to entries
                 </button>
                 <app-instance-browser
@@ -319,16 +321,23 @@
 
                     @if (totalPages > 1) {
                       <div class="pagination">
-                        <button type="button" class="page-btn" [disabled]="entriesPage === 1" (click)="goToPage(1)">
-                          <span class="material-symbols-rounded">first_page</span>
+                        <button
+                          type="button"
+                          class="page-btn"
+                          aria-label="First page"
+                          [disabled]="entriesPage === 1"
+                          (click)="goToPage(1)"
+                        >
+                          <span aria-hidden="true" class="material-symbols-rounded">first_page</span>
                         </button>
                         <button
                           type="button"
                           class="page-btn"
+                          aria-label="Previous page"
                           [disabled]="entriesPage === 1"
                           (click)="goToPage(entriesPage - 1)"
                         >
-                          <span class="material-symbols-rounded">chevron_left</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span>
                         </button>
 
                         @for (p of visiblePages; track p) {
@@ -345,18 +354,20 @@
                         <button
                           type="button"
                           class="page-btn"
+                          aria-label="Next page"
                           [disabled]="entriesPage === totalPages"
                           (click)="goToPage(entriesPage + 1)"
                         >
-                          <span class="material-symbols-rounded">chevron_right</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span>
                         </button>
                         <button
                           type="button"
                           class="page-btn"
+                          aria-label="Last page"
                           [disabled]="entriesPage === totalPages"
                           (click)="goToPage(totalPages)"
                         >
-                          <span class="material-symbols-rounded">last_page</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">last_page</span>
                         </button>
                       </div>
                     }
@@ -370,7 +381,7 @@
             }
           } @else {
             <div class="welcome-state">
-              <span class="material-symbols-rounded">schema</span>
+              <span aria-hidden="true" class="material-symbols-rounded">schema</span>
               <h2>Reactome Data Model Browser</h2>
               <p>Select a class from the hierarchy to view its properties and entries.</p>
             </div>

@@ -125,6 +125,7 @@
                     (click)="addAll()"
                     [disabled]="available.length === 0 || interval() !== undefined"
                     matTooltip="Select all"
+                    aria-label="Select all"
                   >
                     <mat-icon>fast_forward</mat-icon>
                   </button>
@@ -134,6 +135,7 @@
                     (click)="removeAll()"
                     [disabled]="selected.length === 0 || interval() !== undefined"
                     matTooltip="Unselect all"
+                    aria-label="Unselect all"
                   >
                     <mat-icon>fast_rewind</mat-icon>
                     <span></span>
