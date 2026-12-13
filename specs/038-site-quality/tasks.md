@@ -197,9 +197,9 @@ public site; 404 for non-pages.
       analysis result with no identifiers recognised.
 - [x] T027 [P] [US3] [after] Search: no results (suggestions, the report form
       kept), and the search service's 502, 503 and 504. **Done (#1347)**.
-- [ ] T028 [P] [US3] [after] The not-found page gains a search box filled from the
+- [x] T028 [P] [US3] [after] The not-found page gains a search box filled from the
       path's words; the bare `/404` route shows the same page; its breadcrumb no
-      longer makes a page name out of the missing path.
+      longer makes a page name out of the missing path. **Done (#1349)**.
 - [ ] T029 [US3] [after] Slow services: after 10 s a page still waiting says so
       (contracts/messages.md, "Still waiting"), on the detail page, the Pathway
       Browser and search.
