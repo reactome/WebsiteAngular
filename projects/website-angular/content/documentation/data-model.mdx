@@ -27,23 +27,23 @@ PhysicalEntity instances that represent, e.g., the same chemical in different co
 
 The PhysicalEntity class has subclasses to distinguish between different kinds of entity and to ensure data integrity while enabling different handling rules for different categories:
 
-**[EntityWithAccessionedSequence](</content/schema/EntityWithAccessionedSequence>) **– proteins and nucleic acids with known sequences.
+**[EntityWithAccessionedSequence](</content/schema/EntityWithAccessionedSequence>)** – proteins and nucleic acids with known sequences.
 
-**[GenomeEncodedEntity](</content/schema/GenomeEncodedEntity>) **– a species-specific protein or nucleic acid whose sequence is unknown, such as an enzyme that has been characterized functionally but not yet purified and sequenced, e.g. [cytosolic 15-HEDH enzyme](</content/detail/R-HSA-2161674>)
+**[GenomeEncodedEntity](</content/schema/GenomeEncodedEntity>)** – a species-specific protein or nucleic acid whose sequence is unknown, such as an enzyme that has been characterized functionally but not yet purified and sequenced, e.g. [cytosolic 15-HEDH enzyme](</content/detail/R-HSA-2161674>)
 
-**[SimpleEntity](</content/schema/SimpleEntity>) **– other fully characterized molecules, e.g. [nucleoplasmic ATP](</content/detail/R-ALL-29358>) or [cytosolic glutathione](</content/detail/R-ALL-29450>)
+**[SimpleEntity](</content/schema/SimpleEntity>)** – other fully characterized molecules, e.g. [nucleoplasmic ATP](</content/detail/R-ALL-29358>) or [cytosolic glutathione](</content/detail/R-ALL-29450>)
 
-**[Complex](</content/schema/Complex>) **– a complex of two or more PhysicalEntities, e.g. [Trimerization of the FASL:FAS receptor complex](</content/detail/R-HSA-71050>)
+**[Complex](</content/schema/Complex>)** – a complex of two or more PhysicalEntities, e.g. [Trimerization of the FASL:FAS receptor complex](</content/detail/R-HSA-71050>)
 
-[**EntitySet**](</content/schema/EntitySet>)**** – a set of PhysicalEntities (molecules or complexes) that function interchangeably in a given situation, e.g., [Mature NOTCH heterodimer traffics to the plasma membrane](</content/detail/R-HSA-1912382>). This notation allows the collective properties of multiple individual entities to be described explicitly.
+[**EntitySet**](</content/schema/EntitySet>) – a set of PhysicalEntities (molecules or complexes) that function interchangeably in a given situation, e.g., [Mature NOTCH heterodimer traffics to the plasma membrane](</content/detail/R-HSA-1912382>). This notation allows the collective properties of multiple individual entities to be described explicitly.
 
 PhysicalEntities are paired with molecular functions taken from the Gene Ontology molecular function controlled vocabulary to describe instances of biological catalysis. An optional ActiveUnit attribute indicates the specific domain of a protein or subunit of a complex that mediates the catalysis. If a PhysicalEntity has multiple catalytic activities, a separate CatalystActivity is created for each. This strategy allows the association of specific activities with specific variant forms of a protein or complex and also enables easy retrieval of all activities of a protein or all proteins capable of mediating a specific molecular function.
 
 #### **[Event](</content/schema/Event>)**
 
-Events – the conversion of input entities to output entities in one or more steps – are the building blocks used in Reactome to represent all biological processes. Two subclasses of Event are recognized, **[ReactionLikeEvent](</content/schema/ReactionLikeEvent>) **and **[Pathway](</content/schema/Pathway>)**. A ReactionlikeEvent is an event that converts inputs into outputs. A Pathway is any grouping of related Events. An event may be a member of more than one Pathway.
+Events – the conversion of input entities to output entities in one or more steps – are the building blocks used in Reactome to represent all biological processes. Two subclasses of Event are recognized, **[ReactionLikeEvent](</content/schema/ReactionLikeEvent>)** and **[Pathway](</content/schema/Pathway>)**. A ReactionlikeEvent is an event that converts inputs into outputs. A Pathway is any grouping of related Events. An event may be a member of more than one Pathway.
 
-The ReactionlikeEvent class is further divided into **[Reaction](</content/schema/Reaction>)** , **[BlackBoxEvent](</content/schema/BlackBoxEvent>)** , **[Polymerisation](</content/schema/Polymerisation>), **and **[Depolymerisation](</content/schema/Depolymerisation>)**. The Reaction class holds bona fide reactions with balanced inputs and outputs. The BlackBoxEvent class is used for ‘unbalanced’ reactions like protein synthesis or degradation, as well as ‘shortcut’ reactions for more complex processes that essentially convert inputs into outputs, e.g. the series of cyclical reactions involved in fatty acid biosynthesis. The De-/Polymerisation classes can hold reactions that describe the mechanics of a de-/polymerisation reaction, which is inherently ‘unbalanced’ due to the nature of a Polymer (that remains the ‘same’ entity even after adding or subtracting a unit).
+The ReactionlikeEvent class is further divided into **[Reaction](</content/schema/Reaction>)**, **[BlackBoxEvent](</content/schema/BlackBoxEvent>)**, **[Polymerisation](</content/schema/Polymerisation>)**, and **[Depolymerisation](</content/schema/Depolymerisation>)**. The Reaction class holds bona fide reactions with balanced inputs and outputs. The BlackBoxEvent class is used for ‘unbalanced’ reactions like protein synthesis or degradation, as well as ‘shortcut’ reactions for more complex processes that essentially convert inputs into outputs, e.g. the series of cyclical reactions involved in fatty acid biosynthesis. The De-/Polymerisation classes can hold reactions that describe the mechanics of a de-/polymerisation reaction, which is inherently ‘unbalanced’ due to the nature of a Polymer (that remains the ‘same’ entity even after adding or subtracting a unit).
 
 ### Full specification of the Reactome data model
 

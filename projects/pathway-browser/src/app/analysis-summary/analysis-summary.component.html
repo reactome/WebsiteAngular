@@ -96,7 +96,8 @@
         <p class="constraint">{{ head.note }}</p>
       }
 
-      <p class="prose">{{ summary.text() }}</p>
+      <!-- Markdown, rendered: shown as text, its bold arrived as stars (#1358). -->
+      <div class="prose" [innerHTML]="html()"></div>
 
       @if (summary.incomplete()) {
         <!-- The text stays. What arrived was real, and nothing about generation
