@@ -10,6 +10,8 @@ import { PageLayoutComponent } from '../../../page-layout/page-layout.component'
 import { TileComponent } from '../../../reactome-components/tile/tile.component';
 import { CONTENT_SERVICE } from '../../../../../../pathway-browser/src/environments/environment';
 import { InteractionWithEntities } from '../../../../model/interactor.model';
+import { classifyFailure, type FailureClass } from '../../../../utils/failure';
+import { StateMessageComponent } from '../../../shared/state-message/state-message.component';
 // The search's own types: its type filter is not applied, so the first hit can
 // be an Icon, which has no reference identifier, URL or database.
 
@@ -39,7 +41,14 @@ interface UniProtResponse {
 @Component({
   selector: 'app-interactor-detail',
   standalone: true,
-  imports: [PageLayoutComponent, TileComponent, MatProgressSpinner, DecimalPipe, RouterLink],
+  imports: [
+    PageLayoutComponent,
+    TileComponent,
+    MatProgressSpinner,
+    DecimalPipe,
+    RouterLink,
+    StateMessageComponent,
+  ],
   templateUrl: './interactor-detail.component.html',
   styleUrl: './interactor-detail.component.scss',
 })
@@ -50,10 +59,10 @@ export class InteractorDetailComponent implements OnInit {
   readonly acc = signal('');
   readonly interactions = signal<InteractionRow[]>([]);
   readonly loading = signal(true);
-  // A 404 means Reactome has no interactions for the accession, and a 400 that
-  // the address is no accession at all; any other failure says nothing about it.
-  readonly notFound = signal(false);
-  readonly failed = signal(false);
+  // Why there is nothing to show. A 404 means Reactome has no interactions for
+  // the accession, and a 400 that the address is no accession at all (both
+  // not-found here); any other failure says nothing about it.
+  readonly failure = signal<FailureClass | undefined>(undefined);
 
   // Summary fields
   readonly displayName = signal('');
@@ -72,14 +81,20 @@ export class InteractorDetailComponent implements OnInit {
     const acc = this.route.snapshot.paramMap.get('acc');
     if (!acc) {
       this.loading.set(false);
-      this.notFound.set(true);
+      this.failure.set('not-found');
       return;
     }
 
     this.acc.set(acc);
-    // An isoform's accession without its suffix: P04637-2 is P04637.
-    const [baseAcc = acc] = acc.split('-');
+    this.loadInteractions();
+    this.loadSynonyms();
+  }
 
+  /** Asks for the interactions and the summary; "Try again" asks again in place. */
+  loadInteractions() {
+    const acc = this.acc();
+    this.loading.set(true);
+    this.failure.set(undefined);
     // One backend round-trip pulls interactions WITH each partner's
     // Reactome physical entities pre-resolved -- previously this fanned
     // out a /references/mapping/{id}/xrefs call per interactor (TP53 has
@@ -144,12 +159,17 @@ export class InteractorDetailComponent implements OnInit {
         this.loading.set(false);
       },
       error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && (error.status === 404 || error.status === 400))
-          this.notFound.set(true);
-        else this.failed.set(true);
+        const malformed = error instanceof HttpErrorResponse && error.status === 400;
+        this.failure.set(malformed ? 'not-found' : classifyFailure(error));
         this.loading.set(false);
       },
     });
+  }
+
+  private loadSynonyms() {
+    const acc = this.acc();
+    // An isoform's accession without its suffix: P04637-2 is P04637.
+    const [baseAcc = acc] = acc.split('-');
 
     // Synonyms come from UniProt, a third party, and are extra: the page does
     // not wait for them. In the same forkJoin, a UniProt that never answered

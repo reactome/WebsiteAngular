@@ -3,11 +3,8 @@
     <div class="loading-container">
       <mat-spinner diameter="48"></mat-spinner>
     </div>
-  } @else if (error()) {
-    <div class="error-container">
-      <h2>Icon not found</h2>
-      <p>The requested icon could not be found.</p>
-    </div>
+  } @else if (failure(); as situation) {
+    <app-state-message [situation]="situation" thing="this icon" kind="icon" [id]="id()" [level]="1" (retry)="load()" />
   } @else if (icon()) {
     <div class="icon-detail">
       <app-tile variant="light">
