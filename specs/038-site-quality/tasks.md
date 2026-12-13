@@ -92,6 +92,14 @@ sees has changed. Everything below waits for the release.
 - [ ] T009 [P] [US1] [after] [all pages] Contrast, light theme
       (`color-contrast`, `link-in-text-block`): links in running text told apart by
       more than colour (an underline), and the colours the check lists.
+      Part done (#1357): `color-contrast` light 1,024 elements to 0 (the API
+      pages' Swagger UI colours, a shade deeper in the light theme; the Pathway
+      Browser's faded counts and group headings) and `link-in-text-block` 134
+      to 0 in each theme (links in running text underlined); dark unchanged.
+      Left: what axe leaves undecided, measured with `e2e/support/contrast.ts`
+      (about 750 light elements): subdued text drawn by `opacity` on the
+      collaboration, resources and two calendar pages and the icon library's
+      details, and the search answer's "Ask" label on its gradient.
 - [ ] T010 [P] [US1] [after] [all pages] Contrast, dark theme: the same rules in
       the dark views.
 - [ ] T011 [US1] [after] Keyboard and focus: the keyboard test's known gaps, and

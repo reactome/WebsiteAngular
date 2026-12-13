@@ -199,7 +199,8 @@ $sidebar-width: 320px;
 }
 
 .node-count {
-  color: #999;
+  // The theme's subdued text colour: #999 was 2.7:1 (spec 038, T009).
+  color: var(--on-surface-variant);
   font-size: var(--text-caption, 0.75rem);
   flex-shrink: 0;
   background: none;
@@ -645,13 +646,12 @@ $sidebar-width: 320px;
     margin: 0 0 8px;
   }
 
+  // A link in the text, underlined: by colour alone it was 1.45:1 against the
+  // words round it (WCAG 1.4.1; spec 038, T009).
   a {
     color: var(--primary);
-    text-decoration: none;
-
-    &:hover {
-      text-decoration: underline;
-    }
+    text-decoration: underline;
+    text-underline-offset: 2px;
   }
 
   .own-highlight {

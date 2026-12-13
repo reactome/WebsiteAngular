@@ -3,42 +3,16 @@
     "desktop-dark": {
       "color-contrast": 170
     },
-    "desktop-light": {
-      "color-contrast": 44
-    },
     "phone-dark": {
       "color-contrast": 170
-    },
-    "phone-light": {
-      "color-contrast": 44
     }
   },
   "api-content": {
     "desktop-dark": {
       "color-contrast": 1379
     },
-    "desktop-light": {
-      "color-contrast": 461
-    },
     "phone-dark": {
       "color-contrast": 1379
-    },
-    "phone-light": {
-      "color-contrast": 461
-    }
-  },
-  "content-page": {
-    "desktop-dark": {
-      "link-in-text-block": 19
-    },
-    "desktop-light": {
-      "link-in-text-block": 19
-    },
-    "phone-dark": {
-      "link-in-text-block": 19
-    },
-    "phone-light": {
-      "link-in-text-block": 19
     }
   },
   "detail-protein": {
@@ -50,34 +24,6 @@
     },
     "reasons": {
       "link-name": "the 3D structure viewer's logo link, unnamed; counted only when the viewer has drawn before the check runs"
-    }
-  },
-  "documentation": {
-    "desktop-dark": {
-      "link-in-text-block": 13
-    },
-    "desktop-light": {
-      "link-in-text-block": 13
-    },
-    "phone-dark": {
-      "link-in-text-block": 13
-    },
-    "phone-light": {
-      "link-in-text-block": 13
-    }
-  },
-  "news-article": {
-    "desktop-dark": {
-      "link-in-text-block": 28
-    },
-    "desktop-light": {
-      "link-in-text-block": 28
-    },
-    "phone-dark": {
-      "link-in-text-block": 28
-    },
-    "phone-light": {
-      "link-in-text-block": 28
     }
   },
   "pb-analysis-qualitative-options": {
@@ -100,11 +46,6 @@
       "color-contrast": 2
     }
   },
-  "pb-interactors": {
-    "desktop-light": {
-      "color-contrast": 6
-    }
-  },
   "pb-reacfoam": {
     "desktop-dark": {
       "scrollable-region-focusable": 1
@@ -123,14 +64,8 @@
     "desktop-dark": {
       "color-contrast": 5
     },
-    "desktop-light": {
-      "color-contrast": 1
-    },
     "phone-dark": {
       "color-contrast": 5
-    },
-    "phone-light": {
-      "color-contrast": 2
     }
   },
   "pb-tab-info": {
@@ -145,84 +80,6 @@
     },
     "phone-light": {
       "scrollable-region-focusable": 1
-    }
-  },
-  "pb-tab-molecule": {
-    "desktop-light": {
-      "color-contrast": 2
-    },
-    "phone-light": {
-      "color-contrast": 3
-    }
-  },
-  "schema": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "schema-class": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "spotlight-article": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "spotlight-list": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "user-guide": {
-    "desktop-dark": {
-      "link-in-text-block": 3
-    },
-    "desktop-light": {
-      "link-in-text-block": 3
-    },
-    "phone-dark": {
-      "link-in-text-block": 3
-    },
-    "phone-light": {
-      "link-in-text-block": 3
     }
   }
 }

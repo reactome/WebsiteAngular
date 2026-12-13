@@ -119,7 +119,8 @@
 .toc-count {
   margin-left: 4px;
   font: var(--mat-sys-label-medium);
-  opacity: 0.75;
+  // Subdued, but 4.5:1 at least (0.75 was 3.6:1; spec 038, T009).
+  opacity: 0.9;
 }
 
 // The key to the highlighting, in the header while all are shown.
