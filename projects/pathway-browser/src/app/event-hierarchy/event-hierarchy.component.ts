@@ -403,6 +403,30 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
     this.handleSelectionFromTree(treeEvent);
   }
 
+  /**
+   * Enter or Space on a reaction (a leaf) chooses it, as a click does (spec
+   * 038, T011). Kept from the branches it sits in: each opens or closes on
+   * Enter and Space, and would have closed under the reader.
+   */
+  /**
+   * The right arrow opens a branch (the tree does that); one whose events have
+   * not been read yet is chosen as well, which reads them, as the arrow beside
+   * it does under a mouse: opened alone it showed nothing inside (spec 038,
+   * T011). Only for the item itself, not for one inside it.
+   */
+  openByKey(key: globalThis.Event, treeEvent: Event) {
+    if (key.target !== key.currentTarget || this.tree().isExpanded(treeEvent)) return;
+    if (isPathway(treeEvent) && Array.isArray(treeEvent.events)) return;
+    this.onTreeEventSelect(treeEvent);
+  }
+
+  chooseByKey(key: globalThis.Event, treeEvent: Event) {
+    key.preventDefault();
+    key.stopPropagation();
+    this.onTreeEventSelect(treeEvent);
+    this.chosen.emit();
+  }
+
   onBreadcrumbSelect(navEvent: Event) {
     this.handleSelectionFromTree(navEvent);
   }

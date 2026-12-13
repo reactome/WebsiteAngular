@@ -445,6 +445,34 @@ export class ViewportComponent {
     if (this.state.analysisTab()) this.state.analysisTab.set(null);
   }
 
+  private readonly analyzeButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'analyzeButton',
+    {
+      read: ElementRef,
+    }
+  );
+
+  /**
+   * Escape closes the analysis form, from the form or from the button that
+   * opened it, and the focus goes back to that button (spec 038, T011). Not
+   * while a list inside the form is open (a select's, a field's suggestions):
+   * the Escape is that list's, and reaches its overlay only after this.
+   */
+  closeAnalysisFromKeyboard(event: Event) {
+    if (this.dropdown() !== 'analysis' || event.defaultPrevented) return;
+    const opener = this.analyzeButton()?.nativeElement;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target !== opener &&
+      target.getAttribute('aria-expanded') === 'true'
+    )
+      return;
+    event.preventDefault();
+    this.closeAnalysis();
+    this.analyzeButton()?.nativeElement.focus();
+  }
+
   readonly contentHeight = linkedSignal(() => this.content().nativeElement.clientHeight);
   sizeObserver = new ResizeObserver(() => {
     this.contentHeight.set(this.content().nativeElement.clientHeight);

@@ -105,7 +105,8 @@
                 @if (ownAttributes.length > 0) {
                   <div class="attr-section">
                     <h2>Own Attributes</h2>
-                    <div class="attr-table-wrapper">
+                    <!-- Focusable, so a keyboard can scroll it sideways on a phone (spec 038, T011). -->
+                    <div class="attr-table-wrapper" tabindex="0" role="region" aria-label="Own attributes">
                       <table class="attr-table">
                         <thead>
                           <tr>
@@ -153,7 +154,7 @@
                       </button>
                     </h2>
                     @if (showInherited) {
-                      <div class="attr-table-wrapper">
+                      <div class="attr-table-wrapper" tabindex="0" role="region" aria-label="Inherited attributes">
                         <table class="attr-table inherited">
                           <thead>
                             <tr>
@@ -207,7 +208,7 @@
                   <div class="attr-section">
                     <h2>Referrals</h2>
                     <p class="section-desc">Other classes that reference {{ selectedClass }}:</p>
-                    <div class="attr-table-wrapper">
+                    <div class="attr-table-wrapper" tabindex="0" role="region" aria-label="Referrals">
                       <table class="attr-table referrals">
                         <thead>
                           <tr>

@@ -478,3 +478,27 @@
 //.has-no-sibling {
 //   margin-left: 4px;
 //}
+
+// The tree item with the keyboard's focus (spec 038, T011): a ring round its
+// row, not round the whole branch the item holds, over the row's tags.
+.tree .mat-nested-tree-node {
+  position: relative;
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 26px;
+    box-sizing: border-box;
+    border: 2px solid var(--primary);
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 100;
+  }
+}

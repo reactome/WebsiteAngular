@@ -230,7 +230,10 @@
               @if (!isCurator) {
                 <button
                   type="button"
+                  #analyzeButton
                   (click)="toggleAnalysis()"
+                  (keydown.escape)="closeAnalysisFromKeyboard($event)"
+                  [attr.aria-expanded]="dropdown() === 'analysis'"
                   mat-ripple
                   class="primary"
                   [class.loading]="analysisLoading()"
@@ -504,7 +507,14 @@
                 <cr-reacfoam />
               }
               @let analysisStatus = dropdown() === 'analysis' ? 'open' : 'closed';
-              <div class="dropdown" [class.open]="dropdown() === 'analysis'">
+              <!-- Inert while closed: its tabs and fields, slid out of sight, took the
+                   keyboard's focus (spec 038, T011). -->
+              <div
+                class="dropdown"
+                [class.open]="dropdown() === 'analysis'"
+                [inert]="dropdown() !== 'analysis'"
+                (keydown.escape)="closeAnalysisFromKeyboard($event)"
+              >
                 <cr-analysis-form (closed)="closeAnalysis()" [status]="analysisStatus" />
               </div>
               @if (showingInteractors() || resourceFoundNothing() || badgesHiddenByZoom()) {

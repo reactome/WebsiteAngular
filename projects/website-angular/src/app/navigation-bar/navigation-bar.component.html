@@ -68,6 +68,8 @@
             (mouseenter)="showDropdown(option.key)"
             (mouseleave)="hideDropdown()"
             (click)="toggleDropdown(option.key)"
+            (keydown.escape)="closeFromKeyboard($event, option.key)"
+            (focusout)="closeOnFocusLeaving($event, option.key)"
           >
             @if (asNavOption(option.value); as navOption) {
               <div class="nav-link-wrapper">
@@ -78,6 +80,10 @@
                     "
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
+                    [attr.aria-expanded]="
+                      hasDropdownLinks(navOption.dropdownLinks) ? activeDropdown === option.key : null
+                    "
+                    (keydown)="openFromKeyboard($event, option.key)"
                   >
                     <mat-icon>
                       {{ navOption.icon }}
@@ -95,6 +101,10 @@
                     "
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
+                    [attr.aria-expanded]="
+                      hasDropdownLinks(navOption.dropdownLinks) ? activeDropdown === option.key : null
+                    "
+                    (keydown)="openFromKeyboard($event, option.key)"
                   >
                     <mat-icon>
                       {{ navOption.icon }}
@@ -107,7 +117,7 @@
                 }
               </div>
               @if (hasDropdownLinks(navOption.dropdownLinks)) {
-                <div class="dropdown-menu" [class.show]="activeDropdown === option.key">
+                <div class="dropdown-menu" [class.show]="activeDropdown === option.key" (keydown)="moveInMenu($event)">
                   <ng-container
                     *ngTemplateOutlet="dropdownItems; context: { $implicit: navOption.dropdownLinks, level: 0 }"
                   ></ng-container>
