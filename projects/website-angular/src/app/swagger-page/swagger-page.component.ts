@@ -18,7 +18,48 @@ declare const SwaggerUIBundle: (options: {
   url?: string;
   spec?: unknown;
   deepLinking: boolean;
+  plugins?: (() => SwaggerPlugin)[];
 }) => unknown;
+
+/** What of Swagger UI's plugin system the page uses: a component wrapped. */
+interface SwaggerPlugin {
+  wrapComponents: Record<
+    string,
+    (
+      original: unknown,
+      system: { React: { createElement(type: unknown, props: object): unknown } }
+    ) => (props: Record<string, unknown>) => unknown
+  >;
+}
+
+/** An Immutable map, as Swagger UI hands an operation's properties to its components. */
+function isImmutableMap(value: unknown): value is { set(key: string, value: unknown): unknown } {
+  return (
+    typeof value === 'object' && value !== null && 'set' in value && typeof value.set === 'function'
+  );
+}
+
+/**
+ * An operation's path drawn as text, not as a link: the path sits inside the
+ * button that opens the operation, and a link inside a button is two controls
+ * in one, which a keyboard or a screen reader cannot tell apart (axe's
+ * nested-interactive, 126 on the Content Service page; spec 038, T011). Deep
+ * linking stays on: the address still follows the operation opened, and a link
+ * to one still opens it; only the link drawn round the path goes.
+ */
+const PATH_AS_TEXT = (): SwaggerPlugin => ({
+  wrapComponents: {
+    OperationSummaryPath:
+      (original, { React }) =>
+      (props) =>
+        React.createElement(original, {
+          ...props,
+          operationProps: isImmutableMap(props['operationProps'])
+            ? props['operationProps'].set('isDeepLinkingEnabled', false)
+            : props['operationProps'],
+        }),
+  },
+});
 
 /**
  * Each service's description, under its own root. The content service's is the
@@ -97,6 +138,7 @@ export class SwaggerPageComponent implements AfterViewInit, OnDestroy {
       // Follows `#/{tag}/{operationId}` in the address, so a link to one
       // operation opens it rather than the top of a 98-operation page.
       deepLinking: true,
+      plugins: [PATH_AS_TEXT],
     });
   }
 

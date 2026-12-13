@@ -54,11 +54,13 @@
                   Available tissues ({{ available.length }})
                 </div>
               }
+              <!-- Focusable, so a keyboard can scroll the list (spec 038, T011). -->
               <div
                 cdkDropList
                 #availableList="cdkDropList"
                 id="available-tissues"
                 role="list"
+                tabindex="0"
                 [attr.aria-labelledby]="isPhone() ? 'available-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="available"
