@@ -207,12 +207,12 @@ public site; 404 for non-pages.
       later." (calendars, table of contents, DOIs, contributors, icon library,
       resources, collaboration, schema): the `unavailable` or `failed` message with
       "Try again". **Done (#1350)**.
-- [ ] T034 [P] [US3] [after] The pages still showing `app-load-error`'s "Couldn't
+- [x] T034 [P] [US3] [after] The pages still showing `app-load-error`'s "Couldn't
       load … Please try again later.": the news and spotlight lists, the FAQ and
       an article get the `unavailable`, `slow` or `failed` message with "Try
       again" in place; the home page's statistics, spotlight and latest news say
       so in their panel (`part-failed`, with "Try again"), the rest of the page
-      working. `app-load-error` is removed.
+      working. `app-load-error` is removed. **Done (#1353)**.
 
 ## Phase 6: Polish & Cross-Cutting
 
