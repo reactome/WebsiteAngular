@@ -359,7 +359,46 @@ function contentNamed(filePath) {
 // host down), and every deployment serves the same build. reactome.org is the
 // one to index, so production answers its own (specs/038 T003); every other
 // deployment keeps the build's file.
-const PRODUCTION_ROBOTS = 'User-agent: *\nAllow: /\n';
+//
+// What production says is the old site's file with its dead paths (the old
+// CMS's folders, CGIs) dropped and these choices:
+// - The ContentService is allowed, all but its costly corners: the pages draw
+//   their text from it in the browser, and a search engine that may not fetch
+//   it sees empty pages. The exporter stays out (each answer is a drawing,
+//   costly to make), as do citation export, search and the Analysis Service.
+// - Bing is let in (the old file shut it out); the crawlers the old file
+//   refused are still refused. nginx refuses some outright whatever this says
+//   (block-ai-crawlers.conf).
+// - The sitemap index is the release's, from the download site (nginx,
+//   download-proxy.conf).
+const PRODUCTION_ROBOTS = [
+  'User-agent: *',
+  'Disallow: /AnalysisService/',
+  'Disallow: /ContentService/exporter/',
+  'Disallow: /ContentService/citation/export',
+  'Disallow: /ContentService/search/',
+  'Disallow: /ReactomeRESTfulAPI/',
+  'Disallow: /content/query',
+  'Disallow: /content/schema/',
+  'Disallow: /content/detail/REACT_',
+  'Crawl-delay: 10',
+  '',
+  'User-agent: Baiduspider',
+  'User-agent: Yandex',
+  'User-agent: YandexRenderResourcesBot',
+  'User-agent: Linespider',
+  'User-agent: MJ12bot',
+  'User-agent: DataForSeoBot',
+  'User-agent: DotBot',
+  'User-agent: AhrefsBot',
+  'User-agent: PetalBot',
+  'User-agent: Bytespider',
+  'User-agent: SemrushBot',
+  'Disallow: /',
+  '',
+  'Sitemap: https://reactome.org/sitemapindex.xml',
+  '',
+].join('\n');
 // Asked for by name, the page is still this deployment's, not the build's:
 // however the name is spelled, since the static files below decode and
 // normalise a path before they look (//index.html, /%69ndex.html, a/..%2F).

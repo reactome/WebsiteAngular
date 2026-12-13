@@ -114,25 +114,32 @@ objects get no structured description in this spec.
 
 On the production profile only:
 
+The old site's file with its dead paths dropped (T033;
+`documentation/declared-differences.md`, "Web server: robots file and sitemaps"):
+one `*` group refusing the Analysis Service, the ContentService's exporter,
+citation export and search, the old site's API, search, the schema pages and
+`REACT_` ids, with `Crawl-delay: 10`; the scrapers the old file refused, refused
+(Bing let in, 13 Dec 2026); and
+
 ```text
-User-agent: *
-Allow: /
-Sitemap: ORIGIN/sitemap.xml
+Sitemap: https://reactome.org/sitemapindex.xml
+Sitemap: https://reactome.org/sitemap-pages.txt
 ```
 
-The named AI and SEO crawlers stay refused by nginx (`block-ai-crawlers.conf`),
-as now, whatever the file says. Every other deployment keeps today's file
-(`Disallow: /`), unchanged.
+the second added with T022. The named AI and SEO crawlers stay refused by nginx
+(`block-ai-crawlers.conf`), as now, whatever the file says. Every other
+deployment keeps today's file (`Disallow: /`), unchanged.
 
-## sitemap.xml
+## The sitemaps
 
-On the production profile only (elsewhere, 404). A sitemap index naming:
-
-- `sitemap-pages.xml`: every content page and every route with a fixed title,
-  at its canonical address, with `lastmod` from the content's date where it has
-  one;
-- `sitemap-events-<n>.xml`: the stable-id detail page of every pathway and
-  reaction in the species covered (spec Assumptions), at most 50,000 addresses
-  and 50 MB per file, with the release's date as `lastmod`.
+- `/sitemapindex.xml` and `/sitemap/sitemap_<n>.txt.gz`: the release's, made by
+  the search indexer (every human stable id as its detail page, one address a
+  line, at most 50,000 a file), kept in the download site's `<release>/sitemap/`
+  folder and served by nginx at these addresses for the release the server names
+  (`deploy/nginx/common/download-proxy.conf`, T033). Any other name under
+  `/sitemap/` is a 404.
+- `/sitemap-pages.txt` (T022): on the production profile only (elsewhere, 404),
+  every content page and every route with a fixed title, at its canonical
+  address, one a line.
 
 Every address listed answers 200, and none is a database id.

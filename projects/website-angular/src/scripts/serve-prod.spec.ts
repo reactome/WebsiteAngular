@@ -708,12 +708,67 @@ describe('serve-prod as a deployment named when it is served', () => {
       expect(await waitForServer(`http://127.0.0.1:${port}`), `${profile} serves`).toBe(true);
       return { port, child };
     };
+    // What a crawler named `agent` may fetch, as the file's groups say: the
+    // group naming it, else the `*` group; a path is refused by the longest
+    // Disallow it starts with (the file has no Allow lines to weigh).
+    const groups = (text: string) =>
+      text
+        .split(/\n\s*\n/)
+        .map((block) => block.split('\n').map((line) => line.split(/:\s*/, 2)))
+        .map((lines) => ({
+          agents: lines.filter(([k]) => /^user-agent$/i.test(k)).map(([, v]) => v.toLowerCase()),
+          disallow: lines.filter(([k]) => /^disallow$/i.test(k)).map(([, v]) => v),
+        }));
+    const mayFetch = (text: string, agent: string, address: string) => {
+      const all = groups(text);
+      const group =
+        all.find((g) => g.agents.includes(agent.toLowerCase())) ??
+        all.find((g) => g.agents.includes('*'));
+      return !(group?.disallow ?? []).some((prefix) => prefix !== '' && address.startsWith(prefix));
+    };
     const production = await serve('production');
     try {
       for (const raw of ['/robots.txt', '//robots.txt', '/%72obots.txt', '/a/..%2Frobots.txt']) {
         const [status, body, type] = await get(production.port, raw);
-        expect([raw, status, body]).toEqual([raw, 200, 'User-agent: *\nAllow: /\n']);
+        expect([raw, status]).toEqual([raw, 200]);
         expect(type).toMatch(/^text\/plain/);
+        expect(body, raw).not.toBe(BUILD);
+        // The release's sitemap index (served by nginx from the download site).
+        expect(body.split('\n')).toContain('Sitemap: https://reactome.org/sitemapindex.xml');
+        // The pages, and what they draw their text from in the browser: a
+        // search engine refused the ContentService sees empty pages.
+        for (const agent of ['Googlebot', 'bingbot', 'DuckDuckBot']) {
+          for (const address of [
+            '/',
+            '/content/detail/R-HSA-109581',
+            '/PathwayBrowser/R-HSA-109581',
+            '/about/what-is-reactome',
+            '/ContentService/data/query/enhanced/R-HSA-109581',
+            '/ContentService/data/pathway/R-HSA-109581/containedEvents',
+          ])
+            expect([agent, address, mayFetch(body, agent, address)]).toEqual([
+              agent,
+              address,
+              true,
+            ]);
+          // The costly corners: drawings, exports, search, analyses, the old ids.
+          for (const address of [
+            '/ContentService/exporter/diagram/R-HSA-109581.png',
+            '/ContentService/citation/export',
+            '/ContentService/search/query',
+            '/AnalysisService/identifiers/',
+            '/content/query?q=TP53',
+            '/content/detail/REACT_1',
+          ])
+            expect([agent, address, mayFetch(body, agent, address)]).toEqual([
+              agent,
+              address,
+              false,
+            ]);
+        }
+        // The crawlers the old site refused, still refused.
+        for (const agent of ['Baiduspider', 'Yandex', 'SemrushBot', 'AhrefsBot', 'Bytespider'])
+          expect([agent, mayFetch(body, agent, '/')]).toEqual([agent, false]);
       }
     } finally {
       production.child.kill('SIGTERM');
