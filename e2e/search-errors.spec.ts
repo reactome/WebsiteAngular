@@ -109,9 +109,13 @@ test.describe('Search', () => {
     );
     await failSearchesOf(page, 30);
     await page.goto('/content/query?q=apoptosis');
-    await expect(page.getByText('An error occurred while searching.')).toBeVisible({
-      timeout: LOAD,
-    });
+    // The service's own fault (500): said once, with Try again, and no report form.
+    await expect(
+      page.getByRole('alert').getByRole('heading', {
+        name: 'Something went wrong loading the search results',
+      })
+    ).toBeVisible({ timeout: LOAD });
+    await expect(page.locator('div.no-results form')).toHaveCount(0);
     // Not also that "only Reactome data is shown", when none is.
     await expect(page.getByText("Couldn't search the website's pages")).toHaveCount(0);
   });

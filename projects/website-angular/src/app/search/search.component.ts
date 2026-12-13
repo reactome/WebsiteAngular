@@ -47,6 +47,21 @@ import { BestMatchComponent } from './best-match/best-match.component';
 import { bestMatchOf } from './best-match/best-match';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
 import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
+import { StateMessageComponent } from '../shared/state-message/state-message.component';
+import { classifyFailure } from '../../utils/failure';
+
+/**
+ * Why a search could not be answered, as the page says it
+ * (specs/038-site-quality/contracts/messages.md): a wait the reader can sit
+ * out, or the service's own fault. A search names no object, so a 404 is not
+ * "not found", and the query is not data the reader submitted to be read.
+ */
+type SearchFailure = 'unavailable' | 'slow' | 'failed';
+
+export function searchFailureOf(error: unknown): SearchFailure {
+  const failure = classifyFailure(error);
+  return failure === 'unavailable' || failure === 'slow' ? failure : 'failed';
+}
 
 /** One kind of filter in the phone's second row of chips. */
 export interface FilterChipGroup {
@@ -70,6 +85,7 @@ export interface FilterChipGroup {
     MatTooltip,
     SearchAnswerComponent,
     BestMatchComponent,
+    StateMessageComponent,
   ],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
@@ -102,6 +118,7 @@ export class SearchComponent implements OnInit, OnDestroy {
   // @if. It was declared `!`, which the query migration read as "required",
   // and a required query throws (NG0951) wherever the form is not shown.
   readonly captchaContainer = viewChild<ElementRef<HTMLDivElement>>('captchaContainer');
+  private readonly searchBar = viewChild.required<SearchBarComponent>('searchBar');
 
   captchaToken: string | null = null;
   private challenge: ChallengeWidget | undefined;
@@ -154,7 +171,11 @@ export class SearchComponent implements OnInit, OnDestroy {
    */
   private shownFilters: SearchFilters | null = null;
   loading = false;
-  error = '';
+  /**
+   * The search could not be answered: never "no results", and never the report
+   * form, which is for what Reactome lacks rather than an outage (research R6).
+   */
+  failure: SearchFailure | null = null;
   hasNoResults = false;
   formSubmitted = false;
   /** The help-desk message could not be sent; the form stays, with what was written. */
@@ -319,7 +340,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.cancelSearchRequests();
     this.searchSubmitted = false;
     this.loading = false;
-    this.error = '';
+    this.failure = null;
     this.results = null;
     this.shownFilters = null;
     this.facets = null;
@@ -333,7 +354,9 @@ export class SearchComponent implements OnInit, OnDestroy {
   /** Whether the answer panel is on the page. */
   get showsAnswer(): boolean {
     if (!this.query || !this.searchSubmitted) return false;
-    return !this.hasNoResults || this.answerAskedFor === this.query.trim();
+    // A failed search has no results below to be "ready now"; only the
+    // sparkle's own request keeps the answer then.
+    return (!this.hasNoResults && !this.failure) || this.answerAskedFor === this.query.trim();
   }
 
   ngOnInit(): void {
@@ -467,12 +490,26 @@ export class SearchComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The no-results message's "Search syntax help": the bar's own table, opened. */
+  openSyntaxHelp(): void {
+    this.searchBar().openSyntaxHelp();
+  }
+
+  /** "Try again" on a failed search: asks again in place, without a reload. */
+  retrySearch(): void {
+    this.doSearch();
+    this.cdr.markForCheck();
+  }
+
   private doSearch(): void {
     this.cancelSearchRequests();
     // The query the results answer: the box may change before they arrive.
     const query = this.query;
+    // The first failure of this search's requests, the results' before the
+    // filters': what the page says went wrong.
+    let failed: SearchFailure | undefined;
     this.loading = true;
-    this.error = '';
+    this.failure = null;
     this.hasNoResults = false;
     // A new search shows a new help form, if any.
     this.formSubmitted = false;
@@ -486,10 +523,18 @@ export class SearchComponent implements OnInit, OnDestroy {
         // later page of the whole search held only the larger types' rest,
         // each shown again under its heading, the same count beside it (#1273).
         .search(this.query, this.filters, this.grouped ? 0 : this.currentPage, this.pageSize)
-        .pipe(catchError((err) => this.handleSearchError(err))),
-      facets: this.searchService
-        .getFacets(this.query, this.filters)
-        .pipe(catchError(() => of(null))),
+        .pipe(
+          catchError((err: unknown) => {
+            if (!meansNoEntries(err)) failed = searchFailureOf(err);
+            return this.handleSearchError(err);
+          })
+        ),
+      facets: this.searchService.getFacets(this.query, this.filters).pipe(
+        catchError((err: unknown) => {
+          failed ??= searchFailureOf(err);
+          return of(null);
+        })
+      ),
       pages: this.siteSearch.search(this.query).pipe(
         map((hits) => ({ hits, failed: false })),
         catchError(() => of({ hits: [] as SitePageHit[], failed: true }))
@@ -497,9 +542,9 @@ export class SearchComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: ({ results, facets, pages: { hits: pages, failed: pagesFailed } }) => {
         this.pagesFailed = pagesFailed;
-        // If either API call failed, show error
+        // If either API call failed, say why
         if (!results || !facets) {
-          this.error = 'An error occurred while searching. Please try again.';
+          this.failure = failed ?? 'failed';
           this.results = null;
           this.shownFilters = null;
           this.facets = null;
@@ -610,7 +655,7 @@ export class SearchComponent implements OnInit, OnDestroy {
             0
           );
           this.hasNoResults = ((results as SearchResult).numberOfMatches || 0) === 0;
-          this.error = '';
+          this.failure = null;
 
           // Reset per-group pagination state
           this.groupPages = {};
@@ -634,7 +679,7 @@ export class SearchComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Search error:', err);
-        this.error = 'An error occurred while searching. Please try again.';
+        this.failure = searchFailureOf(err);
         this.hasNoResults = false;
         this.results = null;
         this.shownFilters = null;
@@ -647,7 +692,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   private handleSearchError(err: unknown): Observable<SearchResult | null> {
     // Check if this is a 404 with "No entries found" message
-    if (isRecord(err) && err['status'] === 404 && saysNoEntries(err['error'])) {
+    if (meansNoEntries(err)) {
       // Return empty results instead of throwing error
       return of({
         results: [],
@@ -1094,6 +1139,11 @@ function paramValues(params: Params, key: string): string | string[] | undefined
 }
 
 /** The content service's 404 for a search with no results: its first message says so. */
+/** The search service's 404 for a query that matched nothing: an answer, not a failure. */
+function meansNoEntries(err: unknown): boolean {
+  return isRecord(err) && err['status'] === 404 && saysNoEntries(err['error']);
+}
+
 function saysNoEntries(body: unknown): boolean {
   const messages = isRecord(body) ? body['messages'] : undefined;
   const first: unknown = Array.isArray(messages) ? messages[0] : undefined;

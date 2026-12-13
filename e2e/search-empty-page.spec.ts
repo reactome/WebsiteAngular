@@ -64,7 +64,7 @@ test.describe('Search page with nothing searched', () => {
     const box = page.getByRole('textbox', { name: 'Search query' });
     await box.fill('xyzzy_no_match_99999');
     await box.press('Enter');
-    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /No results for/ })).toBeVisible({
       timeout: LOAD,
     });
 
