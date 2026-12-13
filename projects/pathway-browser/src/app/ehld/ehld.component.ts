@@ -41,6 +41,7 @@ import { parseEhldSvg } from './ehld-svg';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
 import { FitButtonComponent } from '../diagram/fit-button/fit-button.component';
 import { ClientPoint, DRAG_SLOP_PX, listenForTouchGestures } from '../shared/touch/touch-gestures';
+import { stateWords } from '../../../../website-angular/src/app/shared/state-message/state-words';
 
 @Component({
   selector: 'cr-ehld',
@@ -108,6 +109,16 @@ export class EhldComponent implements AfterViewInit, OnDestroy {
 
   /** A fetch that failed for a pathway that should have had an illustration. */
   readonly loadError = computed(() => !!this.svgData.error() && this.expectsIllustration());
+  /**
+   * What the reader is told when it could not be shown: a file that did not
+   * arrive in the shared words (spec 038); one that arrived and could not be
+   * drawn is no load failure, and says so.
+   */
+  protected readonly failureMessage = computed(() =>
+    this.drawError()
+      ? 'This illustration could not be drawn.'
+      : stateWords('part-failed', { part: 'this illustration' }).sentence
+  );
 
   readonly svgData = rxResource({
     params: () => ({ id: this.pathwayId() }),

@@ -89,6 +89,7 @@ import {
 } from './element-data';
 import { DeltaSignalService } from '../deltasignal/deltasignal.service';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
+import { stateWords } from '../../../../website-angular/src/app/shared/state-message/state-words';
 
 /** An event on one element: what the graph's `add` and `remove` carry. */
 type ElementEvent = Omit<cytoscape.EventObject, 'target'> & {
@@ -178,6 +179,8 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
    * with its own message for that, like the embeddable diagram, turns it off.
    */
   readonly reportFailure = input(true);
+  /** What the reader is told when it could not be shown: the shared words (spec 038). */
+  protected readonly failureSentence = stateWords('part-failed', { part: 'this diagram' }).sentence;
   /** The last diagram asked for could not be loaded or drawn. */
   readonly loadFailed = signal(false);
 

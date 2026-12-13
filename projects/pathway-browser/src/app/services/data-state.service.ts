@@ -13,6 +13,7 @@ import { SelectableObject } from './event.service';
 import { isPathway, isReferenceEntityStId } from './utils';
 import { SpeciesService } from './species.service';
 import { DiagramFlagResult, SpeciesOverviewFlagResult } from '../model/flag.model';
+import { classifyFailure, type FailureClass } from '../../../../website-angular/src/utils/failure';
 
 /** ContentService's flag search answers 404 for a term with no match. */
 const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && error.status === 404;
@@ -81,11 +82,26 @@ export class DataStateService {
    * whose diagram it is drawn in. Without this the viewport could not tell a
    * failure from a pathway with nothing to draw.
    */
-  readonly loadFailed = computed(() => {
-    if (this._currentPathway.status() === 'error') return !this.pathwayNotFound();
+  readonly loadFailed = computed(() => this.loadFailure() !== null);
+
+  /**
+   * What kind of failure `loadFailed` was (spec 038, contracts/messages.md):
+   * a service unavailable or slow is a wait the reader can sit out, said so,
+   * rather than one sentence for every cause. Null when nothing failed.
+   */
+  readonly loadFailure = computed<FailureClass | null>(() => {
+    if (this._currentPathway.status() === 'error')
+      return this.pathwayNotFound() ? null : classifyFailure(this._currentPathway.error());
     const pathway = this.currentPathway();
-    return !!pathway && !pathway.hasDiagram && this._ancestors.status() === 'error';
+    if (!pathway || pathway.hasDiagram || this._ancestors.status() !== 'error') return null;
+    return classifyFailure(this._ancestors.error());
   });
+
+  /** Asks again for whatever of the open pathway could not be loaded, in place. */
+  reloadPathway(): void {
+    if (this._currentPathway.status() === 'error') this._currentPathway.reload();
+    if (this._ancestors.status() === 'error') this._ancestors.reload();
+  }
 
   private _selectedElement = rxResource({
     params: () => ({

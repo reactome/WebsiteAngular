@@ -32,7 +32,8 @@ import { MatStep, MatStepper, MatStepperNext, MatStepperPrevious } from '@angula
 import { AbstractControl, FormBuilder, FormControl } from '@angular/forms';
 import { UrlStateService } from '../../../services/url-state.service';
 import { DarkService } from '../../../services/dark.service';
-import { describeAnalysisFailure } from '../analysis-failure';
+import { analysisFailure, type AnalysisFailure } from '../analysis-failure';
+import { StateMessageComponent } from '../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 import { TypeDescriptionComponent } from '../type-description/type-description.component';
 import { PhoneService } from '../../../shared/phone/phone';
 import { firstRows, moreRowsLabel, PREVIEW_ROWS } from '../../../shared/phone/more-rows';
@@ -40,6 +41,7 @@ import { firstRows, moreRowsLabel, PREVIEW_ROWS } from '../../../shared/phone/mo
 @Component({
   selector: 'cr-tissue-analysis',
   imports: [
+    StateMessageComponent,
     TypeDescriptionComponent,
     MatSelect,
     MatProgressSpinner,
@@ -276,7 +278,7 @@ export class TissueAnalysisComponent {
 
   readonly analysisLaunched = signal(false);
   readonly analysisAvailable = signal(false);
-  readonly analysisError = signal<string | null>(null);
+  readonly analysisError = signal<AnalysisFailure | null>(null);
 
   analyse() {
     // The button is disabled until tissues are chosen, and they are chosen
@@ -302,7 +304,7 @@ export class TissueAnalysisComponent {
         // Without this the loader spins forever and the reader is never told.
         error: (error: unknown) => {
           this.analysisLaunched.set(false);
-          this.analysisError.set(describeAnalysisFailure(error));
+          this.analysisError.set(analysisFailure(error));
         },
       });
   }
