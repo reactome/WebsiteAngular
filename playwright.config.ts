@@ -103,7 +103,14 @@ export default defineConfig({
     {
       name: 'code',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: '**/release/**',
+      // E2E_ACCESSIBILITY_APART=1 leaves out the accessibility check and the
+      // keyboard test, which CI runs as a sharded run of their own: a shard is
+      // a run of tests in file order, so these slow sweeps (some 20 minutes on
+      // one worker) would otherwise all land in the first shard.
+      testIgnore:
+        process.env['E2E_ACCESSIBILITY_APART'] === '1'
+          ? ['**/release/**', '**/accessibility/**', '**/keyboard.spec.ts']
+          : '**/release/**',
     },
     {
       name: 'release',
