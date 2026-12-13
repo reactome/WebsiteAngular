@@ -525,6 +525,13 @@ release: checked by a person"). One thing that list no longer has: a pathway
 added in the release is opened by `e2e/release/new-in-this-release.spec.ts`,
 which reads the new and updated pathways from the release announcement.
 
+Accessibility is checked automatically (**auto**, spec 038): every kind of page
+and the Pathway Browser's views at desktop and phone width, light and dark, by
+`e2e/accessibility/check.spec.ts`, and the main controls from the keyboard by
+`e2e/keyboard.spec.ts`. A machine finds roughly half of what fails WCAG: it
+cannot tell whether a name, a heading or the reading order makes sense, so a
+person using a screen reader is still the judge of that.
+
 ---
 
 ## Process notes for whoever runs a release
