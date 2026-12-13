@@ -1,4 +1,12 @@
 .page-body {
+  // Links in running text are underlined: by colour alone they were 2.7:1
+  // against the words round them, where 3:1 is the least (WCAG 1.4.1, axe's
+  // link-in-text-block; spec 038, T009).
+  ::ng-deep :is(p, li, dd, td, blockquote, figcaption) a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   ::ng-deep img {
     max-width: 100%;
     height: auto;

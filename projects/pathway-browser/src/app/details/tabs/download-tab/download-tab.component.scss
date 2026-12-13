@@ -11,7 +11,9 @@
     padding: 0 2px;
     font-weight: 500;
     letter-spacing: 0.15px;
-    color: var(--outline);
+    // The text colour for subdued text: --outline is for lines, and as text
+    // was 4.2:1 (spec 038, T009).
+    color: var(--on-surface-variant);
     font-size: var(--pb-text-body, 0.875rem);
     line-height: 24px;
   }

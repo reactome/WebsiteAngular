@@ -15,6 +15,14 @@ $max-content-width: 1200px;
   box-sizing: border-box;
 }
 
+// A link in the header's text (the spotlights' explanation), underlined: by
+// colour alone it was 2.7:1 against the words round it (WCAG 1.4.1; spec 038,
+// T009).
+app-page-header p a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
 .page-header {
   text-align: center;
   margin-bottom: $spacing-unit * 3;

@@ -3,42 +3,16 @@
     "desktop-dark": {
       "color-contrast": 170
     },
-    "desktop-light": {
-      "color-contrast": 44
-    },
     "phone-dark": {
       "color-contrast": 170
-    },
-    "phone-light": {
-      "color-contrast": 44
     }
   },
   "api-content": {
     "desktop-dark": {
       "color-contrast": 1379
     },
-    "desktop-light": {
-      "color-contrast": 461
-    },
     "phone-dark": {
       "color-contrast": 1379
-    },
-    "phone-light": {
-      "color-contrast": 461
-    }
-  },
-  "content-page": {
-    "desktop-dark": {
-      "link-in-text-block": 19
-    },
-    "desktop-light": {
-      "link-in-text-block": 19
-    },
-    "phone-dark": {
-      "link-in-text-block": 19
-    },
-    "phone-light": {
-      "link-in-text-block": 19
     }
   },
   "detail-protein": {
@@ -54,20 +28,16 @@
   },
   "documentation": {
     "desktop-dark": {
-      "frame-title": 1,
-      "link-in-text-block": 13
+      "frame-title": 1
     },
     "desktop-light": {
-      "frame-title": 1,
-      "link-in-text-block": 13
+      "frame-title": 1
     },
     "phone-dark": {
-      "frame-title": 1,
-      "link-in-text-block": 13
+      "frame-title": 1
     },
     "phone-light": {
-      "frame-title": 1,
-      "link-in-text-block": 13
+      "frame-title": 1
     }
   },
   "icon-detail": {
@@ -82,20 +52,6 @@
     },
     "phone-light": {
       "definition-list": 1
-    }
-  },
-  "news-article": {
-    "desktop-dark": {
-      "link-in-text-block": 28
-    },
-    "desktop-light": {
-      "link-in-text-block": 28
-    },
-    "phone-dark": {
-      "link-in-text-block": 28
-    },
-    "phone-light": {
-      "link-in-text-block": 28
     }
   },
   "pb-analysis-qualitative": {
@@ -217,7 +173,6 @@
       "label-content-name-mismatch": 1
     },
     "desktop-light": {
-      "color-contrast": 6,
       "image-alt": 1,
       "label": 1,
       "label-content-name-mismatch": 1
@@ -261,16 +216,12 @@
       "label-content-name-mismatch": 1
     },
     "desktop-light": {
-      "color-contrast": 1,
       "image-alt": 1,
       "label": 1,
       "label-content-name-mismatch": 1
     },
     "phone-dark": {
       "color-contrast": 5
-    },
-    "phone-light": {
-      "color-contrast": 2
     }
   },
   "pb-tab-expression": {
@@ -312,13 +263,9 @@
       "label-content-name-mismatch": 1
     },
     "desktop-light": {
-      "color-contrast": 2,
       "image-alt": 1,
       "label": 1,
       "label-content-name-mismatch": 1
-    },
-    "phone-light": {
-      "color-contrast": 3
     }
   },
   "release-calendar": {
@@ -335,78 +282,18 @@
       "label-content-name-mismatch": 41
     }
   },
-  "schema": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "schema-class": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
-  "spotlight-article": {
-    "desktop-dark": {
-      "link-in-text-block": 1
-    },
-    "desktop-light": {
-      "link-in-text-block": 1
-    },
-    "phone-dark": {
-      "link-in-text-block": 1
-    },
-    "phone-light": {
-      "link-in-text-block": 1
-    }
-  },
   "spotlight-list": {
     "desktop-dark": {
-      "link-in-text-block": 1,
       "link-name": 1
     },
     "desktop-light": {
-      "link-in-text-block": 1,
       "link-name": 1
     },
     "phone-dark": {
-      "link-in-text-block": 1,
       "link-name": 1
     },
     "phone-light": {
-      "link-in-text-block": 1,
       "link-name": 1
-    }
-  },
-  "user-guide": {
-    "desktop-dark": {
-      "link-in-text-block": 3
-    },
-    "desktop-light": {
-      "link-in-text-block": 3
-    },
-    "phone-dark": {
-      "link-in-text-block": 3
-    },
-    "phone-light": {
-      "link-in-text-block": 3
     }
   }
 }
