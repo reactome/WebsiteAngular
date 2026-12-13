@@ -176,11 +176,11 @@ public site; 404 for non-pages.
 
 **Independent test**: quickstart §1, the states.
 
-- [ ] T024 [US3] [after] Write `classifyFailure` and its unit tests, and the
+- [x] T024 [US3] [after] Write `classifyFailure` and its unit tests, and the
       state component (`app-state-message`: situation, thing, next steps, role).
       Write `e2e/state-messages.spec.ts` with every state of research R6, each
       failure simulated, expected to fail on today's code where its words change
-      (marked `test.fail` until its task lands, each removed by that task).
+      (marked `test.fail` until its task lands, each removed by that task). **Done (#1342)**.
 - [ ] T025 [P] [US3] [after] Detail pages (pathway, interactor, person, icon):
       `not-found` names the kind and the id and offers a search; `unavailable` and
       `slow` replace "Entity not found" for service failures.
