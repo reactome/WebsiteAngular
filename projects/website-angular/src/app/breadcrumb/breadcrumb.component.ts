@@ -1,4 +1,12 @@
-import { Component, inject, effect, ChangeDetectorRef, DestroyRef, OnInit } from '@angular/core';
+import {
+  Component,
+  inject,
+  effect,
+  ChangeDetectorRef,
+  DestroyRef,
+  OnInit,
+  input,
+} from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
@@ -33,6 +41,9 @@ export class BreadcrumbComponent implements OnInit {
   private http = inject(HttpClient);
   private searchHistory = inject(SearchHistoryService);
   readonly navOptions = inject(NavOptionsService).navOptions;
+
+  /** The page's own name for itself, shown after Home in place of the address's crumbs. */
+  readonly fixed = input<string>();
 
   /** Last segments seen, so the effect can rebuild once navOptions resolves. */
   private lastSegments: string[] | null = null;

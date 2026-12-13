@@ -8,7 +8,7 @@
 
   <div class="page-main">
     @if (showBreadcrumb()) {
-      <app-breadcrumb />
+      <app-breadcrumb [fixed]="crumb()" />
     }
 
     <div class="page-content">
