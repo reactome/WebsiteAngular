@@ -109,16 +109,19 @@ sees has changed. Everything below waits for the release.
       not white or Material's teal, as text on it: the analysis summary's "Ask"
       and the download buttons. What axe leaves undecided (text over a
       picture or faded by `opacity`) is counted, not held: T013's, with T009's.)
-- [ ] T011 [US1] [after] Keyboard and focus: the keyboard test's known gaps, and
+- [x] T011 [US1] [after] Keyboard and focus: the keyboard test's known gaps, and
       the check's `nested-interactive`, `scrollable-region-focusable` and
       focus-order problems (the API pages' 126 nested controls, research R2).
-      Part done (#1344): the keyboard test's twelve gaps (none left; it now
-      measures rings in the dark theme too and checks the closed analysis form
-      takes no focus), the API pages' nested controls, 14 of 26 scrollable
-      regions. Left: the results table's filter button inside Material's sort
-      header (`nested-interactive` 2); the analysis option cards and Material's
-      tab body (`scrollable-region-focusable` 12); the hamburger menu's top
-      items, not focusable.
+      (#1344: the keyboard test's twelve gaps (none left; it now measures
+      rings in the dark theme too and checks the closed analysis form takes no
+      focus), the API pages' nested controls, 14 of 26 scrollable regions.
+      #1361: the rest, the list 16 to 2: `scrollable-region-focusable` 12 to 0
+      (the details panel's tab bodies take the focus, one directive on the tab
+      group; the analysis option cards' checkbox is their scrolling content),
+      `nested-interactive` 2 to 0 (the results filters button moved beside
+      the sort control); the phone menu's top items are buttons, Escape closes
+      the menu. The keyboard test walks the phone menu and the results
+      filters; its known gaps stay none.)
 - [ ] T012 [P] [US1] [after] Landmarks and headings: `region`, `landmark-*`,
       `heading-order`, `page-has-heading-one`, `list`/`listitem` and the rest of the
       structural rules the check lists.
