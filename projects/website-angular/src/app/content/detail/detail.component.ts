@@ -16,6 +16,7 @@ import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../utils/page-title';
 import { classifyFailure, type FailureClass } from '../../../utils/failure';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { stillWaiting } from '../../shared/state-message/still-waiting';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -97,6 +98,8 @@ export class DetailComponent implements OnInit {
   private title = inject(Title);
   readonly obj = signal<SelectableObject | undefined>(undefined);
   readonly loading = signal(true);
+  /** Loading long enough for a reader to wonder: the page says it is still working. */
+  readonly stillWaiting = stillWaiting(this.loading);
   /**
    * Why there is nothing to show: no object with this id, or a service that
    * failed to say (research R6: "Entity not found" stood for both).

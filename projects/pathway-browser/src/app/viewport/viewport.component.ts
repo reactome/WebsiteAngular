@@ -1,6 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../../website-angular/src/utils/page-title';
 import { StateMessageComponent } from '../../../../website-angular/src/app/shared/state-message/state-message.component';
+import { stillWaiting } from '../../../../website-angular/src/app/shared/state-message/still-waiting';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -241,6 +242,8 @@ export class ViewportComponent {
   readonly loadingPathwayData = computed(
     () => this.dataState._currentPathway.isLoading() || this.dataState.ancestorsLoading()
   );
+  /** Loading long enough for a reader to wonder: the view says it is still working. */
+  readonly stillWaiting = stillWaiting(this.loadingPathwayData);
   readonly hasEHLD = computed(() => this.dataState.currentPathway()?.hasEHLD === true);
   // An event without a diagram of its own is still drawable when an ancestor
   // has one - cr-diagram walks up, renders the parent and selects the event,

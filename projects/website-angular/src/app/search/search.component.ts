@@ -48,6 +48,7 @@ import { bestMatchOf } from './best-match/best-match';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
 import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
 import { StateMessageComponent } from '../shared/state-message/state-message.component';
+import { stillWaiting } from '../shared/state-message/still-waiting';
 import { classifyFailure } from '../../utils/failure';
 
 /**
@@ -170,7 +171,19 @@ export class SearchComponent implements OnInit, OnDestroy {
    * once, and the results only when the next search answers.
    */
   private shownFilters: SearchFilters | null = null;
-  loading = false;
+  /**
+   * A signal behind the plain field the rest of the component uses, so that
+   * the wait can be timed: loading long enough for a reader to wonder, the page
+   * says it is still working.
+   */
+  private readonly searching = signal(false);
+  get loading(): boolean {
+    return this.searching();
+  }
+  set loading(value: boolean) {
+    this.searching.set(value);
+  }
+  readonly stillWaiting = stillWaiting(this.searching);
   /**
    * The search could not be answered: never "no results", and never the report
    * form, which is for what Reactome lacks rather than an outage (research R6).

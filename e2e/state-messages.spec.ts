@@ -186,7 +186,6 @@ test.describe('A detail page', () => {
   }
 
   test('says it is still working when the content service is slow', async ({ page }) => {
-    test.fail(true, 'T029 removes this mark');
     const reached = await fail(page, enhanced(PATHWAY), 'held');
     await page.goto(`/content/detail/${PATHWAY}`);
     await reached();
@@ -282,7 +281,6 @@ test.describe('The Pathway Browser', () => {
   });
 
   test('says it is still working when the content service is slow', async ({ page }) => {
-    test.fail(true, 'T029 removes this mark');
     const reached = await fail(page, enhanced(PATHWAY), 'held');
     await page.goto(`/PathwayBrowser/${PATHWAY}`);
     await reached();
@@ -420,7 +418,6 @@ test.describe('Search', () => {
   });
 
   test('says it is still working when the search service is slow', async ({ page }) => {
-    test.fail(true, 'T029 removes this mark');
     const reached = await fail(page, search, 'held');
     await page.goto('/content/query?q=apoptosis');
     await reached();

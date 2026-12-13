@@ -479,6 +479,9 @@
                 @if (loadingPathwayData()) {
                   <div class="spinner-container">
                     <mat-progress-spinner mode="indeterminate" />
+                    @if (stillWaiting()) {
+                      <app-state-message situation="still-waiting" thing="this pathway" />
+                    }
                   </div>
                 } @else {
                   @if (hasEHLD()) {
