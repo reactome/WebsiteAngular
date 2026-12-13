@@ -466,7 +466,6 @@ test.describe('A list page', () => {
     ['the data schema', '/content/schema'],
   ] as const) {
     test(`says ${name} is unavailable, with Try again`, async ({ page }) => {
-      test.fail(true, 'T030 removes this mark');
       const content = await fail(page, CONTENT, 503);
       const sheets = await fail(page, SHEETS, 503);
       await page.goto(path);
@@ -475,4 +474,34 @@ test.describe('A list page', () => {
       await expect(main(page)).not.toContainText('Please try again later');
     });
   }
+
+  test('asks the sheet again in place when Try again is pressed', async ({ page }) => {
+    // The content service stays down (the calendar does without its release
+    // announcements); the sheet fails once, then answers. Answered here rather
+    // than by Google, so the test is the same every run.
+    await fail(page, CONTENT, 503);
+    let failed = false;
+    await page.route(SHEETS, async (route) => {
+      if (failed) {
+        await route.fulfill({
+          contentType: 'text/csv',
+          body: 'Version,Date\n97,9/2026\n98,12/2026\n',
+        });
+        return;
+      }
+      failed = true;
+      await route.fulfill({ status: 503, body: '' });
+    });
+    await page.goto('/about/release-calendar');
+    const message = await expectUnavailable(main(page));
+    await expect(message.getByRole('heading')).toHaveText(
+      "The release calendar isn't available just now"
+    );
+    // A reload would lose this.
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await message.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.release-card')).toHaveCount(2, { timeout: STATE });
+    await expect(main(page).getByRole('alert')).toHaveCount(0);
+    expect(await page.evaluate(() => 'stayed' in window)).toBe(true);
+  });
 });

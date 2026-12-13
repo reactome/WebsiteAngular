@@ -23,7 +23,7 @@
       </div>
     </div>
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <div class="status-filters">
         <button
           type="button"
@@ -61,14 +61,11 @@
       </div>
     }
 
-    @if (error && !loading) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the DOI listing" (retry)="loadData()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       @if (filteredPathways.length === 0) {
         <div class="empty-state">
           <span class="material-symbols-rounded">search_off</span>

@@ -50,7 +50,7 @@
     }
 
     <!-- Results info -->
-    @if (view === 'grid' && !loading) {
+    @if (view === 'grid' && !loading && !failure) {
       <div class="results-info">
         {{ totalEntries }} icon{{ totalEntries !== 1 ? 's' : '' }}
         @if (selectedCategory) {
@@ -74,15 +74,12 @@
     }
 
     <!-- Error state -->
-    @if (error && !loading) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load icon data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the icon library" (retry)="retry()" />
     }
 
     <!-- Icon grid view -->
-    @if (view === 'grid' && !loading && !error) {
+    @if (view === 'grid' && !loading && !failure) {
       @if (icons.length === 0) {
         <div class="empty-state">
           <span class="material-symbols-rounded">image_not_supported</span>

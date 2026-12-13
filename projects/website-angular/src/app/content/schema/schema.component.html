@@ -5,11 +5,9 @@
         <div class="spinner"></div>
         <p>Loading data model...</p>
       </div>
-    } @else if (error) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Failed to load the data model.</p>
-      </div>
+    } @else if (failure; as situation) {
+      <!-- The page's only heading while the model is missing. -->
+      <app-state-message [situation]="situation" thing="the data model" [level]="1" (retry)="loadModel()" />
     } @else {
       <div class="schema-layout">
         <!-- Mobile sidebar toggle -->
