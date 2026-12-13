@@ -41,15 +41,16 @@ before-and-after screenshots of the page list, at both widths, for the user.
 
 ## Phase 2: Foundational, the accessibility harness (blocks US1's fixes)
 
-- [ ] T004 [US1] [before] Add `@axe-core/playwright` (and its `axe-core`) as dev
+- [x] T004 [US1] [before] Add `@axe-core/playwright` (and its `axe-core`) as dev
       dependencies; diff `package-lock.json` at every depth (no other version moves).
       Write `e2e/accessibility/pages.ts`, the page list of
       [contracts/accessibility-check.md](contracts/accessibility-check.md), and a
       check that every route in `app.routes.ts` and the Pathway Browser's routes is
       listed or named as a redirect. Record the recordings the new pages need
       (`npm run e2e:record`, against the local backend, placeholder people), and
-      `npm run check:har`.
-- [ ] T005 [US1] [before] Write `e2e/accessibility/check.spec.ts`: for each page
+      `npm run check:har`. (#1340: 57 pages; the routes not checked are named,
+      with reasons, in `NOT_CHECKED`)
+- [x] T005 [US1] [before] Write `e2e/accessibility/check.spec.ts`: for each page
       and view, wait for its `ready` element (fail if it never shows, never report an
       empty page as clean), run axe with the WCAG 2.0/2.1 A and AA and 2.2 AA tags,
       and compare with `e2e/accessibility/known-problems.json` both ways. Write
@@ -58,12 +59,13 @@ before-and-after screenshots of the page list, at both widths, for the user.
       reason. Add the list's total to `scripts/check-baseline-totals.mjs`. Prove it
       fails: a nameless button (rise), and one known problem fixed without updating
       (fall). Comment in the spec what axe cannot see. Record it **auto** in
-      `RELEASE-TESTING.md` and `CURATOR-REPORT.md`.
-- [ ] T006 [US1] [before] Write `e2e/keyboard.spec.ts` (contract's last
+      `RELEASE-TESTING.md` and `CURATOR-REPORT.md`. (#1340: 12,373 elements to
+      start from; DeltaSignal excluded and counted under `deltasignal`)
+- [x] T006 [US1] [before] Write `e2e/keyboard.spec.ts` (contract's last
       section). What fails today is listed in the test as known gaps, by control, and
       each fix in T011 removes its gap; a gap that starts passing fails the test until
       removed, as the known list does. Prove it fails with `outline: none` on the
-      header menus' focus.
+      header menus' focus. (#1340: known gaps on twelve controls)
 
 **Checkpoint**: the check and the keyboard test are in the suite; nothing a reader
 sees has changed. Everything below waits for the release.
