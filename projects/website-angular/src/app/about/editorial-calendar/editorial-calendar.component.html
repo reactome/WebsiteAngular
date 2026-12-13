@@ -14,14 +14,11 @@
       </div>
     }
 
-    @if (error) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load editorial data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the editorial calendar" (retry)="load()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <section class="table-section">
         <h2 class="section-title">
           <span class="section-icon material-symbols-rounded">edit_note</span>

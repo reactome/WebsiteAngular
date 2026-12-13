@@ -5,6 +5,8 @@ import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { ContentDataService } from '../../../services/content-data.service';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
 
 /** A contributor's counts, each a column to sort by: a count renamed in the contract fails here. */
 type CountKey = Exclude<keyof Contributor, 'person'>;
@@ -16,7 +18,7 @@ const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 @Component({
   selector: 'app-contributors',
-  imports: [PageHeaderComponent, PageLayoutComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, StateMessageComponent],
   templateUrl: './contributors.component.html',
   styleUrl: './contributors.component.scss',
 })
@@ -27,7 +29,8 @@ export class ContributorsComponent implements OnInit, OnDestroy {
   // explicitly that the view needs re-rendering.
   private cdr = inject(ChangeDetectorRef);
   loading = true;
-  error = false;
+  /** Why the list could not be read, if it could not. */
+  failure: FailureClass | undefined;
 
   allContributors: Contributor[] = [];
   filteredContributors: Contributor[] = [];
@@ -66,7 +69,7 @@ export class ContributorsComponent implements OnInit, OnDestroy {
 
   loadData() {
     this.loading = true;
-    this.error = false;
+    this.failure = undefined;
     this.contentDataService.getContributors().subscribe({
       next: (data) => {
         this.allContributors = data;
@@ -74,8 +77,8 @@ export class ContributorsComponent implements OnInit, OnDestroy {
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.error = true;
+      error: (error: unknown) => {
+        this.failure = classifyFailure(error);
         this.loading = false;
         this.cdr.markForCheck();
       },
