@@ -1,0 +1,63 @@
+/**
+ * What kind of failure a request met, as a reader needs to hear it
+ * (specs/038-site-quality/contracts/messages.md).
+ *
+ * A detail page said "Entity not found" whatever went wrong, so a content
+ * service answering 503 read as a pathway that does not exist (research R6).
+ * The services answer a third party's failure with 502, 503 or 504, never 500:
+ * those are waits a reader can sit out, and only a 404 means "not here".
+ */
+export type FailureClass = 'not-found' | 'unavailable' | 'slow' | 'not-accepted' | 'failed';
+
+function statusOf(error: unknown): number | undefined {
+  if (typeof error !== 'object' || error === null || !('status' in error)) return undefined;
+  const status = error.status;
+  return typeof status === 'number' ? status : undefined;
+}
+
+function nameOf(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null || !('name' in error)) return undefined;
+  const name = error.name;
+  return typeof name === 'string' ? name : undefined;
+}
+
+/**
+ * Classifies a failed request: Angular's `HttpErrorResponse`, a `fetch`
+ * `Response` that was not ok, anything else carrying an HTTP `status`, rxjs's
+ * `timeout()` error, or `fetch`'s own failure to get an answer at all.
+ */
+export function classifyFailure(error: unknown): FailureClass {
+  const status = statusOf(error);
+  if (status !== undefined) return classifyStatus(status);
+  // rxjs's timeout() and AbortSignal.timeout() both name their error so: the
+  // site's own time limit passed.
+  if (nameOf(error) === 'TimeoutError') return 'slow';
+  // fetch rejects with a TypeError when no answer came back (offline, refused,
+  // blocked): the same as HttpClient's status 0.
+  if (error instanceof TypeError) return 'unavailable';
+  return 'failed';
+}
+
+function classifyStatus(status: number): FailureClass {
+  switch (status) {
+    // 410: the analysis service's answer for a result it no longer holds,
+    // which reads the same as a 404 (isNotFound in the analysis service).
+    case 404:
+    case 410:
+      return 'not-found';
+    // 0 is no answer at all: the request never reached a server that replied.
+    case 0:
+    case 502:
+    case 503:
+      return 'unavailable';
+    case 408:
+    case 504:
+      return 'slow';
+    case 400:
+    case 413:
+    case 415:
+      return 'not-accepted';
+    default:
+      return 'failed';
+  }
+}

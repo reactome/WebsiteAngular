@@ -75,6 +75,7 @@ yarn.lock
 # Playwright
 /test-results/
 /playwright-report/
+/playwright-report-accessibility/
 /playwright/.cache/
 projects/website-angular/content-dist/
 
