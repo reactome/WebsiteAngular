@@ -71,7 +71,7 @@
                             @if (interaction.evidenceURL) {
                               <a [href]="interaction.evidenceURL" target="_blank" rel="noopener" class="evidence-link">
                                 {{ interaction.evidenceCount }} pieces of evidence
-                                <span class="material-symbols-rounded">open_in_new</span>
+                                <span aria-hidden="true" class="material-symbols-rounded">open_in_new</span>
                               </a>
                             } @else {
                               {{ interaction.evidenceCount }}

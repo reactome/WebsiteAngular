@@ -275,6 +275,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Previous sample"
+                      aria-label="Previous sample"
                       (click)="previousProfile()"
                       [disabled]="isFirstProfile()"
                     >
@@ -286,6 +287,7 @@
                       class="primary"
                       (click)="toggleIterate()"
                       [matTooltip]="interval ? 'Pause samples' : 'Play samples'"
+                      [attr.aria-label]="interval ? 'Pause samples' : 'Play samples'"
                     >
                       <mat-icon [fontIcon]="interval ? 'pause' : 'play_arrow'"></mat-icon>
                     </button>
@@ -294,6 +296,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Next sample"
+                      aria-label="Next sample"
                       (click)="nextProfile()"
                       [disabled]="isLastProfile()"
                     >
@@ -304,6 +307,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Set sample display duration"
+                      aria-label="Set sample display duration"
                       [matMenuTriggerFor]="speed"
                     >
                       <mat-icon>speed</mat-icon>
@@ -313,7 +317,14 @@
               }
 
               @if (analysis.result()) {
-                <button type="button" class="error" mat-ripple (click)="clear()" matTooltip="Clear analysis">
+                <button
+                  type="button"
+                  class="error"
+                  mat-ripple
+                  (click)="clear()"
+                  matTooltip="Clear analysis"
+                  aria-label="Clear analysis"
+                >
                   <mat-icon>close</mat-icon>
                 </button>
               }
@@ -675,7 +686,6 @@
         tabindex="0"
         [attr.aria-expanded]="visibility.species"
         aria-controls="species-panel"
-        aria-label="Choose a species"
         (click)="toggleVisibility('species')"
         (keydown.enter)="toggleVisibility('species')"
         (keydown.space)="toggleVisibility('species'); $event.preventDefault()"

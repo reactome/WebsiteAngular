@@ -14,7 +14,7 @@
       } @else {
         @for (crumb of breadcrumbs; track crumb.link) {
           <li class="breadcrumb-item">
-            <mat-icon class="breadcrumb-separator material-symbols-outlined">chevron_right</mat-icon>
+            <mat-icon class="breadcrumb-separator material-symbols-outlined" aria-hidden="true">chevron_right</mat-icon>
             <a [routerLink]="crumb.link" [queryParams]="crumb.queryParams" class="breadcrumb-link">{{ crumb.label }}</a>
           </li>
         }

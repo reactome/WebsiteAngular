@@ -11,6 +11,8 @@ import { DESKTOP, PHONES, expectNoOverflow, phone } from './support/phone';
 // the hierarchy is the panel beside the diagram, as before.
 
 const LOAD = 90_000;
+/** The species chooser, named by the words it shows: "Species" and the species. */
+const SPECIES = /^Species\s/;
 /** Cell Cycle Checkpoints: a diagram, under Cell Cycle. */
 const DIAGRAM = 'R-HSA-69620';
 /**
@@ -106,13 +108,12 @@ for (const { name: screen, use } of PHONES) {
       await expect(page.locator('.drawer-scrim')).toBeVisible();
 
       // The species, a close button and the search.
-      await expect(drawer(page).getByRole('button', { name: 'Choose a species' })).toContainText(
-        'H. sapiens'
-      );
+      // Named by what it shows, the species chosen (WCAG 2.5.3, label in name).
+      await expect(drawer(page).getByRole('button', { name: SPECIES })).toContainText('H. sapiens');
       // Inside the drawer, on the narrowest phone too.
-      for (const name of ['Choose a species', 'Choose an interactor overlay']) {
+      for (const name of [SPECIES, 'Choose an interactor overlay']) {
         const control = await boxOf(drawer(page).getByRole('button', { name }));
-        expect(control.x + control.width, `${name} inside the drawer`).toBeLessThanOrEqual(
+        expect(control.x + control.width, `${String(name)} inside the drawer`).toBeLessThanOrEqual(
           box.x + box.width
         );
       }
@@ -145,7 +146,7 @@ for (const { name: screen, use } of PHONES) {
       }
 
       // Escape in the species' panel closes that panel, and then the drawer.
-      const species = drawer(page).getByRole('button', { name: 'Choose a species' });
+      const species = drawer(page).getByRole('button', { name: SPECIES });
       await species.focus();
       await page.keyboard.press('Enter');
       await expect(species).toHaveAttribute('aria-expanded', 'true');

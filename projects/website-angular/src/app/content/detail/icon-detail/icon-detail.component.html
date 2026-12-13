@@ -16,23 +16,23 @@
               <dd>
                 @if (getPngUrl(); as png) {
                   <a class="download-link" [href]="png" download="{{ icon()!.name }}.png" title="Click to download PNG">
-                    <span class="material-symbols-rounded">download</span>
+                    <span aria-hidden="true" class="material-symbols-rounded">download</span>
                     PNG
                   </a>
                 }
                 @if (getSvgUrl(); as svg) {
                   <a class="download-link" [href]="svg" download="{{ icon()!.name }}.svg" title="Click to download SVG">
-                    <span class="material-symbols-rounded">download</span>
+                    <span aria-hidden="true" class="material-symbols-rounded">download</span>
                     SVG
                   </a>
                 }
               </dd>
-              <div class="icon-preview">
+              <dd class="icon-preview">
                 @if (getSvgUrl(); as svg) {
                   <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
                   <img [src]="svg" [alt]="icon()!.name" />
                 }
-              </div>
+              </dd>
             </div>
             <div class="summary-row">
               @if (icon()!.iconCategories?.length) {
@@ -52,38 +52,38 @@
             </div>
             <div class="summary-row">
               @if (icon()!.iconCuratorName) {
-                <div class="credit-item">
-                  <span class="credit-label">Curator</span>
+                <dt>Curator</dt>
+                <dd class="credit-item">
                   @if (icon()!.iconCuratorOrcidId) {
                     <a [href]="'https://orcid.org/' + icon()!.iconCuratorOrcidId" target="_blank" rel="noopener">
                       {{ icon()!.iconCuratorName }}
-                      <span class="material-symbols-rounded">open_in_new</span>
+                      <span aria-hidden="true" class="material-symbols-rounded">open_in_new</span>
                     </a>
                   } @else {
                     <span>{{ icon()!.iconCuratorName }}</span>
                   }
-                </div>
+                </dd>
               }
             </div>
             <div class="summary-row">
               @if (icon()!.iconDesignerName) {
-                <div class="credit-item">
-                  <span class="credit-label">Designer</span>
+                <dt>Designer</dt>
+                <dd class="credit-item">
                   @if (icon()!.iconDesignerUrl) {
                     <a [href]="icon()!.iconDesignerUrl" target="_blank" rel="noopener">
                       {{ icon()!.iconDesignerName }}
-                      <span class="material-symbols-rounded">open_in_new</span>
+                      <span aria-hidden="true" class="material-symbols-rounded">open_in_new</span>
                     </a>
                   } @else {
                     <span>{{ icon()!.iconDesignerName }}</span>
                   }
-                </div>
+                </dd>
               }
             </div>
             <div class="summary-row">
               @if (getUniProtReferences().length) {
                 <dt>External References</dt>
-                <div class="references">
+                <dd class="references">
                   @for (ref of getUniProtReferences(); track ref) {
                     <a
                       [href]="'https://www.uniprot.org/uniprot/' + ref"
@@ -92,16 +92,16 @@
                       class="ref-link"
                     >
                       UniProt: {{ ref }}
-                      <span class="material-symbols-rounded">open_in_new</span>
+                      <span aria-hidden="true" class="material-symbols-rounded">open_in_new</span>
                     </a>
                   }
-                </div>
+                </dd>
               }
             </div>
             <div class="summary-row">
               @if (icon()!.iconPhysicalEntities?.length) {
                 <dt>Physical Entities ({{ icon()!.iconPhysicalEntities?.length }})</dt>
-                <div class="table-wrapper">
+                <dd class="table-wrapper">
                   <table class="entities-table">
                     <thead>
                       <tr>
@@ -126,7 +126,7 @@
                       }
                     </tbody>
                   </table>
-                </div>
+                </dd>
               }
             </div>
           </dl>

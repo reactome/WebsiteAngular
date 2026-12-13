@@ -26,227 +26,53 @@
       "link-name": "the 3D structure viewer's logo link, unnamed; counted only when the viewer has drawn before the check runs"
     }
   },
-  "documentation": {
-    "desktop-dark": {
-      "frame-title": 1
-    },
-    "desktop-light": {
-      "frame-title": 1
-    },
-    "phone-dark": {
-      "frame-title": 1
-    },
-    "phone-light": {
-      "frame-title": 1
-    }
-  },
-  "icon-detail": {
-    "desktop-dark": {
-      "definition-list": 1
-    },
-    "desktop-light": {
-      "definition-list": 1
-    },
-    "phone-dark": {
-      "definition-list": 1
-    },
-    "phone-light": {
-      "definition-list": 1
-    }
-  },
-  "pb-analysis-qualitative": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
   "pb-analysis-qualitative-options": {
     "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 2
     },
     "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 2
-    }
-  },
-  "pb-analysis-quantitative": {
-    "desktop-dark": {
-      "button-name": 1,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "button-name": 1,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
     }
   },
   "pb-analysis-result": {
     "desktop-dark": {
-      "button-name": 2,
       "color-contrast": 2,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "nested-interactive": 1
     },
     "desktop-light": {
-      "button-name": 2,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "nested-interactive": 1
     },
     "phone-dark": {
       "color-contrast": 2
     }
   },
-  "pb-analysis-species": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
-  "pb-analysis-tissue": {
-    "desktop-dark": {
-      "button-name": 2,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "button-name": 2,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
-  "pb-diagram": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "phone-dark": {
-      "label-content-name-mismatch": 1
-    },
-    "phone-light": {
-      "label-content-name-mismatch": 1
-    }
-  },
-  "pb-illustration": {
-    "desktop-dark": {
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "label-content-name-mismatch": 1
-    }
-  },
-  "pb-interactors": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
   "pb-reacfoam": {
     "desktop-dark": {
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
     },
     "desktop-light": {
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
     },
     "phone-dark": {
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
     },
     "phone-light": {
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
-    }
-  },
-  "pb-tab-details": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
     }
   },
   "pb-tab-download": {
     "desktop-dark": {
-      "color-contrast": 5,
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
+      "color-contrast": 5
     },
     "phone-dark": {
       "color-contrast": 5
     }
   },
-  "pb-tab-expression": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
   "pb-tab-info": {
     "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
     },
     "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1,
       "scrollable-region-focusable": 1
     },
     "phone-dark": {
@@ -254,46 +80,6 @@
     },
     "phone-light": {
       "scrollable-region-focusable": 1
-    }
-  },
-  "pb-tab-molecule": {
-    "desktop-dark": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    },
-    "desktop-light": {
-      "image-alt": 1,
-      "label": 1,
-      "label-content-name-mismatch": 1
-    }
-  },
-  "release-calendar": {
-    "desktop-dark": {
-      "label-content-name-mismatch": 41
-    },
-    "desktop-light": {
-      "label-content-name-mismatch": 41
-    },
-    "phone-dark": {
-      "label-content-name-mismatch": 41
-    },
-    "phone-light": {
-      "label-content-name-mismatch": 41
-    }
-  },
-  "spotlight-list": {
-    "desktop-dark": {
-      "link-name": 1
-    },
-    "desktop-light": {
-      "link-name": 1
-    },
-    "phone-dark": {
-      "link-name": 1
-    },
-    "phone-light": {
-      "link-name": 1
     }
   }
 }

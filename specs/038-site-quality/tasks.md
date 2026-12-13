@@ -82,9 +82,13 @@ sees has changed. Everything below waits for the release.
       spacing, within the type scale. (#1354: target-size 6,636 elements to 0;
       the footer, the details' shared parts, the schema tree, the contributors'
       letter chips; by height and padding, no type or colour changed)
-- [ ] T008 [P] [US1] [after] Names and labels: controls and images the check lists
+- [x] T008 [P] [US1] [after] Names and labels: controls and images the check lists
       as nameless (`button-name`, `link-name`, `image-alt`, `aria-*-name`,
-      `label`), across the website and the Pathway Browser.
+      `label`), across the website and the Pathway Browser. (#1355:
+      label-content-name-mismatch 198, image-alt 26, label 26, button-name 10,
+      frame-title 4 and definition-list 4 to 0, link-name 6 to 2; the 2 left
+      are the 3D viewer's logo link, third-party, listed with its reason;
+      decorative icon ligatures hidden from screen readers)
 - [ ] T009 [P] [US1] [after] [all pages] Contrast, light theme
       (`color-contrast`, `link-in-text-block`): links in running text told apart by
       more than colour (an underline), and the colours the check lists.

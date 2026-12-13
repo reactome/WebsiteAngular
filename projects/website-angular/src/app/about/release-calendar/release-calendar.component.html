@@ -36,8 +36,10 @@
                     [class.latest]="isLatest(release)"
                     [class.future]="!isPast(release)"
                     [routerLink]="['/about/news', release.announcement]"
-                    [attr.aria-label]="'Release notes for v' + release.version"
                   >
+                    <!-- In words, not in an aria-label: a name that leaves out the
+                         card's visible words fails WCAG 2.5.3 (label in name). -->
+                    <span class="visually-hidden">Release notes:</span>
                     <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: release }" />
                   </a>
                 } @else {

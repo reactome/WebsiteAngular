@@ -7,7 +7,7 @@
     <!-- Search bar -->
     <div class="search-bar">
       <div class="search-input-wrapper">
-        <span class="material-symbols-rounded search-icon">search</span>
+        <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
         <input
           type="text"
           placeholder="Search by name or ORCID..."
@@ -15,8 +15,8 @@
           (input)="onSearchInput($event)"
         />
         @if (searchQuery) {
-          <button type="button" class="clear-btn" (click)="clearSearch()">
-            <span class="material-symbols-rounded">close</span>
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clearSearch()">
+            <span aria-hidden="true" class="material-symbols-rounded">close</span>
           </button>
         }
       </div>
@@ -65,7 +65,7 @@
     @if (!loading && !failure) {
       @if (filteredContributors.length === 0) {
         <div class="empty-state">
-          <span class="material-symbols-rounded">search_off</span>
+          <span aria-hidden="true" class="material-symbols-rounded">search_off</span>
           <p>No contributors found.</p>
         </div>
       } @else {
@@ -75,24 +75,34 @@
               <tr>
                 <th class="col-name sortable" (click)="toggleSort('displayName')">
                   Name
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('displayName') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('displayName')
+                  }}</span>
                 </th>
                 <th class="col-orcid">ORCID</th>
                 <th class="col-num sortable" (click)="toggleSort('authoredPathways')">
                   Authored Pathways
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('authoredPathways') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('authoredPathways')
+                  }}</span>
                 </th>
                 <th class="col-num sortable" (click)="toggleSort('reviewedPathways')">
                   Reviewed Pathways
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('reviewedPathways') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('reviewedPathways')
+                  }}</span>
                 </th>
                 <th class="col-num sortable" (click)="toggleSort('authoredReactions')">
                   Authored Reactions
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('authoredReactions') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('authoredReactions')
+                  }}</span>
                 </th>
                 <th class="col-num sortable" (click)="toggleSort('reviewedReactions')">
                   Reviewed Reactions
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('reviewedReactions') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('reviewedReactions')
+                  }}</span>
                 </th>
               </tr>
             </thead>
@@ -122,13 +132,13 @@
         @if (maxPage > 1) {
           <div class="pagination">
             <button type="button" class="page-btn" [disabled]="currentPage <= 1" (click)="prevPage()">
-              <span class="material-symbols-rounded">chevron_left</span>
+              <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span>
               Previous
             </button>
             <span class="page-info">Page {{ currentPage }} of {{ maxPage }}</span>
             <button type="button" class="page-btn" [disabled]="currentPage >= maxPage" (click)="nextPage()">
               Next
-              <span class="material-symbols-rounded">chevron_right</span>
+              <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span>
             </button>
           </div>
         }

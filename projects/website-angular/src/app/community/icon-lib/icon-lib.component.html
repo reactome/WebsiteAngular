@@ -16,7 +16,7 @@
     <!-- Search bar -->
     <div class="search-bar">
       <div class="search-input-wrapper">
-        <span class="material-symbols-rounded search-icon">search</span>
+        <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
         <input
           type="text"
           placeholder="Search icons..."
@@ -25,8 +25,8 @@
           (keydown)="onSearchKeydown($event)"
         />
         @if (searchQuery) {
-          <button type="button" class="clear-btn" (click)="searchQuery = ''; clearFilters()">
-            <span class="material-symbols-rounded">close</span>
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="searchQuery = ''; clearFilters()">
+            <span aria-hidden="true" class="material-symbols-rounded">close</span>
           </button>
         }
       </div>
@@ -82,7 +82,7 @@
     @if (view === 'grid' && !loading && !failure) {
       @if (icons.length === 0) {
         <div class="empty-state">
-          <span class="material-symbols-rounded">image_not_supported</span>
+          <span aria-hidden="true" class="material-symbols-rounded">image_not_supported</span>
           <p>No icons found.</p>
         </div>
       }
@@ -112,13 +112,13 @@
       @if (maxPage > 1) {
         <div class="pagination">
           <button type="button" class="page-btn" [disabled]="currentPage <= 1" (click)="prevPage()">
-            <span class="material-symbols-rounded">chevron_left</span>
+            <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span>
             Previous
           </button>
           <span class="page-info">Page {{ currentPage }} of {{ maxPage }}</span>
           <button type="button" class="page-btn" [disabled]="currentPage >= maxPage" (click)="nextPage()">
             Next
-            <span class="material-symbols-rounded">chevron_right</span>
+            <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span>
           </button>
         </div>
       }
@@ -128,7 +128,7 @@
     @if (view === 'detail') {
       <div class="detail-header">
         <button type="button" class="back-btn" (click)="backToGrid()">
-          <span class="material-symbols-rounded">arrow_back</span>
+          <span aria-hidden="true" class="material-symbols-rounded">arrow_back</span>
           Back to Icons
         </button>
       </div>
@@ -183,7 +183,7 @@
                         @if (ref.url) {
                           <a class="ref-link" [href]="ref.url" target="_blank" rel="noopener">
                             {{ ref.id }}
-                            <span class="material-symbols-rounded external-icon">open_in_new</span>
+                            <span aria-hidden="true" class="material-symbols-rounded external-icon">open_in_new</span>
                           </a>
                         } @else {
                           <span class="ref-id">{{ ref.id }}</span>
@@ -202,7 +202,7 @@
                   @for (ehld of selectedIcon.iconEhlds; track ehld) {
                     <a class="ehld-link" [href]="'/PathwayBrowser/#/' + ehld" target="_blank" rel="noopener">
                       {{ ehld }}
-                      <span class="material-symbols-rounded external-icon">open_in_new</span>
+                      <span aria-hidden="true" class="material-symbols-rounded external-icon">open_in_new</span>
                     </a>
                   }
                 </div>
@@ -214,12 +214,12 @@
               <div class="download-buttons">
                 @if (iconSvgUrl(selectedIcon); as svg) {
                   <a class="download-btn" [href]="svg" target="_blank" rel="noopener" download>
-                    <span class="material-symbols-rounded">download</span>
+                    <span aria-hidden="true" class="material-symbols-rounded">download</span>
                     Download SVG
                   </a>
                 }
                 <a class="download-btn" [href]="iconPngUrl(selectedIcon)" download>
-                  <span class="material-symbols-rounded">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded">download</span>
                   Download PNG
                 </a>
               </div>
