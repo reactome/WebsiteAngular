@@ -166,7 +166,7 @@ public site; 404 for non-pages.
       stand-in download site, and `serve-prod.spec.ts` by what each crawler may
       fetch; both seen failing on main's files. Register rows in
       `documentation/declared-differences.md`. Before the release, because
-      reactome.org's sitemap and robots rules would otherwise go at the move. (#PR)
+      reactome.org's sitemap and robots rules would otherwise go at the move. (#1341)
 
 ## Phase 5: User Story 3 - When something goes wrong (Priority: P3)
 
