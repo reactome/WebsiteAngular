@@ -164,7 +164,6 @@ test.describe('A detail page', () => {
   test.describe.configure({ timeout: 3 * 60_000 });
 
   test('names the kind and the id of an object that does not exist', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     const answered = page.waitForResponse(enhanced(MISSING), { timeout: LOAD });
     await page.goto(`/content/detail/${MISSING}`);
     await answered;
@@ -179,7 +178,6 @@ test.describe('A detail page', () => {
     test(`says the content service is ${expected} when it answers ${failure}, not "not found"`, async ({
       page,
     }) => {
-      test.fail(true, 'T025 removes this mark');
       const reached = await fail(page, enhanced(PATHWAY), failure);
       await page.goto(`/content/detail/${PATHWAY}`);
       await reached();
@@ -198,7 +196,6 @@ test.describe('A detail page', () => {
   });
 
   test('names a contributor that does not exist', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     const reached = await fail(page, new RegExp(`/data/person/${PERSON}(\\?|$)`), 404);
     await page.goto(`/content/detail/person/${PERSON}`);
     await reached();
@@ -206,7 +203,6 @@ test.describe('A detail page', () => {
   });
 
   test('says the service is unavailable when a contributor cannot be loaded', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     const reached = await fail(page, new RegExp(`/data/person/${PERSON}(\\?|$)`), 503);
     await page.goto(`/content/detail/person/${PERSON}`);
     await reached();
@@ -214,7 +210,6 @@ test.describe('A detail page', () => {
   });
 
   test('names an interactor that does not exist', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     const answered = page.waitForResponse(new RegExp(`/molecule/${UNKNOWN_INTERACTOR}/`), {
       timeout: LOAD,
     });
@@ -224,7 +219,6 @@ test.describe('A detail page', () => {
   });
 
   test('says the service is unavailable when an interactor cannot be loaded', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     // UniProt, asked only for synonyms, never answers: not the failure here.
     await page.route(/rest\.uniprot\.org/, () => {});
     const reached = await fail(page, new RegExp(`/molecule/${INTERACTOR}/`), 503);
@@ -234,7 +228,6 @@ test.describe('A detail page', () => {
   });
 
   test('names an icon that does not exist', async ({ page }) => {
-    test.fail(true, 'T025 removes this mark');
     const answered = page.waitForResponse(new RegExp(`/search/icon/${MISSING_ICON}(\\?|$)`), {
       timeout: LOAD,
     });
@@ -246,12 +239,29 @@ test.describe('A detail page', () => {
   test('says the service is unavailable when an icon cannot be loaded, not "not found"', async ({
     page,
   }) => {
-    test.fail(true, 'T025 removes this mark');
     const reached = await fail(page, new RegExp(`/search/icon/${ICON}(\\?|$)`), 503);
     await page.goto(`/content/detail/icon/${ICON}`);
     await reached();
     await expectUnavailable(main(page));
     await expect(main(page)).not.toContainText(/not found/i);
+  });
+
+  test('asks again in place when Try again is pressed', async ({ page }) => {
+    // The first request fails; the second, the one Try again makes, is answered.
+    let failed = false;
+    await page.route(new RegExp(`/search/icon/${ICON}(\\?|$)`), async (route) => {
+      if (failed) return route.fallback();
+      failed = true;
+      await route.fulfill({ status: 503, contentType: 'application/json', body: '{}' });
+    });
+    await page.goto(`/content/detail/icon/${ICON}`);
+    const message = await expectUnavailable(main(page));
+    // A reload would lose this.
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await message.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.icon-summary h1')).toBeVisible({ timeout: LOAD });
+    await expect(main(page).getByRole('alert')).toHaveCount(0);
+    expect(await page.evaluate(() => 'stayed' in window)).toBe(true);
   });
 });
 

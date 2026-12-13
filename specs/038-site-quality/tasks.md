@@ -188,9 +188,9 @@ public site; 404 for non-pages.
       Write `e2e/state-messages.spec.ts` with every state of research R6, each
       failure simulated, expected to fail on today's code where its words change
       (marked `test.fail` until its task lands, each removed by that task). **Done (#1342)**.
-- [ ] T025 [P] [US3] [after] Detail pages (pathway, interactor, person, icon):
+- [x] T025 [P] [US3] [after] Detail pages (pathway, interactor, person, icon):
       `not-found` names the kind and the id and offers a search; `unavailable` and
-      `slow` replace "Entity not found" for service failures.
+      `slow` replace "Entity not found" for service failures. **Done (#1346)**.
 - [ ] T026 [P] [US3] [after] The Pathway Browser: pathway not found, load failed,
       the diagram and illustration failures, the analysis form's failures (keeping
       `describeAnalysisFailure`'s specific reasons for `not-accepted`), and the

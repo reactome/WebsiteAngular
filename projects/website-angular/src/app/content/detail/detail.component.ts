@@ -14,13 +14,15 @@ import { DOCUMENT } from '@angular/common';
 import { CdkCopyToClipboard, Clipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../utils/page-title';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer } from '@angular/platform-browser';
 import { MatIcon, MatIconRegistry } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { catchError, EMPTY, filter, map, of, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, map, merge, of, Subject, switchMap, tap } from 'rxjs';
 
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { SidebarComponent } from '../../sidebar/sidebar.component';
@@ -66,6 +68,7 @@ const COPIED_FOR = 2000;
     SidebarComponent,
     MatIcon,
     CdkCopyToClipboard,
+    StateMessageComponent,
   ],
   providers: [
     { provide: UrlStateService, useClass: DetailUrlState },
@@ -94,7 +97,19 @@ export class DetailComponent implements OnInit {
   private title = inject(Title);
   readonly obj = signal<SelectableObject | undefined>(undefined);
   readonly loading = signal(true);
-  readonly error = signal(false);
+  /**
+   * Why there is nothing to show: no object with this id, or a service that
+   * failed to say (research R6: "Entity not found" stood for both).
+   */
+  readonly failure = signal<FailureClass | undefined>(undefined);
+  /** The id asked for, named when there is no such object. */
+  readonly askedId = signal('');
+  /** "Try again": the same id asked for again, in place. */
+  private readonly retries = new Subject<void>();
+
+  retry() {
+    this.retries.next();
+  }
 
   // Read the embedded description-tab so we can mirror its section TOC
   // into the left sidebar.
@@ -288,28 +303,33 @@ export class DetailComponent implements OnInit {
     // and would otherwise never re-fetch. switchMap drops the answer for an
     // address the reader has already left: a slow object arriving late would
     // otherwise replace the one on show, and move the address back to it.
-    this.route.paramMap
+    const ids = this.route.paramMap.pipe(
+      map((params) => params.get('id')),
+      // The address was just moved to the stable id of the object on show
+      // (keepStableAddress): nothing new to fetch.
+      filter((id) => !id || id !== this.obj()?.stId)
+    );
+    merge(ids, this.retries.pipe(map(() => this.askedId() || null)))
       .pipe(
-        map((params) => params.get('id')),
-        // The address was just moved to the stable id of the object on show
-        // (keepStableAddress): nothing new to fetch.
-        filter((id) => !id || id !== this.obj()?.stId),
         tap((id) => {
+          this.askedId.set(id ?? '');
           this.loading.set(!!id);
-          this.error.set(!id);
+          this.failure.set(id ? undefined : 'not-found');
           this.obj.set(undefined);
         }),
         switchMap((id) =>
           id
             ? this.detailDataService.fetchEnhancedData<SelectableObject>(id).pipe(
-                map((data) => ({ id, data })),
-                catchError(() => of({ id, data: undefined }))
+                map((data) => ({ id, data, failure: undefined })),
+                catchError((error: unknown) =>
+                  of({ id, data: undefined, failure: classifyFailure(error) })
+                )
               )
             : EMPTY
         ),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(({ id, data }) => {
+      .subscribe(({ id, data, failure }) => {
         if (data) {
           this.obj.set(data);
           // "Apoptosis (R-HSA-109581) · Reactome": what is on show, and its id
@@ -319,8 +339,10 @@ export class DetailComponent implements OnInit {
           this.dataState.selectedElement.set(data);
           this.keepStableAddress(id, data);
         } else {
-          this.error.set(true);
-          this.title.setTitle(pageTitle('Not found'));
+          // An answer of nothing is the service saying there is no such object.
+          const why = failure ?? 'not-found';
+          this.failure.set(why);
+          this.title.setTitle(pageTitle(why === 'not-found' ? 'Not found' : 'Not available'));
         }
         this.loading.set(false);
       });
