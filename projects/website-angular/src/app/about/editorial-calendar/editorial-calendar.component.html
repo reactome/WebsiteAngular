@@ -28,7 +28,8 @@
           Current Release
           <span class="count">{{ currentEntries.length }}</span>
         </h2>
-        <div class="table-wrapper">
+        <!-- Focusable, so a keyboard can scroll it sideways on a phone (spec 038, T011). -->
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Current release">
           <table>
             <thead>
               <tr>
@@ -64,7 +65,7 @@
           Next Release
           <span class="count">{{ pipelineEntries.length }}</span>
         </h2>
-        <div class="table-wrapper">
+        <div class="table-wrapper" tabindex="0" role="region" aria-label="Next release">
           <table>
             <thead>
               <tr>

@@ -151,6 +151,18 @@
           state-layer-size: 36px,
         )
       );
+
+      // Its focus ring round the circle, over the bar, in the bar's own text
+      // colour: inside the circle, in the primary colour, it was the bar's
+      // colour beside the bar (spec 038, T011).
+      --mat-focus-indicator-border-color: light-dark(
+        var(--on-primary),
+        var(--on-primary-container)
+      );
+
+      ::ng-deep .mat-focus-indicator::before {
+        margin: -5px;
+      }
     }
 
     #dark-toggle {
@@ -644,6 +656,14 @@
 
     &:hover {
       background: color-mix(in oklch, currentColor 5%, var(--surface)) !important;
+    }
+
+    // A ring inside the pill, on its own background: outside it, the browser's
+    // ring fell on the group's grey edge and the bar, under 3:1 in the dark
+    // theme (spec 038, T011).
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -4px;
     }
 
     mat-icon {

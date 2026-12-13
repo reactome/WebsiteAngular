@@ -166,6 +166,11 @@ $menu-tint: color-mix(in srgb, var(--primary) 10%, transparent);
     opacity: 1;
     visibility: visible;
     transform: translateY(0);
+    // Visible at once, though it still fades in: a menu opened from the
+    // keyboard gives its first link the focus as it opens (spec 038, T011).
+    transition:
+      opacity 0.15s ease,
+      transform 0.15s ease;
   }
 
   // The gap between the top link and its menu still counts as the menu, so

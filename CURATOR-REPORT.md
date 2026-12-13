@@ -496,6 +496,16 @@ controls could not be focused or activated without a mouse, and were announced t
 a screen reader as nothing at all. Both are operable now — Tab to them, Enter or
 Space to open, Escape to close — and closing returns you to where you were.
 
+**The menus, the pathway tree and the analysis form work from the keyboard**
+(spec 038). The header's menus opened only under a mouse; now the down arrow or
+Space opens one at its first page, the arrows move through it and Escape closes
+it. The pathway tree is one Tab stop, not two for every pathway: the arrows move
+through it and open and close a branch (a branch opened for the first time also
+shows its pathway, as the arrow beside it does with a mouse), and Enter shows a
+pathway or a reaction. Escape closes the analysis form, and while it is closed
+its fields no longer take the focus out of sight. Wherever the keyboard is, a
+clear ring shows it, in the light theme and the dark.
+
 **"Add overlay resource" now works, and keeps your data.** The button labelled
 Close did nothing at all -- a Material directive was missing, so the attribute
 sat inert and only Escape or a click outside would close the dialog. A rejected
