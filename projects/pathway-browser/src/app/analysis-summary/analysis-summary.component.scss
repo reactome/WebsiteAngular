@@ -206,6 +206,12 @@ h3 {
   color: white;
 }
 
+// White on the dark theme's lighter purple is 3.8:1; the surface's dark, 4.9:1
+// (spec 038, T010).
+:host-context(.dark) .ask:hover {
+  color: var(--surface);
+}
+
 // Sits under the button it qualifies, and reads as information rather than as a
 // warning: this is what pressing the button does, not a hazard notice.
 .pre-disclosure {

@@ -100,8 +100,15 @@ sees has changed. Everything below waits for the release.
       (about 750 light elements): subdued text drawn by `opacity` on the
       collaboration, resources and two calendar pages and the icon library's
       details, and the search answer's "Ask" label on its gradient.
-- [ ] T010 [P] [US1] [after] [all pages] Contrast, dark theme: the same rules in
-      the dark views.
+- [x] T010 [P] [US1] [after] [all pages] Contrast, dark theme: the same rules in
+      the dark views. (#1359: `color-contrast` dark 3,112 elements to 0, light
+      still 0. The API pages, 3,098 of them: Swagger UI's own dark theme
+      (`html.dark-mode`) follows the site's while the page is open, its panel
+      left transparent on the site's dark page; the Pathway Browser's purple
+      (`--tertiary-contrast-3`, dark) a shade lighter, with the surface's dark,
+      not white or Material's teal, as text on it: the analysis summary's "Ask"
+      and the download buttons. What axe leaves undecided (text over a
+      picture or faded by `opacity`) is counted, not held: T013's, with T009's.)
 - [ ] T011 [US1] [after] Keyboard and focus: the keyboard test's known gaps, and
       the check's `nested-interactive`, `scrollable-region-focusable` and
       focus-order problems (the API pages' 126 nested controls, research R2).
