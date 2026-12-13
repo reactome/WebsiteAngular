@@ -145,14 +145,28 @@ public site; 404 for non-pages.
       server treats as pages are held to `app.routes.ts` by a test. Prove it fails
       with a route removed from the server's list. Check the e2e suite's addresses
       all still answer 200.
-- [ ] T022 [US2] [after] The sitemap (contracts/head.md): `tools/site-head/sitemap.ts`
-      builds it at server start on `SITE_PROFILE=production` only (404 elsewhere),
-      from the content index and the events hierarchy of the species covered; the
-      robots file gains its `Sitemap` line. Unit test the split and that no database
-      id appears; check every address in a sample of 200 answers 200 on the beta site.
+- [ ] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
+      `tools/site-head/sitemap.ts` builds `/sitemap-pages.txt` at server start on
+      `SITE_PROFILE=production` only (404 elsewhere), from the content index and the
+      routes with a fixed title; the robots file gains its second `Sitemap` line. The
+      release's own sitemaps are T033's. Unit test that no database id appears;
+      check every address answers 200 on the beta site.
 - [ ] T023 [US2] [after] Walk quickstart §3's first three items on the public
       site and record the outcomes here (no host names). The search-console step is
       for whoever holds those accounts.
+
+- [x] T033 [US2] [before] The release's sitemaps and production's robots file
+      (decided 13 Dec 2026): nginx serves `/sitemapindex.xml` and
+      `/sitemap/sitemap_<n>.txt.gz` from the download site's `<release>/sitemap/`
+      folder for the release the server names, through `/download/`'s location;
+      anything else under `/sitemap/` a 404, never the site's page. Production's
+      robots file becomes the old site's rules that still mean something, the
+      ContentService allowed but for its costly corners, Bing let in, and the
+      release's `Sitemap` line. Tests: `deploy/nginx/test-config.sh` against a
+      stand-in download site, and `serve-prod.spec.ts` by what each crawler may
+      fetch; both seen failing on main's files. Register rows in
+      `documentation/declared-differences.md`. Before the release, because
+      reactome.org's sitemap and robots rules would otherwise go at the move. (#PR)
 
 ## Phase 5: User Story 3 - When something goes wrong (Priority: P3)
 
@@ -197,7 +211,7 @@ public site; 404 for non-pages.
 - T002 → T003 (only if needed).
 - T004 → T005 → T006 → T007–T013 (the fixes lower the list the check holds).
 - T014 → T020 (the picture's source); T015, T016 → T017 → T018, T019, T020, T021, T022 → T023.
-- T003 → T022 (the robots file's `Sitemap` line).
+- T003 → T033 → T022 (the robots file's `Sitemap` lines).
 - T024 → T025–T030; T029 after T025–T027 (it adds to the same pages).
 - The three stories are independent of each other once Phase 2 is in, except that
   the state messages (US3) join the accessibility page list (US1) as they land.
@@ -208,6 +222,7 @@ public site; 404 for non-pages.
 | ------------------------------------------------ | -------------------- |
 | T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032 |
 | T003, only if T002 finds the build's robots file |                      |
+| T033 (the release's sitemaps, the robots rules)  |                      |
 
 ## Parallel opportunities
 
