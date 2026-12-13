@@ -15,7 +15,7 @@
   <cr-flag-banner [notice]="notice()" />
 
   @if (loadFailed() && reportFailure()) {
-    <p class="diagram-error" role="alert">This diagram could not be shown. Please try again later.</p>
+    <p class="diagram-error" role="alert">{{ failureSentence }}</p>
   }
 
   <!-- Loaded on the first right-click: its tabs and trees are most of the

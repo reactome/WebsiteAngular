@@ -545,7 +545,7 @@ test.describe('Illustrations', () => {
     await page.route('**/ehld/R-HSA-109581.svg', (route) => route.fulfill({ status: 404 }));
     await page.goto('/PathwayBrowser/R-HSA-109581');
     await expect(page.locator('cr-ehld [role="alert"]')).toHaveText(
-      'This illustration could not be loaded.',
+      "This illustration couldn't be loaded, so this is incomplete. Try again later.",
       { timeout: 90_000 }
     );
   });
