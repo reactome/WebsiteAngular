@@ -14,6 +14,9 @@
   @if (loading()) {
     <div class="loading-container">
       <mat-spinner diameter="48"></mat-spinner>
+      @if (stillWaiting()) {
+        <app-state-message situation="still-waiting" thing="this page" [level]="1" />
+      }
     </div>
   } @else if (failure(); as situation) {
     <!-- Any kind of object has an address here, and a 404 says nothing of
