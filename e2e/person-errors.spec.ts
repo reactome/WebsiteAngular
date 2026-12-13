@@ -59,22 +59,20 @@ test.describe('The person page', () => {
   test('says a contributor who does not exist was not found', async ({ page }) => {
     await answer(page, person(NO_EVENTS), 404);
     await page.goto(`/content/detail/person/${NO_EVENTS}`);
-    await expect(page.getByRole('heading', { name: 'Person not found' })).toBeVisible({
-      timeout: LOAD,
-    });
+    await expect(
+      page.getByRole('heading', { name: `Reactome has no person ${NO_EVENTS}` })
+    ).toBeVisible({ timeout: LOAD });
   });
 
   test('does not call a contributor it could not load "not found"', async ({ page }) => {
     const thrown = collectThrown(page);
     await answer(page, person(AUTHOR), 500);
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(page.getByRole('heading', { name: "Couldn't load this contributor" })).toBeVisible(
-      {
-        timeout: LOAD,
-      }
-    );
-    await expect(page.getByText('Please try again later.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Person not found' })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Something went wrong loading this contributor' })
+    ).toBeVisible({ timeout: LOAD });
+    await expect(page.getByText('It has been reported. Try again later.')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reactome has no/ })).toHaveCount(0);
     expect(thrown).toEqual([]);
   });
 
