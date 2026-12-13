@@ -12,7 +12,10 @@
  * cannot hide behind a fall elsewhere -- one the base does not list counts
  * from 0, as the per-module checks hold it: --update drops a module at zero,
  * so every typed module is absent from the base's baseline. lint-baseline.json's
- * total and the dead-code total are compared too.
+ * total and the dead-code total are compared too, and so is the accessibility
+ * check's known-problems total (spec 038), which its own check holds per page,
+ * view and rule but which a pull request could otherwise raise with an
+ * allowed rise nobody noticed.
  *
  *   node scripts/check-baseline-totals.mjs [base]    # base defaults to origin/main
  */
@@ -38,7 +41,17 @@ const BASELINES = [
   // is only written alongside them.
   ['lint', 'lint-baseline.json', (json) => sum(Object.values(json.rules))],
   ['dead code', 'dead-code-baseline.json', (json) => json.total],
+  ['accessibility', 'e2e/accessibility/known-problems.json', accessibilityTotal],
 ];
+
+/** Elements over every page, view and rule; a page's `reasons` are not counts. */
+function accessibilityTotal(json) {
+  let total = 0;
+  for (const page of Object.values(json))
+    for (const [view, counts] of Object.entries(page))
+      if (view !== 'reasons') total += sum(Object.values(counts));
+  return total;
+}
 
 function sum(values) {
   return values.reduce((total, n) => total + n, 0);

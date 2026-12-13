@@ -119,6 +119,7 @@
     "@angular-devkit/build-angular": "^21.2.30",
     "@angular/cli": "^21.2.30",
     "@angular/compiler-cli": "^21.2.23",
+    "@axe-core/playwright": "4.14.1",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "1.65.1",
     "@tinacms/cli": "2.7.0",
