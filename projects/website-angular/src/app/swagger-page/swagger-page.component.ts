@@ -4,6 +4,7 @@ import {
   OnDestroy,
   ElementRef,
   PLATFORM_ID,
+  effect,
   inject,
   viewChild,
 } from '@angular/core';
@@ -11,6 +12,7 @@ import { ActivatedRoute } from '@angular/router';
 import { isPlatformBrowser } from '@angular/common';
 import { withReportCheck } from './analysis-description';
 import { withNamedGraphFields } from './content-description';
+import { DarkService } from '../../../../pathway-browser/src/app/services/dark.service';
 
 /** The Swagger UI bundle's global, loaded as a script: the options this page gives it. */
 declare const SwaggerUIBundle: (options: {
@@ -88,6 +90,14 @@ export class SwaggerPageComponent implements AfterViewInit, OnDestroy {
     const platformId = inject(PLATFORM_ID);
 
     this.isBrowser = isPlatformBrowser(platformId);
+    // Swagger UI draws its own dark theme under `html.dark-mode`; without it,
+    // its light theme's dark grey text sat on the site's dark page at 1.5:1
+    // (spec 038, T010). The class follows the site's theme while this page is
+    // open, and goes with it (ngOnDestroy).
+    if (this.isBrowser) {
+      const dark = inject(DarkService);
+      effect(() => document.documentElement.classList.toggle('dark-mode', dark.isDark()));
+    }
     const name: unknown = this.route.snapshot.data['serviceName'];
     this.serviceName = typeof name === 'string' && name !== '' ? name : 'ContentService';
   }
@@ -176,6 +186,7 @@ export class SwaggerPageComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy() {
+    if (this.isBrowser) document.documentElement.classList.remove('dark-mode');
     this.swaggerContainer().nativeElement.innerHTML = '';
   }
 }

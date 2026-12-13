@@ -50,3 +50,11 @@
     background-color: light-dark(#8f6210, #d69e2e);
   }
 }
+
+// Swagger UI's own dark theme (html.dark-mode, set by the component while the
+// site is dark; spec 038, T010) draws its panel in #1c2022, a box lighter than
+// the site's page: left transparent, its colours sit on the site's own dark
+// background, against which they read at AA as well.
+:host-context(html.dark-mode) ::ng-deep .swagger-ui {
+  background: transparent;
+}

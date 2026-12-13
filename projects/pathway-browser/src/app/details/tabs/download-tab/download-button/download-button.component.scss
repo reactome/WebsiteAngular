@@ -10,6 +10,13 @@
   }
 }
 
+// In the dark theme Material's label colour is its primary's dark teal
+// (#003545), 3.5:1 on the purple; the surface's dark reads at 4.9:1 (spec 038,
+// T010). The light theme's white label on its blue is Material's, and passes.
+:host-context(.dark) .button {
+  color: var(--surface);
+}
+
 // While the file is being made. Kept quiet: the spinner and the word are the
 // signal, and a button that changes colour every time someone downloads a
 // figure is noise.
