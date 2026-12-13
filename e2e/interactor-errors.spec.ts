@@ -6,7 +6,7 @@ import { test, expect } from './support/backend';
  *
  * The interactor page said "Interactor not found" whatever went wrong, so a
  * server error read as an accession Reactome has no interactions for. Only a
- * 404 means that.
+ * 404 means that (and a 400, for an address that is no accession at all).
  */
 
 const LOAD = 60_000;
@@ -37,16 +37,17 @@ test.describe('The interactor page', () => {
 
   test('says an accession with no interactions was not found', async ({ page }) => {
     await page.goto(`/content/detail/interactor/${UNKNOWN}`);
-    await expect(page.getByRole('heading', { name: 'Interactor not found' })).toBeVisible({
-      timeout: LOAD,
-    });
+    await expect(
+      page.getByRole('heading', { name: `Reactome has no interactor ${UNKNOWN}` })
+    ).toBeVisible({ timeout: LOAD });
   });
 
   test('says an address that is not an accession was not found', async ({ page }) => {
     // An encoded slash: Tomcat refuses the request outright, and asking again
     // will never help.
     await page.goto(`/content/detail/interactor/${MALFORMED}`);
-    await expect(page.getByRole('heading', { name: 'Interactor not found' })).toBeVisible({
+    // The service's 400 for it: the page's own rule reads it as not found.
+    await expect(page.getByRole('heading', { name: /^Reactome has no interactor / })).toBeVisible({
       timeout: LOAD,
     });
   });
@@ -54,11 +55,13 @@ test.describe('The interactor page', () => {
   test('does not call an interactor it could not load "not found"', async ({ page }) => {
     await failWith(page, interactions(FAILING), 500);
     await page.goto(`/content/detail/interactor/${FAILING}`);
-    await expect(page.getByRole('heading', { name: "Couldn't load this interactor" })).toBeVisible({
-      timeout: LOAD,
-    });
-    await expect(page.getByText('Please try again later.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Interactor not found' })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Something went wrong loading this interactor' })
+    ).toBeVisible({ timeout: LOAD });
+    await expect(
+      page.getByText('Something unexpected happened. Try again in a little while.')
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reactome has no/ })).toHaveCount(0);
   });
 });
 

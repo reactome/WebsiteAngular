@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NgTemplateOutlet } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { catchError, EMPTY, map, merge, type Observable, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, map, merge, type Observable, Subject, switchMap, tap } from 'rxjs';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatIcon } from '@angular/material/icon';
 import { MatIconButton } from '@angular/material/button';
@@ -22,6 +22,8 @@ import {
   CONTENT_DETAIL_PATH,
 } from '../../../../../../pathway-browser/src/environments/environment';
 import { Person, PersonAffiliation, SimpleEvent } from '../../../../model/person.model';
+import { classifyFailure, type FailureClass } from '../../../../utils/failure';
+import { StateMessageComponent } from '../../../shared/state-message/state-message.component';
 
 /** The objects of a list, without the dbIds that stand for objects written earlier in the answer. */
 const objects = <T extends object>(list: (T | number)[] | undefined): T[] =>
@@ -52,6 +54,7 @@ const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && err
     OrcidOutcomeComponent,
     OrcidPanelComponent,
     OrcidJobComponent,
+    StateMessageComponent,
   ],
   templateUrl: './person-detail.component.html',
   styleUrl: './person-detail.component.scss',
@@ -94,8 +97,16 @@ export class PersonDetailComponent implements OnInit {
 
   readonly person = signal<Person | null>(null);
   readonly loading = signal(true);
-  readonly notFound = signal(false);
-  readonly failed = signal(false);
+  /** Why there is no person to show: none with this id, or a service that failed to say. */
+  readonly failure = signal<FailureClass | undefined>(undefined);
+  /** The id asked for, named when there is no such person. */
+  readonly id = signal('');
+  /** "Try again": the same person asked for again, in place. */
+  private readonly retries = new Subject<void>();
+
+  retry() {
+    this.retries.next();
+  }
   readonly contributionsFailed = signal(false);
 
   readonly authoredPathways = signal<SimpleEvent[]>([]);
@@ -113,9 +124,11 @@ export class PersonDetailComponent implements OnInit {
     // paramMap (not snapshot) so navigating between /content/detail/person/A
     // and /content/detail/person/B re-fetches; switchMap so A's answers,
     // arriving late, are dropped rather than drawn over B's.
-    this.route.paramMap
+    merge(
+      this.route.paramMap.pipe(map((params) => params.get('id'))),
+      this.retries.pipe(map(() => this.id() || null))
+    )
       .pipe(
-        map((params) => params.get('id')),
         switchMap((id) => this.load(id)),
         takeUntilDestroyed(this.destroyRef)
       )
@@ -124,8 +137,8 @@ export class PersonDetailComponent implements OnInit {
 
   private load(id: string | null): Observable<unknown> {
     this.person.set(null);
-    this.notFound.set(false);
-    this.failed.set(false);
+    this.id.set(id ?? '');
+    this.failure.set(undefined);
     this.contributionsFailed.set(false);
     this.authoredPathways.set([]);
     this.authoredReactions.set([]);
@@ -134,7 +147,7 @@ export class PersonDetailComponent implements OnInit {
     this.resetSectionExtras();
     if (!id) {
       this.loading.set(false);
-      this.notFound.set(true);
+      this.failure.set('not-found');
       return EMPTY;
     }
     this.loading.set(true);
@@ -146,8 +159,7 @@ export class PersonDetailComponent implements OnInit {
         this.loading.set(false);
       }),
       catchError((error: unknown) => {
-        if (isNotFound(error)) this.notFound.set(true);
-        else this.failed.set(true);
+        this.failure.set(classifyFailure(error));
         this.loading.set(false);
         return EMPTY;
       })
