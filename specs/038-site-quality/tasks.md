@@ -203,10 +203,10 @@ public site; 404 for non-pages.
 - [ ] T029 [US3] [after] Slow services: after 10 s a page still waiting says so
       (contracts/messages.md, "Still waiting"), on the detail page, the Pathway
       Browser and search.
-- [ ] T030 [P] [US3] [after] The list pages' "Unable to load … Please try again
+- [x] T030 [P] [US3] [after] The list pages' "Unable to load … Please try again
       later." (calendars, table of contents, DOIs, contributors, icon library,
       resources, collaboration, schema): the `unavailable` or `failed` message with
-      "Try again".
+      "Try again". **Done (#1350)**.
 
 ## Phase 6: Polish & Cross-Cutting
 
