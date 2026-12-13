@@ -268,7 +268,6 @@ test.describe('The Pathway Browser', () => {
   const view = (page: Page) => page.locator('#view');
 
   test('names a pathway that does not exist, and offers to search for it', async ({ page }) => {
-    test.fail(true, 'T026 removes this mark');
     await page.goto(`/PathwayBrowser/${MISSING}`);
     // Today's words, which name the id: the page has its answer.
     await expect(view(page).locator('.no-diagram')).toBeVisible({ timeout: LOAD });
@@ -276,7 +275,6 @@ test.describe('The Pathway Browser', () => {
   });
 
   test('says the content service is unavailable, never an endless spinner', async ({ page }) => {
-    test.fail(true, 'T026 removes this mark');
     const reached = await fail(page, CONTENT, 503);
     await page.goto(`/PathwayBrowser/${PATHWAY}`);
     await reached();
@@ -295,7 +293,6 @@ test.describe('The Pathway Browser', () => {
     test(`keeps saying the analysis result is unavailable when the service answers ${failure}`, async ({
       page,
     }) => {
-      test.fail(true, 'T026 removes this mark');
       const reached = await fail(page, ANALYSIS, failure);
       await page.goto(`/PathwayBrowser/${PATHWAY}?analysis=${encodeURIComponent(TOKEN)}`);
       await reached();
@@ -309,7 +306,6 @@ test.describe('The Pathway Browser', () => {
   test('says none of the identifiers were recognised, and which kinds it accepts', async ({
     page,
   }) => {
-    test.fail(true, 'T026 removes this mark');
     const answered = page.waitForResponse(/\/AnalysisService\/token\//, { timeout: LOAD });
     await page.goto(`/PathwayBrowser/?analysis=${encodeURIComponent(NOTHING_FOUND)}`);
     await answered;
@@ -331,7 +327,7 @@ test.describe('The Pathway Browser', () => {
       if (wait) await page.waitForTimeout(wait);
     }
     await reached();
-    return page.locator('.analysis-error[role="alert"]');
+    return page.locator('.analysis-error [role="alert"]');
   }
 
   test('keeps the specific reason the analysis service refused the data', async ({ page }) => {
@@ -345,14 +341,12 @@ test.describe('The Pathway Browser', () => {
   test('says the analysis service is unavailable when it answers 502, with no status number', async ({
     page,
   }) => {
-    test.fail(true, 'T026 removes this mark');
     await submitAnswered(page, 502);
     const message = await expectUnavailable(page.locator('body'));
     await expect(message).not.toContainText('502');
   });
 
   test('says the analysis could not read data it refused as too large (413)', async ({ page }) => {
-    test.fail(true, 'T026 removes this mark');
     await submitAnswered(page, 413);
     await expect(
       page.getByRole('alert').getByRole('heading', { name: "The analysis couldn't read your data" })
@@ -360,7 +354,6 @@ test.describe('The Pathway Browser', () => {
   });
 
   test('says in the shared words when a diagram could not be loaded', async ({ page }) => {
-    test.fail(true, 'T026 removes this mark');
     const reached = await fail(page, new RegExp(`/diagram/${PATHWAY}\\.json(\\?|$)`), 'no answer');
     await page.goto(`/PathwayBrowser/${PATHWAY}`);
     await reached();
@@ -371,7 +364,6 @@ test.describe('The Pathway Browser', () => {
   });
 
   test('says in the shared words when an illustration could not be loaded', async ({ page }) => {
-    test.fail(true, 'T026 removes this mark');
     const reached = await fail(page, /\/data\/database\/version(\?|$)/, 'no answer');
     await page.goto(`/PathwayBrowser/${ILLUSTRATED}`);
     await reached();

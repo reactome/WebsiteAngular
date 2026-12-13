@@ -487,13 +487,16 @@
                     <cr-diagram [(pathwayId)]="pathwayId" #diagram [interactor]="interactors()" />
                   } @else if (dataState.pathwayNotFound()) {
                     <div class="no-diagram">
-                      <mat-icon>search_off</mat-icon>
-                      <p role="status">There is no pathway {{ pathwayId() }}.</p>
+                      <app-state-message situation="not-found" kind="pathway" [id]="pathwayId()" />
                     </div>
-                  } @else if (dataState.loadFailed()) {
+                  } @else if (dataState.loadFailure(); as failure) {
+                    <!-- Asked again in place: the tree and the panels stay. -->
                     <div class="no-diagram">
-                      <mat-icon>error</mat-icon>
-                      <p role="alert">Couldn't load this pathway. Please try again later.</p>
+                      <app-state-message
+                        [situation]="failure"
+                        thing="this pathway"
+                        (retry)="dataState.reloadPathway()"
+                      />
                     </div>
                   } @else {
                     <div class="no-diagram">
@@ -505,6 +508,32 @@
                 }
               } @else {
                 <cr-reacfoam />
+              }
+              <!-- A result that could not be loaded (spec 038): said over the view
+                   until the reader acts on it, and asked for again in place. -->
+              @if (analysis.loadFailure(); as failure) {
+                <div class="result-failure">
+                  @if (failure.situation === 'not-found') {
+                    <div class="result-gone" role="alert">
+                      <p>{{ resultGone }}</p>
+                      <button type="button" class="result-dismiss" (click)="analysis.dismissLoadFailure()">
+                        Dismiss
+                      </button>
+                    </div>
+                  } @else {
+                    <app-state-message
+                      [situation]="failure.situation"
+                      thing="the analysis result"
+                      [offerRetry]="failure.token !== null"
+                      [offerHome]="false"
+                      (retry)="analysis.retryLoad()"
+                    >
+                      <button type="button" class="result-dismiss" (click)="analysis.dismissLoadFailure()">
+                        Dismiss
+                      </button>
+                    </app-state-message>
+                  }
+                </div>
               }
               @let analysisStatus = dropdown() === 'analysis' ? 'open' : 'closed';
               <!-- Inert while closed: its tabs and fields, slid out of sight, took the

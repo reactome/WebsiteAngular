@@ -318,12 +318,18 @@
         @if (analysis.busyRetry(); as seconds) {
           <p role="status">The analysis service is busy; trying again in {{ seconds }} seconds.</p>
         }
-      } @else if (analysisError(); as message) {
-        <div class="analysis-error" role="alert">
-          <mat-icon fontSet="symbols" class="red">error_outline</mat-icon>
-          <p>{{ message }}</p>
-          <button type="button" mat-stroked-button (click)="launchAnalysis()">Try again</button>
-        </div>
+      } @else if (analysisError(); as failure) {
+        <!-- The shared words (spec 038): data refused keeps its own reason, and
+             Previous goes back to the form with the data kept. -->
+        <app-state-message
+          class="analysis-error"
+          [situation]="failure.situation"
+          thing="the analysis"
+          [reason]="failure.reason"
+          [offerHome]="false"
+          [level]="3"
+          (retry)="launchAnalysis()"
+        />
       }
     </div>
 

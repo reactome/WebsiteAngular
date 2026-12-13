@@ -645,3 +645,12 @@ mat-expansion-panel {
     )
   );
 }
+
+// None of the identifiers recognised (spec 038): the message's next steps.
+.nothing-recognised-steps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}

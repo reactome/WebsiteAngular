@@ -1,5 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../../website-angular/src/utils/page-title';
+import { StateMessageComponent } from '../../../../website-angular/src/app/shared/state-message/state-message.component';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -24,7 +25,7 @@ import { SpeciesService } from '../services/species.service';
 import { InteractorService } from '../interactors/services/interactor.service';
 import { InteractorThresholdComponent } from '../interactors/interactor-threshold/interactor-threshold.component';
 import { UntilDestroy } from '@ngneat/until-destroy';
-import { AnalysisService } from '../services/analysis.service';
+import { AnalysisService, RESULT_GONE } from '../services/analysis.service';
 import { DarkService } from '../services/dark.service';
 import { EventService } from '../services/event.service';
 import { UrlStateService } from '../services/url-state.service';
@@ -54,11 +55,6 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatRipple } from '@angular/material/core';
 import { MatTooltip } from '@angular/material/tooltip';
-import {
-  MatSnackBar,
-  type MatSnackBarRef,
-  type TextOnlySnackBar,
-} from '@angular/material/snack-bar';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDivider } from '@angular/material/divider';
@@ -150,6 +146,7 @@ const DROPDOWN_DURATION = 500;
     MatDivider,
     CdkTrapFocus,
     SheetSummaryComponent,
+    StateMessageComponent,
   ],
 })
 @UntilDestroy()
@@ -164,8 +161,6 @@ export class ViewportComponent {
     () => this.isPhone() && this.resultsView.listFills()
   );
   public analysis: AnalysisService = inject(AnalysisService);
-  private readonly snackBar = inject(MatSnackBar);
-  private loadFailureNotice: MatSnackBarRef<TextOnlySnackBar> | undefined;
   public dark: DarkService = inject(DarkService);
   public eventService: EventService = inject(EventService);
   public state: UrlStateService = inject(UrlStateService);
@@ -579,6 +574,9 @@ export class ViewportComponent {
     stream: ({ params }) => (params ? this.analysis.loadDefaultExample(params) : of(undefined)),
   });
 
+  /** What a result not on this server is said to be. */
+  protected readonly resultGone = RESULT_GONE;
+
   readonly analysisLoading = computed(
     () => this.exampleAnalysis.isLoading() || this.analysis.isLoading()
   );
@@ -604,29 +602,11 @@ export class ViewportComponent {
     effect(() => {
       this.documentTitle.setTitle(pageTitle(this.title(), 'Pathway Browser'));
     });
-    // Stays until dismissed: a reader who has just run an analysis and sees no
-    // results needs to be able to read why, not catch it in a few seconds. But
-    // it belongs to this page and this moment: however it goes -- dismissed,
-    // replaced by another notice, or the reader leaving the pathway browser --
-    // the message is forgotten, so it does not reappear over some later page.
-    effect(() => {
-      const message = this.analysis.loadFailure();
-      untracked(() => {
-        this.loadFailureNotice?.dismiss();
-        this.loadFailureNotice = undefined;
-        if (!message) return;
-        const notice = this.snackBar.open(message, 'Dismiss', { politeness: 'assertive' });
-        notice.afterDismissed().subscribe(() => {
-          // Only the notice still on show may clear the message: an older one
-          // closing because a newer message replaced it must not erase that.
-          if (this.loadFailureNotice !== notice) return;
-          this.loadFailureNotice = undefined;
-          this.analysis.dismissLoadFailure();
-        });
-        this.loadFailureNotice = notice;
-      });
-    });
-    inject(DestroyRef).onDestroy(() => this.loadFailureNotice?.dismiss());
+    // A result that could not be loaded is said on the page until the reader
+    // acts on it (the template), not in a notice that passes. It belongs to this
+    // page and this moment: leaving the pathway browser forgets it, so it does
+    // not reappear on a later visit.
+    inject(DestroyRef).onDestroy(() => this.analysis.dismissLoadFailure());
     effect(() => this.detailShare.set(this.settledShare()));
     // A drag is forgotten when the width crosses a phone's: its handle has gone,
     // or has just come, and no pointer event may finish it.

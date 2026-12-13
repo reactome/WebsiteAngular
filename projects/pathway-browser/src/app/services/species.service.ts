@@ -35,9 +35,15 @@ export class SpeciesService {
     stream: () => this.http.get<Species[]>(this._MAIN_SPECIES),
   });
 
+  /**
+   * Undefined while the list is loading, and when it could not be loaded. The
+   * resource's value() throws in its error state, and the throw went through
+   * every view reading this: with the content service down, the Pathway
+   * Browser's view stopped updating and its spinner turned for ever, so its
+   * "not available" never showed (spec 038, research R6).
+   */
   readonly allShortenSpecies = computed(() =>
-    this.allSpecies
-      .value()
+    (this.allSpecies.hasValue() ? this.allSpecies.value() : undefined)
       ?.map(this.setShortName)
       .sort((s1, s2) => s1.displayName.localeCompare(s2.shortName))
   );

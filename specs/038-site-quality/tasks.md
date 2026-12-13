@@ -191,10 +191,10 @@ public site; 404 for non-pages.
 - [x] T025 [P] [US3] [after] Detail pages (pathway, interactor, person, icon):
       `not-found` names the kind and the id and offers a search; `unavailable` and
       `slow` replace "Entity not found" for service failures. **Done (#1346)**.
-- [ ] T026 [P] [US3] [after] The Pathway Browser: pathway not found, load failed,
+- [x] T026 [P] [US3] [after] The Pathway Browser: pathway not found, load failed,
       the diagram and illustration failures, the analysis form's failures (keeping
       `describeAnalysisFailure`'s specific reasons for `not-accepted`), and the
-      analysis result with no identifiers recognised.
+      analysis result with no identifiers recognised. **Done (#1348)**.
 - [x] T027 [P] [US3] [after] Search: no results (suggestions, the report form
       kept), and the search service's 502, 503 and 504. **Done (#1347)**.
 - [x] T028 [P] [US3] [after] The not-found page gains a search box filled from the
