@@ -122,10 +122,22 @@
   border-radius: 50px;
   background: var(--primary);
 
+  // The link is 24px across, a target big enough to tap (WCAG 2.2, 2.5.8; spec 038, T007), while
+  // the circle drawn stays 20px and the row keeps its height: the link
+  // reaches 2px past the circle on every side. Rows are 24px apart and the
+  // select button 5px to the left, so the larger link touches neither.
+  a {
+    display: block;
+    width: 24px;
+    height: 24px;
+    margin: -2px;
+    border-radius: 50%;
+  }
+
   .custom-icon {
     color: var(--on-primary);
     display: flex;
-    padding: 4px;
+    padding: 6px;
     width: 12px;
     height: 12px;
     flex-shrink: 0;
