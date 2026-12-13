@@ -55,9 +55,12 @@ test('the release counters say so when the numbers cannot be loaded', async ({ p
   await expect(stats.locator('.stat-item span').first()).toHaveText('–');
 
   answer();
-  await expect(stats.getByRole('alert')).toContainText("Couldn't load the release statistics", {
-    timeout: 30_000,
-  });
+  await expect(stats.getByRole('alert')).toContainText(
+    "The release statistics couldn't be loaded",
+    {
+      timeout: 30_000,
+    }
+  );
   await expect(stats).not.toContainText('Human Pathways');
 });
 
@@ -83,9 +86,12 @@ test('the release counters say so when the release cannot be had', async ({ page
   const thrown = await failTheRelease(page);
   await page.goto('/');
   const stats = page.locator('app-home-stats');
-  await expect(stats.getByRole('alert')).toContainText("Couldn't load the release statistics", {
-    timeout: 60_000,
-  });
+  await expect(stats.getByRole('alert')).toContainText(
+    "The release statistics couldn't be loaded",
+    {
+      timeout: 60_000,
+    }
+  );
   expect(thrown).toEqual([]);
 });
 

@@ -33,7 +33,14 @@
       }
     </ol>
   } @else if (failed) {
-    <app-load-error class="news-empty" what="the latest news" />
+    <!-- A part of the home page: a line in the panel, not a page-sized alert. -->
+    <app-state-message
+      class="news-empty"
+      situation="part-failed"
+      part="the latest news"
+      [offerRetry]="true"
+      (retry)="loadLatestNews()"
+    />
   } @else if (!loading) {
     <p class="news-empty">No news to show right now.</p>
   }

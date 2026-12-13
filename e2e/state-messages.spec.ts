@@ -48,6 +48,15 @@ type Failure = number | 'no answer' | 'held';
 const CONTENT = /\/ContentService\//;
 const ANALYSIS = /\/AnalysisService\//;
 const SHEETS = /^https:\/\/docs\.google\.com\//;
+// The site's own files: the lists of news and spotlights, the FAQ's index, an
+// article; and the release statistics, from the download site.
+const NEWS = /\/content\/about\/news\/index\.json/;
+const SPOTLIGHTS = /\/content\/content\/reactome-research-spotlight\/index\.json/;
+const FAQ = /\/content\/documentation\/faq\/index\.json/;
+const ARTICLE = '/about/news/98-version-63-released';
+const ARTICLE_FILE = /\/content\/about\/news\/98-version-63-released\.json/;
+const STATS = /\/stats\/summary_stats\.json/;
+const VERSION = /\/data\/database\/version/;
 const enhanced = (id: string) => new RegExp(`/data/query/enhanced/v2/${id}(\\?|$)`);
 
 /**
@@ -438,6 +447,64 @@ test.describe('The home page', () => {
     await expect(page.locator('app-search-bar')).toBeVisible();
     await expect(page.getByText(/not found/i)).toHaveCount(0);
   });
+
+  // Each panel says so in a line of its own, with no heading to rival the
+  // panel's: a part of the home page, not the page.
+  for (const [name, url, panel, part] of [
+    ['the latest news', NEWS, 'app-home-latest-news', 'The latest news'],
+    ['the research spotlight', SPOTLIGHTS, 'app-home-spotlight', 'The research spotlight'],
+    ['the release statistics', STATS, 'app-home-stats', 'The release statistics'],
+  ] as const) {
+    test(`says in its panel that ${name} could not be loaded, and the rest still works`, async ({
+      page,
+    }) => {
+      const reached = await fail(page, url, 503);
+      await page.goto('/');
+      await reached();
+      const message = page.locator(panel).getByRole('alert');
+      await expect(message).toContainText(`${part} couldn't be loaded`, { timeout: STATE });
+      await expect(message.getByRole('button', { name: 'Try again' })).toBeVisible();
+      await expect(message.getByRole('heading')).toHaveCount(0);
+      await expect(main(page)).not.toContainText('Please try again later.');
+      // The only alert on the page, which is otherwise as usual.
+      await expect(main(page).getByRole('alert')).toHaveCount(1);
+      await expect(
+        page.getByRole('heading', { name: 'Find Reactions, Proteins, and Pathways' })
+      ).toBeVisible();
+    });
+  }
+
+  test('asks for the release and its statistics again in place when Try again is pressed', async ({
+    page,
+  }) => {
+    // The release fails, then answers 98; both answered here, as is the
+    // statistics file it names, so the test depends on no recording of them.
+    let failing = true;
+    await page.route(VERSION, (route) =>
+      failing
+        ? route.fulfill({ status: 503, body: '' })
+        : route.fulfill({ contentType: 'application/json', body: '98' })
+    );
+    await page.route(STATS, (route) =>
+      route.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify([{ name: 'pathway', value: '2883' }]),
+      })
+    );
+    await page.goto('/');
+    const stats = page.locator('app-home-stats');
+    const message = stats.getByRole('alert');
+    await expect(message).toContainText("The release statistics couldn't be loaded", {
+      timeout: LOAD,
+    });
+    failing = false;
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await message.getByRole('button', { name: 'Try again' }).click();
+    await expect(stats.locator('.stat-count').first()).toHaveText('2,883', { timeout: STATE });
+    await expect(stats.locator('.stat-header')).toContainText('Release 98');
+    await expect(stats.getByRole('alert')).toHaveCount(0);
+    expect(await page.evaluate(() => 'stayed' in window)).toBe(true);
+  });
 });
 
 test.describe('A list page', () => {
@@ -491,6 +558,71 @@ test.describe('A list page', () => {
     await page.evaluate(() => Object.assign(window, { stayed: true }));
     await message.getByRole('button', { name: 'Try again' }).click();
     await expect(page.locator('.release-card')).toHaveCount(2, { timeout: STATE });
+    await expect(main(page).getByRole('alert')).toHaveCount(0);
+    expect(await page.evaluate(() => 'stayed' in window)).toBe(true);
+  });
+});
+
+test.describe('News, the FAQ and an article', () => {
+  test.describe.configure({ timeout: 3 * 60_000 });
+
+  for (const [name, path, url, heading] of [
+    ['the news', '/about/news', NEWS, "The news isn't available just now"],
+    [
+      'the research spotlights',
+      '/content/reactome-research-spotlight',
+      SPOTLIGHTS,
+      "The research spotlights aren't available just now",
+    ],
+    ['the FAQ', '/documentation/faq', FAQ, "The FAQ isn't available just now"],
+    ['an article', ARTICLE, ARTICLE_FILE, "This article isn't available just now"],
+  ] as const) {
+    test(`says when ${name} cannot be loaded, with Try again`, async ({ page }) => {
+      const reached = await fail(page, url, 503);
+      await page.goto(path);
+      await reached();
+      const message = await expectUnavailable(main(page));
+      await expect(message.getByRole('heading')).toHaveText(heading);
+      await expect(main(page)).not.toContainText('Please try again later');
+    });
+  }
+
+  test('says an article is taking too long when its file answers 504', async ({ page }) => {
+    const reached = await fail(page, ARTICLE_FILE, 504);
+    await page.goto(ARTICLE);
+    await reached();
+    await expectSlow(main(page));
+  });
+
+  test('says the FAQ went wrong, not that it does not exist, when its index is missing', async ({
+    page,
+  }) => {
+    // The index always ships with the site: missing, the content did not.
+    const reached = await fail(page, FAQ, 404);
+    await page.goto('/documentation/faq');
+    await reached();
+    await expect(main(page).getByRole('alert').getByRole('heading')).toHaveText(
+      'Something went wrong loading the FAQ',
+      { timeout: STATE }
+    );
+  });
+
+  test('asks for the news again in place when Try again is pressed', async ({ page }) => {
+    let failed = false;
+    await page.route(NEWS, async (route) => {
+      if (failed) {
+        await route.fallback();
+        return;
+      }
+      failed = true;
+      await route.fulfill({ status: 503, body: '' });
+    });
+    await page.goto('/about/news');
+    const message = await expectUnavailable(main(page));
+    // A reload would lose this.
+    await page.evaluate(() => Object.assign(window, { stayed: true }));
+    await message.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.locator('.news-card').first()).toBeVisible({ timeout: STATE });
     await expect(main(page).getByRole('alert')).toHaveCount(0);
     expect(await page.evaluate(() => 'stayed' in window)).toBe(true);
   });

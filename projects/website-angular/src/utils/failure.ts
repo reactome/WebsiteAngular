@@ -49,6 +49,17 @@ export function classifyThirdPartyFailure(error: unknown): FailureClass {
   return classifyFailure(error) === 'slow' ? 'slow' : 'unavailable';
 }
 
+/**
+ * Classifies a failed request for one of the site's own files: a list of news,
+ * the FAQ's index, an article. The reader asked for no id of theirs and
+ * submitted nothing, so it is never `not-found` (the file ships with the site:
+ * missing, the site's content did not) or `not-accepted`; those are `failed`.
+ */
+export function classifySiteFailure(error: unknown): FailureClass {
+  const failure = classifyFailure(error);
+  return failure === 'not-found' || failure === 'not-accepted' ? 'failed' : failure;
+}
+
 function classifyStatus(status: number): FailureClass {
   switch (status) {
     // 410: the analysis service's answer for a result it no longer holds,

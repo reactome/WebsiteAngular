@@ -18,7 +18,8 @@
   }
 </h2>
 @if (failed()) {
-  <app-load-error what="the release statistics" />
+  <!-- A part of the home page: a line in the panel, not a page-sized alert. -->
+  <app-state-message situation="part-failed" part="the release statistics" [offerRetry]="true" (retry)="retry()" />
 } @else {
   <!-- Proposal: a grid, every number visible; no carousel -->
   <div class="stats-container stats-grid">

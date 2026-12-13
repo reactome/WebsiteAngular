@@ -7,7 +7,8 @@ import { pageTitle } from '../../../utils/page-title';
 import { Article } from '../../../types/article';
 import formatDate from '../../../utils/formatDate';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
 import { marked } from 'marked';
 import addImageSizes from '../../../utils/addImageSizes';
 import renderContentBody from '../../../utils/renderContentBody';
@@ -19,7 +20,7 @@ import { IS_CURATOR } from '../../../../../pathway-browser/src/environments/envi
 
 @Component({
   selector: 'app-article',
-  imports: [PageLayoutComponent, LoadErrorComponent, RouterLink],
+  imports: [PageLayoutComponent, StateMessageComponent, RouterLink],
   templateUrl: './article.component.html',
   styleUrl: './article.component.scss',
 })
@@ -28,9 +29,11 @@ export class ArticleComponent implements OnInit {
   renderedContent: SafeHtml = '';
   loading = true;
   notFound = false;
-  failed = false;
+  /** Why the article could not be shown, if it could not. */
+  failure: FailureClass | undefined;
   /** Where the article was looked for: 'about/news' or the spotlights. */
   private path = '';
+  private slug = '';
 
   private route = inject(ActivatedRoute);
   private contentService = inject(ContentService);
@@ -71,9 +74,10 @@ export class ArticleComponent implements OnInit {
   loadArticle(path: string, slug: string) {
     this.loading = true;
     this.notFound = false;
-    this.failed = false;
+    this.failure = undefined;
     this.article = null;
     this.path = path;
+    this.slug = slug;
 
     this.contentService.getArticle(path, slug).subscribe({
       next: (article) => {
@@ -106,20 +110,26 @@ export class ArticleComponent implements OnInit {
 
           this.loading = false;
           this.cdr.markForCheck();
-        })().catch((error) => {
+        })().catch((error: unknown) => {
           console.error('Could not render article', error);
-          this.failed = true;
+          // The article arrived and could not be drawn: nothing to wait out.
+          this.failure = 'failed';
           this.loading = false;
           this.cdr.markForCheck();
         });
       },
-      error: (err) => {
-        this.failed = true;
+      error: (err: unknown) => {
+        this.failure = classifySiteFailure(err);
         this.loading = false;
         console.error('Error loading article:', err);
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /** Asks for the article again, in place, when the reader presses Try again. */
+  retry() {
+    this.loadArticle(this.path, this.slug);
   }
 
   /** The list the article would be in, for a reader whose article is not there. */
