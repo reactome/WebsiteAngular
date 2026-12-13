@@ -16,10 +16,11 @@ import loadHubspotMeetingsIfPresent from '../../utils/loadHubspotMeetingsIfPrese
 import { applyRelease, needsRelease, releaseWithin } from './release-placeholder';
 import rewriteContentUrls from '../../utils/rewriteContentUrls';
 import { IS_CURATOR } from '../../../../pathway-browser/src/environments/environment';
+import { PageNotFoundComponent } from '../page-not-found/page-not-found.component';
 
 @Component({
   selector: 'app-page',
-  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink],
+  imports: [PageHeaderComponent, PageLayoutComponent, PageNotFoundComponent, RouterLink],
   templateUrl: './page.component.html',
   styleUrl: './page.component.scss',
 })
@@ -55,6 +56,11 @@ export class PageComponent implements OnInit {
   }
 
   ngOnInit() {
+    // The `/404` route: the same page, with no address to name.
+    if (this.route.snapshot.data['notFound'] === true) {
+      this.markNotFound();
+      return;
+    }
     this.route.url.subscribe((segments) => {
       const [section] = segments;
       if (!section) {
