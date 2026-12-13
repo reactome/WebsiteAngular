@@ -92,7 +92,7 @@ There are two ways to submit your sample of identifiers for analysis. The first 
 
 In the following examples we use [curl](<http://curl.haxx.se/docs/manual.html>) to query the analysis service from the command line. They show how to send some gene names (PIK3C2A, PTEN and UNC5B) to be analysed and also how to provide the location of your data via the **url** interface.
 
-The simplest approach is to send your gene names via POST to the **<https://reactome.org/AnalysisService/identifiers/projection> **method.
+The simplest approach is to send your gene names via POST to the **<https://reactome.org/AnalysisService/identifiers/projection>** method.
     
     
     curl -H "Content-Type: text/plain" -d "$(printf '**#Genes** \n**PIK3C2A** \n**PTEN** \n**UNC5B** ')" -X POST --url https://reactome.org/AnalysisService/identifiers/projection/\?pageSize\=1\&page\=1

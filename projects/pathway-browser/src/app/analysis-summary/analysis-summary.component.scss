@@ -32,6 +32,15 @@ h3 {
 .prose {
   margin: 0;
   line-height: 1.55;
+
+  // The rendered paragraphs keep their spacing between them, not round them.
+  ::ng-deep > :first-child {
+    margin-top: 0;
+  }
+
+  ::ng-deep > :last-child {
+    margin-bottom: 0;
+  }
 }
 
 .incomplete,

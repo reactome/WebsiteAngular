@@ -490,7 +490,7 @@ test.describe('Analysis results', () => {
 test.describe('Analysis summary', () => {
   test.describe.configure({ timeout: 6 * 60 * 1000 });
 
-  /** Answers every summary request with text naming which request it was. */
+  /** Answers every summary request with text naming which request it was, in Markdown. */
   async function stubSummaries(page: Page) {
     let asked = 0;
     await page.route('**/analysis-summary', async (route) => {
@@ -500,7 +500,7 @@ test.describe('Analysis summary', () => {
         contentType: 'text/event-stream',
         body:
           'event: start\ndata: {"release": "98", "analysis_type": "OVERREPRESENTATION", "disclosure": "aggregate"}\n\n' +
-          `event: token\ndata: {"text": "Summary number ${asked}."}\n\n` +
+          `event: token\ndata: {"text": "Summary number ${asked}. It is **in bold**."}\n\n` +
           'event: done\ndata: {"state": "summarised"}\n\n',
       });
     });
@@ -516,6 +516,10 @@ test.describe('Analysis summary', () => {
     await openTab(page, 'Results');
     await page.getByRole('button', { name: 'Summarise this result' }).click({ timeout: 60_000 });
     await expect(page.getByText('Summary number 1.')).toBeVisible({ timeout: 30_000 });
+    // The model writes Markdown; shown as text, its bold arrived as stars (#1358).
+    const prose = page.locator('cr-analysis-summary .prose');
+    await expect(prose.locator('strong')).toHaveText('in bold');
+    await expect(prose).toHaveText('Summary number 1. It is in bold.');
     const first = new URL(page.url()).searchParams.get('analysis');
 
     // A second analysis, in the same page, through the form.
