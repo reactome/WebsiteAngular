@@ -119,9 +119,9 @@ accepts. Fetch the sitemap and robots file of a production-profile server.
 5. **Given** the public site, **When** a search engine reads its robots file,
    **Then** it is allowed in and is told where the sitemap is; **given** any other
    deployment, **Then** every crawler is turned away, as now.
-6. **Given** the sitemap, **When** it is read, **Then** it lists every content page
-   and the stable-id page of every pathway and reaction in the release (the
-   species covered are in Assumptions), and nothing else.
+6. **Given** the sitemaps the robots file names, **When** they are read, **Then**
+   between them they list every content page and the release's human stable-id
+   pages (Assumptions), and nothing else.
 7. **Given** a pathway's page and the home page, **When** a structured-data
    validator reads them, **Then** it finds a dataset description for the pathway
    (part of Reactome's catalogue) and a data-catalogue description for the site,
@@ -247,9 +247,10 @@ step.
 - **FR-013**: The public site MUST serve a robots file that admits search engines
   (still refusing the named AI and SEO crawlers it refuses today) and names the
   sitemap; every other deployment MUST keep turning every crawler away.
-- **FR-014**: The public site MUST serve a sitemap listing every content page and
-  the stable-id page of every pathway and reaction in the species covered, in
-  files of the size search engines accept, current with the release.
+- **FR-014**: The public site MUST serve the release's sitemap index and its files
+  at the addresses they name, and a sitemap of every content page, both named in
+  the robots file, in files of the size search engines accept, current with the
+  release.
 - **FR-015**: The home page MUST carry Bioschemas markup describing Reactome as a
   data catalogue; each pathway's page (detail page and Pathway Browser address)
   MUST carry markup describing the pathway as a dataset within that catalogue,
@@ -296,9 +297,9 @@ step.
   sites' previews.
 - **SC-005**: A structured-data validator reports no errors for the home page and
   for sampled pathway pages.
-- **SC-006**: The public site's sitemap lists every content page and every
-  pathway and reaction in the species covered, and no address in it answers
-  anything but "200 OK".
+- **SC-006**: The public site's sitemaps list every content page and the
+  release's human stable-id pages, and no address in them answers anything but
+  "200 OK".
 - **SC-007**: Every state in the inventory names its cause correctly and offers a
   next step; no state shows "not found" for a service failure, and none shows only
   a spinner after the set time.
@@ -319,10 +320,13 @@ step.
 - **The dark theme** exists (the toggle in the header), so both themes are checked.
 - **The check runs against the recorded backend**, as the rest of the suite does,
   so it needs no live server.
-- **Species in the sitemap**: human pathways and reactions, plus every species'
-  top-level pathways. Other species' events are reached from those pages and by
-  search; listing every species would multiply the sitemap by about twenty for
-  inferred copies of the same events. This is an open decision below.
+- **The sitemaps** (decided 13 Dec 2026): the public site already has a sitemap
+  index, made at each release by the search indexer: every human stable id
+  (pathways, reactions and physical entities) as its detail page, 73,808 addresses
+  in two files at release 98, and no other species. That stays as it is, served by
+  nginx from the download site's folder for the release. This spec adds one more
+  file of its own, the content pages, named on a second `Sitemap` line in the
+  robots file, so the release's index is never rewritten.
 - **How the head is filled** is decided in the plan (research R4): the site
   renders in the browser, so the head must be filled where the page is sent.
 - **The description's length** is about 160 characters, cut at a word.
@@ -341,8 +345,8 @@ step.
    the public server already answers that address with a file of its own needs
    checking on that server; if it does not, the fix (T003) is wanted before the
    release, which is the one change this spec would land before it.
-2. **The sitemap's species**: human plus every species' top-level pathways
-   (assumed), or every species' every event.
+2. **The sitemap's species**: decided 13 Dec 2026: human only, as the release's
+   sitemap index has always been (Assumptions).
 3. **The not-found status** (FR-016) means the server must know which addresses
    are pages. The plan does this for content pages and stable identifiers from
    the release data; addresses it cannot judge stay "200". Confirm that a missed

@@ -146,6 +146,9 @@ download_proxied() {
   printf 'pathways 98' >"$dl/files/98/ReactomePathways.txt"
   printf 'spaced' >"$dl/files/98/a b.txt"
   printf 'old 97' >"$dl/files/97/old.txt"
+  mkdir -p "$dl/files/98/sitemap"
+  printf 'index 98' >"$dl/files/98/sitemap/sitemapindex.xml"
+  printf 'sitemap 1' >"$dl/files/98/sitemap/sitemap_1.txt.gz"
   printf '%s 98;\n' "$host" >"$dl/good/download-release.map"
   printf '%s download.example;\n' "$host" >"$dl/bad/download-release.map"
   openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=test-ca \
@@ -242,6 +245,36 @@ EOT
   dl_expect missing '^HTTP/[0-9.]+ 404'
   dl_expect missing '^Not found\.$'
   dl_expect missing 'Error|<html' '!'
+  # The release's sitemaps (specs/038), at the site's own addresses: the
+  # download site's sitemap folder for the release this server names, the
+  # query dropped. A sitemap the release did not make is a 404, and nothing
+  # else under /sitemap/ reaches the download site or the site's page.
+  dl_ask '/sitemapindex.xml?a=1'
+  dl_expect 'sitemap index' '^HTTP/[0-9.]+ 200'
+  dl_expect 'sitemap index' '^index 98$'
+  dl_expect 'sitemap index' "$seen uri=/98/sitemap/sitemapindex\.xml "
+  dl_expect 'sitemap index' '^cache-control: public, max-age=3600$'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'a sitemap' '^HTTP/[0-9.]+ 200'
+  dl_expect 'a sitemap' '^sitemap 1$'
+  dl_expect 'a sitemap' "$seen uri=/98/sitemap/sitemap_1\.txt\.gz "
+  dl_ask /sitemap/sitemap_2.txt.gz
+  dl_expect 'a sitemap not made' '^HTTP/[0-9.]+ 404'
+  dl_expect 'a sitemap not made' '^Not found\.$'
+  for path in /sitemap/ /sitemap/sitemapindex.xml /sitemap/sitemap_1.txt /sitemap/x/sitemap_1.txt.gz \
+    '/sitemap/sitemap_1.txt.gz/x' /sitemap/sitemap_01234.txt.gz; do
+    dl_ask "$path"
+    dl_expect "sitemap $path" '^x-seen' '!'
+    dl_expect "sitemap $path" '^HTTP/[0-9.]+ 200' '!'
+    dl_expect "sitemap $path" '<html' '!'
+  done
+  dl_ask /sitemap/
+  dl_expect 'the sitemap folder' '^HTTP/[0-9.]+ 404'
+  for path in /sitemapindex.xml /sitemap/sitemap_1.txt.gz; do
+    dl_ask "$path" -X POST
+    dl_expect "$path, POST" '^HTTP/[0-9.]+ 405'
+    dl_expect "$path, POST" '^x-seen' '!'
+  done
   # A folder asked for as a page: the download site lists none, so the site's
   # own Download Data page, the query dropped, nothing cached, and nothing
   # asked of the download site. Still only GET and HEAD; a file whose name
@@ -278,6 +311,11 @@ EOT
   dl_ask /download/current/ReactomePathways.txt
   dl_expect 'bad map' '^HTTP/[0-9.]+ 503'
   dl_expect 'bad map' 'names no release'
+  dl_ask /sitemapindex.xml
+  dl_expect 'bad map, sitemap index' '^HTTP/[0-9.]+ 503'
+  dl_expect 'bad map, sitemap index' '^x-seen' '!'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'bad map, a sitemap' '^HTTP/[0-9.]+ 503'
   dl_ask /download/97/old.txt
   dl_expect 'untrusted certificate' '^HTTP/[0-9.]+ 502'
   dl_expect 'untrusted certificate' '^x-seen' '!'
