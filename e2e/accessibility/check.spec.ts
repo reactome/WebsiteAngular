@@ -143,6 +143,31 @@ async function load(page: Page, entry: CheckedPage, screen: Screen, theme: Theme
   // pages wait for what they draw instead.
   if (!entry.load)
     await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => undefined);
+  // And whatever is still moving or fading is let finish, for at most 5 s: a
+  // drawer sliding in, a theme's colours. Contrast read mid-fade is neither
+  // state's; on CI the phone's tissue panel once counted 5 contrast problems
+  // that were not there once it had opened. Endless animations (a spinner)
+  // are not waited for.
+  await page
+    .evaluate(() =>
+      Promise.race([
+        Promise.all(
+          document
+            .getAnimations()
+            .filter((animation) =>
+              Number.isFinite(Number(animation.effect?.getComputedTiming().endTime))
+            )
+            .map((animation) =>
+              animation.finished.then(
+                () => undefined,
+                () => undefined
+              )
+            )
+        ),
+        new Promise<void>((resolve) => setTimeout(resolve, 5_000)),
+      ])
+    )
+    .catch(() => undefined);
 }
 
 /** Saved for update-known.ts: this page's counts in this run, by view. */

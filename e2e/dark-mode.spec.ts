@@ -12,6 +12,18 @@ async function goDark(page: Page) {
 }
 
 /**
+ * Holds an element's contrast to at least `ratio` once its colours have
+ * settled. Some parts fade between themes (the table of contents' status chip
+ * has `transition: all 0.15s`), and a ratio read mid-fade is neither theme's:
+ * read straight after the switch it measured 1.8 on one try and 3.5 on the next.
+ */
+async function expectReadable(locator: Locator, what: string, ratio = 4.5) {
+  await expect
+    .poll(() => contrast(locator), { message: what, timeout: 5_000 })
+    .toBeGreaterThanOrEqual(ratio);
+}
+
+/**
  * The WCAG contrast ratio of an element's text against the first solid
  * background behind it (its own or an ancestor's).
  */
@@ -46,10 +58,10 @@ test("the home page's link cards are dark, and their words readable, in dark mod
   const card = page.locator('app-home-help .link-card').first();
   await expect(card).toBeVisible({ timeout: LOAD });
   await goDark(page);
-  expect(await contrast(card.locator('.link-card-name'))).toBeGreaterThanOrEqual(4.5);
-  expect(await contrast(card.locator('.link-card-what'))).toBeGreaterThanOrEqual(4.5);
+  await expectReadable(card.locator('.link-card-name'), 'link card name');
+  await expectReadable(card.locator('.link-card-what'), 'link card words');
   const api = page.locator('app-home-api-data .link-card').first();
-  expect(await contrast(api.locator('.link-card-what'))).toBeGreaterThanOrEqual(4.5);
+  await expectReadable(api.locator('.link-card-what'), 'API card words');
 });
 
 test('the table of contents is readable in dark mode', async ({ page }) => {
@@ -59,7 +71,7 @@ test('the table of contents is readable in dark mode', async ({ page }) => {
   await expect(row.locator('.pathway-name')).toBeVisible({ timeout: LOAD });
   await goDark(page);
   for (const part of ['.pathway-name', '.species-name', '.person-link']) {
-    expect(await contrast(row.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
+    await expectReadable(row.locator(part).first(), part);
   }
-  expect(await contrast(page.locator('.status-chip.updated'))).toBeGreaterThanOrEqual(4.5);
+  await expectReadable(page.locator('.status-chip.updated'), 'updated chip');
 });
