@@ -1,20 +1,4 @@
 {
-  "api-analysis": {
-    "desktop-dark": {
-      "color-contrast": 170
-    },
-    "phone-dark": {
-      "color-contrast": 170
-    }
-  },
-  "api-content": {
-    "desktop-dark": {
-      "color-contrast": 1379
-    },
-    "phone-dark": {
-      "color-contrast": 1379
-    }
-  },
   "detail-protein": {
     "desktop-dark": {
       "link-name": 1
@@ -36,14 +20,10 @@
   },
   "pb-analysis-result": {
     "desktop-dark": {
-      "color-contrast": 2,
       "nested-interactive": 1
     },
     "desktop-light": {
       "nested-interactive": 1
-    },
-    "phone-dark": {
-      "color-contrast": 2
     }
   },
   "pb-reacfoam": {
@@ -58,14 +38,6 @@
     },
     "phone-light": {
       "scrollable-region-focusable": 1
-    }
-  },
-  "pb-tab-download": {
-    "desktop-dark": {
-      "color-contrast": 5
-    },
-    "phone-dark": {
-      "color-contrast": 5
     }
   },
   "pb-tab-info": {
