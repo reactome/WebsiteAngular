@@ -200,9 +200,9 @@ public site; 404 for non-pages.
 - [x] T028 [P] [US3] [after] The not-found page gains a search box filled from the
       path's words; the bare `/404` route shows the same page; its breadcrumb no
       longer makes a page name out of the missing path. **Done (#1349)**.
-- [ ] T029 [US3] [after] Slow services: after 10 s a page still waiting says so
+- [x] T029 [US3] [after] Slow services: after 10 s a page still waiting says so
       (contracts/messages.md, "Still waiting"), on the detail page, the Pathway
-      Browser and search.
+      Browser and search. **Done (#1352)**.
 - [x] T030 [P] [US3] [after] The list pages' "Unable to load … Please try again
       later." (calendars, table of contents, DOIs, contributors, icon library,
       resources, collaboration, schema): the `unavailable` or `failed` message with
