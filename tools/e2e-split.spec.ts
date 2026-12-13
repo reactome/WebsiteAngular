@@ -45,9 +45,9 @@ function listed(args: string[], env: Record<string, string> = {}): string[] {
 function sweepPaths(): string[] {
   const workflow: unknown = parse(readFileSync('.github/workflows/tests.yml', 'utf8'));
   const text = JSON.stringify(workflow);
-  const match = /npm run e2e -- ((?:e2e\/\S+ )+)--shard=/.exec(text);
-  if (!match) throw new Error('tests.yml has no `npm run e2e -- <paths> --shard=` run');
-  return match[1].trim().split(/\s+/);
+  const paths = /npm run e2e -- ((?:e2e\/\S+ )+)--shard=/.exec(text)?.[1];
+  if (!paths) throw new Error('tests.yml has no `npm run e2e -- <paths> --shard=` run');
+  return paths.trim().split(/\s+/);
 }
 
 describe("CI's two e2e runs", () => {
