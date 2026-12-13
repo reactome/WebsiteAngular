@@ -1,10 +1,9 @@
 import { PageHeaderComponent } from '../../reactome-components/page-header/page-header.component';
 import { Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
 import { ContentService } from 'projects/website-angular/src/services/content.service';
 
 import type {
@@ -33,26 +32,31 @@ const SECTION_NAMES: Readonly<Record<string, string>> = {
  */
 @Component({
   selector: 'app-faq',
-  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink, LoadErrorComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink, StateMessageComponent],
   templateUrl: './faq.component.html',
   styleUrl: './faq.component.scss',
 })
 export class FaqComponent {
-  /** The index could not be loaded: said, rather than shown as no questions. */
-  readonly failed = signal(false);
+  private readonly content = inject(ContentService);
 
-  // Without the index there is nothing to show: any failure is said.
-  private readonly faqIndex = toSignal(
-    inject(ContentService)
-      .getFaqIndex()
-      .pipe(
-        catchError(() => {
-          this.failed.set(true);
-          return of({} as FaqIndex);
-        })
-      ),
-    { initialValue: {} as FaqIndex }
-  );
+  /** Why the index could not be loaded: said, rather than shown as no questions. */
+  readonly failure = signal<FailureClass | undefined>(undefined);
+
+  private readonly faqIndex = signal<FaqIndex>({});
+
+  constructor() {
+    this.load();
+  }
+
+  /** Reads the index, again in place when the reader presses Try again. */
+  load(): void {
+    this.failure.set(undefined);
+    // Without the index there is nothing to show: any failure is said.
+    this.content.getFaqIndex().subscribe({
+      next: (index) => this.faqIndex.set(index),
+      error: (error: unknown) => this.failure.set(classifySiteFailure(error)),
+    });
+  }
 
   readonly categories = computed(() => Object.keys(this.faqIndex()));
 

@@ -23,6 +23,12 @@
         <div class="loading-spinner"></div>
         <p>Loading news...</p>
       </div>
+    } @else if (failure; as situation) {
+      @if (articlePath === 'about/news') {
+        <app-state-message [situation]="situation" thing="the news" (retry)="retry()" />
+      } @else {
+        <app-state-message [situation]="situation" thing="the research spotlights" [plural]="true" (retry)="retry()" />
+      }
     } @else {
       <div class="news-grid">
         @for (article of articles; track article.slug) {
@@ -52,11 +58,7 @@
           </app-tile>
         } @empty {
           <app-tile variant="light" class="no-news">
-            @if (failed) {
-              <app-load-error [what]="articlePath === 'about/news' ? 'the news' : 'the research spotlights'" />
-            } @else {
-              <p>No news articles available.</p>
-            }
+            <p>No news articles available.</p>
           </app-tile>
         }
       </div>

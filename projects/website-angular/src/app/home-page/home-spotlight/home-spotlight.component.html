@@ -17,7 +17,14 @@
     Read more →
   </a>
 } @else if (failed()) {
-  <app-load-error class="home-spotlight-text" what="the research spotlight" />
+  <!-- A part of the home page: a line in the panel, not a page-sized alert. -->
+  <app-state-message
+    class="home-spotlight-text"
+    situation="part-failed"
+    part="the research spotlight"
+    [offerRetry]="true"
+    (retry)="loadSpotLightArticle()"
+  />
 } @else if (!loading()) {
   <p class="home-spotlight-text">No spotlight to show right now.</p>
 }
