@@ -17,6 +17,10 @@ for (const key of Object.keys(process.env)) if (key.startsWith('GIT_')) delete p
 const SCRIPT = fileURLToPath(new URL('../scripts/check-baseline-totals.mjs', import.meta.url));
 const LINT = { rules: { 'no-unused-vars': 3 } };
 const DEAD = { total: 5 };
+/** The accessibility check's list (spec 038): page, view, rule, count; `reasons` are not counts. */
+const ACCESSIBILITY = {
+  home: { 'desktop-light': { 'target-size': 41 }, reasons: { 'target-size': 'a reason' } },
+};
 
 const repos: string[] = [];
 afterEach(() => {
@@ -25,11 +29,15 @@ afterEach(() => {
 
 /** A baseline: module name to count. */
 type Baseline = Record<string, number>;
-type Baselines = { loose: Baseline; implicitAny: Baseline };
+type Baselines = { loose: Baseline; implicitAny: Baseline; accessibility?: object };
 
-function write(repo: string, { loose, implicitAny }: Baselines) {
+function write(repo: string, { loose, implicitAny, accessibility = ACCESSIBILITY }: Baselines) {
   writeFileSync(path.join(repo, 'tools/loose-baseline.json'), JSON.stringify(loose));
   writeFileSync(path.join(repo, 'tools/implicit-any-baseline.json'), JSON.stringify(implicitAny));
+  writeFileSync(
+    path.join(repo, 'e2e/accessibility/known-problems.json'),
+    JSON.stringify(accessibility)
+  );
 }
 
 /** The script's exit code and output: `base` committed, `head` in the tree. */
@@ -37,6 +45,7 @@ function check(base: Baselines, head: Baselines) {
   const repo = mkdtempSync(path.join(tmpdir(), 'totals-'));
   repos.push(repo);
   mkdirSync(path.join(repo, 'tools'));
+  mkdirSync(path.join(repo, 'e2e/accessibility'), { recursive: true });
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
   git('init', '-q');
   write(repo, base);
@@ -114,5 +123,19 @@ describe('check-baseline-totals', () => {
     });
     expect(status).toBe(1);
     expect(output).toContain('loose rose: 193, base 192');
+  });
+
+  it("refuses a rise in the accessibility check's total, and reads no reason as a count", () => {
+    const risen = check(BASE, {
+      ...BASE,
+      accessibility: {
+        home: { 'desktop-light': { 'target-size': 41 }, 'phone-dark': { 'button-name': 1 } },
+      },
+    });
+    expect(risen.status).toBe(1);
+    expect(risen.output).toContain('accessibility rose: 42, base 41');
+    const same = check(BASE, BASE);
+    expect(same.status).toBe(0);
+    expect(same.output).toContain('accessibility 41 (base 41)');
   });
 });

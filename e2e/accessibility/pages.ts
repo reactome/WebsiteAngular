@@ -42,6 +42,13 @@ const PB_LOAD = 90_000;
 
 /** Intrinsic Pathway for Apoptosis: a diagram, with an analysis result recorded. */
 const DIAGRAM = 'R-HSA-109606';
+/**
+ * The pathway e2e/interactors.spec.ts overlays. Opening the panel asks every
+ * PSICQUIC resource about the diagram's molecules; on this pathway the answers
+ * are the ones already recorded, rather than a second set the API types check
+ * (tools/api-types) would count again.
+ */
+const INTERACTORS = 'R-HSA-1368108';
 /** Apoptosis: an illustration. */
 const ILLUSTRATION = 'R-HSA-109581';
 /**
@@ -262,7 +269,7 @@ export const PAGES: readonly CheckedPage[] = [
   },
   {
     key: 'pb-interactors',
-    url: `/PathwayBrowser/${DIAGRAM}`,
+    url: `/PathwayBrowser/${INTERACTORS}`,
     ready: 'cr-diagram #cytoscape canvas',
     load: PB_LOAD,
     screens: ['desktop'],
