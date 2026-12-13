@@ -57,7 +57,7 @@ export function stateWords(situation: StateSituation, subject: StateSubject = {}
           ? `Reactome has no ${kind} ${subject.id}`
           : `Reactome has no such ${kind}`,
         sentence:
-          'Check the identifier, or search for it. Identifiers of retired objects are not kept.',
+          'Check the identifier, or search for it: if it has been retired, the search names what replaced it.',
         // An answer, not a failure: the service said there is nothing there.
         role: 'status',
         retry: false,
@@ -93,7 +93,7 @@ export function stateWords(situation: StateSituation, subject: StateSubject = {}
     case 'failed':
       return {
         heading: `Something went wrong loading ${thing}`,
-        sentence: 'It has been reported. Try again later.',
+        sentence: 'Something unexpected happened. Try again in a little while.',
         role: 'alert',
         retry: true,
         home: true,

@@ -58,7 +58,9 @@ test.describe('The interactor page', () => {
     await expect(
       page.getByRole('heading', { name: 'Something went wrong loading this interactor' })
     ).toBeVisible({ timeout: LOAD });
-    await expect(page.getByText('It has been reported. Try again later.')).toBeVisible();
+    await expect(
+      page.getByText('Something unexpected happened. Try again in a little while.')
+    ).toBeVisible();
     await expect(page.getByRole('heading', { name: /Reactome has no/ })).toHaveCount(0);
   });
 });
