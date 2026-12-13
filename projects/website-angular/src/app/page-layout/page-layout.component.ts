@@ -12,6 +12,12 @@ import { BreadcrumbComponent } from '../breadcrumb/breadcrumb.component';
 export class PageLayoutComponent {
   readonly showSidebar = input(true);
   readonly showBreadcrumb = input(true);
+  /**
+   * The breadcrumb's one entry after Home, in place of the one made from the
+   * address: the not-found page's "Page not found", which would otherwise
+   * make a page name out of the missing address ("No Such Page").
+   */
+  readonly crumb = input<string>();
   // When true, the page projects its own sidebar content via the
   // `[pageSidebar]` ng-content slot instead of the default nav sidebar.
   readonly customSidebar = input(false);

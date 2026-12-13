@@ -1,1 +1,33 @@
-<p>404 Not Found</p>
+<div class="not-found">
+  <h1>We can't find that page</h1>
+  @if (path()) {
+    <p>
+      There's nothing at <code>/{{ path() }}</code> on this site.
+    </p>
+  } @else {
+    <p>The page you asked for isn't on this site.</p>
+  }
+
+  <form class="not-found-search" role="search" (submit)="search($event)">
+    <label for="not-found-query">Search Reactome</label>
+    <div class="not-found-search-row">
+      <input id="not-found-query" type="search" name="q" [value]="query()" (input)="onInput($event)" />
+      <button type="submit">Search</button>
+    </div>
+  </form>
+
+  @if (path()) {
+    <p>
+      Some pages have not moved across from the previous site yet. If you followed a link or a bookmark, it may still be
+      there:
+    </p>
+    <p>
+      <a class="legacy-link" [href]="legacyUrl()" rel="noopener"> Open /{{ path() }} on reactome.org </a>
+    </p>
+  }
+  <p class="not-found-links">
+    <a routerLink="/">Home</a>
+    <a routerLink="/content/toc">Table of contents</a>
+    <a routerLink="/PathwayBrowser">Pathway Browser</a>
+  </p>
+</div>

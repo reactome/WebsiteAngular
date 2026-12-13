@@ -140,7 +140,6 @@ test.describe('The not-found page', () => {
   });
 
   test('offers a search filled from the path, and invents no page name', async ({ page }) => {
-    test.fail(true, 'T028 removes this mark');
     await page.goto('/no-such-page');
     const notFound = page.locator('.not-found');
     await expect(notFound).toBeVisible({ timeout: LOAD });
@@ -149,7 +148,6 @@ test.describe('The not-found page', () => {
   });
 
   test('is what the /404 route shows', async ({ page }) => {
-    test.fail(true, 'T028 removes this mark');
     await page.goto('/404');
     await expect(page.locator('app-page-not-found, app-page').first()).toBeAttached({
       timeout: LOAD,
