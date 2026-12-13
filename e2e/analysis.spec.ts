@@ -118,7 +118,7 @@ test.describe('Quantitative analysis: the landing page it replaced', () => {
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
     await expect(page.locator('gsa-method').first()).toBeVisible({ timeout: BOOT_TIMEOUT });
     const before = page.url();
-    await page.getByRole('button', { name: 'Guided tour' }).click();
+    await page.getByRole('button', { name: 'Guided tour', exact: true }).click();
     // The first step's own words: "Select method" is also the stepper's label,
     // which is on screen whether the tour started or not.
     await expect(page.getByText('Click "Camera" panel to select')).toBeVisible();
@@ -126,7 +126,7 @@ test.describe('Quantitative analysis: the landing page it replaced', () => {
     // wizard's path in the stand-alone app the form came from.
     expect(page.url()).toBe(before);
     // Not twice at once.
-    await expect(page.getByRole('button', { name: 'Guided tour' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Guided tour', exact: true })).toBeDisabled();
   });
 
   // Later steps keep the first step's panels in the page, hidden, so a tour
@@ -134,7 +134,7 @@ test.describe('Quantitative analysis: the landing page it replaced', () => {
   // 1 resets their datasets. So it is offered from step 1 only.
   test('offers the tour from the first step only', async ({ page }) => {
     await page.goto('/PathwayBrowser?analysisTab=quantitative');
-    const tour = page.getByRole('button', { name: 'Guided tour' });
+    const tour = page.getByRole('button', { name: 'Guided tour', exact: true });
     await page.locator('gsa-method', { hasText: 'Camera' }).click({ timeout: BOOT_TIMEOUT });
     await expect(tour).toBeEnabled();
     await page.locator('button.mat-mdc-fab').first().click();
