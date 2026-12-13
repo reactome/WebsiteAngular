@@ -155,6 +155,16 @@ $sidebar-width: 320px;
   cursor: pointer;
   padding: 0;
   display: flex;
+  // A target 24px square (WCAG 2.2, 2.5.8; spec 038, T007), the 18px chevron centred in it; the row is
+  // 28px tall already. The negative margins keep the 18px it took in the row,
+  // so the names stay in line with the leaves' (.expand-placeholder): it
+  // reaches 4px into the row's indent and across the 2px gap to the name,
+  // touching that button but not over it.
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 -2px 0 -4px;
   color: #888;
   flex-shrink: 0;
 

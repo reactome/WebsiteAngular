@@ -57,7 +57,14 @@
   color: var(--primary);
 }
 
+// Each link at least 24px tall, a target big enough to tap (WCAG 2.2, 2.5.8;
+// spec 038, T007). The text keeps its size and the links their order: only the
+// space between the lines grows, from 20px a line to 24px. They were 20px
+// tall, one on top of the next, and the accessibility check counted all 41.
 .info-option-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
   text-decoration: none;
   &:hover {
     text-decoration: underline;
