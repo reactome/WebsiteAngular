@@ -207,6 +207,12 @@ public site; 404 for non-pages.
       later." (calendars, table of contents, DOIs, contributors, icon library,
       resources, collaboration, schema): the `unavailable` or `failed` message with
       "Try again". **Done (#1350)**.
+- [x] T034 [P] [US3] [after] The pages still showing `app-load-error`'s "Couldn't
+      load … Please try again later.": the news and spotlight lists, the FAQ and
+      an article get the `unavailable`, `slow` or `failed` message with "Try
+      again" in place; the home page's statistics, spotlight and latest news say
+      so in their panel (`part-failed`, with "Try again"), the rest of the page
+      working. `app-load-error` is removed. **Done (#1353)**.
 
 ## Phase 6: Polish & Cross-Cutting
 
@@ -221,17 +227,17 @@ public site; 404 for non-pages.
 - T004 → T005 → T006 → T007–T013 (the fixes lower the list the check holds).
 - T014 → T020 (the picture's source); T015, T016 → T017 → T018, T019, T020, T021, T022 → T023.
 - T003 → T033 → T022 (the robots file's `Sitemap` lines).
-- T024 → T025–T030; T029 after T025–T027 (it adds to the same pages).
+- T024 → T025–T030, T034; T029 after T025–T027 (it adds to the same pages).
 - The three stories are independent of each other once Phase 2 is in, except that
   the state messages (US3) join the accessibility page list (US1) as they land.
 
 ## Before and after the release
 
-| Before release 99 (safe)                         | After release 99     |
-| ------------------------------------------------ | -------------------- |
-| T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032 |
-| T003, only if T002 finds the build's robots file |                      |
-| T033 (the release's sitemaps, the robots rules)  |                      |
+| Before release 99 (safe)                         | After release 99           |
+| ------------------------------------------------ | -------------------------- |
+| T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032, T034 |
+| T003, only if T002 finds the build's robots file |                            |
+| T033 (the release's sitemaps, the robots rules)  |                            |
 
 ## Parallel opportunities
 

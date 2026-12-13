@@ -8,8 +8,8 @@
       </p>
     </app-page-header>
     <section class="faq-section">
-      @if (failed()) {
-        <app-load-error what="the questions" />
+      @if (failure(); as situation) {
+        <app-state-message [situation]="situation" thing="the FAQ" (retry)="load()" />
       }
       @for (category of categories(); track category) {
         <div>

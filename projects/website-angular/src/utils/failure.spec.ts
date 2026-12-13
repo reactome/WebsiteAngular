@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, NEVER, timeout } from 'rxjs';
 import { describe, expect, it } from 'vitest';
-import { classifyFailure, classifyThirdPartyFailure } from './failure';
+import { classifyFailure, classifySiteFailure, classifyThirdPartyFailure } from './failure';
 
 const http = (status: number) => new HttpErrorResponse({ status });
 
@@ -66,5 +66,20 @@ describe('classifyThirdPartyFailure', () => {
     }
     expect(classifyThirdPartyFailure(new Error('something else'))).toBe('unavailable');
     expect(classifyThirdPartyFailure(http(504))).toBe('slow');
+  });
+});
+
+// The news, the FAQ and an article are files that ship with the site.
+describe('classifySiteFailure', () => {
+  it("never says not found or not accepted for the site's own files", () => {
+    expect(classifySiteFailure(http(404))).toBe('failed');
+    expect(classifySiteFailure(http(400))).toBe('failed');
+    expect(classifySiteFailure(http(500))).toBe('failed');
+  });
+
+  it('keeps the waits a reader can sit out', () => {
+    expect(classifySiteFailure(http(503))).toBe('unavailable');
+    expect(classifySiteFailure(http(0))).toBe('unavailable');
+    expect(classifySiteFailure(http(504))).toBe('slow');
   });
 });

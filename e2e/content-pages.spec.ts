@@ -279,12 +279,12 @@ test.describe('When an article list fails to load', () => {
     await page.goto('/');
 
     const news = page.locator('app-home-latest-news');
-    await expect(news.getByRole('alert')).toContainText("Couldn't load the latest news", {
+    await expect(news.getByRole('alert')).toContainText("The latest news couldn't be loaded", {
       timeout: LOAD,
     });
     await expect(news).not.toContainText('No news to show');
     await expect(page.locator('app-home-spotlight').getByRole('alert')).toContainText(
-      "Couldn't load the research spotlight"
+      "The research spotlight couldn't be loaded"
     );
     expect(crashes).toEqual([]);
   });
@@ -292,7 +292,7 @@ test.describe('When an article list fails to load', () => {
   test('the news page says the list could not be loaded', async ({ page }) => {
     await failIndex(page, 'about/news');
     await page.goto('/about/news');
-    await expect(page.getByRole('alert')).toContainText("Couldn't load the news", {
+    await expect(page.getByRole('alert')).toContainText('Something went wrong loading the news', {
       timeout: LOAD,
     });
     await expect(page.getByText('No news articles available')).toHaveCount(0);

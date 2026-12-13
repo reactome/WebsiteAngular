@@ -1,4 +1,4 @@
-import { computed, Injectable, inject, PLATFORM_ID } from '@angular/core';
+import { computed, Injectable, Injector, inject, PLATFORM_ID } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { isPlatformBrowser } from '@angular/common';
 import { toObservable } from '@angular/core/rxjs-interop';
@@ -32,6 +32,7 @@ export class StatsService {
   private platformId = inject(PLATFORM_ID);
   private generalService = inject(GeneralService);
   private isBrowser = isPlatformBrowser(this.platformId);
+  private injector = inject(Injector);
 
   /**
    * The release the site is serving, as a signal, or '' until the database says.
@@ -52,15 +53,57 @@ export class StatsService {
     return (await this.versionSettled).toString();
   }
 
-  // Reads `version.value` itself, not `current`, on purpose: it throws when the
-  // version request fails, which rejects this, so callers can say so rather
-  // than wait for a number that is not coming.
-  private readonly versionSettled: Promise<number> = firstValueFrom(
-    toObservable(this.generalService.version.value).pipe(
-      filter((version): version is number => !!version),
-      take(1)
-    )
+  /**
+   * The version once it is known, its request's error once that has failed, or
+   * undefined while neither: idle (the curation graph), loading, or asking
+   * again after a failure. The error is wrapped, not tested with instanceof:
+   * a resource hands back an HttpErrorResponse as it is, and that is no Error.
+   */
+  private readonly versionOutcome = computed(
+    (): { version: number } | { failure: unknown } | undefined => {
+      const version = this.generalService.version;
+      switch (version.status()) {
+        case 'resolved':
+        case 'local': {
+          const value = version.value();
+          return value ? { version: value } : undefined;
+        }
+        case 'error':
+          return { failure: version.error() };
+        default:
+          return undefined;
+      }
+    }
   );
+
+  // Rejects when the version request fails, rather than going on waiting, so
+  // callers can say so rather than wait for a number that is not coming.
+  private versionSettled: Promise<number> = this.settleVersion();
+
+  private settleVersion(): Promise<number> {
+    return firstValueFrom(
+      toObservable(this.versionOutcome, { injector: this.injector }).pipe(
+        filter((outcome) => outcome !== undefined),
+        take(1)
+      )
+    ).then((outcome) => {
+      if ('failure' in outcome) throw outcome.failure;
+      return outcome.version;
+    });
+  }
+
+  /**
+   * Asks the database for the version again after its request failed, so a
+   * reader's Try again can succeed; otherwise does nothing. The release's date
+   * comes from the same database, and is asked for again with it.
+   */
+  retryVersion(): void {
+    if (this.info.status() === 'error') this.info.reload();
+    const version = this.generalService.version;
+    if (version.status() !== 'error') return;
+    version.reload();
+    this.versionSettled = this.settleVersion();
+  }
 
   /**
    * Display text for the current database version, already prefixed, or '' until
