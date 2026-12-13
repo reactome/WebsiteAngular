@@ -90,12 +90,12 @@
         @if (!hasNoResults) {
           @if (allGroupsCollapsed()) {
             <button type="button" class="group-toggle-btn" (click)="expandAllGroups()">
-              <span class="material-symbols-rounded">unfold_more</span>
+              <span aria-hidden="true" class="material-symbols-rounded">unfold_more</span>
               Expand all
             </button>
           } @else {
             <button type="button" class="group-toggle-btn" (click)="collapseAllGroups()">
-              <span class="material-symbols-rounded">unfold_less</span>
+              <span aria-hidden="true" class="material-symbols-rounded">unfold_less</span>
               Collapse all
             </button>
           }
@@ -113,7 +113,7 @@
         [attr.aria-expanded]="filtersVisible"
         (click)="toggleFilters()"
       >
-        <span class="material-symbols-rounded">filter_list</span>
+        <span aria-hidden="true" class="material-symbols-rounded">filter_list</span>
         {{ filtersVisible ? 'Hide' : 'Show' }} filters
         @if (getActiveFilters().length) {
           <span class="filters-toggle-count">({{ getActiveFilters().length }})</span>
@@ -523,7 +523,10 @@ NOTE: This is an automatically generated message.
                           <div class="search-entry">
                             <div class="type-icon">
                               @if (entry.exactType === 'Pages') {
-                                <span class="subject-icon page-icon material-symbols-rounded" matTooltip="Page"
+                                <span
+                                  aria-hidden="true"
+                                  class="subject-icon page-icon material-symbols-rounded"
+                                  matTooltip="Page"
                                   >description</span
                                 >
                               } @else {
@@ -612,7 +615,7 @@ NOTE: This is an automatically generated message.
                                 entry.type === 'Protein' && entry.referenceIdentifier && getProteinFormCount(entry) > 1
                               ) {
                                 <button type="button" class="forms-toggle" (click)="toggleForms(entry)">
-                                  <span class="material-symbols-rounded">{{
+                                  <span aria-hidden="true" class="material-symbols-rounded">{{
                                     isFormsExpanded(entry) ? 'expand_less' : 'expand_more'
                                   }}</span>
                                   {{ getProteinFormCount(entry) }} modified form{{
@@ -752,7 +755,7 @@ NOTE: This is an automatically generated message.
                       }
                       @if (entry.type === 'Protein' && entry.referenceIdentifier && getProteinFormCount(entry) > 1) {
                         <button type="button" class="forms-toggle" (click)="toggleForms(entry)">
-                          <span class="material-symbols-rounded">{{
+                          <span aria-hidden="true" class="material-symbols-rounded">{{
                             isFormsExpanded(entry) ? 'expand_less' : 'expand_more'
                           }}</span>
                           {{ getProteinFormCount(entry) }} modified form{{

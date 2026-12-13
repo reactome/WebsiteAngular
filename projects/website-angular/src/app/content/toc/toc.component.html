@@ -8,7 +8,7 @@
     <!-- Search bar -->
     <div class="search-bar">
       <div class="search-input-wrapper">
-        <span class="material-symbols-rounded search-icon">search</span>
+        <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
         <input
           type="text"
           placeholder="Search pathways, species, people..."
@@ -16,8 +16,8 @@
           (input)="onSearchInput($event)"
         />
         @if (searchQuery) {
-          <button type="button" class="clear-btn" (click)="clearSearch()">
-            <span class="material-symbols-rounded">close</span>
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clearSearch()">
+            <span aria-hidden="true" class="material-symbols-rounded">close</span>
           </button>
         }
       </div>
@@ -68,7 +68,7 @@
     @if (!loading && !failure) {
       @if (filteredPathways.length === 0) {
         <div class="empty-state">
-          <span class="material-symbols-rounded">search_off</span>
+          <span aria-hidden="true" class="material-symbols-rounded">search_off</span>
           <p>No pathways found.</p>
         </div>
       } @else {
@@ -79,12 +79,16 @@
                 <th class="col-expand"></th>
                 <th class="col-topic sortable" (click)="toggleSort('displayName')">
                   Topic
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('displayName') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('displayName')
+                  }}</span>
                 </th>
                 <th class="col-authors">Authors</th>
                 <th class="col-date sortable" (click)="toggleSort('releaseDate')">
                   Created
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('releaseDate') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('releaseDate')
+                  }}</span>
                 </th>
                 <th class="col-reviewers">Reviewers</th>
                 <th class="col-editors">Editors</th>
@@ -101,7 +105,7 @@
                         (click)="toggleExpand(pathway.stId)"
                         [attr.aria-label]="isExpanded(pathway.stId) ? 'Collapse' : 'Expand'"
                       >
-                        <span class="material-symbols-rounded">
+                        <span aria-hidden="true" class="material-symbols-rounded">
                           {{ isExpanded(pathway.stId) ? 'expand_more' : 'chevron_right' }}
                         </span>
                       </button>

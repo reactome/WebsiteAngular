@@ -429,7 +429,7 @@ const PAGES: readonly KeyboardPage[] = [
     controls: [
       {
         name: 'species chooser',
-        target: (page) => page.getByRole('button', { name: 'Choose a species' }),
+        target: (page) => page.getByRole('button', { name: /^Species\s/ }),
         operate: (page, target) =>
           opensAndEscapes(page, target, 'Enter', page.locator('#species-panel')),
       },

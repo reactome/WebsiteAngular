@@ -11,6 +11,10 @@ test('the footer, breadcrumb and partner logos say what they are', async ({ page
   await expect(page.getByRole('link', { name: 'Home', exact: true })).toBeVisible({
     timeout: LOAD,
   });
+  // The breadcrumb reads its pages, not the arrows between them ("chevron_right").
+  const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+  await expect(crumbs.getByRole('link')).not.toHaveCount(1);
+  expect(await crumbs.ariaSnapshot()).not.toMatch(/chevron/);
   for (const site of ['X (Twitter)', 'Facebook', 'YouTube', 'Bluesky', 'GitHub', 'LinkedIn']) {
     await expect(page.getByRole('link', { name: `Reactome on ${site}` })).toHaveCount(1);
   }

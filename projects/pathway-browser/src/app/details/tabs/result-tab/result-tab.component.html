@@ -251,7 +251,13 @@
         <ng-container matColumnDef="name">
           <th mat-header-cell *matHeaderCellDef mat-sort-header>
             Pathway
-            <button type="button" mat-icon-button (click)="$event.stopPropagation()" [matMenuTriggerFor]="filterMenu">
+            <button
+              type="button"
+              mat-icon-button
+              aria-label="Filters"
+              (click)="$event.stopPropagation()"
+              [matMenuTriggerFor]="filterMenu"
+            >
               <mat-icon fontSet="symbols">filter_alt</mat-icon>
             </button>
           </th>
