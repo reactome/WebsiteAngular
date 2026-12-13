@@ -12,6 +12,13 @@
 
 FROM maven:3.9.6-eclipse-temurin-17 AS service
 
+# Maven Central answers a busy client 429 (Too Many Requests), and CI's shared
+# runners often are one. Maven waits interval × try between tries: here 10 s,
+# 20 s … 60 s, three and a half minutes in all, where its default gives up after
+# 30 s.
+# Maven 3.9 reads MAVEN_ARGS on every run (maven-retry.spec.ts).
+ENV MAVEN_ARGS="-Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000"
+
 WORKDIR /service
 COPY deploy/java-library/pom.xml ./
 COPY deploy/java-library/src ./src
@@ -49,6 +56,8 @@ RUN set -eu; \
 # Maven Central at the versions the Java ContentService ships (PINS.md). Its
 # tests run here, and write the store the image's own check converts below.
 FROM maven:3.9.6-eclipse-temurin-17 AS convert-tokens
+# Waits out Maven Central's 429s, as the first stage does.
+ENV MAVEN_ARGS="-Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000"
 WORKDIR /convert-tokens
 COPY deploy/java-library/convert-tokens/pom.xml ./
 COPY deploy/java-library/convert-tokens/src ./src
