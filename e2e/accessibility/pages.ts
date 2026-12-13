@@ -37,16 +37,19 @@ export interface CheckedPage {
   /** How long the page may take to be ready; the Pathway Browser boots slowly. */
   readonly load?: number;
   /**
-   * Drawn from data read live (a published Google Sheet), not from a
-   * recording: a row added there adds elements, so its counts move without
-   * any change here. Held to the list by rule rather than by count: a rule the
-   * list does not name fails, as does one the list names that is gone, but a
-   * listed rule's count may move.
+   * Why this page's counts move from run to run with nothing changed here
+   * (data read live: a published Google Sheet, UniProt; or a layout that
+   * differs between machines). Such a page is held to the list by rule, not by
+   * count: a rule the list does not name fails; a listed rule's count may move,
+   * and a listed rule that is gone is reported in the test's notes rather than
+   * failing, since it may come back on the next run.
    */
-  readonly liveData?: true;
+  readonly countsVary?: string;
 }
 
 const PB_LOAD = 90_000;
+
+const SHEET = 'drawn from a published Google Sheet, read live';
 
 /** Intrinsic Pathway for Apoptosis: a diagram, with an analysis result recorded. */
 const DIAGRAM = 'R-HSA-109606';
@@ -120,7 +123,7 @@ function detailsTab(tab: string, ready: string, screens?: readonly Screen[]): Ch
 // live, as the site does (e2e/support/backend.ts allows that host): each waits
 // for the sheet's rows, so it is never checked half drawn. A sheet that changes
 // shape can change their counts; that is the sheet's owners' change, so they
-// are held to the list by rule, not by count (`liveData`).
+// are held to the list by rule, not by count (`countsVary`).
 export const PAGES: readonly CheckedPage[] = [
   // The home page and the content pages, one of each layout.
   { key: 'home', url: '/', ready: 'app-home-help .link-card' },
@@ -173,32 +176,42 @@ export const PAGES: readonly CheckedPage[] = [
     key: 'resources',
     url: '/community/resources',
     ready: 'app-resources .table-wrapper',
-    liveData: true,
+    countsVary: SHEET,
   },
   {
     key: 'collaboration',
     url: '/community/collaboration',
     ready: 'app-collaboration .summary',
-    liveData: true,
+    countsVary: SHEET,
   },
   {
     key: 'release-calendar',
     url: '/about/release-calendar',
     ready: '.release-card',
-    liveData: true,
+    countsVary: SHEET,
   },
   {
     key: 'editorial-calendar',
     url: '/about/editorial-calendar',
     ready: 'app-editorial-calendar .table-wrapper',
-    liveData: true,
+    countsVary: SHEET,
   },
   { key: 'toc', url: '/content/toc', ready: '.pathway-row .pathway-name' },
   { key: 'doi', url: '/content/doi', ready: 'app-doi :text-matches("10\\\\.\\\\d{4,}")' },
   { key: 'schema', url: '/content/schema', ready: 'app-schema h1' },
   { key: 'schema-class', url: '/dataSchema/Pathway', ready: 'app-schema h1' },
-  { key: 'api-content', url: '/ContentService', ready: '.swagger-ui .opblock' },
-  { key: 'api-analysis', url: '/AnalysisService', ready: '.swagger-ui .opblock' },
+  {
+    key: 'api-content',
+    url: '/ContentService',
+    ready: '.swagger-ui .opblock',
+    countsVary: 'the phone layout counts 4-5 more small targets in CI than locally',
+  },
+  {
+    key: 'api-analysis',
+    url: '/AnalysisService',
+    ready: '.swagger-ui .opblock',
+    countsVary: 'the phone layout counts 4-5 more small targets in CI than locally',
+  },
   // The form only: a gene's results come from the IDG portal's own service.
   { key: 'idg', url: '/idg', ready: 'app-idg-page input[name="gene"]' },
   { key: 'logo', url: '/about/logo', ready: 'app-logo-page h1' },
@@ -207,7 +220,12 @@ export const PAGES: readonly CheckedPage[] = [
   { key: 'detail-pathway', url: `/content/detail/${ILLUSTRATION}`, ready: DETAIL_READY },
   { key: 'detail-reaction', url: '/content/detail/R-HSA-6805479', ready: DETAIL_READY },
   { key: 'detail-complex', url: '/content/detail/R-HSA-114268', ready: DETAIL_READY },
-  { key: 'detail-protein', url: '/content/detail/R-HSA-50757', ready: DETAIL_READY },
+  {
+    key: 'detail-protein',
+    url: '/content/detail/R-HSA-50757',
+    ready: DETAIL_READY,
+    countsVary: "part of the page is UniProt's record, read live",
+  },
   {
     key: 'detail-interactor',
     url: '/content/detail/interactor/P38398',

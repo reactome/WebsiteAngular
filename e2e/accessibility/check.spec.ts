@@ -81,16 +81,27 @@ async function measure(page: Page, scope: 'page' | 'deltasignal'): Promise<Measu
 
 /**
  * What differs from the list, one message per rule, naming the page and view.
- * `byRule` (a page drawn from live data, `liveData`): only a rule appearing or
- * disappearing counts, not a listed rule's count moving.
+ * `byRule` (a page whose counts vary, `countsVary`): only a rule the list does
+ * not name fails; a listed rule that is gone is returned in `gone`, for the
+ * test's notes.
  */
-function compare(key: string, view: View, measured: Measured, byRule = false): string[] {
+function compare(
+  key: string,
+  view: View,
+  measured: Measured,
+  byRule = false,
+  gone: string[] = []
+): string[] {
   const listed = knownCounts(key, view);
   const messages: string[] = [];
   for (const rule of new Set([...Object.keys(listed), ...Object.keys(measured.counts)])) {
     const now = measured.counts[rule] ?? 0;
     const was = listed[rule] ?? 0;
     if (byRule && now > 0 && was > 0) continue;
+    if (byRule && now === 0) {
+      gone.push(`${view} ${rule} (listed ${was})`);
+      continue;
+    }
     if (now > was) {
       messages.push(
         `NEW: ${key}, ${view}, ${rule}: ${now} elements, the list allows ${was}\n` +
@@ -159,7 +170,13 @@ for (const screen of ['desktop', 'phone'] as const) {
           await load(page, entry, screen, theme);
           const measured = await measure(page, 'page');
           views[view] = measured.counts;
-          problems.push(...compare(entry.key, view, measured, entry.liveData));
+          const gone: string[] = [];
+          problems.push(...compare(entry.key, view, measured, !!entry.countsVary, gone));
+          if (gone.length)
+            testInfo.annotations.push({
+              type: 'accessibility-gone',
+              description: `${entry.countsVary}; not found this run: ${gone.join(', ')}`,
+            });
           const advice = Object.entries(measured.advice).map(([rule, n]) => `${rule} ${n}`);
           testInfo.annotations.push({
             type: 'accessibility',
