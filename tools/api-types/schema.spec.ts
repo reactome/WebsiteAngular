@@ -14,7 +14,15 @@ import { type Description, LONG, type Schema, check, parse, routeOf, validator }
 const description = JSON.parse(readFileSync(DESCRIPTION, 'utf8')) as Description;
 
 describe('recorded answers against the API description', () => {
-  const { answers } = recordedAnswers();
+  // Each distinct answer once: the same answer is recorded by many tests (of
+  // the search's 721, 112 differ), and checking every copy put these tests at
+  // 50-54 s of their 60 s limit, past it whenever another run shared the
+  // machine. A copy can only fail as the answer it copies does.
+  const answers = [
+    ...new Map(
+      recordedAnswers().answers.map((a) => [`${a.method} ${a.path} ${a.query} ${a.body}`, a])
+    ).values(),
+  ];
 
   /**
    * Routes the release check asks (spec 032, T032) that no call of the site
