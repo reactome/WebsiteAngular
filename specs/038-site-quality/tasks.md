@@ -76,10 +76,12 @@ sees has changed. Everything below waits for the release.
 
 **Independent test**: quickstart §1, first two items; the list's total falls in each PR.
 
-- [ ] T007 [P] [US1] [after] [all pages] Target size (WCAG 2.2, 2.5.8): the
+- [x] T007 [P] [US1] [after] [all pages] Target size (WCAG 2.2, 2.5.8): the
       footer's links (41 elements on every page, research R2), the detail page's
       extra links, and whatever else the check lists, given 24 × 24 px targets or
-      spacing, within the type scale.
+      spacing, within the type scale. (#1354: target-size 6,636 elements to 0;
+      the footer, the details' shared parts, the schema tree, the contributors'
+      letter chips; by height and padding, no type or colour changed)
 - [ ] T008 [P] [US1] [after] Names and labels: controls and images the check lists
       as nameless (`button-name`, `link-name`, `image-alt`, `aria-*-name`,
       `label`), across the website and the Pathway Browser.

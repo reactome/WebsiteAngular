@@ -328,6 +328,17 @@
   align-items: center;
   flex-wrap: wrap;
 
+  // Each name, and each ORCID mark, a target at least 24px each way (WCAG 2.2, 2.5.8; spec 038, T007):
+  // the names were 20px tall, one row on the next, and the ORCID mark's link
+  // only as big as its 12px icon. The text and the icon keep their sizes.
+  & > a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 24px;
+    min-height: 24px;
+  }
+
   & a:last-child:not(:only-child) {
     margin-right: var(--margin-right);
   }

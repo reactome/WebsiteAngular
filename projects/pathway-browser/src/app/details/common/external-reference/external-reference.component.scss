@@ -46,6 +46,18 @@
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
+
+  // Each identifier a target 24px tall (WCAG 2.2, 2.5.8; spec 038, T007): as an inline link it was
+  // the height of its letters, 16px, on rows 20px apart. Its own ellipsis,
+  // since the link is now a box of its own inside the column.
+  a {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: top;
+    line-height: 24px;
+  }
 }
 
 .item {
