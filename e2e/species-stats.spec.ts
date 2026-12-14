@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
 import { test, expect } from './support/backend';
-import { expectNoOverflow, phone } from './support/phone';
+import { expectNoOverflow, PHONES } from './support/phone';
 
 const LOAD = 90_000;
 const STATS = path.join(__dirname, 'release-files', '98', 'stats', 'ordered_release_stats.tsv');
@@ -27,6 +27,19 @@ const counts = new Intl.NumberFormat('en-US');
 
 const stats = (page: Page) => page.locator('app-page reactome-species-stats');
 
+/** Nothing in the component is wider than its box: no sideways scroll inside it. */
+async function expectNothingScrolls(page: Page) {
+  const boxes = stats(page).locator('.chart-scroll, .table-scroll');
+  await expect(boxes).toHaveCount(2);
+  for (const box of await boxes.all()) {
+    const { scroll, client } = await box.evaluate((el) => ({
+      scroll: el.scrollWidth,
+      client: el.clientWidth,
+    }));
+    expect(scroll, 'scrolls sideways inside its box').toBeLessThanOrEqual(client);
+  }
+}
+
 test.describe('the statistics page', () => {
   test("draws the release's species, in its tree's order, with their numbers", async ({ page }) => {
     await page.goto('/about/statistics');
@@ -37,10 +50,11 @@ test.describe('the statistics page', () => {
     // Every number of every species, in the file's order (the tree's: the R
     // script sorted the file by it, and the page sorts by the same tree).
     for (const [index, [species, ...numbers]] of RECORDED.entries()) {
-      await expect(rows.nth(index).locator('th, td')).toHaveText([
-        species ?? '',
-        ...numbers.map((n) => counts.format(Number(n))),
-      ]);
+      // As shown: a phone's labels are in the cells too, hidden on a desktop.
+      await expect(rows.nth(index).locator('th, td')).toHaveText(
+        [species ?? '', ...numbers.map((n) => counts.format(Number(n)))],
+        { useInnerText: true }
+      );
     }
     await expect(rows.first().locator('th i')).toHaveText('Mus musculus');
 
@@ -59,28 +73,63 @@ test.describe('the statistics page', () => {
     await expect(page.locator('app-page iframe')).toHaveCount(0);
   });
 
-  test.describe('on a phone', () => {
-    test.use(phone());
+  // At 390 px only Proteins showed; Complexes was cut at the edge and the
+  // other two, and the table's last columns, sat behind a sideways scroll in
+  // the chart's box that a reader might never find.
+  for (const { name, use } of PHONES) {
+    test.describe(`on ${name}`, () => {
+      test.use(use);
 
-    test('fits the screen: the chart scrolls in its own box, which the keyboard can reach', async ({
-      page,
-    }) => {
-      await page.goto('/about/statistics');
-      const box = stats(page).locator('.chart-scroll');
-      await expect(stats(page).locator('.species-table tbody tr')).toHaveCount(15, {
-        timeout: LOAD,
+      test('shows one count at a time, chosen above the chart, and the table in full', async ({
+        page,
+      }) => {
+        await page.goto('/about/statistics');
+        const rows = stats(page).locator('.species-table tbody tr');
+        await expect(rows).toHaveCount(15, { timeout: LOAD });
+        await expectNoOverflow(page);
+        await expectNothingScrolls(page);
+
+        const control = stats(page).getByRole('group', { name: 'Count shown' });
+        const proteins = control.getByRole('button', { name: 'Proteins' });
+        const reactions = control.getByRole('button', { name: 'Reactions' });
+        await expect(proteins).toHaveAttribute('aria-pressed', 'true');
+        await expect(reactions).toHaveAttribute('aria-pressed', 'false');
+        const human = stats(page).locator('.chart .row').nth(2);
+        await expect(human.locator('.short')).toHaveText('H. sapiens');
+        await expect(human.locator('.value')).toHaveText(['11,496']);
+
+        // By the keyboard: the focus moves to the button, and Enter presses it.
+        await reactions.focus();
+        await page.keyboard.press('Enter');
+        await expect(reactions).toHaveAttribute('aria-pressed', 'true');
+        await expect(proteins).toHaveAttribute('aria-pressed', 'false');
+        await expect(human.locator('.value')).toHaveText(['16,503']);
+        await expect(human.locator('.value')).toBeVisible();
+        await expectNothingScrolls(page);
+
+        // Every value in the table is on the screen without scrolling it.
+        const width = page.viewportSize()?.width ?? 0;
+        const cells = stats(page).locator('.species-table tbody :is(th, td)');
+        await expect(cells).toHaveCount(15 * 6);
+        for (const cell of await cells.all()) {
+          await expect(cell).toBeVisible();
+          const box = await cell.boundingBox();
+          expect(box && box.x >= 0 && box.x + box.width <= width, 'on the screen').toBe(true);
+        }
+        await expect(rows.nth(2)).toContainText('Homo sapiens');
+        await expect(rows.nth(2)).toContainText('16,503');
       });
-      await expectNoOverflow(page);
-      const sideways = await box.evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(sideways, 'the panels scroll in their box').toBeGreaterThan(0);
-      await expect(box).toHaveAttribute('tabindex', '0');
-      // Shortened names on a phone ("M. musculus"), the full ones in the table.
-      const name = box.locator('.row .name').first();
-      await expect(name.locator('.short')).toHaveText('M. musculus');
-      await expect(name.locator('.short')).toBeVisible();
-      await expect(name.locator('.full')).toBeHidden();
+
+      test('fits the inferred-events chart with nothing scrolling sideways', async ({ page }) => {
+        await page.goto('/documentation/inferred-events');
+        await expect(stats(page).locator('.species-table tbody tr')).toHaveCount(15, {
+          timeout: LOAD,
+        });
+        await expectNoOverflow(page);
+        await expectNothingScrolls(page);
+      });
     });
-  });
+  }
 
   // A release before 98 published no tree: the bundled copy stands in.
   test("uses the site's copy of the tree when the release has none", async ({ page }) => {

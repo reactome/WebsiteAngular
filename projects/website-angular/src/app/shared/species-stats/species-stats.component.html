@@ -15,16 +15,26 @@
       }
     </figcaption>
 
+    @if (oneAtATime()) {
+      <div class="choose" role="group" aria-label="Count shown">
+        @for (panel of panels; track panel.measure) {
+          <button type="button" [attr.aria-pressed]="chosen() === panel.measure" (click)="chosen.set(panel.measure)">
+            <span class="swatch" [attr.data-slot]="panel.slot"></span>{{ panel.label }}
+          </button>
+        }
+      </div>
+    }
+
     <!-- A picture of the table below, which is its text: one name for the whole
          chart, and its words kept from screen readers rather than read twice. -->
     <div class="chart-scroll" role="img" [attr.aria-label]="chartLabel()" [attr.tabindex]="scrolls().chart ? 0 : null">
-      <div class="chart" [class.with-tree]="tree()" [style.--rows]="rows().length">
+      <div class="chart" [class.with-tree]="tree()" [style.--rows]="rows().length" [style.--panels]="shown().length">
         <div class="head tree-head"></div>
         <div class="head name-head">Species</div>
         @if (view() === 'inferred') {
           <div class="head panel-head" style="grid-column: 3">% of human reactions</div>
         } @else {
-          @for (panel of panels; track panel.measure) {
+          @for (panel of shown(); track panel.measure) {
             <div class="head panel-head" [style.grid-column]="$index + 3">
               <span class="swatch" [attr.data-slot]="panel.slot"></span>{{ panel.label }}
             </div>
@@ -68,7 +78,7 @@
     </div>
   </figure>
 
-  <!-- The table's title outside the box it scrolls in, so a phone shows all of it. -->
+  <!-- The table's title outside its box, so it never scrolls with a wide table. -->
   <p class="table-title" [id]="id + '-table'">
     @if (view() === 'inferred') {
       Reactions in each species, and as a percentage of human reactions
@@ -82,32 +92,40 @@
     [attr.role]="scrolls().table ? 'region' : null"
     [attr.aria-labelledby]="scrolls().table ? id + '-table' : null"
   >
-    <table class="species-table" [attr.aria-labelledby]="id + '-table'">
-      <thead>
-        <tr>
-          <th scope="col">Species</th>
+    <table
+      class="species-table"
+      [class.stacked]="view() === 'counts'"
+      role="table"
+      [attr.aria-labelledby]="id + '-table'"
+    >
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Species</th>
           @if (view() === 'inferred') {
-            <th scope="col">Reactions</th>
-            <th scope="col">% of human</th>
+            <th scope="col" role="columnheader">Reactions</th>
+            <th scope="col" role="columnheader">% of human</th>
           } @else {
             @for (column of columns; track column.measure) {
-              <th scope="col">{{ column.label }}</th>
+              <th scope="col" role="columnheader">{{ column.label }}</th>
             }
           }
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         @for (item of rows(); track item.row.species) {
-          <tr>
-            <th scope="row">
+          <tr role="row">
+            <th scope="row" role="rowheader">
               <i>{{ item.row.species }}</i>
             </th>
             @if (view() === 'inferred') {
-              <td>{{ format(item.row.reactions) }}</td>
-              <td>{{ item.percentText }}</td>
+              <td role="cell">{{ format(item.row.reactions) }}</td>
+              <td role="cell">{{ item.percentText }}</td>
             } @else {
               @for (column of columns; track column.measure) {
-                <td>{{ format(item.row[column.measure]) }}</td>
+                <td role="cell">
+                  <span class="cell-label" aria-hidden="true">{{ column.label }}</span>
+                  <span class="cell-value">{{ format(item.row[column.measure]) }}</span>
+                </td>
               }
             }
           </tr>

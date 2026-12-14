@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { StatsService } from '../../../services/stats.service';
+import { PhoneService } from '../../../../../pathway-browser/src/app/shared/phone/phone';
 import { classifySiteFailure } from '../../../utils/failure';
 import { StateMessageComponent } from '../state-message/state-message.component';
 import { stillWaiting } from '../state-message/still-waiting';
@@ -99,6 +100,19 @@ export class SpeciesStatsComponent {
 
   protected readonly id = `species-stats-${++nextId}`;
   protected readonly panels = PANELS;
+
+  /**
+   * On a phone, the one count the bars show, chosen above the chart; all four
+   * on a wider screen. Four panels side by side left a phone one and a bit,
+   * the rest behind a sideways scroll in the chart's box that a reader might
+   * never find.
+   */
+  private readonly isPhone = inject(PhoneService).isPhone;
+  protected readonly chosen = signal<Measure>('proteins');
+  protected readonly oneAtATime = computed(() => this.isPhone() && this.view() === 'counts');
+  protected readonly shown = computed(() =>
+    this.oneAtATime() ? PANELS.filter((panel) => panel.measure === this.chosen()) : PANELS
+  );
   protected readonly columns = COLUMNS;
 
   private readonly release = resource({
@@ -140,7 +154,7 @@ export class SpeciesStatsComponent {
       short: shortName(row.species),
       percent: percents[index] ?? 0,
       percentText: `${percent.format(percents[index] ?? 0)}%`,
-      bars: PANELS.map((panel) => ({
+      bars: this.shown().map((panel) => ({
         ...panel,
         fraction: fractionOf(row[panel.measure], largest(panel.measure)),
         text: count.format(row[panel.measure]),
@@ -155,7 +169,13 @@ export class SpeciesStatsComponent {
     const order = this.tree() ? ', ordered and grouped by their evolutionary tree' : '';
     return this.view() === 'inferred'
       ? `Bar chart: the percentage of human reactions inferred for each of ${species} species${order}. The numbers are in the table that follows.`
-      : `Bar charts: proteins, complexes, reactions and pathways for each of ${species} species${order}. The numbers are in the table that follows.`;
+      : `Bar chart${this.shown().length > 1 ? 's' : ''}: ${this.shown()
+          .map((panel) => panel.label.toLowerCase())
+          .join(', ')
+          .replace(
+            /, ([^,]*)$/,
+            ' and $1'
+          )} for each of ${species} species${order}. The numbers are in the table that follows.`;
   });
 
   protected format(value: number): string {

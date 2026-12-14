@@ -1,3 +1,5 @@
+@use '../../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
 // Bar colours, one per panel, chosen and checked as a set for each theme
 // (OKLab distances under simulated colour blindness, and contrast with the
 // page): blue, orange, aqua, violet in the light theme, each a step lighter on
@@ -6,7 +8,6 @@
 :host {
   display: block;
   margin: 1.5rem 0;
-  container-type: inline-size;
   --row: 28px;
   --slot-0: var(--primary-contrast-4, #006782);
   --slot-1: #2a78d6;
@@ -65,7 +66,7 @@ figcaption {
 .chart {
   --tree: 0px;
   display: grid;
-  grid-template-columns: var(--tree) max-content repeat(4, minmax(128px, 1fr));
+  grid-template-columns: var(--tree) max-content repeat(var(--panels, 4), minmax(128px, 1fr));
   grid-template-rows: auto repeat(var(--rows), var(--row));
   min-width: 640px;
   font-size: var(--text-small, 0.875rem);
@@ -198,34 +199,72 @@ figcaption {
 
 // Narrow: shortened names ("M. musculus"), a narrower tree, and the species
 // column held still while the panels scroll past it.
-@container (max-width: 600px) {
-  .chart.with-tree {
-    --tree: 48px;
+// A phone (the site's width for one, spec 034): one count at a time, chosen
+// above the chart, at the full width the tree and the shortened names leave
+// ("M. musculus"). Nothing scrolls sideways, in the chart or the table.
+.choose {
+  display: flex;
+  margin-bottom: 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  overflow: hidden;
+
+  button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    padding: 4px 2px;
+    border: 0;
+    border-left: 1px solid var(--outline-variant);
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: var(--text-caption, 0.75rem);
+    cursor: pointer;
+
+    &:first-child {
+      border-left: 0;
+    }
+
+    &[aria-pressed='true'] {
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -3px;
+    }
+
+    .swatch {
+      margin-right: 4px;
+    }
+  }
+}
+
+@media (max-width: phone.$phone-width) {
+  .species-stats .chart {
+    min-width: 0;
+    grid-template-columns: var(--tree) max-content minmax(0, 1fr);
+
+    &.with-tree {
+      --tree: clamp(28px, 10vw, 44px);
+    }
+  }
+
+  .cell {
+    gap: 4px;
+    padding: 0 4px;
   }
 
   .name {
+    padding: 0 6px 0 4px;
+
     .full {
       display: none;
     }
     .short {
       display: inline;
-    }
-  }
-
-  .species-stats:not(.inferred) .chart {
-    .tree,
-    .name,
-    .name-head {
-      position: sticky;
-      z-index: 1;
-      background: var(--card);
-    }
-    .tree {
-      left: 0;
-    }
-    .name,
-    .name-head {
-      left: var(--tree);
     }
   }
 }
@@ -281,8 +320,17 @@ figcaption {
 
 // Narrow: the table fits a phone, the species' names wrapping, rather than
 // scrolling sideways in its box.
-@container (max-width: 600px) {
-  .species-table {
+// A phone: each species a block, its full name and then its five counts in a
+// grid, each with its label. The table keeps its roles (set in the template),
+// so a screen reader still reads it as one, whatever the boxes are.
+.cell-label {
+  display: none;
+}
+
+@media (max-width: phone.$phone-width) {
+  // The inferred-events table's three columns fit as they are, closer set,
+  // the species' names wrapping.
+  .species-table:not(.stacked) {
     font-size: var(--text-caption, 0.75rem);
 
     th,
@@ -290,14 +338,63 @@ figcaption {
       padding: 6px 4px;
     }
 
-    // The species held still while the numbers scroll past.
-    th:first-child {
-      position: sticky;
-      left: 0;
-      z-index: 1;
-      background: var(--card);
+    th {
       white-space: normal;
-      min-width: 7em;
+    }
+  }
+
+  .species-table.stacked {
+    display: block;
+    min-width: 0;
+
+    thead {
+      // Read by screen readers, not shown: each value carries its label.
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--outline-variant);
+    }
+
+    th,
+    td {
+      padding: 0;
+      border: 0;
+      text-align: start;
+      white-space: normal;
+    }
+
+    tbody th {
+      grid-column: 1 / -1;
+      font-size: var(--text-body, 1rem);
+    }
+
+    td {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cell-label {
+      display: block;
+      font-size: var(--text-caption, 0.75rem);
+      color: var(--on-surface-variant);
+    }
+
+    .cell-value {
+      font-weight: 600;
     }
   }
 }

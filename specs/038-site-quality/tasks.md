@@ -155,7 +155,8 @@ sees has changed. Everything below waits for the release.
       cladogram (the bundled copy when the release has none), bars of proteins,
       complexes, reactions and pathways, or of reactions as a percentage of
       human's, each with its number, and the same numbers as a table, in both
-      themes, the chart scrolling in its own box on a phone. Unit tests for the
+      themes. On a phone, one count at a time, chosen above the chart, and
+      the table a block per species; nothing scrolls sideways. Unit tests for the
       Newick and TSV readers and the layout; `e2e/species-stats.spec.ts`; the
       statistics page joins the accessibility check's list. (#1368)
 
