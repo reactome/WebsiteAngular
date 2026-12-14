@@ -61,6 +61,7 @@ const RUN_ON_LOAD = new Set([
   'tools/phone/measure-weight',
   'tools/release-check/smoke',
   'tools/render/render',
+  'tools/site-head/share-card',
 ]);
 
 const modules = SERVICES.flatMap((dir) =>
