@@ -123,7 +123,7 @@ citation export and search, the old site's API, search, the schema pages and
 
 ```text
 Sitemap: https://reactome.org/sitemapindex.xml
-Sitemap: https://reactome.org/sitemap-pages.txt
+Sitemap: https://reactome.org/sitemap-pages.xml
 ```
 
 the second added with T022. The named AI and SEO crawlers stay refused by nginx
@@ -138,8 +138,16 @@ deployment keeps today's file (`Disallow: /`), unchanged.
   folder and served by nginx at these addresses for the release the server names
   (`deploy/nginx/common/download-proxy.conf`, T033). Any other name under
   `/sitemap/` is a 404.
-- `/sitemap-pages.txt` (T022): on the production profile only (elsewhere, 404),
-  every content page and every route with a fixed title, at its canonical
-  address, one a line.
+- `/sitemap-pages.xml` (T022): on the production profile only (elsewhere, 404;
+  503 while the build's page index cannot be read), every content page and
+  every route with a fixed title (but the not-found page and those robots.txt
+  refuses), at its canonical address, as a sitemaps.org
+  0.9 `urlset`. A page whose content file has a `date` carries it as
+  `<lastmod>` (a date, or a date and time with its zone, as written); a page
+  without one has no `<lastmod>`. XML rather than a plain list of addresses
+  (the first plan) so that a new or changed article is noticed by its date.
+  Made from the build's page index (`site-search-index.json`) when the server
+  starts: an article added to the content is listed once the site with it is
+  deployed, and nothing is kept by hand.
 
 Every address listed answers 200, and none is a database id.

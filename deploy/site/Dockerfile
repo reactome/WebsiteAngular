@@ -60,6 +60,10 @@ COPY projects/website-angular/src/scripts/serve-prod.js \
      projects/website-angular/src/scripts/contact-route.js \
      projects/website-angular/src/scripts/human-gate.js \
      ./projects/website-angular/src/scripts/
+# The pages sitemap's module (specs/038 T022), TypeScript that Node runs with
+# its types stripped, and the package file that makes it a module.
+COPY tools/package.json ./tools/
+COPY tools/site-head/sitemap.ts ./tools/site-head/
 COPY --from=build /app/dist/reactome/browser ./dist/reactome/browser
 COPY --from=build /app/dist/reactome-diagram/browser ./dist/reactome-diagram/browser
 USER node

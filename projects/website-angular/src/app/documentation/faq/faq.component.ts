@@ -6,11 +6,7 @@ import { StateMessageComponent } from '../../shared/state-message/state-message.
 import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
 import { ContentService } from 'projects/website-angular/src/services/content.service';
 
-import type {
-  ArticleIndexItem,
-  FaqGroup,
-  FaqIndex,
-} from 'projects/website-angular/src/types/article';
+import type { FaqQuestion, FaqGroup, FaqIndex } from 'projects/website-angular/src/types/article';
 
 /** Folder names that sentence case alone gets wrong; any other is sentence-cased. */
 const SECTION_NAMES: Readonly<Record<string, string>> = {
@@ -95,11 +91,9 @@ export class FaqComponent {
     return this.activeTab(category) === sub;
   }
 
-  getArticles(category: string, subcategory?: string): ArticleIndexItem[] {
+  getArticles(category: string, subcategory?: string): FaqQuestion[] {
     const entry = this.faqIndex()[category];
-    const group: FaqGroup | ArticleIndexItem[] | undefined = subcategory
-      ? entry?.[subcategory]
-      : entry;
+    const group: FaqGroup | FaqQuestion[] | undefined = subcategory ? entry?.[subcategory] : entry;
     return group && !Array.isArray(group) ? (group.articles ?? []) : [];
   }
 

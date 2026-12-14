@@ -32,6 +32,7 @@ const SERVICES = [
   'icons',
   'har-check',
   'app-icons',
+  'site-head',
 ];
 
 /**
