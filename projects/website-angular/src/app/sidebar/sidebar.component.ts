@@ -24,12 +24,18 @@ import {
 import { MatIcon } from '@angular/material/icon';
 import { ContentService } from '../../services/content.service';
 import { isTypingTarget } from '../../utils/typing-target';
+import formatDate from '../../utils/formatDate';
+
+/** One entry in the sidebar: an article's carries its date, under its title (#1366). */
+interface SidebarItem extends NavLink {
+  date?: { iso: string; shown: string };
+}
 
 /** What the sidebar shows for one address. */
 interface SidebarNav {
   title: string;
   icon: string;
-  items: Record<string, NavLink>;
+  items: Record<string, SidebarItem>;
   activeItem: string | null;
 }
 
@@ -195,11 +201,15 @@ export class SidebarComponent {
     const list = this.articleList();
     if (!list) return navFor(this.segments(), this.navOptions());
 
-    const items: Record<string, NavLink> = Object.fromEntries(
-      (this.articles() ?? []).map((item) => [
-        item.slug,
-        { link: `/${list.path}/${item.slug}`, label: item.title },
-      ])
+    const items: Record<string, SidebarItem> = Object.fromEntries(
+      (this.articles() ?? []).map((item): [string, SidebarItem] => {
+        const when = new Date(item.date);
+        const date = Number.isNaN(when.getTime())
+          ? undefined
+          : { iso: when.toISOString().slice(0, 10), shown: formatDate(when) };
+        const link = { link: `/${list.path}/${item.slug}`, label: item.title };
+        return [item.slug, date ? { ...link, date } : link];
+      })
     );
     return {
       title: list.path === 'about/news' ? 'News & Updates' : 'Reactome Research Spotlights',

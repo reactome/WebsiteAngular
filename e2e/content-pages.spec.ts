@@ -621,7 +621,10 @@ test.describe('Section sidebar', () => {
       await browser.goto(`/${section}/${slug}`);
       const sidebar = browser.locator('app-sidebar');
       await expect(sidebar.locator('.section-title')).toHaveText(heading, { timeout: LOAD });
-      await expect(sidebar.locator('.sidebar-item.active')).toHaveText(label, { timeout: LOAD });
+      // Its title, and its date under it (#1366).
+      const active = sidebar.locator('.sidebar-item.active');
+      await expect(active).toContainText(label, { timeout: LOAD });
+      await expect(active.locator('time')).toHaveText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/);
       expect(await sidebar.locator('.sidebar-item').count()).toBeGreaterThan(1);
     });
   }

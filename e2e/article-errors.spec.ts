@@ -43,6 +43,25 @@ test.describe('A news article', () => {
   test('shows the article', async ({ page }) => {
     await page.goto(ARTICLE.path);
     await expect(page.locator('h1.article-title')).toHaveText(ARTICLE.title, { timeout: LOAD });
+
+    // Another article chosen in the sidebar is shown, its text as well as its
+    // title: the page kept the first article's text whatever was chosen (#1364).
+    const firstText = await page.locator('.article-text').innerText();
+    const other = page
+      .getByRole('navigation', { name: 'Section navigation' })
+      .getByRole('link')
+      .filter({ hasNotText: ARTICLE.title })
+      .first();
+    // Each listed article shows its date under its title (#1366).
+    await expect(other.locator('time')).toHaveText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/);
+    const otherTitle = (
+      await other
+        .locator('time')
+        .evaluate((time) => time.parentElement?.firstChild?.textContent ?? '')
+    ).trim();
+    await other.click();
+    await expect(page.locator('h1.article-title')).toHaveText(otherTitle, { timeout: LOAD });
+    await expect(page.locator('.article-text')).not.toHaveText(firstText);
   });
 
   test('says an article that does not exist was not found', async ({ page }) => {
