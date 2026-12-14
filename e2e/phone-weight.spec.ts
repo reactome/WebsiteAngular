@@ -443,8 +443,8 @@ async function homeWithPicture(page: Page) {
     .toBe(true);
 }
 
-/** The recorded news's release (V98) features this pathway, so the first slide is its. */
-const FEATURED = 'R-HSA-9820460';
+/** The recorded news's release (V99) features this pathway, so the first slide is its. */
+const FEATURED = 'R-HSA-1169410';
 
 /** The pathway a slide opens, from its picture's link. */
 async function stIdOf(slide: Locator) {

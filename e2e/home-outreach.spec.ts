@@ -325,10 +325,10 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
   await expect(slide).toHaveAttribute('aria-roledescription', 'slide');
   await expect(slide).toHaveAttribute(
     'aria-label',
-    /^1 of \d+: Developmental Cell Lineages of the Endocrine Pancreas$/
+    /^1 of \d+: Antimicrobial mechanism of IFN-stimulated genes$/
   );
   await expect(carousel.locator('.home-carousel-caption')).toHaveText(
-    /^\s*New in V\d+:\s+Developmental Cell Lineages of the Endocrine Pancreas\s*$/
+    /^\s*New in V\d+:\s+Antimicrobial mechanism of IFN-stimulated genes\s*$/
   );
   const link = slide.locator('a.home-hero-picture');
   await expect(link).toHaveAttribute('href', /^\/PathwayBrowser\/R-HSA-\d+$/);
@@ -601,7 +601,7 @@ test("a picture that does not load leaves its slide out, and focus stays on the 
 
 test('a featured picture that does not load is left out like the rest', async ({ page }) => {
   await stubPictures(page);
-  await page.route('**/exporter/diagram/R-HSA-9820460.png*', (route) => route.abort());
+  await page.route('**/exporter/diagram/R-HSA-1169410.png*', (route) => route.abort());
   await page.goto('/');
   const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
   await expect(current(page)).toHaveAttribute('aria-label', /^1 of \d+: Signal Transduction$/, {
