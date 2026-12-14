@@ -119,6 +119,12 @@
     background: var(--primary);
     color: var(--on-primary);
 
+    // Over the dark page's card above, which outranks it: the latest card lost
+    // its fill there, its dark words left on the dark page (1.1:1; spec 038, T013).
+    :host-context(.dark) & {
+      background: var(--primary);
+    }
+
     .version,
     .date {
       color: var(--on-primary);
@@ -149,11 +155,9 @@
 .date {
   font-size: var(--text-small, 0.875rem);
   color: var(--primary);
-  opacity: 0.6;
-
-  .latest & {
-    opacity: 0.85;
-  }
+  // Subdued, but readable: at 0.6 the date was 2.7:1 on the light page and
+  // 4.4:1 on the dark one (spec 038, T013).
+  opacity: 0.88;
 }
 
 .latest-badge,

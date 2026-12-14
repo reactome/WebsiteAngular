@@ -262,3 +262,133 @@ is about 19,000 event addresses (18,855 human events plus a few hundred other
 species' top-level pathways) and the 221 content pages: one events file under
 the 50,000 limit. Every species' every event would be about 110,000 (three files),
 mostly inferred copies of human events; an open decision in spec.md.
+
+## R10. What the accessibility check left (T013)
+
+Measured on 14 Dec 2026 with the check's own page list and recordings (57
+pages, desktop and phone, light and dark), on the code as it stood after T012.
+
+### The known list
+
+At the start of T013 it held one problem: the protein page's 3D viewer drew its
+logo as an empty link (`<a class="msp-logo">`, Mol*'s, inside PDBe Molstar),
+listed with a reason as third-party. The viewer is ours to wrap if not to
+change: its wrapper now names that link ("Mol* website (opens in a new tab)")
+as the viewer draws it, and again whenever it redraws it
+(`structure-viewer/name-viewer-logo.ts`). **The list is empty**, so it holds
+nothing without a reason.
+
+### Counts, before spec 038 and now
+
+Elements failing, over the page list, both screens; from the first list (T005,
+#1340) and from the list now. The structural rules joined the check at T012,
+measured then from a run before its fix.
+
+| Rule                          | Light, before | Dark, before | Light, now | Dark, now |
+| ----------------------------- | ------------: | -----------: | ---------: | --------: |
+| `target-size`                 |         3,504 |        3,504 |          0 |         0 |
+| `color-contrast`              |         1,024 |        3,112 |          0 |         0 |
+| `nested-interactive`          |           331 |          331 |          0 |         0 |
+| `link-in-text-block`          |           134 |          134 |          0 |         0 |
+| `label-content-name-mismatch` |            99 |           99 |          0 |         0 |
+| `scrollable-region-focusable` |            13 |           13 |          0 |         0 |
+| `image-alt`                   |            13 |           13 |          0 |         0 |
+| `label`                       |            13 |           13 |          0 |         0 |
+| `button-name`                 |             5 |            5 |          0 |         0 |
+| `link-name`                   |             3 |            2 |          0 |         0 |
+| `frame-title`                 |             2 |            2 |          0 |         0 |
+| `definition-list`             |             2 |            2 |          0 |         0 |
+| **WCAG rules, total**         |     **5,143** |    **7,230** |      **0** |     **0** |
+
+| Structural rule (T012, both themes together) | Before | Now |
+| -------------------------------------------- | -----: | --: |
+| `region`                                     |  6,237 |   0 |
+| `landmark-one-main`                          |    144 |   0 |
+| `image-redundant-alt`                        |    112 |   0 |
+| `page-has-heading-one`                       |     28 |   0 |
+| `heading-order`                              |     22 |   0 |
+| `landmark-unique`                            |     10 |   0 |
+| `empty-table-header`                         |      8 |   0 |
+
+### What axe could not decide: contrast over the page's picture
+
+axe leaves undecided ("needs review") any text with something drawn behind it
+that it cannot read: here almost all of it, because the site's page sits over
+the honeycomb picture (a `::before` layer, axe's `pseudoContent`), and a few
+over gradients. The check counts these and never fails on them: about 10,200
+elements a view on desktop and 8,300 on a phone, the same in both themes. That
+is where the failures T009 and T010 could not see were.
+
+**How they were measured**: each undecided element, in each of the four views,
+against the pixels behind it. The page was drawn once more with every word made
+transparent, and the element's colour, with its opacity and its ancestors'
+applied, compared with every pixel under its box; an element was taken to fail
+when the median of those ratios was under 4.5:1 (3:1 for large text). Elements
+mostly hidden inside a scrolled box (a phone's wide tables), 693 a view on
+desktop and 1,848 on a phone, were read against the first solid colour behind
+them instead, as `e2e/support/contrast.ts` reads.
+
+**What failed, and what was done** (ratio before → after; "dark" and "light" are
+the theme):
+
+| Where                                                                                  | Theme | Before    | After           | How                                                                                                                                                  |
+| -------------------------------------------------------------------------------------- | ----- | --------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DOI list: pathway names, DOIs, people, the count (≈200 a view)                         | dark  | 1.05–3.2  | the theme's own | fixed colours meant for the light page; the theme's tokens on the dark page, as the contents page has had since 24 Nov                               |
+| Contributors: names, ORCID ids, the count (≈60 a view)                                 | dark  | 2.5–3.2   | the theme's own | the same                                                                                                                                             |
+| Release calendar: the latest release's card                                            | dark  | 1.0       | ≥ 7             | the dark page's card colour outranked the latest card's fill, leaving dark words on dark; its fill kept                                              |
+| Release calendar: dates (97)                                                           | both  | 2.7 / 4.4 | 4.7 / 7.7       | opacity 0.6 → 0.88                                                                                                                                   |
+| Search results: the current page's number, and a hovered one                           | dark  | 1.0       | ≥ 7             | as the release calendar: the dark background outranked the fill                                                                                      |
+| Collaboration and resources: summary, table heads, document subtitles (≈45)            | both  | 2.3–3.6   | ≥ 4.7           | opacity 0.5 and 0.6 → 0.88; the PDF and document badges a shade deeper (`#c5221f`, `#1558b0`, as the download page's)                                |
+| Editorial calendar: table heads, "TBD"                                                 | both  | 1.8–2.8   | ≥ 4.7           | opacity 0.6 and 0.35 → 0.88; "TBD" stays told apart by its italic                                                                                    |
+| Icon library, an icon: its id, summary, section heads, database names, EHLD links      | both  | 2.3–4.2   | ≥ 4.7           | opacity 0.5–0.8 → 0.88; the EHLD link `#1558b0`                                                                                                      |
+| Icon library, an icon: the download buttons                                            | dark  | 1.7       | ≥ 7             | white on the dark theme's light blue; the theme's ink for that fill (`--on-primary`)                                                                 |
+| Logo page: the download links on the white card (dark theme) and the dark card (light) | both  | 1.7 / 2.9 | ≥ 6             | the cards keep their colours in either theme, so their links do too: the light theme's teal on the white card, the dark theme's blue on the dark one |
+| Data schema: an inherited attribute's types (≈40)                                      | light | 4.2       | 5.0             | the inherited rows' opacity 0.8 → 0.88                                                                                                               |
+| DOI list and contents: the "new" chip's count                                          | both  | 4.0       | 6.3             | opacity 0.7 → 0.88                                                                                                                                   |
+| Home page: the latest news' "News" marker                                              | light | 4.3       | 5.2             | the full ink rather than the faint one, on its tint                                                                                                  |
+
+Each is held by `e2e/accessibility.spec.ts` ("faint words over the page
+picture") or `e2e/dark-mode.spec.ts`, which measure with
+`e2e/support/contrast.ts`; that helper now lays a chip's translucent tint over
+the colour behind it and reads colours mixed in CSS (`color(srgb …)`), which it
+did not.
+
+**What is left, and why it passes or stays** (measured the same way after the
+fixes; 156 element-views, all of them these):
+
+- **The footer's "·" between the copyright and the status link** (one per
+  page view, 2.2:1 light, 3.5:1 dark): a decoration, hidden from screen readers
+  (`aria-hidden`), which WCAG 1.4.3 exempts.
+- **A news story's excerpt on the news list** (dark): its paragraph begins with
+  the story's picture, so the paragraph's box holds the picture; the words are
+  below it, on the dark card, as the screenshot shows (14:1 against the card).
+  The measurement's error, not the page's.
+- **The 3D viewer's PDBe link** (protein page, dark, 1.9:1): drawn by PDBe
+  Molstar, its colour set inline (`#555`, white only on a black background),
+  on its own grey control strip; third-party. Making it readable means loading
+  the viewer's dark stylesheet when the site is dark, a change to how the
+  viewer is loaded rather than to a colour.
+- **Read against the first solid colour only, and checked on screen**: the
+  analysis form's "Continue" under a disabled step button (4.2:1; an inactive
+  control's label, which WCAG exempts), the species-projection explanation (its
+  light-blue panel, not the white the reading assumed) and the analysis result's
+  legend label ("value", drawn in SVG with its own fill, readable on screen).
+
+### DeltaSignal
+
+The check left the DeltaSignal panel out of every page and measured it on its
+own, under `deltasignal`, but only when it was open, and nothing opened it, so
+that scope had checked nothing. The check now opens it from the Pathway
+Browser's Perturb button where the deployment offers it, on both screens. Opened under the recordings, it shows its "Network
+unavailable" state (no DeltaSignal network is recorded): no failing element in
+either theme, and 5 undecided contrast elements, readable on screen. Its form,
+which needs a network, is not reached here. Its code is another team's and was
+not changed.
+
+### The statistics page's frames
+
+The statistics page's two frames (the release's figures by species, a chart and
+a table, from the download site) had no title, so a screen reader announced
+only "frame". The check visits one content page with a frame (the
+documentation's index), not every one, so a content check now reads every
+content page's frames (`frame-titles.spec.ts`) and the two have titles.

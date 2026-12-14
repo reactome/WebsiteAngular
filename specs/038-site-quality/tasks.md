@@ -89,7 +89,7 @@ sees has changed. Everything below waits for the release.
       frame-title 4 and definition-list 4 to 0, link-name 6 to 2; the 2 left
       are the 3D viewer's logo link, third-party, listed with its reason;
       decorative icon ligatures hidden from screen readers)
-- [ ] T009 [P] [US1] [after] [all pages] Contrast, light theme
+- [x] T009 [P] [US1] [after] [all pages] Contrast, light theme
       (`color-contrast`, `link-in-text-block`): links in running text told apart by
       more than colour (an underline), and the colours the check lists.
       Part done (#1357): `color-contrast` light 1,024 elements to 0 (the API
@@ -100,6 +100,7 @@ sees has changed. Everything below waits for the release.
       (about 750 light elements): subdued text drawn by `opacity` on the
       collaboration, resources and two calendar pages and the icon library's
       details, and the search answer's "Ask" label on its gradient.
+      The rest done in T013 (#1367), measured in both themes (research R10).
 - [x] T010 [P] [US1] [after] [all pages] Contrast, dark theme: the same rules in
       the dark views. (#1359: `color-contrast` dark 3,112 elements to 0, light
       still 0. The API pages, 3,098 of them: Swagger UI's own dark theme
@@ -133,9 +134,18 @@ sees has changed. Everything below waits for the release.
       an object's name heads its page; content bodies' headings follow on from
       the page's h1, keeping their written size. No best-practice rule is left
       failing; nothing on screen changed.)
-- [ ] T013 [US1] [after] What is left: each remaining problem fixed or given a
+- [x] T013 [US1] [after] What is left: each remaining problem fixed or given a
       reason in the known list (DeltaSignal's, third-party widgets'), and research.md
       updated with the final counts. The list holds nothing without a reason.
+      (#1367: the list is empty, the 3D viewer's logo link named by our
+      wrapper; what axe left undecided, about 10,200 elements a view, measured
+      against the pixels behind it in both themes and the failures fixed (the
+      DOI list and contributors in the dark theme, the release calendar's
+      latest card and the search results' current page, faint words raised to
+      0.88) and held by e2e tests; what is left, each with its reason, in
+      research R10, with the counts before and now. The check now opens the
+      DeltaSignal panel to measure it (no problems); the statistics page's
+      frames have titles, and every content page's frames are checked.)
 - [ ] T035 [US1] [after] The release statistics drawn on the page: the
       statistics page's two frames of the R script's HTML (girafe chart, gt
       table) and the inferred-events page's PNG, fixed-size, light only and, the
