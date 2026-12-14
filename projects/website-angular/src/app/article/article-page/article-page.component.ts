@@ -8,6 +8,7 @@ import formatDate from '../../../utils/formatDate';
 import { MatIcon } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import stripFirstH from '../../../utils/stripFirstH';
+import levelHeadings from '../../../utils/levelHeadings';
 import { marked } from 'marked';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
@@ -96,7 +97,8 @@ export class ArticlePageComponent implements OnInit {
           await Promise.all(
             this.articles.map(async (article) => {
               const html = await marked(article.excerpt || '');
-              article.excerpt = stripFirstH(rewriteContentUrls(html));
+              // Under the card's h2 title, an excerpt's headings start at h3.
+              article.excerpt = levelHeadings(stripFirstH(rewriteContentUrls(html)), 3);
             })
           );
           this.loading = false;

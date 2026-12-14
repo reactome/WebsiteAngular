@@ -122,9 +122,17 @@ sees has changed. Everything below waits for the release.
       the sort control); the phone menu's top items are buttons, Escape closes
       the menu. The keyboard test walks the phone menu and the results
       filters; its known gaps stay none.)
-- [ ] T012 [P] [US1] [after] Landmarks and headings: `region`, `landmark-*`,
+- [x] T012 [P] [US1] [after] Landmarks and headings: `region`, `landmark-*`,
       `heading-order`, `page-has-heading-one`, `list`/`listitem` and the rest of the
-      structural rules the check lists.
+      structural rules the check lists. (#1362: the check now holds them, best
+      practice though axe files them, all at 0: `region` 6,237 elements to 0,
+      `landmark-one-main` 144, `image-redundant-alt` 112, `page-has-heading-one`
+      28, `heading-order` 22, `landmark-unique` 10, `empty-table-header` 8, each
+      to 0; `list`/`listitem` were 0 already. The site's shell is header, main
+      and footer, `display: contents`; the Pathway Browser is its page's main;
+      an object's name heads its page; content bodies' headings follow on from
+      the page's h1, keeping their written size. No best-practice rule is left
+      failing; nothing on screen changed.)
 - [ ] T013 [US1] [after] What is left: each remaining problem fixed or given a
       reason in the known list (DeltaSignal's, third-party widgets'), and research.md
       updated with the final counts. The list holds nothing without a reason.

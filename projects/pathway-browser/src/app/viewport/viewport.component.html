@@ -1,4 +1,6 @@
-<div id="container" class="variables" #container>
+<!-- The browser is the page's main content (spec 038, T012): without a <main>
+     its every element sat outside a landmark, as axe's region rule counted. -->
+<main id="container" class="variables" #container>
   <!-- A phone's one top bar (spec 034, T023), in place of the toolbar below,
        which is hidden at a phone's width: the hierarchy, the pathway's name,
        the search and a menu of what the toolbar's buttons do. Each control
@@ -649,7 +651,7 @@
       </div>
     </as-split-area>
   </as-split>
-</div>
+</main>
 
 <!-- The hierarchy panel's content: in the split beside the diagram on a
      desktop, in the drawer on a phone. -->

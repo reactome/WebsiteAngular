@@ -16,7 +16,7 @@
     <div class="header" [class.phone]="isPhone()">
       <div class="label">
         <mat-icon class="custom-icon" [matTooltip]="symbol().tooltip" [svgIcon]="symbol().name"> </mat-icon>
-        <span class="name">
+        <span class="name" [attr.role]="titleLevel() ? 'heading' : null" [attr.aria-level]="titleLevel()">
           {{ name() }}
           @if (isReferenceSummary()) {
             · <i>summary</i>
