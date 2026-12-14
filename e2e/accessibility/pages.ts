@@ -134,6 +134,13 @@ export const PAGES: readonly CheckedPage[] = [
   },
   { key: 'content-page', url: '/about/what-is-reactome', ready: 'app-page .page-body p' },
   { key: 'documentation', url: '/documentation', ready: 'app-page article .page-body h2' },
+  // A content page that includes a site component (page/content-components.ts):
+  // the release's statistics, drawn as charts and a table.
+  {
+    key: 'statistics',
+    url: '/about/statistics',
+    ready: 'app-page reactome-species-stats .species-table tbody tr',
+  },
   {
     key: 'user-guide',
     url: '/documentation/userguide/pathway-browser',

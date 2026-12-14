@@ -146,6 +146,19 @@ sees has changed. Everything below waits for the release.
       research R10, with the counts before and now. The check now opens the
       DeltaSignal panel to measure it (no problems); the statistics page's
       frames have titles, and every content page's frames are checked.)
+- [x] T035 [US1] [after] The release statistics drawn on the page: the
+      statistics page's two frames of the R script's HTML (girafe chart, gt
+      table) and the inferred-events page's PNG, fixed-size, light only and, the
+      PNG, unreadable to a screen reader, become a site component content pages
+      include (`<reactome-species-stats view="counts|inferred">`,
+      `page/content-components.ts`): the release's `species_tree.nwk` as a
+      cladogram (the bundled copy when the release has none), bars of proteins,
+      complexes, reactions and pathways, or of reactions as a percentage of
+      human's, each with its number, and the same numbers as a table, in both
+      themes. On a phone, one count at a time, chosen above the chart, and
+      the table a block per species; nothing scrolls sideways. Unit tests for the
+      Newick and TSV readers and the layout; `e2e/species-stats.spec.ts`; the
+      statistics page joins the accessibility check's list. (#1368)
 
 ## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
 
@@ -282,11 +295,11 @@ public site; 404 for non-pages.
 
 ## Before and after the release
 
-| Before release 99 (safe)                         | After release 99           |
-| ------------------------------------------------ | -------------------------- |
-| T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032, T034 |
-| T003, only if T002 finds the build's robots file |                            |
-| T033 (the release's sitemaps, the robots rules)  |                            |
+| Before release 99 (safe)                         | After release 99                 |
+| ------------------------------------------------ | -------------------------------- |
+| T001 (this PR), T002, T004, T005, T006, T014     | T007–T013, T015–T032, T034, T035 |
+| T003, only if T002 finds the build's robots file |                                  |
+| T033 (the release's sitemaps, the robots rules)  |                                  |
 
 ## Parallel opportunities
 
