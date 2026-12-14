@@ -101,6 +101,12 @@ describe('SearchComponent', () => {
       );
     });
 
+    it("should return a person's own page for a Person", () => {
+      expect(component.getDetailLink(makeEntry({ exactType: 'Person', stId: '1234' }))).toBe(
+        '/content/detail/person/1234'
+      );
+    });
+
     it('should return default path for other types', () => {
       expect(component.getDetailLink(makeEntry({ exactType: 'Pathway', stId: 'R-HSA-123' }))).toBe(
         '/content/detail/R-HSA-123'
