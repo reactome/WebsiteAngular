@@ -16,6 +16,7 @@ import { LegendTabComponent } from './tabs/legend-tab/legend-tab.component';
 import { PhoneService } from '../shared/phone/phone';
 import { ViewLegendService } from '../legend/view-legend.service';
 import { IS_CURATOR } from '../../environments/environment';
+import { ScrollableTabsDirective } from '../shared/scrollable-tabs/scrollable-tabs';
 import type { SelectableObject } from '../services/event.service';
 
 @Component({
@@ -37,6 +38,7 @@ import type { SelectableObject } from '../services/event.service';
     InfoTabComponent,
     DownloadTabComponent,
     LegendTabComponent,
+    ScrollableTabsDirective,
   ],
 })
 @UntilDestroy()

@@ -210,6 +210,21 @@ export class NavigationBarComponent implements AfterViewInit {
     this.activeDropdown = null;
   }
 
+  /**
+   * Escape closes the phone's menu panel, with the focus back on its button,
+   * once no section is left open (an open section closes first, and marks the
+   * key as handled).
+   */
+  closeHamburgerFromKeyboard(event: Event): void {
+    if (!this.activeHamburgerMenu || event.defaultPrevented) return;
+    const nav = event.currentTarget;
+    if (!(nav instanceof HTMLElement)) return;
+    event.preventDefault();
+    this.activeHamburgerMenu = false;
+    this.activeDropdown = null;
+    nav.querySelector<HTMLElement>('.menu-button')?.focus();
+  }
+
   /** The menu's links a reader can see, in order: a submenu's once its row has the focus. */
   private menuLinks(within: Element): HTMLElement[] {
     return Array.from(within.querySelectorAll<HTMLElement>('a.dropdown-link')).filter((link) =>

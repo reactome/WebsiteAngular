@@ -55,6 +55,7 @@ import { resultAddress } from '../../../shared/share-sheet/share-address';
 import { pathwayCsvUrl } from '../download-tab/pathway-csv-url';
 import { ANALYSIS_SERVICE } from '../../../../environments/environment';
 import { RouterLink } from '@angular/router';
+import { BesideSortHeaderDirective } from '../../../shared/beside-sort-header/beside-sort-header';
 import { StateMessageComponent } from '../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 
 /**
@@ -98,6 +99,7 @@ function expressionAt(pathway: { entities: { exp: number[] } }, sample: number):
     MatSelect,
     MatOption,
     MatFormField,
+    BesideSortHeaderDirective,
   ],
   templateUrl: './result-tab.component.html',
   styleUrl: './result-tab.component.scss',
