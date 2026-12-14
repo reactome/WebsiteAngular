@@ -1,11 +1,24 @@
 <style></style>
+<!--
+  The page's landmarks (spec 038, T012): the header, the main content and the
+  footer, so a screen reader can jump between them, and nothing on the page sits
+  outside one (axe's region rule counted every element of every page). Each is
+  `display: contents`, drawing no box of its own: the parts inside lay out as
+  they did when they were children of this component.
+-->
 @if (!isCurator) {
-  <app-navigation-bar />
-  <app-cite-us />
+  <header class="landmark">
+    <app-navigation-bar />
+    <app-cite-us />
+  </header>
 }
-<app-scroll-to-top />
-<router-outlet />
-@if (!isCurator) {
-  <app-info-footer />
-}
-<app-copyright-footer [class.beside-cite-button]="!isCurator" />
+<main class="landmark">
+  <router-outlet />
+</main>
+<footer class="landmark">
+  @if (!isCurator) {
+    <app-info-footer />
+  }
+  <app-copyright-footer [class.beside-cite-button]="!isCurator" />
+  <app-scroll-to-top />
+</footer>

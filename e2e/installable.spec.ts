@@ -48,7 +48,7 @@ async function image(page: Page, src: string) {
 test.describe('Installing the site as an app (spec 036)', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('header.navbar-header')).toBeVisible({ timeout: LOAD });
+    await expect(page.locator('.navbar-header')).toBeVisible({ timeout: LOAD });
   });
 
   test('describes itself as the contract says, parsed with no errors', async ({ page }) => {
@@ -117,7 +117,7 @@ test.describe('Installing the site as an app (spec 036)', () => {
       // page started again.
       await page.evaluate(() => localStorage.removeItem('is-dark'));
       await page.reload();
-      await expect(page.locator('header.navbar-header')).toBeVisible({ timeout: LOAD });
+      await expect(page.locator('.navbar-header')).toBeVisible({ timeout: LOAD });
       const [bar, meta] = await page.evaluate((scheme) => {
         const hex = (rgb: string) =>
           '#' +
@@ -125,7 +125,7 @@ test.describe('Installing the site as an app (spec 036)', () => {
             .slice(0, 3)
             .map((n) => Number(n).toString(16).padStart(2, '0'))
             .join('');
-        const header = document.querySelector('header.navbar-header');
+        const header = document.querySelector('.navbar-header');
         const chosen = document.querySelector(
           `meta[name="theme-color"][media="(prefers-color-scheme: ${scheme})"]`
         );

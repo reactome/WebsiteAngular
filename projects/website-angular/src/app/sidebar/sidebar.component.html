@@ -7,7 +7,7 @@
   }
   <!-- On a phone, the way in: a button in the page's flow above the content,
        named for what the drawer holds. The tab on the screen's edge (in the
-       aside, below) lay over the start of the content's lines there. Hidden
+       panel, below) lay over the start of the content's lines there. Hidden
        above phone width, where the tab is unchanged. -->
   <button
     #phoneToggle
@@ -20,7 +20,7 @@
     <span class="phone-toggle-label">{{ phoneLabel() }}</span>
     <mat-icon class="phone-toggle-chevron" aria-hidden="true">chevron_right</mat-icon>
   </button>
-  <aside class="sidebar" [class.collapsed]="!sidebarVisible()">
+  <div class="sidebar" [class.collapsed]="!sidebarVisible()">
     <button
       #toggle
       type="button"
@@ -78,5 +78,5 @@
         }
       </nav>
     }
-  </aside>
+  </div>
 }

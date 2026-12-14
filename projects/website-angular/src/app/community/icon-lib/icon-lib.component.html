@@ -93,14 +93,9 @@
             <div class="icon-preview">
               @if (iconSvgUrl(icon); as svg) {
                 <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-                <img
-                  [src]="svg"
-                  [alt]="icon.iconName || icon.name"
-                  loading="lazy"
-                  (error)="onImgError($event)"
-                  width="250"
-                  height="auto"
-                />
+                <!-- No alt text: the card's name follows, and the button was read
+                     out as the name twice (axe's image-redundant-alt; spec 038, T012). -->
+                <img [src]="svg" alt="" loading="lazy" (error)="onImgError($event)" width="250" height="auto" />
                 <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
               }
             </div>

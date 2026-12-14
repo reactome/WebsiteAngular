@@ -89,7 +89,7 @@ for (const { name: screen, use } of PHONES) {
 
       // Clear of the header's search and the sidebar's button, at the top.
       const top = await boxOf(dock(page));
-      const header = await boxOf(page.locator('header.navbar-header'));
+      const header = await boxOf(page.locator('.navbar-header'));
       const sidebar = await boxOf(page.getByRole('button', { name: 'On this page', exact: true }));
       expect(header.y + header.height, 'the header above the dock').toBeLessThanOrEqual(top.y);
       expect(sidebar.y + sidebar.height, "the sidebar's button above it").toBeLessThanOrEqual(
