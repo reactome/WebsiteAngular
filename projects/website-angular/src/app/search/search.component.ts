@@ -1002,6 +1002,8 @@ export class SearchComponent implements OnInit, OnDestroy {
     const id = entry.id || entry.stId;
     if (entry.exactType === 'Interactor') return '/content/detail/interactor/' + id;
     if (entry.exactType === 'Icon') return '/content/detail/icon/' + id;
+    // A person's own page, with their ORCID sign-in and claims, not the general one.
+    if (entry.exactType === 'Person') return '/content/detail/person/' + id;
     return '/content/detail/' + id;
   }
 
