@@ -172,10 +172,12 @@ public site; 404 for non-pages.
       service's PNG at `maxSize=1200` on the beta site, spaced: time to first byte
       cold and warm, and size. Decide between it and a pre-made release figure;
       record the decision in research R8. Measurement only.
-- [ ] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
+- [x] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
-      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG.
+      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG. The logo in white
+      on the home page's teal, "Pathway Knowledgebase" beneath; 49 KB; a test
+      holds it to 1200 × 630 and under 300 KB. (#1375)
 - [ ] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
       head for an address, per [contracts/head.md](contracts/head.md), from the
       staged content index, the routes' titles (shared with the site's
