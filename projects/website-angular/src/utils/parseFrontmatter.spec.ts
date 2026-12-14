@@ -34,4 +34,20 @@ describe('parseFrontmatter', () => {
     expect(matter['summary']).toBe('First line: with a colon.\nSecond line.\n\nSecond paragraph.');
     expect(matter['date']).toBe('2026-12-14');
   });
+
+  // As Tina saves them (js-yaml's safeDump): an emoji as a YAML-only escape,
+  // paragraphs as \n inside one double-quoted line.
+  it('reads the escapes Tina writes that JSON has no word for', () => {
+    expect(front(String.raw`summary: "Gene \U0001F9EC here\n\nNext paragraph"`)['summary']).toBe(
+      'Gene \u{1F9EC} here\n\nNext paragraph'
+    );
+  });
+
+  it('reads a block with an indentation digit, keeping the extra spaces', () => {
+    const matter = front(
+      'summary: |2-\n    Indented first line.\n  Second line.\ndate: "2026-12-14"'
+    );
+    expect(matter['summary']).toBe('  Indented first line.\nSecond line.');
+    expect(matter['date']).toBe('2026-12-14');
+  });
 });

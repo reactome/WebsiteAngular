@@ -95,8 +95,6 @@ export class ContentService {
             // nothing until it is named -- which is how the image sizes came to
             // be measured, shipped, and then silently dropped one layer before
             // the renderer that needed them.
-            ...(typeof frontmatter['summary'] === 'string' &&
-              frontmatter['summary'].trim() && { summary: frontmatter['summary'] }),
             ...(isImageSizes(frontmatter['imageSizes']) && {
               imageSizes: frontmatter['imageSizes'],
             }),
@@ -151,6 +149,9 @@ export class ContentService {
           body: body || '',
           excerpt: articleExcerpt(body || ''),
           slug: slug,
+          // A research spotlight's short form, for the home page (#1365).
+          ...(typeof frontmatter['summary'] === 'string' &&
+            frontmatter['summary'].trim() && { summary: frontmatter['summary'] }),
           ...(isImageSizes(frontmatter['imageSizes']) && {
             imageSizes: frontmatter['imageSizes'],
           }),
