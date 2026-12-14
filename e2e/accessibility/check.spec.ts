@@ -22,8 +22,10 @@
  * diagram and Reacfoam; the tree and the details panel are the accessible way
  * to the same information), or contrast over a picture: text on the honeycomb
  * background is "needs review", not a failure. Those contrast items are counted
- * and printed here, never failed on; T009 and T010 measure them with
- * e2e/support/contrast.ts.
+ * and printed here, never failed on. T013 measured every one against the
+ * pixels behind it (spec 038, research R10): what failed is fixed and held by
+ * e2e/accessibility.spec.ts and e2e/dark-mode.spec.ts, with
+ * e2e/support/contrast.ts; what was left is listed there with its reason.
  *
  * The DeltaSignal panel is another team's feature (FR-007): it is left out of
  * each page's check and counted on its own, under the key `deltasignal`, so its
@@ -235,10 +237,25 @@ for (const screen of ['desktop', 'phone'] as const) {
               (advice.length ? `; best practice: ${advice.join(', ')}` : ''),
           });
 
-          if (entry.key === 'pb-diagram' && (await page.locator(DELTASIGNAL).count()) > 0) {
-            const delta = await measure(page, 'deltasignal');
-            deltaViews[view] = delta.counts;
-            problems.push(...compare('deltasignal', view, delta));
+          if (entry.key === 'pb-diagram') {
+            // The panel is closed until a reader asks for it, and closed it has
+            // nothing to check: it is opened from the top bar's Perturb button,
+            // which a deployment offers when it has DeltaSignal. Measured last,
+            // as opening it covers part of the page (spec 038, T013).
+            const perturb = page.getByRole('button', { name: 'Perturb', exact: true });
+            if ((await perturb.isVisible()) && (await perturb.isEnabled())) {
+              await perturb.click();
+              await expect(page.locator(DELTASIGNAL)).toBeVisible();
+            }
+            if ((await page.locator(DELTASIGNAL).count()) > 0) {
+              const delta = await measure(page, 'deltasignal');
+              deltaViews[view] = delta.counts;
+              problems.push(...compare('deltasignal', view, delta));
+            }
+            testInfo.annotations.push({
+              type: 'accessibility',
+              description: `deltasignal, ${view}: ${view in deltaViews ? 'checked' : 'not open'}`,
+            });
           }
         }
         save(testInfo, `${entry.key}--${screen}`, views);

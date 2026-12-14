@@ -28,6 +28,7 @@ import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatButton } from '@angular/material/button';
 import { getProperty } from '../../../../services/utils';
 import { loadPdbeMolstar } from './pdbe-molstar-loader';
+import { nameViewerLogo } from './name-viewer-logo';
 
 export interface StructureEntry {
   pdb_id: string;
@@ -270,6 +271,12 @@ export class StructureViewerComponent {
 
     effect(() => {
       this.structure.hasAnyStructure.set(this.hasAnyStructure());
+    });
+
+    // The viewer's logo link is drawn unnamed by Mol*; named as it appears.
+    effect((onCleanup) => {
+      const element = this.viewer()?.nativeElement;
+      if (element) onCleanup(nameViewerLogo(element));
     });
 
     effect(() => {

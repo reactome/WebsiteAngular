@@ -841,6 +841,15 @@ $border-radius: 8px;
     color: var(--on-primary);
   }
 
+  // The dark page's background above outranks these: the current page's
+  // number, and a hovered one, were dark on dark there (1:1; spec 038, T013).
+  &:hover:not(:disabled),
+  &.active {
+    :host-context(.dark) & {
+      background: var(--primary);
+    }
+  }
+
   &.active {
     background: var(--primary);
     color: var(--on-primary);

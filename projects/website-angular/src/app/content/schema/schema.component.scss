@@ -367,7 +367,8 @@ $sidebar-width: 320px;
 
   &.inherited {
     td {
-      opacity: 0.8;
+      // Inherited, so a little quieter; at 0.8 its links were 4.2:1 (spec 038, T013).
+      opacity: 0.88;
     }
   }
 }

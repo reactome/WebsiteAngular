@@ -127,7 +127,7 @@
 
       .chip-count {
         margin-left: 4px;
-        opacity: 0.7;
+        opacity: 0.88; // 0.7 was 4.0:1 on the new chip (spec 038, T013)
       }
     }
   }
