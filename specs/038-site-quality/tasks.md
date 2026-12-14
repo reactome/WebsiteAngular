@@ -167,11 +167,15 @@ public site; 404 for non-pages.
 
 **Independent test**: quickstart §1 (the head) and §2.
 
-- [ ] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
+- [x] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
       for 20 pathways (diagrams and illustrations, small and large), the render
       service's PNG at `maxSize=1200` on the beta site, spaced: time to first byte
       cold and warm, and size. Decide between it and a pre-made release figure;
-      record the decision in research R8. Measurement only.
+      record the decision in research R8. Measurement only. Done: `maxSize`
+      limits GIFs only, so the exporter PNG at qualities 1–4 was measured instead
+      (144 requests); no pre-made release PNG exists. Decided: `maxSize` for PNG
+      and JPEG on the render service, a diagram's card as PNG and an
+      illustration's as JPEG at 1200 px (R8), which T020 adds.
 - [ ] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
