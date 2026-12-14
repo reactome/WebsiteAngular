@@ -1,4 +1,25 @@
 /**
+ * A quoted YAML value as it reads: a double-quoted one with its escapes
+ * (`\"`, `\\`, `\n`) undone, a single-quoted one with its doubled `''`
+ * made one. Unquoted values are as written.
+ */
+function unquote(value: string): string {
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      if (typeof parsed === 'string') return parsed;
+    } catch {
+      // An escape YAML has and JSON lacks: the text between the quotes, as before.
+    }
+    return value.slice(1, -1);
+  }
+  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1).replace(/''/g, "'");
+  }
+  return value;
+}
+
+/**
  * Parse frontmatter from MDX content
  */
 export default function parseFrontmatter(content: string): {
@@ -83,13 +104,7 @@ export default function parseFrontmatter(content: string): {
         continue;
       }
 
-      // Remove quotes if present
-      if (
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))
-      ) {
-        value = value.slice(1, -1);
-      }
+      value = unquote(value);
 
       // Handle empty values or arrays
       if (value === '' || key === 'tags') {
@@ -109,13 +124,7 @@ export default function parseFrontmatter(content: string): {
           frontmatter[currentKey] = [];
         }
         const itemValue = line.trim().substring(2).trim();
-        // Remove quotes if present
-        const cleanValue =
-          (itemValue.startsWith("'") && itemValue.endsWith("'")) ||
-          (itemValue.startsWith('"') && itemValue.endsWith('"'))
-            ? itemValue.slice(1, -1)
-            : itemValue;
-        (frontmatter[currentKey] as string[]).push(cleanValue);
+        (frontmatter[currentKey] as string[]).push(unquote(itemValue));
       }
     }
   }

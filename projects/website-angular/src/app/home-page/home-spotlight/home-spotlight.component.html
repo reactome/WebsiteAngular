@@ -4,7 +4,8 @@
        (outreach, 24 Nov 2026), not "[date] title" inside the text. -->
   <time class="home-spotlight-date" [attr.datetime]="article.date.toISOString()">{{ formatD(article.date) }}</time>
   <span class="home-spotlight-headline">{{ article.title }}</span>
-  <p class="home-spotlight-text" [innerHTML]="renderedContent()"></p>
+  <!-- A div: the text is paragraphs of its own, and a short form may be several. -->
+  <div class="home-spotlight-text" [innerHTML]="renderedContent()"></div>
   <a
     [routerLink]="
       (navOptions()['content']?.dropdownLinks?.['reactome-research-spotlight']?.link ||

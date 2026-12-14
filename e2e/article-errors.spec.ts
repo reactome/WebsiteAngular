@@ -97,7 +97,7 @@ test.describe("The home page's research spotlight", () => {
     await failed;
     const spotlight = page.locator('app-home-spotlight');
     await expect(spotlight.locator('a.home-spotlight-link')).toBeVisible({ timeout: LOAD });
-    await expect(spotlight.locator('p.home-spotlight-text')).toContainText(/\w{3}/);
+    await expect(spotlight.locator('.home-spotlight-text')).toContainText(/\w{3}/);
     expect(thrown).toEqual([]);
   });
 });
