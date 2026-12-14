@@ -538,7 +538,9 @@ which reads the new and updated pathways from the release announcement.
 Accessibility is checked automatically (**auto**, spec 038): every kind of page
 and the Pathway Browser's views at desktop and phone width, light and dark, by
 `e2e/accessibility/check.spec.ts`, and the main controls from the keyboard by
-`e2e/keyboard.spec.ts`. A machine finds roughly half of what fails WCAG: it
+`e2e/keyboard.spec.ts`. The check holds the page's structure too: a header, a
+main and a footer a screen reader can jump between, a heading at the top of each
+page and headings that do not skip a level. A machine finds roughly half of what fails WCAG: it
 cannot tell whether a name, a heading or the reading order makes sense, so a
 person using a screen reader is still the judge of that.
 
