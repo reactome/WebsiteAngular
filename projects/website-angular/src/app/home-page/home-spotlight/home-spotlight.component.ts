@@ -7,6 +7,7 @@ import formatDate from '../../../utils/formatDate';
 import { marked } from 'marked';
 import stripFirstH from '../../../utils/stripFirstH';
 import truncateHtml from '../../../utils/truncateHtml';
+import shortVersion from '../../../utils/shortVersion';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
@@ -65,8 +66,11 @@ export class HomeSpotlightComponent implements OnInit {
           // Callback kept synchronous: an async one hands a promise to code
           // that ignores it, so any rejection in here would vanish.
           void (async () => {
-            const html = rewriteContentUrls(await marked(markdown));
-            this.renderedContent.set(spotlightOpening(html));
+            // The short version in full when the article carries one,
+            // otherwise the opening of the long form.
+            const short = shortVersion(markdown);
+            const html = rewriteContentUrls(await marked(short ?? markdown));
+            this.renderedContent.set(short ? html : spotlightOpening(html));
           })().catch((error) => console.error('Could not render spotlight', error));
         this.contentService.getArticle('content/reactome-research-spotlight', item.slug).subscribe({
           next: (article) => show(article?.body || item.excerpt || ''),
