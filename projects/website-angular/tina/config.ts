@@ -95,6 +95,16 @@ export default defineConfig({
           { type: 'string', name: 'title', label: 'Title', isTitle: true, required: true },
           { type: 'datetime', name: 'date', label: 'Date Published', required: true },
           { type: 'string', name: 'author', label: 'Author' },
+          // The short form the home page shows whole (#1365); without one it
+          // shows the article's first words. Markdown, so links work.
+          {
+            type: 'string',
+            name: 'summary',
+            label: 'Short form (home page)',
+            description:
+              'Shown in full on the home page. Leave empty to show the start of the article.',
+            ui: { component: 'textarea' },
+          },
           { type: 'rich-text', name: 'body', label: 'Body', isBody: true },
           { type: 'string', name: 'tags', label: 'Tags', list: true },
           { type: 'image', name: 'image', label: 'Image' },
