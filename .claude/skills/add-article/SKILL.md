@@ -33,7 +33,8 @@ One article (or one set of related changes) per branch.
 joined with hyphens, no spaces (for example `301-version-99-released.mdx`).
 News stories and research spotlights share one numbering: take one more than
 the highest number in `about/news/` and `content/reactome-research-spotlight/`
-together. An FAQ question takes one more than the highest in
+together. `npm run next-article-number` prints it, and a unit test fails if two
+articles ever share a number. An FAQ question takes one more than the highest in
 `documentation/faq/`. Never rename or renumber an existing file: its address is in people's
 bookmarks and search engines.
 
