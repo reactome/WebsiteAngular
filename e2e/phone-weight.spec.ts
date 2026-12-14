@@ -2,6 +2,7 @@ import { test, expect } from './support/backend';
 import type { Locator, Page } from '@playwright/test';
 import type cytoscape from 'cytoscape';
 import { DESKTOP, PHONES, phone } from './support/phone';
+import { FEATURED as NEWEST_FEATURED } from './support/featured';
 
 // Spec 034, User Story 1: every page lighter, for every reader.
 //
@@ -443,8 +444,8 @@ async function homeWithPicture(page: Page) {
     .toBe(true);
 }
 
-/** The recorded news's release (V99) features this pathway, so the first slide is its. */
-const FEATURED = 'R-HSA-1169410';
+/** The newest release's featured pathway, from the news: the first slide is its. */
+const FEATURED = NEWEST_FEATURED.stId;
 
 /** The pathway a slide opens, from its picture's link. */
 async function stIdOf(slide: Locator) {

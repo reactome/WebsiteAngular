@@ -1,5 +1,6 @@
 import { type Page } from '@playwright/test';
 import { test, expect } from './support/backend';
+import { FEATURED, literally } from './support/featured';
 
 // The home page after outreach's notes (24 Nov 2026), approved by the project lead.
 const LOAD = 90_000;
@@ -325,10 +326,10 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
   await expect(slide).toHaveAttribute('aria-roledescription', 'slide');
   await expect(slide).toHaveAttribute(
     'aria-label',
-    /^1 of \d+: Antimicrobial mechanism of IFN-stimulated genes$/
+    new RegExp(`^1 of \\d+: ${literally(FEATURED.name)}$`)
   );
   await expect(carousel.locator('.home-carousel-caption')).toHaveText(
-    /^\s*New in V\d+:\s+Antimicrobial mechanism of IFN-stimulated genes\s*$/
+    new RegExp(`^\\s*New in V\\d+:\\s+${literally(FEATURED.name)}\\s*$`)
   );
   const link = slide.locator('a.home-hero-picture');
   await expect(link).toHaveAttribute('href', /^\/PathwayBrowser\/R-HSA-\d+$/);
@@ -601,7 +602,7 @@ test("a picture that does not load leaves its slide out, and focus stays on the 
 
 test('a featured picture that does not load is left out like the rest', async ({ page }) => {
   await stubPictures(page);
-  await page.route('**/exporter/diagram/R-HSA-1169410.png*', (route) => route.abort());
+  await page.route(`**/exporter/diagram/${FEATURED.stId}.png*`, (route) => route.abort());
   await page.goto('/');
   const carousel = page.getByRole('region', { name: 'Pathway illustrations' });
   await expect(current(page)).toHaveAttribute('aria-label', /^1 of \d+: Signal Transduction$/, {
