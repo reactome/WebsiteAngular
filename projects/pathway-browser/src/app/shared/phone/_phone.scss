@@ -1,0 +1,7 @@
+// A phone, as spec 034 has it (research R1): a viewport this wide or narrower.
+// Every phone rule asks for it, as `@media (max-width: phone.$phone-width)`,
+// in the Pathway Browser and on the site alike (by a relative `@use` of this
+// file, as the site already uses `diagram/_controls.scss`). The components ask
+// the same question of `PhoneService.isPhone` (phone.ts), and phone.spec.ts
+// holds the two to one number.
+$phone-width: 700px;

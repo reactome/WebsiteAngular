@@ -52,7 +52,7 @@
       font-family: 'Roboto', sans-serif;
       font-style: normal;
       font-weight: 600;
-      font-size: 12px;
+      font-size: var(--pb-text-small, 0.75rem);
       line-height: 16px;
       padding: 2px 0 0;
       text-decoration: none;
@@ -249,7 +249,7 @@
   font-family: 'Roboto', sans-serif;
   font-style: normal;
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--pb-text-body, 0.875rem);
   line-height: 20px;
   white-space: nowrap;
   letter-spacing: 0.25px;
@@ -260,7 +260,11 @@
   display: flex;
   flex-direction: row;
   align-items: center;
-  padding: 0 6px;
+  // No padding of its own: Material's for a text button with an icon (the
+  // tree's 8px, above) is as specific as this rule, so which won followed the
+  // order the two stylesheets reached the page. It was Material's, at 8px,
+  // until the panel was drawn from a template (spec 034, T025), which turned
+  // the order round and narrowed every row by 4px.
   //gap: 5px;
   border-radius: 50px;
   color: var(--on-surface);
@@ -331,7 +335,7 @@
     font-weight: 500;
     letter-spacing: 0.5px;
     text-align: center;
-    font-size: 11px;
+    font-size: var(--pb-text-small, 0.75rem);
 
     .initial {
     }
@@ -387,7 +391,7 @@
       font-family: 'Roboto', sans-serif;
       font-style: normal;
       font-weight: 400;
-      font-size: 12px;
+      font-size: var(--pb-text-small, 0.75rem);
       line-height: 16px;
       letter-spacing: 0.4px;
       flex: none;
@@ -402,7 +406,7 @@
   font-family: 'Roboto', sans-serif;
   font-style: normal;
   font-weight: 500;
-  font-size: 11px;
+  font-size: var(--pb-text-small, 0.75rem);
   line-height: 16px;
   letter-spacing: 0.5px;
 }
@@ -474,3 +478,27 @@
 //.has-no-sibling {
 //   margin-left: 4px;
 //}
+
+// The tree item with the keyboard's focus (spec 038, T011): a ring round its
+// row, not round the whole branch the item holds, over the row's tags.
+.tree .mat-nested-tree-node {
+  position: relative;
+
+  &:focus {
+    outline: none;
+  }
+
+  &:focus-visible::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 26px;
+    box-sizing: border-box;
+    border: 2px solid var(--primary);
+    border-radius: 4px;
+    pointer-events: none;
+    z-index: 100;
+  }
+}

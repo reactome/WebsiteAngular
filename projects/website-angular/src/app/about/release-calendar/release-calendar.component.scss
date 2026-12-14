@@ -2,8 +2,7 @@
   padding: 0;
 }
 
-.loading-state,
-.error-state {
+.loading-state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -61,7 +60,7 @@
   padding-top: 8px;
 
   span {
-    font-size: 18px;
+    font-size: var(--text-subheading, 1.125rem);
     font-weight: 700;
     color: var(--primary);
     opacity: 0.85;
@@ -120,6 +119,12 @@
     background: var(--primary);
     color: var(--on-primary);
 
+    // Over the dark page's card above, which outranks it: the latest card lost
+    // its fill there, its dark words left on the dark page (1.1:1; spec 038, T013).
+    :host-context(.dark) & {
+      background: var(--primary);
+    }
+
     .version,
     .date {
       color: var(--on-primary);
@@ -142,24 +147,22 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 15px;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   color: var(--primary);
 }
 
 .date {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
-  opacity: 0.6;
-
-  .latest & {
-    opacity: 0.85;
-  }
+  // Subdued, but readable: at 0.6 the date was 2.7:1 on the light page and
+  // 4.4:1 on the dark one (spec 038, T013).
+  opacity: 0.88;
 }
 
 .latest-badge,
 .upcoming-badge {
-  font-size: 10px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
@@ -200,7 +203,7 @@
   }
 
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 }
 
@@ -210,4 +213,12 @@
   line-height: 1;
   opacity: 0.65;
   margin-left: 2px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }

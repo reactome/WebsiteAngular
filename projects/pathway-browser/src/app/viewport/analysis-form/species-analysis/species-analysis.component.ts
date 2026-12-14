@@ -23,11 +23,16 @@ import { MatRipple } from '@angular/material/core';
 import { MatTooltip } from '@angular/material/tooltip';
 import { DarkService } from '../../../services/dark.service';
 import { IconService } from '../../../services/icon.service';
-import { describeAnalysisFailure } from '../analysis-failure';
+import { analysisFailure, type AnalysisFailure } from '../analysis-failure';
+import { StateMessageComponent } from '../../../../../../website-angular/src/app/shared/state-message/state-message.component';
+import { TypeDescriptionComponent } from '../type-description/type-description.component';
+import { PhoneService } from '../../../shared/phone/phone';
 
 @Component({
   selector: 'cr-species-analysis',
   imports: [
+    StateMessageComponent,
+    TypeDescriptionComponent,
     MatStep,
     MatStepper,
     MatButton,
@@ -47,6 +52,7 @@ export class SpeciesAnalysisComponent {
   private lottieService = inject(LottieService);
   private darkService = inject(DarkService);
   private iconService = inject(IconService);
+  readonly isPhone = inject(PhoneService).isPhone;
 
   readonly closed = output<{ status: 'finished' | 'premature' }>();
   readonly status = input.required<'open' | 'closed'>();
@@ -121,7 +127,7 @@ export class SpeciesAnalysisComponent {
 
   readonly analysisLaunched = signal(false);
   readonly analysisAvailable = signal(false);
-  readonly analysisError = signal<string | null>(null);
+  readonly analysisError = signal<AnalysisFailure | null>(null);
 
   analyse() {
     const species = this.selectedSpecies();
@@ -138,7 +144,7 @@ export class SpeciesAnalysisComponent {
       // Without this the loader spins forever and the reader is never told.
       error: (error: unknown) => {
         this.analysisLaunched.set(false);
-        this.analysisError.set(describeAnalysisFailure(error));
+        this.analysisError.set(analysisFailure(error));
       },
     });
   }

@@ -1,3 +1,5 @@
+@use '../../../../shared/phone/phone' as phone;
+
 :host {
   width: 100%;
 }
@@ -97,7 +99,7 @@
   width: var(--column-width);
 
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--pb-text-small, 0.75rem);
   line-height: 20px;
   letter-spacing: 0.5px;
   color: var(--on-surface);
@@ -161,7 +163,7 @@
     color: var(--on-surface);
     font-style: normal;
     font-weight: 400;
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     line-height: 20px;
     letter-spacing: 0.25px;
   }
@@ -180,7 +182,7 @@
 // width, "Stable identifier" ran into its value: in the Pathway Browser's
 // details panel and on a pathway's own page alike (the page had this rule for
 // itself alone; it is here now for both).
-@media (max-width: 700px) {
+@media (max-width: phone.$phone-width) {
   .row {
     flex-direction: column;
     align-items: flex-start;

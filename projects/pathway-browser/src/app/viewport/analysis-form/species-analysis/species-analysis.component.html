@@ -1,20 +1,22 @@
 <div class="header">
   <span class="title">Species comparison analysis</span>
 
-  <div class="description">
-    <div>
-      Species comparison analysis helps identify conserved pathway patterns across species. It answers the question:
-      "Does this human pathway have an equivalent within my species of interest, based on their orthologous genes?"
+  <cr-type-description summary="Species comparison analysis helps identify conserved pathway patterns across species.">
+    <div class="description">
+      <div>
+        Species comparison analysis helps identify conserved pathway patterns across species. It answers the question:
+        "Does this human pathway have an equivalent within my species of interest, based on their orthologous genes?"
+      </div>
+      <div>
+        You can select one species below, and Reactome will compare all its orthologous proteins and genes it knows to
+        the human pathways. Ultimately, this is a qualitative enrichment analysis on the proteome of a species,
+        projected onto human pathways.
+      </div>
     </div>
-    <div>
-      You can select one species bellow, and Reactome will compare all its orthologous proteins and genes it knows to
-      the human pathways. Ultimately, this is a qualitative enrichment analysis on the proteome of a species, projected
-      onto human pathways.
-    </div>
-  </div>
+  </cr-type-description>
 </div>
 
-<mat-stepper class="stepper">
+<mat-stepper class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step label="Data">
     <div class="wrapper">
       <div class="species-selector-grid">
@@ -72,12 +74,18 @@
         @if (analysis.busyRetry(); as seconds) {
           <p role="status">The analysis service is busy; trying again in {{ seconds }} seconds.</p>
         }
-      } @else if (analysisError(); as message) {
-        <div class="analysis-error" role="alert">
-          <mat-icon class="red">error_outline</mat-icon>
-          <p>{{ message }}</p>
-          <button mat-stroked-button type="button" (click)="analyse()">Try again</button>
-        </div>
+      } @else if (analysisError(); as failure) {
+        <!-- The shared words (spec 038): data refused keeps its own reason, and
+             Previous goes back to the form with the data kept. -->
+        <app-state-message
+          class="analysis-error"
+          [situation]="failure.situation"
+          thing="the analysis"
+          [reason]="failure.reason"
+          [offerHome]="false"
+          [level]="3"
+          (retry)="analyse()"
+        />
       }
     </div>
     <div class="stepper-controls">

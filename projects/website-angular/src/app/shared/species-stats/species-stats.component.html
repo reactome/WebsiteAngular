@@ -1,0 +1,140 @@
+@if (failure(); as situation) {
+  <app-state-message [situation]="situation" thing="the release statistics" [plural]="true" (retry)="retry()" />
+} @else if (data()) {
+  <figure class="species-stats" [class.inferred]="view() === 'inferred'" [attr.aria-labelledby]="id + '-caption'">
+    <figcaption [id]="id + '-caption'">
+      <span class="caption-title">
+        @if (view() === 'inferred') {
+          Human reactions inferred in each species
+        } @else {
+          Proteins, complexes, reactions and pathways by species
+        }
+      </span>
+      @if (subtitle()) {
+        <span class="caption-detail">{{ subtitle() }}</span>
+      }
+    </figcaption>
+
+    @if (oneAtATime()) {
+      <div class="choose" role="group" aria-label="Count shown">
+        @for (panel of panels; track panel.measure) {
+          <button type="button" [attr.aria-pressed]="chosen() === panel.measure" (click)="chosen.set(panel.measure)">
+            <span class="swatch" [attr.data-slot]="panel.slot"></span>{{ panel.label }}
+          </button>
+        }
+      </div>
+    }
+
+    <!-- A picture of the table below, which is its text: one name for the whole
+         chart, and its words kept from screen readers rather than read twice. -->
+    <div class="chart-scroll" role="img" [attr.aria-label]="chartLabel()" [attr.tabindex]="scrolls().chart ? 0 : null">
+      <div class="chart" [class.with-tree]="tree()" [style.--rows]="rows().length" [style.--panels]="shown().length">
+        <div class="head tree-head"></div>
+        <div class="head name-head">Species</div>
+        @if (view() === 'inferred') {
+          <div class="head panel-head" style="grid-column: 3">% of human reactions</div>
+        } @else {
+          @for (panel of shown(); track panel.measure) {
+            <div class="head panel-head" [style.grid-column]="$index + 3">
+              <span class="swatch" [attr.data-slot]="panel.slot"></span>{{ panel.label }}
+            </div>
+          }
+        }
+
+        @if (tree(); as cladogram) {
+          <svg
+            class="tree"
+            [attr.viewBox]="'-0.25 -0.5 ' + (cladogram.depth + 0.25) + ' ' + rows().length"
+            preserveAspectRatio="none"
+          >
+            @for (line of cladogram.segments; track $index) {
+              <line [attr.x1]="line.x1" [attr.y1]="line.y1" [attr.x2]="line.x2" [attr.y2]="line.y2" />
+            }
+          </svg>
+        }
+
+        @for (item of rows(); track item.row.species) {
+          <div class="row" [class.human]="isHuman(item.row)" [style.grid-row]="$index + 2">
+            <div class="name">
+              <span class="full">{{ item.row.species }}</span>
+              <span class="short">{{ item.short }}</span>
+            </div>
+            @if (view() === 'inferred') {
+              <div class="cell">
+                <span class="bar" data-slot="0" [style.--fraction]="item.percent / 100"></span>
+                <span class="value">{{ item.percentText }}</span>
+              </div>
+            } @else {
+              @for (bar of item.bars; track bar.measure) {
+                <div class="cell">
+                  <span class="bar" [attr.data-slot]="bar.slot" [style.--fraction]="bar.fraction"></span>
+                  <span class="value">{{ bar.text }}</span>
+                </div>
+              }
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </figure>
+
+  <!-- The table's title outside its box, so it never scrolls with a wide table. -->
+  <p class="table-title" [id]="id + '-table'">
+    @if (view() === 'inferred') {
+      Reactions in each species, and as a percentage of human reactions
+    } @else {
+      Counts by species{{ subtitle() ? ', ' + subtitle() : '' }}
+    }
+  </p>
+  <div
+    class="table-scroll"
+    [attr.tabindex]="scrolls().table ? 0 : null"
+    [attr.role]="scrolls().table ? 'region' : null"
+    [attr.aria-labelledby]="scrolls().table ? id + '-table' : null"
+  >
+    <table
+      class="species-table"
+      [class.stacked]="view() === 'counts'"
+      role="table"
+      [attr.aria-labelledby]="id + '-table'"
+    >
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">Species</th>
+          @if (view() === 'inferred') {
+            <th scope="col" role="columnheader">Reactions</th>
+            <th scope="col" role="columnheader">% of human</th>
+          } @else {
+            @for (column of columns; track column.measure) {
+              <th scope="col" role="columnheader">{{ column.label }}</th>
+            }
+          }
+        </tr>
+      </thead>
+      <tbody role="rowgroup">
+        @for (item of rows(); track item.row.species) {
+          <tr role="row">
+            <th scope="row" role="rowheader">
+              <i>{{ item.row.species }}</i>
+            </th>
+            @if (view() === 'inferred') {
+              <td role="cell">{{ format(item.row.reactions) }}</td>
+              <td role="cell">{{ item.percentText }}</td>
+            } @else {
+              @for (column of columns; track column.measure) {
+                <td role="cell">
+                  <span class="cell-label" aria-hidden="true">{{ column.label }}</span>
+                  <span class="cell-value">{{ format(item.row[column.measure]) }}</span>
+                </td>
+              }
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else if (waited()) {
+  <app-state-message situation="still-waiting" thing="the release statistics" [plural]="true" />
+} @else {
+  <div class="species-stats-loading" role="status">Loading the release statistics…</div>
+}

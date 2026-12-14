@@ -21,7 +21,7 @@ function limitConns(file: string): number[] {
 }
 
 describe('per-client request limits', () => {
-  for (const file of ['dev.conf', 'release.conf', 'production.conf']) {
+  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf']) {
     it(`${file} lets one page's requests through at once`, () => {
       const limits = limitConns(file);
       expect(limits.length, 'no limit_conn found').toBeGreaterThan(0);
@@ -38,7 +38,13 @@ describe('per-client request limits', () => {
 const JAVA_UPLOAD_CAP_MB = 50;
 
 describe('request body limits', () => {
-  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf']) {
+  for (const file of [
+    'dev.conf',
+    'release.conf',
+    'production.conf',
+    'candidate.conf',
+    'local.conf',
+  ]) {
     it(`${file} lets an upload of Java's size through`, () => {
       // The contact form's location is held smaller on purpose, a form of a
       // few fields (routes.spec.ts holds it at 64k); every other value counts.

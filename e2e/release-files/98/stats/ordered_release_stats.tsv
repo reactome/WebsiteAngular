@@ -1,0 +1,16 @@
+SPECIES	PROTEINS	ISOFORMS	COMPLEXES	REACTIONS	PATHWAYS
+Mus musculus	10009	34	12166	10538	1849
+Rattus norvegicus	9226	12	10650	9115	1836
+Homo sapiens	11496	226	16325	16503	2889
+Sus scrofa	8900	0	9713	8231	1808
+Bos taurus	9165	0	10192	8668	1825
+Canis familiaris	8460	0	9639	8014	1787
+Gallus gallus	7513	1	8859	7408	1845
+Xenopus tropicalis	6061	0	6845	5687	1623
+Danio rerio	6696	0	7472	6244	1698
+Caenorhabditis elegans	4657	0	4910	4095	1413
+Drosophila melanogaster	4943	2	6232	5058	1593
+Schizosaccharomyces pombe	1861	0	2078	1572	874
+Saccharomyces cerevisiae	1999	0	2022	1649	852
+Dictyostelium discoideum	3009	0	3091	2589	1088
+Plasmodium falciparum	1233	0	1299	970	660

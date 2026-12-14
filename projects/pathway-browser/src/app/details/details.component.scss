@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../shared/phone/phone';
 
 #details-container {
   color: var(--on-surface);
@@ -37,7 +38,7 @@
     letter-spacing: 0.1px;
     font-style: normal;
     font-weight: 500;
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     line-height: 20px;
     text-align: center;
   }
@@ -45,6 +46,13 @@
 
 :host ::ng-deep .mat-mdc-tab-header {
   padding: 0 20px;
+}
+
+// A tab's body takes the focus so a keyboard can scroll it (ScrollableTabsDirective):
+// its ring drawn inside, where the panel's edge does not clip it.
+:host ::ng-deep .mat-mdc-tab-body-content:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .tab-description-container {
@@ -64,5 +72,21 @@
     --size: min(50cqh, 50cqw);
     width: var(--size) !important;
     height: var(--size) !important;
+  }
+}
+
+// On a phone, tabs a finger can hit (spec 034, T026, which adds the Legend
+// tab): 44 px tall, not the desktop's 30.
+@media (max-width: phone.$phone-width) {
+  #details-container {
+    --bottom-panel-tabs-header-height: 45px;
+
+    .custom-tab-group {
+      @include mat.tabs-overrides(
+        (
+          container-height: 44px,
+        )
+      );
+    }
   }
 }

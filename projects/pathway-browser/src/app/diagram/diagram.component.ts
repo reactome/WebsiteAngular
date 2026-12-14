@@ -69,10 +69,13 @@ import { MatSlider, MatSliderThumb } from '@angular/material/slider';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
 import { AnalysisLegendComponent } from '../legend/analysis-legend/analysis-legend.component';
+import { ViewLegendService } from '../legend/view-legend.service';
 import { EntityPopupComponent } from './entity-popup/entity-popup.component';
 import type { EntityPopupTab, EntityPopupTarget } from './entity-popup/entity-popup.component';
 import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
+import { FitButtonComponent } from './fit-button/fit-button.component';
+import { TouchHintComponent } from './touch-hint/touch-hint.component';
 import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
@@ -86,6 +89,7 @@ import {
 } from './element-data';
 import { DeltaSignalService } from '../deltasignal/deltasignal.service';
 import { HierarchyHoverService } from '../services/hierarchy-hover.service';
+import { stateWords } from '../../../../website-angular/src/app/shared/state-message/state-words';
 
 /** An event on one element: what the graph's `add` and `remove` carry. */
 type ElementEvent = Omit<cytoscape.EventObject, 'target'> & {
@@ -97,6 +101,18 @@ const INIT_RX = 2;
 const END_RX = 0;
 
 const FIT_PADDING = 100;
+
+/** How far inside the view's edges a selection kept in view is, in px. */
+const IN_VIEW_MARGIN = 16;
+
+/** The boxes that stand for a pathway of their own, opened with a double-click. */
+const PATHWAY_NODES = '.SUB.Pathway, .Interacting.Pathway';
+
+/** Whether a finger made the event, not a mouse (cytoscape listens to touches as such). */
+function isTouch(event: cytoscape.EventObject): boolean {
+  const original = event.originalEvent as Event | undefined;
+  return original !== undefined && 'touches' in original;
+}
 
 @UntilDestroy({ checkProperties: true })
 @Component({
@@ -119,6 +135,8 @@ const FIT_PADDING = 100;
     FlagBannerComponent,
     AnalysisLegendComponent,
     EntityPopupComponent,
+    FitButtonComponent,
+    TouchHintComponent,
   ],
 })
 export class DiagramComponent implements AfterViewInit, OnDestroy {
@@ -135,6 +153,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   analysis = inject(AnalysisService);
   private event = inject(EventService);
   private download = inject(DownloadService);
+  private readonly viewLegend = inject(ViewLegendService);
   private data = inject(DataStateService);
   private deltaSignal = inject(DeltaSignalService);
 
@@ -146,6 +165,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   /** The disease layer: slides to set where the normal pathway ends. */
   readonly compareLayer = viewChild<ElementRef<HTMLDivElement>>('compareLayer');
   readonly legendContainer = viewChild.required<ElementRef<HTMLDivElement>>('legend');
+  private readonly legendPlace = viewChild.required<ElementRef<HTMLDivElement>>('legendPlace');
   readonly thumbnailRef = viewChild<ElementRef<HTMLImageElement>>('thumbnail');
 
   readonly interactor = input<InteractorsComponent>();
@@ -159,6 +179,8 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
    * with its own message for that, like the embeddable diagram, turns it off.
    */
   readonly reportFailure = input(true);
+  /** What the reader is told when it could not be shown: the shared words (spec 038). */
+  protected readonly failureSentence = stateWords('part-failed', { part: 'this diagram' }).sentence;
   /** The last diagram asked for could not be loaded or drawn. */
   readonly loadFailed = signal(false);
 
@@ -713,6 +735,38 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.legend.panningEnabled(false);
         this.legend.minZoom(0);
       });
+    // For the details panel's Legend tab on a phone (spec 034, T026).
+    const legendPlace = this.legendPlace().nativeElement;
+    const inTab = () => !legendPlace.closest('#legend-boundary');
+    // There, a finger's swipe scrolls the tab: cytoscape takes a touch that
+    // starts on any of the legend's elements as the start of a drag, and stops
+    // the page scrolling, so a legend made of little else could not be
+    // scrolled past. A tap still selects, as the click the browser makes of
+    // it. At the edge, as it was.
+    legendPlace.addEventListener(
+      'touchstart',
+      (event) => {
+        if (inTab()) event.stopPropagation();
+      },
+      { capture: true, passive: true }
+    );
+    // And there it moves on the page without cytoscape knowing, which keeps
+    // where its box was: the tab scrolls, the panel is resized. A tap after a
+    // scroll selected the kind drawn above the one tapped. So it is told
+    // before each pointer reaches it.
+    for (const type of ['pointerdown', 'pointerover']) {
+      legendPlace.addEventListener(
+        type,
+        () => {
+          if (inTab()) this.legend?.resize();
+        },
+        { capture: true, passive: true }
+      );
+    }
+    this.viewLegend.offer(this, {
+      element: legendPlace,
+      fit: () => this.updateLegend(),
+    });
 
     this.sizeObserver = new ResizeObserver((entries) => {
       entries.forEach((entry) => {
@@ -829,9 +883,31 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     if (thumbnail) this.thumbnailSize.set(thumbnail.getBoundingClientRect());
   }
 
+  /**
+   * Moves the selection into view when the view no longer shows it all, as when
+   * a phone's sheet has risen under it (spec 034, T029, FR-025); the zoom is
+   * left as the reader had it.
+   */
+  keepSelectionInView(): void {
+    const cy = this.cy;
+    if (!cy) return;
+    const selected = cy.elements(':selected');
+    if (selected.empty()) return;
+    // The container is shorter now, which cytoscape learns only when told.
+    cy.resize();
+    const box = selected.renderedBoundingBox();
+    const inView =
+      box.x1 >= IN_VIEW_MARGIN &&
+      box.y1 >= IN_VIEW_MARGIN &&
+      box.x2 <= cy.width() - IN_VIEW_MARGIN &&
+      box.y2 <= cy.height() - IN_VIEW_MARGIN;
+    if (!inView) cy.animate({ center: { eles: selected } }, { duration: 250 });
+  }
+
   ngOnDestroy(): void {
     this.sizeObserver.disconnect();
     this.download.figureGone(this);
+    this.viewLegend.withdraw(this);
     // Cytoscape binds resize, scroll and pointer listeners on window, and only
     // destroy() removes them. A new instance in the same container destroys the
     // old one itself, so this is only for the last: without it, every diagram
@@ -987,36 +1063,44 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         cy.on('zoom', () => this.controlZoom.set(this.zoomToControlTransform(cy.zoom())));
 
         style.clearCache();
-        cy.on('dblclick', '.SUB.Pathway', (e: cytoscape.EventObjectNode) => {
-          void this.state.navigateTo(textData(e.target, 'graph.stId') ?? null, {
-            queryParamsHandling: 'preserve',
-            preserveFragment: true,
-          });
-        });
+        cy.on('dblclick', '.SUB.Pathway', (e: cytoscape.EventObjectNode) =>
+          this.openPathway(e.target)
+        );
 
         // Right-click menu on entities. The old site offered Molecule /
         // Pathways / Interactors here and curators still reach for it; each
         // item is a shortcut to somewhere the details panel already goes.
         cy.on('cxttap', '.PhysicalEntity', (e: cytoscape.EventObjectNode) => {
-          const stId = textData(e.target, 'graph.stId');
-          if (!stId) return;
           const pointer = e.originalEvent as MouseEvent | undefined;
-          if (!pointer) return;
-          const acc = textData(e.target, 'acc');
-          this.popupTarget.set({
-            x: pointer.clientX,
-            y: pointer.clientY,
-            stId,
-            label:
-              textData(e.target, 'displayName') || textData(e.target, 'graph.displayName') || stId,
-            ...(acc && { acc }),
-          });
-          // Production also moves the details panel to the entity you
-          // right-clicked, so the popup and the panel agree. Flagged as an
-          // in-diagram selection, or the select effect animates a fit to the
-          // node and a right-click would yank the whole diagram around.
-          this.popupViewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
-          this.selectInDiagram(stId);
+          if (pointer) this.openPopup(cy, e.target, pointer.clientX, pointer.clientY);
+        });
+
+        // A finger's way to it, which has no right button: a long press
+        // (spec 034, T030, FR-026). A mouse held down is not one.
+        cy.on('taphold', '.PhysicalEntity', (e: cytoscape.EventObjectNode) => {
+          if (!isTouch(e)) return;
+          const view = container.getBoundingClientRect();
+          this.openPopup(
+            cy,
+            e.target,
+            view.left + e.renderedPosition.x,
+            view.top + e.renderedPosition.y
+          );
+        });
+
+        // A finger's way into a sub-pathway or an interacting pathway, which
+        // a mouse opens with a double-click: a tap on it once selected (spec
+        // 034, T030, FR-026). Whether it was selected is read as the finger
+        // goes down, before this tap selects it; a long press is not a tap.
+        let tappedSelected: cytoscape.NodeSingular | undefined;
+        cy.on('tapstart', PATHWAY_NODES, (e: cytoscape.EventObjectNode) => {
+          tappedSelected = isTouch(e) && e.target.selected() ? e.target : undefined;
+        });
+        cy.on('taphold', () => (tappedSelected = undefined));
+        cy.on('tap', PATHWAY_NODES, (e: cytoscape.EventObjectNode) => {
+          const again = tappedSelected === e.target;
+          tappedSelected = undefined;
+          if (again) this.openPathway(e.target);
         });
 
         // Right-clicking the background dismisses it.
@@ -1034,12 +1118,9 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         //
         // Where you came from is still one Back away; what you were looking at
         // was not recoverable at all.
-        cy.on('dblclick', '.Interacting.Pathway', (e: cytoscape.EventObjectNode) => {
-          void this.state.navigateTo(textData(e.target, 'graph.stId') ?? null, {
-            queryParamsHandling: 'preserve',
-            preserveFragment: true,
-          });
-        });
+        cy.on('dblclick', '.Interacting.Pathway', (e: cytoscape.EventObjectNode) =>
+          this.openPathway(e.target)
+        );
 
         const shadowNodes = cy.nodes('.Shadow');
         this.event.setSubpathwayColors(
@@ -1841,6 +1922,18 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     legend.zoomingEnabled(false);
   }
 
+  /** The view, whose height sizes the legend (the template's `legendWidth`). */
+  private readonly legendHost = viewChild.required<ElementRef<HTMLElement>>('container');
+
+  /**
+   * The legend tab's own toggle, at the width its button passes, for a control
+   * outside this view: the Pathway Browser's menu at a phone's width with a
+   * mouse (spec 034, T023, FR-021), where the legend stays on the edge.
+   */
+  toggleLegendAtItsWidth() {
+    this.toggleLegend(this.ratio * this.legendHost().nativeElement.clientHeight);
+  }
+
   toggleLegend(legendWidth: number) {
     this.animateLegend.set(true);
     if (this.legendPosition().x <= -legendWidth + 5) this.legendPosition.set({ x: 0, y: 0 });
@@ -2074,6 +2167,45 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.cy?.nodes('.Protein').map((node): unknown => node.data('acc') || node.data('iAcc'))
       )
     );
+  }
+
+  /**
+   * The browser's own menu, which the diagram's popup stands in for. A finger's
+   * long press fires one too (Chrome on Android, about when cytoscape's
+   * `taphold` opens the popup), which reaching the document would close the
+   * popup it just opened: kept here (spec 034, T030).
+   */
+  onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    if ((event as PointerEvent).pointerType === 'touch') event.stopPropagation();
+  }
+
+  /** A sub-pathway's or an interacting pathway's own diagram, the selection kept. */
+  private openPathway(node: cytoscape.NodeSingular): void {
+    void this.state.navigateTo(textData(node, 'graph.stId') ?? null, {
+      queryParamsHandling: 'preserve',
+      preserveFragment: true,
+    });
+  }
+
+  /** The entity popup on a molecule, where the pointer or the finger is. */
+  private openPopup(cy: cytoscape.Core, node: cytoscape.NodeSingular, x: number, y: number): void {
+    const stId = textData(node, 'graph.stId');
+    if (!stId) return;
+    const acc = textData(node, 'acc');
+    this.popupTarget.set({
+      x,
+      y,
+      stId,
+      label: textData(node, 'displayName') || textData(node, 'graph.displayName') || stId,
+      ...(acc && { acc }),
+    });
+    // Production also moves the details panel to the entity you
+    // right-clicked, so the popup and the panel agree. Flagged as an
+    // in-diagram selection, or the select effect animates a fit to the
+    // node and a right-click would yank the whole diagram around.
+    this.popupViewport = { zoom: cy.zoom(), pan: { ...cy.pan() } };
+    this.selectInDiagram(stId);
   }
 
   /**

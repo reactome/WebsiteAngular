@@ -1,5 +1,5 @@
 <div id="details-container">
-  <mat-tab-group class="custom-tab-group" #tabGroup [(selectedIndex)]="selectedTabIndex">
+  <mat-tab-group class="custom-tab-group" #tabGroup crScrollableTabs [(selectedIndex)]="selectedTabIndex">
     <mat-tab id="firstTab" #detailTab>
       <ng-template mat-tab-label>
         <div class="label-content">
@@ -133,6 +133,21 @@
         </ng-template>
         <ng-template matTabContent>
           <cr-download-tab></cr-download-tab>
+        </ng-template>
+      </mat-tab>
+    }
+    @if (phone()) {
+      <!-- On a phone, the legend that sits on the view's right edge on a
+           desktop (spec 034, T026); none on the overview, as there. -->
+      <mat-tab [disabled]="!viewLegend()">
+        <ng-template mat-tab-label>
+          <div class="label-content">
+            <mat-icon class="tab-icon">list_alt</mat-icon>
+            <span class="label-text">Legend</span>
+          </div>
+        </ng-template>
+        <ng-template matTabContent>
+          <cr-legend-tab></cr-legend-tab>
         </ng-template>
       </mat-tab>
     }

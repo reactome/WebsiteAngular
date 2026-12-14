@@ -99,7 +99,7 @@ const RECORD = process.env['E2E_RECORD'] === '1';
  * Measured across the suite rather than guessed, which is the only reason this
  * list is right. From an audit run that logged every foreign host per test: at
  * least 89 tests reach Google Fonts, 89 reach jsDelivr for the pdbe-molstar
- * viewer that `src/index.html` loads, 49 reach
+ * viewer that `src/index.html` loaded then, 49 reach
  * download.reactome.org and 40 reach EBI. Floors rather than totals -- that run
  * lost its dev server partway and some tests never got to ask for anything.
  *
@@ -117,9 +117,15 @@ const ALLOWED = new Map<string, string>([
   // and everything else under it -- a wildcard hole in a check whose only job is
   // to notice new third parties.
   ['*-sheets.googleusercontent.com', 'where docs.google.com redirects a published sheet to'],
-  ['fonts.googleapis.com', 'index.html asks for Material Icons, Material Symbols and Roboto'],
+  [
+    'fonts.googleapis.com',
+    'index.html and the diagram embed loader ask for Roboto, Roboto Mono and the one icon font, Material Symbols Rounded, cut to the icons in tools/icons/icon-list.json',
+  ],
   ['fonts.gstatic.com', 'the font files those stylesheets point at'],
-  ['cdn.jsdelivr.net', 'pdbe-molstar, loaded by src/index.html'],
+  [
+    'cdn.jsdelivr.net',
+    "pdbe-molstar, the 3D viewer, fetched only when a protein's structure is shown (pdbe-molstar-loader.ts): its detail page and the Molecules tab",
+  ],
   [
     'download.reactome.org',
     "Reactome's own download host: images and links. What a page reads from it is served from saved copies (release-files.ts)",

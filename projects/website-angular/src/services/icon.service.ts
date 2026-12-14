@@ -3,7 +3,10 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Observable } from 'rxjs';
 import { CONTENT_SERVICE } from '../../../pathway-browser/src/environments/environment';
 import { GeneralService } from '../../../pathway-browser/src/app/services/general.service';
-import { iconArtworkBase } from '../../../pathway-browser/src/app/services/icon.service';
+import {
+  iconArtworkBase,
+  iconPngUrl,
+} from '../../../pathway-browser/src/app/services/icon.service';
 import { IconFacetResponse, IconEntry, IconResult } from '../model/icon.model';
 
 @Injectable({
@@ -14,9 +17,19 @@ export class IconService {
 
   private readonly iconBase = computed(() => iconArtworkBase(this.general.current()));
 
-  /** The URL of an icon's SVG, wherever icons are being served from. */
-  iconUrl(stId: string) {
-    return `${this.iconBase()}/${stId}.svg`;
+  /**
+   * The URL of an icon's SVG, wherever icons are being served from: null until
+   * the release is known, so a template draws nothing rather than asking
+   * another host.
+   */
+  iconUrl(stId: string): string | null {
+    const base = this.iconBase();
+    return base === null ? null : `${base}/${stId}.svg`;
+  }
+
+  /** The URL of an icon's PNG, drawn from its SVG. */
+  pngUrl(stId: string): string {
+    return iconPngUrl(stId);
   }
 
   private http = inject(HttpClient);

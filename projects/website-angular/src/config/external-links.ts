@@ -14,10 +14,9 @@ export const EXTERNAL_LINKS = {
     link: 'https://globalbiodata.org/what-we-do/global-core-biodata-resources',
   },
   coretrustseal: { label: 'CoreTrustSeal', link: 'https://www.coretrustseal.org/' },
-  ebi: { label: 'EBI', link: 'http://www.ebi.ac.uk/' },
-  nyu: { label: 'NYU', link: 'https://med.nyu.edu/' },
   ohsu: { label: 'OHSU', link: 'http://www.ohsu.edu/' },
   oicr: { label: 'OICR', link: 'https://oicr.on.ca/' },
+  sju: { label: "St. John's University", link: 'https://www.stjohns.edu/' },
   releaseNotes: {
     label: 'Release Notes',
     link: `${environment.host}${APP_CONFIG.releaseNotesPath}`,

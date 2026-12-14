@@ -192,9 +192,13 @@ if (!customElements.get(TAG)) {
     ],
   })
     .then((app) => {
+      // One icon font, as on the site (spec 034): Material Symbols Rounded
+      // for every <mat-icon>, with or without a fontSet; without one, filled
+      // ('icon-filled', diagram-element.component.scss), as Material Icons was.
       app.injector
         .get(MatIconRegistry)
-        .registerFontClassAlias('symbols', 'material-symbols-rounded');
+        .registerFontClassAlias('symbols', 'material-symbols-rounded')
+        .setDefaultFontSetClass('material-symbols-rounded', 'mat-ligature-font', 'icon-filled');
       customElements.define(
         VIEW,
         createCustomElement(DiagramElementComponent, { injector: app.injector })

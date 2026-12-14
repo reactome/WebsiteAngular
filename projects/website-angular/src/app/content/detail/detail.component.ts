@@ -1,13 +1,29 @@
-import { Component, DestroyRef, effect, inject, OnInit, signal, viewChild } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  inject,
+  Injector,
+  OnInit,
+  signal,
+  viewChild,
+} from '@angular/core';
+import { DOCUMENT } from '@angular/common';
+import { CdkCopyToClipboard, Clipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../utils/page-title';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { stillWaiting } from '../../shared/state-message/still-waiting';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router } from '@angular/router';
 import { DomSanitizer } from '@angular/platform-browser';
-import { MatIconRegistry } from '@angular/material/icon';
+import { MatIcon, MatIconRegistry } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
-import { catchError, EMPTY, filter, map, of, switchMap, tap } from 'rxjs';
+import { catchError, EMPTY, filter, map, merge, of, Subject, switchMap, tap } from 'rxjs';
 
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { SidebarComponent } from '../../sidebar/sidebar.component';
@@ -24,6 +40,11 @@ import { SpeciesService } from '../../../../../pathway-browser/src/app/services/
 import { DiagramService } from '../../../../../pathway-browser/src/app/services/diagram.service';
 import { ParticipantService } from '../../../../../pathway-browser/src/app/services/participant.service';
 import { IconService } from '../../../../../pathway-browser/src/app/services/icon.service';
+import { CitationService } from '../../../../../pathway-browser/src/app/services/citation.service';
+import { PhoneService } from '../../../../../pathway-browser/src/app/shared/phone/phone';
+import { isEvent, isRLE } from '../../../../../pathway-browser/src/app/services/utils';
+import { DataKeys } from '../../../../../pathway-browser/src/app/constants/constants';
+import { CONTENT_DETAIL } from '../../../../../pathway-browser/src/environments/environment';
 
 import { DetailDataService } from '../../../services/detail-data.service';
 import { DetailUrlState } from './providers/detail-url-state.provider';
@@ -32,6 +53,16 @@ import { DetailEntityService } from './providers/detail-entity.provider';
 import { DetailInteractorService } from './providers/detail-interactor.provider';
 import { DetailFigureService } from './providers/detail-figure.provider';
 import { DetailSpeciesService } from './providers/detail-species.provider';
+
+/** How long the dock's Share says the address was copied, in ms (as the first screen's copy buttons). */
+const COPIED_FOR = 2000;
+
+/** A person's own page, for an object the content service says is a Person; otherwise null. */
+function personPageFor(data: { schemaClass?: string; dbId?: number }): string | null {
+  return data.schemaClass === 'Person' && data.dbId !== undefined
+    ? `/content/detail/person/${data.dbId}`
+    : null;
+}
 
 @Component({
   selector: 'app-detail',
@@ -43,6 +74,9 @@ import { DetailSpeciesService } from './providers/detail-species.provider';
     DetailDiagramComponent,
     MatProgressSpinner,
     SidebarComponent,
+    MatIcon,
+    CdkCopyToClipboard,
+    StateMessageComponent,
   ],
   providers: [
     { provide: UrlStateService, useClass: DetailUrlState },
@@ -71,7 +105,21 @@ export class DetailComponent implements OnInit {
   private title = inject(Title);
   readonly obj = signal<SelectableObject | undefined>(undefined);
   readonly loading = signal(true);
-  readonly error = signal(false);
+  /** Loading long enough for a reader to wonder: the page says it is still working. */
+  readonly stillWaiting = stillWaiting(this.loading);
+  /**
+   * Why there is nothing to show: no object with this id, or a service that
+   * failed to say (research R6: "Entity not found" stood for both).
+   */
+  readonly failure = signal<FailureClass | undefined>(undefined);
+  /** The id asked for, named when there is no such object. */
+  readonly askedId = signal('');
+  /** "Try again": the same id asked for again, in place. */
+  private readonly retries = new Subject<void>();
+
+  retry() {
+    this.retries.next();
+  }
 
   // Read the embedded description-tab so we can mirror its section TOC
   // into the left sidebar.
@@ -83,8 +131,108 @@ export class DetailComponent implements OnInit {
     this.descriptionTab()?.selectItem(key);
   }
 
+  // The dock (spec 034, FR-017): at phone width, the page's four ways on, fixed
+  // to the bottom of the screen. Each does what its control above phone width
+  // does; nothing new.
+  private readonly isPhone = inject(PhoneService).isPhone;
+  private readonly citation = inject(CitationService);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  private readonly clipboard = inject(Clipboard);
+
+  readonly docked = computed(() => this.isPhone() && !!this.obj());
+
+  /** An event has the download bar (DetailDownloadBarComponent shows only for one). */
+  readonly hasDownloads = computed(() => {
+    const obj = this.obj();
+    return !!obj && isEvent(obj);
+  });
+
+  /** The address to share: the page by its stable id, never a dbId; none without one. */
+  readonly shareUrl = computed(() => {
+    const stId = this.obj()?.stId;
+    return stId ? `${CONTENT_DETAIL}/${stId}` : undefined;
+  });
+
+  /** The browser's share sheet, where there is one; copying the address otherwise. */
+  readonly canShare = typeof navigator !== 'undefined' && 'share' in navigator;
+  /**
+   * What became of the last copy of this page's address, said on the button
+   * and announced (the live region beside it) for a while, as the first
+   * screen's copy buttons say theirs.
+   */
+  private readonly copy = signal<{ url: string; done: boolean } | undefined>(undefined);
+  private copyTimer?: ReturnType<typeof setTimeout>;
+  readonly copyStatus = computed(() => {
+    const copy = this.copy();
+    if (!copy || copy.url !== this.shareUrl()) return undefined;
+    return copy.done ? 'copied' : 'failed';
+  });
+  readonly copied = computed(() => this.copyStatus() === 'copied');
+
+  onCopied(done: boolean, url: string) {
+    clearTimeout(this.copyTimer);
+    this.copy.set({ url, done });
+    this.copyTimer = setTimeout(() => this.copy.set(undefined), COPIED_FOR);
+  }
+
+  /** The Locations section, as the sidebar's "Locations" opens it: its links open the Pathway Browser. */
+  viewInPathway() {
+    this.selectTocItem('locationsInPWB');
+  }
+
+  /**
+   * The page's download bar: the section that holds it opened, as the sidebar
+   * opens a section, and the bar brought into view. A reaction's is in its
+   * reaction diagram section, every other event's in the overview.
+   */
+  download() {
+    const obj = this.obj();
+    if (!obj) return;
+    this.selectTocItem(isRLE(obj) ? 'reactionDiagram' : DataKeys.OVERVIEW);
+    afterNextRender(
+      () => {
+        const bar = this.document.querySelector('app-detail cr-description-tab .figure-tools');
+        if (!(bar instanceof HTMLElement)) return;
+        bar.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const link = bar.querySelector('.dl-link');
+        if (link instanceof HTMLElement) link.focus({ preventScroll: true });
+      },
+      { injector: this.injector }
+    );
+  }
+
+  /** The citation dialog, as the site's "Cite Us" button opens it. */
+  cite() {
+    this.citation
+      .openDialog()
+      .catch((error: unknown) => console.error('Could not open the citation', error));
+  }
+
+  /**
+   * The share sheet. A reader who closes it has chosen not to share; a sheet
+   * that refuses (a web view's, one not allowed here) leaves copying, as where
+   * there is no sheet.
+   */
+  share(url: string) {
+    navigator.share({ title: this.title.getTitle(), url }).catch((error: unknown) => {
+      if (error instanceof DOMException && error.name === 'AbortError') return;
+      console.error('Could not share the page', error);
+      this.onCopied(this.clipboard.copy(url), url);
+    });
+  }
+
   constructor() {
     this.registerIcons();
+
+    // The page ends above the dock, and the site's floating buttons move clear
+    // of it (styles.scss, `detail-dock-shown`).
+    const body = this.document.body;
+    effect(() => body.classList.toggle('detail-dock-shown', this.docked()));
+    this.destroyRef.onDestroy(() => {
+      body.classList.remove('detail-dock-shown');
+      clearTimeout(this.copyTimer);
+    });
 
     // Sync the section TOC from the embedded cr-description-tab into the
     // local sidebar via an effect (not a computed): an effect runs AFTER
@@ -151,6 +299,18 @@ export class DetailComponent implements OnInit {
    * rather than pushed, so Back does not return to the address being retired.
    */
   private keepStableAddress(id: string, data: SelectableObject) {
+    // A person is shown on their own page, which has their ORCID sign-in and
+    // claims: the general page showed them without it (a link from search,
+    // or an old address).
+    const personPage = personPageFor(data);
+    if (personPage) {
+      void this.router.navigate([personPage], {
+        replaceUrl: true,
+        queryParamsHandling: 'preserve',
+        preserveFragment: true,
+      });
+      return;
+    }
     if (!data.stId || data.stId === id) return;
     void this.router.navigate(['/content/detail', data.stId], {
       replaceUrl: true,
@@ -165,28 +325,33 @@ export class DetailComponent implements OnInit {
     // and would otherwise never re-fetch. switchMap drops the answer for an
     // address the reader has already left: a slow object arriving late would
     // otherwise replace the one on show, and move the address back to it.
-    this.route.paramMap
+    const ids = this.route.paramMap.pipe(
+      map((params) => params.get('id')),
+      // The address was just moved to the stable id of the object on show
+      // (keepStableAddress): nothing new to fetch.
+      filter((id) => !id || id !== this.obj()?.stId)
+    );
+    merge(ids, this.retries.pipe(map(() => this.askedId() || null)))
       .pipe(
-        map((params) => params.get('id')),
-        // The address was just moved to the stable id of the object on show
-        // (keepStableAddress): nothing new to fetch.
-        filter((id) => !id || id !== this.obj()?.stId),
         tap((id) => {
+          this.askedId.set(id ?? '');
           this.loading.set(!!id);
-          this.error.set(!id);
+          this.failure.set(id ? undefined : 'not-found');
           this.obj.set(undefined);
         }),
         switchMap((id) =>
           id
             ? this.detailDataService.fetchEnhancedData<SelectableObject>(id).pipe(
-                map((data) => ({ id, data })),
-                catchError(() => of({ id, data: undefined }))
+                map((data) => ({ id, data, failure: undefined })),
+                catchError((error: unknown) =>
+                  of({ id, data: undefined, failure: classifyFailure(error) })
+                )
               )
             : EMPTY
         ),
         takeUntilDestroyed(this.destroyRef)
       )
-      .subscribe(({ id, data }) => {
+      .subscribe(({ id, data, failure }) => {
         if (data) {
           this.obj.set(data);
           // "Apoptosis (R-HSA-109581) · Reactome": what is on show, and its id
@@ -196,8 +361,10 @@ export class DetailComponent implements OnInit {
           this.dataState.selectedElement.set(data);
           this.keepStableAddress(id, data);
         } else {
-          this.error.set(true);
-          this.title.setTitle(pageTitle('Not found'));
+          // An answer of nothing is the service saying there is no such object.
+          const why = failure ?? 'not-found';
+          this.failure.set(why);
+          this.title.setTitle(pageTitle(why === 'not-found' ? 'Not found' : 'Not available'));
         }
         this.loading.set(false);
       });

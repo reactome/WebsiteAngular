@@ -296,12 +296,17 @@ describe('publish-images.yml', () => {
     );
     const want = moveLoop.indexOf('want=$(digest_of "$REGISTRY/$name:$SHA")');
     const create = moveLoop.indexOf('imagetools create');
-    const got = moveLoop.indexOf('got=$(digest_of "$REGISTRY/$name:main")');
+    const got = moveLoop.indexOf('got=$(digest_after_move "$REGISTRY/$name:main" "$want")');
     expect(want).toBeGreaterThan(-1);
     expect(want).toBeLessThan(create);
     expect(got).toBeGreaterThan(create);
     expect(moveLoop).toMatch(
       /\[\[ "\$want" =~ \^sha256:\[0-9a-f\]\{64\}\$ \]\] \|\| \{ echo [^\n]* >&2; exit 1; \}\n/
+    );
+    // Read until the registry has caught up with the push, a bounded number of
+    // times, and give back the last answer whatever it is.
+    expect(moveScript).toMatch(
+      /digest_after_move\(\) \{\n\s*local got="" tries="\$\{READBACK_TRIES:-12\}" i\n\s*for \(\(i = 1; i <= tries; i\+\+\)\); do\n\s*got=\$\(digest_of "\$1"\)\n\s*if \[ "\$got" = "\$2" \] \|\| \[ "\$i" -eq "\$tries" \]; then break; fi\n\s*sleep "\$\{READBACK_WAIT:-10\}"\n\s*done\n\s*echo "\$got"\n\s*\}/
     );
     expect(moveLoop.slice(got)).toMatch(
       /^[^\n]*\n\s*if \[ "\$got" != "\$want" \]; then\n\s*echo [^\n]*>&2\n\s*exit 1\n\s*fi\n/

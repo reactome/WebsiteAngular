@@ -75,7 +75,7 @@
       transform: none;
     }
 
-    font: var(--mat-sys-label-small);
+    font: var(--mat-sys-label-medium);
     color: var(--on-surface-variant);
   }
 
@@ -126,7 +126,7 @@
     transform-origin: left bottom;
     transform: rotate(-60deg);
     white-space: nowrap;
-    font: var(--mat-sys-label-small);
+    font: var(--mat-sys-label-medium);
     color: var(--on-surface-variant);
 
     &.current {
@@ -173,7 +173,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font: var(--mat-sys-label-small);
+    font: var(--mat-sys-label-medium);
 
     &.current {
       font-weight: 600;

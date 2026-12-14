@@ -277,16 +277,33 @@ describe('the parity harness', () => {
   });
 
   it('lets a reset part way through end at once, leaving no timer behind', async () => {
-    // Timers of the run's own: the process may hold others (the test runner's).
-    const timers = () =>
-      process.getActiveResourcesInfo().filter((kind) => kind === 'Timeout').length;
-    const before = timers();
-    const started = Date.now();
-    const report = await run(['/reset'], { timeout: 60_000 });
-    expect(first(report).error).toMatch(/^network/);
-    expect(Date.now() - started).toBeLessThan(2000);
+    // The run's own timer, known by its delay: counting the process's timers
+    // also counted whatever else the process armed meanwhile (a server's
+    // keep-alive, the test runner's), and failed under load.
+    const LIMIT = 60_000;
+    const armed = new Set<unknown>();
+    const realSet = globalThis.setTimeout;
+    const realClear = globalThis.clearTimeout;
+    globalThis.setTimeout = ((...args: Parameters<typeof realSet>) => {
+      const timer = realSet(...args);
+      if (args[1] === LIMIT) armed.add(timer);
+      return timer;
+    }) as unknown as typeof realSet;
+    globalThis.clearTimeout = ((timer: Parameters<typeof realClear>[0]) => {
+      armed.delete(timer);
+      realClear(timer);
+    }) as typeof realClear;
+    try {
+      const started = Date.now();
+      const report = await run(['/reset'], { timeout: LIMIT });
+      expect(first(report).error).toMatch(/^network/);
+      expect(Date.now() - started).toBeLessThan(2000);
+    } finally {
+      globalThis.setTimeout = realSet;
+      globalThis.clearTimeout = realClear;
+    }
     // A timer left armed would keep the process alive for the full minute.
-    expect(timers() - before).toBe(0);
+    expect(armed.size).toBe(0);
   });
 
   it('reports a status difference even when the error page cannot be decoded', async () => {

@@ -45,7 +45,29 @@ async function expectContentNode(url: string) {
 }
 const backend = process.env['REACTOME_BACKEND'] || 'http://localhost:8080';
 
+const analysisGateway = process.env['ANALYSIS_GATEWAY_TARGET'] || 'http://127.0.0.1:4350';
+
 describe('the dev server proxy', () => {
+  // The analysis gateway's own answer (spec 034): how many of an analysis's
+  // identifiers were found. Everything else of the AnalysisService's stays
+  // with Tomcat, the mapping it is counted from too.
+  for (const url of [
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL',
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/UNIPROT/',
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts',
+  ])
+    it(`sends ${url} to the analysis gateway`, async () => {
+      expect(await targetOf(url)).toBe(analysisGateway);
+    });
+  for (const url of [
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D',
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL/x',
+    '/AnalysisService/download/MjAyNjExMjQwMzQzMDRfMTM%3D/entities/found/TOTAL/mapping.csv',
+  ])
+    it(`leaves ${url} with Tomcat`, async () => {
+      expect(await targetOf(url)).toBe(backend);
+    });
+
   for (const list of [
     'authoredPathways',
     'authoredReactions',

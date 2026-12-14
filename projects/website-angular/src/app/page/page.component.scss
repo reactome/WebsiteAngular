@@ -1,4 +1,12 @@
 .page-body {
+  // Links in running text are underlined: by colour alone they were 2.7:1
+  // against the words round them, where 3:1 is the least (WCAG 1.4.1, axe's
+  // link-in-text-block; spec 038, T009).
+  ::ng-deep :is(p, li, dd, td, blockquote, figcaption) a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
   ::ng-deep img {
     max-width: 100%;
     height: auto;
@@ -43,26 +51,11 @@
   color: var(--on-primary);
   padding: 0.25rem 0.75rem;
   border-radius: 1rem;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: default;
 }
 
-// The site's catch-all route lands here, so this is what every mistyped or
-// not-yet-migrated URL shows. It should give the reader somewhere to go.
-.not-found {
-  max-width: 60ch;
-
-  code {
-    padding: 0.1em 0.35em;
-    border-radius: 3px;
-    background: var(--surface-container, rgb(0 0 0 / 6%));
-  }
-
-  .legacy-link {
-    font-weight: 600;
-  }
-}
-
+// A page that failed to load still gives the reader somewhere to go.
 .not-found-links {
   display: flex;
   flex-wrap: wrap;

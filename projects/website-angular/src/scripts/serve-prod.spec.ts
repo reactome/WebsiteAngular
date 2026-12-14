@@ -61,6 +61,25 @@ async function health(
   return { ok: body['ok'], bundle: body['bundle'], services: body['services'] };
 }
 
+// What a crawler named `agent` may fetch, as a robots file's groups say: the
+// group naming it, else the `*` group; a path is refused by the longest
+// Disallow it starts with (the file has no Allow lines to weigh).
+const groups = (text: string) =>
+  text
+    .split(/\n\s*\n/)
+    .map((block) => block.split('\n').map((line) => line.split(/:\s*/, 2)))
+    .map((lines) => ({
+      agents: lines.filter(([k]) => /^user-agent$/i.test(k)).map(([, v]) => v.toLowerCase()),
+      disallow: lines.filter(([k]) => /^disallow$/i.test(k)).map(([, v]) => v),
+    }));
+const mayFetch = (text: string, agent: string, address: string) => {
+  const all = groups(text);
+  const group =
+    all.find((g) => g.agents.includes(agent.toLowerCase())) ??
+    all.find((g) => g.agents.includes('*'));
+  return !(group?.disallow ?? []).some((prefix) => prefix !== '' && address.startsWith(prefix));
+};
+
 describe('serve-prod', () => {
   let dist = '';
   let embed = '';
@@ -670,6 +689,204 @@ describe('serve-prod as a deployment named when it is served', () => {
       child.kill('SIGTERM');
     }
   }, 40_000);
+
+  // The build's robots.txt keeps crawlers off beta (a crawl once took its host
+  // down), and every deployment serves the same build: reactome.org on it would
+  // have told search engines to leave the public site alone (spec 038 T003).
+  it('lets crawlers in on reactome.org alone, however robots.txt is spelled', async () => {
+    const BUILD = 'User-agent: *\nDisallow: /\n';
+    await writeFile(path.join(dist, 'robots.txt'), BUILD, 'utf8');
+    const { request } = await import('node:http');
+    const get = (port: number, raw: string) =>
+      new Promise<[number | undefined, string, string | undefined]>((resolve, reject) => {
+        const call = request({ host: '127.0.0.1', port, path: raw }, (response) => {
+          let body = '';
+          response.on('data', (chunk: Buffer) => (body += chunk.toString()));
+          response.on('end', () =>
+            resolve([response.statusCode, body, response.headers['content-type']])
+          );
+        });
+        call.on('error', reject);
+        call.end();
+      });
+    const serve = async (profile: string) => {
+      const port = await freePort();
+      const child = spawn('node', [SCRIPT], {
+        env: {
+          ...process.env,
+          DIST_DIR: dist,
+          PORT: String(port),
+          HOST: '127.0.0.1',
+          SITE_PROFILE: profile,
+          HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+          HEALTH_RENDER: 'http://127.0.0.1:9/health',
+          HEALTH_MCP: 'http://127.0.0.1:9/health',
+        },
+        stdio: 'ignore',
+      });
+      expect(await waitForServer(`http://127.0.0.1:${port}`), `${profile} serves`).toBe(true);
+      return { port, child };
+    };
+    const production = await serve('production');
+    try {
+      for (const raw of ['/robots.txt', '//robots.txt', '/%72obots.txt', '/a/..%2Frobots.txt']) {
+        const [status, body, type] = await get(production.port, raw);
+        expect([raw, status]).toEqual([raw, 200]);
+        expect(type).toMatch(/^text\/plain/);
+        expect(body, raw).not.toBe(BUILD);
+        // The release's sitemap index (served by nginx from the download site),
+        // and the site's own pages (T022).
+        expect(body.split('\n')).toContain('Sitemap: https://reactome.org/sitemapindex.xml');
+        expect(body.split('\n')).toContain('Sitemap: https://reactome.org/sitemap-pages.xml');
+        // The pages, and what they draw their text from in the browser: a
+        // search engine refused the ContentService sees empty pages.
+        for (const agent of ['Googlebot', 'bingbot', 'DuckDuckBot']) {
+          for (const address of [
+            '/',
+            '/content/detail/R-HSA-109581',
+            '/PathwayBrowser/R-HSA-109581',
+            '/about/what-is-reactome',
+            '/ContentService/data/query/enhanced/R-HSA-109581',
+            '/ContentService/data/pathway/R-HSA-109581/containedEvents',
+          ])
+            expect([agent, address, mayFetch(body, agent, address)]).toEqual([
+              agent,
+              address,
+              true,
+            ]);
+          // The costly corners: drawings, exports, search, analyses, the old ids.
+          for (const address of [
+            '/ContentService/exporter/diagram/R-HSA-109581.png',
+            '/ContentService/citation/export',
+            '/ContentService/search/query',
+            '/AnalysisService/identifiers/',
+            '/content/query?q=TP53',
+            '/content/detail/REACT_1',
+          ])
+            expect([agent, address, mayFetch(body, agent, address)]).toEqual([
+              agent,
+              address,
+              false,
+            ]);
+        }
+        // The crawlers the old site refused, still refused.
+        for (const agent of ['Baiduspider', 'Yandex', 'SemrushBot', 'AhrefsBot', 'Bytespider'])
+          expect([agent, mayFetch(body, agent, '/')]).toEqual([agent, false]);
+      }
+    } finally {
+      production.child.kill('SIGTERM');
+    }
+    // Every other deployment keeps the build's file, byte for byte.
+    const [status, body] = await get(Number(new URL(base).port), '/robots.txt');
+    expect([status, body]).toEqual([200, BUILD]);
+  }, 40_000);
+
+  // The site's own pages as a sitemap (spec 038 T022): made from the build's
+  // page index when production starts, so a news story in the build is in it;
+  // a 404 everywhere else, never the site's page with a 200.
+  it('serves the pages sitemap on reactome.org alone, from the build it serves', async () => {
+    const build = await mkdtemp(path.join(tmpdir(), '.serve-prod-sitemap-'));
+    const serve = async (profile: string) => {
+      const port = await freePort();
+      const child = spawn('node', [SCRIPT], {
+        env: {
+          ...process.env,
+          DIST_DIR: build,
+          PORT: String(port),
+          HOST: '127.0.0.1',
+          SITE_PROFILE: profile,
+          HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+          HEALTH_RENDER: 'http://127.0.0.1:9/health',
+          HEALTH_MCP: 'http://127.0.0.1:9/health',
+        },
+        stdio: 'ignore',
+      });
+      const at = `http://127.0.0.1:${port}`;
+      expect(await waitForServer(at), `${profile || 'beta'} serves`).toBe(true);
+      return { at, child };
+    };
+    const ask = async (at: string, address: string) => {
+      const response = await fetch(at + address);
+      return [
+        response.status,
+        response.headers.get('content-type'),
+        await response.text(),
+      ] as const;
+    };
+    try {
+      await writeFile(path.join(build, 'index.html'), `<!doctype html>${INDEX_MARKER}`, 'utf8');
+      await mkdir(path.join(build, 'content', 'about'), { recursive: true });
+      // A build with no page index: production says it is not ready, rather
+      // than serving a sitemap that would tell a crawler the pages are gone.
+      const bare = await serve('production');
+      try {
+        const [status, , body] = await ask(bare.at, '/sitemap-pages.xml');
+        expect([status, body.includes(INDEX_MARKER)]).toEqual([503, false]);
+      } finally {
+        bare.child.kill('SIGTERM');
+      }
+
+      await writeFile(
+        path.join(build, 'site-search-index.json'),
+        JSON.stringify([
+          { id: 1, title: 'What is Reactome', url: '/about/what-is-reactome' },
+          { id: 2, title: 'A story', url: '/about/news/999-a-story', date: '2027-01-05' },
+          { id: 3, title: 'Our Logo', url: '/about/logo', date: '2026-02-03T10:00:00-05:00' },
+          // The content section's own page, whose address is also a folder of
+          // the build (the content files are under /content/).
+          { id: 4, title: 'Content', url: '/content' },
+        ]),
+        'utf8'
+      );
+      const production = await serve('production');
+      try {
+        const [status, type, xml] = await ask(production.at, '/sitemap-pages.xml');
+        expect(status).toBe(200);
+        expect(type).toMatch(/^application\/xml/);
+        expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true);
+        expect(xml).toContain(
+          '<url><loc>https://reactome.org/about/news/999-a-story</loc><lastmod>2027-01-05</lastmod></url>'
+        );
+        expect(xml).toContain('<url><loc>https://reactome.org/about/what-is-reactome</loc></url>');
+        expect(xml).toContain('<url><loc>https://reactome.org/</loc></url>');
+        expect(xml).toContain('<url><loc>https://reactome.org/download-data</loc></url>');
+        // A route that is also a content page: once, with the page's date.
+        expect(xml.match(/\/about\/logo</g)).toHaveLength(1);
+        // Nothing in it the robots file refuses to the crawlers it lets in.
+        const [, , robots] = await ask(production.at, '/robots.txt');
+        const addresses = [...xml.matchAll(/<loc>https:\/\/reactome\.org([^<]*)<\/loc>/g)].map(
+          (m) => m[1] ?? ''
+        );
+        expect(addresses.length).toBeGreaterThan(15);
+        for (const agent of ['Googlebot', 'bingbot'])
+          expect(addresses.filter((address) => !mayFetch(robots, agent, address))).toEqual([]);
+        // And each is the page itself: not a redirect, which a sitemap must
+        // not list (the build's /content/ folder once sent /content to it).
+        const answers = await Promise.all(
+          addresses.map(async (address) => {
+            const response = await fetch(production.at + address, { redirect: 'manual' });
+            return [address, response.status, (await response.text()).includes(INDEX_MARKER)];
+          })
+        );
+        expect(answers.filter(([, status, page]) => status !== 200 || !page)).toEqual([]);
+      } finally {
+        production.child.kill('SIGTERM');
+      }
+
+      // Every other deployment has no such file.
+      for (const profile of ['', 'release']) {
+        const other = await serve(profile);
+        try {
+          const [status, , body] = await ask(other.at, '/sitemap-pages.xml');
+          expect([profile, status, body.includes(INDEX_MARKER)]).toEqual([profile, 404, false]);
+        } finally {
+          other.child.kill('SIGTERM');
+        }
+      }
+    } finally {
+      await rm(build, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it('refuses to start with a name it cannot serve', async () => {
     // Beta is a real deployment, but a build's, not one chosen when serving: a

@@ -2,7 +2,7 @@ import { Component, inject, OnInit, signal } from '@angular/core';
 import { MatIcon } from '@angular/material/icon';
 import { StatsService } from '../../../services/stats.service';
 import { IS_CURATOR } from 'projects/pathway-browser/src/environments/environment';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { EXTERNAL_LINKS } from '../../../config/external-links';
 
 interface Stats {
@@ -17,7 +17,7 @@ interface Stats {
 @Component({
   selector: 'app-home-stats',
   standalone: true,
-  imports: [MatIcon, LoadErrorComponent],
+  imports: [MatIcon, StateMessageComponent],
   templateUrl: './home-stats.component.html',
   styleUrl: './home-stats.component.scss',
 })
@@ -58,6 +58,16 @@ export class HomeStatsComponent implements OnInit {
   }
 
   getVersionAndDate() {
+    this.fetchStats();
+  }
+
+  /**
+   * Asks again in place when the reader presses Try again: the release first,
+   * when that is what failed, since the statistics file is named by it.
+   */
+  retry() {
+    this.failed.set(false);
+    this.statsService.retryVersion();
     this.fetchStats();
   }
 

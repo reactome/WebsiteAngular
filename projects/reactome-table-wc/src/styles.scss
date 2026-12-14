@@ -1,0 +1,5 @@
+// The web component's page has no Roboto Mono of its own: it takes the table's
+// copy, which build-wc.js puts beside this stylesheet.
+@use '../../reactome-table/src/assets/index' as reactome-table;
+
+@include reactome-table.roboto-mono-font-face;

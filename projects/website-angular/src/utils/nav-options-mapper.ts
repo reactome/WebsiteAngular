@@ -47,7 +47,12 @@ export function mapNavOptions(raw: Record<string, unknown>): Record<string, NavO
   Object.entries(raw).forEach(([key, value]) => {
     if (isRecord(value)) {
       const icon = value['icon'];
-      mapped[key] = { ...linkOf(value), ...(typeof icon === 'string' && { icon }) };
+      const footerLabel = value['footer-label'];
+      mapped[key] = {
+        ...linkOf(value),
+        ...(typeof icon === 'string' && { icon }),
+        ...(typeof footerLabel === 'string' && { footerLabel }),
+      };
     }
   });
 

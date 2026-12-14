@@ -510,7 +510,7 @@ _ChemicalDrug_ | ellipse |  | ![Chemical drug](/uploads/documentation/dev/diagra
 _Complex_ | edged rectangle (octagon) |  | ![Complex](/uploads/documentation/dev/diagram/pathway-diagram-specs/complex.png)  
 _Entity_ | rectangle |  | ![Entity](/uploads/documentation/dev/diagram/pathway-diagram-specs/entity.png)  
 _EntitySet_ | rounded rectangle | rounded rectangle (padding = 4) | ![EntitySet](/uploads/documentation/dev/diagram/pathway-diagram-specs/entityset.png)  
-_* Gene_ | recatangle with 2 rounded corners |  | ![Gene](/uploads/documentation/dev/diagram/pathway-diagram-specs/gene.png)  
+_* Gene_ | rectangle with 2 rounded corners |  | ![Gene](/uploads/documentation/dev/diagram/pathway-diagram-specs/gene.png)  
 _ProcessNode_ | rectangle | rectangle (padding = 10) | ![ProcessNode](/uploads/documentation/dev/diagram/pathway-diagram-specs/processnode.png)  
 _EncapsulatedNode_ | hexagon | hexagon (padding = 10) | ![EncapsulatedNode](/uploads/documentation/dev/diagram/pathway-diagram-specs/encapsulatednode.png)  
 _Protein_ | rounded rectangle |  | ![Protein with attachment](/uploads/documentation/dev/diagram/pathway-diagram-specs/attachment.png)  
@@ -556,7 +556,7 @@ _RNA shape looks after a bone_ :
 
 Some nodes contain attachments, such as post-translational modifications (PTMs) . Attachments are styled after their owner. The border of nodes is rendered after the background and foreground shapes, except for genes, which have a custom border shape. When a node has _NodeCommon.needDashedBorder_ then the border must be dashed.
 
-Drugs use the same shape as chemicals, but with different colors. They also have a small reactangle (14x7) in the bottom right corner with the text Rx (recipe, latin word for prescription).
+Drugs use the same shape as chemicals, but with different colors. They also have a small rectangle (14x7) in the bottom right corner with the text Rx (recipe, latin word for prescription).
 
 ### Edges
 
@@ -573,7 +573,7 @@ All (end shape) | arrow | fill |  | ![End shape](/uploads/documentation/dev/diag
   
 Shapes are specified in the _Shape_ element inside _Edge.reactionType_ and _Edge.endShape_.
 
-**_Shape.type_ **| **Shape**  
+**_Shape.type_**| **Shape**  
 ---|---  
 ARROW | triangle with points: a, b, c  
 BOX | rectangle from a (top left) to b (bottom right)  
@@ -581,7 +581,7 @@ CIRCLE | circle with center c and radius r
 STOP | line from a to b  
 DOUBLE CIRCLE | 2 circles with center c and radii r and r1  
   
-When _Shape.s_ is present, the value of _Shape.s_ is written in the centre of the shape. When _Shape.emtpy_ is true, the Shape is filled with _Profile.reaction.fill_ color (usually white), otherwise, it is filled with _Profile.reaction.stroke_ (usually black).
+When _Shape.s_ is present, the value of _Shape.s_ is written in the centre of the shape. When _Shape.empty_ is true, the Shape is filled with _Profile.reaction.fill_ color (usually white), otherwise, it is filled with _Profile.reaction.stroke_ (usually black).
 
 ### Connectors
 
@@ -613,7 +613,7 @@ Notes are just texts. The text is displayed in one line beginning at _NodeCommon
 
 ### Shadows
 
-Shadows are used when there are several subpathways in the same diagram. In particular, these coloured rectangles highlight the specific diagram reactions belonging to each subpathway, allowing further zooming in to the areas of interest within a given pathway diagram. Rendering them is optional, but it is recommended that they are drawn on top of every element, as rectangles, using _Shadow.points_ and _Shadow.color_ for text and filling. It is also adviced to use transparency for the filling so that all subpathway participants are visible. The text contains the name of the subpathway and should be rendered using a bigger font size. 
+Shadows are used when there are several subpathways in the same diagram. In particular, these coloured rectangles highlight the specific diagram reactions belonging to each subpathway, allowing further zooming in to the areas of interest within a given pathway diagram. Rendering them is optional, but it is recommended that they are drawn on top of every element, as rectangles, using _Shadow.points_ and _Shadow.color_ for text and filling. It is also advised to use transparency for the filling so that all subpathway participants are visible. The text contains the name of the subpathway and should be rendered using a bigger font size. 
 
 ## Text
 

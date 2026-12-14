@@ -354,10 +354,85 @@ describe('where nginx sends things', () => {
       });
 
   it('defines the contact budget in every deployment', () => {
-    for (const name of ['dev.conf', 'release.conf', 'production.conf'])
+    for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
       expect([
         name,
         /^limit_req_zone\s+\$binary_remote_addr\s+zone=contact_rate:\S+\s+rate=\S+;$/m.test(
+          readFileSync(join(__dirname, name), 'utf8')
+        ),
+      ]).toEqual([name, true]);
+  });
+});
+
+/**
+ * ORCID's endpoints and its sign-in's callback (spec 031 T020, C23): outside
+ * /ContentService, so the checks above, which read the registry's routes
+ * and the proxy test's URLs, never reach them. Node's in nginx, deployed and
+ * local, and in the dev proxy alike; the callback, whose query holds ORCID's
+ * code, in no access log; the budget on each in every deployment.
+ */
+describe("ORCID's routes", () => {
+  const ORCID_URLS = [
+    '/orcid/status',
+    '/orcid/sign-in?return=%2Fcontent%2Fdetail%2Fperson%2F1',
+    '/orcid/claim',
+    '/orcid/remove',
+    '/orcid/job',
+    '/orcid/works',
+    '/orcid/disconnect',
+    '/orcid/status/',
+    '/orcid/job/',
+    '/content/orcid/callback?code=placeholder&state=placeholder',
+    '/content/orcid/callback/?code=placeholder&state=placeholder',
+  ];
+  const CALLBACKS = ['/content/orcid/callback', '/content/orcid/callback/'];
+
+  for (const url of ORCID_URLS)
+    it(`sends ${url} to node in nginx, deployed and local, and in the dev proxy`, async () => {
+      expect([url, nginxTarget(url), nginxTarget(url, localLocations)]).toEqual([
+        url,
+        'node',
+        'node',
+      ]);
+      expect([url, await proxySendsToNode(url)]).toEqual([url, true]);
+    });
+
+  // Only the callback: the site's own /content/ pages stay the site's.
+  for (const url of [
+    '/content/orcid',
+    '/content/orcid/callbackx',
+    '/content/detail/R-HSA-1',
+    '/orcid/elsewhere',
+  ])
+    it(`leaves ${url} to the site`, async () => {
+      expect([url, nginxTarget(url), await proxySendsToNode(url)]).toEqual([url, 'site', false]);
+    });
+
+  for (const [where, list] of [
+    ['the deployments', locations],
+    ['local', localLocations],
+  ] as const)
+    for (const url of CALLBACKS)
+      it(`logs nothing of the callback in ${where}: ${url}`, () => {
+        expect([url, /^\s*access_log\s+off;/m.test(nginxLocation(url, list)?.body ?? '')]).toEqual([
+          url,
+          true,
+        ]);
+      });
+
+  for (const url of ['/orcid/status', ...CALLBACKS])
+    it(`keeps the ORCID budget on ${url}`, () => {
+      expect([url, /limit_req\s+zone=orcid_rate/.test(nginxLocation(url)?.body ?? '')]).toEqual([
+        url,
+        true,
+      ]);
+    });
+
+  it('defines the ORCID budget in every deployment', () => {
+    for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
+      expect([
+        name,
+        /^limit_req_zone\s+\$binary_remote_addr\s+zone=orcid_rate:\S+\s+rate=\S+;$/m.test(
           readFileSync(join(__dirname, name), 'utf8')
         ),
       ]).toEqual([name, true]);
@@ -781,7 +856,13 @@ describe('the release server and the Java ContentService', () => {
  * would have gone to MCP, and the gateway would have failed to start.
  */
 describe('the upstreams of each deployment', () => {
-  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf'])
+  for (const file of [
+    'dev.conf',
+    'release.conf',
+    'production.conf',
+    'candidate.conf',
+    'local.conf',
+  ])
     it(`each has its own address in ${file}`, () => {
       const text = readFileSync(join(__dirname, file), 'utf8');
       const addresses = [...text.matchAll(/^upstream\s+([\w-]+)\s*\{([^}]*)\}/gm)].flatMap(
@@ -792,8 +873,8 @@ describe('the upstreams of each deployment', () => {
       for (const [address, name] of addresses)
         byAddress.set(address, [...(byAddress.get(address) ?? []), name]);
       // Tomcat hosts both Java webapps, so `content`, `analysis` where it goes
-      // to Tomcat directly, and `analysis_direct` share its address; nothing
-      // else may share one.
+      // to Tomcat directly, and `analysis_direct` (ReactomeGSA's calls on dev's
+      // name, dev.conf) share its address; nothing else may share one.
       const TOMCAT = new Set(['content', 'analysis', 'analysis_direct']);
       const shared = [...byAddress].filter(
         ([, names]) => names.length > 1 && !names.every((name) => TOMCAT.has(name))
@@ -836,4 +917,42 @@ describe("beta's BioPAX download (dev.conf)", () => {
     ])
       expect([url, route(url)]).toEqual([url, 'none']);
   });
+});
+
+/**
+ * How many of an analysis's identifiers were found (spec 034): the analysis
+ * gateway's own answer, which the AnalysisService does not have. nginx sends
+ * it, with the rest of /AnalysisService/, to the `analysis` upstream, so it
+ * is answered only where that upstream is the gateway; elsewhere Tomcat's 404
+ * leaves the phone's summary without the count. The dev proxy sends it to the
+ * gateway (proxy-order.spec.ts).
+ */
+describe("the analysis gateway's identifier counts", () => {
+  const COUNTS = [
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL',
+    '/AnalysisService/token/MjAyNjExMjQwMzQzMDRfMTM%3D/counts/TOTAL/',
+  ];
+  /** The gateway's port, as its image sets it (deploy/analysis-gateway/Dockerfile). */
+  const gatewayPort = /^ENV GATEWAY_PORT=(\d+)$/m.exec(
+    readFileSync(join(__dirname, '../analysis-gateway/Dockerfile'), 'utf8')
+  )?.[1];
+  const analysisAt = (file: string) =>
+    /^upstream analysis \{[^}]*?^\s*server\s+([^\s;]+)/m.exec(
+      readFileSync(join(__dirname, file), 'utf8')
+    )?.[1];
+  /** Where `analysis` is still Tomcat, so the count is not answered yet. */
+  const NOT_YET = new Set(['release.conf', 'production.conf', 'local.conf']);
+
+  for (const file of ['dev.conf', 'release.conf', 'production.conf', 'local.conf']) {
+    it(`sends the count to the analysis upstream in ${file}`, () => {
+      for (const url of COUNTS) {
+        const location = nginxLocation(url, deployment(file));
+        expect([url, upstreamName(location?.body ?? '')]).toEqual([url, 'analysis']);
+      }
+    });
+    it(`has ${NOT_YET.has(file) ? 'not yet ' : ''}the gateway behind it in ${file}`, () => {
+      expect(gatewayPort).toBeDefined();
+      expect(analysisAt(file)?.endsWith(`:${gatewayPort}`)).toBe(!NOT_YET.has(file));
+    });
+  }
 });

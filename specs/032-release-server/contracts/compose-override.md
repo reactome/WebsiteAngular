@@ -46,6 +46,33 @@ services:
   render:
     image: ${REGISTRY:?REGISTRY must be set}/render:${IMAGE_TAG:?IMAGE_TAG must name a commit}
     build: !reset null
+    # The host's network, as the site it draws: the site image listens on the
+    # host's loopback alone, which a bridged container cannot reach (its
+    # host.docker.internal is the bridge's gateway), so every figure failed with
+    # ERR_CONNECTION_REFUSED (T041). It listens on loopback too, never 0.0.0.0
+    # (its image's own setting, for a bridged container), on the port its
+    # callers name, and draws the site on the site's port.
+    network_mode: host
+    ports: !reset []
+    extra_hosts: !reset []
+    environment:
+      - RENDER_HOST=127.0.0.1
+      - RENDER_PORT=${RENDER_PORT:-4310}
+      - RENDER_BASE=http://127.0.0.1:${SITE_PORT:-4200}
+    # The image's own check asks 4310, which on another port set is another
+    # project's render service.
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:${RENDER_PORT:-4310}/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      start_period: 20s
+      retries: 3
   analysis-gateway:
     image: ${REGISTRY:?REGISTRY must be set}/analysis-gateway:${IMAGE_TAG:?IMAGE_TAG must name a commit}
     build: !reset null
@@ -67,10 +94,20 @@ contact form sends through Amazon SES (T031): the settings file names `CONTACT_T
 `CONTACT_FROM`'s address. With `CONTACT_TO` or `CONTACT_FROM` unset the form says it cannot
 send; with `CONTACT_SES_REGION` unset it finds no `sendmail` in the image, so it also says
 it cannot send, rather than offering a form that fails after the reader's check.
-The render service needs no entry: the base file reads `RENDER_FILES_DIR` and
+The render service's files need no entry: the base file reads `RENDER_FILES_DIR` and
 `RENDER_CONCURRENCY` from the settings file (T016). `RENDER_FILES_DIR` names the folder
 holding the release folders (`<it>/99/diagram/...`), as the download site lays them out,
-not one release's own folder.
+not one release's own folder. Its network does (T041): on a server the site is the
+published image in the host's network, listening on the host's loopback only (its image's
+`HOST=127.0.0.1`), and a bridged container reaches the host only through the bridge's
+gateway (`host.docker.internal`), which that is not. So the render service joins the
+host's network, as every other service the site's figures pass through does, listens on
+`127.0.0.1:${RENDER_PORT}` (the address content-node, pdf-export, the site and nginx
+already name) and draws `http://127.0.0.1:${SITE_PORT}`. Both settings default to today's
+ports, and a project on another set gives them in `.env` (`deploy/compose-ports.yml`'s
+`:?` checks stop it if one is missing). `deploy/compose-ports.spec.ts` checks, for both
+port sets, that no bridged service names the host's gateway and that no service in the
+host's network listens beyond loopback.
 
 Rules:
 
@@ -89,6 +126,10 @@ Rules:
 - No published service sets `pull_policy` (the base file's default, `missing`, pulls;
   `build` or `never` would not). `deploy/release-server/images.spec.ts` reads the block
   above and checks all of this.
+- No service outside the host's network names `host.docker.internal`: everything on a
+  server's host that the stack reaches listens on loopback. And no service in the host's
+  network listens beyond loopback: render's image listens on `0.0.0.0` (right for a bridged
+  container behind a loopback-published port), so the override sets `RENDER_HOST`.
 - Nothing here holds a credential: the credentials file is mounted by the base compose
   file through `CONTENT_NODE_ENV_FILE`.
 - `docker compose config` with this override and the server's `.env` must list no

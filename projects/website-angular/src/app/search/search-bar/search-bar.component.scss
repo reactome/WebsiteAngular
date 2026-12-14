@@ -21,7 +21,7 @@ $border-radius: 8px;
   border: 2px solid var(--primary);
   border-right: none;
   border-radius: 4px 0 0 4px;
-  font-size: 20px;
+  font-size: var(--text-subheading, 1.125rem);
   font-family: inherit;
   line-height: 1.3;
   resize: none;
@@ -30,16 +30,25 @@ $border-radius: 8px;
   max-height: 14em; // safety cap for absurdly long queries
   box-sizing: border-box;
 
+  // The browser's own ring is lost on the box's border, the same colour; a
+  // ring inside the border instead, as the buttons beside it draw theirs
+  // (spec 038, T011).
   &:focus {
     outline: none;
   }
 
-  // One line, cut short, rather than a box three lines tall around a hint
-  // on a phone: the box takes its height from what it holds, the hint too.
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -6px;
+  }
+
+  // One line rather than a box three lines tall around a hint on a phone:
+  // the box takes its height from what it holds, the hint too. Chrome draws
+  // no ellipsis in a textarea, so the bar picks a hint that fits whole
+  // (PLACEHOLDERS in the component).
   &::placeholder {
     white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
   }
 }
 
@@ -161,9 +170,17 @@ $border-radius: 8px;
 // A phone: the box, the help, the sparkle and the search button share as little as 290px. At
 // 320px the box had 120px, and a one-word query wrapped. Padding gives way
 // rather than the buttons, whose 44px stays a comfortable target for a thumb.
+//
+// The text at 16px, a phone's own size for a field (and the least at which
+// iOS does not zoom in on focus): at 20px no more than "Search" fitted whole at
+// 320px, at 16px "Search Reactome" does, and from 360px "Search proteins,
+// pathways" (PLACEHOLDERS). 44px tall, as the buttons are wide, the line
+// centred in it.
 @media (max-width: 480px) {
   .search-input {
-    padding: 8px 10px;
+    padding: 9.6px 8px;
+    font-size: var(--text-body, 1rem);
+    min-height: 44px;
   }
 
   .syntax-help-button {
@@ -237,7 +254,7 @@ $border-radius: 8px;
         width: 100%;
         text-decoration: none;
         color: inherit;
-        font-size: 15px;
+        font-size: var(--text-body, 1rem);
       }
     }
   }
@@ -257,7 +274,7 @@ $border-radius: 8px;
 
 .syntax-help-footer {
   margin: 12px 0 0;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface-variant);
 
   a {
@@ -273,7 +290,7 @@ $border-radius: 8px;
 .syntax-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
 
   th {
     text-align: left;

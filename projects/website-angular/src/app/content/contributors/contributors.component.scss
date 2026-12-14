@@ -8,7 +8,7 @@
       background: #2d5a7b;
       color: white;
       border-radius: 4px;
-      font-size: 0.75rem;
+      font-size: var(--text-caption, 0.75rem);
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.5px;
@@ -17,7 +17,7 @@
 
     h1 {
       margin: 8px 0;
-      font-size: 1.75rem;
+      font-size: var(--text-title, 1.75rem);
       color: #1a1a1a;
     }
 
@@ -49,7 +49,7 @@
         border: none;
         background: none;
         outline: none;
-        font-size: 0.95rem;
+        font-size: var(--text-body, 1rem);
         color: #333;
 
         &::placeholder {
@@ -84,7 +84,7 @@
       border-radius: 4px;
       background: white;
       color: #495057;
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
       font-weight: 500;
       cursor: pointer;
       transition: all 0.15s;
@@ -103,13 +103,12 @@
   }
 
   .results-info {
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     color: #666;
     margin-bottom: 12px;
   }
 
   .loading-state,
-  .error-state,
   .empty-state {
     display: flex;
     flex-direction: column;
@@ -148,7 +147,7 @@
   .contributors-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
 
     th {
       text-align: left;
@@ -217,7 +216,7 @@
   .orcid-link {
     color: #2d5a7b;
     text-decoration: none;
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
 
     &:hover {
       text-decoration: underline;
@@ -241,7 +240,7 @@
       border-radius: 6px;
       background: white;
       color: #2d5a7b;
-      font-size: 0.875rem;
+      font-size: var(--text-small, 0.875rem);
       cursor: pointer;
 
       &:hover:not(:disabled) {
@@ -259,7 +258,7 @@
     }
 
     .page-info {
-      font-size: 0.85rem;
+      font-size: var(--text-small, 0.875rem);
       color: #666;
     }
   }
@@ -272,17 +271,39 @@
 
       .letter-chip {
         padding: 3px 7px;
-        font-size: 0.75rem;
+        font-size: var(--text-caption, 0.75rem);
+        // At least 24px each way (WCAG 2.2, 2.5.8; spec 038, T007): the narrow letters (I, J) were 19px
+        // wide and every chip 22px tall.
+        min-width: 24px;
+        min-height: 24px;
       }
     }
 
     .contributors-table {
-      font-size: 0.8rem;
+      font-size: var(--text-small, 0.875rem);
 
       th,
       td {
         padding: 8px 6px;
       }
     }
+  }
+}
+
+// On the dark page (spec 038, T013): the fixed colours above are the light
+// page's, and on the dark one they left the people and their ORCID ids dark
+// blue (2.5:1) and the counts grey (3.2:1). The theme's tokens there, as the
+// contents page has them; the light page is unchanged.
+:host-context(.dark) .contributors-page {
+  .person-link,
+  .orcid-link {
+    color: var(--primary);
+  }
+
+  .results-info,
+  .loading-state,
+  .empty-state,
+  .pagination .page-info {
+    color: var(--on-surface-variant);
   }
 }

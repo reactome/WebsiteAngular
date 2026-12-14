@@ -6,7 +6,7 @@
   margin-bottom: 28px;
 
   p {
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     line-height: 1.7;
     color: var(--primary);
     margin: 0;
@@ -65,13 +65,13 @@
   }
 
   h3 {
-    font-size: 18px;
+    font-size: var(--text-subheading, 1.125rem);
     margin: 0 0 8px;
     color: var(--primary);
   }
 
   p {
-    font-size: 14px;
+    font-size: var(--text-small, 0.875rem);
     line-height: 1.5;
     color: var(--primary);
     margin: 0;

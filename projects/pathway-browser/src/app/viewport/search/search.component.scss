@@ -1,5 +1,6 @@
 @use '@angular/material' as mat;
 @use '../../details/common/flag-button/flag-button.customise' as flag-button;
+@use '../../shared/phone/phone' as phone;
 
 :host {
   width: 100%;
@@ -34,8 +35,13 @@
     }
   }
 
+  // Stretched to the row's height, the field's text centred in it (the
+  // browser centres an input's text in its box), and the suggestion with it.
   .text-container {
     flex: 1;
+    align-self: stretch;
+    display: flex;
+    align-items: center;
     position: relative;
     // Keeps the text, the placeholder included, inside the pill's right end.
     min-width: 0;
@@ -47,8 +53,7 @@
       background: transparent;
       border: none;
       color: light-dark(var(--on-primary), var(--on-primary-container));
-      font: var(--mat-sys-body-large);
-      vertical-align: sub;
+      font: var(--mat-sys-body-medium);
       padding: 0;
       text-overflow: ellipsis;
 
@@ -65,8 +70,9 @@
 
     .suggest-preview {
       position: absolute;
-      font: var(--mat-sys-body-large);
-      vertical-align: sub;
+      top: 50%;
+      transform: translateY(-50%);
+      font: var(--mat-sys-body-medium);
       opacity: 0.5;
     }
   }
@@ -482,4 +488,13 @@
 
 .no-result-message.failed {
   color: var(--mat-sys-error, #b3261e);
+}
+
+// A phone keeps the field's 16px (spec 034): iOS zooms the page in on a field
+// whose text is smaller, when it takes the focus.
+@media (max-width: phone.$phone-width) {
+  .input .text-container input,
+  .input .text-container .suggest-preview {
+    font: var(--mat-sys-body-large);
+  }
 }

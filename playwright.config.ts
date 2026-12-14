@@ -1,5 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 import { EMBED_PORT, HOST_PAGE_PORT } from './e2e/support/embed-ports';
+import { browserOptions, resolveInNode, siteAddress } from './e2e/support/site-address';
 
 // By default the suite spins up its own `ng serve` on :4200. Set E2E_BASE_URL to
 // run against something already running instead -- another local port, or a
@@ -31,10 +32,24 @@ const externalBaseURL = process.env['E2E_BASE_URL'];
 const ownPort = process.env['E2E_PORT'];
 const baseURL = externalBaseURL || `http://localhost:${ownPort || '4200'}`;
 
+// E2E_SITE_ADDRESS reaches the site at that address instead of where DNS says,
+// keeping its name: how the release checks run against a published site from a
+// machine that can reach its server directly, rather than through an edge that
+// turns automated visitors away (e2e/support/site-address.ts). The server's
+// certificate need not be the public one there, so it is not checked.
+const siteMap = siteAddress(externalBaseURL, process.env['E2E_SITE_ADDRESS']);
+// The config is loaded by every worker, so this reaches the tests' requests.
+if (siteMap) resolveInNode(siteMap);
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
   forbidOnly: !!process.env['CI'],
+  // A recording names real people until they are replaced: however the run
+  // was started, they are replaced before it ends (e2e/README.md).
+  ...(process.env['E2E_RECORD'] === '1'
+    ? { globalTeardown: './e2e/support/placeholder-people.ts' }
+    : {}),
   retries: process.env['CI'] ? 2 : 0,
   workers: process.env['CI'] ? 1 : undefined,
   // html for a person, json for `scripts/check-flaky.mjs`. Flakiness is
@@ -66,6 +81,7 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'on-first-retry',
+    ...(siteMap ? { ignoreHTTPSErrors: true, launchOptions: browserOptions(siteMap) } : {}),
   },
   // Two suites, because they answer different questions.
   //
@@ -87,7 +103,14 @@ export default defineConfig({
     {
       name: 'code',
       use: { ...devices['Desktop Chrome'] },
-      testIgnore: '**/release/**',
+      // E2E_ACCESSIBILITY_APART=1 leaves out the accessibility check and the
+      // keyboard test, which CI runs as a sharded run of their own: a shard is
+      // a run of tests in file order, so these slow sweeps (some 20 minutes on
+      // one worker) would otherwise all land in the first shard.
+      testIgnore:
+        process.env['E2E_ACCESSIBILITY_APART'] === '1'
+          ? ['**/release/**', '**/accessibility/**', '**/keyboard.spec.ts']
+          : '**/release/**',
     },
     {
       name: 'release',
@@ -99,6 +122,11 @@ export default defineConfig({
       // twelve minutes to reach the same answer. Retrying was a large part of
       // why the release job never finished inside its budget.
       retries: process.env['CI'] ? 1 : 0,
+      // One page at a time. The site budgets each visitor 64 requests in
+      // flight (deploy/nginx, limit_conn), and a cold page asks for about 40:
+      // four workers from one address had the site refuse script chunks with
+      // 503, and pages that never drew failed checks about the release.
+      workers: 1,
     },
   ],
   // Only manage a server when we're the ones who started it.

@@ -7,6 +7,7 @@
       matTooltip="Pathways overview"
       aria-label="Pathways overview"
       [queryParams]="{ select: state.pathwayId() }"
+      (click)="chosen.emit()"
     >
       <ng-container class="icon-container">
         <mat-icon class="home-icon custom-icon primary" svgIcon="home"></mat-icon>
@@ -23,7 +24,7 @@
             class="breadcrumb-item"
             queryParamsHandling="preserve"
             [routerLink]="['/PathwayBrowser', this.pathwayId()]"
-            (click)="onBreadcrumbSelect(breadcrumb)"
+            (click)="onBreadcrumbSelect(breadcrumb); chosen.emit()"
           >
             <span>{{ breadcrumb.displayName }}</span>
           </a>
@@ -38,6 +39,11 @@
     </nav>
   </div>
 
+  <!-- One Tab stop: the tree item with the focus (the tree keeps it). The
+       arrows move through the tree and open and close a branch, Enter chooses
+       an event as a click does; the buttons inside an item are for the mouse,
+       out of the Tab order, which had stopped twice on every item (spec 038,
+       T011). -->
   <div id="events-container" #eventsContainer>
     <mat-tree
       #tree
@@ -54,6 +60,8 @@
         [crReveal]="node.stId === revealTarget()"
         class="leaf-node"
         (click)="$event.stopPropagation()"
+        (keydown.enter)="chooseByKey($event, node)"
+        (keydown.space)="chooseByKey($event, node)"
         [class.has-sibling]="hasRootSiblingForLeafNode(node)"
         [attr.st-id]="node.stId"
       >
@@ -67,7 +75,8 @@
             <button
               type="button"
               mat-button
-              (click)="onTreeEventSelect(node)"
+              tabindex="-1"
+              (click)="onTreeEventSelect(node); chosen.emit()"
               [class]="{ selected: node.isSelected, hovered: node.isHovered, hit: node.hit }"
               class="button"
             >
@@ -137,6 +146,9 @@
         [attr.st-id]="node.stId"
         [cdkTreeNodeTypeaheadLabel]="node.name"
         (click)="onTreeEventSelect(node)"
+        (keydown.enter)="onTreeEventSelect(node); chosen.emit()"
+        (keydown.arrowright)="openByKey($event, node)"
+        isExpandable
         matTreeNodeToggle
       >
         <div
@@ -150,6 +162,7 @@
               type="button"
               #treeControlButton
               mat-icon-button
+              tabindex="-1"
               class="button-size no-hover-effect"
               [attr.aria-label]="'Toggle ' + node.name"
             >
@@ -162,8 +175,10 @@
             <button
               type="button"
               mat-button
+              tabindex="-1"
               class="button"
               [class]="{ selected: node.isSelected, hovered: node.isHovered, hit: node.hit }"
+              (click)="chosen.emit()"
             >
               <mat-icon
                 #eventIcon

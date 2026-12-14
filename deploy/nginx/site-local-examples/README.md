@@ -5,7 +5,10 @@
 blocks, `release/*.conf` inside the release host's server block for locations.
 `download-release.map` names the release `/download/current/` means; it is the
 one file `production.conf` and `dev.conf` read from the folder (on reactome.org
-and beta, with their own host names). The contract is
+and beta, with their own host names), but `logs/*.conf`, which every
+configuration includes: the server's log files, in the old web server's formats
+(`logs/apache-logs.conf`; `logs/logrotate` is the stanza for the host's
+logrotate, not nginx configuration). The contract is
 `specs/032-release-server/contracts/site-local-nginx.md`.
 
 These files are examples only, with placeholder names, paths and ports. They

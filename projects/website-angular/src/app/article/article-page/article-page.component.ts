@@ -8,9 +8,11 @@ import formatDate from '../../../utils/formatDate';
 import { MatIcon } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import stripFirstH from '../../../utils/stripFirstH';
+import levelHeadings from '../../../utils/levelHeadings';
 import { marked } from 'marked';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
 
 @Component({
@@ -21,7 +23,7 @@ import { articleIndexItem } from '../../../utils/articleIndexItem';
     TileComponent,
     MatIcon,
     RouterLink,
-    LoadErrorComponent,
+    StateMessageComponent,
   ],
   templateUrl: './article-page.component.html',
   styleUrl: './article-page.component.scss',
@@ -40,7 +42,8 @@ export class ArticlePageComponent implements OnInit {
 
   articles: ArticleIndexItem[] = [];
   loading = true;
-  failed = false;
+  /** Why the list could not be read, if it could not. */
+  failure: FailureClass | undefined;
 
   // Build the routerLink commands for a given article. Passing a single
   // string containing slashes (e.g. 'about/news') as one routerLink segment
@@ -72,9 +75,14 @@ export class ArticlePageComponent implements OnInit {
     });
   }
 
+  /** Reads the list again, in place, when the reader presses Try again. */
+  retry() {
+    this.loadArticles(this.articlePath);
+  }
+
   private loadArticles(path: string) {
     this.loading = true;
-    this.failed = false;
+    this.failure = undefined;
     // Fetch all articles from TinaCMS GraphQL API
     this.contentService.getAllArticles(path).subscribe({
       next: (result) => {
@@ -89,17 +97,18 @@ export class ArticlePageComponent implements OnInit {
           await Promise.all(
             this.articles.map(async (article) => {
               const html = await marked(article.excerpt || '');
-              article.excerpt = stripFirstH(rewriteContentUrls(html));
+              // Under the card's h2 title, an excerpt's headings start at h3.
+              article.excerpt = levelHeadings(stripFirstH(rewriteContentUrls(html)), 3);
             })
           );
           this.loading = false;
         })().catch((error) => console.error('Could not render article list', error));
         this.cdr.markForCheck();
       },
-      error: (err) => {
+      error: (err: unknown) => {
         console.error('Error loading articles:', err);
         this.articles = [];
-        this.failed = true;
+        this.failure = classifySiteFailure(err);
         this.loading = false;
         this.cdr.markForCheck();
       },

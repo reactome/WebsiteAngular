@@ -53,6 +53,7 @@
             [disabled]="(summaryComplete$ | async) !== true"
             (click)="$event.stopPropagation()"
             matTooltip="Download input dataset"
+            aria-label="Download input dataset"
             class="primary-color"
             mat-icon-button
             download
@@ -66,6 +67,7 @@
             class="primary-color"
             mat-icon-button
             matTooltip="Delete dataset"
+            aria-label="Delete dataset"
           >
             <mat-icon fontSet="gsa">delete</mat-icon>
           </button>
@@ -89,6 +91,7 @@
             color="accent"
             mat-fab
             matStepperNext
+            aria-label="Continue"
           >
             <mat-icon fontSet="gsa">keyboard_arrow_down</mat-icon>
           </button>
@@ -104,6 +107,7 @@
             color="accent"
             mat-fab
             matStepperPrevious
+            aria-label="Back"
           >
             <mat-icon fontSet="gsa">keyboard_arrow_up</mat-icon>
           </button>
@@ -111,7 +115,14 @@
             <gsa-annotate-dataset [datasetId]="datasetId()" class="width-hundred" />
           }
           <div class="nav-button-area nav-button-margin" tourAnchor="annotate.done" clickable>
-            <button type="button" [disabled]="!annotateStep.completed" color="accent" mat-fab matStepperNext>
+            <button
+              type="button"
+              [disabled]="!annotateStep.completed"
+              color="accent"
+              mat-fab
+              matStepperNext
+              aria-label="Continue"
+            >
               <mat-icon fontSet="gsa">keyboard_arrow_down</mat-icon>
             </button>
           </div>
@@ -120,14 +131,21 @@
       <mat-step #statisticalDesignStep [completed]="(statisticalDesignComplete$ | async) || false">
         <ng-template matStepLabel>Statistical Design</ng-template>
         <div class="flex-container align-center vertical">
-          <button type="button" class="nav-button-margin" color="accent" mat-fab matStepperPrevious>
+          <button type="button" class="nav-button-margin" color="accent" mat-fab matStepperPrevious aria-label="Back">
             <mat-icon fontSet="gsa">keyboard_arrow_up</mat-icon>
           </button>
           @if (nestedStepper.selected === statisticalDesignStep) {
             <gsa-statistical-design [datasetId]="datasetId()" class="width-hundred" />
           }
           <div class="nav-button-area nav-button-margin" tourAnchor="annotate.done" clickable>
-            <button type="button" [disabled]="!statisticalDesignStep.completed" color="accent" mat-fab matStepperNext>
+            <button
+              type="button"
+              [disabled]="!statisticalDesignStep.completed"
+              color="accent"
+              mat-fab
+              matStepperNext
+              aria-label="Continue"
+            >
               <mat-icon fontSet="gsa">keyboard_arrow_down</mat-icon>
             </button>
           </div>
@@ -136,7 +154,7 @@
       <mat-step #parameterStep [completed]="(parametersComplete$ | async) && statisticalDesignStep.completed">
         <ng-template matStepLabel>Parameters</ng-template>
         <div class="flex-container align-center vertical" style="padding: 0 35px 0 0 !important">
-          <button type="button" class="nav-button-margin" color="accent" mat-fab matStepperPrevious>
+          <button type="button" class="nav-button-margin" color="accent" mat-fab matStepperPrevious aria-label="Back">
             <mat-icon fontSet="gsa">keyboard_arrow_up</mat-icon>
           </button>
           @if (nestedStepper.selected === parameterStep) {

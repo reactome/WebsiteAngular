@@ -62,3 +62,15 @@ export function generateTableCell(numberOfColumns: number, numberOfRows: number)
     })
   );
 }
+
+/**
+ * Text from the clipboard as the table's rows: a line a row, a tab between
+ * cells. The line break that ends text copied from a spreadsheet or an editor
+ * starts no row of its own: pasted as one, it would blank the cell under the
+ * pasted block.
+ */
+export function parseClipboardText(text: string): string[][] {
+  const lines = text.split(/\r?\n/);
+  if (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  return lines.map((line) => line.split('\t'));
+}

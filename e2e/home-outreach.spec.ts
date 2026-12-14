@@ -25,17 +25,22 @@ async function home(page: Page, width = 1440, height = 900) {
 }
 
 /**
- * The pathways' pictures as a 16 x 10 stub: the carousel's tests are about the
- * carousel, and its eight pictures recorded were 2 MB. A later route wins, so a
- * test can still refuse one picture after this.
+ * The pathways' pictures as a 16 x 10 stub, the featured one's PNG and the
+ * illustrations' drawings: the carousel's tests are about the carousel, and its
+ * eight pictures recorded were 2 MB. A later route wins, so a test can still
+ * refuse one picture after this.
  */
 const STUB_PNG = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAABAAAAAKCAIAAAAy3EnLAAAAFElEQVR4nGOYf+MZSYhhVMPQ1AAAy1F6MMAAfK4AAAAASUVORK5CYII=',
   'base64'
 );
+const STUB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"/>';
 async function stubPictures(page: Page) {
   await page.route('**/ContentService/exporter/diagram/*.png*', (route) =>
     route.fulfill({ status: 200, contentType: 'image/png', body: STUB_PNG })
+  );
+  await page.route('**/ContentService/exporter/diagram/*.svg', (route) =>
+    route.fulfill({ status: 200, contentType: 'image/svg+xml', body: STUB_SVG })
   );
 }
 
@@ -123,6 +128,7 @@ test('every news entry has the same form', async ({ page }) => {
 
 test('on a phone, Cite Us keeps clear of the top of a page', async ({ page }) => {
   // It sat over the caption of the release's illustration.
+  await stubPictures(page);
   await home(page, 390, 844);
   await expect(page.getByRole('button', { name: 'Cite Us' })).toHaveCSS('opacity', '0');
 });
@@ -140,7 +146,6 @@ test("the hero has the human pathways' Voronoi layout behind it", async ({ page 
     const hero = document.querySelector('.home-hero-band') as HTMLElement;
     return {
       image: before.backgroundImage,
-      opacity: before.opacity,
       bandImage: getComputedStyle(hero).backgroundImage,
       bandLayer: getComputedStyle(hero, '::before').content,
       overflow: getComputedStyle(hero).overflow,
@@ -148,9 +153,16 @@ test("the hero has the human pathways' Voronoi layout behind it", async ({ page 
   });
   // The layout's tile, which repeats down the page without a seam.
   expect(layer.image).toContain('/assets/home/voronoi-hsa-tile.svg');
-  // Faint: it is a background, not a picture.
-  expect(Number(layer.opacity)).toBeGreaterThan(0);
-  expect(Number(layer.opacity)).toBeLessThanOrEqual(0.15);
+  // Faint: it is a background, not a picture. Read once it has begun to fade
+  // in (0.6 s from 0): read at once, a loaded machine caught it still at 0.
+  const opacity = () =>
+    page.evaluate(() =>
+      Number(
+        getComputedStyle(document.querySelector('app-home-page') as HTMLElement, '::before').opacity
+      )
+    );
+  await expect.poll(opacity).toBeGreaterThan(0);
+  expect(await opacity()).toBeLessThanOrEqual(0.15);
   // One surface: the band draws nothing of its own, so no edge where it ends.
   expect(layer.bandImage).toBe('none');
   expect(layer.bandLayer).toBe('none');
@@ -268,13 +280,14 @@ test('the Voronoi layout runs behind the whole homepage, to the foot of the foot
   await expect.poll(heroTop).toBeGreaterThan(was + 30);
   await expect.poll(startOf).toBe(`${await heroTop()}px`);
 
-  // The homepage's alone: another page has none of it.
+  // The homepage's alone: another page has none of it. The search page, laid
+  // out by app-page-layout, draws the inner pages' surface instead (7 Dec
+  // 2026, page-background.spec.ts), from the top of the page, not the hero's.
   await page.locator('.home-hero-example', { hasText: 'BRCA1' }).click();
   await expect(page).toHaveURL(/\/content\/query/);
   await expect(body).not.toHaveClass(/\bhome-voronoi\b/);
-  expect(await page.evaluate(() => getComputedStyle(document.body, '::before').content)).toBe(
-    'none'
-  );
+  await expect(body).toHaveClass(/\bpage-voronoi\b/);
+  expect(await startOf()).toBe('');
 });
 
 test('the search card is as tall as the picture beside it', async ({ page }) => {
@@ -328,7 +341,7 @@ test("the carousel's first slide is the release's featured pathway", async ({ pa
   }
   // Only the first two have pictures yet: the one on show and the next. The
   // first is the page's largest picture, so it is asked for first; the next is
-  // not.
+  // not. (On a phone the next waits: e2e/phone-weight.spec.ts, spec 034 T010.)
   const pictures = page.locator('.home-carousel-slide img');
   await expect(pictures).toHaveCount(2);
   await expect(pictures.first()).toHaveAttribute('fetchpriority', 'high');
@@ -567,7 +580,7 @@ test("a picture that does not load leaves its slide out, and focus stays on the 
   // Signal Transduction's picture, the second slide's, fails when the test says.
   let refuse!: () => void;
   const refused = new Promise<void>((resolve) => (refuse = resolve));
-  await page.route('**/exporter/diagram/R-HSA-162582.png*', async (route) => {
+  await page.route('**/exporter/diagram/R-HSA-162582.svg', async (route) => {
     await refused;
     await route.abort();
   });

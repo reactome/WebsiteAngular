@@ -14,15 +14,17 @@
   @if (loading()) {
     <div class="loading-container">
       <mat-spinner diameter="48"></mat-spinner>
+      @if (stillWaiting()) {
+        <app-state-message situation="still-waiting" thing="this page" [level]="1" />
+      }
     </div>
-  } @else if (error()) {
-    <div class="error-container">
-      <h2>Entity not found</h2>
-      <p>The requested entity could not be found.</p>
-    </div>
+  } @else if (failure(); as situation) {
+    <!-- Any kind of object has an address here, and a 404 says nothing of
+         what it would have been: the words say "object". -->
+    <app-state-message [situation]="situation" thing="this page" [id]="askedId()" [level]="1" (retry)="retry()" />
   } @else if (obj()) {
     <div class="detail-container">
-      <cr-description-tab [obj]="obj()!" [showLocations]="true" [openLocations]="true">
+      <cr-description-tab [obj]="obj()!" [showLocations]="true" [openLocations]="true" [titleLevel]="1">
         <!-- A reaction's downloads go into the reaction diagram section; every
              other event keeps them with the pathway figure. Both copies are
              projected because projected content cannot sit inside a @if, and
@@ -35,3 +37,48 @@
     </div>
   }
 </app-page-layout>
+
+@if (docked()) {
+  <!-- The dock (spec 034, FR-017): at phone width, fixed to the bottom of the
+       screen, outside the page's card (whose container query would hold it).
+       Each button does what its control above phone width does. -->
+  <div class="detail-dock" role="group" aria-label="Page actions">
+    <button type="button" class="dock-button" aria-label="View in a pathway" (click)="viewInPathway()">
+      <mat-icon fontSet="symbols" aria-hidden="true">account_tree</mat-icon>
+      <span class="dock-label">Pathway</span>
+    </button>
+    @if (hasDownloads()) {
+      <button type="button" class="dock-button" (click)="download()">
+        <mat-icon fontSet="symbols" aria-hidden="true">download</mat-icon>
+        <span class="dock-label">Download</span>
+      </button>
+    }
+    <button type="button" class="dock-button" (click)="cite()">
+      <mat-icon fontSet="symbols" aria-hidden="true">format_quote</mat-icon>
+      <span class="dock-label">Cite</span>
+    </button>
+    @if (shareUrl(); as url) {
+      @if (canShare) {
+        <button type="button" class="dock-button" (click)="share(url)">
+          <mat-icon fontSet="symbols" aria-hidden="true">{{ copied() ? 'check' : 'share' }}</mat-icon>
+          <span class="dock-label">{{ copied() ? 'Copied' : 'Share' }}</span>
+        </button>
+      } @else {
+        <!-- No share sheet (most desktop browsers): the address is copied. -->
+        <button
+          type="button"
+          class="dock-button"
+          [attr.aria-label]="copied() ? 'Link copied' : 'Share: copy the link'"
+          [cdkCopyToClipboard]="url"
+          (cdkCopyToClipboardCopied)="onCopied($event, url)"
+        >
+          <mat-icon fontSet="symbols" aria-hidden="true">{{ copied() ? 'check' : 'share' }}</mat-icon>
+          <span class="dock-label">{{ copied() ? 'Copied' : 'Share' }}</span>
+        </button>
+      }
+    }
+    <span class="dock-status" aria-live="polite">{{
+      copyStatus() === 'copied' ? 'Link copied' : copyStatus() === 'failed' ? 'Could not copy the link' : ''
+    }}</span>
+  </div>
+}

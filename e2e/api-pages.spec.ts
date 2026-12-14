@@ -24,6 +24,13 @@ for (const [root, service] of [
     // The operations themselves, drawn from the service's spec.
     await expect(page.locator('.swagger-ui .opblock').first()).toBeVisible({ timeout: BOOT });
     await expect(page.locator('a[href="/gsa/home"]')).toHaveCount(0);
+    // An operation's path is text in the button that opens it, not a link
+    // inside a button (spec 038, T011); opening it still puts it in the address.
+    await expect(page.locator('.opblock-summary-control a[href]')).toHaveCount(0);
+    const operation = page.locator('.swagger-ui .opblock').first();
+    await operation.locator('.opblock-summary-control').click();
+    await expect(operation).toHaveClass(/is-open/);
+    await expect(page).toHaveURL(/#\/[^/]+\/[^/]+$/);
   });
 }
 

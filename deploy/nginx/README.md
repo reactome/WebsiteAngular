@@ -1,10 +1,13 @@
 # nginx for reactome.org
 
-Four environments, one set of shared routes. **`dev.conf` is live:** beta
+Five environments, one set of shared routes. **`dev.conf` is live:** beta
 (beta.reactome.org) is served by the `nginx` service in `docker-compose.yml`,
 built from this directory. `release.conf` and `production.conf` are not deployed
 anywhere yet; they are what those sites would run if deployed from this
-repository. The sections below on the move from Apache were written before beta
+repository. `candidate.conf` is dev.reactome.org once dev runs beside beta
+(specs/035 research R6): production's routing under dev's name, on a loopback
+port behind beta's nginx, and `candidate.spec.ts` holds its differences from
+`production.conf`. The sections below on the move from Apache were written before beta
 switched over, and record how it was planned.
 
 ```
@@ -16,27 +19,28 @@ local.conf       your machine          compose service names, no TLS
 dev.conf         beta.reactome.org     the development box
 release.conf     release.reactome.org  the staged release
 production.conf  reactome.org          the public site
+candidate.conf   dev.reactome.org      a release on dev, before production
 ```
 
 ## What differs, and why
 
-|                                         | local         | dev     | release    | production |
-| --------------------------------------- | ------------- | ------- | ---------- | ---------- |
-| TLS                                     | no            | yes     | yes        | yes        |
-| Real client IPs via Cloudflare          | no            | yes     | yes        | yes        |
-| Named AI/SEO crawlers blocked           | no            | yes     | yes        | **yes**    |
-| _Anything_ calling itself a bot blocked | no            | yes     | yes        | **NO**     |
-| Tina admin                              | **reachable** | denied  | denied     | denied     |
-| Rate limit                              | none          | 100 r/s | 100 r/s    | 600 r/s    |
-| Unknown hostnames                       | —             | 503     | 503        | 503        |
-| `/download/` (the download site)        | —             | proxied | redirected | proxied    |
+|                                         | local         | dev     | release    | production | candidate |
+| --------------------------------------- | ------------- | ------- | ---------- | ---------- | --------- |
+| TLS                                     | no            | yes     | yes        | yes        | yes       |
+| Real client IPs via Cloudflare          | no            | yes     | yes        | yes        | via beta  |
+| Named AI/SEO crawlers blocked           | no            | yes     | yes        | **yes**    | yes       |
+| _Anything_ calling itself a bot blocked | no            | yes     | yes        | **NO**     | yes       |
+| Tina admin                              | **reachable** | denied  | denied     | denied     | denied    |
+| Rate limit                              | none          | 100 r/s | 100 r/s    | 600 r/s    | 600 r/s   |
+| Unknown hostnames                       | —             | 503     | 503        | 503        | 503       |
+| `/download/` (the download site)        | —             | proxied | redirected | proxied    | proxied   |
 
 Two rows carry the whole risk of this arrangement.
 
 **The blanket bot rule must never reach production.** It blocks Googlebot and
 Bingbot along with everything else. Safe on a host that must not be indexed,
 catastrophic on the one that must. It lives in `common/block-all-automation.conf`
-and is included by `dev` and `release` only. Verified by test, not by reading:
+and is included by `dev`, `release` and `candidate` only. Verified by test, not by reading:
 
 ```
 dev         Googlebot → 403      GPTBot → 403
@@ -202,6 +206,23 @@ examples in [`site-local-examples/`](site-local-examples), loaded and run by
 and how a server uses it in [`deploy/release-server`](../release-server/README.md).
 The certbot webroot (`CERTBOT_WEBROOT`) is mounted at `/var/www/certbot`, where every
 configuration serves the challenge path.
+
+## Log files: the old web server's, in its formats
+
+nginx's access log is the container's output. A server whose old web server wrote log
+files that are rotated, uploaded and analysed names them in its site-local `logs/` folder,
+and nginx writes them as that server did (`common/logs.conf`, spec 032 T040): every request,
+http and https, in Apache's `combined_format` (`extended_log`), nginx's own messages from
+warnings up (`error_log`), and the visitor's address for each new guest chat in Apache's
+`minimal_ip_log` (`guest_ip_log`, in a folder of its own). The folders are compose's mounts,
+`NGINX_LOG_DIR` and `NGINX_GUEST_IP_LOG_DIR`; the example, and the logrotate stanza whose
+`postrotate` reopens nginx's logs, are in
+[`site-local-examples/logs/`](site-local-examples/logs). nginx's workers run as uid 33, the
+owner logrotate gives each new file, because a reopen would otherwise hand the file to the
+workers' user. Where nginx's lines still differ from Apache's (escaping, the time of a long
+request, a client that leaves early, the bytes counted over https, and others) is in
+[`documentation/declared-differences.md`](../../documentation/declared-differences.md).
+`test-config.sh` runs it for real: each line compared with Apache's, and a rotation.
 
 ## /download/: the download site at the site's own address
 

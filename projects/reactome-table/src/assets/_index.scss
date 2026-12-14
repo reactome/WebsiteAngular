@@ -1,8 +1,18 @@
 /* You can add global styles to this file, and also import other style files */
-@mixin configure-table-globals {
+
+/// The table's monospace font, from the copy beside this file. A page that
+/// already has Roboto Mono (the site asks Google Fonts for it) leaves it out.
+@mixin roboto-mono-font-face {
   @font-face {
     font-family: 'Roboto Mono';
     src: url('./fonts/RobotoMono.ttf') format('truetype');
+  }
+}
+
+/// @param $roboto-mono - false when the page declares Roboto Mono itself.
+@mixin configure-table-globals($roboto-mono: true) {
+  @if $roboto-mono {
+    @include roboto-mono-font-face;
   }
   .relative {
     position: relative;

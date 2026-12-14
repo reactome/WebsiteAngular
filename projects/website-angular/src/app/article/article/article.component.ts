@@ -1,4 +1,6 @@
-import { ChangeDetectorRef, Component, inject, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, DestroyRef, inject, OnInit } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import type { Subscription } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ContentService } from '../../../services/content.service';
@@ -7,7 +9,8 @@ import { pageTitle } from '../../../utils/page-title';
 import { Article } from '../../../types/article';
 import formatDate from '../../../utils/formatDate';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
 import { marked } from 'marked';
 import addImageSizes from '../../../utils/addImageSizes';
 import renderContentBody from '../../../utils/renderContentBody';
@@ -19,7 +22,7 @@ import { IS_CURATOR } from '../../../../../pathway-browser/src/environments/envi
 
 @Component({
   selector: 'app-article',
-  imports: [PageLayoutComponent, LoadErrorComponent, RouterLink],
+  imports: [PageLayoutComponent, StateMessageComponent, RouterLink],
   templateUrl: './article.component.html',
   styleUrl: './article.component.scss',
 })
@@ -28,9 +31,15 @@ export class ArticleComponent implements OnInit {
   renderedContent: SafeHtml = '';
   loading = true;
   notFound = false;
-  failed = false;
+  /** Why the article could not be shown, if it could not. */
+  failure: FailureClass | undefined;
   /** Where the article was looked for: 'about/news' or the spotlights. */
   private path = '';
+  private slug = '';
+  /** The article being fetched, and how many have been asked for, so a late answer is dropped. */
+  private request: Subscription | undefined;
+  private asked = 0;
+  private destroyRef = inject(DestroyRef);
 
   private route = inject(ActivatedRoute);
   private contentService = inject(ContentService);
@@ -51,31 +60,33 @@ export class ArticleComponent implements OnInit {
   }
 
   ngOnInit() {
-    const slug = this.route.snapshot.paramMap.get('slug');
-    if (slug) {
-      this.route.url.subscribe((segments) => {
-        // Build the path from URL segments (e.g., about/userguide/pathway-browser)
-        const path_segments = segments.map((s) => s.path);
-
-        if (path_segments.length > 0) {
-          if (path_segments.includes('about')) {
-            this.loadArticle('about/news', slug);
-          } else if (path_segments.includes('content')) {
-            this.loadArticle('content/reactome-research-spotlight', slug);
-          }
-        }
-      });
-    }
+    // Each article's address, as it changes: choosing another article in the
+    // sidebar keeps this page and changes only the slug. Read once, the slug
+    // stayed the first article's, so its text was shown under every other
+    // article's address (#1364, #1366).
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((params) => {
+      const slug = params.get('slug');
+      const segments = this.route.snapshot.url.map((s) => s.path);
+      if (!slug) return;
+      if (segments.includes('about')) this.loadArticle('about/news', slug);
+      else if (segments.includes('content'))
+        this.loadArticle('content/reactome-research-spotlight', slug);
+    });
   }
 
   loadArticle(path: string, slug: string) {
+    // An answer for an article no longer asked for is dropped: a reader
+    // choosing quickly could otherwise be shown the slower one.
+    this.request?.unsubscribe();
+    const asked = ++this.asked;
     this.loading = true;
     this.notFound = false;
-    this.failed = false;
+    this.failure = undefined;
     this.article = null;
     this.path = path;
+    this.slug = slug;
 
-    this.contentService.getArticle(path, slug).subscribe({
+    this.request = this.contentService.getArticle(path, slug).subscribe({
       next: (article) => {
         if (article) this.title.setTitle(pageTitle(article.title, this.section(path)));
         if (!article) {
@@ -99,6 +110,8 @@ export class ArticleComponent implements OnInit {
           // four images where a userguide page carries 114, so nobody is thrown
           // thousands of pixels off here -- but the text still moves under a
           // reader while the images arrive, and the sizes are already staged.
+          // Another article was chosen while this one was drawn.
+          if (asked !== this.asked) return;
           const renderedContent = addImageSizes(renderContentBody(html), article.imageSizes);
           this.renderedContent = this.sanitizer.bypassSecurityTrustHtml(renderedContent);
 
@@ -106,20 +119,26 @@ export class ArticleComponent implements OnInit {
 
           this.loading = false;
           this.cdr.markForCheck();
-        })().catch((error) => {
+        })().catch((error: unknown) => {
           console.error('Could not render article', error);
-          this.failed = true;
+          // The article arrived and could not be drawn: nothing to wait out.
+          this.failure = 'failed';
           this.loading = false;
           this.cdr.markForCheck();
         });
       },
-      error: (err) => {
-        this.failed = true;
+      error: (err: unknown) => {
+        this.failure = classifySiteFailure(err);
         this.loading = false;
         console.error('Error loading article:', err);
         this.cdr.markForCheck();
       },
     });
+  }
+
+  /** Asks for the article again, in place, when the reader presses Try again. */
+  retry() {
+    this.loadArticle(this.path, this.slug);
   }
 
   /** The list the article would be in, for a reader whose article is not there. */

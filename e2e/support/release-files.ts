@@ -29,6 +29,8 @@ const TYPES: Record<string, string> = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.txt': 'text/plain',
+  '.tsv': 'text/tab-separated-values',
+  '.nwk': 'text/plain',
 };
 
 /** Where a request's copy lives: the host's path, under DIR. */

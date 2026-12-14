@@ -86,11 +86,28 @@ export class RoutingModule {}
 
 The main component is `<gsa-form>`.
 
+#### On a phone
+
+The form does not decide for itself when it is on a phone: the host says so,
+as it decides for the rest of its page.
+
+```html
+<gsa-form [phone]="isPhone()" (closeForm)="close()" />
+```
+
+With `phone` true, each step is the width of the form, the steps' names sit
+under their numbers, and Previous, Close and Next are a footer sticky to the
+bottom of whatever scrolls the form, in place of the round buttons either
+side. The form is then as tall as its content and no longer scrolls inside
+each step: the host scrolls it. Close emits `closeForm`.
+
 ### Tour
 
 If gsa-tour is available in the URL at instantiation time, then a tour will be started automatically.
 
-It can also be triggered manually after having been instantiated by using the `TourUtilsService`
+It can also be started from the component, `startTour()` (from its first step, `canStartTour()`), which readies
+its steps for the layout the form is in (a phone's footer, see above), or after having been instantiated by using
+the `TourUtilsService`, which keeps the steps as they are
 
 ```ts
 import {Inject} from "@angular/core";

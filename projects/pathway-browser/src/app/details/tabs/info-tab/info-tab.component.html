@@ -3,13 +3,32 @@
     <h3><mat-icon fontSet="symbols" class="heading-icon">image</mat-icon> EHLD: The Big Picture of Biology</h3>
     Explore pathways through beautifully illustrated, textbook-style overviews — designed to show how major biological
     mechanisms fit together.
-    <ul>
-      <li><b>Drag</b> to navigate across the biological landscape.</li>
-      <li><b>Zoom in</b> to focus on specific mechanisms or sub-pathways.</li>
-      <li><b>Hover and click</b> a section to understand its role</li>
-      <li><b>Double-click</b> on a section to dive deeper into the relevant detailed diagram.</li>
-      <li><b>Use the toolbar</b> to search, and overlay experimental data.</li>
-    </ul>
+    @if (touch()) {
+      <!-- Only what a finger can do (spec 034, FR-009): a tap selects a
+           section since T029, a second opens it since T030; Open diagram is
+           the phone's sheet's. -->
+      <ul>
+        <li><b>Pinch to zoom, drag to move.</b></li>
+        <li><b>Tap a section</b> to see what it does.</li>
+        @if (phone()) {
+          <li><b>Tap it again</b>, or <b>Open diagram</b> in the panel, to dive into the detailed diagram.</li>
+        } @else {
+          <li><b>Tap it again</b> to dive into the detailed diagram.</li>
+        }
+        <!-- The sheet is a phone's alone (spec 034, T028). -->
+        @if (phone()) {
+          <li><b>Swipe this panel</b> up to read more, or down to see the whole illustration.</li>
+        }
+      </ul>
+    } @else {
+      <ul>
+        <li><b>Drag</b> to navigate across the biological landscape.</li>
+        <li><b>Zoom in</b> to focus on specific mechanisms or sub-pathways.</li>
+        <li><b>Hover and click</b> a section to understand its role</li>
+        <li><b>Double-click</b> on a section to dive deeper into the relevant detailed diagram.</li>
+        <li><b>Use the toolbar</b> to search, and overlay experimental data.</li>
+      </ul>
+    }
     See the system at a glance — and zoom into the science beneath.
   } @else {
     <h3>
@@ -17,31 +36,66 @@
       View
     </h3>
     See how biology actually happens — with interactive, step-by-step pathway diagrams.
-    <ul>
-      <li><b>Drag</b> to move around the pathway map.</li>
-      <li><b>Zoom</b> in to reveal more detail — down to the molecular structure.</li>
-      <li>
-        <b>Hover</b> over molecules and reactions to highlight them — get close enough, and you’ll see structures come
-        to life.
-      </li>
-      <li><b>Click</b> for in-depth info on participants and processes.</li>
-      @if (interactor.currentResource().name !== null) {
-        <li><b>Click on the bubbles</b> to display related molecules and concepts within context</li>
-      }
-      <li><b>Use the toolbar</b> to search, compare to variation of the pathway, and overlay experimental data.</li>
-    </ul>
+    @if (touch()) {
+      <ul>
+        <li><b>Pinch to zoom, drag to move.</b> Zoom in far enough and molecules show their structures.</li>
+        <li>
+          <b>Tap a molecule or reaction</b>: it is highlighted and its details open in this panel. Tap empty space to
+          clear.
+        </li>
+        <!-- The drawer and the menu are a phone's alone (FR-009). -->
+        @if (phone()) {
+          <li><b>Open the pathway list</b> to find another pathway, or a reaction in this one.</li>
+          <li><b>Analyse, compare, download</b> are in the menu at the top right.</li>
+          <li><b>Swipe this panel</b> up to read more, or down to see the whole diagram.</li>
+        }
+      </ul>
+    } @else {
+      <ul>
+        <li><b>Drag</b> to move around the pathway map.</li>
+        <li><b>Zoom</b> in to reveal more detail — down to the molecular structure.</li>
+        <li>
+          <b>Hover</b> over molecules and reactions to highlight them — get close enough, and you’ll see structures come
+          to life.
+        </li>
+        <li><b>Click</b> for in-depth info on participants and processes.</li>
+        @if (interactor.currentResource().name !== null) {
+          <li><b>Click on the bubbles</b> to display related molecules and concepts within context</li>
+        }
+        <li><b>Use the toolbar</b> to search, compare to variation of the pathway, and overlay experimental data.</li>
+      </ul>
+    }
     Explore biology in motion — from pathways to molecules.
   }
 } @else {
   <h3><mat-icon fontSet="symbols" class="heading-icon">search</mat-icon> Explore Reactome Pathways</h3>
   Discover all pathways in a dynamic Voronoi map — each cell scaled by its molecular content.
-  <ul>
-    <li><b>Drag & zoom</b> to explore.</li>
-    <li><b>Click</b> to select a pathway.</li>
-    <li><b>Right-click</b> to move up a level.</li>
-    <li><b>Double-click</b> to see how the pathway works — a detailed, step-by-step molecular view.</li>
-    <li><b>Press Esc</b> to reset.</li>
-  </ul>
+  @if (touch()) {
+    <!-- Only what a finger can do (spec 034, FR-009): Up a level and Open
+         diagram are the phone's sheet's (T030), and Fit a phone's alone. -->
+    <ul>
+      <li><b>Pinch and drag</b> to explore.</li>
+      <li><b>Tap</b> a pathway to select it.</li>
+      @if (phone()) {
+        <li><b>Up a level</b> in the panel takes you back out.</li>
+        <li><b>Open diagram</b> in the panel for the step-by-step view.</li>
+      }
+      @if (phoneControls()) {
+        <li><b>Fit</b> resets the view.</li>
+      }
+      @if (phone()) {
+        <li><b>Swipe this panel</b> up to read more, or down to see the whole map.</li>
+      }
+    </ul>
+  } @else {
+    <ul>
+      <li><b>Drag & zoom</b> to explore.</li>
+      <li><b>Click</b> to select a pathway.</li>
+      <li><b>Right-click</b> to move up a level.</li>
+      <li><b>Double-click</b> to see how the pathway works — a detailed, step-by-step molecular view.</li>
+      <li><b>Press Esc</b> to reset.</li>
+    </ul>
+  }
 
   Dive in and uncover the biology behind the map!
 }

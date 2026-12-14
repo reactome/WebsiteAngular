@@ -119,17 +119,18 @@
 }
 
 // What a resource held for this diagram, once it has been asked. Subdued,
-// because it is a hint rather than part of the name.
+// because it is a hint rather than part of the name, but no fainter than
+// 4.5:1 against the button (0.75 was 4.0:1; spec 038, T009).
 .resource-count {
   margin-left: 0.4rem;
-  font-size: 0.75em;
+  font-size: var(--pb-text-small, 0.75rem);
   font-variant-numeric: tabular-nums;
-  opacity: 0.75;
+  opacity: 0.85;
 
   &.none {
     // An answered nothing is worth more than a blank: it is what stops the
-    // reader trying this one again.
-    opacity: 0.45;
+    // reader trying this one again. Told apart by the line through it, not
+    // by fading it further.
     text-decoration: line-through;
   }
 }

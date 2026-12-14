@@ -1,4 +1,6 @@
 @use '@angular/material' as mat;
+@use '../../../shared/phone/phone';
+@use '../phone-steps';
 
 :host {
   padding: 20px;
@@ -26,15 +28,21 @@
 }
 
 .header {
+  // The panel's heading, with room under it before the paragraph.
   .title {
-    font: var(--mat-sys-title-medium);
+    display: block;
+    margin-bottom: 8px;
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    font-weight: 600;
+    line-height: 1.5rem;
     color: var(--primary);
   }
 
   .description {
     column-count: 2;
     column-gap: 20px;
-    text-align: justify;
+    text-align: left;
     color: var(--on-surface);
     font: var(--mat-sys-body-medium);
   }
@@ -119,11 +127,11 @@
 
     // Wraps instead of being cut: on a laptop screen the tiles are ~80px and
     // half of them read "C. elega…", "M. mus…". The icon takes half the tile,
-    // which leaves room for two lines at a size that follows the tile.
+    // which leaves room for two lines of the small step.
     .species-name {
       width: calc(100% - 8px);
       margin-top: 4px;
-      font-size: clamp(10px, 13cqw, 14px);
+      font-size: var(--pb-text-small, 0.75rem);
       line-height: 1.15;
       white-space: normal;
       // Between words; a single word too long for the tile may still break.
@@ -150,7 +158,8 @@
     cursor: unset;
 
     .title {
-      font: var(--mat-sys-title-medium);
+      font: var(--mat-sys-title-small);
+      font-weight: 600;
       margin: 20px;
     }
 
@@ -205,22 +214,136 @@
 }
 
 .analysis-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  display: block;
   max-width: 42ch;
-  text-align: center;
+}
 
-  p {
-    margin: 0;
-    font: var(--mat-sys-body-medium);
-    color: var(--on-surface);
+// A phone (spec 034, T031, FR-028): the header shows at any height, its
+// description one sentence and "More about this" (cr-type-description), the
+// full text in one column when opened. The steps keep a height of their own
+// under it, and the form scrolls where the two do not fit (a short screen, the
+// text opened), rather than the header squeezing the steps.
+@media (max-width: phone.$phone-width) {
+  :host {
+    overflow-y: auto;
   }
 
-  mat-icon {
-    width: 32px;
-    height: 32px;
-    font-size: 32px;
+  // The type's own header, not the option cards' or the tissue lists'.
+  :host > .header {
+    display: block;
+    flex: none;
+
+    .description {
+      column-count: 1;
+      text-align: start;
+
+      > div + div {
+        margin-top: 8px;
+      }
+    }
   }
+
+  .stepper {
+    flex-shrink: 0;
+    min-height: min(100cqh, 440px);
+  }
+}
+
+// A phone's data step (spec 034, T032): in place of a square of tiles around
+// the comparison, whose names broke mid-word ("D. melanog aster"), the
+// comparison across the top and the species as chips under it, in rows, each
+// name whole and each chip a finger's target.
+@media (max-width: phone.$phone-width) {
+  .wrapper {
+    container-type: normal;
+    flex: none;
+  }
+
+  .species-selector-grid {
+    grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    grid-template-rows: none;
+    gap: 8px;
+    aspect-ratio: auto;
+    width: 100%;
+    flex: none;
+
+    .species-button,
+    .species-button:nth-last-child(-n + 4) {
+      grid-column: auto;
+      grid-row: auto;
+      container-type: normal;
+      min-height: 64px;
+      padding: 6px 4px;
+      box-sizing: border-box;
+      border-radius: 16px;
+
+      // On one line and inside the chip: two columns at 320 px leave each chip
+      // 136 px, the longest name about 100 (the spec checks both).
+      .species-name {
+        width: auto;
+        max-width: 100%;
+        font-size: 13px;
+        white-space: nowrap;
+      }
+
+      .mat-icon {
+        width: 28px;
+        height: 28px;
+      }
+    }
+
+    .center-grid {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      flex-direction: row;
+      justify-content: flex-start;
+      flex-wrap: wrap;
+      gap: 4px 12px;
+      min-height: 56px;
+      padding: 8px 16px;
+
+      .title {
+        margin: 0;
+
+        // The empty one that balanced the square.
+        &:last-child {
+          display: none;
+        }
+      }
+
+      .comparison-container {
+        width: auto;
+        flex: 1;
+        gap: 8px;
+
+        .comparison {
+          container-type: normal;
+          flex: none;
+          height: auto;
+
+          .flex-column {
+            flex-direction: row;
+            gap: 6px;
+            width: auto;
+          }
+
+          .mat-icon {
+            width: 32px;
+            height: 32px;
+          }
+
+          .species-name {
+            margin: 0;
+            width: auto;
+            white-space: nowrap;
+          }
+        }
+      }
+    }
+  }
+}
+
+// A phone's footer and steps' header (spec 034, T033).
+@media (max-width: phone.$phone-width) {
+  @include phone-steps.steps;
 }

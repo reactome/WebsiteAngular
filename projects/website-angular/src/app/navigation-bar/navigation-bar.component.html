@@ -1,26 +1,53 @@
-<header class="navbar-header">
+<div class="navbar-header" [class.with-search]="headerSearch()">
   <div class="navbar-logo">
     <a routerLink="/" class="logo-link">
-      <img
-        ngSrc="assets/logo/logo.png"
-        width="2126"
-        height="444"
-        priority
-        alt="Reactome Pathway Database"
-        class="logo-image light-only"
-      />
-      <img
-        ngSrc="assets/logo/logo-dark.png"
-        width="2126"
-        height="444"
-        priority
-        alt="Reactome Pathway Database"
-        class="logo-image dark-only"
-      />
+      <!-- Beside the header's search bar on a phone, the mark alone: the whole
+           logo left the bar too little room for its hint at 390px. -->
+      @if (headerSearch()) {
+        <img
+          ngSrc="assets/logo/icon.png"
+          width="492"
+          height="492"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-mark light-only"
+        />
+        <img
+          ngSrc="assets/logo/icon-dark.png"
+          width="492"
+          height="492"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-mark dark-only"
+        />
+      } @else {
+        <img
+          ngSrc="assets/logo/logo.png"
+          width="2126"
+          height="444"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-image light-only"
+        />
+        <img
+          ngSrc="assets/logo/logo-dark.png"
+          width="2126"
+          height="444"
+          priority
+          alt="Reactome Pathway Database"
+          class="logo-image dark-only"
+        />
+      }
     </a>
   </div>
 
-  <nav class="navbar-nav">
+  @if (headerSearch()) {
+    <div class="header-search">
+      <app-search-bar />
+    </div>
+  }
+
+  <nav class="navbar-nav" aria-label="Main" (keydown.escape)="closeHamburgerFromKeyboard($event)">
     @if (windowWidth <= hamburgerBreakpoint) {
       <button
         type="button"
@@ -41,16 +68,36 @@
             (mouseenter)="showDropdown(option.key)"
             (mouseleave)="hideDropdown()"
             (click)="toggleDropdown(option.key)"
+            (keydown.escape)="closeFromKeyboard($event, option.key)"
+            (focusout)="closeOnFocusLeaving($event, option.key)"
           >
             @if (asNavOption(option.value); as navOption) {
               <div class="nav-link-wrapper">
-                @if (!navOption.external) {
+                @if (windowWidth <= hamburgerBreakpoint && hasDropdownLinks(navOption.dropdownLinks)) {
+                  <!-- In the menu a top item opens its section in place: a button,
+                       which a keyboard reaches and Enter or Space works (spec 038,
+                       T011); it was a link with no address, out of the Tab order. -->
+                  <button
+                    type="button"
+                    class="nav-link has-dropdown"
+                    [attr.aria-expanded]="activeDropdown === option.key"
+                    (keydown)="openFromKeyboard($event, option.key)"
+                  >
+                    <mat-icon>
+                      {{ navOption.icon }}
+                    </mat-icon>
+                    {{ navOption.label }}
+                    <mat-icon class="dropdown-arrow"> keyboard_arrow_down </mat-icon>
+                  </button>
+                } @else if (!navOption.external) {
                   <a
-                    [routerLink]="
-                      windowWidth > hamburgerBreakpoint || navOption.label === 'Download' ? navOption.link : null
-                    "
+                    [routerLink]="navOption.link"
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
+                    [attr.aria-expanded]="
+                      hasDropdownLinks(navOption.dropdownLinks) ? activeDropdown === option.key : null
+                    "
+                    (keydown)="openFromKeyboard($event, option.key)"
                   >
                     <mat-icon>
                       {{ navOption.icon }}
@@ -60,14 +107,15 @@
                       <mat-icon class="dropdown-arrow"> keyboard_arrow_down </mat-icon>
                     }
                   </a>
-                }
-                @if (navOption.external) {
+                } @else {
                   <a
-                    [attr.href]="
-                      windowWidth > hamburgerBreakpoint || navOption.label === 'Download' ? navOption.link : null
-                    "
+                    [attr.href]="navOption.link"
                     class="nav-link"
                     [class.has-dropdown]="hasDropdownLinks(navOption.dropdownLinks)"
+                    [attr.aria-expanded]="
+                      hasDropdownLinks(navOption.dropdownLinks) ? activeDropdown === option.key : null
+                    "
+                    (keydown)="openFromKeyboard($event, option.key)"
                   >
                     <mat-icon>
                       {{ navOption.icon }}
@@ -80,7 +128,7 @@
                 }
               </div>
               @if (hasDropdownLinks(navOption.dropdownLinks)) {
-                <div class="dropdown-menu" [class.show]="activeDropdown === option.key">
+                <div class="dropdown-menu" [class.show]="activeDropdown === option.key" (keydown)="moveInMenu($event)">
                   <ng-container
                     *ngTemplateOutlet="dropdownItems; context: { $implicit: navOption.dropdownLinks, level: 0 }"
                   ></ng-container>
@@ -96,14 +144,20 @@
             #darkToggle
             [matTooltip]="dark.isDark() ? 'Switch to light mode' : 'Switch to dark mode'"
             id="dark-toggle"
+            aria-label="Dark mode"
             [hideIcon]="false"
           >
+            <!-- Said in the menu, where there is room; on the desktop row the
+                 switch's tooltip and its name say it. -->
+            @if (windowWidth <= hamburgerBreakpoint) {
+              Dark mode
+            }
           </mat-slide-toggle>
         </li>
       </ul>
     }
   </nav>
-</header>
+</div>
 
 <ng-template #dropdownItems let-links let-level="level">
   <ul class="dropdown-list" [class.nested-dropdown-list]="level > 0">

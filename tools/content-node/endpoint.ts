@@ -24,9 +24,14 @@ export type Handler = ((request: Request) => Answer | Promise<Answer>) & { warms
  * The request as handlers read it: Express's, any part of which may be
  * absent -- specs call handlers with a stand-in carrying only what each reads,
  * and the warm-up with `{ params: {} }` -- with readBody's mark on a body too
- * large to read.
+ * large to read, and, from the ORCID router, the iD of the browser's live
+ * ORCID session when the request comes from the site's own origin (spec 031
+ * FR-039), asked for only by the endpoint that needs it.
  */
-export type Request = Partial<ExpressRequest> & { tooLarge?: boolean };
+export type Request = Partial<ExpressRequest> & {
+  tooLarge?: boolean;
+  signedInOrcid?: () => string | undefined;
+};
 
 /**
  * What `admit` makes of a request before its body is read: an answer that

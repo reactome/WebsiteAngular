@@ -15,6 +15,7 @@
  * the mail could not be handed on.
  */
 import type { Answer, Endpoint, Request } from './endpoint.ts';
+import type { OrcidContactSubject } from '../../projects/contract/orcid.ts';
 import { javaError } from './answers.ts';
 import { requiredString, servletParameters } from './spring.ts';
 import { settings } from './settings.ts';
@@ -41,6 +42,23 @@ const FIELD_CAPS = { contactName: 200, subject: 200, message: 20_000 } as const;
 
 /** The field Turnstile's widget adds to a form, in place of Java's `h-captcha-response`. */
 export const TOKEN_PARAMETER = 'cf-turnstile-response';
+
+/** The subject of "Let us know your ORCID" (spec 031 FR-038), as the site writes it. */
+const ORCID_SUBJECT = '[ORCID] Please add my orcid into Reactome' satisfies OrcidContactSubject;
+
+/**
+ * The message, with the signed-in ORCID iD added after it by the server
+ * (spec 031 FR-039, C37) when the subject is the ORCID one and the request
+ * carries a live session from the site's own origin: the help desk reads
+ * the iD ORCID attested, whatever the visitor edited in the text.
+ */
+function attested(request: Request, subject: string, message: string): string {
+  if (subject !== ORCID_SUBJECT) return message;
+  const orcid = request.signedInOrcid?.();
+  return orcid
+    ? `${message}\n\n----- Added by the server -----\nSigned-in ORCID iD: ${orcid}`
+    : message;
+}
 
 /** What the handler needs from outside, replaced in its specs. */
 export interface ContactDependencies {
@@ -150,6 +168,8 @@ export async function contactAnswer(
     return textAnswer(400, 'missing required field');
   if (!singleAddress(form.mailAddress))
     return javaError(request, 400, 'BAD_REQUEST', 'mailAddress is not one email address');
+  // Only once the form is accepted: the line is the server's, never checked as the visitor's.
+  form.message = attested(request, form.subject, form.message);
 
   // sendEmailCopy was bound above, as Java declares it, and goes no further:
   // nothing is sent to an address the reader typed (research D23).

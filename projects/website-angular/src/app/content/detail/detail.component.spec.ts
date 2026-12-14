@@ -9,6 +9,7 @@ import { DetailComponent } from './detail.component';
 import { DetailDataService } from '../../../services/detail-data.service';
 import { DataStateService } from '../../../../../pathway-browser/src/app/services/data-state.service';
 import { IconService } from '../../../../../pathway-browser/src/app/services/icon.service';
+import { CitationService } from '../../../../../pathway-browser/src/app/services/citation.service';
 
 // A reader who arrives on a dbId -- an old link, a bookmark from the GWT site --
 // is moved to the stable id, which is the address worth keeping: a dbId is not
@@ -33,6 +34,8 @@ describe('DetailComponent addresses', () => {
         { provide: Router, useValue: { navigate } },
         { provide: DetailDataService, useValue: { fetchEnhancedData: fetch } },
         { provide: DataStateService, useValue: { selectedElement: signal(undefined) } },
+        // The dock's Cite; the citation itself is not under test here.
+        { provide: CitationService, useValue: { openDialog: () => Promise.resolve() } },
         {
           provide: IconService,
           useValue: {
@@ -77,6 +80,17 @@ describe('DetailComponent addresses', () => {
   it('leaves a stable id address alone', () => {
     open('R-HSA-70486', { dbId: 70486, stId: 'R-HSA-70486' });
     expect(navigate).not.toHaveBeenCalled();
+  });
+
+  // A person found by search was shown on the general page, without their ORCID
+  // sign-in and claims, which only their own page has.
+  it('moves a person to their own page, replacing the address in history', () => {
+    open('1234', { dbId: 1234, schemaClass: 'Person', displayName: 'Placeholder, P' });
+    expect(navigate).toHaveBeenCalledWith(['/content/detail/person/1234'], {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+      preserveFragment: true,
+    });
   });
 
   it('leaves the address alone for an object that has no stable id', () => {

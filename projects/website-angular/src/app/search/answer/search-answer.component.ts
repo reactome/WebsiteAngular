@@ -183,7 +183,12 @@ export class SearchAnswerComponent {
     const raw = this.answers.text();
     if (!raw) return '';
     const escaped = raw.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-    return marked.parse(escaped, { async: false }) as string;
+    // A link in the answer opens a new tab, so the answer stays where the
+    // reader left it. Every `<a ` here is Markdown's: the text had none left.
+    return (marked.parse(escaped, { async: false }) as string).replace(
+      /<a /g,
+      '<a target="_blank" rel="noopener" '
+    );
   });
 
   /**

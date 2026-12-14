@@ -357,6 +357,36 @@ explicitly: `?x[y]=1` is the parameter `x`, refused as unknown under that name.
 A parameter given more than once is refused, as is one the service does not
 take; the refusal names it and the URL to use instead.
 
+### An icon's PNG
+
+`/render/icon/<id>.png` (the site's `/RenderService/render/icon/<id>.png`)
+draws an icon library icon as a PNG from the release's SVG
+(`<release>/icons/svg/<id>.svg`), which is all a release publishes of an
+icon: `icon.ts`. The release is the one the content service at `RENDER_BASE`
+names (`/ContentService/data/database/version`, read at most once a minute),
+and the SVG comes from `RENDER_FILES` when it is set, the download site
+otherwise. A folder without `icons/svg` answers every icon 404.
+
+- **Size:** 256 pixels tall by default; `height` asks for 16 to 2048, and
+  anything else (or any other parameter) is a `400`. The width follows the
+  icon's shape, up to 8192 pixels; a wider one is drawn 8192 wide, its height
+  scaled with it (R-ICO-012345, 71 by 16, at `height=2048` is 8192 by 1846).
+- **Ids:** `R-ICO-` and digits, nothing else, so no name reaches a path in
+  the folder or on the download site that is not an icon's; anything else is
+  `no such icon`, a `404`, as is an icon the release does not have (the
+  download site answers those `403`).
+- **Failures** of what it reads: `502`, or `504` when it did not answer in
+  time; `503` with `Retry-After` past two drawing and sixteen waiting. Never
+  `500`, which is the service's own failure.
+- **Kept** in the figures' cache, keyed on the release, the icon and the
+  height, so a new release draws each again. `Cache-Control: public,
+max-age=3600` and an ETag: an icon changes only with a release.
+
+The drawing is the service's browser's, the SVG drawn as an image, which runs
+no script and loads nothing; in a context of its own that refuses every
+request besides. Drawn apart from the figures' queue: an icon takes a fraction
+of a second, and should not wait behind a diagram.
+
 ### Measured behaviour
 
 |                                        |                                           |

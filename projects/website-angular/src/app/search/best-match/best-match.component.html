@@ -1,0 +1,18 @@
+<section class="best-match" aria-labelledby="best-match-name">
+  <p class="label">Best match</p>
+  <h2 id="best-match-name">
+    <a [routerLink]="link()">{{ name() }}</a>
+  </h2>
+  <p class="accession">UniProt {{ accession() }}</p>
+  @if (function(); as text) {
+    <p class="function">{{ text }} <span class="source">From UniProt</span></p>
+  }
+  <div class="links">
+    <a class="details" [routerLink]="link()">Details</a>
+    @if (pathways(); as count) {
+      <a class="pathways" [routerLink]="link()" fragment="locationsInPWB">
+        In {{ count }} pathway{{ count === 1 ? '' : 's' }}
+      </a>
+    }
+  </div>
+</section>

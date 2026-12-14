@@ -91,6 +91,9 @@ jobs:
           - name: nginx-production
             dockerfile: deploy/nginx/Dockerfile
             build-args: NGINX_ENV=production
+          - name: nginx-candidate
+            dockerfile: deploy/nginx/Dockerfile
+            build-args: NGINX_ENV=candidate
 
     steps:
       - uses: actions/checkout@v7
@@ -199,7 +202,7 @@ jobs:
         run: |
           set -euo pipefail
           images=(site content-node render analysis-gateway mcp
-            nginx-dev nginx-release nginx-production)
+            nginx-dev nginx-release nginx-production nginx-candidate)
           # 0: the tag is there; 1: the registry says it is not. Only that
           # answer means absent: the CLI exits 254 for any error the service
           # returns and names it in its message. Any other failure stops here,
@@ -263,6 +266,18 @@ jobs:
           digest_of() {
             docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
           }
+          # The digest tag $1 names once it names $2, or its last answer. The
+          # registry answers with the old digest for a few seconds after a push
+          # (seen on ECR Public), so one read straight after is not the answer.
+          digest_after_move() {
+            local got="" tries="${READBACK_TRIES:-12}" i
+            for ((i = 1; i <= tries; i++)); do
+              got=$(digest_of "$1")
+              if [ "$got" = "$2" ] || [ "$i" -eq "$tries" ]; then break; fi
+              sleep "${READBACK_WAIT:-10}"
+            done
+            echo "$got"
+          }
           moving=()
           for name in "${images[@]}"; do
             check_forward "$name"
@@ -285,7 +300,7 @@ jobs:
             if [ "$forward" != yes ]; then continue; fi
             docker buildx imagetools create --prefer-index=false \
               --tag "$REGISTRY/$name:main" "$REGISTRY/$name:$SHA"
-            got=$(digest_of "$REGISTRY/$name:main")
+            got=$(digest_after_move "$REGISTRY/$name:main" "$want")
             if [ "$got" != "$want" ]; then
               echo "$name: main names $got, not the commit's $want" >&2
               exit 1

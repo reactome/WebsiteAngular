@@ -22,6 +22,7 @@ import { TitleCasePipe } from '@angular/common';
 import { MatIcon } from '@angular/material/icon';
 import { FlagButtonComponent } from '../../../common/flag-button/flag-button.component';
 import { SortKey, sortKey, sortRows, valueAtPath } from '../sort-rows';
+import { PhoneService } from '../../../../shared/phone/phone';
 
 type ResourceMap = { [resource: string]: string[] };
 export type FoundIdentifier = {
@@ -57,13 +58,20 @@ export class FoundTableComponent {
 
   dataSource = new MatTableDataSource<FoundIdentifier>([]);
 
-  readonly sort = viewChild.required(MatSort);
+  /** At phone width the identifiers are a list, not a table (spec 034, FR-030). */
+  readonly isPhone = inject(PhoneService).isPhone;
+
+  /** The table's sort: none on a phone, which has no table. */
+  readonly sort = viewChild(MatSort);
 
   constructor() {
     this.dataSource.sortData = (rows, sort) => sortRows(rows, sort, foundSortKey);
 
     effect(() => (this.dataSource.data = this.foundEntities()));
-    effect(() => (this.dataSource.sort = this.sort()));
+    effect(() => {
+      const sort = this.sort();
+      if (sort) this.dataSource.sort = sort;
+    });
     effect(() => {
       this.found(); // When found entity finished loading
       const stId = untracked(this.pathway).stId;

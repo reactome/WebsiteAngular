@@ -47,3 +47,161 @@
   margin: 0 auto;
   text-align: center;
 }
+
+// A phone (the `phone` input): the form as tall as its content, scrolled by
+// the host, with each step's footer stuck to the bottom of that scroller.
+// Nothing between the two may scroll, or the footer would stick to it instead:
+// the form's container is sized by its width only (a size container is as tall
+// as nothing), and Material's steps clip their overflow rather than hide it.
+:host(.phone) {
+  .container {
+    container-type: inline-size;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .flex-container.horizontal {
+    gap: 0;
+  }
+
+  gsa-scrollable {
+    width: 100%;
+  }
+
+  ::ng-deep {
+    // The steps fill the form, so a short step's footer is at its bottom too.
+    .mat-horizontal-stepper-wrapper,
+    .mat-horizontal-content-container,
+    .mat-horizontal-stepper-content-current {
+      display: flex;
+      flex-direction: column;
+      flex-grow: 1;
+      // No wider than the form: a flex item is otherwise as wide as its
+      // widest content (a dataset's title, four steps' names).
+      min-width: 0;
+    }
+
+    .mat-horizontal-content-container {
+      overflow: visible;
+      overflow: clip;
+      // The stepper's own side padding is the form's on a phone.
+      padding: 0;
+    }
+
+    // As tall as the steps' names: the steps' content takes the rest.
+    .mat-horizontal-stepper-header-container {
+      flex: none;
+    }
+
+    // Each step's name under its number, the steps sharing the width.
+    .mat-horizontal-stepper-header {
+      flex: 1 1 0;
+      min-width: 0;
+      padding-inline: 4px;
+    }
+
+    // Whole, on two lines where one is too narrow, not cut short.
+    .mat-horizontal-stepper-header .mat-step-text-label {
+      white-space: normal;
+      text-align: center;
+    }
+
+    .mat-stepper-horizontal-line {
+      display: none;
+    }
+
+    // A method's name above its description, each the card's width, rather
+    // than the description a column a few words wide beside it.
+    gsa-method .mat-expansion-panel-header .mat-content {
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 4px;
+      padding-block: 12px;
+
+      .mat-expansion-panel-header-description {
+        margin-right: 0;
+      }
+    }
+
+    // A parameter's name above its field, the field the card's width; a
+    // switch stays beside its name.
+    gsa-method-parameter .grid-container:has(mat-form-field) {
+      grid-template-columns: 1fr;
+      gap: 4px;
+    }
+
+    gsa-method .param-line,
+    gsa-options .param-line {
+      width: 100%;
+      padding-inline: 12px;
+      box-sizing: border-box;
+    }
+
+    // A dataset's steps: the room the desktop keeps beside them for its
+    // round buttons is the card's on a phone.
+    gsa-dataset-form {
+      .mat-expansion-panel-body {
+        padding-inline: 8px;
+      }
+
+      .mat-vertical-content {
+        padding-right: 0 !important;
+        padding-left: 12px;
+      }
+
+      .width-eighty {
+        width: 100%;
+      }
+    }
+  }
+
+  mat-horizontal-stepper {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    // One column, the form's width: wrapped (`.flex-container`), its line
+    // would be as wide as its widest step.
+    flex-wrap: nowrap;
+    min-width: 0;
+  }
+
+  .stepper-controls {
+    position: sticky;
+    bottom: 0;
+    z-index: 1;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: auto;
+    padding: 8px 0;
+    // A longhand of its own: a shorthand holding env() reads back empty.
+    padding-bottom: calc(8px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--outline-variant);
+    background: var(--surface);
+
+    // Over the tour's backdrop while the tour points at Next.
+    &:has(.touranchor--is-active) {
+      z-index: 1003;
+    }
+
+    // Sized by their words, the room left shared.
+    > button {
+      flex: 1 1 auto;
+      min-width: 0;
+      min-height: 48px; // a finger's target
+      padding-inline: 8px;
+    }
+
+    .close-icon {
+      color: var(--error);
+    }
+  }
+
+  .footer-note {
+    flex-basis: 100%;
+    margin: 0;
+    text-align: center;
+    color: var(--outline);
+  }
+}

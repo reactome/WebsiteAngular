@@ -97,14 +97,18 @@ test.describe('Homepage', () => {
     await page.goto('/');
     const logos = page.locator('app-home-why-reactome a:has(img.sponsor-logo)');
     await expect(logos.first()).toBeVisible({ timeout: 60_000 });
-    expect(await logos.count(), 'institute logos').toBeGreaterThan(2);
+    // The public site's set: OHSU, OICR and St. John's.
+    expect(
+      await logos.evaluateAll((links) => links.map((link) => link.getAttribute('href'))),
+      'institute logos'
+    ).toEqual(['http://www.ohsu.edu/', 'https://oicr.on.ca/', 'https://www.stjohns.edu/']);
 
     for (const logo of await logos.all()) {
       const href = await logo.getAttribute('href');
       expect(href, 'an institute logo with no destination').toMatch(/^https?:\/\//);
 
-      // And the destination answers -- but not in CI, where reaching four
-      // university websites would make this suite depend on their uptime and on
+      // And the destination answers -- but not in CI, where reaching the
+      // institutes' websites would make this suite depend on their uptime and on
       // the runner's egress. The href assertion above is the part that catches
       // the failure we own: an empty or mistyped entry in the nav config.
       // GET rather than HEAD: several university sites refuse HEAD outright.

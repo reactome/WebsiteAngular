@@ -107,7 +107,7 @@ describe('GET /orcid/status', () => {
     });
   });
 
-  it("says who is signed in: the iD and ORCID's name, never the token", async () => {
+  it("says who is signed in: the iD, its record and ORCID's name, never the token", async () => {
     await serve();
     const { cookie, token } = await signIn();
     const body = await status(cookie);
@@ -115,6 +115,8 @@ describe('GET /orcid/status', () => {
       enabled: true,
       signedIn: true,
       orcid: PLACEHOLDER_RESEARCHER.orcid,
+      // The record at the ORCID signed in with: here the stub, on a test site the sandbox.
+      record: `${SETTINGS['ORCID_AUTH_BASE']}/${PLACEHOLDER_RESEARCHER.orcid}`,
       name: PLACEHOLDER_RESEARCHER.name,
     });
     expect(JSON.stringify(body)).not.toContain(token);

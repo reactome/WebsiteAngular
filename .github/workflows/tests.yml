@@ -129,7 +129,7 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - name: nginx -t, dev, release and production
+      - name: nginx -t, dev, release, production and candidate
         run: deploy/nginx/test-config.sh
 
   java-library:
@@ -228,7 +228,11 @@ jobs:
       image: mcr.microsoft.com/playwright:v1.65.1-resolute
       # Chromium uses shared memory freely; the container's default is small.
       options: --ipc=host
-    timeout-minutes: 25
+    # 40, not 25: since the accessibility sweeps and the states' test joined
+    # (spec 038), a shard takes 15-25 minutes on one worker, and 25 cancelled
+    # shards that were passing. The states' `test.fail` marks each wait out an
+    # assertion's timeout and leave the suite as their tasks land.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -269,10 +273,23 @@ jobs:
       # port on purpose. The fixtures serve every recorded call, so the port is
       # never reached; if a request ever escapes the recordings it fails at once
       # instead of quietly reaching production again.
+      #
+      # Two runs, each sharded the same way: the suite without the accessibility
+      # check and the keyboard test, then those two alone. A shard is a run of
+      # tests in file order, so in one run those sweeps (some 20 minutes on one
+      # worker) all landed in the first shard, which hit the job's limit; apart,
+      # each shard takes a quarter of them. Both always run; the step fails if
+      # either did. Each writes its own report.
       - name: Run e2e
         env:
           REACTOME_BACKEND: http://127.0.0.1:9
-        run: npm run e2e -- --shard=${{ matrix.shard }}/4
+        run: |
+          status=0
+          E2E_ACCESSIBILITY_APART=1 npm run e2e -- --shard=${{ matrix.shard }}/4 || status=1
+          PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report-accessibility \
+            PLAYWRIGHT_JSON_REPORT=playwright-report-accessibility/report.json \
+            npm run e2e -- e2e/accessibility/ e2e/keyboard.spec.ts --shard=${{ matrix.shard }}/4 || status=1
+          exit $status
 
       # A test that fails and then passes is reported flaky and the build goes
       # green, with the fact only in the log. This puts it in the job summary
@@ -283,7 +300,8 @@ jobs:
       # run still has flakiness worth seeing.
       - name: Report flaky and skipped tests
         if: ${{ !cancelled() }}
-        run: node scripts/check-flaky.mjs playwright-report/report.json
+        # Both runs' reports in one call: its flaky baseline is per shard.
+        run: node scripts/check-flaky.mjs playwright-report/report.json playwright-report-accessibility/report.json
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@v7
@@ -292,5 +310,7 @@ jobs:
           # One name per shard: artifacts with the same name collide and the
           # upload fails, losing the report exactly when it is wanted.
           name: playwright-report-${{ matrix.shard }}
-          path: playwright-report/
+          path: |
+            playwright-report/
+            playwright-report-accessibility/
           retention-days: 7

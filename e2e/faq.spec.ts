@@ -50,7 +50,7 @@ test.describe('FAQ', () => {
     page.on('pageerror', (error) => crashes.push(error.message));
     await answerIndex(page, 500);
     await page.goto('/documentation/faq');
-    await expect(page.getByRole('alert')).toContainText("Couldn't load the questions", {
+    await expect(page.getByRole('alert')).toContainText('Something went wrong loading the FAQ', {
       timeout: 60_000,
     });
     expect(crashes).toEqual([]);
@@ -60,7 +60,7 @@ test.describe('FAQ', () => {
     // The index always ships with the site: missing, the content did not.
     await answerIndex(page, 404);
     await page.goto('/documentation/faq');
-    await expect(page.getByRole('alert')).toContainText("Couldn't load the questions", {
+    await expect(page.getByRole('alert')).toContainText('Something went wrong loading the FAQ', {
       timeout: 60_000,
     });
   });

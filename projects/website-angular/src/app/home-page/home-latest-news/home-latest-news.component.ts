@@ -5,13 +5,13 @@ import { ArticleIndexItem } from '../../../types/article';
 import { RouterModule } from '@angular/router';
 import formatDate from '../../../utils/formatDate';
 import { ContentService } from '../../../services/content.service';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
 
 @Component({
   selector: 'app-home-latest-news',
   standalone: true,
-  imports: [RouterModule, LoadErrorComponent],
+  imports: [RouterModule, StateMessageComponent],
   templateUrl: './home-latest-news.component.html',
   styleUrl: './home-latest-news.component.scss',
 })
@@ -80,8 +80,10 @@ export class HomeLatestNewsComponent implements OnInit {
     this.loadLatestNews();
   }
 
+  /** Reads the news, again in place when the reader presses Try again. */
   loadLatestNews() {
     this.loading = true;
+    this.failed = false;
     // Fetch all articles from TinaCMS GraphQL API
     this.contentService.getLatestArticles('about/news', 10).subscribe({
       next: (result) => {

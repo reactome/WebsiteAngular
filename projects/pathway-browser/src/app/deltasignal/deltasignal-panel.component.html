@@ -22,7 +22,7 @@
   </div>
 } @else if (service.error() && !service.network()) {
   <div class="state-message error" role="alert">
-    <mat-icon>error_outline</mat-icon>
+    <mat-icon fontSet="symbols">error_outline</mat-icon>
     <div>
       <strong>Network unavailable</strong>
       <span>{{ service.error() }}</span>
@@ -121,7 +121,7 @@
         }
       } @else if (pinsError(); as message) {
         <div class="selection-help">
-          <mat-icon>error_outline</mat-icon>
+          <mat-icon fontSet="symbols">error_outline</mat-icon>
           <div>
             <strong>{{ selectedStId() }}</strong>
             <span>{{ message }}</span>
@@ -196,7 +196,9 @@
                 <mat-spinner [diameter]="18" /><span>Solving every candidate perturbation…</span>
               </div>
             } @else if (inv.status === 'error') {
-              <div class="inline-error" role="alert"><mat-icon>error_outline</mat-icon>{{ inv.message }}</div>
+              <div class="inline-error" role="alert">
+                <mat-icon fontSet="symbols">error_outline</mat-icon>{{ inv.message }}
+              </div>
             } @else if (inv.result; as result) {
               <small class="inverse-counts">
                 {{ result.counts.candidates_total }} candidate perturbations · {{ result.counts.reachable }} with a
@@ -295,7 +297,7 @@
                 (click)="service.removePerturbation(item.reactomeId)"
                 matTooltip="Remove perturbation"
               >
-                <mat-icon>delete_outline</mat-icon>
+                <mat-icon fontSet="symbols">delete_outline</mat-icon>
               </button>
             </div>
           }
@@ -317,7 +319,7 @@
                   (click)="service.removeMeasurement(item.reactomeId)"
                   matTooltip="Remove measured level"
                 >
-                  <mat-icon>delete_outline</mat-icon>
+                  <mat-icon fontSet="symbols">delete_outline</mat-icon>
                 </button>
               </div>
             }
@@ -341,7 +343,9 @@
       }
 
       @if (service.error() && service.network()) {
-        <div class="inline-error" role="alert"><mat-icon>error_outline</mat-icon>{{ service.error() }}</div>
+        <div class="inline-error" role="alert">
+          <mat-icon fontSet="symbols">error_outline</mat-icon>{{ service.error() }}
+        </div>
       }
     </section>
 

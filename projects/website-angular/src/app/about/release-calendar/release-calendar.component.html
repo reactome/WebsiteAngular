@@ -13,14 +13,11 @@
       </div>
     }
 
-    @if (error) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load release data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the release calendar" (retry)="load()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <div class="release-grid">
         @for (group of yearGroups; track group.year) {
           <section class="year-group">
@@ -39,8 +36,10 @@
                     [class.latest]="isLatest(release)"
                     [class.future]="!isPast(release)"
                     [routerLink]="['/about/news', release.announcement]"
-                    [attr.aria-label]="'Release notes for v' + release.version"
                   >
+                    <!-- In words, not in an aria-label: a name that leaves out the
+                         card's visible words fails WCAG 2.5.3 (label in name). -->
+                    <span class="visually-hidden">Release notes:</span>
                     <ng-container *ngTemplateOutlet="cardBody; context: { $implicit: release }" />
                   </a>
                 } @else {

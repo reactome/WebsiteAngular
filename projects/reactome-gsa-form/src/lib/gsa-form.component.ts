@@ -6,6 +6,8 @@ import {
   effect,
   signal,
   input,
+  output,
+  untracked,
   OnDestroy,
   viewChild,
   DestroyRef,
@@ -66,6 +68,7 @@ import { TourAnchorMatMenuDirective } from 'ngx-ui-tour-md-menu';
   selector: 'gsa-form',
   templateUrl: './gsa-form.component.html',
   styleUrls: ['./gsa-form.component.scss'],
+  host: { '[class.phone]': 'phone()' },
   imports: [
     CommonModule,
     MatProgressBarModule,
@@ -165,6 +168,18 @@ export class GsaFormComponent implements AfterViewInit, OnDestroy {
   readonly analysisReports = outputFromObservable(this.store.select(analysisFeature.selectReports));
 
   readonly seeResultAction = input<'link' | ((result: AnalysisResult) => void)>('link');
+
+  /**
+   * Laid out for a phone: each step the width of the form, the steps' names
+   * under their numbers, and Previous, Close and Next in a footer that sticks to
+   * the bottom of whatever scrolls the form, in place of the round buttons
+   * either side. The host says when, as it decides a phone for the rest of its
+   * page (the library has no width of its own to go by); the host also scrolls
+   * the form then, which no longer scrolls inside each step.
+   */
+  readonly phone = input(false);
+  /** A phone's Close, tapped: the host closes the form. */
+  readonly closeForm = output<void>();
   readonly tourComponent = viewChild.required(TourComponent);
   editable = true;
 
@@ -173,8 +188,8 @@ export class GsaFormComponent implements AfterViewInit, OnDestroy {
 
     effect(() => {
       // Read first so the tour starts once its component is in the view.
-      this.tourComponent();
-      if (this.route.snapshot.queryParams['gsa-tour']) this.tour.start();
+      const tour = this.tourComponent();
+      if (this.route.snapshot.queryParams['gsa-tour']) untracked(() => this.beginTour(tour));
     });
     icons.registerFontClassAlias('gsa', 'reactome-icon');
   }
@@ -205,7 +220,13 @@ export class GsaFormComponent implements AfterViewInit, OnDestroy {
   readonly canStartTour = computed(() => this.stepIndex() === 0 && this.tourState() === 'off');
 
   startTour() {
-    if (this.canStartTour()) this.tour.start();
+    if (this.canStartTour()) this.beginTour(this.tourComponent());
+  }
+
+  /** The tour, its steps readied for the layout it starts in. */
+  private beginTour(tour: TourComponent) {
+    tour.prepare(this.phone());
+    this.tour.start();
   }
 
   async stepChange(

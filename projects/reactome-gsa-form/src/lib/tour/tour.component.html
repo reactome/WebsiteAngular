@@ -15,7 +15,7 @@
             }
             {{ step.title }}
           </mat-card-title>
-          <button type="button" mat-icon-button (click)="tour.pause()">
+          <button type="button" mat-icon-button aria-label="Close" (click)="tour.pause()">
             <mat-icon fontSet="gsa" class="reactome-icon">close</mat-icon>
           </button>
         </div>
@@ -52,6 +52,7 @@
           class="primary-color"
           (click)="tour.resume()"
           matTooltip="Resume guided tour"
+          aria-label="Resume guided tour"
         >
           <mat-icon fontSet="gsa">play_arrow</mat-icon>
         </button>
@@ -63,11 +64,19 @@
           class="primary-color"
           (click)="tour.pause()"
           matTooltip="Pause guided tour"
+          aria-label="Pause guided tour"
         >
           <mat-icon fontSet="gsa">pause</mat-icon>
         </button>
       }
-      <button type="button" mat-icon-button class="primary-color" (click)="tour.end()" matTooltip="End guided tour">
+      <button
+        type="button"
+        mat-icon-button
+        class="primary-color"
+        (click)="tour.end()"
+        matTooltip="End guided tour"
+        aria-label="End guided tour"
+      >
         <mat-icon fontSet="gsa">stop</mat-icon>
       </button>
     </div>

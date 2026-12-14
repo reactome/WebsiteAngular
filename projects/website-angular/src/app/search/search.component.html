@@ -1,8 +1,12 @@
 <app-page-layout [showSidebar]="false" [showBreadcrumb]="false">
   <div class="search-page">
+    <!-- The page's heading, for a screen reader's list of headings: the search
+         box is what a sighted reader sees as its title (spec 038, T012). -->
+    <h1 class="visually-hidden">Search</h1>
     <!-- Search bar above the two-column layout -->
     <div class="search-top">
       <app-search-bar
+        #searchBar
         [query]="query"
         [activeFilters]="filters"
         (queryChange)="onQueryInput($event)"
@@ -12,7 +16,8 @@
 
     <!-- Active filter chips -->
     @if (getActiveFilters(); as activeFilters) {
-      @if (activeFilters.length) {
+      <!-- On a phone the chips show what is chosen, while they are there. -->
+      @if (activeFilters.length && !showsChips) {
         <div class="active-filters">
           @for (f of activeFilters; track f.category + f.value) {
             <button type="button" class="filter-chip" (click)="toggleFacet(f.category, f.value)">
@@ -24,6 +29,63 @@
       }
     }
 
+    <!--
+      On a phone the filters are two rows of chips, each a tap, in place of the
+      drawer (spec 034, FR-011): the types with their counts, "All" first; then
+      every other filter the sidebar offers. Each row scrolls sideways inside
+      itself. A chosen value leads its kind, as the facets list it first.
+    -->
+    @if (showsChips) {
+      <div class="phone-chips">
+        @if (typeChips.length) {
+          <div class="chip-row type-chips" role="group" aria-label="Types">
+            <button
+              type="button"
+              class="phone-chip"
+              [attr.aria-pressed]="!filters.types?.length"
+              (click)="clearFacet('types')"
+            >
+              All
+              <span class="phone-chip-count">{{ allTypesCount }}</span>
+            </button>
+            @for (item of typeChips; track item.name) {
+              <button
+                type="button"
+                class="phone-chip"
+                [attr.aria-pressed]="isFacetSelected('types', item.name)"
+                (click)="toggleFacet('types', item.name)"
+              >
+                {{ item.name }}
+                <span class="phone-chip-count">{{ item.count }}</span>
+              </button>
+            }
+          </div>
+        }
+        @if (filterChipGroups; as groups) {
+          @if (groups.length) {
+            <div class="chip-row filter-chips">
+              @for (group of groups; track group.category) {
+                <div class="chip-group" role="group" [attr.aria-label]="group.label">
+                  <span class="chip-kind" aria-hidden="true">{{ group.label }}</span>
+                  @for (item of group.items; track item.name) {
+                    <button
+                      type="button"
+                      class="phone-chip"
+                      [attr.aria-pressed]="isFacetSelected(group.category, item.name)"
+                      (click)="toggleFacet(group.category, item.name)"
+                    >
+                      {{ item.name }}
+                      <span class="phone-chip-count">{{ item.count }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            </div>
+          }
+        }
+      </div>
+    }
+
     <!-- Result count + collapse/expand all -->
     @if (results && !loading) {
       <div class="results-toolbar">
@@ -31,12 +93,12 @@
         @if (!hasNoResults) {
           @if (allGroupsCollapsed()) {
             <button type="button" class="group-toggle-btn" (click)="expandAllGroups()">
-              <span class="material-symbols-rounded">unfold_more</span>
+              <span aria-hidden="true" class="material-symbols-rounded">unfold_more</span>
               Expand all
             </button>
           } @else {
             <button type="button" class="group-toggle-btn" (click)="collapseAllGroups()">
-              <span class="material-symbols-rounded">unfold_less</span>
+              <span aria-hidden="true" class="material-symbols-rounded">unfold_less</span>
               Collapse all
             </button>
           }
@@ -44,17 +106,40 @@
       </div>
     }
 
-    <button class="filters-toggle-btn" type="button" (click)="filtersVisible = !filtersVisible">
-      <span class="material-symbols-rounded">filter_list</span>
-      {{ filtersVisible ? 'Hide' : 'Show' }} filters
-      @if (getActiveFilters().length) {
-        <span class="filters-toggle-count">({{ getActiveFilters().length }})</span>
-      }
-    </button>
+    <!-- Nothing to filter when there are no results, or no answer: the drawer is hidden then. -->
+    @if (!hasNoResults && !failure) {
+      <button
+        #filtersToggle
+        class="filters-toggle-btn"
+        type="button"
+        aria-controls="search-filters"
+        [attr.aria-expanded]="filtersVisible"
+        (click)="toggleFilters()"
+      >
+        <span aria-hidden="true" class="material-symbols-rounded">filter_list</span>
+        {{ filtersVisible ? 'Hide' : 'Show' }} filters
+        @if (getActiveFilters().length) {
+          <span class="filters-toggle-count">({{ getActiveFilters().length }})</span>
+        }
+      </button>
+    }
 
     <div class="search-layout">
-      <!-- Facet sidebar -->
-      <aside [class]="'facet-sidebar' + (hasNoResults ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')">
+      <!-- Facet sidebar: a region of the page's main content, which an aside's
+           own role, complementary, may not be inside (spec 038, T012). -->
+      <aside
+        id="search-filters"
+        role="region"
+        aria-label="Search filters"
+        [class]="
+          'facet-sidebar' + (hasNoResults || failure ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')
+        "
+      >
+        <!-- Only on narrow screens, where the filters are a drawer over the results. -->
+        <button #filtersClose type="button" class="facet-close" (click)="closeFilters()">
+          <mat-icon aria-hidden="true">close</mat-icon>
+          Close filters
+        </button>
         <!-- Species facet -->
         @if (getFacetItems(shownFacets?.speciesFacet); as items) {
           @if (items.length) {
@@ -214,22 +299,35 @@
           <app-search-answer [query]="query" [askNow]="askNow" />
         }
         @if (loading) {
-          <div class="loading">Searching...</div>
+          <div class="searching">Searching...</div>
+          @if (stillWaiting()) {
+            <app-state-message situation="still-waiting" thing="the search results" [plural]="true" />
+          }
         }
         <!-- Above both outcomes: with no data results, the pages are the half
              that might have had some. -->
-        @if (!loading && !error && pagesFailed) {
+        @if (!loading && !failure && pagesFailed) {
           <p class="search-load-error" role="alert">
             Couldn't search the website's pages, so only Reactome data is shown. Please try again later.
           </p>
         }
-        @if (!loading && (error || hasNoResults)) {
+        <!--
+          A search that could not be answered says why, and tries again in
+          place. Never "no results", and never the report form: a report of an
+          outage helps nobody (research R6).
+        -->
+        @if (!loading && failure) {
+          <app-state-message
+            class="search-failure"
+            [situation]="failure"
+            thing="the search results"
+            [plural]="true"
+            (retry)="retrySearch()"
+          />
+        }
+        @if (!loading && !failure && hasNoResults) {
           <div class="no-results">
-            @if (error) {
-              <h2>Something went wrong searching for "{{ query }}"</h2>
-              <p class="error-detail">{{ error }}</p>
-            } @else {
-              <h2>No results found for "{{ query }}"</h2>
+            <app-state-message situation="no-results" [query]="query">
               @if (suggestedTerms.length > 0) {
                 <h3>Did you mean...</h3>
                 <ul class="suggestions">
@@ -240,14 +338,15 @@
                   }
                 </ul>
               }
-            }
+              <button type="button" class="syntax-help-link" (click)="openSyntaxHelp()">Search syntax help</button>
+            </app-state-message>
             @if (formSubmitted) {
               <div class="thank-you-message">
                 <h2>Thank you for contacting us.</h2>
                 <p>We will get back to you shortly.</p>
               </div>
             } @else {
-              <h2>Please report to us and we will get back shortly.</h2>
+              <h2>Tell us what you were looking for</h2>
               <form class="favth-form-horizontal" id="contact-form" (ngSubmit)="submitContactForm($event)">
                 <p>&nbsp;</p>
                 <input type="hidden" name="source" id="source" value="W" />
@@ -317,7 +416,7 @@
                       id="subject"
                       name="subject"
                       class="favth-form-control"
-                      [value]="(error ? 'Search error for ' : 'No results found for ') + query"
+                      [value]="'No results found for ' + query"
                       readonly=""
                     />
                   </div>
@@ -386,8 +485,12 @@ NOTE: This is an automatically generated message.
             }
           </div>
         }
-        @if (!loading && !error && !hasNoResults && results) {
+        @if (!loading && !failure && !hasNoResults && results) {
           @if (results.results && results.results.length) {
+            <!-- On a phone, a gene or protein the query names exactly leads (spec 034, FR-012). -->
+            @if (isPhone() && bestMatch; as match) {
+              <app-best-match [entry]="match" [link]="getDetailLink(match)" />
+            }
             @if (grouped) {
               <!-- Grouped view -->
               @for (group of results.results; track group.typeName) {
@@ -405,10 +508,11 @@ NOTE: This is an automatically generated message.
                       }
                       <span class="group-toggle">{{ collapsedGroups[group.typeName] ? '+' : '−' }}</span>
                     </button>
-                    @if (!collapsedGroups[group.typeName]) {
+                    <!-- A phone has no group headers to reopen a group with: the type chips do their work. -->
+                    @if (!collapsedGroups[group.typeName] || isPhone()) {
                       <div
                         class="group-entries"
-                        [class.loading]="
+                        [class.refreshing]="
                           groupLoading[group.typeName] || (group.typeName === 'Protein' && proteinLoading)
                         "
                       >
@@ -424,7 +528,10 @@ NOTE: This is an automatically generated message.
                           <div class="search-entry">
                             <div class="type-icon">
                               @if (entry.exactType === 'Pages') {
-                                <span class="subject-icon page-icon material-symbols-rounded" matTooltip="Page"
+                                <span
+                                  aria-hidden="true"
+                                  class="subject-icon page-icon material-symbols-rounded"
+                                  matTooltip="Page"
                                   >description</span
                                 >
                               } @else {
@@ -513,7 +620,7 @@ NOTE: This is an automatically generated message.
                                 entry.type === 'Protein' && entry.referenceIdentifier && getProteinFormCount(entry) > 1
                               ) {
                                 <button type="button" class="forms-toggle" (click)="toggleForms(entry)">
-                                  <span class="material-symbols-rounded">{{
+                                  <span aria-hidden="true" class="material-symbols-rounded">{{
                                     isFormsExpanded(entry) ? 'expand_less' : 'expand_more'
                                   }}</span>
                                   {{ getProteinFormCount(entry) }} modified form{{
@@ -541,23 +648,25 @@ NOTE: This is an automatically generated message.
                             </div>
                             @if (entry.exactType === 'Icon') {
                               <div class="icon-preview">
-                                <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
-                                <img
-                                  [src]="iconSvgUrl(entry)"
-                                  [alt]="entry.id"
-                                  loading="lazy"
-                                  (error)="onImgError($event)"
-                                  width="100"
-                                  height="auto"
-                                />
-                                <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+                                @if (iconSvgUrl(entry); as svg) {
+                                  <!-- eslint-disable @angular-eslint/template/prefer-ngsrc -- a library icon is any shape, fitted to its box by CSS -->
+                                  <img
+                                    [src]="svg"
+                                    [alt]="entry.id"
+                                    loading="lazy"
+                                    (error)="onImgError($event)"
+                                    width="100"
+                                    height="auto"
+                                  />
+                                  <!-- eslint-enable @angular-eslint/template/prefer-ngsrc -->
+                                }
                               </div>
                             }
                           </div>
                         }
                       </div>
                       @if (getGroupTotalPages(group) > 1 && !(group.typeName === 'Protein' && proteinLoading)) {
-                        <nav class="group-pagination">
+                        <nav class="group-pagination" [attr.aria-label]="group.typeName + ' results'">
                           <button
                             type="button"
                             class="page-btn"
@@ -651,7 +760,7 @@ NOTE: This is an automatically generated message.
                       }
                       @if (entry.type === 'Protein' && entry.referenceIdentifier && getProteinFormCount(entry) > 1) {
                         <button type="button" class="forms-toggle" (click)="toggleForms(entry)">
-                          <span class="material-symbols-rounded">{{
+                          <span aria-hidden="true" class="material-symbols-rounded">{{
                             isFormsExpanded(entry) ? 'expand_less' : 'expand_more'
                           }}</span>
                           {{ getProteinFormCount(entry) }} modified form{{
@@ -679,9 +788,10 @@ NOTE: This is an automatically generated message.
             }
           }
 
-          <!-- Pagination -->
-          @if (totalPages > 1) {
-            <nav class="pagination">
+          <!-- Pagination: the flat view's only. Grouped, each type pages itself,
+               and a page of the whole search showed each type again (#1273). -->
+          @if (!grouped && totalPages > 1) {
+            <nav class="pagination" aria-label="Result pages">
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(0)">First</button>
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(currentPage - 1)">
                 Prev

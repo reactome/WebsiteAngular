@@ -8,6 +8,11 @@ import {
   DIVIDER_SHIFT_STEP,
   DIVIDER_STEP,
   dividerKeyTarget,
+  nearestSheetHeight,
+  SHEET_PEEK_HEIGHT,
+  SHEET_PEEK_MAX_SHARE,
+  sheetKeyTarget,
+  sheetShares,
   togglePanels,
   TOUR_VIDEO_URL,
 } from './layout';
@@ -121,5 +126,55 @@ describe('a double-click on a divider', () => {
     expect(defaultDetailShare(false)).toBe(DEFAULT_DETAIL_SHARE);
     expect(DEFAULT_DETAIL_SHARE).toBe(20);
     expect(defaultDetailShare(true)).toBe(ANALYSIS_DETAIL_SHARE);
+  });
+});
+
+// Spec 034, T028: a phone's details panel is a bottom sheet with three heights.
+describe("a phone's sheet", () => {
+  // 844 px less the top bar's 56: a 390 x 844 phone's split.
+  const tall = sheetShares(788);
+
+  it('peeks at its header, then half and all of the height under the top bar', () => {
+    expect(tall.peek).toBeCloseTo((SHEET_PEEK_HEIGHT * 100) / 788);
+    expect(tall.half).toBe(50);
+    expect(tall.full).toBe(100);
+  });
+
+  it('leaves the diagram at least 80% at peek, on a screen too short for the header (SC-005)', () => {
+    expect(sheetShares(200).peek).toBe(SHEET_PEEK_MAX_SHARE);
+    expect(SHEET_PEEK_MAX_SHARE).toBeLessThanOrEqual(20);
+    // Before the split has a height, peek is the most it may be, not Infinity.
+    expect(sheetShares(0).peek).toBe(SHEET_PEEK_MAX_SHARE);
+  });
+
+  it('settles a drag at the nearest height', () => {
+    expect(nearestSheetHeight(tall.peek + 1, tall)).toBe('peek');
+    expect(nearestSheetHeight(30, tall)).toBe('half');
+    expect(nearestSheetHeight(74, tall)).toBe('half');
+    expect(nearestSheetHeight(76, tall)).toBe('full');
+    expect(nearestSheetHeight(0, tall)).toBe('peek');
+  });
+
+  it('steps between the heights with the arrows, Home and End (FR-027)', () => {
+    expect(sheetKeyTarget('ArrowUp', tall.peek, tall)).toBe(50);
+    expect(sheetKeyTarget('ArrowUp', 50, tall)).toBe(100);
+    expect(sheetKeyTarget('ArrowUp', 100, tall)).toBe(100);
+    expect(sheetKeyTarget('ArrowDown', 100, tall)).toBe(50);
+    expect(sheetKeyTarget('ArrowDown', 50, tall)).toBe(tall.peek);
+    expect(sheetKeyTarget('ArrowDown', tall.peek, tall)).toBe(tall.peek);
+    expect(sheetKeyTarget('Home', 100, tall)).toBe(tall.peek);
+    expect(sheetKeyTarget('End', tall.peek, tall)).toBe(100);
+  });
+
+  it('steps from between two heights to the next in its direction', () => {
+    expect(sheetKeyTarget('ArrowUp', 30, tall)).toBe(50);
+    expect(sheetKeyTarget('ArrowDown', 30, tall)).toBe(tall.peek);
+    // Within half a percent of a height is at it.
+    expect(sheetKeyTarget('ArrowUp', 50.3, tall)).toBe(100);
+  });
+
+  it('ignores the keys a window splitter does not use', () => {
+    expect(sheetKeyTarget('ArrowLeft', 50, tall)).toBeUndefined();
+    expect(sheetKeyTarget('Enter', 50, tall)).toBeUndefined();
   });
 });

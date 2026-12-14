@@ -86,7 +86,18 @@ the `app` service becomes the published site image, and every published service 
 content-node, render, analysis-gateway, mcp, nginx) loses its `build:` and names its image
 with `${REGISTRY:?…}` and `${IMAGE_TAG:?…}`, so a setting missing from `.env` stops
 `docker compose` with its name rather than falling back to the base file's
-`registry.invalid` and `main`.
+`registry.invalid` and `main`. The render service also joins the host's network there
+(`network_mode: host`, `RENDER_HOST=127.0.0.1`, `RENDER_PORT`, `RENDER_BASE` on the
+site's loopback port, its own health check): the site image listens on the host's
+loopback only, which a bridged container cannot reach, and without it every exported
+figure (`/ContentService/exporter/diagram/<id>.svg`) answers 500. Check it once the stack
+is up (§2):
+
+```sh
+docker compose config render | grep -E 'network_mode|RENDER_(HOST|PORT|BASE)'
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
+  127.0.0.1:4400/ContentService/exporter/diagram/R-HSA-73857.svg   # 200 image/svg+xml
+```
 
 **The site-local folder** (`NGINX_SITE_LOCAL`): the server's own nginx configuration,
 copied from [`deploy/nginx/site-local-examples`](../nginx/site-local-examples) and filled
@@ -250,6 +261,21 @@ nginx. It differs from the release server in three ways: it runs a release's ima
 a commit's; its nginx and site are production's; and it runs the stack's own graph
 database container in place of the host's, from the next release on.
 
+**A release on production is the pipeline's** ([`deploy/release/`](../release/README.md),
+spec 035): the release pipeline's job on this server stages it days ahead
+(`ACTION=stage-production`), switches production after dev's checks and a person's
+approval, checks it, and rolls it back at once if its smoke tests fail (or when the
+approvers ask, if its release checks fail), through the deploy script on production
+([`deploy/release/deploy-release.sh`](../release/deploy-release.sh): `stage`, `switch`,
+`rollback`, `cleanup`). Its first switch is the move off the old stack (the old web
+server and the host's graph database) in the order research R7 sets. The release tag
+below is still made by a person, before approving. The hand steps further down (**The
+first start**, **At a release**, **Rolling back**) stay as the way to recover when the
+pipeline cannot run: Jenkins down, the deploy key refused, or a step the deploy script
+cannot finish. The pipeline's next switch records what serves from `CHECKOUT` and the
+links it moves (deploy/release/README.md §5, §8), so a recovery by hand leaves them
+naming what it left serving; `status` says what the deploy script last did.
+
 **The release's tag.** On release day every published image gets a write-once tag
 `Release<NN>` (`Release99`, say), the same name as the graph image's, and the commit gets
 a git tag of the same name; the release-tag workflow makes both. So production's `IMAGE_TAG`
@@ -313,7 +339,40 @@ saying so, and the numbered
 paths still work. It moves with the graph: `next-release.sh switch` names the release it
 switched to and reloads nginx, and `rollback` the release it went back to (deploy/nginx's
 README, `/download/`), reading the folder from `.env`. `production.conf` includes nothing
-else from the folder.
+else from the folder but the log files below.
+
+**Log files.** The old web server's logs are rotated at midnight, uploaded and analysed as
+it wrote them, so nginx writes the same files in the same formats (spec 032 T040;
+`deploy/nginx/common/logs.conf`): `extended_log` (every request, http and https) and
+`error_log` in the rotated folder, `guest_ip_log` (each new guest chat's address) in its
+own, neither rotated nor uploaded. Before the switch:
+
+1. In `.env`, `NGINX_LOG_DIR` names the folder the old server's `extended_log` is in, and
+   `NGINX_GUEST_IP_LOG_DIR` the folder of its `guest_ip_log`.
+2. Copy [`deploy/nginx/site-local-examples/logs/apache-logs.conf`](../nginx/site-local-examples/logs/apache-logs.conf)
+   into the site-local folder's `logs/`.
+3. In the host's logrotate stanza for those logs, replace the `postrotate` (which reloaded
+   the old server) with the example's,
+   [`logs/logrotate`](../nginx/site-local-examples/logs/logrotate), the container's name
+   checked against `docker compose ps nginx`. The rest of the stanza stays as it is.
+4. Both folders let uid 33 in: nginx's workers, uid 33, reopen the files themselves at each
+   rotation, so a folder they cannot search (a log folder is often `0750` for root) leaves
+   them writing to the rotated file, and the postrotate fails saying so. Check with
+   `sudo -u www-data test -x <folder> && echo ok` for each. The rotated files are owned by
+   uid 33 (`www-data`), mode 664, as logrotate creates them, and a reopen leaves that owner;
+   a file nginx finds already there keeps its owner until it is first rotated, except
+   `guest_ip_log`, never rotated, which nginx's first reopen gives to uid 33.
+5. Bound the container's own output, which still has every request in nginx's format, in
+   the override: `logging: {driver: json-file, options: {max-size: 100m, max-file: "3"}}` on
+   `nginx`.
+
+Cloudflare must reach nginx over HTTP/1.1, as it reached the old server (its "HTTP/2 to
+Origin" off): over HTTP/2 the request line in `extended_log` would end `HTTP/2.0`.
+
+After the switch, check a new line in each file (`tail -1`), the next morning's rotated
+`extended_log-<date>.gz`, and that the upload took it. What still differs from Apache's
+lines is in
+[`documentation/declared-differences.md`](../../documentation/declared-differences.md).
 
 **The graph.** `graphdb` is the project's published graph image for the release that
 `docker-compose.yml` names, made read-only and built here, like java-library: its image

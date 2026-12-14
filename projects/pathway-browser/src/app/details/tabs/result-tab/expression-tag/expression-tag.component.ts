@@ -7,14 +7,14 @@ import { ScientificNumberPipe } from '../../../../pipes/scientific-number.pipe';
 import { UrlStateService } from '../../../../services/url-state.service';
 import { DarkService } from '../../../../services/dark.service';
 
-type Label = { text: string; tooltip: string };
+type Label = { icon: string; tooltip: string };
 
 export const gsaValueToLabel = new Map<number, Label>([
-  [2, { text: 'keyboard_double_arrow_up', tooltip: 'Significantly up regulated' }],
-  [1, { text: 'keyboard_arrow_up', tooltip: 'Non-significantly up regulated' }],
-  [0, { text: 'remove', tooltip: 'No regulation' }],
-  [-1, { text: 'keyboard_arrow_down', tooltip: 'Non-significantly down regulated' }],
-  [-2, { text: 'keyboard_double_arrow_down', tooltip: 'Significantly down regulated' }],
+  [2, { icon: 'keyboard_double_arrow_up', tooltip: 'Significantly up regulated' }],
+  [1, { icon: 'keyboard_arrow_up', tooltip: 'Non-significantly up regulated' }],
+  [0, { icon: 'remove', tooltip: 'No regulation' }],
+  [-1, { icon: 'keyboard_arrow_down', tooltip: 'Non-significantly down regulated' }],
+  [-2, { icon: 'keyboard_double_arrow_down', tooltip: 'Significantly down regulated' }],
 ]);
 
 @Component({

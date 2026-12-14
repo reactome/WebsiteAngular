@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect } from '../support/release-guard';
 
 // Checks drawn from "Appendix R3: Release Database Testing" -- the procedure
 // curators run by hand every release. These are the items from that document

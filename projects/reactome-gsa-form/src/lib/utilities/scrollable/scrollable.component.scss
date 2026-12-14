@@ -52,3 +52,10 @@
 .width-98 {
   width: 98%;
 }
+
+// In the flow of a form that something else scrolls (a phone's): as tall as
+// what it holds, scrolling nothing itself.
+:host(.in-flow) .center-vertical {
+  height: auto;
+  overflow: visible;
+}

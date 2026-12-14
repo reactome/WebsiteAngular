@@ -1,3 +1,5 @@
+@use '../../shared/phone/phone';
+
 .analysis-type-header {
   display: flex;
   flex-direction: column;
@@ -134,4 +136,65 @@ mat-tab-body {
 :host ::ng-deep.mat-tab-label {
   background-color: transparent;
   /* background-color: lightgray; */
+}
+
+// A phone (spec 034, T031, FR-028): the four types as a strip across the top,
+// each its name alone, scrolled sideways where they do not fit (pagination is
+// off at this width, analysis-form.component.ts), the form under it the
+// screen's width.
+@media (max-width: phone.$phone-width) {
+  mat-tab-group {
+    flex-direction: column;
+  }
+
+  .analysis-type-header {
+    gap: 0;
+
+    .analysis-type-icon,
+    .analysis-type-label .normal {
+      display: none;
+    }
+  }
+
+  :host ::ng-deep {
+    .mat-mdc-tab-label-container {
+      overflow-x: auto;
+      overscroll-behavior-x: contain;
+      border-right: 0;
+      border-bottom: var(--mat-tab-divider-height, 1px) solid
+        var(--mat-tab-divider-color, var(--mat-sys-surface-variant));
+    }
+
+    .mat-mdc-tab-labels {
+      flex-direction: row;
+      height: auto;
+    }
+
+    .mat-mdc-tab {
+      flex: 1 0 auto;
+      min-height: 48px; // a finger's target
+      padding: 0 16px;
+
+      .mdc-tab-indicator {
+        justify-content: center;
+
+        .mdc-tab-indicator__content {
+          align-self: flex-end;
+          height: auto;
+          width: 100%;
+          border-top-width: var(--mat-tab-active-indicator-height, 2px);
+          border-right-width: 0;
+        }
+      }
+    }
+  }
+}
+
+// A phone (spec 034, T033, FR-003): the form no taller than what is visible
+// under the top bar, by the dynamic viewport (Safari's toolbars shown or not),
+// so a step's footer, stuck to the form's bottom, is on the screen.
+@media (max-width: phone.$phone-width) {
+  :host {
+    max-height: calc(100dvh - var(--top-bar-height, 60px));
+  }
 }

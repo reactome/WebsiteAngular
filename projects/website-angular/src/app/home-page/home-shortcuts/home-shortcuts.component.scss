@@ -1,6 +1,6 @@
 .shortcut-header {
   margin: 0 0 12px;
-  font-size: 28px;
+  font-size: var(--text-title, 1.75rem);
   font-weight: 700;
   line-height: 1.2;
   color: var(--panel-ink, #fff);
@@ -43,12 +43,12 @@
 }
 
 .shortcut-name {
-  font-size: 18px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 700;
 }
 
 .shortcut-what {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   line-height: 1.35;
   color: var(--shortcut-what-ink, #40484c);
 }

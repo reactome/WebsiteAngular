@@ -125,7 +125,10 @@ test('publication authors link to their person pages', async ({ page }) => {
   // recording keeps the truncated answers (scripts/check-har.mjs refuses them).
   await page.waitForLoadState('networkidle');
   await page.goto(href);
-  await expect(page.locator('app-person-detail')).toContainText(/Publications|Authored/, {
+  // A person's name, which only a person found has: not "Reactome has no person",
+  // nor the page's failure. (Not a list heading: this author authored nothing
+  // in Reactome, and the page lists no publications since #1273.)
+  await expect(page.locator('app-person-detail .person-name')).toHaveText(/\S/, {
     timeout: 25_000,
   });
 });
@@ -542,7 +545,7 @@ test.describe('Illustrations', () => {
     await page.route('**/ehld/R-HSA-109581.svg', (route) => route.fulfill({ status: 404 }));
     await page.goto('/PathwayBrowser/R-HSA-109581');
     await expect(page.locator('cr-ehld [role="alert"]')).toHaveText(
-      'This illustration could not be loaded.',
+      "This illustration couldn't be loaded, so this is incomplete. Try again later.",
       { timeout: 90_000 }
     );
   });

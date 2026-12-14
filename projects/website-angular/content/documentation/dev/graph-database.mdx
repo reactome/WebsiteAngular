@@ -57,8 +57,8 @@ aws ecr get-login-password --region <your-region> | docker login --username AWS 
   4. Run the Container  
 **For Reactome GraphDB versions 79 and newer:**  
 docker run -p 7474:7474 -p 7687:7687 -e NEO4J_dbms_memory_heap_maxSize=8g public.ecr.aws/reactome/graphdb:<VERSION>  
-**  
-For Reactome GraphDB versions 76–78, set a Neo4j password:**  
+
+**For Reactome GraphDB versions 76–78, set a Neo4j password:**  
 docker run --name reactome-graphdb -e NEO4J_AUTH=neo4j/$NEO4J_PASSWORD -p 7474:7474 -p 7687:7687 public.ecr.aws/reactome/graphdb:<VERSION>  
   
 

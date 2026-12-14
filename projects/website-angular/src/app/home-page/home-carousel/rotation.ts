@@ -4,6 +4,13 @@ import { computed, signal } from '@angular/core';
 export const SLIDE_MS = 7_000;
 
 /**
+ * How long before a turn the next slide's picture is asked for: long enough
+ * for a phone to fetch one (about 250 KB at the phone's quality), short
+ * enough that a reader who reads the first slide and leaves never fetches it.
+ */
+export const AHEAD_MS = 2_500;
+
+/**
  * Which slide a carousel shows, and whether it turns by itself: the carousel's
  * logic, apart from its template so a unit test can drive it.
  *
@@ -36,8 +43,11 @@ export class Rotation {
   );
   /** The slide after this one, which loads before it is shown. */
   readonly next = computed(() => (this.count() ? (this.index() + 1) % this.count() : 0));
+  /** A turn is due within AHEAD_MS: the next slide's picture should be on its way. */
+  readonly turnNear = signal(false);
 
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private ahead: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     /** "n of N: name", for the announcement. */
@@ -101,20 +111,30 @@ export class Rotation {
 
   /** Stops the timer for good: the carousel is gone. */
   destroy() {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.clear();
     this.playing.set(false);
   }
 
   /** A turn, a full interval after the last move or the last hold ended. */
   private sync() {
-    clearTimeout(this.timer);
-    this.timer = undefined;
+    this.clear();
     if (!this.turning()) return;
+    this.ahead = setTimeout(() => {
+      this.ahead = undefined;
+      this.turnNear.set(true);
+    }, SLIDE_MS - AHEAD_MS);
     this.timer = setTimeout(() => {
       this.timer = undefined;
       this.index.set(this.next());
       this.sync();
     }, SLIDE_MS);
+  }
+
+  private clear() {
+    clearTimeout(this.timer);
+    clearTimeout(this.ahead);
+    this.timer = undefined;
+    this.ahead = undefined;
+    this.turnNear.set(false);
   }
 }

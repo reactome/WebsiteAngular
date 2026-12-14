@@ -35,6 +35,7 @@ import { fieldByName, isDefined, shouldBeScientificFormat } from './utils';
 import { Report } from 'reactome-gsa-form';
 import { Species } from '../model/graph/species.model';
 import { SpeciesService } from './species.service';
+import { classifyFailure, type FailureClass } from '../../../../website-angular/src/utils/failure';
 type NotFoundIdentifier = Analysis.NotFoundIdentifier;
 
 export interface Pagination extends Params {
@@ -110,16 +111,27 @@ export function isNotFound(error: unknown): boolean {
   return error instanceof HttpErrorResponse && (error.status === 404 || error.status === 410);
 }
 
-/** What to tell the reader when an analysis result cannot be loaded. */
-export function describeLoadFailure(error: unknown): string {
-  if (isNotFound(error)) {
-    return (
-      'This analysis result is not available on this server. Results are removed when ' +
-      'Reactome releases new data, and a result produced elsewhere cannot be opened here. ' +
-      'Run the analysis again to see it.'
-    );
-  }
-  return 'The analysis result could not be loaded. Try again in a moment.';
+/** What the reader is told of a result this server does not hold (see `isNotFound`). */
+export const RESULT_GONE =
+  'This analysis result is not available on this server. Results are removed when ' +
+  'Reactome releases new data, and a result produced elsewhere cannot be opened here. ' +
+  'Run the analysis again to see it.';
+
+/** A result the reader asked for that could not be loaded, and its token, to ask again. */
+export interface ResultLoadFailure {
+  /** `not-found` for a result not on this server; otherwise the shared words' class. */
+  situation: FailureClass;
+  /** Null only if the address had already lost it: there is then nothing to ask again for. */
+  token: string | null;
+}
+
+/**
+ * Why a result could not be loaded (spec 038, contracts/messages.md): a result
+ * not held here, or a service unavailable, slow or failing, each said in the
+ * site's shared words rather than one "could not be loaded" for every cause.
+ */
+export function resultLoadFailure(error: unknown, token: string | null): ResultLoadFailure {
+  return { situation: isNotFound(error) ? 'not-found' : classifyFailure(error), token };
 }
 
 /** A scale's colour for no value, which chroma-js has and @types/chroma-js leaves out. */
@@ -372,15 +384,20 @@ export class AnalysisService {
     { name: 'continuous', valid: false, palettes: ['Spectral', 'Viridis'] },
   ];
 
-  private readonly _loadFailure = signal<string | null>(null);
+  private readonly _loadFailure = signal<ResultLoadFailure | null>(null);
   /** Why the last result the reader asked for could not be shown, if it could not. */
   readonly loadFailure = this._loadFailure.asReadonly();
-  private readonly _loadFailureGone = signal(false);
   /** Whether that failure was a result not on this server (see `isNotFound`). */
-  readonly loadFailureGone = this._loadFailureGone.asReadonly();
+  readonly loadFailureGone = computed(() => this._loadFailure()?.situation === 'not-found');
 
   dismissLoadFailure(): void {
     this._loadFailure.set(null);
+  }
+
+  /** "Try again": asks for the result that could not be loaded once more, in place. */
+  retryLoad(): void {
+    const token = this._loadFailure()?.token;
+    if (token) this.state.analysis.set(token);
   }
 
   resultResource = rxResource({
@@ -444,6 +461,21 @@ export class AnalysisService {
   result$ = toObservable(this.result);
 
   readonly summary = computed(() => this.result()?.summary);
+  /**
+   * None of the identifiers submitted was recognised: some were not found, and
+   * no pathway was hit under any resource (TOTAL included). A result filtered
+   * to one resource can hit nothing while another holds hits, so the resources
+   * are read, not `pathwaysFound`. It used to show an empty table "0 of 0" and
+   * a folded "Identifiers not found", the reader left to find the cause.
+   */
+  readonly nothingRecognised = computed(() => {
+    const result = this.result();
+    return (
+      !!result &&
+      result.identifiersNotFound > 0 &&
+      result.resourceSummary.every((resource) => resource.pathways === 0)
+    );
+  });
   readonly hasInteractors = computed(() => this.summary()?.interactors === true);
   readonly hasPValues = computed(() => this.result()?.summary.type !== 'GSVA');
   readonly type = computed(() => this.summary()?.type as Analysis.Type | undefined);
@@ -546,8 +578,7 @@ export class AnalysisService {
       const error = this.resultResource.error();
       if (!error) return;
       console.warn('Analysis result could not be loaded', error);
-      this._loadFailure.set(describeLoadFailure(error));
-      this._loadFailureGone.set(isNotFound(error));
+      this._loadFailure.set(resultLoadFailure(error, untracked(this.state.analysis)));
       this.state.analysis.set(null);
     });
     // Any new result supersedes the message about the last one.
@@ -720,6 +751,21 @@ export class AnalysisService {
     return this.http.get<Analysis.Result>(
       `${environment.host}/AnalysisService/token/${token || this.state.analysis()}`,
       { params: httpParams(params) }
+    );
+  }
+
+  /**
+   * How many of the submitted identifiers were found, and how many nowhere:
+   * the analysis gateway's count (spec 034), made on the server. The phone
+   * once downloaded the whole identifier mapping to count it, a file that
+   * grows with every identifier found and everything it maps to.
+   */
+  identifierCounts(
+    token: string,
+    resource: Analysis.Resource = 'TOTAL'
+  ): Observable<Analysis.IdentifierCounts> {
+    return this.http.get<Analysis.IdentifierCounts>(
+      `${environment.host}/AnalysisService/token/${token}/counts/${resource}`
     );
   }
 

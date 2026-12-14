@@ -7,3 +7,54 @@
 :host ::ng-deep .scheme-container {
   display: none;
 }
+
+// The title in lines of its own height: on a phone "Reactome Content Service"
+// wraps, and its lines were drawn over each other.
+:host ::ng-deep .swagger-ui .info .title {
+  line-height: 1.2;
+}
+
+// Swagger UI's own colours, darkened in the light theme until its text reads at
+// WCAG AA (4.5:1) against what is behind it (spec 038, T009): the same hues, a
+// shade or two deeper. light-dark() keeps the dark theme's colours as Swagger UI
+// draws them, which is T010's to settle.
+:host ::ng-deep .swagger-ui {
+  // "Expand all" in each schema: #afaeae on #efefef was 1.9:1.
+  .json-schema-2020-12-expand-deep-button {
+    color: light-dark(#666666, #afaeae);
+  }
+
+  // The method on each operation, white on its colour: 2.3:1 (GET), 2.0:1 (POST).
+  .opblock.opblock-get .opblock-summary-method {
+    background: light-dark(#1b6ec2, #61affe);
+  }
+  .opblock.opblock-post .opblock-summary-method {
+    background: light-dark(#1a7f4f, #49cc90);
+  }
+
+  // The service's links under the title: 3.1:1 on the page.
+  .info a {
+    color: light-dark(#1b6ec2, #4990e2);
+  }
+
+  // The version badges by the title, white on grey (4.1:1) and green (2.5:1).
+  .info .title small {
+    background: light-dark(#636a72, #7d8492);
+  }
+  .info .title small.version-stamp {
+    background: light-dark(#5c8003, #89bf04);
+  }
+
+  // A string field's format ("int64"), white on amber: 2.4:1.
+  .json-schema-2020-12__constraint--string {
+    background-color: light-dark(#8f6210, #d69e2e);
+  }
+}
+
+// Swagger UI's own dark theme (html.dark-mode, set by the component while the
+// site is dark; spec 038, T010) draws its panel in #1c2022, a box lighter than
+// the site's page: left transparent, its colours sit on the site's own dark
+// background, against which they read at AA as well.
+:host-context(html.dark-mode) ::ng-deep .swagger-ui {
+  background: transparent;
+}

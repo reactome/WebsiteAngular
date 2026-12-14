@@ -13,6 +13,16 @@
 # pdf-export are never published, so they name no registry: a server builds
 # them. The site's published image is not `app` here, which is the
 # development container; the override runs it in `app`'s place.
+#
+# The ports: every port a service is reached on from the host is a setting,
+# today's value its default (specs/035 T003, research R6), so a second project
+# on one host (dev beside beta) can take its own set, which .env.example lists;
+# deploy/compose-ports.spec.ts holds both. The services in the host's network
+# listen where their images say; deploy/compose-ports.yml tells them otherwise,
+# and only a project on another set names it (in COMPOSE_FILE). Not here with
+# defaults: a new key in a service's environment changes its configuration, and
+# compose recreates a container whose configuration changed, so a deployment on
+# today's ports keeps exactly the configuration it had.
 services:
   app:
     build:
@@ -26,8 +36,8 @@ services:
         UID: ${UID:-1000}
         GID: ${GID:-1000}
     ports:
-      - '4200:4200'
-      - '4001:4001'
+      - '${SITE_PORT:-4200}:4200'
+      - '${SITE_ADMIN_PORT:-4001}:4001'
     volumes:
       - .:/app
       - /app/node_modules
@@ -71,12 +81,20 @@ services:
     # than relying on the compose network because on the dev box the site itself
     # runs on the host, not in compose; a deployment where both are containers can
     # drop this line and reach it by service name.
+    #
+    # A server (specs/032 contracts/compose-override.md) runs the site's image
+    # in the host's network, listening on the host's loopback alone, which this
+    # container's host.docker.internal (the bridge's gateway) is not: its
+    # override puts this service in the host's network too, on
+    # 127.0.0.1:${RENDER_PORT}, drawing 127.0.0.1:${SITE_PORT} (T041).
     ports:
-      - '127.0.0.1:4310:4310'
+      - '127.0.0.1:${RENDER_PORT:-4310}:4310'
     environment:
       # What it renders. The service name when the site is a container here, the
-      # host when it is not -- which is the case on the dev box.
-      - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:4200}
+      # host when it is not -- which is the case on the dev box, whose site
+      # listens on every interface. Never through the gateway to a site on
+      # loopback alone, as a server's is (see above).
+      - RENDER_BASE=${RENDER_BASE:-http://host.docker.internal:${SITE_PORT:-4200}}
       - RENDER_CACHE=/cache
       - RENDER_CONCURRENCY=${RENDER_CONCURRENCY:-2}
       - RENDER_QUEUE=8
@@ -172,7 +190,7 @@ services:
       retries: 3
       start_period: 20s
     ports:
-      - '127.0.0.1:4320:4320'
+      - '127.0.0.1:${MCP_PORT:-4320}:4320'
     # Two ways in, for two callers that cannot share one.
     #
     # nginx runs in host networking, so it reaches the published port above on
@@ -184,11 +202,19 @@ services:
     #
     # The alias is the name of the hand-run container this replaces, on purpose:
     # the swap is then invisible to the thing depending on it.
+    #
+    # The chat is beta's. A second project on the same host (dev beside beta,
+    # specs/035 R6) must not join its network under the same alias, or the
+    # chat's requests would reach whichever MCP answered the name last. So the
+    # network (see `networks:` at the end), its alias and the address this
+    # MCP's answers link to (REACTOME_BASE_URL below) are settings, beta's
+    # values the defaults; .env.example's candidate block keeps dev's MCP on a
+    # network of its own, linking to dev's name.
     networks:
       default: {}
       reactome_beta:
         aliases:
-          - reactome_mcp
+          - ${MCP_CHAT_ALIAS:-reactome_mcp}
     environment:
       # 0.0.0.0 *inside* the container, which the port mapping above then
       # exposes on loopback only. A container binding its own loopback would be
@@ -297,7 +323,7 @@ services:
     network_mode: host
     environment:
       - ANALYSIS_UPSTREAM=${ANALYSIS_UPSTREAM:-http://127.0.0.1:8080}
-      - REPORT_UPSTREAM=${REPORT_UPSTREAM:-http://127.0.0.1:4370}
+      - REPORT_UPSTREAM=${REPORT_UPSTREAM:-http://127.0.0.1:${PDF_EXPORT_PORT:-4370}}
       - ANALYSIS_LIMIT=${ANALYSIS_LIMIT:-4}
       - QUEUE_LENGTH=${QUEUE_LENGTH:-40}
       - PER_CLIENT=${PER_CLIENT:-8}
@@ -396,17 +422,25 @@ services:
       # left empty, so node does not use it: no cache, and uploads answer 503.
       - ${PSICQUIC_CACHE_DIR:-psicquic-cache-unset}:/data/psicquic-cache
       - ${CUSTOM_INTERACTORS_DIR:-custom-interactors-unset}:/data/custom-interactors
+      # "Claim your work" (spec 031): the claim log, one line per work Reactome
+      # added to or removed from an ORCID record, kept for good. ORCID_CLAIMS_DIR
+      # (in .env) names this host's folder, mounted read-write; ORCID_CLAIM_LOG
+      # is set to a file in it. Unset, a named volume is mounted and
+      # ORCID_CLAIM_LOG left empty here, so the settings file's value, if any,
+      # is used, and without one the feature stays off.
+      - ${ORCID_CLAIMS_DIR:-orcid-claims-unset}:/data/orcid-claims
     environment:
       - CONTENT_NODE_ENV_FILE=/run/secrets/content-node.env
       # The SBML service (java-library, spec 015): node is its only client.
-      - SBML_SERVICE=http://127.0.0.1:4360
+      - SBML_SERVICE=http://127.0.0.1:${JAVA_LIBRARY_PORT:-4360}
       # The PDF service (pdf-export, spec 006 T100): node is its only client.
-      - PDF_SERVICE=http://127.0.0.1:4370
-      - ANALYSIS_SERVICE=http://127.0.0.1:4350
+      - PDF_SERVICE=http://127.0.0.1:${PDF_EXPORT_PORT:-4370}
+      - ANALYSIS_SERVICE=http://127.0.0.1:${ANALYSIS_GATEWAY_PORT:-4350}
       - DIAGRAM_FILES=${DIAGRAM_FILES_DIR:+/data/diagram}
       - EXPRESSION_FILES=${EXPRESSION_FILES_DIR:+/data/expression}
       - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
       - CUSTOM_INTERACTORS=${CUSTOM_INTERACTORS_DIR:+/data/custom-interactors}
+      - ORCID_CLAIM_LOG=${ORCID_CLAIMS_DIR:+/data/orcid-claims/claims.jsonl}
     # Runs as the owner of that file, which is 0600 and should stay that way.
     # The image's own `node` user is uid 1000 and cannot read it, so the service
     # started, reported "graph credentials: MISSING", and answered 500 -- a
@@ -453,7 +487,17 @@ services:
     # A 1 GiB heap (the image's -Xmx1g) within 1.5 GiB (spec 010 research R3).
     mem_limit: 1536m
     healthcheck:
-      test: ['CMD', 'curl', '-fs', '-m', '5', '-o', '/dev/null', 'http://127.0.0.1:4360/health']
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '5',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${JAVA_LIBRARY_PORT:-4360}/health',
+        ]
       interval: 30s
       timeout: 10s
       start_period: 60s
@@ -499,7 +543,7 @@ services:
       - NEO4J_DATABASE=graph.db
       # Every figure drawn on request by the render service: no figures'
       # folder (pdf-export's `figures`, contracts/figures.md) is given yet.
-      - RENDER_SERVICE=http://127.0.0.1:4310
+      - RENDER_SERVICE=http://127.0.0.1:${RENDER_PORT:-4310}
       # Read for a PDF with an analysis token, and for the analysis report
       # (pdf-export spec 002, contracts/analysis-api.md): the token's results,
       # never a new analysis, so read from the AnalysisService directly, not
@@ -523,7 +567,17 @@ services:
     # ServeLimits), two printing at once, and the working folder's tmpfs.
     mem_limit: 3g
     healthcheck:
-      test: ['CMD', 'curl', '-fs', '-m', '10', '-o', '/dev/null', 'http://127.0.0.1:4370/health']
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '10',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${PDF_EXPORT_PORT:-4370}/health',
+        ]
       interval: 30s
       timeout: 15s
       start_period: 60s
@@ -558,7 +612,10 @@ services:
     # Host networking, as the container it replaces used: the services it
     # proxies -- the site on 4200, content-node on 4400, render on 4310, the
     # chatbot on 8000 -- are reached on loopback, and several of them bind there
-    # deliberately so nothing else can.
+    # deliberately so nothing else can. Its configuration, baked into the image,
+    # names those ports: a project on another set (dev's) runs the image whose
+    # configuration names that set, NGINX_ENV=candidate: candidate.conf, on a
+    # loopback port behind beta's nginx (specs/035 R6).
     network_mode: host
     volumes:
       # Only the certificates are mounted. The configuration is baked into the
@@ -578,12 +635,23 @@ services:
       # The server's own nginx configuration (release.conf includes it). Unset,
       # an empty folder, and the configuration is what the repository says.
       - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}:/etc/nginx/site-local:ro
+      # The server's log files, written only when its site-local folder names
+      # them (logs/*.conf; common/logs.conf, specs/032 T040): the rotated logs,
+      # and the guest chats' addresses, which are kept in a folder of their own.
+      # Unset, volumes nothing writes to, and the access log is the container's
+      # output alone, as before.
+      - ${NGINX_LOG_DIR:-nginx-logs-unset}:/var/log/reactome
+      - ${NGINX_GUEST_IP_LOG_DIR:-nginx-guest-ip-log-unset}:/var/log/reactome-guest-ip
 
 networks:
   # Created by the chatbot's own stack, not by this one -- declared external so
-  # compose joins it rather than trying to own it, and never removes it.
+  # compose joins it rather than trying to own it, and never removes it. MCP's
+  # alone (see there): a project that is not the chat's names a network of its
+  # own in MCP_CHAT_NETWORK and sets MCP_CHAT_NETWORK_EXTERNAL=false, so compose
+  # makes that one, and never owns, joins or removes the chat's.
   reactome_beta:
-    external: true
+    name: ${MCP_CHAT_NETWORK:-reactome_beta}
+    external: ${MCP_CHAT_NETWORK_EXTERNAL:-true}
   graphdb: {}
 
 volumes:
@@ -597,6 +665,11 @@ volumes:
   # content-node's fallbacks when its two folders are unset; never written to.
   psicquic-cache-unset:
   custom-interactors-unset:
+  orcid-claims-unset:
+  # nginx's when its two log folders are unset (above); written to only if a
+  # server names log files without setting them.
+  nginx-logs-unset:
+  nginx-guest-ip-log-unset:
   graphdb-release98:
   graphdb-logs:
   graphdb-unused:

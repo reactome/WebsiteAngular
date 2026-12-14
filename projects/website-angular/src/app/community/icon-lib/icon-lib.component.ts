@@ -6,6 +6,8 @@ import { Subject } from 'rxjs';
 import { debounceTime, takeUntil } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { IconService } from '../../../services/icon.service';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyFailure, type FailureClass } from '../../../utils/failure';
 
 const ICONS_PER_PAGE = 28;
 
@@ -51,7 +53,7 @@ interface ParsedReference {
 
 @Component({
   selector: 'app-icon-lib',
-  imports: [PageHeaderComponent, PageLayoutComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, StateMessageComponent],
   templateUrl: './icon-lib.component.html',
   styleUrl: './icon-lib.component.scss',
 })
@@ -65,7 +67,8 @@ export class IconLibComponent implements OnInit, OnDestroy {
   private cdr = inject(ChangeDetectorRef);
   view: View = 'grid';
   loading = true;
-  error = false;
+  /** Why the icons could not be read, if they could not. */
+  failure: FailureClass | undefined;
 
   // Categories for filtering
   /** The library's categories, merged by display name: each has one. */
@@ -148,7 +151,7 @@ export class IconLibComponent implements OnInit, OnDestroy {
 
   loadIcons() {
     this.loading = true;
-    this.error = false;
+    this.failure = undefined;
     this.view = 'grid';
     const rawCategory = this.selectedCategory
       ? this.selectedCategory.toLowerCase().replace(/\s+/g, '_')
@@ -169,14 +172,23 @@ export class IconLibComponent implements OnInit, OnDestroy {
           this.loading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (error: unknown) => {
           this.icons = [];
           this.totalEntries = 0;
-          this.error = true;
+          this.failure = classifyFailure(error);
           this.loading = false;
           this.cdr.markForCheck();
         },
       });
+  }
+
+  /**
+   * Try again: the icons, and the categories too if they failed with them (one
+   * service answers both, and a failed category list is otherwise silent).
+   */
+  retry() {
+    if (!this.categories.length) this.loadCategories();
+    this.loadIcons();
   }
 
   searchIcons() {
@@ -254,8 +266,13 @@ export class IconLibComponent implements OnInit, OnDestroy {
     this.loadIcons();
   }
 
-  iconSvgUrl(icon: IconEntry): string {
+  /** Null until the release the icon belongs to is known. */
+  iconSvgUrl(icon: IconEntry): string | null {
     return this.iconService.iconUrl(icon.id);
+  }
+
+  iconPngUrl(icon: IconEntry): string {
+    return this.iconService.pngUrl(icon.id);
   }
 
   formatCategoryName(name: string): string {

@@ -28,6 +28,7 @@ import {
 } from '../../../../website-angular/src/app/search/answer/chat-handoff';
 import { clearSummaryForOtherResults } from './summary-owner';
 import { SummaryService } from './summary.service';
+import { summaryHtml } from './summary-markdown';
 import { type AnalysisType } from './summary-stream';
 
 /**
@@ -72,6 +73,9 @@ const HEADINGS: Record<AnalysisType, { title: string; note: string }> = {
 })
 export class AnalysisSummaryComponent {
   readonly summary = inject(SummaryService);
+
+  /** @see summaryHtml -- the model writes Markdown. */
+  readonly html = computed(() => summaryHtml(this.summary.text()));
 
   /** The analysis token whose result is on screen. */
   readonly token = input.required<string>();

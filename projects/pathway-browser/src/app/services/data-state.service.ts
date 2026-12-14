@@ -4,7 +4,8 @@ import { catchError, forkJoin, map, Observable, of, throwError } from 'rxjs';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { UrlStateService } from './url-state.service';
 import { CONTENT_SERVICE } from '../../environments/environment';
-import { JSOGDeserializer, type JsogObject } from '../utils/JSOGDeserializer';
+import { flattenJsog } from '../utils/JSOGDeserializer';
+import { enhancedData, type EnhancedOptions } from './content-reads';
 import { DatabaseObject } from '../model/graph/database-object.model';
 import { Pathway } from '../model/graph/event/pathway.model';
 import type { Event } from '../model/graph/event/event.model';
@@ -12,6 +13,7 @@ import { SelectableObject } from './event.service';
 import { isPathway, isReferenceEntityStId } from './utils';
 import { SpeciesService } from './species.service';
 import { DiagramFlagResult, SpeciesOverviewFlagResult } from '../model/flag.model';
+import { classifyFailure, type FailureClass } from '../../../../website-angular/src/utils/failure';
 
 /** ContentService's flag search answers 404 for a term with no match. */
 const isNotFound = (error: unknown) => error instanceof HttpErrorResponse && error.status === 404;
@@ -80,11 +82,26 @@ export class DataStateService {
    * whose diagram it is drawn in. Without this the viewport could not tell a
    * failure from a pathway with nothing to draw.
    */
-  readonly loadFailed = computed(() => {
-    if (this._currentPathway.status() === 'error') return !this.pathwayNotFound();
+  readonly loadFailed = computed(() => this.loadFailure() !== null);
+
+  /**
+   * What kind of failure `loadFailed` was (spec 038, contracts/messages.md):
+   * a service unavailable or slow is a wait the reader can sit out, said so,
+   * rather than one sentence for every cause. Null when nothing failed.
+   */
+  readonly loadFailure = computed<FailureClass | null>(() => {
+    if (this._currentPathway.status() === 'error')
+      return this.pathwayNotFound() ? null : classifyFailure(this._currentPathway.error());
     const pathway = this.currentPathway();
-    return !!pathway && !pathway.hasDiagram && this._ancestors.status() === 'error';
+    if (!pathway || pathway.hasDiagram || this._ancestors.status() !== 'error') return null;
+    return classifyFailure(this._ancestors.error());
   });
+
+  /** Asks again for whatever of the open pathway could not be loaded, in place. */
+  reloadPathway(): void {
+    if (this._currentPathway.status() === 'error') this._currentPathway.reload();
+    if (this._ancestors.status() === 'error') this._ancestors.reload();
+  }
 
   private _selectedElement = rxResource({
     params: () => ({
@@ -227,28 +244,9 @@ export class DataStateService {
 
   fetchEnhancedData<T extends DatabaseObject>(
     id: string | number | null,
-    params?: Partial<{
-      fetchIncomingRelationships: boolean;
-      summariseReferenceEntity: boolean;
-      includeDisease: boolean;
-    }>
+    params?: Partial<EnhancedOptions>
   ): Observable<T | undefined> {
-    const url = `${CONTENT_SERVICE}/data/query/enhanced/v2/${id}`;
-    if (id === null) return of(undefined);
-    if (!isReferenceEntityStId(id.toString()) && params) params.includeDisease = true; // Always include disease data for non summary elements
-
-    return this.http
-      .get<JsogObject<T>>(url, {
-        params: {
-          fetchIncomingRelationships: true,
-          summariseReferenceEntity: true,
-          includeDisease: true,
-          ...params,
-          includeRef: true,
-          view: 'nested-aggregated',
-        },
-      })
-      .pipe(map(this.flattenReferences));
+    return enhancedData<T>(this.http, id, params);
   }
 
   /**
@@ -268,7 +266,7 @@ export class DataStateService {
       })
       .pipe(
         map((lineages) => this.findBestAncestors(lineages, path).reverse()),
-        map(this.flattenReferences),
+        map(flattenJsog),
         // An event that hangs off no top-level pathway - a freshly cloned
         // curation pathway, say - makes the backend answer 404 rather than an
         // empty list. That is not an error for the caller: it has no ancestors.
@@ -280,10 +278,6 @@ export class DataStateService {
             : throwError(() => error)
         )
       );
-  }
-
-  flattenReferences<T>(response: JsogObject<T>): T {
-    return new JSOGDeserializer().deserialize(response);
   }
 
   private findBestAncestors(lineages: Event[][], path: string[]): Event[] {

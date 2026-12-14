@@ -116,6 +116,24 @@ describe('readMitab, one line', () => {
     expect((thrown as MitabError).message).toMatch(/^Exception parsing line 0: /);
   });
 
+  // The cause once read "null or empety. We can have a interaction without
+  // interactors". It reaches no answer: readers get Java's exception message,
+  // the line's columns, which stays as Java writes it.
+  it('refuses a line with neither interactor, its cause spelled as meant', () => {
+    let thrown: unknown = null;
+    try {
+      readMitab(Array.from({ length: 15 }, () => '-').join('\t'));
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(MitabError);
+    const { message, javaMessage } = thrown as MitabError;
+    expect(message).toContain(
+      "Both interactors are null or empty. We can't have an interaction without interactors"
+    );
+    expect(javaMessage).toBe(`Exception parsing line 0: [${Array(15).fill('-').join(', ')}]`);
+  });
+
   it('gives no interactor for a side whose every column is -', () => {
     const one = [...COLUMNS];
     one[1] = '-';

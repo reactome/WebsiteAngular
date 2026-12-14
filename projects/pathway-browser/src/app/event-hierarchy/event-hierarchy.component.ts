@@ -8,6 +8,7 @@ import {
   input,
   model,
   OnDestroy,
+  output,
   viewChild,
 } from '@angular/core';
 import { Event } from '../model/graph/event/event.model';
@@ -86,6 +87,14 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
   private dboService: DatabaseObjectService = inject(DatabaseObjectService);
 
   readonly pathwayId = model<string>();
+
+  /**
+   * A pathway or a reaction chosen by its name, or a place in the breadcrumb:
+   * the phone's drawer closes on it (spec 034, T025). Not the arrow beside a
+   * pathway, which opens its branch: the node's click still selects that
+   * pathway behind the drawer, as on a desktop, and the drawer stays open.
+   */
+  readonly chosen = output<void>();
 
   /**
    * The node the tree should bring into view: whatever the URL selects, or the
@@ -394,6 +403,30 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
     this.handleSelectionFromTree(treeEvent);
   }
 
+  /**
+   * Enter or Space on a reaction (a leaf) chooses it, as a click does (spec
+   * 038, T011). Kept from the branches it sits in: each opens or closes on
+   * Enter and Space, and would have closed under the reader.
+   */
+  /**
+   * The right arrow opens a branch (the tree does that); one whose events have
+   * not been read yet is chosen as well, which reads them, as the arrow beside
+   * it does under a mouse: opened alone it showed nothing inside (spec 038,
+   * T011). Only for the item itself, not for one inside it.
+   */
+  openByKey(key: globalThis.Event, treeEvent: Event) {
+    if (key.target !== key.currentTarget || this.tree().isExpanded(treeEvent)) return;
+    if (isPathway(treeEvent) && Array.isArray(treeEvent.events)) return;
+    this.onTreeEventSelect(treeEvent);
+  }
+
+  chooseByKey(key: globalThis.Event, treeEvent: Event) {
+    key.preventDefault();
+    key.stopPropagation();
+    this.onTreeEventSelect(treeEvent);
+    this.chosen.emit();
+  }
+
   onBreadcrumbSelect(navEvent: Event) {
     this.handleSelectionFromTree(navEvent);
   }
@@ -507,6 +540,29 @@ export class EventHierarchyComponent implements AfterViewInit, OnDestroy {
         // so the message read "Navigation error:" with no detail attached.
         console.error('Navigation error', error);
       });
+  }
+
+  /**
+   * Scrolls the tree to the selection, or to the current pathway when the
+   * selection has no row (a molecule), centred, as the phone's drawer opens.
+   * Its own scroller only: the drawer slides in, and scrollIntoView would move
+   * every scrollable ancestor too.
+   */
+  revealCurrent(): void {
+    const scroller = this.eventsContainer()?.nativeElement;
+    if (!scroller) return;
+    const rowOf = (stId: string | null | undefined): HTMLElement | undefined => {
+      if (!stId) return undefined;
+      const rows = Array.from(
+        scroller.querySelectorAll<HTMLElement>(`[st-id="${CSS.escape(stId)}"] > .tree-node`)
+      );
+      // One the path runs through, where the event sits in more than one place.
+      return rows.find((candidate) => candidate.querySelector('.button.selected')) ?? rows[0];
+    };
+    const row = rowOf(this.state.select()) ?? rowOf(this.pathwayId());
+    if (!row) return;
+    const offset = row.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    scroller.scrollTop += offset - (scroller.clientHeight - row.offsetHeight) / 2;
   }
 
   trackById(_index: number, event: Event): string {

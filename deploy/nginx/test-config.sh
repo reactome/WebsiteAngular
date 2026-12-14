@@ -20,6 +20,15 @@ trap '[ ${#containers[@]} -eq 0 ] || docker rm -f "${containers[@]}" >/dev/null 
 openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=localhost \
   -keyout "$work/key.pem" -out "$work/cert.pem" 2>/dev/null
 
+# The port a configuration's site answers HTTPS on: 443, or the loopback port
+# of one that listens only behind another nginx (candidate.conf, behind
+# dev.conf's front door).
+tls_port() {
+  local port
+  port=$(awk '/^[[:space:]]*listen 127\.0\.0\.1:[0-9]+ ssl/ { sub(/.*127\.0\.0\.1:/, ""); sub(/[^0-9].*/, ""); print; exit }' "$1")
+  echo "${port:-443}"
+}
+
 # The client the analysis report is counted by (pdf-export spec 002, T021):
 # pdf-export trusts X-Reactome-Client for its share of the waiting reports, so
 # nginx must set it from the address it saw and never pass on one a request
@@ -28,34 +37,57 @@ openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=localhost \
 # share a network namespace with no network, so nothing on this host or
 # beyond is reached. A request naming another client in every header a
 # client could use is still counted by its own address (here, loopback).
+#
+# The candidate (candidate.conf) is different by design: it is reached only
+# through its front door on loopback, which names the reader in
+# X-Forwarded-For, so from loopback that header is the client, and every
+# other header a request chose is still ignored. From any other address
+# (Cloudflare's included, here) the header is not believed.
 client_named() {
   local env=$1 image=$2
   shift 2
-  local conf="deploy/nginx/$env.conf" host port stub server answer
+  local conf="deploy/nginx/$env.conf" host port tls stub server answer want=127.0.0.1 fwd=203.0.113.9
   # The server that serves the site's routes, and the analysis upstream's port.
   host=$(awk '/server_name/ { n = $2 } /common\/routes\.conf/ { sub(/;$/, "", n); print n; exit }' "$conf")
   port=$(awk '/^upstream analysis \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  tls=$(tls_port "$conf")
   if [ -z "$host" ] || [ -z "$port" ]; then
     echo "no site server or analysis upstream found in $conf"
     return 1
   fi
+  if [ "$env" = candidate ]; then
+    fwd=203.0.113.7
+    want=$fwd
+  fi
   printf 'server {\n  listen 127.0.0.1:%s;\n  location / {\n    default_type text/plain;\n    return 200 "client=$http_x_reactome_client real=$http_x_real_ip";\n  }\n}\n' \
     "$port" >"$work/stub-$env.conf"
-  stub=$(docker run -d --network none -v "$work/stub-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
   containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
   server=$(docker run -d --network "container:$stub" "$@" "$image")
   containers+=("$server")
-  for _ in $(seq 50); do
-    answer=$(docker exec "$stub" curl -sk -m 5 --resolve "$host:443:127.0.0.1" \
+  # $1: the address asked from; the answer in $answer.
+  ask_client() {
+    answer=$(docker exec "$stub" curl -sk -m 5 --interface "$1" --resolve "$host:$tls:127.0.0.1" \
       -H 'X-Reactome-Client: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' \
-      -H 'X-Forwarded-For: 203.0.113.9' -H 'CF-Connecting-IP: 203.0.113.9' \
-      "https://$host/AnalysisService/report/T/9606/report.pdf" 2>/dev/null) && break
+      -H "X-Forwarded-For: $fwd" -H 'CF-Connecting-IP: 203.0.113.9' \
+      "https://$host:$tls/AnalysisService/report/T/9606/report.pdf" 2>/dev/null)
+  }
+  for _ in $(seq 50); do
+    ask_client 127.0.0.1 && break
     sleep 0.2
   done
-  if [ "$answer" != 'client=127.0.0.1 real=127.0.0.1' ]; then
-    echo "the analysis service was sent: ${answer:-nothing}"
+  if [ "$answer" != "client=$want real=$want" ]; then
+    echo "from loopback, the analysis service was sent: ${answer:-nothing}"
     docker logs "$server" 2>&1 | tail -5
     return 1
+  fi
+  if [ "$env" = candidate ]; then
+    ask_client 173.245.48.1
+    if [ "$answer" != 'client=173.245.48.1 real=173.245.48.1' ]; then
+      echo "from another address, the analysis service was sent: ${answer:-nothing}"
+      return 1
+    fi
   fi
 }
 
@@ -107,12 +139,16 @@ EOT
 download_proxied() {
   local env=$1 image=$2
   shift 2
-  local conf="deploy/nginx/$env.conf" host stub server failed=0 dl="$work/download-$env"
+  local conf="deploy/nginx/$env.conf" host tls stub server failed=0 dl="$work/download-$env"
   host=$(awk '/server_name/ { n = $2 } /common\/routes\.conf/ { sub(/;$/, "", n); print n; exit }' "$conf")
+  tls=$(tls_port "$conf")
   mkdir -p "$dl/files/98" "$dl/files/97" "$dl/good" "$dl/bad" "$dl/none"
   printf 'pathways 98' >"$dl/files/98/ReactomePathways.txt"
   printf 'spaced' >"$dl/files/98/a b.txt"
   printf 'old 97' >"$dl/files/97/old.txt"
+  mkdir -p "$dl/files/98/sitemap"
+  printf 'index 98' >"$dl/files/98/sitemap/sitemapindex.xml"
+  printf 'sitemap 1' >"$dl/files/98/sitemap/sitemap_1.txt.gz"
   printf '%s 98;\n' "$host" >"$dl/good/download-release.map"
   printf '%s download.example;\n' "$host" >"$dl/bad/download-release.map"
   openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=test-ca \
@@ -161,8 +197,8 @@ EOT
       -v "$1:/etc/nginx/site-local:ro" "${ca[@]}" "$image")
     containers+=("$server")
     for _ in $(seq 50); do
-      docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "$host:443:127.0.0.1" \
-        "https://$host/download-data" 2>/dev/null && break
+      docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "$host:$tls:127.0.0.1" \
+        "https://$host:$tls/download-data" 2>/dev/null && break
       sleep 0.2
     done
   }
@@ -171,8 +207,8 @@ EOT
   dl_ask() {
     local path=$1
     shift
-    got=$(docker exec "$stub" curl -sk -i -m 5 --resolve "$host:443:127.0.0.1" "$@" \
-      "https://$host$path" | tr -d '\r')
+    got=$(docker exec "$stub" curl -sk -i -m 5 --resolve "$host:$tls:127.0.0.1" "$@" \
+      "https://$host:$tls$path" | tr -d '\r')
   }
   # Fails unless $got has a line matching $2 (or, with `!`, has none).
   dl_expect() {
@@ -209,6 +245,36 @@ EOT
   dl_expect missing '^HTTP/[0-9.]+ 404'
   dl_expect missing '^Not found\.$'
   dl_expect missing 'Error|<html' '!'
+  # The release's sitemaps (specs/038), at the site's own addresses: the
+  # download site's sitemap folder for the release this server names, the
+  # query dropped. A sitemap the release did not make is a 404, and nothing
+  # else under /sitemap/ reaches the download site or the site's page.
+  dl_ask '/sitemapindex.xml?a=1'
+  dl_expect 'sitemap index' '^HTTP/[0-9.]+ 200'
+  dl_expect 'sitemap index' '^index 98$'
+  dl_expect 'sitemap index' "$seen uri=/98/sitemap/sitemapindex\.xml "
+  dl_expect 'sitemap index' '^cache-control: public, max-age=3600$'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'a sitemap' '^HTTP/[0-9.]+ 200'
+  dl_expect 'a sitemap' '^sitemap 1$'
+  dl_expect 'a sitemap' "$seen uri=/98/sitemap/sitemap_1\.txt\.gz "
+  dl_ask /sitemap/sitemap_2.txt.gz
+  dl_expect 'a sitemap not made' '^HTTP/[0-9.]+ 404'
+  dl_expect 'a sitemap not made' '^Not found\.$'
+  for path in /sitemap/ /sitemap/sitemapindex.xml /sitemap/sitemap_1.txt /sitemap/x/sitemap_1.txt.gz \
+    '/sitemap/sitemap_1.txt.gz/x' /sitemap/sitemap_01234.txt.gz; do
+    dl_ask "$path"
+    dl_expect "sitemap $path" '^x-seen' '!'
+    dl_expect "sitemap $path" '^HTTP/[0-9.]+ 200' '!'
+    dl_expect "sitemap $path" '<html' '!'
+  done
+  dl_ask /sitemap/
+  dl_expect 'the sitemap folder' '^HTTP/[0-9.]+ 404'
+  for path in /sitemapindex.xml /sitemap/sitemap_1.txt.gz; do
+    dl_ask "$path" -X POST
+    dl_expect "$path, POST" '^HTTP/[0-9.]+ 405'
+    dl_expect "$path, POST" '^x-seen' '!'
+  done
   # A folder asked for as a page: the download site lists none, so the site's
   # own Download Data page, the query dropped, nothing cached, and nothing
   # asked of the download site. Still only GET and HEAD; a file whose name
@@ -245,6 +311,11 @@ EOT
   dl_ask /download/current/ReactomePathways.txt
   dl_expect 'bad map' '^HTTP/[0-9.]+ 503'
   dl_expect 'bad map' 'names no release'
+  dl_ask /sitemapindex.xml
+  dl_expect 'bad map, sitemap index' '^HTTP/[0-9.]+ 503'
+  dl_expect 'bad map, sitemap index' '^x-seen' '!'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'bad map, a sitemap' '^HTTP/[0-9.]+ 503'
   dl_ask /download/97/old.txt
   dl_expect 'untrusted certificate' '^HTTP/[0-9.]+ 502'
   dl_expect 'untrusted certificate' '^x-seen' '!'
@@ -321,8 +392,328 @@ challenge_served() {
   fi
 }
 
+# The logs reactome.org's Apache wrote, written by nginx in Apache's formats
+# (specs/032 T040; common/logs.conf). Run for real, with no network: the
+# deployment's image with the site-local example's log files, its folders
+# mounted from here, a stand-in for the site on its port, and requests from a
+# Cloudflare address (added to the stand-in's loopback) naming the visitor in
+# CF-Connecting-IP, as every request to the site arrives. Each line is compared
+# whole with the line Apache's format writes for it, only the time and the
+# milliseconds masked (each checked for its form). Then a rotation as the
+# server's logrotate makes one, with the example stanza's own postrotate: new
+# lines go to the new file and its owner stays the one logrotate gave it.
+apache_logs() {
+  local env=$1 image=$2
+  shift 2
+  local lg="$work/logs-$env" stub server failed=0 got want etag n
+  mkdir -p "$lg/site" "$lg/local/logs" "$lg/logs" "$lg/guest"
+  cp deploy/nginx/site-local-examples/logs/apache-logs.conf "$lg/local/logs/"
+  printf 'hello from the site\n' >"$lg/site/page.html"
+  cat >"$lg/stub.conf" <<'EOT'
+server {
+  listen 127.0.0.1:4200;
+  root /stub;
+  if ($request_method = POST) { return 200 "posted\n"; }
+  location / { try_files /page.html =404; }
+}
+EOT
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$lg/stub.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$lg/site:/stub:ro" nginx:alpine)
+  containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
+  server=$(docker run -d --network "container:$stub" "$@" -v "$lg/local:/etc/nginx/site-local:ro" \
+    -v "$lg/logs:/var/log/reactome" -v "$lg/guest:/var/log/reactome-guest-ip" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/ 2>/dev/null && break
+    sleep 0.2
+  done
+  : >"$lg/want"
+  # The readiness requests' lines are not compared.
+  local skip
+  skip=$(wc -l <"$lg/logs/extended_log")
+  # Asks for $2 ($1 the visitor, `-` for none: from loopback, not Cloudflare),
+  # with curl's options after it; adds to $lg/want the line Apache would write,
+  # from what curl says it sent and received: $3 the request line, $4 the
+  # referer, $5 the user agent and $6 the content length as logged.
+  local ua='Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36'
+  ask() {
+    local visitor=$1 url=$2 request=$3 referer=$4 agent=$5 length=$6 from=173.245.48.1 sizes code bytes sent
+    local header=(-H "CF-Connecting-IP: $visitor")
+    shift 6
+    if [ "$visitor" = - ]; then
+      from=127.0.0.1
+      header=()
+    fi
+    sizes=$(docker exec "$stub" curl -sk --http1.1 -m 5 -o /dev/null \
+      -w '%{http_code} %{size_download} %{size_request}' \
+      --resolve "reactome.org:443:$from" --resolve "reactome.org:80:$from" \
+      "${header[@]}" "$@" "$url")
+    # size_request: the request line, headers and body, as nginx counts %I
+    # (Apache counts https's encrypted bytes: a declared difference).
+    read -r code bytes sent <<<"$sizes"
+    [ "$bytes" != 0 ] || bytes=-
+    [ "$visitor" != - ] || visitor=127.0.0.1
+    printf '%s - - [TIME] "%s" %s %s "%s" "%s" "%s" "-" %s MS\n' "$visitor" "$request" "$code" "$bytes" \
+      "$referer" "$agent" "$length" "$sent" >>"$lg/want"
+  }
+  local page=https://reactome.org/content/detail/R-HSA-1456454
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' - "$ua" - -A "$ua"
+  # The page's ETag, from the stand-in itself (so not logged), for a 304.
+  etag=$(docker exec "$stub" curl -s -m 5 -D - -o /dev/null http://127.0.0.1:4200/ | tr -d '\r' |
+    sed -n 's/^[Ee][Tt]ag: //p')
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' https://reactome.org/x.css "$ua" - \
+    -A "$ua" -e https://reactome.org/x.css -H "If-None-Match: $etag"
+  ask 2001:db8::7 https://reactome.org/admin/x 'GET /admin/x HTTP/1.1' - "$ua" - -A "$ua"
+  ask 203.0.113.7 http://reactome.org/PathwayBrowser/ 'GET /PathwayBrowser/ HTTP/1.1' - "$ua" - -A "$ua"
+  ask 203.0.113.7 'https://reactome.org/content/query?q=%E6%B2%88' 'POST /content/query?q=%E6%B2%88 HTTP/1.1' \
+    - "$ua" 9 -A "$ua" -d 'q=pathway'
+  ask 203.0.113.7 https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - - - -H 'User-Agent:'
+  # Escaped as nginx escapes, not as Apache does (a declared difference).
+  ask 203.0.113.7 https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - \
+    'say \x22hi\x22 \x5C \xC3\xA9' - -A 'say "hi" \ é'
+  # From an address that is not Cloudflare's, the header is not believed.
+  ask - https://reactome.org/content/detail/x 'GET /content/detail/x HTTP/1.1' - "$ua" - -A "$ua" \
+    -H 'CF-Connecting-IP: 203.0.113.9'
+  for path in /chat/guest/user '/chat/guest/user?x=1' /chat/guest/users /chat/guest/user/ /chat/guest/; do
+    ask 198.51.100.4 "https://reactome.org$path" "GET $path HTTP/1.1" - "$ua" - -A "$ua"
+  done
+  sleep 0.5
+  sed -E 's#\[[0-9]{2}/[A-Z][a-z]{2}/[0-9]{4}:[0-9]{2}:[0-9]{2}:[0-9]{2} \+0000\]#[TIME]#; s/ [0-9]+$/ MS/' \
+    "$lg/logs/extended_log" 2>/dev/null | tail -n +"$((skip + 1))" >"$lg/got" || true
+  if ! diff "$lg/want" "$lg/got" >"$lg/diff"; then
+    echo "extended_log: lines unlike Apache's (< Apache's, > written):"
+    sed 's/^/  | /' "$lg/diff"
+    failed=1
+  fi
+  want='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\+0000 198\.51\.100\.4$'
+  n=$(grep -cE "$want" "$lg/guest/guest_ip_log" 2>/dev/null || true)
+  if [ "$n" != 2 ] || [ "$(wc -l <"$lg/guest/guest_ip_log")" != 2 ]; then
+    echo "guest_ip_log: want two lines like $want, for /chat/guest/user with and without a query:"
+    sed 's/^/  | /' "$lg/guest/guest_ip_log" 2>/dev/null
+    failed=1
+  fi
+  # The chat's upstream is not running here, so nginx has something to say.
+  if ! grep -q 'connect() failed' "$lg/logs/error_log" 2>/dev/null; then
+    echo "error_log: no line for the chat upstream that refused"
+    failed=1
+  fi
+
+  # A rotation as logrotate makes one (rename, `create 664 www-data <group>`),
+  # then the example stanza's postrotate, run as written but for the
+  # container's name.
+  n=$(wc -l <"$lg/logs/extended_log")
+  docker exec "$server" sh -c 'cd /var/log/reactome && for f in extended_log error_log; do
+    mv $f $f-2026-12-05 && touch $f && chown 33:1001 $f && chmod 664 $f; done'
+  if ! sed -n '/^ *postrotate$/,/^ *endscript$/p' deploy/nginx/site-local-examples/logs/logrotate |
+    sed '1d;$d' | sed "s/websiteangular-nginx-1/$server/g" | sh >"$lg/postrotate" 2>&1; then
+    echo "the example's postrotate failed:"
+    sed 's/^/  | /' "$lg/postrotate"
+    failed=1
+  fi
+  ask 203.0.113.7 "$page" 'GET /content/detail/R-HSA-1456454 HTTP/1.1' - "$ua" - -A "$ua"
+  sleep 0.5
+  if [ "$(wc -l <"$lg/logs/extended_log-2026-12-05")" != "$n" ] || [ "$(wc -l <"$lg/logs/extended_log")" != 1 ]; then
+    echo "after the rotation, the new line went to the rotated file, or nowhere"
+    failed=1
+  fi
+  for f in extended_log error_log; do
+    got=$(stat -c '%u:%g %a' "$lg/logs/$f")
+    if [ "$got" != '33:1001 664' ]; then
+      echo "after the rotation, $f is $got, not 33:1001 664 as logrotate made it"
+      failed=1
+    fi
+  done
+
+  # %{ms}T from $request_time, for times a quick test cannot take: the map
+  # itself, its input moved to the query (one line, or the test is not testing
+  # what it says).
+  sed 's/^map \$request_time \$apache_request_ms {$/map $arg_t $apache_request_ms {/' \
+    deploy/nginx/common/logs.conf >"$lg/ms.conf"
+  if [ "$(diff deploy/nginx/common/logs.conf "$lg/ms.conf" | grep -c '^>')" != 1 ]; then
+    echo "logs.conf has no \`map \$request_time \$apache_request_ms {\` line to test"
+    return 1
+  fi
+  printf 'include /test/ms.conf;\nserver {\n  listen 127.0.0.1:8099;\n  location / { return 200 "$apache_request_ms"; }\n}\n' \
+    >"$lg/ms-server.conf"
+  local ms
+  ms=$(docker run -d --network none -v "$lg/ms.conf:/test/ms.conf:ro" \
+    -v "$lg/ms-server.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$ms")
+  for _ in $(seq 50); do
+    docker exec "$ms" curl -s -m 2 -o /dev/null http://127.0.0.1:8099/ 2>/dev/null && break
+    sleep 0.2
+  done
+  while read -r t want; do
+    got=$(docker exec "$ms" curl -s -m 2 "http://127.0.0.1:8099/?t=$t")
+    if [ "$got" != "$want" ]; then
+      echo "%{ms}T for $t s: $got, not $want"
+      failed=1
+    fi
+  done <<EOT
+0.000 0
+0.001 1
+0.027 27
+0.100 100
+1.234 1234
+10.005 10005
+123.000 123000
+EOT
+  return $failed
+}
+
+# With no log files named, nothing changes: the image's own access log goes to
+# the container's output in its own format, and no file is written.
+logs_unchanged() {
+  local image=$1
+  shift
+  local server got
+  server=$(docker run -d --network none "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$server" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/admin/probe 2>/dev/null && break
+    sleep 0.2
+  done
+  sleep 0.5
+  got=$(docker logs "$server" 2>/dev/null | grep -c '"GET /admin/probe HTTP/[0-9.]*" 403 [0-9]* "-" "curl/[^"]*" "-"$' || true)
+  if [ "$got" = 0 ]; then
+    echo "the container's output has no access line in the image's own format"
+    docker logs "$server" 2>&1 | tail -3
+    return 1
+  fi
+  got=$(docker exec "$server" find /var/log/reactome /var/log/reactome-guest-ip -type f)
+  if [ -n "$got" ]; then
+    echo "log files written with none named: $got"
+    return 1
+  fi
+}
+
+# dev.reactome.org on beta's host is only a front door (dev.conf, specs/035
+# T014): every request but ReactomeGSA's four calls (which go straight to this
+# host's Tomcat) goes to dev's own nginx on its loopback port, over TLS,
+# asked under dev's name in SNI and Host alike, with the reader's address (as
+# read from Cloudflare's header) in X-Forwarded-For and nothing a request chose.
+# Run for real, with no network: a stand-in for dev's nginx on that port,
+# answering with what it was sent, and a request arriving from a Cloudflare
+# address. With the stand-in gone, the name answers 502.
+front_door() {
+  local image=$1
+  shift
+  local conf=deploy/nginx/dev.conf port stub server got want
+  port=$(awk '/^upstream candidate \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  [ -n "$port" ] || { echo "no candidate upstream in $conf"; return 1; }
+  printf 'server {\n  listen 127.0.0.1:%s ssl;\n  ssl_certificate /stub/cert.pem;\n  ssl_certificate_key /stub/key.pem;\n  location / {\n    default_type text/plain;\n    return 200 "host=$host sni=$ssl_server_name fwd=$http_x_forwarded_for cf=$http_cf_connecting_ip uri=$request_uri";\n  }\n}\n' \
+    "$port" >"$work/stub-front-door.conf"
+  mkdir -p "$work/front-door"
+  cp "$work/cert.pem" "$work/key.pem" "$work/front-door/"
+  chmod 644 "$work/front-door/key.pem"
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-front-door.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$work/front-door:/stub:ro" nginx:alpine)
+  containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  want='host=dev.reactome.org sni=dev.reactome.org fwd=203.0.113.7 cf=203.0.113.7 uri=/content/toc?a=1'
+  for _ in $(seq 50); do
+    got=$(docker exec "$stub" curl -sk -m 5 --interface 173.245.48.1 --resolve dev.reactome.org:443:127.0.0.1 \
+      -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
+      'https://dev.reactome.org/content/toc?a=1' 2>/dev/null) && [ -n "$got" ] && break
+    sleep 0.2
+  done
+  if [ "$got" != "$want" ]; then
+    echo "dev's nginx was sent: ${got:-nothing}"
+    echo "             not: $want"
+    return 1
+  fi
+  # ReactomeGSA's calls never reach dev's nginx: here no Tomcat listens, so 502.
+  got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code}' --interface 173.245.48.1 \
+    --resolve dev.reactome.org:443:127.0.0.1 -X POST \
+    'https://dev.reactome.org/AnalysisService/import/form' 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "ReactomeGSA's import reached ${got:-nothing}, not this host's Tomcat (502 here)"
+    return 1
+  fi
+  docker exec "$stub" nginx -s stop
+  sleep 0.5
+  got=$(docker exec "$server" curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve dev.reactome.org:443:127.0.0.1 \
+    https://dev.reactome.org/ 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "with dev's nginx not running, the name answered ${got:-nothing}, not 502"
+    return 1
+  fi
+}
+
+# The candidate's automation rule (candidate.conf, specs/035 T013): the host
+# must not be indexed, so anything announcing itself as a program is refused,
+# except ReactomeGSA's four analysis calls, which reach the analysis service
+# with a Python client's user agent, as its workers send them, and MCP (not
+# running here, so nginx's 502 rather than its 403). Run for real, with no
+# network: stand-ins for the site and the analysis service on the candidate's
+# ports, each answering with its name.
+candidate_automation() {
+  local image=$1
+  shift
+  local conf=deploy/nginx/candidate.conf stub server failed=0 tls site analysis agent path want got
+  tls=$(tls_port "$conf")
+  site=$(awk '/^upstream site \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  analysis=$(awk '/^upstream analysis \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  printf 'server {\n  listen 127.0.0.1:%s;\n  location / { return 200 "site"; }\n}\nserver {\n  listen 127.0.0.1:%s;\n  location / { return 200 "analysis"; }\n}\n' \
+    "$site" "$analysis" >"$work/stub-automation.conf"
+  stub=$(docker run -d --network none -v "$work/stub-automation.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$stub")
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "dev.reactome.org:$tls:127.0.0.1" \
+      "https://dev.reactome.org:$tls/" 2>/dev/null && break
+    sleep 0.2
+  done
+  while read -r agent path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 -w ' %{http_code}' -A "$agent" \
+      --resolve "dev.reactome.org:$tls:127.0.0.1" "https://dev.reactome.org:$tls$path" | tr -d '\n')
+    case "$want" in
+      403 | 502) [[ "$got" == *" $want" ]] ;;
+      *) [ "$got" = "$want 200" ] ;;
+    esac || {
+      echo "$agent $path: $got, not $want"
+      failed=1
+    }
+  done <<EOT
+python-requests/2.32.3 /AnalysisService/identifiers/projection analysis
+python-requests/2.32.3 /AnalysisService/mapping/projection/ analysis
+python-requests/2.32.3 /AnalysisService/import/form analysis
+python-requests/2.32.3 /AnalysisService/download/MjAyNjEyMDgxMjAwMDBfMQ%3D%3D/result.json analysis
+python-requests/2.32.3 /AnalysisService/identifiers/ 403
+python-requests/2.32.3 /AnalysisService/identifiers/projection/x 403
+python-requests/2.32.3 /AnalysisService/download/T/result.json.gz 403
+python-requests/2.32.3 /analysisservice/import/form 403
+python-requests/2.32.3 /AnalysisService/Import/Form 403
+python-requests/2.32.3 /PathwayBrowser/ 403
+python-requests/2.32.3 /mcp 502
+Mozilla/5.0(compatible;Googlebot/2.1) / 403
+Mozilla/5.0(X11;Linux) / site
+Mozilla/5.0(X11;Linux) /AnalysisService/identifiers/ analysis
+EOT
+  # The redirects nginx makes itself name the reader's address, never the
+  # loopback port behind the front door, which no reader can reach.
+  while read -r path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code} %{redirect_url}' \
+      --resolve "dev.reactome.org:$tls:127.0.0.1" "https://dev.reactome.org:$tls$path")
+    if [ "$got" != "$want" ]; then
+      echo "$path: $got, not $want"
+      failed=1
+    fi
+  done <<EOT
+/chat 302 https://dev.reactome.org/chat/
+/download/ 302 https://dev.reactome.org/download-data
+EOT
+  return $failed
+}
+
 status=0
-for env in dev release production; do
+for env in dev release production candidate; do
   # Every certificate and key the configuration names, made under $work.
   mkdir -p "$work/$env"
   # (A configuration with no certificates is fine: nothing to stand in.)
@@ -422,6 +813,40 @@ for env in dev release production; do
       echo "ok   $env: /download/ is the download site's, at this address"
     else
       echo "FAIL $env: /download/ through the download site"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = production ]; then
+    if apache_logs "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: the server's log files, as Apache wrote them, and their rotation"
+    else
+      echo "FAIL $env: the server's log files"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+    if logs_unchanged "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: with no log files named, the access log is the container's output, as before"
+    else
+      echo "FAIL $env: with no log files named"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = dev ]; then
+    if front_door "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: dev.reactome.org goes to dev's nginx, under its name, with the reader's address"
+    else
+      echo "FAIL $env: dev.reactome.org's front door"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = candidate ]; then
+    if candidate_automation "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: automation refused, but for ReactomeGSA's four analysis calls and MCP"
+    else
+      echo "FAIL $env: the automation rule and its exemptions"
       sed 's/^/     /' "$work/out"
       status=1
     fi

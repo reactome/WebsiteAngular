@@ -1,4 +1,5 @@
 @use '@angular/material' as mat;
+@use '../shared/phone/phone' as phone;
 
 #container {
   position: absolute;
@@ -116,7 +117,9 @@
 
   .title {
     padding: 0 20px;
-    font: var(--mat-sys-headline-small);
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    line-height: 1.5rem;
     white-space: nowrap;
     text-overflow: ellipsis;
     overflow: hidden;
@@ -148,6 +151,18 @@
           state-layer-size: 36px,
         )
       );
+
+      // Its focus ring round the circle, over the bar, in the bar's own text
+      // colour: inside the circle, in the primary colour, it was the bar's
+      // colour beside the bar (spec 038, T011).
+      --mat-focus-indicator-border-color: light-dark(
+        var(--on-primary),
+        var(--on-primary-container)
+      );
+
+      ::ng-deep .mat-focus-indicator::before {
+        margin: -5px;
+      }
     }
 
     #dark-toggle {
@@ -203,6 +218,8 @@
   width: 100%;
   height: 100%;
   display: flex;
+  flex-direction: column;
+  gap: 16px;
   align-items: center;
   justify-content: center;
 
@@ -238,7 +255,7 @@
   }
 
   .hint {
-    font-size: 0.85em;
+    font-size: var(--pb-text-small, 0.75rem);
     opacity: 0.7;
   }
 }
@@ -249,6 +266,73 @@
 
 #bottom-panel {
   container: bottom-panel / size;
+}
+
+// A phone's bottom sheet (spec 034, T028): the handle with the pathway's name,
+// and under it the panel, which is then the container its sizes are read from.
+// On a desktop the body draws no box, and the panel is laid out as before.
+.sheet-body {
+  display: contents;
+}
+
+#bottom-panel.sheet {
+  container-type: normal;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  // The panel scrolls inside its body; the sheet itself is cut at its height,
+  // so at peek the selection's line under the handle is out of sight.
+  overflow: hidden;
+
+  > cr-sheet-summary {
+    flex: 0 0 auto;
+  }
+
+  > .sheet-body {
+    display: block;
+    flex: 1 1 auto;
+    min-height: 0;
+    container: bottom-panel / size;
+  }
+}
+
+// layout.ts's SHEET_PEEK_HEIGHT: all the sheet shows at peek.
+.sheet-header {
+  flex: 0 0 48px;
+  height: 48px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--outline-variant);
+  background: var(--surface);
+  color: var(--on-surface);
+  // The sheet's drag is the page's, not a scroll or the browser's own gesture.
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+
+.sheet-grip {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--on-surface-variant);
+  opacity: 0.6;
+}
+
+.sheet-title {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.25rem;
 }
 
 .custom-gutter {
@@ -479,12 +563,12 @@
   max-width: 80%;
 
   span:first-child {
-    font-size: 10px;
+    font-size: var(--pb-text-small, 0.75rem);
     height: 16px;
   }
 
   span:last-child {
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     height: 20px;
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -500,6 +584,46 @@
 
 #view {
   position: relative;
+}
+
+// A result that could not be loaded (spec 038): over the top of the view, where
+// it is seen, until it is dismissed or the result is asked for again.
+.result-failure {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 998;
+  width: max-content;
+  max-width: min(52ch, calc(100% - 32px));
+  background: var(--surface-container-high, var(--surface));
+  color: var(--on-surface);
+  border: 1px solid var(--outline-variant, var(--outline));
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+
+  .result-gone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 16px;
+    text-align: center;
+
+    p {
+      margin: 0;
+    }
+  }
+
+  .result-dismiss {
+    font: inherit;
+    padding: 6px 16px;
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--primary);
+    cursor: pointer;
+  }
 }
 
 .analysis-button-group {
@@ -574,6 +698,14 @@
 
     &:hover {
       background: color-mix(in oklch, currentColor 5%, var(--surface)) !important;
+    }
+
+    // A ring inside the pill, on its own background: outside it, the browser's
+    // ring fell on the group's grey edge and the bar, under 3:1 in the dark
+    // theme (spec 038, T011).
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -4px;
     }
 
     mat-icon {
@@ -680,7 +812,7 @@
   }
 }
 .beta {
-  font: var(--mat-sys-label-small);
+  font: var(--mat-sys-label-medium);
   color: var(--warn);
   background: var(--surface);
   border-radius: 10px;
@@ -749,21 +881,198 @@ cr-interactor-threshold {
   white-space: nowrap;
 }
 
-// Proposal: on a phone the top bar's controls scroll sideways rather than run
-// off the screen, and the title gives way to them.
-@media (max-width: 700px) {
-  .right-panel .top {
-    overflow-x: auto;
-    scrollbar-width: none;
-    gap: 8px;
+// A phone (spec 034, T023): one bar over the panels, in place of the toolbar,
+// whose pills and controls ran off the screen and scrolled sideways.
+@media (max-width: phone.$phone-width) {
+  #container {
+    // The drawer's layers are the page's own: the menus and tooltips, in the
+    // overlay above the page, stay above them too.
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
 
-    .title {
-      display: none;
+    > as-split {
+      flex: 1 1 auto;
+      min-height: 0;
+      height: auto;
+    }
+  }
+
+  .right-panel .top {
+    display: none;
+  }
+
+  // The sheet's handle has its own grip (T028): one is enough.
+  .divider.horizontal .grip {
+    display: none;
+  }
+
+  // The bar is over the panels, not in the column above the diagram.
+  .content {
+    max-height: 100%;
+  }
+
+  // DeltaSignal's panel, fixed to the screen below 900px, starts under the
+  // bar rather than over it, so the bar's menu can close it again.
+  .deltasignal-dropdown {
+    top: var(--top-bar-height);
+  }
+}
+
+.phone-bar {
+  flex: 0 0 var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  min-width: 0;
+  background: light-dark(var(--primary), var(--primary-container));
+  color: light-dark(var(--on-primary), var(--on-primary-container));
+
+  // Touch targets of 48px, over the 44px a finger needs.
+  .phone-bar-button {
+    flex: 0 0 auto;
+    @include mat.icon-button-overrides(
+      (
+        icon-color: light-dark(var(--on-primary), var(--on-primary-container)),
+        state-layer-size: 48px,
+      )
+    );
+  }
+}
+
+.phone-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+
+  > span {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .phone-title {
+    font: var(--mat-sys-title-medium);
+  }
+
+  // As the release's label on the desktop's bar: 85% keeps it above WCAG AA's
+  // 4.5:1 on the bar in both themes.
+  .phone-meta {
+    font: var(--mat-sys-body-small);
+    opacity: 0.85;
+    display: flex;
+
+    .phone-species {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
-    .top-left,
-    .top-right {
+    .phone-id {
       flex: 0 0 auto;
     }
+  }
+}
+
+// The hierarchy's drawer (spec 034, T025): from the left, over a scrim and the
+// bar, 336px or the screen less 54px, which leaves a strip of the diagram to
+// tap. Closed, it is not displayed, so nothing in it is reached or revealed.
+.drawer-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1001;
+  // As the site's drawers' backdrop.
+  background: rgb(0 0 0 / 32%);
+  display: none;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    display 200ms allow-discrete;
+
+  &.open {
+    display: block;
+    opacity: 1;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+.drawer {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: min(336px, 100% - 54px);
+  z-index: 1002;
+  flex-direction: column;
+  background: var(--surface);
+  box-shadow: 0 0 24px color-mix(in srgb, var(--shadow) 30%, transparent);
+  display: none;
+  transform: translateX(-100%);
+  transition:
+    transform 200ms ease-out,
+    display 200ms allow-discrete;
+
+  &.open {
+    display: flex;
+    transform: none;
+
+    @starting-style {
+      transform: translateX(-100%);
+    }
+  }
+
+  .left-panel {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+  }
+
+  // The species and Overlay row inside the drawer's width, 266px on the
+  // narrowest phone: narrower icons, and the names giving way.
+  .species,
+  .interactor,
+  .species-content,
+  .overlay-content {
+    min-width: 0;
+  }
+
+  .species-interactor-container .custom-icon {
+    width: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer,
+  .drawer-scrim {
+    transition: none;
+  }
+}
+
+// The drawer's name and close button, in the bar's colours, the bar's height.
+.drawer-head {
+  flex: 0 0 var(--top-bar-height);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 0 16px;
+  background: light-dark(var(--primary), var(--primary-container));
+  color: light-dark(var(--on-primary), var(--on-primary-container));
+
+  h2 {
+    margin: 0;
+    font: var(--mat-sys-title-medium);
+  }
+
+  button {
+    @include mat.icon-button-overrides(
+      (
+        icon-color: light-dark(var(--on-primary), var(--on-primary-container)),
+        state-layer-size: 48px,
+      )
+    );
   }
 }

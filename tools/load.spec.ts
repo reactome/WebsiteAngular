@@ -28,6 +28,11 @@ const SERVICES = [
   'contract',
   'home-background',
   'orcid-stub',
+  'phone',
+  'icons',
+  'har-check',
+  'app-icons',
+  'site-head',
 ];
 
 /**
@@ -52,6 +57,9 @@ const RUN_ON_LOAD = new Set([
   'tools/content-node/snapshot-schema',
   'tools/content-node/snapshot-tika-magic',
   'tools/content-node/snapshot-upper-case',
+  'tools/app-icons/generate',
+  'tools/phone/measure-weight',
+  'tools/release-check/smoke',
   'tools/render/render',
 ]);
 

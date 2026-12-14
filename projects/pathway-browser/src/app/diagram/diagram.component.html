@@ -10,12 +10,12 @@
   (keydown.-)="zoomOut()"
 >
   <!-- Suppress the browser's own menu so the diagram's can take its place. -->
-  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="$event.preventDefault()"></div>
+  <div id="cytoscape" #cytoscape [class.pointer]="hovering()" (contextmenu)="onContextMenu($event)"></div>
 
   <cr-flag-banner [notice]="notice()" />
 
   @if (loadFailed() && reportFailure()) {
-    <p class="diagram-error" role="alert">This diagram could not be shown. Please try again later.</p>
+    <p class="diagram-error" role="alert">{{ failureSentence }}</p>
   }
 
   <!-- Loaded on the first right-click: its tabs and trees are most of the
@@ -98,7 +98,7 @@
                thumbnail to navigate and finding it inert (#135). -->
           <div class="thumbnail" role="presentation" (pointerdown)="onThumbnailPointerDown($event)">
             <!-- eslint-disable-next-line @angular-eslint/template/prefer-ngsrc -- a data URL drawn here from the diagram, which ngSrc refuses -->
-            <img [src]="thumbnailImg()" #thumbnail (load)="thumbnailLoaded()" draggable="false" />
+            <img [src]="thumbnailImg()" #thumbnail (load)="thumbnailLoaded()" draggable="false" alt="" />
             <svg class="overlay" [attr.viewBox]="thumbnailViewBox()">
               <mask id="viewportMask" mask-type="luminance">
                 <rect [attr.width]="thumbnailSize().width" [attr.height]="thumbnailSize().height" fill="white"></rect>
@@ -136,7 +136,13 @@
         }
       </div>
 
-      <div id="legend" #legend></div>
+      <!-- What the details panel's Legend tab moves on a phone (spec 034, T026):
+           the legend's parent, as cytoscape gives up drawing a graph whose
+           container is taken from its parent. Boxless, so the legend lays out
+           as the container's own child. -->
+      <div class="legend-place" #legendPlace>
+        <div id="legend" #legend></div>
+      </div>
     </div>
   </div>
 
@@ -151,7 +157,7 @@
           (input)="zoom($event)"
           matTooltip="Zoom"
         >
-          <input matSliderThumb [value]="controlZoom()" />
+          <input matSliderThumb [value]="controlZoom()" aria-label="Zoom" />
         </mat-slider>
       </div>
     </div>
@@ -254,6 +260,10 @@
       </g>
     </svg>
   </div>
+  <!-- On a phone, in place of the controls above (spec 034, FR-021). -->
+  <cr-fit-button (fit)="fitScreen()" />
+  <!-- Once, on a phone (spec 034, FR-023). -->
+  <cr-touch-hint />
 
   <!--  <form id="controls">-->
   <!--    <button mat-raised-button (click)="updateStyle()">Update Style</button>-->

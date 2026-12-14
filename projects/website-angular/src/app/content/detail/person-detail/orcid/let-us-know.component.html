@@ -1,0 +1,54 @@
+<dialog #dialog class="orcid-dialog orcid-let-us-know" aria-labelledby="orcid-let-us-know-title" (cancel)="close()">
+  <h2 id="orcid-let-us-know-title">
+    Please share your ORCID iD with us. One of our curators will add it to your Person record; it will appear after the
+    next release.
+  </h2>
+  @if (outcome() === 'sent') {
+    <p class="orcid-let-us-know-sent" role="status">Thank you for contacting us. We will get back to you shortly.</p>
+    <div class="orcid-dialog-actions">
+      <button mat-flat-button type="button" (click)="close()">Close</button>
+    </div>
+  } @else {
+    <form class="orcid-let-us-know-form" (ngSubmit)="send()" #form="ngForm">
+      <label>
+        Name
+        <input name="contactName" [ngModel]="contactName()" (ngModelChange)="contactName.set($event)" />
+      </label>
+      <label>
+        E-mail address
+        <input
+          name="mailAddress"
+          type="email"
+          required
+          email
+          [ngModel]="mailAddress()"
+          (ngModelChange)="mailAddress.set($event)"
+        />
+      </label>
+      <label>
+        Subject
+        <input name="subject" [value]="SUBJECT" readonly />
+      </label>
+      <label>
+        Message
+        <textarea
+          name="message"
+          rows="5"
+          required
+          [ngModel]="message()"
+          (ngModelChange)="message.set($event)"
+        ></textarea>
+      </label>
+      <div #widget class="orcid-let-us-know-widget"></div>
+      @if (outcome() === 'failed') {
+        <p class="orcid-error" role="alert">
+          Your message could not be sent. Please try again, or write to the help desk.
+        </p>
+      }
+      <div class="orcid-dialog-actions">
+        <button mat-button type="button" (click)="close()">Cancel</button>
+        <button mat-flat-button type="submit" [disabled]="!form.valid || !token() || sending()">Send</button>
+      </div>
+    </form>
+  }
+</dialog>

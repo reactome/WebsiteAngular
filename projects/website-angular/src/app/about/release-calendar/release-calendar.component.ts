@@ -7,6 +7,8 @@ import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { ContentService } from '../../../services/content.service';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
+import { classifyThirdPartyFailure, type FailureClass } from '../../../utils/failure';
 
 interface Release {
   version: number;
@@ -67,7 +69,13 @@ const CSV_URL =
 
 @Component({
   selector: 'app-release-calendar',
-  imports: [PageHeaderComponent, PageLayoutComponent, RouterLink, NgTemplateOutlet],
+  imports: [
+    PageHeaderComponent,
+    PageLayoutComponent,
+    RouterLink,
+    NgTemplateOutlet,
+    StateMessageComponent,
+  ],
   templateUrl: './release-calendar.component.html',
   styleUrl: './release-calendar.component.scss',
 })
@@ -80,10 +88,18 @@ export class ReleaseCalendarComponent implements OnInit {
   private cdr = inject(ChangeDetectorRef);
   yearGroups: YearGroup[] = [];
   loading = true;
-  error = false;
+  /** Why the calendar could not be read; the sheet is a third party's. */
+  failure: FailureClass | undefined;
   latestVersion = 0;
 
   ngOnInit() {
+    this.load();
+  }
+
+  /** Reads the calendar, again when the reader presses Try again. */
+  load() {
+    this.loading = true;
+    this.failure = undefined;
     // The announcements are a nicety: if that request fails the calendar still
     // renders, with no cards claiming to be links.
     forkJoin({
@@ -95,8 +111,8 @@ export class ReleaseCalendarComponent implements OnInit {
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.error = true;
+      error: (error: unknown) => {
+        this.failure = classifyThirdPartyFailure(error);
         this.loading = false;
         this.cdr.markForCheck();
       },

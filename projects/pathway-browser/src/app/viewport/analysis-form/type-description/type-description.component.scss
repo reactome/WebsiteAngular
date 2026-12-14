@@ -1,0 +1,58 @@
+// Above phone width neither the host nor the wrapper is a box: the projected
+// description lays out in the header as it did before this component.
+:host,
+.full {
+  display: contents;
+}
+
+// At phone width a box of its own, so the button's aria-controls names an
+// element in the accessibility tree (a display: contents one may not be).
+.full.phone {
+  display: block;
+}
+
+.full.closed {
+  display: none;
+}
+
+.summary {
+  margin: 4px 0 0;
+  color: var(--on-surface);
+  font: var(--mat-sys-body-medium);
+}
+
+// A finger's target, read as a link-like control under the text.
+.more {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  margin-inline-start: -4px;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: -2px;
+  }
+}
+
+// A chevron drawn in CSS (no icon to add to the font): down when closed, up
+// when open, as the phone sections of the description tab have it.
+.chevron {
+  width: 7px;
+  height: 7px;
+  margin-bottom: 4px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+
+  [aria-expanded='true'] > & {
+    margin-bottom: -4px;
+    transform: rotate(-135deg);
+  }
+}

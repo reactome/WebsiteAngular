@@ -8,7 +8,7 @@
  * URL depends on `CONTENT_SERVICE` or a literal `/ContentService`.
  *
  * It follows a URL through a variable, a class property, or a `this.x = …`
- * set in the file. It does not follow a URL a method of the class builds
+ * or `x = …` set in the file. It does not follow a URL a method of the class builds
  * (`this.url(p)`), one from a helper in another file, or a client called
  * through another name (`const c = this.http`): none of these is in the
  * source today (checked independently in the review of #542). A call written
@@ -97,7 +97,7 @@ function reachesContent(
   return reaches;
 }
 
-/** The value given a variable, property or parameter default named `name`, or a `this.name = …`, if any. */
+/** The value given a variable, property or parameter default named `name`, or a `this.name = …` or `name = …`, if any. */
 function findDeclaration(sourceFile: ts.SourceFile, name: string): ts.Expression | undefined {
   let found: ts.Expression | undefined;
   const visit = (node: ts.Node): void => {
@@ -111,9 +111,11 @@ function findDeclaration(sourceFile: ts.SourceFile, name: string): ts.Expression
     else if (
       ts.isBinaryExpression(node) &&
       node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
-      ts.isPropertyAccessExpression(node.left) &&
-      node.left.expression.kind === ts.SyntaxKind.ThisKeyword &&
-      node.left.name.text === name
+      ((ts.isPropertyAccessExpression(node.left) &&
+        node.left.expression.kind === ts.SyntaxKind.ThisKeyword &&
+        node.left.name.text === name) ||
+        // A variable declared bare and set after (`let url; … url = this._STATIC_URL`).
+        (ts.isIdentifier(node.left) && node.left.text === name))
     )
       found = node.right;
     else ts.forEachChild(node, visit);

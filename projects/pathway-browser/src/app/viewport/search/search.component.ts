@@ -7,6 +7,7 @@ import {
   inject,
   input,
   linkedSignal,
+  output,
   signal,
   viewChild,
   WritableSignal,
@@ -81,6 +82,13 @@ export class SearchComponent {
   private cdr: ChangeDetectorRef = inject(ChangeDetectorRef);
 
   readonly searchText = signal('');
+
+  /**
+   * A result chosen: one in the current pathway, now selected in its diagram,
+   * or a pathway to see one in. The phone's drawer closes on it (spec 034,
+   * T025); a result found elsewhere first lists its pathways, and leaves it open.
+   */
+  readonly chosen = output<void>();
   readonly hasFocus = signal<boolean>(false);
 
   readonly inputBox = viewChild.required<ElementRef<HTMLDivElement>>('inputBox');
@@ -382,6 +390,7 @@ export class SearchComponent {
   selectAndSetPathway(pathwayId: string) {
     this.state.select.set(this.selectedResult()?.stId || null);
     this.state.pathwayId.set(pathwayId);
+    this.chosen.emit();
   }
 
   readonly entryHeight = input(24);
@@ -405,6 +414,7 @@ export class SearchComponent {
   toggleSelection(entry: Entry | undefined) {
     if (entry) this.selectedResult.update((current) => (current === entry ? undefined : entry));
     this.state.select.set(this.selectedResult()?.stId || null);
+    if (this.selectedResult() && this.currentScopeName() === 'local') this.chosen.emit();
   }
 
   handleSearchError(scope: Scope, error: HttpErrorResponse) {

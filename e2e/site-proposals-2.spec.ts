@@ -32,6 +32,10 @@ test.describe('The table of contents', () => {
     await more.click();
     await expect(authors.locator('.person-link')).toHaveCount(3 + hidden);
     await expect(more).toHaveCount(0);
+    // And folded again: "less" puts the list back to three names.
+    await authors.getByRole('button', { name: 'less', exact: true }).click();
+    await expect(authors.locator('.person-link')).toHaveCount(3);
+    await expect(authors.getByRole('button', { name: /^\+ \d+ more$/ })).toHaveCount(1);
   });
 
   test('shows every name while searching, so a name searched for is not hidden', async ({
@@ -61,11 +65,14 @@ test.describe('On a phone', () => {
   });
 
   test('Cite Us steps aside while scrolling down and returns on scrolling up', async ({ page }) => {
-    // It sat over a line of every page.
-    await page.goto('/content/detail/R-HSA-69488');
+    // It sat over a line of every page. Not a detail page's, where on a phone
+    // the dock's Cite takes its place (spec 034, T022; phone-dock.spec.ts).
+    await page.goto('/about/license');
     const cite = page.getByRole('button', { name: 'Cite Us' });
     await expect(cite).toBeVisible({ timeout: LOAD });
-    await expect(page.locator('.divider-name-container').first()).toBeVisible({ timeout: LOAD });
+    await expect(page.locator('app-page-layout h1, app-page-layout h2').first()).toBeVisible({
+      timeout: LOAD,
+    });
     await page.mouse.wheel(0, 600);
     await expect(cite).toHaveClass(/tucked/);
     await expect(cite).toHaveCSS('opacity', '0');
@@ -80,6 +87,10 @@ test.describe('On a phone', () => {
     // In a column the width of "Overview", "External Reference" broke a word to a
     // line and ran into its values; gene names were "TP53,P53".
     await page.goto('/content/detail/R-HSA-69488');
+    // A closed section on a phone (spec 034, T019): opened, as a reader would.
+    const section = page.getByRole('button', { name: 'External Reference', exact: true });
+    await section.click({ timeout: LOAD });
+    await expect(section).toHaveAttribute('aria-expanded', 'true');
     const row = page
       .locator('cr-external-reference .row')
       .filter({ has: page.locator('.label-container', { hasText: /^\s*Gene Names\s*$/ }) });

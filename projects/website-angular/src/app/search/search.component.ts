@@ -1,5 +1,6 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../utils/page-title';
+import { isTypingTarget } from '../../utils/typing-target';
 import {
   SearchResult,
   SearchEntry,
@@ -42,7 +43,34 @@ import { ChallengeWidget, renderWidget } from './answer/turnstile';
 /** Our own route: ContentService's /contact takes only an hCaptcha token. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
+import { BestMatchComponent } from './best-match/best-match.component';
+import { bestMatchOf } from './best-match/best-match';
 import { AskAiRequest, type AskNow } from './answer/ask-ai';
+import { PhoneService } from '../../../../pathway-browser/src/app/shared/phone/phone';
+import { StateMessageComponent } from '../shared/state-message/state-message.component';
+import { stillWaiting } from '../shared/state-message/still-waiting';
+import { classifyFailure } from '../../utils/failure';
+
+/**
+ * Why a search could not be answered, as the page says it
+ * (specs/038-site-quality/contracts/messages.md): a wait the reader can sit
+ * out, or the service's own fault. A search names no object, so a 404 is not
+ * "not found", and the query is not data the reader submitted to be read.
+ */
+type SearchFailure = 'unavailable' | 'slow' | 'failed';
+
+export function searchFailureOf(error: unknown): SearchFailure {
+  const failure = classifyFailure(error);
+  return failure === 'unavailable' || failure === 'slow' ? failure : 'failed';
+}
+
+/** One kind of filter in the phone's second row of chips. */
+export interface FilterChipGroup {
+  /** Its query parameter, as `toggleFacet` takes it. */
+  category: keyof SearchFilters;
+  label: string;
+  items: NamedFacetCount[];
+}
 
 @Component({
   selector: 'app-search',
@@ -57,9 +85,12 @@ import { AskAiRequest, type AskNow } from './answer/ask-ai';
     MatIcon,
     MatTooltip,
     SearchAnswerComponent,
+    BestMatchComponent,
+    StateMessageComponent,
   ],
   templateUrl: './search.component.html',
   styleUrl: './search.component.scss',
+  host: { '(document:keydown.escape)': 'onEscape($event)' },
 })
 export class SearchComponent implements OnInit, OnDestroy {
   private icons = inject(IconService);
@@ -78,11 +109,17 @@ export class SearchComponent implements OnInit, OnDestroy {
   // this component rather than a refactor.
   private cdr = inject(ChangeDetectorRef);
   private askAiRequest = inject(AskAiRequest);
+  /**
+   * A phone (spec 034, FR-011): the filters are two rows of chips above the
+   * results instead of the drawer, and each result a compact row.
+   */
+  readonly isPhone = inject(PhoneService).isPhone;
 
   // Optional: the container is drawn only on the no-results form, inside an
   // @if. It was declared `!`, which the query migration read as "required",
   // and a required query throws (NG0951) wherever the form is not shown.
   readonly captchaContainer = viewChild<ElementRef<HTMLDivElement>>('captchaContainer');
+  private readonly searchBar = viewChild.required<SearchBarComponent>('searchBar');
 
   captchaToken: string | null = null;
   private challenge: ChallengeWidget | undefined;
@@ -126,9 +163,32 @@ export class SearchComponent implements OnInit, OnDestroy {
   }
   suggestedTerms: string[] = [];
   results: ShownResult | null = null;
+  /** The gene or protein the query names exactly, on the first page of results (spec 034, FR-012). */
+  bestMatch: SearchEntry | undefined;
   facets: FacetResponse | null = null;
-  loading = false;
-  error = '';
+  /**
+   * The filters the results on show were found with: the address's change at
+   * once, and the results only when the next search answers.
+   */
+  private shownFilters: SearchFilters | null = null;
+  /**
+   * A signal behind the plain field the rest of the component uses, so that
+   * the wait can be timed: loading long enough for a reader to wonder, the page
+   * says it is still working.
+   */
+  private readonly searching = signal(false);
+  get loading(): boolean {
+    return this.searching();
+  }
+  set loading(value: boolean) {
+    this.searching.set(value);
+  }
+  readonly stillWaiting = stillWaiting(this.searching);
+  /**
+   * The search could not be answered: never "no results", and never the report
+   * form, which is for what Reactome lacks rather than an outage (research R6).
+   */
+  failure: SearchFailure | null = null;
   hasNoResults = false;
   formSubmitted = false;
   /** The help-desk message could not be sent; the form stays, with what was written. */
@@ -160,6 +220,45 @@ export class SearchComponent implements OnInit, OnDestroy {
   // component scss — see the .filters-toggle-btn / .facet-sidebar
   // @media (max-width: 1024px) block).
   filtersVisible = typeof window === 'undefined' || window.innerWidth > 1024;
+
+  private readonly filtersToggle = viewChild<ElementRef<HTMLButtonElement>>('filtersToggle');
+  private readonly filtersClose = viewChild<ElementRef<HTMLButtonElement>>('filtersClose');
+
+  /** Whether the filters are a drawer over the results (the scss's 1024px). */
+  private filtersAreDrawer(): boolean {
+    return typeof window !== 'undefined' && window.matchMedia('(max-width: 1024px)').matches;
+  }
+
+  toggleFilters() {
+    if (this.filtersVisible) {
+      this.closeFilters();
+      return;
+    }
+    this.filtersVisible = true;
+    // Into the drawer, at its close button, once it is drawn: the drawer
+    // covers the page, so the reader's place is in it.
+    if (this.filtersAreDrawer()) {
+      setTimeout(() => this.filtersClose()?.nativeElement.focus());
+    }
+  }
+
+  /** Closes the drawer and gives focus back to the button that opened it. */
+  closeFilters() {
+    this.filtersVisible = false;
+    setTimeout(() => this.filtersToggle()?.nativeElement.focus());
+  }
+
+  /**
+   * Escape closes the drawer; on a wide screen the filters are the page's own
+   * column, and stay. Not while typing: Escape in the search box is the box's.
+   */
+  onEscape(event: Event) {
+    if (isTypingTarget(event.target)) return;
+    // Not on a phone, which has no drawer: one left open at a wider width is hidden.
+    if (this.filtersVisible && this.filtersAreDrawer() && !this.isPhone()) {
+      this.closeFilters();
+    }
+  }
 
   collapsedFacets: Record<string, boolean> = {};
   collapsedGroups: Record<string, boolean> = {};
@@ -254,8 +353,9 @@ export class SearchComponent implements OnInit, OnDestroy {
     this.cancelSearchRequests();
     this.searchSubmitted = false;
     this.loading = false;
-    this.error = '';
+    this.failure = null;
     this.results = null;
+    this.shownFilters = null;
     this.facets = null;
     this.hasNoResults = false;
     this.pagesFailed = false;
@@ -267,7 +367,9 @@ export class SearchComponent implements OnInit, OnDestroy {
   /** Whether the answer panel is on the page. */
   get showsAnswer(): boolean {
     if (!this.query || !this.searchSubmitted) return false;
-    return !this.hasNoResults || this.answerAskedFor === this.query.trim();
+    // A failed search has no results below to be "ready now"; only the
+    // sparkle's own request keeps the answer then.
+    return (!this.hasNoResults && !this.failure) || this.answerAskedFor === this.query.trim();
   }
 
   ngOnInit(): void {
@@ -401,10 +503,26 @@ export class SearchComponent implements OnInit, OnDestroy {
     });
   }
 
+  /** The no-results message's "Search syntax help": the bar's own table, opened. */
+  openSyntaxHelp(): void {
+    this.searchBar().openSyntaxHelp();
+  }
+
+  /** "Try again" on a failed search: asks again in place, without a reload. */
+  retrySearch(): void {
+    this.doSearch();
+    this.cdr.markForCheck();
+  }
+
   private doSearch(): void {
     this.cancelSearchRequests();
+    // The query the results answer: the box may change before they arrive.
+    const query = this.query;
+    // The first failure of this search's requests, the results' before the
+    // filters': what the page says went wrong.
+    let failed: SearchFailure | undefined;
     this.loading = true;
-    this.error = '';
+    this.failure = null;
     this.hasNoResults = false;
     // A new search shows a new help form, if any.
     this.formSubmitted = false;
@@ -414,11 +532,22 @@ export class SearchComponent implements OnInit, OnDestroy {
 
     this.searchSub = forkJoin({
       results: this.searchService
-        .search(this.query, this.filters, this.currentPage, this.pageSize)
-        .pipe(catchError((err) => this.handleSearchError(err))),
-      facets: this.searchService
-        .getFacets(this.query, this.filters)
-        .pipe(catchError(() => of(null))),
+        // Grouped, the first page always: each type pages itself below. A
+        // later page of the whole search held only the larger types' rest,
+        // each shown again under its heading, the same count beside it (#1273).
+        .search(this.query, this.filters, this.grouped ? 0 : this.currentPage, this.pageSize)
+        .pipe(
+          catchError((err: unknown) => {
+            if (!meansNoEntries(err)) failed = searchFailureOf(err);
+            return this.handleSearchError(err);
+          })
+        ),
+      facets: this.searchService.getFacets(this.query, this.filters).pipe(
+        catchError((err: unknown) => {
+          failed ??= searchFailureOf(err);
+          return of(null);
+        })
+      ),
       pages: this.siteSearch.search(this.query).pipe(
         map((hits) => ({ hits, failed: false })),
         catchError(() => of({ hits: [] as SitePageHit[], failed: true }))
@@ -426,10 +555,11 @@ export class SearchComponent implements OnInit, OnDestroy {
     }).subscribe({
       next: ({ results, facets, pages: { hits: pages, failed: pagesFailed } }) => {
         this.pagesFailed = pagesFailed;
-        // If either API call failed, show error
+        // If either API call failed, say why
         if (!results || !facets) {
-          this.error = 'An error occurred while searching. Please try again.';
+          this.failure = failed ?? 'failed';
           this.results = null;
+          this.shownFilters = null;
           this.facets = null;
           this.hasNoResults = false;
         } else {
@@ -530,13 +660,15 @@ export class SearchComponent implements OnInit, OnDestroy {
           // out biology when the user selected a Pages-only filter.
           res.numberOfMatches = (selectedCats.length ? 0 : biologyTotal) + visiblePages.length;
           this.results = res;
+          this.bestMatch = this.currentPage === 0 ? bestMatchOf(query, res.results) : undefined;
+          this.shownFilters = this.filters;
           this.facets = facets;
           this.totalPages = this.totalPages = Math.max(
             ...results.results.map((group) => Math.ceil((group.entriesCount || 0) / this.pageSize)),
             0
           );
           this.hasNoResults = ((results as SearchResult).numberOfMatches || 0) === 0;
-          this.error = '';
+          this.failure = null;
 
           // Reset per-group pagination state
           this.groupPages = {};
@@ -560,9 +692,10 @@ export class SearchComponent implements OnInit, OnDestroy {
       },
       error: (err) => {
         console.error('Search error:', err);
-        this.error = 'An error occurred while searching. Please try again.';
+        this.failure = searchFailureOf(err);
         this.hasNoResults = false;
         this.results = null;
+        this.shownFilters = null;
         this.facets = null;
         this.loading = false;
         this.cdr.markForCheck();
@@ -572,7 +705,7 @@ export class SearchComponent implements OnInit, OnDestroy {
 
   private handleSearchError(err: unknown): Observable<SearchResult | null> {
     // Check if this is a 404 with "No entries found" message
-    if (isRecord(err) && err['status'] === 404 && saysNoEntries(err['error'])) {
+    if (meansNoEntries(err)) {
       // Return empty results instead of throwing error
       return of({
         results: [],
@@ -664,7 +797,7 @@ export class SearchComponent implements OnInit, OnDestroy {
     return getSubjectIcon(entry.exactType || entry.type);
   }
 
-  iconSvgUrl(entry: SearchEntry): string {
+  iconSvgUrl(entry: SearchEntry): string | null {
     // `id` is the stId, never highlighted: a search for the id itself wraps
     // `stId` in markup.
     return this.icons.iconUrl(entry.id);
@@ -772,6 +905,72 @@ export class SearchComponent implements OnInit, OnDestroy {
     );
   }
 
+  /**
+   * The phone's chips are drawn: whenever there are facets to offer. Without
+   * them (no results, an error) the row of chosen filters stays, so each can
+   * still be taken off.
+   */
+  get showsChips(): boolean {
+    return this.isPhone() && !this.hasNoResults && !!this.shownFacets;
+  }
+
+  /** The phone's first row: a chip per type, with its count. */
+  get typeChips(): NamedFacetCount[] {
+    return this.getFacetItems(this.shownFacets?.typeFacet);
+  }
+
+  /**
+   * "All"'s count: the matches the page would show with no type chosen, under
+   * the other filters -- the website's pages among them, which are no type.
+   *
+   * With no type chosen that is the search's own total. With one chosen, the
+   * types' counts still give the entries of every type: the content service
+   * counts each type without the type filter (Solr's tagged filter), and each
+   * entry has one type. The pages are added as the search adds them: none
+   * under another biology filter, only the chosen categories' under a Pages
+   * filter, which leaves out the entries. With nothing searched, the whole
+   * database's types.
+   */
+  get allTypesCount(): number {
+    const everyType = [
+      ...(this.shownFacets?.typeFacet?.selected ?? []),
+      ...(this.shownFacets?.typeFacet?.available ?? []),
+    ].reduce((sum, item) => sum + item.count, 0);
+    if (this.browsing || !this.results) return everyType;
+    // Read by the filters of the results on show, until the next answer.
+    const filters = this.shownFilters ?? this.filters;
+    if (!filters.types?.length) return this.results.numberOfMatches;
+    const { species, compartments, keywords, pageCategories = [] } = filters;
+    const otherBiologyFilter = !!(species?.length || compartments?.length || keywords?.length);
+    const pages = otherBiologyFilter
+      ? 0
+      : this.pageCategoryCounts
+          .filter((item) => !pageCategories.length || pageCategories.includes(item.name))
+          .reduce((sum, item) => sum + item.count, 0);
+    return (pageCategories.length ? 0 : everyType) + pages;
+  }
+
+  /** The phone's second row: every other filter, in the order the sidebar has them. */
+  get filterChipGroups(): FilterChipGroup[] {
+    const facets = this.shownFacets;
+    const groups: FilterChipGroup[] = [
+      { category: 'species', label: 'Species', items: this.getFacetItems(facets?.speciesFacet) },
+      {
+        category: 'compartments',
+        label: 'Compartments',
+        items: this.getFacetItems(facets?.compartmentFacet),
+      },
+      { category: 'pageCategories', label: 'Pages', items: this.pageCategoryCounts },
+      { category: 'keywords', label: 'Keywords', items: this.getFacetItems(facets?.keywordFacet) },
+    ];
+    return groups.filter((group) => group.items.length);
+  }
+
+  /** Drops every value of one filter: the type row's "All". */
+  clearFacet(category: keyof SearchFilters): void {
+    this.updateQueryParams({ [category]: null, page: null });
+  }
+
   getActiveFilters(): { category: string; label: string; value: string }[] {
     const active: { category: string; label: string; value: string }[] = [];
     const labels: Record<string, string> = {
@@ -803,6 +1002,8 @@ export class SearchComponent implements OnInit, OnDestroy {
     const id = entry.id || entry.stId;
     if (entry.exactType === 'Interactor') return '/content/detail/interactor/' + id;
     if (entry.exactType === 'Icon') return '/content/detail/icon/' + id;
+    // A person's own page, with their ORCID sign-in and claims, not the general one.
+    if (entry.exactType === 'Person') return '/content/detail/person/' + id;
     return '/content/detail/' + id;
   }
 
@@ -953,6 +1154,11 @@ function paramValues(params: Params, key: string): string | string[] | undefined
 }
 
 /** The content service's 404 for a search with no results: its first message says so. */
+/** The search service's 404 for a query that matched nothing: an answer, not a failure. */
+function meansNoEntries(err: unknown): boolean {
+  return isRecord(err) && err['status'] === 404 && saysNoEntries(err['error']);
+}
+
 function saysNoEntries(body: unknown): boolean {
   const messages = isRecord(body) ? body['messages'] : undefined;
   const first: unknown = Array.isArray(messages) ? messages[0] : undefined;

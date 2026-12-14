@@ -65,12 +65,12 @@ cr-diagram {
   font: var(--mat-sys-body-large);
 }
 
-// The icon fonts' class rules. The loader puts the @font-face rules in the page
-// (a shadow root ignores @font-face), but Google's class rules come in the same
-// stylesheet, and those do not reach in here: without them an icon is its name
+// The icon font's class rule. The loader puts the @font-face rule in the page
+// (a shadow root ignores @font-face), but Google's class rule comes in the same
+// stylesheet, and that does not reach in here: without it an icon is its name
 // in plain text.
-.material-icons,
 .material-symbols-rounded {
+  font-family: 'Material Symbols Rounded';
   font-weight: normal;
   font-style: normal;
   font-size: 24px;
@@ -84,9 +84,8 @@ cr-diagram {
   -webkit-font-smoothing: antialiased;
   font-feature-settings: 'liga';
 }
-.material-icons {
-  font-family: 'Material Icons';
-}
-.material-symbols-rounded {
-  font-family: 'Material Symbols Rounded';
+
+// A <mat-icon> without a fontSet drawn filled, as on the site (src/styles.scss).
+:where(.icon-filled) {
+  font-variation-settings: 'FILL' 1;
 }

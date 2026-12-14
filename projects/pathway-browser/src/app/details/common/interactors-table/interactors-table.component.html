@@ -1,68 +1,106 @@
-<div class="table-container" tabindex="0">
-  <mat-table [dataSource]="rows()!">
-    <!-- Gene Name Column -->
-    <ng-container matColumnDef="geneName">
-      <mat-header-cell *matHeaderCellDef>Gene name</mat-header-cell>
-      <mat-cell *matCellDef="let element">{{ element.finalGeneName }}</mat-cell>
-    </ng-container>
+@if (isPhone()) {
+  <!-- At phone width (spec 034, FR-016): a card for each interactor, the first
+       few, with every column of the desktop's table in it. -->
+  <div class="phone-list">
+    <cr-filter-chips [chips]="chips()" label="Filter interactors" [(selected)]="chip" />
+    <ul class="cards">
+      @for (element of filtered().slice(0, shown()); track element.dbId) {
+        <li class="card interactor-card">
+          <span class="card-title">{{ element.finalGeneName }}</span>
+          <span class="card-facts">
+            <a [href]="element.url" target="_blank">{{ element.formattedIdentifier }}</a>
+            @if (element.speciesName) {
+              <span class="species">{{ element.speciesName }}</span>
+            }
+          </span>
+          <span class="card-facts">
+            @if (element.entitiesCount > 0) {
+              <a
+                class="entities"
+                [href]="`${CONTENT_QUERY}?q=${element.identifier}&species=Homo+sapiens&types=Protein&cluster=true`"
+                >Reactome entities: {{ element.entitiesCount }}</a
+              >
+            } @else {
+              <span class="entities">Reactome entities: 0</span>
+            }
+            <a class="evidence" [href]="element.evidenceURL" target="_blank">Evidence: {{ element.evidenceCount }}</a>
+            <span class="mi-score"
+              >MI score: {{ element.score | number: '1.2-2' }}
+              <span [style.opacity]="element.score" class="score"></span>
+            </span>
+          </span>
+        </li>
+      }
+    </ul>
+    <cr-show-more [(shown)]="shown" [total]="filtered().length" />
+  </div>
+} @else {
+  <div class="table-container" tabindex="0">
+    <mat-table [dataSource]="rows()!">
+      <!-- Gene Name Column -->
+      <ng-container matColumnDef="geneName">
+        <mat-header-cell *matHeaderCellDef>Gene name</mat-header-cell>
+        <mat-cell *matCellDef="let element">{{ element.finalGeneName }}</mat-cell>
+      </ng-container>
 
-    <!-- Identifier Column -->
-    <ng-container matColumnDef="identifier">
-      <mat-header-cell *matHeaderCellDef>Identifier</mat-header-cell>
-      <mat-cell *matCellDef="let element"
-        ><a [href]="element.url" target="_blank">{{ element.formattedIdentifier }}</a>
-      </mat-cell>
-    </ng-container>
+      <!-- Identifier Column -->
+      <ng-container matColumnDef="identifier">
+        <mat-header-cell *matHeaderCellDef>Identifier</mat-header-cell>
+        <mat-cell *matCellDef="let element"
+          ><a [href]="element.url" target="_blank">{{ element.formattedIdentifier }}</a>
+        </mat-cell>
+      </ng-container>
 
-    <!-- Species Column -->
-    <ng-container matColumnDef="speciesName">
-      <mat-header-cell *matHeaderCellDef>Species</mat-header-cell>
-      <mat-cell
-        *matCellDef="let element"
-        [matTooltip]="element.speciesName === 'Homo sapiens' ? '' : element.speciesName"
-      >
-        <span>{{ element.speciesName }}</span></mat-cell
-      >
-    </ng-container>
-
-    <!-- Entities Column -->
-    <ng-container matColumnDef="entitiesCount">
-      <mat-header-cell *matHeaderCellDef>Reactome Entities</mat-header-cell>
-      <mat-cell *matCellDef="let element">
-        <a
-          mat-button
-          class="entity-button"
-          [href]="`${CONTENT_QUERY}?q=${element.identifier}&species=Homo+sapiens&types=Protein&cluster=true`"
-          [class.disabled]="element.entitiesCount === 0"
+      <!-- Species Column -->
+      <ng-container matColumnDef="speciesName">
+        <mat-header-cell *matHeaderCellDef>Species</mat-header-cell>
+        <mat-cell
+          *matCellDef="let element"
+          [matTooltip]="element.speciesName === 'Homo sapiens' ? '' : element.speciesName"
         >
-          {{ element.entitiesCount }}
-          <mat-icon iconPositionEnd class="search-icon" svgIcon="search"></mat-icon>
-        </a>
-      </mat-cell>
-    </ng-container>
+          <span>{{ element.speciesName }}</span></mat-cell
+        >
+      </ng-container>
 
-    <!-- Evidences count Column -->
-    <ng-container matColumnDef="evidenceCount">
-      <mat-header-cell *matHeaderCellDef># Evidence</mat-header-cell>
-      <mat-cell *matCellDef="let element">
-        <a mat-button class="evidence-button" [href]="element.evidenceURL" target="_blank">
-          <mat-icon class="intact-icon" svgIcon="intact"></mat-icon>
-          {{ element.evidenceCount }}
-        </a>
-      </mat-cell>
-    </ng-container>
+      <!-- Entities Column -->
+      <ng-container matColumnDef="entitiesCount">
+        <mat-header-cell *matHeaderCellDef>Reactome Entities</mat-header-cell>
+        <mat-cell *matCellDef="let element">
+          <a
+            mat-button
+            class="entity-button"
+            [href]="`${CONTENT_QUERY}?q=${element.identifier}&species=Homo+sapiens&types=Protein&cluster=true`"
+            [class.disabled]="element.entitiesCount === 0"
+          >
+            {{ element.entitiesCount }}
+            <mat-icon iconPositionEnd class="search-icon" svgIcon="search"></mat-icon>
+          </a>
+        </mat-cell>
+      </ng-container>
 
-    <!-- Score Column -->
-    <ng-container matColumnDef="score">
-      <mat-header-cell *matHeaderCellDef>MI Score</mat-header-cell>
-      <mat-cell *matCellDef="let element"
-        ><span>{{ element.score | number: '1.2-2' }}</span>
-        <span [style.opacity]="element.score" class="score"></span>
-      </mat-cell>
-    </ng-container>
+      <!-- Evidences count Column -->
+      <ng-container matColumnDef="evidenceCount">
+        <mat-header-cell *matHeaderCellDef># Evidence</mat-header-cell>
+        <mat-cell *matCellDef="let element">
+          <a mat-button class="evidence-button" [href]="element.evidenceURL" target="_blank">
+            <mat-icon class="intact-icon" svgIcon="intact"></mat-icon>
+            {{ element.evidenceCount }}
+          </a>
+        </mat-cell>
+      </ng-container>
 
-    <!-- Header and Row Declarations -->
-    <mat-header-row *matHeaderRowDef="displayedColumns; sticky: true" class="header-row"></mat-header-row>
-    <mat-row *matRowDef="let row; columns: displayedColumns" class="element-row"></mat-row>
-  </mat-table>
-</div>
+      <!-- Score Column -->
+      <ng-container matColumnDef="score">
+        <mat-header-cell *matHeaderCellDef>MI Score</mat-header-cell>
+        <mat-cell *matCellDef="let element"
+          ><span>{{ element.score | number: '1.2-2' }}</span>
+          <span [style.opacity]="element.score" class="score"></span>
+        </mat-cell>
+      </ng-container>
+
+      <!-- Header and Row Declarations -->
+      <mat-header-row *matHeaderRowDef="displayedColumns; sticky: true" class="header-row"></mat-header-row>
+      <mat-row *matRowDef="let row; columns: displayedColumns" class="element-row"></mat-row>
+    </mat-table>
+  </div>
+}

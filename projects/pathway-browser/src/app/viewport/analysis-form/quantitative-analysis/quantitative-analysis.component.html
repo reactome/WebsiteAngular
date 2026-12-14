@@ -14,25 +14,29 @@
     </button>
   </div>
 
-  <div class="description">
-    <div>
-      Quantitative enrichment analysis (ReactomeGSA) identifies pathways whose overall activity changes significantly
-      between experimental conditions or sample groups. Unlike standard enrichment analysis, which focuses on whether
-      specific pathways are over-represented in a list, this method takes into account quantitative expression data for
-      all pathway members.
+  <cr-type-description
+    summary="Quantitative enrichment analysis (ReactomeGSA) identifies pathways whose overall activity changes significantly between experimental conditions or sample groups."
+  >
+    <div class="description">
+      <div>
+        Quantitative enrichment analysis (ReactomeGSA) identifies pathways whose overall activity changes significantly
+        between experimental conditions or sample groups. Unlike standard enrichment analysis, which focuses on whether
+        specific pathways are over-represented in a list, this method takes into account quantitative expression data
+        for all pathway members.
+      </div>
+      <div>
+        You can provide full datasets from transcriptomics, proteomics, or single-cell experiments. The analysis will
+        reveal which pathways are up- or down-regulated between conditions, highlighting coordinated biological changes
+        across the entire dataset.
+      </div>
+      <div>
+        For details of the method, see
+        <a href="https://europepmc.org/article/MED/32907876" target="_blank" rel="noopener noreferrer"
+          >Griss J et al., MCP 2020<span class="visually-hidden"> (opens in a new tab)</span></a
+        >.
+      </div>
     </div>
-    <div>
-      You can provide full datasets from transcriptomics, proteomics, or single-cell experiments. The analysis will
-      reveal which pathways are up- or down-regulated between conditions, highlighting coordinated biological changes
-      across the entire dataset.
-    </div>
-    <div>
-      For details of the method, see
-      <a href="https://europepmc.org/article/MED/32907876" target="_blank" rel="noopener noreferrer"
-        >Griss J et al., MCP 2020<span class="visually-hidden"> (opens in a new tab)</span></a
-      >.
-    </div>
-  </div>
+  </cr-type-description>
 </div>
 
 <div class="form-wrapper fill-height" #wrapper>
@@ -42,6 +46,8 @@
     (analysisReports)="analysis.gsaReports.set($event)"
     (analysisResult)="gsaFinished($event?.reactome_links?.[0]?.token)"
     [seeResultAction]="seeResultAction"
+    [phone]="isPhone()"
+    (closeForm)="closed.emit({ status: 'premature' })"
   />
 </div>
 

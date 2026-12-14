@@ -21,6 +21,15 @@ const registerPathwayBrowserIcons = () => {
   const connectors = iconService.getConnectors();
 
   matIconRegistry.registerFontClassAlias('symbols', 'material-symbols-rounded');
+  // One icon font (spec 034): a <mat-icon> without a fontSet draws with
+  // Material Symbols Rounded, not Material Icons, which the site no longer loads.
+  // 'mat-ligature-font' keeps [fontIcon] drawing its name as a ligature, and
+  // 'icon-filled' draws it filled, as Material Icons did (src/styles.scss).
+  matIconRegistry.setDefaultFontSetClass(
+    'material-symbols-rounded',
+    'mat-ligature-font',
+    'icon-filled'
+  );
 
   speciesIcon.forEach((icon) => {
     matIconRegistry.addSvgIcon(

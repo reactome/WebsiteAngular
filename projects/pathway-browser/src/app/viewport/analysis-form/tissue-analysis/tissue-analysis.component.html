@@ -1,20 +1,24 @@
 <div class="header">
   <span class="title">Tissue expression overview</span>
 
-  <div class="description">
-    <div>
-      The tissue expression overview displays baseline expression levels of pathway-related proteins across a range of
-      healthy human tissues, based on data from the Human Protein Atlas (HPA).
+  <cr-type-description
+    summary="The tissue expression overview displays baseline expression levels of pathway-related proteins across a range of healthy human tissues, based on data from the Human Protein Atlas (HPA)."
+  >
+    <div class="description">
+      <div>
+        The tissue expression overview displays baseline expression levels of pathway-related proteins across a range of
+        healthy human tissues, based on data from the Human Protein Atlas (HPA).
+      </div>
+      <div>
+        This view helps you interpret your results by showing where the proteins involved in enriched or regulated
+        pathways are normally expressed. It answers the question: "In which tissues is this pathway typically active
+        under normal conditions?", offering valuable biological context to support your analysis.
+      </div>
     </div>
-    <div>
-      This view helps you interpret your results by showing where the proteins involved in enriched or regulated
-      pathways are normally expressed. It answers the question: "In which tissues is this pathway typically active under
-      normal conditions?", offering valuable biological context to support your analysis.
-    </div>
-  </div>
+  </cr-type-description>
 </div>
 
-<mat-stepper linear class="stepper">
+<mat-stepper linear class="stepper" [labelPosition]="isPhone() ? 'bottom' : 'end'">
   <mat-step [stepControl]="selectTissuesControl" label="Data">
     @if (tissue.summaries.isLoading()) {
       <mat-progress-spinner mode="indeterminate">Loading experiments</mat-progress-spinner>
@@ -22,7 +26,7 @@
       <div class="experiment" [class.one-experiment]="summaries().length === 1">
         <div class="experiment-selector-wrapper">
           <mat-form-field class="experiment-selector" subscriptSizing="dynamic">
-            <mat-label>Experience</mat-label>
+            <mat-label>Experiment</mat-label>
             <mat-select [(value)]="experiment">
               @for (summary of summaries(); track summary.id) {
                 <mat-option [value]="summary" [matTooltip]="tooltip(summary)"
@@ -34,9 +38,9 @@
         </div>
 
         <div class="headers">
-          <div class="header">Available Tissues</div>
+          <div class="header">Available tissues</div>
           <div class="placeholder"></div>
-          <div class="header">Selected Tissues</div>
+          <div class="header">Selected tissues</div>
         </div>
 
         @if (experiment()) {
@@ -45,19 +49,31 @@
 
           <div class="tissue-selector-wrapper">
             <div class="tissue-columns">
+              @if (isPhone()) {
+                <div class="list-caption" id="available-tissues-caption">
+                  Available tissues ({{ available.length }})
+                </div>
+              }
+              <!-- Focusable, so a keyboard can scroll the list (spec 038, T011). -->
               <div
                 cdkDropList
                 #availableList="cdkDropList"
+                id="available-tissues"
+                role="list"
+                tabindex="0"
+                [attr.aria-labelledby]="isPhone() ? 'available-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="available"
                 [cdkDropListConnectedTo]="[selectedList]"
                 class="tissue-list"
                 (cdkDropListDropped)="drop($event)"
               >
-                @for (tissue of available; track tissue) {
+                @for (tissue of shown(available, allAvailable()); track tissue) {
                   <div
                     class="tissue-box"
+                    role="listitem"
                     cdkDrag
+                    [cdkDragStartDelay]="dragDelay()"
                     [class.no-animate]="dropped().has(tissue)"
                     (click)="moveRight(tissue)"
                   >
@@ -66,43 +82,104 @@
                 }
               </div>
 
-              <div class="controls">
-                <button
-                  type="button"
-                  mat-icon-button
-                  (click)="addAll()"
-                  [disabled]="available.length === 0 || interval() !== undefined"
-                  matTooltip="Select all"
-                >
-                  <mat-icon>fast_forward</mat-icon>
-                </button>
-                <button
-                  type="button"
-                  mat-icon-button
-                  (click)="removeAll()"
-                  [disabled]="selected.length === 0 || interval() !== undefined"
-                  matTooltip="Unselect all"
-                >
-                  <mat-icon>fast_rewind</mat-icon>
-                  <span></span>
-                </button>
-              </div>
+              @if (isPhone()) {
+                @if (available.length > previewRows) {
+                  <button
+                    type="button"
+                    mat-button
+                    class="more-rows"
+                    aria-controls="available-tissues"
+                    [attr.aria-expanded]="allAvailable()"
+                    (click)="allAvailable.set(!allAvailable())"
+                  >
+                    {{ moreRows(available.length, allAvailable()) }}
+                  </button>
+                }
+                <!-- A phone (spec 034, T032): the controls named, in a row between the lists. -->
+                <div class="phone-controls">
+                  <button
+                    type="button"
+                    mat-button
+                    (click)="addAll()"
+                    [disabled]="available.length === 0 || interval() !== undefined"
+                  >
+                    <mat-icon>fast_forward</mat-icon>
+                    Select all
+                  </button>
+                  <button
+                    type="button"
+                    mat-button
+                    (click)="removeAll()"
+                    [disabled]="selected.length === 0 || interval() !== undefined"
+                  >
+                    <mat-icon>fast_rewind</mat-icon>
+                    Unselect all
+                  </button>
+                </div>
+                <div class="list-caption" id="selected-tissues-caption">Selected tissues ({{ selected.length }})</div>
+              } @else {
+                <div class="controls">
+                  <button
+                    type="button"
+                    mat-icon-button
+                    (click)="addAll()"
+                    [disabled]="available.length === 0 || interval() !== undefined"
+                    matTooltip="Select all"
+                    aria-label="Select all"
+                  >
+                    <mat-icon>fast_forward</mat-icon>
+                  </button>
+                  <button
+                    type="button"
+                    mat-icon-button
+                    (click)="removeAll()"
+                    [disabled]="selected.length === 0 || interval() !== undefined"
+                    matTooltip="Unselect all"
+                    aria-label="Unselect all"
+                  >
+                    <mat-icon>fast_rewind</mat-icon>
+                    <span></span>
+                  </button>
+                </div>
+              }
 
               <div
                 cdkDropList
                 #selectedList="cdkDropList"
+                id="selected-tissues"
+                role="list"
+                [attr.aria-labelledby]="isPhone() ? 'selected-tissues-caption' : null"
                 [cdkDropListDisabled]="interval() !== undefined"
                 [cdkDropListData]="selected"
                 [cdkDropListConnectedTo]="[availableList]"
                 class="tissue-list"
                 (cdkDropListDropped)="drop($event)"
               >
-                @for (tissue of selected; track tissue) {
-                  <div class="tissue-box" cdkDrag [class.no-animate]="dropped().has(tissue)" (click)="moveLeft(tissue)">
+                @for (tissue of shown(selected, allSelected()); track tissue) {
+                  <div
+                    class="tissue-box"
+                    role="listitem"
+                    cdkDrag
+                    [cdkDragStartDelay]="dragDelay()"
+                    [class.no-animate]="dropped().has(tissue)"
+                    (click)="moveLeft(tissue)"
+                  >
                     {{ tissue }}
                   </div>
                 }
               </div>
+              @if (isPhone() && selected.length > previewRows) {
+                <button
+                  type="button"
+                  mat-button
+                  class="more-rows"
+                  aria-controls="selected-tissues"
+                  [attr.aria-expanded]="allSelected()"
+                  (click)="allSelected.set(!allSelected())"
+                >
+                  {{ moreRows(selected.length, allSelected()) }}
+                </button>
+              }
             </div>
           </div>
         }
@@ -133,12 +210,18 @@
         @if (analysis.busyRetry(); as seconds) {
           <p role="status">The analysis service is busy; trying again in {{ seconds }} seconds.</p>
         }
-      } @else if (analysisError(); as message) {
-        <div class="analysis-error" role="alert">
-          <mat-icon class="red">error_outline</mat-icon>
-          <p>{{ message }}</p>
-          <button mat-stroked-button type="button" (click)="analyse()">Try again</button>
-        </div>
+      } @else if (analysisError(); as failure) {
+        <!-- The shared words (spec 038): data refused keeps its own reason, and
+             Previous goes back to the form with the data kept. -->
+        <app-state-message
+          class="analysis-error"
+          [situation]="failure.situation"
+          thing="the analysis"
+          [reason]="failure.reason"
+          [offerHome]="false"
+          [level]="3"
+          (retry)="analyse()"
+        />
       }
     </div>
 

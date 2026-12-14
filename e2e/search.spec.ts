@@ -19,8 +19,8 @@ test.describe('Search flow', () => {
     // modifier class (aside.facet-sidebar.no-results). Target the message.
     const message = page.locator('div.no-results');
     await expect(message).toBeVisible({ timeout: 15000 });
-    // The block holds two headings (the message and a "report to us" prompt).
-    await expect(message.getByRole('heading', { name: /No results found/ })).toBeVisible();
+    // The block holds two headings (the message and the report form's).
+    await expect(message.getByRole('heading', { name: /No results for/ })).toBeVisible();
   });
 
   test('search apoptosis, click a facet, verify filter chip appears', async ({ page }) => {

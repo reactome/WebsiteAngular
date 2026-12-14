@@ -72,7 +72,7 @@ type Node = Record<string, unknown>;
 
 const isNode = (value: unknown): value is Node => typeof value === 'object' && value !== null;
 
-export class JSOGDeserializer {
+class JSOGDeserializer {
   private objectMap: Record<string, Node> = {};
 
   /**
@@ -125,4 +125,13 @@ export class JSOGDeserializer {
     }
     return obj;
   }
+}
+
+/**
+ * A JSOG answer with its references resolved: the one place an answer is
+ * flattened (spec 012 T029). A deserializer per answer, since it remembers
+ * the ids it has seen.
+ */
+export function flattenJsog<T>(jsog: JsogObject<T>): T {
+  return new JSOGDeserializer().deserialize(jsog);
 }
