@@ -1,0 +1,406 @@
+@use '../../../../../pathway-browser/src/app/shared/phone/phone' as phone;
+
+// Bar colours, one per panel, chosen and checked as a set for each theme
+// (OKLab distances under simulated colour blindness, and contrast with the
+// page): blue, orange, aqua, violet in the light theme, each a step lighter on
+// the dark page. Slot 0 is the inferred-events chart's single series, the
+// site's own primary (the R chart's #006782, as it happens).
+:host {
+  display: block;
+  margin: 1.5rem 0;
+  --row: 28px;
+  --slot-0: var(--primary-contrast-4, #006782);
+  --slot-1: #2a78d6;
+  --slot-2: #eb6834;
+  --slot-3: #1baf7a;
+  --slot-4: #4a3aa7;
+  // What the content page's card is drawn in (page-layout), behind the columns
+  // that stay still while the rest scrolls past.
+  --card: white;
+
+  :host-context(.dark) & {
+    --card: var(--surface);
+    --slot-0: var(--primary, #5cd4ff);
+    --slot-1: #3987e5;
+    --slot-2: #d95926;
+    --slot-3: #199e70;
+    --slot-4: #9085e9;
+  }
+}
+
+.species-stats {
+  margin: 0;
+}
+
+figcaption {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-bottom: 12px;
+}
+
+.caption-title {
+  font-weight: 600;
+  font-size: var(--text-subheading, 1.125rem);
+  color: var(--on-surface);
+}
+
+.caption-detail {
+  font-size: var(--text-small, 0.875rem);
+  color: var(--on-surface-variant);
+}
+
+// A phone shows the species and one or two panels; the rest are a swipe away
+// in this box, never a sideways scroll of the whole page.
+.chart-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  border-radius: 4px;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.chart {
+  --tree: 0px;
+  display: grid;
+  grid-template-columns: var(--tree) max-content repeat(var(--panels, 4), minmax(128px, 1fr));
+  grid-template-rows: auto repeat(var(--rows), var(--row));
+  min-width: 640px;
+  font-size: var(--text-small, 0.875rem);
+  color: var(--on-surface);
+
+  &.with-tree {
+    --tree: clamp(56px, 16%, 160px);
+  }
+
+  .inferred & {
+    grid-template-columns: var(--tree) max-content minmax(160px, 1fr);
+    min-width: 0;
+  }
+}
+
+.head {
+  grid-row: 1;
+  padding: 0 8px 8px;
+  font-weight: 600;
+  font-size: var(--text-caption, 0.75rem);
+  color: var(--on-surface-variant);
+  border-bottom: 1px solid var(--outline-variant);
+  white-space: nowrap;
+}
+
+.tree-head {
+  grid-column: 1;
+  padding: 0;
+}
+
+.name-head {
+  grid-column: 2;
+  text-align: end;
+}
+
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.tree {
+  grid-column: 1;
+  grid-row: 2 / span var(--rows);
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+
+  line {
+    stroke: var(--on-surface-variant);
+    stroke-width: 1.25;
+    stroke-linecap: square;
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+.row {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  border-radius: 4px;
+
+  &:hover {
+    background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+  }
+}
+
+.name {
+  padding: 0 8px 0 6px;
+  font-style: italic;
+  text-align: end;
+  white-space: nowrap;
+
+  .short {
+    display: none;
+  }
+}
+
+.human .name {
+  font-weight: 600;
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 8px;
+  border-left: 1px solid var(--outline-variant);
+}
+
+// Each bar is its panel's share of the room left once its number is placed,
+// so the number always fits at its end.
+.bar {
+  flex: none;
+  width: calc((100% - 4.5em) * var(--fraction));
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+
+  @for $slot from 0 through 4 {
+    &[data-slot='#{$slot}'] {
+      background: var(--slot-#{$slot});
+    }
+  }
+}
+
+.swatch {
+  @for $slot from 1 through 4 {
+    &[data-slot='#{$slot}'] {
+      background: var(--slot-#{$slot});
+    }
+  }
+}
+
+// The species the others are inferred from, outlined as in the R chart.
+.human .bar[data-slot='0'] {
+  outline: 2px solid var(--on-surface);
+  outline-offset: 1px;
+}
+
+.value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--on-surface);
+}
+
+// Narrow: shortened names ("M. musculus"), a narrower tree, and the species
+// column held still while the panels scroll past it.
+// A phone (the site's width for one, spec 034): one count at a time, chosen
+// above the chart, at the full width the tree and the shortened names leave
+// ("M. musculus"). Nothing scrolls sideways, in the chart or the table.
+.choose {
+  display: flex;
+  margin-bottom: 12px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  overflow: hidden;
+
+  button {
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 40px;
+    padding: 4px 2px;
+    border: 0;
+    border-left: 1px solid var(--outline-variant);
+    background: transparent;
+    color: var(--on-surface);
+    font: inherit;
+    font-size: var(--text-caption, 0.75rem);
+    cursor: pointer;
+
+    &:first-child {
+      border-left: 0;
+    }
+
+    &[aria-pressed='true'] {
+      background: color-mix(in srgb, var(--primary) 16%, transparent);
+      font-weight: 600;
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: -3px;
+    }
+
+    .swatch {
+      margin-right: 4px;
+    }
+  }
+}
+
+@media (max-width: phone.$phone-width) {
+  .species-stats .chart {
+    min-width: 0;
+    grid-template-columns: var(--tree) max-content minmax(0, 1fr);
+
+    &.with-tree {
+      --tree: clamp(28px, 10vw, 44px);
+    }
+  }
+
+  .cell {
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .name {
+    padding: 0 6px 0 4px;
+
+    .full {
+      display: none;
+    }
+    .short {
+      display: inline;
+    }
+  }
+}
+
+.table-title {
+  margin: 24px 0 8px;
+  font-weight: 600;
+  color: var(--on-surface);
+}
+
+.table-scroll {
+  overflow-x: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+}
+
+.species-table {
+  border-collapse: collapse;
+  min-width: 100%;
+  font-size: var(--text-small, 0.875rem);
+  font-variant-numeric: tabular-nums;
+  color: var(--on-surface);
+
+  th,
+  td {
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--outline-variant);
+    text-align: end;
+    white-space: nowrap;
+  }
+
+  thead th {
+    font-weight: 600;
+    border-bottom-width: 2px;
+
+    &:first-child {
+      text-align: start;
+    }
+  }
+
+  tbody th {
+    font-weight: normal;
+    text-align: start;
+  }
+
+  tbody tr:hover {
+    background: color-mix(in srgb, var(--on-surface) 6%, transparent);
+  }
+}
+
+// Narrow: the table fits a phone, the species' names wrapping, rather than
+// scrolling sideways in its box.
+// A phone: each species a block, its full name and then its five counts in a
+// grid, each with its label. The table keeps its roles (set in the template),
+// so a screen reader still reads it as one, whatever the boxes are.
+.cell-label {
+  display: none;
+}
+
+@media (max-width: phone.$phone-width) {
+  // The inferred-events table's three columns fit as they are, closer set,
+  // the species' names wrapping.
+  .species-table:not(.stacked) {
+    font-size: var(--text-caption, 0.75rem);
+
+    th,
+    td {
+      padding: 6px 4px;
+    }
+
+    th {
+      white-space: normal;
+    }
+  }
+
+  .species-table.stacked {
+    display: block;
+    min-width: 0;
+
+    thead {
+      // Read by screen readers, not shown: each value carries its label.
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    tbody {
+      display: block;
+    }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 4px 8px;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--outline-variant);
+    }
+
+    th,
+    td {
+      padding: 0;
+      border: 0;
+      text-align: start;
+      white-space: normal;
+    }
+
+    tbody th {
+      grid-column: 1 / -1;
+      font-size: var(--text-body, 1rem);
+    }
+
+    td {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .cell-label {
+      display: block;
+      font-size: var(--text-caption, 0.75rem);
+      color: var(--on-surface-variant);
+    }
+
+    .cell-value {
+      font-weight: 600;
+    }
+  }
+}
+
+.species-stats-loading {
+  min-height: 200px;
+  padding: 16px 0;
+  color: var(--on-surface-variant);
+}

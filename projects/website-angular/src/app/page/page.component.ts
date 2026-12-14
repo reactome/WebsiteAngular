@@ -1,5 +1,15 @@
 import { PageHeaderComponent } from '../reactome-components/page-header/page-header.component';
-import { ChangeDetectorRef, Component, ElementRef, inject, OnInit } from '@angular/core';
+import {
+  ApplicationRef,
+  ChangeDetectorRef,
+  Component,
+  DestroyRef,
+  ElementRef,
+  EnvironmentInjector,
+  inject,
+  OnInit,
+  type ComponentRef,
+} from '@angular/core';
 import { PageLayoutComponent } from '../page-layout/page-layout.component';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -17,6 +27,7 @@ import { applyRelease, needsRelease, releaseWithin } from './release-placeholder
 import rewriteContentUrls from '../../utils/rewriteContentUrls';
 import { IS_CURATOR } from '../../../../pathway-browser/src/environments/environment';
 import { PageNotFoundComponent } from '../page-not-found/page-not-found.component';
+import { hasContentComponents, mountContentComponents } from './content-components';
 
 @Component({
   selector: 'app-page',
@@ -34,6 +45,23 @@ export class PageComponent implements OnInit {
   // Async callbacks assign to plain fields, so Angular has to be told
   // explicitly that the view needs re-rendering.
   private cdr = inject(ChangeDetectorRef);
+  private application = inject(ApplicationRef);
+  private environmentInjector = inject(EnvironmentInjector);
+  /** Site components the body includes (content-components.ts), destroyed with it. */
+  private included: ComponentRef<unknown>[] = [];
+  private destroyed = false;
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      this.removeIncluded();
+    });
+  }
+
+  private removeIncluded(): void {
+    for (const ref of this.included) ref.destroy();
+    this.included = [];
+  }
 
   page: PageContent | null = null;
   renderedContent: SafeHtml = '';
@@ -129,8 +157,22 @@ export class PageComponent implements OnInit {
             // Let Angular flush the bound innerHTML before we look for
             // third-party embed placeholders inside it, or for the anchor a
             // deep link asked for.
+            this.removeIncluded();
             setTimeout(() => {
               loadHubspotMeetingsIfPresent(this.elementRef.nativeElement);
+              if (hasContentComponents(html)) {
+                mountContentComponents(
+                  this.elementRef.nativeElement,
+                  this.application,
+                  this.environmentInjector
+                )
+                  .then((refs) => {
+                    // Made after the page had gone: nothing would destroy them.
+                    if (this.destroyed) refs.forEach((ref) => ref.destroy());
+                    else this.included.push(...refs);
+                  })
+                  .catch((error) => console.error('Could not include a site component', error));
+              }
               this.scrollToRequestedAnchor();
             }, 0);
           } else {
