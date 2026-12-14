@@ -196,14 +196,16 @@ test.describe('Authored page headings', () => {
 
 test.describe('Release-stamped figures', () => {
   // The inferred-events chart was a copy of release 95's saved into the repo, so
-  // it kept saying "Reactome Version 95" while the site served 97. The chart is
-  // republished with every release; the page has to point at the current one.
+  // it kept saying "Reactome Version 95" while the site served 97. It is drawn
+  // from the release's own statistics now, and has to ask for the current one's.
   test("the inferred-events chart is the current release's", async ({ page }) => {
+    const asked = page.waitForRequest(/\/stats\/ordered_release_stats\.tsv$/, { timeout: LOAD });
     await page.goto('/documentation/inferred-events');
-    const chart = page.locator('app-page img[src*="reaction_release_stats"]');
-    await expect(chart).toHaveAttribute(
-      'src',
-      /download\.reactome\.org\/\d+\/stats\/reaction_release_stats\.png$/,
+    const url = (await asked).url();
+    expect(url).toMatch(/download\.reactome\.org\/\d+\/stats\/ordered_release_stats\.tsv$/);
+    const release = /\/(\d+)\/stats\//.exec(url)?.[1];
+    await expect(page.locator('app-page reactome-species-stats figcaption')).toContainText(
+      `Release ${release}`,
       { timeout: LOAD }
     );
   });

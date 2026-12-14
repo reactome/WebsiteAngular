@@ -2,8 +2,8 @@ import { test, expect, servedRelease } from '../support/release-guard';
 
 // Pages that have to say what release the site is serving. These are the rows a
 // curator checks by eye every release, and the answer comes from three different
-// places: the database (the homepage), an uploaded figure (statistics,
-// inferred events) and the news items someone writes.
+// places: the database (the homepage), the release's statistics files
+// (statistics, inferred events) and the news items someone writes.
 //
 // Both were stale when these were written. The statistics page embedded a
 // release number typed into the markdown, which the renderer now substitutes;
@@ -83,24 +83,16 @@ test.describe('Release currency', () => {
 
   test('the computationally-inferred-events page shows its figure', async ({ page, request }) => {
     const release = await servedRelease(request);
+    const asked = page.waitForRequest(/\/stats\/ordered_release_stats\.tsv$/, { timeout: 60_000 });
     await page.goto('/documentation/inferred-events');
 
-    // By what it shows, not its file name. The page used a saved copy named
-    // for the page, which was release 95's; it now draws the current release's
-    // own statistics chart, and this looked for the old name ever since.
+    // By what it shows, not its file name. The page showed the R script's PNG
+    // (once a saved copy of release 95's); it now draws the release's own
+    // statistics file, so a file missing from the release is the failure mode.
     const figure = page.getByRole('img', { name: /human reactions inferred/i });
     await expect(figure).toBeVisible({ timeout: 60_000 });
-    await expect(figure, "the release's own figure").toHaveAttribute(
-      'src',
-      new RegExp(`/${release.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/stats/`)
-    );
-    // Really drawn, not a broken link with alt text: the figure is republished
-    // per release, so a missing file is the failure mode.
-    const drawn = await figure.evaluate(
-      (image) =>
-        (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth > 0
-    );
-    expect(drawn, 'the figure loaded').toBe(true);
+    expect((await asked).url(), "the release's own statistics").toContain(`/${release}/stats/`);
+    await expect(figure.locator('.row'), 'a bar a species').toHaveCount(15);
   });
 
   test('the news page lists releases and the latest item opens', async ({ page }) => {
@@ -126,48 +118,32 @@ test.describe('Release currency', () => {
     { tag: '@middle' },
     async ({ page, request }) => {
       const release = await servedRelease(request);
+      const asked = page.waitForRequest(/\/stats\/ordered_release_stats\.tsv$/, {
+        timeout: 60_000,
+      });
       await page.goto('/about/statistics');
 
-      // The figures are release artefacts embedded from the bucket, and the
-      // content used to name release 95 because the number was typed into the
-      // markdown once. It asks for {release} now, so this checks the substitution
-      // as much as the content.
-      const embeds = page.locator('iframe[src*="download.reactome.org"]');
-      // Same again: the markdown body, and so the iframes in it, are rendered
-      // after the page's own request comes back.
-      await expect(embeds.first()).toBeAttached({ timeout: 60_000 });
-      expect(await embeds.count(), 'embedded statistics figures').toBeGreaterThan(0);
-      for (const embed of await embeds.all()) {
-        expect(await embed.getAttribute('src')).toContain(`/${release}/stats/`);
-      }
-
-      // And the document really is that release's, not merely addressed as it.
-      // .first(): "release_stats" is a substring of "ordered_release_stats" too.
-      const figure = page.frameLocator('iframe[src$="/release_stats.html"]').locator('body');
-      await expect(figure).toContainText(new RegExp(`Version ${release}\\b`), { timeout: 60_000 });
+      // The statistics are the release's own files, drawn on the page: asked
+      // for by the release the database serves, and captioned with it.
+      const stats = page.locator('reactome-species-stats');
+      await expect(stats.locator('.species-table tbody tr')).toHaveCount(15, { timeout: 60_000 });
+      expect((await asked).url()).toContain(`/${release}/stats/`);
+      await expect(stats.locator('figcaption')).toContainText(
+        new RegExp(`Release ${release}(\\D|$)`)
+      );
     }
   );
 
-  test('the statistics charts fit their frames rather than scrolling', async ({ page }) => {
+  // The R script's charts were frames that scrolled inside themselves; drawn
+  // on the page, the chart is never wider than the page, whatever the screen.
+  test('the statistics charts fit the page', async ({ page }) => {
     await page.goto('/about/statistics');
-    const embeds = page.locator('iframe[src*="download.reactome.org"]');
-    await expect(embeds.first()).toBeAttached({ timeout: 60_000 });
-    await page.waitForTimeout(4000);
-
-    // The first chart is responsive -- 611px tall at 1070 wide, 457 at 800 -- and
-    // sat in a fixed 500px box, so it scrolled inside its own frame; the second is
-    // a fixed 611 in a 595 box. Ask each document how tall it needs to be and
-    // compare with what it was given.
-    for (const frame of page.frames().slice(1)) {
-      const fit = await frame
-        .evaluate(() => ({
-          needs: document.documentElement.scrollHeight,
-          shows: document.documentElement.clientHeight,
-        }))
-        .catch(() => null);
-      if (!fit) continue;
-      expect(fit.needs, 'the chart fits the frame it was given').toBeLessThanOrEqual(fit.shows);
-    }
+    const stats = page.locator('reactome-species-stats');
+    await expect(stats.locator('.species-table tbody tr')).toHaveCount(15, { timeout: 60_000 });
+    const sideways = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(sideways, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
   });
 
   test(
