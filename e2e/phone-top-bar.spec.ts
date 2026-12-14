@@ -239,8 +239,10 @@ test.describe('a 390 px phone', () => {
 
   test('a dropdown closed at once leaves the details panel showing', async ({ page }) => {
     await openDiagram(page, DIAGRAM);
-    const details = page.locator('cr-details-panel');
+    // The details panel is the sheet (T028), at peek its handle alone.
+    const details = page.locator('#bottom-panel');
     await expect(details).toBeVisible();
+    const peek = (await boxOf(details)).height;
     // Analyse opened and closed from the keyboard (the menu focuses Analyse),
     // quickly enough to close before the panel's hiding (the 500 ms slide and
     // 245 ms after it). Not the page's clock: held, it holds the menu too. A
@@ -263,7 +265,11 @@ test.describe('a 390 px phone', () => {
     }
     expect(quick, 'opened and closed within the slide').toBe(true);
     await expect(details).toBeVisible();
-    expect((await boxOf(details)).height, 'the panel its height again').toBeGreaterThan(50);
+    await expect
+      .poll(async () => Math.round((await boxOf(details)).height), {
+        message: 'the panel its height again',
+      })
+      .toBe(Math.round(peek));
     // And Download shows its tab in it.
     await openMenu(page);
     await item(page, 'Download').click();

@@ -44,8 +44,9 @@ test.describe('The pathway browser', () => {
     const thrown = collectThrown(page);
     await fail(page, new RegExp(`/data/query/enhanced/v2/${DIAGRAM}(\\?|$)`));
     await page.goto(`/PathwayBrowser/${DIAGRAM}`);
-    await expect(view(page).getByRole('alert')).toHaveText(
-      "Couldn't load this pathway. Please try again later.",
+    // No answer at all: the shared words for a service not answering (spec 038).
+    await expect(view(page).getByRole('alert')).toContainText(
+      "This pathway isn't available just now",
       { timeout: LOAD }
     );
     await expect(view(page)).not.toContainText('No diagram is available');
@@ -57,8 +58,9 @@ test.describe('The pathway browser', () => {
   }) => {
     await fail(page, new RegExp(`/data/event/${SUBPATHWAY}/ancestors(\\?|$)`));
     await page.goto(`/PathwayBrowser/${SUBPATHWAY}`);
-    await expect(view(page).getByRole('alert')).toHaveText(
-      "Couldn't load this pathway. Please try again later.",
+    // No answer at all: the shared words for a service not answering (spec 038).
+    await expect(view(page).getByRole('alert')).toContainText(
+      "This pathway isn't available just now",
       { timeout: LOAD }
     );
     await expect(view(page)).not.toContainText('No diagram is available');
@@ -68,7 +70,7 @@ test.describe('The pathway browser', () => {
     const thrown = collectThrown(page);
     await page.goto(`/PathwayBrowser/${MISSING}`);
     await expect(view(page).locator('.no-diagram')).toContainText(
-      `There is no pathway ${MISSING}.`,
+      `Reactome has no pathway ${MISSING}`,
       { timeout: LOAD }
     );
     await expect(view(page).getByRole('alert')).toHaveCount(0);

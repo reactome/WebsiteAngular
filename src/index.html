@@ -6,6 +6,16 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/x-icon" href="favicon.svg" />
+    <!-- Installing the site as an app (spec 036): no service worker, only these.
+         Each must name a file the build has: the server answers any other address
+         with this page and a 200, which a browser then reads as the manifest or the
+         icon and silently drops. e2e/installable.spec.ts fetches each one. -->
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="assets/app-icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Reactome" />
+    <!-- The window's bar continues the site's own top bar (research R5). -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0d1617" media="(prefers-color-scheme: dark)" />
     <link rel="preconnect" href="https://fonts.gstatic.com" />
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500&display=swap" rel="stylesheet" />
     <!-- The one icon font: only the icons in tools/icons/icon-list.json, in its order, and the axes the

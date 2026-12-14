@@ -79,6 +79,10 @@ test.describe('Content pages render backend data', () => {
     ).toBeVisible({
       timeout: LOAD,
     });
+    // And which release it lists, from the database (spec 035 T025).
+    await expect(page.locator('app-release-line')).toContainText(
+      /^\s*Release \d+\s*·\s*[A-Z][a-z]+ \d{1,2}, \d{4}\s*$/
+    );
   });
 
   test('a subpathway shows its DOI, which its parent does not carry', async ({
@@ -161,7 +165,7 @@ test.describe('Content pages render backend data', () => {
   test('a CMS article page renders its body', async ({ page }) => {
     // page.component.ts fetches the compiled content JSON and renders markdown.
     await page.goto('/documentation/userguide');
-    const main = page.locator('app-page, article, main').first();
+    const main = page.locator('app-page').first();
     await expect(main).toBeVisible({ timeout: LOAD });
     // Poll rather than read once: the element is visible as soon as the page
     // shell renders, which is before the body has been fetched and converted
@@ -211,7 +215,7 @@ test.describe('Links from news', () => {
   // one -- so they landed at the top of a long page.
   test('the training section can be linked to from another page', async ({ page }) => {
     await page.goto('/documentation#Reactome_Training_Materials');
-    await expect(page.locator('h3#Reactome_Training_Materials')).toBeInViewport({ timeout: LOAD });
+    await expect(page.locator('h2#Reactome_Training_Materials')).toBeInViewport({ timeout: LOAD });
   });
 
   // reactome.org/gsa was ReactomeGSA's separate landing page; its wizard is
@@ -275,12 +279,12 @@ test.describe('When an article list fails to load', () => {
     await page.goto('/');
 
     const news = page.locator('app-home-latest-news');
-    await expect(news.getByRole('alert')).toContainText("Couldn't load the latest news", {
+    await expect(news.getByRole('alert')).toContainText("The latest news couldn't be loaded", {
       timeout: LOAD,
     });
     await expect(news).not.toContainText('No news to show');
     await expect(page.locator('app-home-spotlight').getByRole('alert')).toContainText(
-      "Couldn't load the research spotlight"
+      "The research spotlight couldn't be loaded"
     );
     expect(crashes).toEqual([]);
   });
@@ -288,7 +292,7 @@ test.describe('When an article list fails to load', () => {
   test('the news page says the list could not be loaded', async ({ page }) => {
     await failIndex(page, 'about/news');
     await page.goto('/about/news');
-    await expect(page.getByRole('alert')).toContainText("Couldn't load the news", {
+    await expect(page.getByRole('alert')).toContainText('Something went wrong loading the news', {
       timeout: LOAD,
     });
     await expect(page.getByText('No news articles available')).toHaveCount(0);
@@ -617,7 +621,10 @@ test.describe('Section sidebar', () => {
       await browser.goto(`/${section}/${slug}`);
       const sidebar = browser.locator('app-sidebar');
       await expect(sidebar.locator('.section-title')).toHaveText(heading, { timeout: LOAD });
-      await expect(sidebar.locator('.sidebar-item.active')).toHaveText(label, { timeout: LOAD });
+      // Its title, and its date under it (#1366).
+      const active = sidebar.locator('.sidebar-item.active');
+      await expect(active).toContainText(label, { timeout: LOAD });
+      await expect(active.locator('time')).toHaveText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/);
       expect(await sidebar.locator('.sidebar-item').count()).toBeGreaterThan(1);
     });
   }

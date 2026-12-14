@@ -1,4 +1,11 @@
-import { Component, computed, inject, viewChild, AfterViewInit } from '@angular/core';
+import {
+  ChangeDetectorRef,
+  Component,
+  computed,
+  inject,
+  viewChild,
+  AfterViewInit,
+} from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule, NgOptimizedImage } from '@angular/common';
 import { NavigationEnd, Router, RouterModule } from '@angular/router';
@@ -48,6 +55,7 @@ export class NavigationBarComponent implements AfterViewInit {
   readonly darkToggle = viewChild<MatSlideToggle>('darkToggle');
 
   private readonly router = inject(Router);
+  private readonly changeDetector = inject(ChangeDetectorRef);
   private readonly isPhone = inject(PhoneService).isPhone;
   /** The address of the page on show, as the router has it after redirects. */
   private readonly url = toSignal(
@@ -151,6 +159,77 @@ export class NavigationBarComponent implements AfterViewInit {
 
   closeDropdown() {
     this.activeDropdown = null;
+  }
+
+  // --- The menus from the keyboard (spec 038, T011) ---------------------------
+  // A top link with a menu keeps Enter, which follows the link; the down arrow
+  // or Space opens its menu at the first link, the arrows move through the menu,
+  // Escape closes it with the focus back on the top link, and the focus leaving
+  // the menu closes it. The menus opened on hover only, out of a keyboard's reach.
+
+  openFromKeyboard(event: KeyboardEvent, label: string): void {
+    if (event.key !== 'ArrowDown' && event.key !== ' ') return;
+    if (!this.hasDropdownLinks(this.navOptions()[label]?.dropdownLinks)) return;
+    const item =
+      event.currentTarget instanceof HTMLElement ? event.currentTarget.closest('.nav-item') : null;
+    if (!item) return;
+    event.preventDefault();
+    this.activeDropdown = label;
+    // Drawn now, so the menu is visible and its first link can take the focus.
+    this.changeDetector.detectChanges();
+    this.menuLinks(item)[0]?.focus();
+  }
+
+  moveInMenu(event: KeyboardEvent): void {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    const menu = event.currentTarget;
+    if (!(menu instanceof HTMLElement)) return;
+    const links = this.menuLinks(menu);
+    const at = links.findIndex((link) => link === document.activeElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    links[(at + step + links.length) % links.length]?.focus();
+  }
+
+  closeFromKeyboard(event: Event, label: string): void {
+    if (this.activeDropdown !== label) return;
+    const item = event.currentTarget;
+    if (!(item instanceof HTMLElement)) return;
+    event.preventDefault();
+    this.activeDropdown = null;
+    item.querySelector<HTMLElement>(':scope > .nav-link-wrapper > .nav-link')?.focus();
+  }
+
+  closeOnFocusLeaving(event: FocusEvent, label: string): void {
+    const item = event.currentTarget;
+    if (!(item instanceof HTMLElement) || this.activeDropdown !== label) return;
+    if (event.relatedTarget instanceof Node && item.contains(event.relatedTarget)) return;
+    // In the hamburger menu a menu stays open until it is closed, as with a tap.
+    if (this.windowWidth <= this.hamburgerBreakpoint) return;
+    this.activeDropdown = null;
+  }
+
+  /**
+   * Escape closes the phone's menu panel, with the focus back on its button,
+   * once no section is left open (an open section closes first, and marks the
+   * key as handled).
+   */
+  closeHamburgerFromKeyboard(event: Event): void {
+    if (!this.activeHamburgerMenu || event.defaultPrevented) return;
+    const nav = event.currentTarget;
+    if (!(nav instanceof HTMLElement)) return;
+    event.preventDefault();
+    this.activeHamburgerMenu = false;
+    this.activeDropdown = null;
+    nav.querySelector<HTMLElement>('.menu-button')?.focus();
+  }
+
+  /** The menu's links a reader can see, in order: a submenu's once its row has the focus. */
+  private menuLinks(within: Element): HTMLElement[] {
+    return Array.from(within.querySelectorAll<HTMLElement>('a.dropdown-link')).filter((link) =>
+      link.checkVisibility({ visibilityProperty: true })
+    );
   }
 
   closeHamburgerMenu() {

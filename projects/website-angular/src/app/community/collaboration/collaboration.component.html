@@ -27,14 +27,11 @@
       </div>
     }
 
-    @if (error) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load pathway data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the list of pathways seeking reviewers" (retry)="load()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <div class="summary">
         <span class="summary-count">{{ entries.length }}</span> pathways seeking reviewers across
         <span class="summary-count">{{ topics.length }}</span> topics
@@ -68,7 +65,7 @@
                           title="View in Reactome Curator Pathway Browser"
                         >
                           {{ entry.pathway }}
-                          <span class="material-symbols-rounded external-icon">open_in_new</span>
+                          <span aria-hidden="true" class="material-symbols-rounded external-icon">open_in_new</span>
                         </a>
                       } @else {
                         {{ entry.pathway }}
@@ -87,20 +84,24 @@
                           rel="noopener"
                           title="View Word document"
                         >
-                          <span class="material-symbols-rounded">description</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">description</span>
                           DOC
                         </a>
                       }
                       @if (entry.pdfUrl) {
                         <a class="doc-badge pdf" [href]="entry.pdfUrl" target="_blank" rel="noopener" title="View PDF">
-                          <span class="material-symbols-rounded">picture_as_pdf</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">picture_as_pdf</span>
                           PDF
                         </a>
                       }
                     </td>
                     <td>
-                      <a class="contact-link" href="mailto:{{ entry.contact }}?subject=Reviewing: {{ entry.pathway }}">
-                        <span class="material-symbols-rounded">mail</span>
+                      <a
+                        class="contact-link"
+                        href="mailto:{{ entry.contact }}?subject=Reviewing: {{ entry.pathway }}"
+                        [attr.aria-label]="'Email ' + entry.contact"
+                      >
+                        <span aria-hidden="true" class="material-symbols-rounded">mail</span>
                       </a>
                     </td>
                   </tr>

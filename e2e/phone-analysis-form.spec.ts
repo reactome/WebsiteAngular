@@ -43,7 +43,7 @@ const TYPES = [
       'Enrichment analysis is a statistical test that determines whether certain Reactome ' +
       'pathways are over-represented (enriched) in the submitted data.',
     /** From the text that "More about this" shows. */
-    more: 'numerical data associated to those names',
+    more: 'numerical data associated with those names',
   },
   {
     tab: 'Quantitative',
@@ -705,7 +705,7 @@ const OPTIONS = [
     on: true,
     sentence: 'All non-human identifiers are converted to their human equivalents',
     explanation: [
-      'Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).',
+      'Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc.).',
       'Reactome curates human pathways and infers their existence in other species using ' +
         'orthology information from the PANTHER knowledge base.',
       'When this option is selected, all non-human identifiers in your sample are mapped to ' +
@@ -718,9 +718,9 @@ const OPTIONS = [
     sentence: 'IntAct interactors are used to increase the analysis background',
     explanation: [
       'Selecting this option will take interactors into account when performing the analysis.',
-      'Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to ' +
+      'Only gene symbols, chemical names and UniProt or ChEBI identifiers can be used to ' +
         'identify interactors.',
-      'Curated entities and interactors backgrounds may overlap (e.g. entities can interact ' +
+      'Curated entities and interactor backgrounds may overlap (e.g. entities can interact ' +
         'with themselves (dimers) or with other entities in the diagram).',
       'The analysis result uses the union of both backgrounds. Entities in the overlapping ' +
         'area are only counted once.',
@@ -794,8 +794,11 @@ async function openOptions(page: Page, chips = '.example-chips') {
  * three are three places (a step that fits is checked where it is).
  */
 async function expectFooterAtBottom(page: Page, what: string, scrolls = true) {
-  const end = await scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
-  if (scrolls) expect(end, `${what}: the form longer than the screen`).toBeGreaterThan(100);
+  const extent = () => scroller(page).evaluate((form) => form.scrollHeight - form.clientHeight);
+  // Polled: an opened list's rows are laid out after the tap that opens it.
+  if (scrolls)
+    await expect.poll(extent, `${what}: the form longer than the screen`).toBeGreaterThan(100);
+  const end = await extent();
   for (const [where, y] of [
     ['top', 0],
     ['middle', end / 2],
@@ -840,6 +843,23 @@ async function expectStepNamesWhole(page: Page, what: string) {
   const labels = panel(page).locator('.mat-step-text-label');
   expect(await labels.count(), `${what}: steps`).toBeGreaterThan(1);
   const width = page.viewportSize()?.width ?? 0;
+  // A type's form slides in from the side when its tab is chosen: measured
+  // before it stops, its last step's name was still off the screen's edge.
+  // Waited for, not assumed: a name that stays off the screen still fails.
+  await expect
+    .poll(
+      () =>
+        labels.evaluateAll(
+          (all, width) =>
+            all.every((label) => {
+              const box = label.getBoundingClientRect();
+              return box.left >= 0 && box.right <= width;
+            }),
+          width
+        ),
+      { message: `${what}: the step names settled on the screen` }
+    )
+    .toBe(true);
   const boxes: { name: string; box: Box }[] = [];
   for (const label of await labels.all()) {
     const name = (await label.textContent())?.trim() ?? '';
@@ -1024,6 +1044,7 @@ for (const { name: screen, use } of PHONES) {
         timeout: LOAD,
       });
       await tapInForm(moreRows(page).first());
+      await expect(moreRows(page).first()).toHaveAttribute('aria-expanded', 'true');
       await expectFooterAtBottom(page, "tissue's data step, its list opened");
       await expectStepNamesWhole(page, 'Tissue');
 
@@ -1204,7 +1225,7 @@ test.describe("a 390 px phone: the GSA form's guided tour", () => {
   }) => {
     await openForm(page, TYPES[1]);
     await expect(gsaMethod(page, 'Camera')).toBeVisible({ timeout: LOAD });
-    const start = typeHeader(page).getByRole('button', { name: 'Guided tour' });
+    const start = typeHeader(page).getByRole('button', { name: 'Guided tour', exact: true });
     await expect(start).toBeVisible();
     await tapWhereItIs(start);
     const card = page.locator('.tour-step');
@@ -1346,7 +1367,7 @@ test.describe('1280 px: unchanged', () => {
     // The same sentences and explanations as a phone's cards.
     for (const [i, option] of OPTIONS.entries()) {
       const card = cards.nth(i);
-      await expect(card).toHaveAttribute('aria-checked', String(option.on));
+      await expect(card.getByRole('checkbox')).toHaveAttribute('aria-checked', String(option.on));
       await expect(card.locator('.description')).toHaveText(option.sentence);
       await expect(card.locator('.explanations p:not(.title)')).toHaveText([...option.explanation]);
     }

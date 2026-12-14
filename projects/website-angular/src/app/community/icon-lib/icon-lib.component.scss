@@ -40,7 +40,7 @@
     border: none;
     outline: none;
     padding: 10px 0;
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     background: transparent;
     color: var(--primary);
 
@@ -90,7 +90,7 @@
   border-radius: 16px;
   background: white;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   color: var(--primary);
   transition:
@@ -103,7 +103,7 @@
   }
 
   .chip-count {
-    font-size: 11px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     opacity: 0.88;
   }
@@ -125,7 +125,7 @@
 
 // Results info
 .results-info {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
   opacity: 0.88;
   margin-bottom: 16px;
@@ -134,7 +134,7 @@
     border: none;
     background: none;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     color: #1a73e8;
     margin-left: 8px;
     padding: 0;
@@ -150,9 +150,8 @@
   }
 }
 
-// Loading / error / empty states
+// Loading / empty states
 .loading-state,
-.error-state,
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -192,7 +191,7 @@
   border: none;
   background: none;
   cursor: pointer;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   color: var(--primary);
   padding: 6px 12px 6px 8px;
@@ -317,7 +316,7 @@
   border-radius: 6px;
   background: white;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   color: var(--primary);
   transition:
@@ -344,7 +343,7 @@
 }
 
 .page-info {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
   opacity: 0.88; // 0.6 was 2.79:1 on white (axe, 24 Nov 2026)
 }
@@ -394,25 +393,25 @@
 
 .detail-info {
   h2 {
-    font-size: 24px;
+    font-size: var(--text-heading, 1.5rem);
     font-weight: 600;
     color: var(--primary);
     margin: 0 0 8px;
   }
 
   .detail-stid {
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     color: var(--primary);
-    opacity: 0.5;
+    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
     font-family: monospace;
     margin-bottom: 12px;
   }
 
   .detail-summation {
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     line-height: 1.6;
     color: var(--primary);
-    opacity: 0.8;
+    opacity: 0.88; // 0.8 was 4.2:1 (spec 038, T013)
     margin: 0 0 20px;
   }
 }
@@ -421,12 +420,12 @@
   margin-bottom: 20px;
 
   h3 {
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--primary);
-    opacity: 0.6;
+    opacity: 0.88; // 0.6 was 2.8:1 (spec 038, T013)
     margin: 0 0 8px;
   }
 }
@@ -441,7 +440,7 @@
   display: inline-block;
   padding: 4px 12px;
   border-radius: 16px;
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   background: rgba(0, 0, 0, 0.06);
   color: var(--primary);
@@ -458,12 +457,12 @@
   margin-bottom: 6px;
 
   .ref-db {
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--primary);
-    opacity: 0.5;
+    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
     min-width: 100px;
     flex-shrink: 0;
   }
@@ -479,7 +478,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: #1a73e8;
   text-decoration: none;
 
@@ -498,7 +497,7 @@
 }
 
 .ref-id {
-  font-size: 13px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
   opacity: 0.8;
 }
@@ -515,8 +514,8 @@
   gap: 2px;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 13px;
-  color: #1a73e8;
+  font-size: var(--text-small, 0.875rem);
+  color: #1558b0; // #1a73e8 was 4.1:1 on its tint (spec 038, T013), as the download page's
   background: rgba(26, 115, 232, 0.08);
   text-decoration: none;
   transition: background 0.15s ease;
@@ -552,9 +551,11 @@
   gap: 6px;
   padding: 8px 16px;
   border-radius: 6px;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
-  color: white;
+  // The theme's ink for its primary fill: white on the dark theme's light
+  // blue was 1.7:1 (spec 038, T013).
+  color: var(--on-primary);
   background: var(--primary);
   text-decoration: none;
   transition: opacity 0.15s ease;
@@ -578,7 +579,7 @@
 
 @media (max-width: 768px) {
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 
   .icon-grid {

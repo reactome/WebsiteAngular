@@ -1,5 +1,7 @@
 import { Title } from '@angular/platform-browser';
 import { pageTitle } from '../../../../website-angular/src/utils/page-title';
+import { StateMessageComponent } from '../../../../website-angular/src/app/shared/state-message/state-message.component';
+import { stillWaiting } from '../../../../website-angular/src/app/shared/state-message/still-waiting';
 import {
   afterNextRender,
   afterRenderEffect,
@@ -24,7 +26,7 @@ import { SpeciesService } from '../services/species.service';
 import { InteractorService } from '../interactors/services/interactor.service';
 import { InteractorThresholdComponent } from '../interactors/interactor-threshold/interactor-threshold.component';
 import { UntilDestroy } from '@ngneat/until-destroy';
-import { AnalysisService } from '../services/analysis.service';
+import { AnalysisService, RESULT_GONE } from '../services/analysis.service';
 import { DarkService } from '../services/dark.service';
 import { EventService } from '../services/event.service';
 import { UrlStateService } from '../services/url-state.service';
@@ -54,11 +56,6 @@ import { MatIcon } from '@angular/material/icon';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatRipple } from '@angular/material/core';
 import { MatTooltip } from '@angular/material/tooltip';
-import {
-  MatSnackBar,
-  type MatSnackBarRef,
-  type TextOnlySnackBar,
-} from '@angular/material/snack-bar';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatDivider } from '@angular/material/divider';
@@ -75,6 +72,9 @@ import {
   defaultHierarchyShare,
   followPhone,
   type LayoutControl,
+  nearestSheetHeight,
+  type SheetHeight,
+  sheetShares,
   togglePanels,
   TOUR_VIDEO_URL,
 } from './layout';
@@ -82,8 +82,31 @@ import { PhoneService } from '../shared/phone/phone';
 import { DividerDirective } from './divider.directive';
 import { TourDialogComponent } from './tour-dialog/tour-dialog.component';
 import { CdkTrapFocus } from '@angular/cdk/a11y';
+import { SheetSummaryComponent } from './sheet-summary/sheet-summary.component';
 
 const DETAIL_MIN_HEIGHT = 0;
+
+/**
+ * The details panel's tabs only a reader chooses: a link naming one opens a
+ * phone's sheet at half. The others are defaults the panel writes itself.
+ */
+const CHOSEN_TABS: ReadonlySet<string> = new Set(['molecule', 'expression', 'download', 'legend']);
+
+/**
+ * How long the sheet takes to rise, in ms: angular-split's transition (0.3 s)
+ * and a frame or two for the views to learn their new size.
+ */
+const SHEET_SETTLE_MS = 400;
+
+/** How far a finger on the sheet's handle moves before it drags rather than taps, in px. */
+const SHEET_TAP_SLOP = 6;
+
+/** The sheet's heights as the divider reads them out. */
+const SHEET_HEIGHT_TEXT: Record<SheetHeight, string> = {
+  peek: "Peek: the pathway's name",
+  half: 'Half height',
+  full: 'Full height',
+};
 
 const DROPDOWN_DURATION = 500;
 
@@ -123,6 +146,8 @@ const DROPDOWN_DURATION = 500;
     DividerDirective,
     MatDivider,
     CdkTrapFocus,
+    SheetSummaryComponent,
+    StateMessageComponent,
   ],
 })
 @UntilDestroy()
@@ -137,8 +162,6 @@ export class ViewportComponent {
     () => this.isPhone() && this.resultsView.listFills()
   );
   public analysis: AnalysisService = inject(AnalysisService);
-  private readonly snackBar = inject(MatSnackBar);
-  private loadFailureNotice: MatSnackBarRef<TextOnlySnackBar> | undefined;
   public dark: DarkService = inject(DarkService);
   public eventService: EventService = inject(EventService);
   public state: UrlStateService = inject(UrlStateService);
@@ -219,6 +242,8 @@ export class ViewportComponent {
   readonly loadingPathwayData = computed(
     () => this.dataState._currentPathway.isLoading() || this.dataState.ancestorsLoading()
   );
+  /** Loading long enough for a reader to wonder: the view says it is still working. */
+  readonly stillWaiting = stillWaiting(this.loadingPathwayData);
   readonly hasEHLD = computed(() => this.dataState.currentPathway()?.hasEHLD === true);
   // An event without a diagram of its own is still drawable when an ancestor
   // has one - cr-diagram walks up, renders the parent and selects the event,
@@ -315,6 +340,8 @@ export class ViewportComponent {
 
   /** The view whose edge legend the menu's Legend slides with a mouse: none on the overview. */
   private readonly ehld = viewChild(EhldComponent);
+  /** The overview, which the sheet's Up a level asks (spec 034, T030). */
+  protected readonly reacfoam = viewChild(ReacfoamComponent);
   private readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
 
   /**
@@ -336,6 +363,8 @@ export class ViewportComponent {
   openTab(tab: 'download' | 'legend') {
     if (this.dropdown()) this.closeAnalysis();
     if (!this.panels().details) this.toggleLayout('details');
+    // On a phone, a sheet at peek shows no tab: up to half, where it does.
+    if (this.sheet() === 'peek') this.sheet.set('half');
     this.state.tab.set(tab);
   }
 
@@ -414,6 +443,34 @@ export class ViewportComponent {
     if (this.state.analysisTab()) this.state.analysisTab.set(null);
   }
 
+  private readonly analyzeButton = viewChild<unknown, ElementRef<HTMLButtonElement>>(
+    'analyzeButton',
+    {
+      read: ElementRef,
+    }
+  );
+
+  /**
+   * Escape closes the analysis form, from the form or from the button that
+   * opened it, and the focus goes back to that button (spec 038, T011). Not
+   * while a list inside the form is open (a select's, a field's suggestions):
+   * the Escape is that list's, and reaches its overlay only after this.
+   */
+  closeAnalysisFromKeyboard(event: Event) {
+    if (this.dropdown() !== 'analysis' || event.defaultPrevented) return;
+    const opener = this.analyzeButton()?.nativeElement;
+    const target = event.target;
+    if (
+      target instanceof Element &&
+      target !== opener &&
+      target.getAttribute('aria-expanded') === 'true'
+    )
+      return;
+    event.preventDefault();
+    this.closeAnalysis();
+    this.analyzeButton()?.nativeElement.focus();
+  }
+
   readonly contentHeight = linkedSignal(() => this.content().nativeElement.clientHeight);
   sizeObserver = new ResizeObserver(() => {
     this.contentHeight.set(this.content().nativeElement.clientHeight);
@@ -431,9 +488,73 @@ export class ViewportComponent {
     this.detailVisible() && this.panels().details ? 100 - this.detailShare() : 100
   );
 
+  /**
+   * Whether the address named one of the details panel's tabs on arrival that
+   * only a reader chooses, as a shared link to its Download or Legend does.
+   * Not the panel's defaults (Info, Details, Results), which it writes into
+   * the address itself on every load: a reload, or the address bar shared,
+   * would otherwise always open the sheet at half.
+   */
+  private readonly tabInLink = CHOSEN_TABS.has(untracked(this.state.tab) ?? '');
+  /** Whether it named a selection, which the sheet then shows as a tap would (T029). */
+  private readonly selectionInLink = untracked(this.state.select) !== null;
+  /**
+   * On a phone the details panel is a bottom sheet (spec 034, T028, FR-024):
+   * the height it rests at. Peek to begin with, and again whenever the width
+   * comes back to a phone's; half for a link that names a tab or a
+   * selection, which is there to be read.
+   */
+  readonly sheet = linkedSignal<boolean, SheetHeight>({
+    source: this.isPhone,
+    computation: (_phone, previous) =>
+      previous === undefined && (this.tabInLink || this.selectionInLink) ? 'half' : 'peek',
+  });
+  /**
+   * The selection the sheet tells of (T029, FR-024): what is selected, once
+   * loaded, and not the pathway itself, which the top bar names.
+   */
+  readonly sheetSelection = computed(() => {
+    const selected = this.state.select();
+    const obj = this.dataState.selectedElement();
+    if (selected === null || !obj || this.dataState.selectedElementLoading()) return undefined;
+    return obj.stId === this.pathwayId() ? undefined : obj;
+  });
+  /** The sheet's handle: the selection's name, or with none the pathway's. */
+  readonly sheetTitle = computed(
+    () => this.sheetSelection()?.displayName ?? this.title() ?? 'Pathway Browser'
+  );
+  /** Each of the sheet's heights as a share of the height under the top bar. */
+  readonly sheetShares = computed(() => sheetShares(this.contentHeight()));
+  /** While a finger drags the sheet, which follows it without easing. */
+  readonly sheetDragging = signal(false);
+  /**
+   * The divider's value, read out on a phone as the sheet's height while it is
+   * at it: not while a finger drags it, nor while an expanded figure or the
+   * results' list fills the screen, when its percent is read out instead.
+   */
+  readonly sheetValueText = computed(() => {
+    if (!this.isPhone() || this.sheetDragging()) return undefined;
+    const height = this.sheet();
+    return this.detailShare() === this.sheetShares()[height]
+      ? SHEET_HEIGHT_TEXT[height]
+      : undefined;
+  });
+  /**
+   * The details panel's share when nothing else sizes it: the sheet's height
+   * on a phone, and on a desktop the share the reader dragged it to.
+   */
+  private readonly restingShare = computed(() =>
+    this.isPhone() ? this.sheetShares()[this.sheet()] : this.detailDraggedSize()
+  );
+  /** Its share once settled: all of it for an expanded figure or the results' list. */
+  private readonly settledShare = computed(() =>
+    this.figure.expanded() || this.resultsListFills() ? 100 : this.restingShare()
+  );
+
   readonly diagram = viewChild(DiagramComponent);
+  private keepInViewTimer?: ReturnType<typeof setTimeout>;
   readonly content = viewChild.required<ElementRef<HTMLDivElement>>('content');
-  private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
+  private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly leftTop = viewChild.required<ElementRef<HTMLDivElement>>('leftTop');
   private readonly speciesRow = viewChild.required<ElementRef<HTMLDivElement>>('speciesRow');
   private readonly viewArea = viewChild.required<unknown, ElementRef<HTMLElement>>('view', {
@@ -455,6 +576,9 @@ export class ViewportComponent {
     // NG0991: a resource stream must emit; of() completes empty.
     stream: ({ params }) => (params ? this.analysis.loadDefaultExample(params) : of(undefined)),
   });
+
+  /** What a result not on this server is said to be. */
+  protected readonly resultGone = RESULT_GONE;
 
   readonly analysisLoading = computed(
     () => this.exampleAnalysis.isLoading() || this.analysis.isLoading()
@@ -481,34 +605,47 @@ export class ViewportComponent {
     effect(() => {
       this.documentTitle.setTitle(pageTitle(this.title(), 'Pathway Browser'));
     });
-    // Stays until dismissed: a reader who has just run an analysis and sees no
-    // results needs to be able to read why, not catch it in a few seconds. But
-    // it belongs to this page and this moment: however it goes -- dismissed,
-    // replaced by another notice, or the reader leaving the pathway browser --
-    // the message is forgotten, so it does not reappear over some later page.
+    // A result that could not be loaded is said on the page until the reader
+    // acts on it (the template), not in a notice that passes. It belongs to this
+    // page and this moment: leaving the pathway browser forgets it, so it does
+    // not reappear on a later visit.
+    inject(DestroyRef).onDestroy(() => this.analysis.dismissLoadFailure());
+    effect(() => this.detailShare.set(this.settledShare()));
+    // A drag is forgotten when the width crosses a phone's: its handle has gone,
+    // or has just come, and no pointer event may finish it.
     effect(() => {
-      const message = this.analysis.loadFailure();
+      this.isPhone();
       untracked(() => {
-        this.loadFailureNotice?.dismiss();
-        this.loadFailureNotice = undefined;
-        if (!message) return;
-        const notice = this.snackBar.open(message, 'Dismiss', { politeness: 'assertive' });
-        notice.afterDismissed().subscribe(() => {
-          // Only the notice still on show may clear the message: an older one
-          // closing because a newer message replaced it must not erase that.
-          if (this.loadFailureNotice !== notice) return;
-          this.loadFailureNotice = undefined;
-          this.analysis.dismissLoadFailure();
-        });
-        this.loadFailureNotice = notice;
+        this.sheetDrag = undefined;
+        this.sheetDragging.set(false);
       });
     });
-    inject(DestroyRef).onDestroy(() => this.loadFailureNotice?.dismiss());
-    effect(() =>
-      this.detailShare.set(
-        this.figure.expanded() || this.resultsListFills() ? 100 : this.detailDraggedSize()
-      )
-    );
+    // On a phone a selection raises the sheet to half, where it is told of,
+    // and clearing it lowers the sheet again (T029, FR-025): a tap on a
+    // molecule, a section or a pathway, or on empty space, and a choice in the
+    // drawer. Only a change does: what the address held on arrival is the
+    // sheet's first height's to show.
+    let lastSelected = untracked(this.state.select);
+    effect(() => {
+      const selected = this.state.select();
+      if (selected === lastSelected) return;
+      lastSelected = selected;
+      untracked(() => {
+        if (!this.isPhone()) return;
+        if (selected !== null && this.sheet() === 'peek') {
+          this.sheet.set('half');
+          // Once the sheet has risen, what was tapped may be under it.
+          clearTimeout(this.keepInViewTimer);
+          this.keepInViewTimer = setTimeout(() => {
+            this.diagram()?.keepSelectionInView();
+            this.ehld()?.keepSelectionInView();
+          }, SHEET_SETTLE_MS);
+        } else if (selected === null && this.sheet() === 'half') {
+          this.sheet.set('peek');
+        }
+      });
+    });
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.keepInViewTimer));
     // An analysis's results get room: at a fifth of a laptop's height its
     // table showed its header and one row (second UI review). Not when the
     // reader has sized the panel. A phone too: its panel is the same split, and
@@ -516,14 +653,18 @@ export class ViewportComponent {
     effect(() => {
       const hasResult = this.analysis.result() !== undefined;
       untracked(() => {
-        if (hasResult && !this.detailDragged && this.detailDraggedSize() < ANALYSIS_DETAIL_SHARE) {
+        if (!hasResult || this.detailDragged) return;
+        if (this.detailDraggedSize() < ANALYSIS_DETAIL_SHARE) {
           this.detailDraggedSize.set(ANALYSIS_DETAIL_SHARE);
         }
+        if (this.sheet() === 'peek') this.sheet.set('half');
       });
     });
     effect((onCleanup) => {
       if (this.dropdown() === null) {
-        this.detailShare.set(untracked(this.resultsListFills) ? 100 : this.detailDraggedSize());
+        // As the effect above has it: an expanded figure and the results' list
+        // keep all of it, whatever else changes the sheet's share.
+        this.detailShare.set(this.settledShare());
         this.detailVisible.set(true);
       } else {
         // Cancelled when the dropdown closes: a dropdown closed within the
@@ -707,9 +848,72 @@ export class ViewportComponent {
   /** The details panel sized from the keyboard, kept as a drag is. */
   onDetailMoved(share: number) {
     this.detailDragged = true;
-    this.detailDraggedSize.set(share);
     // A drag down from the results' list on a phone is a turn to the picture.
-    if (this.resultsListFills()) this.resultsView.view.set('overview');
+    if (this.resultsListFills() && share < 100) this.resultsView.view.set('overview');
+    if (this.isPhone()) this.settleSheet(nearestSheetHeight(share, this.sheetShares()));
+    else this.detailDraggedSize.set(share);
+  }
+
+  /**
+   * The sheet put at a height, and its share set again even when the height is
+   * the one it had: a drag that comes back to where it started has left the
+   * share wherever the finger let go.
+   */
+  private settleSheet(height: SheetHeight) {
+    this.sheet.set(height);
+    this.detailShare.set(this.settledShare());
+  }
+
+  /** A finger (or a mouse) on the sheet's handle or its divider, on a phone. */
+  private sheetDrag:
+    { pointer: number; startY: number; startShare: number; moved: boolean } | undefined;
+
+  onSheetPointerDown(event: PointerEvent) {
+    if (!this.isPhone() || !event.isPrimary || event.button !== 0) return;
+    const handle = event.currentTarget;
+    if (!(handle instanceof Element)) return;
+    // The handle's own controls, when it has some, take their taps.
+    if (event.target instanceof Element && event.target.closest('button, a') !== null) return;
+    handle.setPointerCapture(event.pointerId);
+    this.sheetDrag = {
+      pointer: event.pointerId,
+      startY: event.clientY,
+      startShare: this.detailShare(),
+      moved: false,
+    };
+  }
+
+  onSheetPointerMove(event: PointerEvent) {
+    const drag = this.sheetDrag;
+    if (!this.isPhone() || drag?.pointer !== event.pointerId) return;
+    const rise = drag.startY - event.clientY;
+    // A finger is never still: under a few pixels it is a tap, not a drag.
+    if (!drag.moved && Math.abs(rise) < SHEET_TAP_SLOP) return;
+    drag.moved = true;
+    this.sheetDragging.set(true);
+    const height = this.contentHeight();
+    if (height <= 0) return;
+    const share = drag.startShare + (rise * 100) / height;
+    this.detailShare.set(Math.min(100, Math.max(this.sheetShares().peek, share)));
+  }
+
+  onSheetPointerUp(event: PointerEvent) {
+    const drag = this.sheetDrag;
+    if (drag?.pointer !== event.pointerId) return;
+    this.sheetDrag = undefined;
+    this.sheetDragging.set(false);
+    // Off a phone since the drag began (a phone turned), there is no sheet.
+    if (!this.isPhone()) return;
+    if (drag.moved) {
+      this.onDetailMoved(this.detailShare());
+    } else if (event.type === 'pointerup') {
+      // A tap on the handle: up to half from peek, and back down from higher.
+      // Over the results' list filling the screen, a turn to the picture, as a
+      // drag down is.
+      this.detailDragged = true;
+      if (this.resultsListFills()) this.resultsView.view.set('overview');
+      this.settleSheet(this.sheet() === 'peek' ? 'half' : 'peek');
+    }
   }
 
   /**
@@ -717,6 +921,8 @@ export class ViewportComponent {
    * have had undragged, which then follows an analysis's results again.
    */
   resetDetails() {
+    // A phone's sheet has its heights, and two taps on its handle are two taps.
+    if (this.isPhone()) return;
     this.detailDragged = false;
     this.detailDraggedSize.set(defaultDetailShare(this.analysis.result() !== undefined));
   }

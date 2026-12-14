@@ -165,6 +165,11 @@ module.exports = {
     contentNode,
   // The help-desk form (spec 006 T085), its human check Turnstile's.
   '^/ContentService/contact/?(\\?|$)': contentNode,
+  // ORCID's endpoints and its sign-in's callback (spec 031), outside
+  // /ContentService, as nginx routes them. The callback is a page address
+  // under the site's /content/: without its entry the site would answer it.
+  '^/orcid/(status|sign-in|claim|remove|job|works|disconnect)/?(\\?|$)': contentNode,
+  '^/content/orcid/callback/?(\\?|$)': contentNode,
   // What points at an object, for the website's detail pages.
   '^/ContentService/data/instance/[^/?]+/referrers/?(\\?|$)': contentNode,
   // A person, the publications they authored, the person page's four lists,

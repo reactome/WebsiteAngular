@@ -8,7 +8,7 @@ import { marked } from 'marked';
 import stripFirstH from '../../../utils/stripFirstH';
 import truncateHtml from '../../../utils/truncateHtml';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
-import { LoadErrorComponent } from '../../reactome-components/load-error/load-error.component';
+import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
 
 /** How many words of a spotlight's opening the home page shows. */
@@ -25,7 +25,7 @@ export function spotlightOpening(html: string): string {
 @Component({
   selector: 'app-home-spotlight',
   standalone: true,
-  imports: [RouterModule, LoadErrorComponent],
+  imports: [RouterModule, StateMessageComponent],
   templateUrl: './home-spotlight.component.html',
   styleUrl: './home-spotlight.component.scss',
 })
@@ -48,7 +48,10 @@ export class HomeSpotlightComponent implements OnInit {
     this.loadSpotLightArticle();
   }
 
+  /** Reads the newest spotlight, again in place when the reader presses Try again. */
   loadSpotLightArticle() {
+    this.loading.set(true);
+    this.failed.set(false);
     this.contentService.getLatestArticles('content/reactome-research-spotlight', 1).subscribe({
       next: ([item]) => {
         this.loading.set(false);

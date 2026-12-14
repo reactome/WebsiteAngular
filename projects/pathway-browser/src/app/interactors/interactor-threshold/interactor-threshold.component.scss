@@ -15,7 +15,7 @@
   // gaps 80 + padding 40 comes to ~793px against 704, so the close button was
   // pushed past the rounded edge and clipped.
   width: min(52rem, calc(100vw - 4rem));
-  font-size: 0.85rem;
+  font-size: var(--pb-text-body, 0.875rem);
   border-radius: 999px;
   background: color-mix(in srgb, var(--surface) 92%, transparent);
   backdrop-filter: blur(6px);
@@ -106,7 +106,7 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
   line-height: 1.1;
   opacity: 0.85;
 }

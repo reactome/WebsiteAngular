@@ -89,9 +89,11 @@ export default defineConfig({
         path: 'content/content/reactome-research-spotlight',
         format: 'mdx',
         // ui.router intentionally omitted -- see 'news' collection above.
+        // The date is required, as for news: the list is ordered by it and the
+        // sitemap gives it to search engines (article-dates.spec.ts).
         fields: [
           { type: 'string', name: 'title', label: 'Title', isTitle: true, required: true },
-          { type: 'datetime', name: 'date', label: 'Date Published' },
+          { type: 'datetime', name: 'date', label: 'Date Published', required: true },
           { type: 'string', name: 'author', label: 'Author' },
           { type: 'rich-text', name: 'body', label: 'Body', isBody: true },
           { type: 'string', name: 'tags', label: 'Tags', list: true },
@@ -126,6 +128,10 @@ export default defineConfig({
         fields: [
           { type: 'string', name: 'question_id', label: 'Question ID', required: true },
           { type: 'string', name: 'question', label: 'Question', isTitle: true, required: true },
+          // A new question needs one (article-dates.spec.ts checks it). Not
+          // required here: the imported questions have none, and editing one
+          // must not force a made-up date on it.
+          { type: 'datetime', name: 'date', label: 'Date Published' },
           { type: 'rich-text', name: 'answer', label: 'Answer', isBody: true, required: true },
           { type: 'string', name: 'related_links', label: 'Related Links', list: true },
         ],

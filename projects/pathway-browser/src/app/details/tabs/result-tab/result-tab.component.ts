@@ -54,6 +54,9 @@ import {
 import { resultAddress } from '../../../shared/share-sheet/share-address';
 import { pathwayCsvUrl } from '../download-tab/pathway-csv-url';
 import { ANALYSIS_SERVICE } from '../../../../environments/environment';
+import { RouterLink } from '@angular/router';
+import { BesideSortHeaderDirective } from '../../../shared/beside-sort-header/beside-sort-header';
+import { StateMessageComponent } from '../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 
 /**
  * A pathway's value for one sample. Out of range it compares false, as reading
@@ -68,6 +71,8 @@ function expressionAt(pathway: { entities: { exp: number[] } }, sample: number):
   selector: 'cr-result-tab',
   imports: [
     AnalysisSummaryComponent,
+    StateMessageComponent,
+    RouterLink,
     MatTableModule,
     RevealDirective,
     MatSortModule,
@@ -94,6 +99,7 @@ function expressionAt(pathway: { entities: { exp: number[] } }, sample: number):
     MatSelect,
     MatOption,
     MatFormField,
+    BesideSortHeaderDirective,
   ],
   templateUrl: './result-tab.component.html',
   styleUrl: './result-tab.component.scss',
@@ -101,6 +107,11 @@ function expressionAt(pathway: { entities: { exp: number[] } }, sample: number):
 export class ResultTabComponent {
   analysis = inject(AnalysisService);
   state = inject(UrlStateService);
+
+  /** Back to the analysis form, holding whatever data it was given. */
+  backToForm(): void {
+    this.state.analysisTab.set('qualitative');
+  }
   data = inject(DataStateService);
 
   /** At phone width the results are a ranked list (spec 034, FR-030). */

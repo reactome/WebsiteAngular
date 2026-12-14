@@ -43,6 +43,25 @@ test.describe('A news article', () => {
   test('shows the article', async ({ page }) => {
     await page.goto(ARTICLE.path);
     await expect(page.locator('h1.article-title')).toHaveText(ARTICLE.title, { timeout: LOAD });
+
+    // Another article chosen in the sidebar is shown, its text as well as its
+    // title: the page kept the first article's text whatever was chosen (#1364).
+    const firstText = await page.locator('.article-text').innerText();
+    const other = page
+      .getByRole('navigation', { name: 'Section navigation' })
+      .getByRole('link')
+      .filter({ hasNotText: ARTICLE.title })
+      .first();
+    // Each listed article shows its date under its title (#1366).
+    await expect(other.locator('time')).toHaveText(/^[A-Z][a-z]+ \d{1,2}, \d{4}$/);
+    const otherTitle = (
+      await other
+        .locator('time')
+        .evaluate((time) => time.parentElement?.firstChild?.textContent ?? '')
+    ).trim();
+    await other.click();
+    await expect(page.locator('h1.article-title')).toHaveText(otherTitle, { timeout: LOAD });
+    await expect(page.locator('.article-text')).not.toHaveText(firstText);
   });
 
   test('says an article that does not exist was not found', async ({ page }) => {
@@ -56,13 +75,12 @@ test.describe('A news article', () => {
   test('does not show an article it could not load as an empty one', async ({ page }) => {
     await failWith(page, file(FAILING), 500);
     await page.goto(FAILING);
-    await expect(page.getByRole('heading', { name: 'Something went wrong' })).toBeVisible({
-      timeout: LOAD,
-    });
-    await expect(page.getByRole('alert')).toContainText(
-      "Couldn't load this article. Please try again later.",
+    const message = page.getByRole('alert');
+    await expect(message.getByRole('heading', { level: 1 })).toHaveText(
+      'Something went wrong loading this article',
       { timeout: LOAD }
     );
+    await expect(message.getByRole('button', { name: 'Try again' })).toBeVisible();
     await expect(page.locator('article.article')).toHaveCount(0);
     await expect(page.getByRole('heading', { name: "We can't find that article" })).toHaveCount(0);
   });

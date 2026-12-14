@@ -1,7 +1,7 @@
 <div class="variables" #container>
   <div id="ehld" #ehld [class.pointer]="hovering()"></div>
   @if (drawError() || loadError()) {
-    <p class="ehld-error" role="alert">This illustration could not be {{ drawError() ? 'drawn' : 'loaded' }}.</p>
+    <p class="ehld-error" role="alert">{{ failureMessage() }}</p>
   }
 
   @let legendWidth = ratio * container.clientHeight;

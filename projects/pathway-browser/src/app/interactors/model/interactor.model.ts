@@ -43,7 +43,8 @@ export type InteractorToken = TupleResult;
 
 /** Where a custom resource is sent, and what is sent (nothing when its field is empty). */
 export interface InputCategory {
-  url: string;
+  /** Where under the content service's `/interactors/upload/` it goes: `tuple/{source}` or `psicquic/url`. */
+  upload: string;
   content: string | FormData | undefined;
 }
 

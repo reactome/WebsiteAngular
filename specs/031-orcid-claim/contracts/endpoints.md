@@ -49,7 +49,7 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 - **Answers**: 200 `OrcidStatus`:
   - disabled: `{"enabled":false,"signedIn":false}`;
   - signed out: `{"enabled":true,"signedIn":false}`;
-  - signed in: `{"enabled":true,"signedIn":true,"orcid":"0000-0002-1825-0097","name":"Placeholder Researcher"}`, and `"testPerson":<dbId>` when the session's iD is the one `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022).
+  - signed in: `{"enabled":true,"signedIn":true,"orcid":"0000-0002-1825-0097","record":"https://orcid.org/0000-0002-1825-0097","name":"Placeholder Researcher"}`, and `"testPerson":<dbId>` when the session's iD is the one `ORCID_TEST_PERSON` maps (sandbox or stub only, FR-022). `record` is the iD's record at the ORCID the service signs in with, `{ORCID_AUTH_BASE}/{orcid}`: the sandbox's on a test site. The site shows the iD as that address and links it there (T032), and the claim summary's "Visit your ORCID record" goes there too.
 - Touches the session's last use. Never answers an error but 500.
 
 ### 2. `GET /orcid/sign-in`
@@ -73,7 +73,7 @@ No route takes an ORCID iD: the iD is always the session's. Each path also answe
 ### 4. `POST /orcid/disconnect`
 
 - **Inputs**: the session cookie; no body.
-- **Does**: deletes the session; clears the cookie (`Max-Age=0`); revokes the token at ORCID (FR-016), best effort, not waited on. The site calls it from "Disconnect Reactome from my ORCID", after FR-041's confirmation.
+- **Does**: deletes the session; clears the cookie (`Max-Age=0`); revokes the token at ORCID (FR-016), best effort, not waited on. The site calls it from "Sign out of ORCID", after FR-041's confirmation.
 - **Answers**: 204, also when there was no session.
 - **Errors**: 403 `orcid.origin`; 409 `orcid.job-running` while a job runs (the site disables the control meanwhile).
 

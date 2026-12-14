@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { RESULT_KEPT, resultAddress } from './share-address';
+import { RESULT_KEPT, resultAddress, selectionAddress } from './share-address';
 
 describe("an analysis result's address", () => {
   const BASE = 'https://example.org/';
@@ -54,5 +54,37 @@ describe('how long a result is kept', () => {
     expect(RESULT_KEPT.trim()).not.toBe('');
     expect(RESULT_KEPT).toMatch(/\.$/);
     expect(RESULT_KEPT).not.toMatch(/https?:|\/\w+\//);
+  });
+});
+
+describe("a selection's address (spec 034, FR-024)", () => {
+  const base = 'https://example.org/';
+
+  it('opens the pathway with the selection, each by its stable id', () => {
+    expect(selectionAddress(base, 'R-HSA-69620', 'R-HSA-141409')).toBe(
+      'https://example.org/PathwayBrowser/R-HSA-69620?select=R-HSA-141409'
+    );
+  });
+
+  it('is the pathway alone when the selection is the pathway, or none', () => {
+    expect(selectionAddress(base, 'R-HSA-69620', 'R-HSA-69620')).toBe(
+      'https://example.org/PathwayBrowser/R-HSA-69620'
+    );
+    expect(selectionAddress(base, 'R-HSA-69620')).toBe(
+      'https://example.org/PathwayBrowser/R-HSA-69620'
+    );
+  });
+
+  it('leaves out an id that is not a stable id', () => {
+    expect(selectionAddress(base, '69620', '141409')).toBe('https://example.org/PathwayBrowser/');
+    expect(selectionAddress(base, 'R-HSA-69620', '141409')).toBe(
+      'https://example.org/PathwayBrowser/R-HSA-69620'
+    );
+  });
+
+  it('keeps the path a site is served under', () => {
+    expect(selectionAddress('https://example.org/reactome/', 'R-HSA-69620', 'R-HSA-141409')).toBe(
+      'https://example.org/reactome/PathwayBrowser/R-HSA-69620?select=R-HSA-141409'
+    );
   });
 });

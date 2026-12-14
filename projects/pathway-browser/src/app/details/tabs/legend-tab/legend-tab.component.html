@@ -1,4 +1,5 @@
-<div class="legend-tab">
+<!-- Focusable, so a keyboard can scroll it (spec 038, T011). -->
+<div class="legend-tab" tabindex="0" role="region" aria-label="Legend">
   @if (analysis.result()) {
     <!-- The colour scale beside the edge tab's handle on a desktop. -->
     <div class="analysis-legend">

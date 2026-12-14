@@ -97,5 +97,7 @@ describe('blockedMessage', () => {
     expect(message).toMatch(/^This run was blocked by the site's edge/);
     expect(message).toContain('https://site/x');
     expect(message).toContain('E2E_SITE_ADDRESS');
+    // The smoke tests read their own name for it.
+    expect(message).toMatch(/(^|[^_])SITE_ADDRESS for the smoke tests/);
   });
 });

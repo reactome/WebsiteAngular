@@ -32,6 +32,10 @@ test.describe('The table of contents', () => {
     await more.click();
     await expect(authors.locator('.person-link')).toHaveCount(3 + hidden);
     await expect(more).toHaveCount(0);
+    // And folded again: "less" puts the list back to three names.
+    await authors.getByRole('button', { name: 'less', exact: true }).click();
+    await expect(authors.locator('.person-link')).toHaveCount(3);
+    await expect(authors.getByRole('button', { name: /^\+ \d+ more$/ })).toHaveCount(1);
   });
 
   test('shows every name while searching, so a name searched for is not hidden', async ({

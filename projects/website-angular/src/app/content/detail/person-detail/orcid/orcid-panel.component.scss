@@ -1,0 +1,48 @@
+@use 'orcid-dialog';
+
+.orcid-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+}
+
+.orcid-question,
+.orcid-signed-in,
+.orcid-notice,
+.orcid-sign-out-note,
+.orcid-error {
+  margin: 0;
+}
+
+.orcid-notice,
+.orcid-sign-out-note,
+.orcid-error {
+  flex-basis: 100%;
+}
+
+// What signing out also does (FR-041), under the button.
+.orcid-sign-out-note {
+  font-size: var(--text-small, 0.875rem);
+  color: var(--on-surface-variant, #40484c);
+}
+
+.orcid-error {
+  color: var(--error, #b3261e);
+}
+
+.orcid-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow-wrap: anywhere;
+
+  img {
+    flex: none;
+  }
+}
+
+.orcid-guide {
+  font-size: var(--text-small, 0.875rem);
+}

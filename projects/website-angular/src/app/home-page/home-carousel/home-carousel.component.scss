@@ -98,7 +98,7 @@
   align-content: start;
   gap: 6px;
   color: #e6f4f7;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   text-align: center;
 }
 

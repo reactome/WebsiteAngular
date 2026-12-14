@@ -5,7 +5,7 @@ import { workerLimits } from '../../tools/content-node/custom-interactors-worker
 
 /**
  * content-node as compose runs it: the folders it writes (spec 033 T006,
- * contracts/settings.md). The custom interactors' token store is kept for good
+ * contracts/settings.md; spec 031's claim log). The custom interactors' token store is kept for good
  * and holds what people uploaded, so it must never land in this checkout.
  */
 const compose = readFileSync(join(__dirname, '../../docker-compose.yml'), 'utf8');
@@ -19,7 +19,7 @@ const mounts = [...service.matchAll(/^ {6}- (\$\{[^}]+\}|[^:\s]+):([^:\s]+)(:ro)
   ([, source = '', target = '', ro]) => ({ source, target, readOnly: ro !== undefined })
 );
 
-describe('content-node in compose: the interactor operations’ folders', () => {
+describe('content-node in compose: the folders it writes', () => {
   it('is there', () => {
     expect(start, 'no content-node service in docker-compose.yml').toBeGreaterThan(-1);
   });
@@ -41,6 +41,19 @@ describe('content-node in compose: the interactor operations’ folders', () => 
     expect(topVolumes).toMatch(new RegExp(`^ {2}${fallback}:$`, 'm'));
     // The service's setting only when the host names a folder, so an unset one turns the feature off.
     expect(service).toContain(`- ${setting}=\${${hostSetting}:+${target}}`);
+  });
+
+  // "Claim your work" (spec 031): the claim log is the record of every work
+  // Reactome added to an ORCID record, so it outlives the container.
+  it('mounts the host’s ORCID_CLAIMS_DIR read-write, and names the claim log in it only when set', () => {
+    const mount = mounts.find((m) => m.target === '/data/orcid-claims');
+    expect(mount, 'no mount at /data/orcid-claims').toBeDefined();
+    expect(mount?.readOnly).toBe(false);
+    expect(mount?.source).toBe('${ORCID_CLAIMS_DIR:-orcid-claims-unset}');
+    expect(topVolumes).toMatch(/^ {2}orcid-claims-unset:$/m);
+    expect(service).toContain(
+      '- ORCID_CLAIM_LOG=${ORCID_CLAIMS_DIR:+/data/orcid-claims/claims.jsonl}'
+    );
   });
 
   it('mounts no folder of this checkout read-write', () => {

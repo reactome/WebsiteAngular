@@ -82,6 +82,17 @@ describe('DetailComponent addresses', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
+  // A person found by search was shown on the general page, without their ORCID
+  // sign-in and claims, which only their own page has.
+  it('moves a person to their own page, replacing the address in history', () => {
+    open('1234', { dbId: 1234, schemaClass: 'Person', displayName: 'Placeholder, P' });
+    expect(navigate).toHaveBeenCalledWith(['/content/detail/person/1234'], {
+      replaceUrl: true,
+      queryParamsHandling: 'preserve',
+      preserveFragment: true,
+    });
+  });
+
   it('leaves the address alone for an object that has no stable id', () => {
     open('48887', { dbId: 48887 });
     expect(navigate).not.toHaveBeenCalled();

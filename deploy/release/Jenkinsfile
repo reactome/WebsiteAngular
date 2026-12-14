@@ -1,0 +1,313 @@
+// The release pipeline (spec 035, contracts/jenkins-job.md): a release to dev by
+// pressing play, then, with a person's approval, to production.
+//
+// Thin, by rule: this file holds only the job's parameters, its credentials by
+// id, the stages and their order, the approval (`input`) and what is archived.
+// It sends no mail: a run's result, logs and reports are on its Jenkins page, and
+// the approval waits there (research R13).
+// Every check and every request to a server is a script in this repository,
+// with its own spec, which a stage only runs: Jenkins is the scheduler for now,
+// and whatever replaces it (GitHub Actions, GoCD) runs the same scripts in the
+// same order. A stage needing more than a line of shell gets a script instead.
+// deploy/release/Jenkinsfile.spec.ts holds the file to this.
+//
+// Loaded from main, never from COMMIT: COMMIT decides what is deployed, not
+// which pipeline runs (research R4, R12). No host, address, key or path is
+// written here; each is a credential named by its id.
+pipeline {
+  agent any
+
+  options {
+    disableConcurrentBuilds()
+  }
+
+  parameters {
+    string(name: 'RELEASE', defaultValue: '', description: 'The release number, e.g. 99')
+    string(name: 'COMMIT', defaultValue: '', description: 'The commit of main to deploy (40 hex characters)')
+    choice(
+      name: 'ACTION',
+      choices: ['release', 'stage-production', 'rollback-dev', 'rollback-production', 'cleanup-dev', 'cleanup-production'],
+      description: 'What this run does (specs/035-release-pipeline/data-model.md)'
+    )
+  }
+
+  stages {
+    // After the release's last step, which publishes its download folder: the
+    // checks, then the release's files uploaded and the manifests written.
+    // ACTION picks the stages: release runs Check, dev, its checks and, approved,
+    // production; stage-production runs Check and production's stage alone; each
+    // rollback and cleanup sends its one step to its one server, nothing else.
+    stage('Check') {
+      when {
+        anyOf {
+          environment name: 'ACTION', value: 'release'
+          environment name: 'ACTION', value: 'stage-production'
+        }
+      }
+      steps {
+        // Nothing an earlier run left is archived as this run's.
+        dir('release-run') { deleteDir() }
+        withCredentials([
+          string(credentialsId: 'release-registry', variable: 'REGISTRY'),
+          string(credentialsId: 'release-approvers', variable: 'APPROVERS')
+        ]) {
+          sh 'deploy/release/check-release.sh "$RELEASE" "$COMMIT"'
+        }
+        withCredentials([
+          string(credentialsId: 'release-s3-prefix', variable: 'S3_PREFIX'),
+          string(credentialsId: 'release-file-sources', variable: 'FILE_SOURCES'),
+          string(credentialsId: 'release-registry', variable: 'REGISTRY')
+        ]) {
+          sh 'WORK="$WORKSPACE/release-run/upload" deploy/release/upload-files.sh "$RELEASE" "$COMMIT" "$BUILD_NUMBER"'
+        }
+      }
+    }
+
+    // Days ahead of the release (ACTION=stage-production): production staged, what
+    // serves untouched (a stage changes nothing that serves). No approval: the
+    // switch, on the day, is the release's.
+    stage('stage-production') {
+      when { environment name: 'ACTION', value: 'stage-production' }
+      steps {
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+          }
+        }
+      }
+    }
+
+    stage('dev') {
+      when { environment name: 'ACTION', value: 'release' }
+      steps {
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" check'
+            sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+            sh 'deploy/release/remote-step.sh "$RELEASE" switch'
+          }
+        }
+      }
+    }
+
+    // Smoke tests, then the release checks: either failing ends the run before any
+    // approval. The external-link report is a person's to read, so it can mark the
+    // run unstable but never fail it.
+    stage('dev checks') {
+      when { environment name: 'ACTION', value: 'release' }
+      steps {
+        withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
+          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
+          catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+            sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+          }
+        }
+      }
+    }
+
+    // Production follows only once a person approves: every stage that touches it
+    // is inside this one, after the question, so a run declined, timed out or
+    // aborted ends here, production untouched. The approvers' group is a
+    // credential; the question waits 72 hours, then the run ends.
+    stage('Approval') {
+      when { environment name: 'ACTION', value: 'release' }
+      stages {
+        stage('Ask the approvers') {
+          steps {
+            withCredentials([string(credentialsId: 'release-approvers', variable: 'APPROVERS')]) {
+              timeout(time: 72, unit: 'HOURS') {
+                input(
+                  message: "Deploy release ${params.RELEASE} at commit ${params.COMMIT} to production? dev serves it, and its smoke tests and release checks passed: their reports, the external-link report among them, are archived on the page of this run (release-run/dev). Before approving, make the release tag with the Tag release images workflow (commit ${params.COMMIT}, release ${params.RELEASE}): the next stage checks it, and production runs it.",
+                  ok: 'Deploy to production',
+                  submitter: env.APPROVERS
+                )
+              }
+            }
+          }
+        }
+
+        // Checked, never made: Release<NN> on the commit and on every image, at the
+        // commit's manifests.
+        stage('Release tag') {
+          steps {
+            withCredentials([string(credentialsId: 'release-registry', variable: 'REGISTRY')]) {
+              sh 'deploy/release/check-release-tag.sh "$RELEASE" "$COMMIT"'
+            }
+          }
+        }
+
+        // As dev, under production's own lock. A stage done days ahead
+        // (ACTION=stage-production) is said done by the server, part by part.
+        stage('production') {
+          steps {
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+              ]) {
+                sh 'deploy/release/remote-step.sh "$RELEASE" check'
+                sh 'deploy/release/remote-step.sh "$RELEASE" stage'
+                sh 'deploy/release/remote-step.sh "$RELEASE" switch'
+              }
+            }
+          }
+        }
+
+        // The smoke tests failing roll production back at once, asking no one. The
+        // release checks failing mark the run failed and leave the answer to a
+        // person (the next stage). The external-link report: unstable at worst.
+        stage('production checks') {
+          steps {
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET'),
+                string(credentialsId: 'release-production-site', variable: 'SITE')
+              ]) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/production-checks.sh smoke "$RELEASE" "$COMMIT"'
+              }
+            }
+            withCredentials([string(credentialsId: 'release-production-site', variable: 'SITE')]) {
+              catchError(buildResult: 'FAILURE', stageResult: 'FAILURE', catchInterruptions: false) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
+              }
+              catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
+                sh 'WORK="$WORKSPACE/release-run/production" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'
+              }
+            }
+          }
+        }
+
+        // Only when production's release checks failed: an approver keeps the
+        // release or rolls it back. Unanswered for 72 hours, the run ends and the
+        // release keeps serving.
+        stage('keep or roll back') {
+          when {
+            expression { currentBuild.currentResult == 'FAILURE' }
+          }
+          steps {
+            withCredentials([string(credentialsId: 'release-approvers', variable: 'APPROVERS')]) {
+              timeout(time: 72, unit: 'HOURS') {
+                script {
+                  env.DECISION = input(
+                    message: "Release ${params.RELEASE} serves on production, and its smoke tests passed, but its release checks failed: their report is archived on the page of this run (release-run/production). Keep it serving, or roll production back to the release before?",
+                    ok: 'Answer',
+                    submitter: env.APPROVERS,
+                    parameters: [choice(name: 'DECISION', choices: ['keep', 'roll back'], description: 'keep: the release serves on; roll back: the release before serves again')]
+                  )
+                }
+              }
+            }
+            lock(resource: 'release-production') {
+              withCredentials([
+                sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+                file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+                string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+              ]) {
+                sh 'deploy/release/production-checks.sh decide "$RELEASE" "$COMMIT"'
+              }
+            }
+          }
+        }
+
+        // What is left for a person, printed: no mail (research R13).
+        stage('Finish') {
+          steps {
+            withCredentials([string(credentialsId: 'release-production-site', variable: 'SITE')]) {
+              sh 'deploy/release/finish.sh "$RELEASE"'
+            }
+          }
+        }
+      }
+    }
+
+    // A person's own call, by RELEASE alone (COMMIT is not read): back to what
+    // served before the last switch, or the releases before the one serving
+    // removed once it is judged good. The server refuses either for a release
+    // that is not its last switch's.
+    stage('rollback-dev') {
+      when { environment name: 'ACTION', value: 'rollback-dev' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" rollback'
+          }
+        }
+      }
+    }
+
+    stage('rollback-production') {
+      when { environment name: 'ACTION', value: 'rollback-production' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" rollback'
+          }
+        }
+      }
+    }
+
+    stage('cleanup-dev') {
+      when { environment name: 'ACTION', value: 'cleanup-dev' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-dev') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-dev-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" cleanup'
+          }
+        }
+      }
+    }
+
+    stage('cleanup-production') {
+      when { environment name: 'ACTION', value: 'cleanup-production' }
+      steps {
+        // No Check in this run: nothing an earlier run left is archived as this one's.
+        dir('release-run') { deleteDir() }
+        lock(resource: 'release-production') {
+          withCredentials([
+            sshUserPrivateKey(credentialsId: 'release-deploy-key', keyFileVariable: 'DEPLOY_KEY'),
+            file(credentialsId: 'release-known-hosts', variable: 'KNOWN_HOSTS'),
+            string(credentialsId: 'release-production-ssh', variable: 'SSH_TARGET')
+          ]) {
+            sh 'deploy/release/remote-step.sh "$RELEASE" cleanup'
+          }
+        }
+      }
+    }
+  }
+
+  post {
+    always {
+      archiveArtifacts artifacts: 'release-run/**', excludes: 'release-run/**/*.tar.gz, release-run/*/tree/**', allowEmptyArchive: true
+    }
+  }
+}

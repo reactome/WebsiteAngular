@@ -5,7 +5,7 @@
 
   h2 {
     margin: 0;
-    font-size: 1.4rem;
+    font-size: var(--text-heading, 1.5rem);
     font-family: 'Roboto Mono', monospace;
     color: var(--on-surface);
     display: flex;
@@ -24,7 +24,7 @@
   }
 
   .dbid {
-    font-size: 1.1rem;
+    font-size: var(--text-subheading, 1.125rem);
     color: var(--on-surface-variant);
     font-weight: 400;
   }
@@ -39,7 +39,7 @@
 .attr-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 
   th {
     text-align: left;
@@ -78,7 +78,7 @@
 
 .attr-name {
   font-family: 'Roboto Mono', monospace;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
   color: var(--on-surface);
   white-space: nowrap;
   width: 180px;
@@ -98,7 +98,7 @@
 
   .section-desc {
     color: var(--on-surface-variant);
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     margin-bottom: 12px;
   }
 
@@ -111,7 +111,7 @@
 .instance-link {
   color: var(--primary);
   text-decoration: none;
-  font-size: 0.82rem;
+  font-size: var(--text-small, 0.875rem);
 
   &:hover {
     text-decoration: underline;

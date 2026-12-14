@@ -12,7 +12,7 @@
       </div>
       <div>
         You can provide a simple list of entities (genes, proteins, chemicals, ...) of interest to see which pathways
-        are enriched using this method, but you can also provide numerical data associated to those names so that the
+        are enriched using this method, but you can also provide numerical data associated with those names so that the
         enriched pathways are coloured according to their average value.
       </div>
     </div>
@@ -134,7 +134,7 @@
       >All non-human identifiers are converted to their human equivalents</ng-template
     >
     <ng-template #projectToHumanExplanation>
-      <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc...).</p>
+      <p>Every species has its own set of identifiers (genes, proteins, chemicals, mRNA, etc.).</p>
       <p>
         Reactome curates human pathways and <u>infers</u> their existence in other species using orthology information
         from the <u>PANTHER knowledge base</u>.
@@ -149,9 +149,9 @@
     >
     <ng-template #includeInteractorsExplanation>
       <p>Selecting this option will take interactors into account when performing the analysis.</p>
-      <p>Only gene symbols, chemical names and Uniprot or ChEBI identifiers can be used to identify interactors.</p>
+      <p>Only gene symbols, chemical names and UniProt or ChEBI identifiers can be used to identify interactors.</p>
       <p>
-        Curated entities and interactors backgrounds may overlap (e.g. entities can interact with themselves (dimers) or
+        Curated entities and interactor backgrounds may overlap (e.g. entities can interact with themselves (dimers) or
         with other entities in the diagram).
       </p>
       <p>
@@ -226,19 +226,20 @@
     } @else {
       <div class="options-wrapper">
         <div class="options-container">
-          <div
-            class="card-checkbox flex-one"
-            role="checkbox"
-            tabindex="0"
-            aria-labelledby="option-project-to-human"
-            aria-describedby="option-project-to-human-description"
-            [attr.aria-checked]="projectToHuman()"
-            [class.checked]="projectToHuman()"
-            (click)="toggle(projectToHuman)"
-            (keydown.space)="toggleByKey($event, projectToHuman)"
-            (keydown.enter)="toggleByKey($event, projectToHuman)"
-          >
-            <div class="card-content">
+          <div class="card-checkbox flex-one" [class.checked]="projectToHuman()" (click)="toggle(projectToHuman)">
+            <!-- The checkbox is the card's scrolling content, not the whole card:
+                 its explanations scroll, and a keyboard scrolls only what has
+                 the focus (spec 038, T011). A click anywhere on the card toggles it. -->
+            <div
+              class="card-content"
+              role="checkbox"
+              tabindex="0"
+              aria-labelledby="option-project-to-human"
+              aria-describedby="option-project-to-human-description"
+              [attr.aria-checked]="projectToHuman()"
+              (keydown.space)="toggleByKey($event, projectToHuman)"
+              (keydown.enter)="toggleByKey($event, projectToHuman)"
+            >
               <div class="header">
                 <p class="title" id="option-project-to-human">Project to Human</p>
                 <p class="description" id="option-project-to-human-description">
@@ -259,21 +260,23 @@
           </div>
           <div
             class="card-checkbox flex-one"
-            role="checkbox"
-            tabindex="0"
-            aria-labelledby="option-include-interactors"
-            aria-describedby="option-include-interactors-description"
-            [attr.aria-checked]="includeInteractors()"
             [class.checked]="includeInteractors()"
             (click)="toggle(includeInteractors)"
-            (keydown.space)="toggleByKey($event, includeInteractors)"
-            (keydown.enter)="toggleByKey($event, includeInteractors)"
             (mouseenter)="interactorsIllustrationLottie?.play()"
             (focusin)="interactorsIllustrationLottie?.play()"
             (mouseleave)="interactorsIllustrationLottie?.pause()"
             (focusout)="interactorsIllustrationLottie?.pause()"
           >
-            <div class="card-content">
+            <div
+              class="card-content"
+              role="checkbox"
+              tabindex="0"
+              aria-labelledby="option-include-interactors"
+              aria-describedby="option-include-interactors-description"
+              [attr.aria-checked]="includeInteractors()"
+              (keydown.space)="toggleByKey($event, includeInteractors)"
+              (keydown.enter)="toggleByKey($event, includeInteractors)"
+            >
               <div class="header">
                 <p class="title" id="option-include-interactors">Include Interactors</p>
                 <p class="description" id="option-include-interactors-description">
@@ -318,12 +321,18 @@
         @if (analysis.busyRetry(); as seconds) {
           <p role="status">The analysis service is busy; trying again in {{ seconds }} seconds.</p>
         }
-      } @else if (analysisError(); as message) {
-        <div class="analysis-error" role="alert">
-          <mat-icon fontSet="symbols" class="red">error_outline</mat-icon>
-          <p>{{ message }}</p>
-          <button type="button" mat-stroked-button (click)="launchAnalysis()">Try again</button>
-        </div>
+      } @else if (analysisError(); as failure) {
+        <!-- The shared words (spec 038): data refused keeps its own reason, and
+             Previous goes back to the form with the data kept. -->
+        <app-state-message
+          class="analysis-error"
+          [situation]="failure.situation"
+          thing="the analysis"
+          [reason]="failure.reason"
+          [offerHome]="false"
+          [level]="3"
+          (retry)="launchAnalysis()"
+        />
       }
     </div>
 

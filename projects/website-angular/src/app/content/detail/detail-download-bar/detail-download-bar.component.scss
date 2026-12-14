@@ -16,7 +16,7 @@
   background: var(--surface-container-low, rgba(0, 0, 0, 0.03));
   border: 1px solid var(--outline-variant);
   border-radius: 6px;
-  font-size: 0.875rem;
+  font-size: var(--text-small, 0.875rem);
 }
 
 .tool-group {
@@ -78,7 +78,7 @@
 .dl-link {
   &[data-download-state]::after {
     content: ' ' attr(data-download-state);
-    font-size: 0.72rem;
+    font-size: var(--text-caption, 0.75rem);
     font-variant-numeric: tabular-nums;
     opacity: 0.7;
   }

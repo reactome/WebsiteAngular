@@ -19,7 +19,7 @@
   display: flex;
   gap: 1rem;
   color: var(--primary-contrast-2);
-  font-size: 0.9rem;
+  font-size: var(--text-small, 0.875rem);
   margin-bottom: 0.5rem;
 }
 
@@ -41,7 +41,7 @@
   color: var(--on-primary);
   padding: 0.25rem 0.75rem;
   border-radius: 1rem;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   cursor: default;
 }
 
@@ -57,6 +57,13 @@
 .article-text {
   line-height: 1.6;
   white-space: pre-wrap;
+
+  // Links in running text are underlined, not told apart by colour alone
+  // (WCAG 1.4.1; spec 038, T009).
+  ::ng-deep a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
 
   ::ng-deep img {
     max-width: 100%;

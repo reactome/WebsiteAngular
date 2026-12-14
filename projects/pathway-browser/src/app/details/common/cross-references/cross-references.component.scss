@@ -29,6 +29,14 @@
   flex: 1;
 
   font: var(--mat-sys-body-medium);
+
+  // Each identifier a target 24px tall (WCAG 2.2, 2.5.8; spec 038, T007): they were 20px, and a
+  // list that wraps put one line's links straight on the next's.
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 24px;
+  }
 }
 
 .margin-right {
@@ -46,7 +54,7 @@
 
   .database {
     color: var(--on-surface-variant);
-    font-size: 13px;
+    font-size: var(--pb-text-small, 0.75rem);
     overflow-wrap: anywhere;
   }
 

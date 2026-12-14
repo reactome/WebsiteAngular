@@ -41,7 +41,7 @@ test.describe('A pathway diagram', () => {
     await fail(page, version);
     await page.goto(`/PathwayBrowser/${DIAGRAM}`);
     await expect(page.locator('cr-diagram [role="alert"]')).toHaveText(
-      'This diagram could not be shown. Please try again later.',
+      "This diagram couldn't be loaded, so this is incomplete. Try again later.",
       { timeout: LOAD }
     );
     expect(thrown).toEqual([]);
@@ -51,7 +51,7 @@ test.describe('A pathway diagram', () => {
     await fail(page, diagramFile);
     await page.goto(`/PathwayBrowser/${DIAGRAM}`);
     await expect(page.locator('cr-diagram [role="alert"]')).toHaveText(
-      'This diagram could not be shown. Please try again later.',
+      "This diagram couldn't be loaded, so this is incomplete. Try again later.",
       { timeout: LOAD }
     );
   });
@@ -67,7 +67,7 @@ test.describe('A pathway diagram', () => {
     await fail(page, version);
     await page.goto(`/PathwayBrowser/${ILLUSTRATED}`);
     await expect(page.locator('cr-ehld [role="alert"]')).toContainText(
-      'This illustration could not be loaded.',
+      "This illustration couldn't be loaded, so this is incomplete. Try again later.",
       { timeout: LOAD }
     );
     expect(thrown).toEqual([]);

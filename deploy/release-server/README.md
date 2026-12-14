@@ -86,7 +86,18 @@ the `app` service becomes the published site image, and every published service 
 content-node, render, analysis-gateway, mcp, nginx) loses its `build:` and names its image
 with `${REGISTRY:?…}` and `${IMAGE_TAG:?…}`, so a setting missing from `.env` stops
 `docker compose` with its name rather than falling back to the base file's
-`registry.invalid` and `main`.
+`registry.invalid` and `main`. The render service also joins the host's network there
+(`network_mode: host`, `RENDER_HOST=127.0.0.1`, `RENDER_PORT`, `RENDER_BASE` on the
+site's loopback port, its own health check): the site image listens on the host's
+loopback only, which a bridged container cannot reach, and without it every exported
+figure (`/ContentService/exporter/diagram/<id>.svg`) answers 500. Check it once the stack
+is up (§2):
+
+```sh
+docker compose config render | grep -E 'network_mode|RENDER_(HOST|PORT|BASE)'
+curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
+  127.0.0.1:4400/ContentService/exporter/diagram/R-HSA-73857.svg   # 200 image/svg+xml
+```
 
 **The site-local folder** (`NGINX_SITE_LOCAL`): the server's own nginx configuration,
 copied from [`deploy/nginx/site-local-examples`](../nginx/site-local-examples) and filled
@@ -249,6 +260,21 @@ reactome.org runs this same stack: the published images, the same override, this
 nginx. It differs from the release server in three ways: it runs a release's images, not
 a commit's; its nginx and site are production's; and it runs the stack's own graph
 database container in place of the host's, from the next release on.
+
+**A release on production is the pipeline's** ([`deploy/release/`](../release/README.md),
+spec 035): the release pipeline's job on this server stages it days ahead
+(`ACTION=stage-production`), switches production after dev's checks and a person's
+approval, checks it, and rolls it back at once if its smoke tests fail (or when the
+approvers ask, if its release checks fail), through the deploy script on production
+([`deploy/release/deploy-release.sh`](../release/deploy-release.sh): `stage`, `switch`,
+`rollback`, `cleanup`). Its first switch is the move off the old stack (the old web
+server and the host's graph database) in the order research R7 sets. The release tag
+below is still made by a person, before approving. The hand steps further down (**The
+first start**, **At a release**, **Rolling back**) stay as the way to recover when the
+pipeline cannot run: Jenkins down, the deploy key refused, or a step the deploy script
+cannot finish. The pipeline's next switch records what serves from `CHECKOUT` and the
+links it moves (deploy/release/README.md §5, §8), so a recovery by hand leaves them
+naming what it left serving; `status` says what the deploy script last did.
 
 **The release's tag.** On release day every published image gets a write-once tag
 `Release<NN>` (`Release99`, say), the same name as the graph image's, and the commit gets

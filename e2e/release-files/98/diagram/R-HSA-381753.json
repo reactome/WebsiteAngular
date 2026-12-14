@@ -1,0 +1,2483 @@
+{
+  "dbId" : 381753,
+  "stableId" : "R-HSA-381753",
+  "displayName" : "Olfactory Signaling Pathway",
+  "nodes" : [ {
+    "id" : 25,
+    "reactomeId" : 9712200,
+    "displayName" : "odorant",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 176,
+      "y" : 17
+    },
+    "minX" : 141,
+    "maxX" : 214,
+    "minY" : 0,
+    "maxY" : 75,
+    "prop" : {
+      "x" : 141,
+      "y" : 0,
+      "width" : 70,
+      "height" : 34
+    },
+    "textPosition" : {
+      "x" : 147,
+      "y" : 6
+    },
+    "connectors" : [ {
+      "edgeId" : 23,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 187,
+          "y" : 40
+        },
+        "to" : {
+          "x" : 214,
+          "y" : 75
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 26,
+    "reactomeId" : 9712209,
+    "displayName" : "odorant:Olfactory Receptor:GNAL:GDP:GNB1:GNG13",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 369,
+      "y" : 74
+    },
+    "minX" : 271,
+    "maxX" : 491,
+    "minY" : 47,
+    "maxY" : 95,
+    "prop" : {
+      "x" : 271,
+      "y" : 53,
+      "width" : 197,
+      "height" : 42
+    },
+    "textPosition" : {
+      "x" : 278,
+      "y" : 60
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 468,
+          "y" : 53
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 468,
+          "y" : 53
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 23,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 27,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 471,
+          "y" : 73
+        },
+        "to" : {
+          "x" : 491,
+          "y" : 73
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 28,
+    "reactomeId" : 29438,
+    "displayName" : "GTP",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 466,
+      "y" : 128
+    },
+    "minX" : 443,
+    "maxX" : 491,
+    "minY" : 73,
+    "maxY" : 143,
+    "prop" : {
+      "x" : 443,
+      "y" : 113,
+      "width" : 46,
+      "height" : 30
+    },
+    "textPosition" : {
+      "x" : 450,
+      "y" : 117
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 484,
+          "y" : 118
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 484,
+          "y" : 118
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 27,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 472,
+          "y" : 110
+        },
+        "to" : {
+          "x" : 491,
+          "y" : 73
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 29,
+    "reactomeId" : 9712182,
+    "displayName" : "odorant:Olfactory Receptor:GNAL:GTP:GNB1:GNG13",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 647,
+      "y" : 75
+    },
+    "minX" : 530,
+    "maxX" : 747,
+    "minY" : 49,
+    "maxY" : 95,
+    "prop" : {
+      "x" : 554,
+      "y" : 55,
+      "width" : 187,
+      "height" : 40
+    },
+    "textPosition" : {
+      "x" : 556,
+      "y" : 60
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 741,
+          "y" : 55
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 741,
+          "y" : 55
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 27,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 551,
+          "y" : 73
+        },
+        "to" : {
+          "x" : 530,
+          "y" : 73
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 544,
+          "y" : 77
+        },
+        "b" : {
+          "x" : 551,
+          "y" : 73
+        },
+        "c" : {
+          "x" : 544,
+          "y" : 69
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 544,
+          "y" : 69
+        }
+      }
+    }, {
+      "edgeId" : 31,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 30,
+    "reactomeId" : 29420,
+    "displayName" : "GDP",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 561,
+      "y" : 129
+    },
+    "minX" : 530,
+    "maxX" : 586,
+    "minY" : 73,
+    "maxY" : 144,
+    "prop" : {
+      "x" : 537,
+      "y" : 114,
+      "width" : 48,
+      "height" : 30
+    },
+    "textPosition" : {
+      "x" : 544,
+      "y" : 118
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 580,
+          "y" : 119
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 580,
+          "y" : 119
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 27,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 552,
+          "y" : 111
+        },
+        "to" : {
+          "x" : 530,
+          "y" : 73
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 545,
+          "y" : 107
+        },
+        "b" : {
+          "x" : 552,
+          "y" : 111
+        },
+        "c" : {
+          "x" : 552,
+          "y" : 103
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 552,
+          "y" : 103
+        }
+      }
+    } ]
+  }, {
+    "id" : 32,
+    "reactomeId" : 9712173,
+    "displayName" : "odorant:Olfactory receptor",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 677,
+      "y" : 221
+    },
+    "minX" : 583,
+    "maxX" : 771,
+    "minY" : 174,
+    "maxY" : 238,
+    "prop" : {
+      "x" : 583,
+      "y" : 204,
+      "width" : 188,
+      "height" : 34
+    },
+    "textPosition" : {
+      "x" : 589,
+      "y" : 210
+    },
+    "connectors" : [ {
+      "edgeId" : 31,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 653,
+          "y" : 198
+        },
+        "to" : {
+          "x" : 612,
+          "y" : 174
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 645,
+          "y" : 198
+        },
+        "b" : {
+          "x" : 653,
+          "y" : 198
+        },
+        "c" : {
+          "x" : 649,
+          "y" : 191
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 649,
+          "y" : 191
+        }
+      }
+    } ]
+  }, {
+    "id" : 33,
+    "reactomeId" : 170661,
+    "displayName" : "G alpha-olf:GTP",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 434,
+      "y" : 243
+    },
+    "minX" : 372,
+    "maxX" : 667,
+    "minY" : 174,
+    "maxY" : 412,
+    "prop" : {
+      "x" : 372,
+      "y" : 230,
+      "width" : 124,
+      "height" : 26
+    },
+    "textPosition" : {
+      "x" : 382,
+      "y" : 235
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 496,
+          "y" : 230
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 496,
+          "y" : 230
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 35,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 445,
+          "y" : 259
+        },
+        "to" : {
+          "x" : 566,
+          "y" : 389
+        }
+      }, {
+        "from" : {
+          "x" : 566,
+          "y" : 389
+        },
+        "to" : {
+          "x" : 667,
+          "y" : 412
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 31,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 467,
+          "y" : 227
+        },
+        "to" : {
+          "x" : 612,
+          "y" : 174
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 472,
+          "y" : 221
+        },
+        "b" : {
+          "x" : 467,
+          "y" : 227
+        },
+        "c" : {
+          "x" : 475,
+          "y" : 228
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 475,
+          "y" : 228
+        }
+      }
+    } ]
+  }, {
+    "id" : 34,
+    "reactomeId" : 9712186,
+    "displayName" : "GNB1:GNG13",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 678,
+      "y" : 277
+    },
+    "minX" : 534,
+    "maxX" : 739,
+    "minY" : 174,
+    "maxY" : 289,
+    "prop" : {
+      "x" : 624,
+      "y" : 265,
+      "width" : 109,
+      "height" : 24
+    },
+    "textPosition" : {
+      "x" : 634,
+      "y" : 268
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 733,
+          "y" : 265
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 733,
+          "y" : 265
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 31,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 621,
+          "y" : 271
+        },
+        "to" : {
+          "x" : 537,
+          "y" : 264
+        }
+      }, {
+        "from" : {
+          "x" : 537,
+          "y" : 264
+        },
+        "to" : {
+          "x" : 534,
+          "y" : 215
+        }
+      }, {
+        "from" : {
+          "x" : 534,
+          "y" : 215
+        },
+        "to" : {
+          "x" : 612,
+          "y" : 174
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 614,
+          "y" : 274
+        },
+        "b" : {
+          "x" : 621,
+          "y" : 271
+        },
+        "c" : {
+          "x" : 614,
+          "y" : 266
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 614,
+          "y" : 266
+        }
+      }
+    } ]
+  }, {
+    "id" : 36,
+    "reactomeId" : 9713696,
+    "displayName" : "ADCY3:Mg2+",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 667,
+      "y" : 373
+    },
+    "minX" : 610,
+    "maxX" : 731,
+    "minY" : 355,
+    "maxY" : 412,
+    "prop" : {
+      "x" : 610,
+      "y" : 361,
+      "width" : 115,
+      "height" : 24
+    },
+    "textPosition" : {
+      "x" : 623,
+      "y" : 364
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 725,
+          "y" : 361
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 725,
+          "y" : 361
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 35,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 667,
+          "y" : 388
+        },
+        "to" : {
+          "x" : 667,
+          "y" : 412
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 37,
+    "reactomeId" : 9712211,
+    "displayName" : "ADCY3:GNAL:GTP",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 677,
+      "y" : 480
+    },
+    "minX" : 589,
+    "maxX" : 748,
+    "minY" : 459,
+    "maxY" : 495,
+    "prop" : {
+      "x" : 612,
+      "y" : 465,
+      "width" : 130,
+      "height" : 30
+    },
+    "textPosition" : {
+      "x" : 621,
+      "y" : 474
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 742,
+          "y" : 465
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 742,
+          "y" : 465
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 35,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 39,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 609,
+          "y" : 475
+        },
+        "to" : {
+          "x" : 597,
+          "y" : 475
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 593,
+          "y" : 474
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 593,
+          "y" : 474
+        }
+      }
+    } ]
+  }, {
+    "id" : 40,
+    "reactomeId" : 113592,
+    "displayName" : "ATP",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 533,
+      "y" : 427
+    },
+    "minX" : 509,
+    "maxX" : 559,
+    "minY" : 411,
+    "maxY" : 443,
+    "prop" : {
+      "x" : 509,
+      "y" : 412,
+      "width" : 49,
+      "height" : 31
+    },
+    "textPosition" : {
+      "x" : 518,
+      "y" : 417
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 553,
+          "y" : 417
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 553,
+          "y" : 417
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 39,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 41,
+    "reactomeId" : 30389,
+    "displayName" : "cAMP",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 539,
+      "y" : 569
+    },
+    "minX" : 513,
+    "maxX" : 668,
+    "minY" : 552,
+    "maxY" : 588,
+    "prop" : {
+      "x" : 513,
+      "y" : 553,
+      "width" : 52,
+      "height" : 32
+    },
+    "textPosition" : {
+      "x" : 518,
+      "y" : 558
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 560,
+          "y" : 558
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 560,
+          "y" : 558
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 39,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 42,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 568,
+          "y" : 572
+        },
+        "to" : {
+          "x" : 668,
+          "y" : 588
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 43,
+    "reactomeId" : 9712194,
+    "displayName" : "Olfactory CNG channel",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 673,
+      "y" : 552
+    },
+    "minX" : 592,
+    "maxX" : 760,
+    "minY" : 532,
+    "maxY" : 588,
+    "prop" : {
+      "x" : 592,
+      "y" : 538,
+      "width" : 162,
+      "height" : 29
+    },
+    "textPosition" : {
+      "x" : 599,
+      "y" : 546
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 754,
+          "y" : 538
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 754,
+          "y" : 538
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 42,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 670,
+          "y" : 570
+        },
+        "to" : {
+          "x" : 668,
+          "y" : 588
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 44,
+    "reactomeId" : 9712192,
+    "displayName" : "cAMP:Olfactory CNG channel",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 671,
+      "y" : 747
+    },
+    "minX" : 476,
+    "maxX" : 733,
+    "minY" : 723,
+    "maxY" : 765,
+    "prop" : {
+      "x" : 616,
+      "y" : 729,
+      "width" : 111,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 619,
+      "y" : 730
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 727,
+          "y" : 729
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 727,
+          "y" : 729
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 42,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 46,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 613,
+          "y" : 748
+        },
+        "to" : {
+          "x" : 484,
+          "y" : 752
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 480,
+          "y" : 752
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 480,
+          "y" : 752
+        }
+      }
+    } ]
+  }, {
+    "id" : 47,
+    "reactomeId" : 74112,
+    "displayName" : "Ca2+",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 425,
+      "y" : 800
+    },
+    "minX" : 400,
+    "maxX" : 467,
+    "minY" : 774,
+    "maxY" : 818,
+    "prop" : {
+      "x" : 400,
+      "y" : 782,
+      "width" : 50,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 404,
+      "y" : 789
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 445,
+          "y" : 787
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 445,
+          "y" : 787
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 46,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 453,
+          "y" : 784
+        },
+        "to" : {
+          "x" : 467,
+          "y" : 774
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 48,
+    "reactomeId" : 74113,
+    "displayName" : "Na+",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 513,
+      "y" : 806
+    },
+    "minX" : 467,
+    "maxX" : 539,
+    "minY" : 774,
+    "maxY" : 824,
+    "prop" : {
+      "x" : 488,
+      "y" : 788,
+      "width" : 50,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 495,
+      "y" : 795
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 533,
+          "y" : 793
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 533,
+          "y" : 793
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 46,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 485,
+          "y" : 788
+        },
+        "to" : {
+          "x" : 467,
+          "y" : 774
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 49,
+    "reactomeId" : 83910,
+    "displayName" : "Na+",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 495,
+      "y" : 640
+    },
+    "minX" : 468,
+    "maxX" : 520,
+    "minY" : 622,
+    "maxY" : 715,
+    "prop" : {
+      "x" : 471,
+      "y" : 623,
+      "width" : 48,
+      "height" : 34
+    },
+    "textPosition" : {
+      "x" : 477,
+      "y" : 629
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 514,
+          "y" : 628
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 514,
+          "y" : 628
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 46,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 488,
+          "y" : 660
+        },
+        "to" : {
+          "x" : 468,
+          "y" : 715
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 489,
+          "y" : 668
+        },
+        "b" : {
+          "x" : 488,
+          "y" : 660
+        },
+        "c" : {
+          "x" : 482,
+          "y" : 665
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 482,
+          "y" : 665
+        }
+      }
+    } ]
+  }, {
+    "id" : 50,
+    "reactomeId" : 74016,
+    "displayName" : "Ca2+",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 378,
+      "y" : 644
+    },
+    "minX" : 258,
+    "maxX" : 468,
+    "minY" : 626,
+    "maxY" : 717,
+    "prop" : {
+      "x" : 353,
+      "y" : 627,
+      "width" : 51,
+      "height" : 34
+    },
+    "textPosition" : {
+      "x" : 357,
+      "y" : 633
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 399,
+          "y" : 632
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 399,
+          "y" : 632
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 51,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 350,
+          "y" : 659
+        },
+        "to" : {
+          "x" : 258,
+          "y" : 717
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 2,
+        "shape" : {
+          "a" : {
+            "x" : 298,
+            "y" : 682
+          },
+          "b" : {
+            "x" : 310,
+            "y" : 694
+          },
+          "type" : "BOX",
+          "empty" : true,
+          "centre" : {
+            "x" : 304,
+            "y" : 688
+          }
+        }
+      }
+    }, {
+      "edgeId" : 46,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 399,
+          "y" : 664
+        },
+        "to" : {
+          "x" : 468,
+          "y" : 715
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 407,
+          "y" : 665
+        },
+        "b" : {
+          "x" : 399,
+          "y" : 664
+        },
+        "c" : {
+          "x" : 402,
+          "y" : 671
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 402,
+          "y" : 671
+        }
+      }
+    } ]
+  }, {
+    "id" : 52,
+    "reactomeId" : 9712193,
+    "displayName" : "ANO2 dimer",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 297,
+      "y" : 752
+    },
+    "minX" : 248,
+    "maxX" : 353,
+    "minY" : 717,
+    "maxY" : 765,
+    "prop" : {
+      "x" : 248,
+      "y" : 739,
+      "width" : 99,
+      "height" : 26
+    },
+    "textPosition" : {
+      "x" : 257,
+      "y" : 744
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 347,
+          "y" : 739
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 347,
+          "y" : 739
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 51,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 282,
+          "y" : 736
+        },
+        "to" : {
+          "x" : 258,
+          "y" : 717
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 53,
+    "reactomeId" : 9712184,
+    "displayName" : "ANO2:Ca2+",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 148,
+      "y" : 755
+    },
+    "minX" : 73,
+    "maxX" : 205,
+    "minY" : 736,
+    "maxY" : 769,
+    "prop" : {
+      "x" : 98,
+      "y" : 742,
+      "width" : 101,
+      "height" : 27
+    },
+    "textPosition" : {
+      "x" : 108,
+      "y" : 748
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 199,
+          "y" : 742
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 199,
+          "y" : 742
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 51,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 55,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 95,
+          "y" : 753
+        },
+        "to" : {
+          "x" : 81,
+          "y" : 753
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 77,
+          "y" : 752
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 77,
+          "y" : 752
+        }
+      }
+    } ]
+  }, {
+    "id" : 56,
+    "reactomeId" : 352022,
+    "displayName" : "Cl-",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 63,
+      "y" : 800
+    },
+    "minX" : 39,
+    "maxX" : 89,
+    "minY" : 782,
+    "maxY" : 817,
+    "prop" : {
+      "x" : 39,
+      "y" : 783,
+      "width" : 49,
+      "height" : 34
+    },
+    "textPosition" : {
+      "x" : 52,
+      "y" : 789
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 83,
+          "y" : 788
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 83,
+          "y" : 788
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 55,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 57,
+    "reactomeId" : 188972,
+    "displayName" : "Cl-",
+    "schemaClass" : "SimpleEntity",
+    "renderableClass" : "Chemical",
+    "position" : {
+      "x" : 69,
+      "y" : 680
+    },
+    "minX" : 43,
+    "maxX" : 96,
+    "minY" : 664,
+    "maxY" : 696,
+    "prop" : {
+      "x" : 43,
+      "y" : 665,
+      "width" : 52,
+      "height" : 31
+    },
+    "textPosition" : {
+      "x" : 57,
+      "y" : 670
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 90,
+          "y" : 670
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 90,
+          "y" : 670
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 55,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 58,
+    "reactomeId" : 9712176,
+    "displayName" : "Olfactory Receptor (characterized)",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 75,
+      "y" : 66
+    },
+    "minX" : 11,
+    "maxX" : 214,
+    "minY" : 48,
+    "maxY" : 84,
+    "prop" : {
+      "x" : 11,
+      "y" : 48,
+      "width" : 129,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 11,
+      "y" : 48
+    },
+    "connectors" : [ {
+      "edgeId" : 23,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 146,
+          "y" : 70
+        },
+        "to" : {
+          "x" : 214,
+          "y" : 75
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 60,
+    "reactomeId" : 9712185,
+    "displayName" : "GNAL:GDP:GNB1:GNG13",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 56,
+      "y" : 119
+    },
+    "minX" : 0,
+    "maxX" : 214,
+    "minY" : 75,
+    "maxY" : 137,
+    "prop" : {
+      "x" : 0,
+      "y" : 101,
+      "width" : 113,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 0,
+      "y" : 102
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 113,
+          "y" : 101
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 113,
+          "y" : 101
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 23,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 116,
+          "y" : 103
+        },
+        "to" : {
+          "x" : 214,
+          "y" : 75
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 61,
+    "reactomeId" : 9752946,
+    "displayName" : "Expression and translocation of olfactory receptors",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "ProcessNode",
+    "position" : {
+      "x" : 100,
+      "y" : 342
+    },
+    "minX" : 5,
+    "maxX" : 195,
+    "minY" : 310,
+    "maxY" : 374,
+    "prop" : {
+      "x" : 5,
+      "y" : 310,
+      "width" : 190,
+      "height" : 64
+    },
+    "textPosition" : {
+      "x" : 11,
+      "y" : 313
+    },
+    "connectors" : [ ]
+  } ],
+  "edges" : [ {
+    "id" : 51,
+    "reactomeId" : 9712195,
+    "displayName" : "ANO2 dimer binds Ca2+",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 228,
+      "y" : 754
+    },
+    "minX" : 202,
+    "maxX" : 258,
+    "minY" : 717,
+    "maxY" : 760,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 258,
+        "y" : 717
+      },
+      "to" : {
+        "x" : 228,
+        "y" : 754
+      }
+    }, {
+      "from" : {
+        "x" : 228,
+        "y" : 754
+      },
+      "to" : {
+        "x" : 202,
+        "y" : 754
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 209,
+        "y" : 750
+      },
+      "b" : {
+        "x" : 202,
+        "y" : 754
+      },
+      "c" : {
+        "x" : 209,
+        "y" : 758
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 209,
+        "y" : 758
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 228,
+        "y" : 754
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 228,
+        "y" : 754
+      }
+    },
+    "inputs" : [ {
+      "id" : 50,
+      "points" : [ {
+        "x" : 350,
+        "y" : 659
+      } ],
+      "stoichiometry" : 2
+    }, {
+      "id" : 52,
+      "points" : [ {
+        "x" : 282,
+        "y" : 736
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 53
+    } ]
+  }, {
+    "id" : 35,
+    "reactomeId" : 9712187,
+    "displayName" : "GNAL:GTP (G alpha-olf) binds ADCY3",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 667,
+      "y" : 437
+    },
+    "minX" : 661,
+    "maxX" : 673,
+    "minY" : 412,
+    "maxY" : 462,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 667,
+        "y" : 412
+      },
+      "to" : {
+        "x" : 667,
+        "y" : 437
+      }
+    }, {
+      "from" : {
+        "x" : 667,
+        "y" : 437
+      },
+      "to" : {
+        "x" : 673,
+        "y" : 462
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 667,
+        "y" : 456
+      },
+      "b" : {
+        "x" : 673,
+        "y" : 462
+      },
+      "c" : {
+        "x" : 675,
+        "y" : 454
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 675,
+        "y" : 454
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 667,
+        "y" : 437
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 667,
+        "y" : 437
+      }
+    },
+    "inputs" : [ {
+      "id" : 36,
+      "points" : [ {
+        "x" : 667,
+        "y" : 388
+      } ]
+    }, {
+      "id" : 33,
+      "points" : [ {
+        "x" : 445,
+        "y" : 259
+      }, {
+        "x" : 566,
+        "y" : 389
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 37
+    } ]
+  }, {
+    "id" : 39,
+    "reactomeId" : 9712183,
+    "displayName" : "ADCY3:GNAL:GTP converts ATP to cAMP",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 581,
+      "y" : 474
+    },
+    "minX" : 546,
+    "maxX" : 587,
+    "minY" : 446,
+    "maxY" : 550,
+    "reactionType" : "transition",
+    "segments" : [ {
+      "from" : {
+        "x" : 548,
+        "y" : 446
+      },
+      "to" : {
+        "x" : 581,
+        "y" : 474
+      }
+    }, {
+      "from" : {
+        "x" : 581,
+        "y" : 474
+      },
+      "to" : {
+        "x" : 546,
+        "y" : 550
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 545,
+        "y" : 542
+      },
+      "b" : {
+        "x" : 546,
+        "y" : 550
+      },
+      "c" : {
+        "x" : 553,
+        "y" : 545
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 553,
+        "y" : 545
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 575,
+        "y" : 468
+      },
+      "b" : {
+        "x" : 587,
+        "y" : 480
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 581,
+        "y" : 474
+      }
+    },
+    "inputs" : [ {
+      "id" : 40
+    } ],
+    "outputs" : [ {
+      "id" : 41
+    } ],
+    "catalysts" : [ {
+      "id" : 37,
+      "points" : [ {
+        "x" : 609,
+        "y" : 475
+      } ]
+    } ]
+  }, {
+    "id" : 23,
+    "reactomeId" : 9712210,
+    "displayName" : "odorant binds Odorant Receptor:GNAL:GDP:GNB1:GNGT1",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 240,
+      "y" : 76
+    },
+    "minX" : 214,
+    "maxX" : 268,
+    "minY" : 70,
+    "maxY" : 82,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 214,
+        "y" : 75
+      },
+      "to" : {
+        "x" : 240,
+        "y" : 76
+      }
+    }, {
+      "from" : {
+        "x" : 240,
+        "y" : 76
+      },
+      "to" : {
+        "x" : 268,
+        "y" : 75
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 261,
+        "y" : 79
+      },
+      "b" : {
+        "x" : 268,
+        "y" : 75
+      },
+      "c" : {
+        "x" : 261,
+        "y" : 71
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 261,
+        "y" : 71
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 240,
+        "y" : 76
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 240,
+        "y" : 76
+      }
+    },
+    "inputs" : [ {
+      "id" : 25,
+      "points" : [ {
+        "x" : 187,
+        "y" : 40
+      } ]
+    }, {
+      "id" : 58,
+      "points" : [ {
+        "x" : 146,
+        "y" : 70
+      } ]
+    }, {
+      "id" : 60,
+      "points" : [ {
+        "x" : 116,
+        "y" : 103
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 26
+    } ]
+  }, {
+    "id" : 55,
+    "reactomeId" : 9712204,
+    "displayName" : "ANO2:Ca2+ translocates Cl- from the cytosol to the extracellular region",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 65,
+      "y" : 752
+    },
+    "minX" : 59,
+    "maxX" : 71,
+    "minY" : 699,
+    "maxY" : 780,
+    "reactionType" : "transition",
+    "segments" : [ {
+      "from" : {
+        "x" : 63,
+        "y" : 780
+      },
+      "to" : {
+        "x" : 65,
+        "y" : 752
+      }
+    }, {
+      "from" : {
+        "x" : 65,
+        "y" : 752
+      },
+      "to" : {
+        "x" : 68,
+        "y" : 699
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 72,
+        "y" : 706
+      },
+      "b" : {
+        "x" : 68,
+        "y" : 699
+      },
+      "c" : {
+        "x" : 64,
+        "y" : 706
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 64,
+        "y" : 706
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 59,
+        "y" : 746
+      },
+      "b" : {
+        "x" : 71,
+        "y" : 758
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 65,
+        "y" : 752
+      }
+    },
+    "inputs" : [ {
+      "id" : 56
+    } ],
+    "outputs" : [ {
+      "id" : 57
+    } ],
+    "catalysts" : [ {
+      "id" : 53,
+      "points" : [ {
+        "x" : 95,
+        "y" : 753
+      } ]
+    } ]
+  }, {
+    "id" : 42,
+    "reactomeId" : 9712199,
+    "displayName" : "cAMP binds the olfactory CNG channel",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 673,
+      "y" : 618
+    },
+    "minX" : 667,
+    "maxX" : 679,
+    "minY" : 588,
+    "maxY" : 726,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 668,
+        "y" : 588
+      },
+      "to" : {
+        "x" : 673,
+        "y" : 618
+      }
+    }, {
+      "from" : {
+        "x" : 673,
+        "y" : 618
+      },
+      "to" : {
+        "x" : 671,
+        "y" : 726
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 667,
+        "y" : 719
+      },
+      "b" : {
+        "x" : 671,
+        "y" : 726
+      },
+      "c" : {
+        "x" : 675,
+        "y" : 719
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 675,
+        "y" : 719
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 673,
+        "y" : 618
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 673,
+        "y" : 618
+      }
+    },
+    "inputs" : [ {
+      "id" : 43,
+      "points" : [ {
+        "x" : 670,
+        "y" : 570
+      } ]
+    }, {
+      "id" : 41,
+      "points" : [ {
+        "x" : 568,
+        "y" : 572
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 44
+    } ]
+  }, {
+    "id" : 27,
+    "reactomeId" : 9712201,
+    "displayName" : "GNAL exchanges GDP for GTP in odorant:Olfactory Receptor:GNAL:GDP:GNB1:GNG13",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 511,
+      "y" : 74
+    },
+    "minX" : 491,
+    "maxX" : 530,
+    "minY" : 68,
+    "maxY" : 80,
+    "reactionType" : "transition",
+    "segments" : [ {
+      "from" : {
+        "x" : 491,
+        "y" : 73
+      },
+      "to" : {
+        "x" : 511,
+        "y" : 74
+      }
+    }, {
+      "from" : {
+        "x" : 511,
+        "y" : 74
+      },
+      "to" : {
+        "x" : 530,
+        "y" : 73
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 505,
+        "y" : 68
+      },
+      "b" : {
+        "x" : 517,
+        "y" : 80
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 511,
+        "y" : 74
+      }
+    },
+    "inputs" : [ {
+      "id" : 26,
+      "points" : [ {
+        "x" : 471,
+        "y" : 73
+      } ]
+    }, {
+      "id" : 28,
+      "points" : [ {
+        "x" : 472,
+        "y" : 110
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 29,
+      "points" : [ {
+        "x" : 551,
+        "y" : 73
+      } ]
+    }, {
+      "id" : 30,
+      "points" : [ {
+        "x" : 552,
+        "y" : 111
+      } ]
+    } ]
+  }, {
+    "id" : 46,
+    "reactomeId" : 9712190,
+    "displayName" : "cAMP:olfactory CNG channel translocates Na+ and Ca2+ from the extracellular region to the cytosol",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 468,
+      "y" : 752
+    },
+    "minX" : 462,
+    "maxX" : 474,
+    "minY" : 715,
+    "maxY" : 774,
+    "reactionType" : "transition",
+    "segments" : [ {
+      "from" : {
+        "x" : 467,
+        "y" : 774
+      },
+      "to" : {
+        "x" : 468,
+        "y" : 752
+      }
+    }, {
+      "from" : {
+        "x" : 468,
+        "y" : 752
+      },
+      "to" : {
+        "x" : 468,
+        "y" : 715
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 462,
+        "y" : 746
+      },
+      "b" : {
+        "x" : 474,
+        "y" : 758
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 468,
+        "y" : 752
+      }
+    },
+    "inputs" : [ {
+      "id" : 47,
+      "points" : [ {
+        "x" : 453,
+        "y" : 784
+      } ]
+    }, {
+      "id" : 48,
+      "points" : [ {
+        "x" : 485,
+        "y" : 788
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 49,
+      "points" : [ {
+        "x" : 488,
+        "y" : 660
+      } ]
+    }, {
+      "id" : 50,
+      "points" : [ {
+        "x" : 399,
+        "y" : 664
+      } ]
+    } ],
+    "catalysts" : [ {
+      "id" : 44,
+      "points" : [ {
+        "x" : 613,
+        "y" : 748
+      } ]
+    } ]
+  }, {
+    "id" : 31,
+    "reactomeId" : 9712208,
+    "displayName" : "odorant:Olfactory Receptor:GNAL:GTP:GNB1:GNG13 dissociates yielding GNAL:GTP (G alpha-olf:GTP), odorant:OlfactoryReceptor, and GNB1:GNG13",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 673,
+      "y" : 143
+    },
+    "minX" : 612,
+    "maxX" : 679,
+    "minY" : 98,
+    "maxY" : 174,
+    "reactionType" : "dissociation",
+    "segments" : [ {
+      "from" : {
+        "x" : 654,
+        "y" : 98
+      },
+      "to" : {
+        "x" : 673,
+        "y" : 143
+      }
+    }, {
+      "from" : {
+        "x" : 673,
+        "y" : 143
+      },
+      "to" : {
+        "x" : 612,
+        "y" : 174
+      }
+    } ],
+    "reactionShape" : {
+      "c" : {
+        "x" : 673,
+        "y" : 143
+      },
+      "r" : 5,
+      "r1" : 3,
+      "type" : "DOUBLE_CIRCLE",
+      "empty" : true,
+      "centre" : {
+        "x" : 673,
+        "y" : 143
+      }
+    },
+    "inputs" : [ {
+      "id" : 29
+    } ],
+    "outputs" : [ {
+      "id" : 32,
+      "points" : [ {
+        "x" : 653,
+        "y" : 198
+      } ]
+    }, {
+      "id" : 33,
+      "points" : [ {
+        "x" : 467,
+        "y" : 227
+      } ]
+    }, {
+      "id" : 34,
+      "points" : [ {
+        "x" : 621,
+        "y" : 271
+      }, {
+        "x" : 537,
+        "y" : 264
+      }, {
+        "x" : 534,
+        "y" : 215
+      } ]
+    } ]
+  } ],
+  "compartments" : [ {
+    "id" : 1,
+    "reactomeId" : 70101,
+    "displayName" : "cytosol",
+    "schemaClass" : "Compartment",
+    "renderableClass" : "Compartment",
+    "position" : {
+      "x" : 341,
+      "y" : 408
+    },
+    "minX" : 4,
+    "maxX" : 678,
+    "minY" : 57,
+    "maxY" : 760,
+    "prop" : {
+      "x" : 4,
+      "y" : 57,
+      "width" : 674,
+      "height" : 703
+    },
+    "textPosition" : {
+      "x" : 17,
+      "y" : 468
+    },
+    "insets" : {
+      "x" : 14,
+      "y" : 80,
+      "width" : 655,
+      "height" : 668
+    },
+    "bgColor" : {
+      "r" : 250,
+      "g" : 240,
+      "b" : 240
+    },
+    "componentIds" : [ 23, 26, 27, 28, 29, 30, 31, 32, 33, 34, 36, 37, 39, 40, 41, 42, 43, 44, 46, 49, 50, 52, 53, 51, 55, 57, 60, 58, 35, 62 ]
+  }, {
+    "id" : 62,
+    "reactomeId" : 7660,
+    "displayName" : "nucleoplasm",
+    "schemaClass" : "Compartment",
+    "renderableClass" : "Compartment",
+    "position" : {
+      "x" : 212,
+      "y" : 349
+    },
+    "minX" : 105,
+    "maxX" : 320,
+    "minY" : 286,
+    "maxY" : 412,
+    "prop" : {
+      "x" : 105,
+      "y" : 286,
+      "width" : 215,
+      "height" : 126
+    },
+    "textPosition" : {
+      "x" : 204,
+      "y" : 366
+    },
+    "insets" : {
+      "x" : 114,
+      "y" : 296,
+      "width" : 198,
+      "height" : 106
+    },
+    "bgColor" : {
+      "r" : 250,
+      "g" : 240,
+      "b" : 240
+    },
+    "componentIds" : [ 61 ]
+  } ],
+  "notes" : [ ],
+  "links" : [ ],
+  "shadows" : [ ],
+  "minX" : 0,
+  "maxX" : 771,
+  "minY" : 0,
+  "maxY" : 824,
+  "disease" : false
+}

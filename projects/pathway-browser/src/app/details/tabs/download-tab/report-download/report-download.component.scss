@@ -9,7 +9,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  font-size: 0.85em;
+  font-size: var(--pb-text-small, 0.75rem);
   min-height: 1.5em;
 }
 

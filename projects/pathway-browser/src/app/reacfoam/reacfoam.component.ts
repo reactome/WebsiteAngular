@@ -177,6 +177,20 @@ export class ReacfoamComponent implements OnDestroy {
     return selected === null ? undefined : this.reacfoam.idToStId()?.get(selected);
   });
 
+  /**
+   * The pathway the selection is in, selected in its place, as the right-click
+   * does; above a top-level pathway, nothing. For a finger, through the phone's
+   * sheet (spec 034, T030). The parent is FoamTree's, not the address's path:
+   * a selection from search or a link leaves that path as it was.
+   */
+  upALevel(): void {
+    const selected = this.correctedSelectedId();
+    if (!selected) return;
+    const parent = this.foamTree().get('hierarchy', selected)?.parent;
+    this.state.select.set(parent?.stId || null);
+    this.state.path.set(parent?.path || []);
+  }
+
   readonly relaxing = signal(false);
 
   sizeObserver = new ResizeObserver(

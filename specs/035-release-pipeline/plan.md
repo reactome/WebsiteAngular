@@ -12,13 +12,25 @@ release's place in S3, and drives each server through one forced-command deploy 
 (`deploy/release/deploy-release.sh`) that accepts only `<release> <step>`: `check`,
 `stage`, `switch`, `rollback`, `cleanup`, `status`. Servers pull their images and files
 themselves. After dev's switch, the pipeline runs the smoke tests, the release checks and
-the external-link report through the origin under the site's name, then the k6 load test;
+the external-link report through the origin under the site's name, then the k6 load test
+(deferred: not for this release, spec.md User Story 4);
 it waits for a person's approval; checks the release tag; stages and switches production;
-checks it the same way, with a brief load test; and rolls back on a failed smoke test.
+checks it the same way, with a brief load test (deferred too); and rolls back on a failed
+smoke test.
 dev moves beside beta on its host as a second compose project, which makes the services'
 ports settings. Production's first switch also retires the old web server and the host's
 graph database, in an order that never runs two graphs. The old script's every step is
 decided in [research.md](research.md) R1, and the old manual checks in R2.
+
+**Amendment of 2026-12-12** (spec.md, research R14 to R24): the release checks run in full
+once, from a second job (`deploy/release/checks.Jenkinsfile`) against the release server's
+own site, writing a result record; the move pipeline (`deploy/release/Jenkinsfile`) refuses
+unless the record matches its commit and images, stages both servers, waits for a person,
+switches dev (smoke tests and the middle set), waits again, snapshots production, switches
+it (smoke tests, rolled back on failure; the middle set), cleans up both servers once their
+middle sets passed, and snapshots production again. Pauses hold no executor; certificates
+are always validated; every tool runs in a container; a release hold keeps the release
+server's site still between the two jobs.
 
 ## Technical Context
 
@@ -26,8 +38,8 @@ decided in [research.md](research.md) R1, and the old manual checks in R2.
 Groovy declarative pipeline (Jenkinsfile); TypeScript on Node 24 (smoke tests, checks);
 TypeScript run by k6 (load test)
 
-**Primary Dependencies**: Jenkins (pipeline, credentials, SSH agent, lockable resources,
-mail: OQ11); OpenSSH forced commands; Docker Compose 2.24+; the AWS command line on the
+**Primary Dependencies**: Jenkins (pipeline, credentials, SSH agent, lockable resources:
+OQ11; no mail, R13); OpenSSH forced commands; Docker Compose 2.24+; the AWS command line on the
 servers (OQ1); Playwright's published image; k6's published image
 
 **Storage**: S3, the release's private place, per-step folders (R3); each server's state
@@ -114,6 +126,19 @@ e2e/release/
 ├── content-currency.spec.ts    # + Pathway Browser version, toc and doi release
 └── diagram-coverage.spec.ts    # + one inferred pathway
 RELEASE-TESTING.md              # four items leave the manual list; item 1 reworded
+# Amendment of 2026-12-12 (research R14 to R24):
+deploy/release/checks.Jenkinsfile        # the release checks job, and its spec
+deploy/release/check-record.sh           # the move's Check reads the record
+deploy/release/check-middle.sh           # cleanup's gate
+deploy/release/check-disk.sh             # both jobs, first step
+deploy/release/release-hold.sh           # set by the checks job, cleared by the move job
+deploy/release/snapshot.sh               # production's snapshots, in the AWS CLI's image
+deploy/release/tool-images.env           # the AWS CLI's image, by version and digest
+deploy/release/trust/                    # Cloudflare's Origin CA root, for dev
+deploy/release/host-tools.spec.ts        # no node, npx, python, java, aws or R on the host
+tools/release-check/record.ts            # the result and middle records
+tools/release-check/build-outputs.ts     # the build-time checks
+tools/release-check/certificates.spec.ts # no path ignores certificate errors
 deploy/release-server/public.spec.ts   # scans this spec's files
 ```
 

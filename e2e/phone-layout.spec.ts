@@ -152,7 +152,8 @@ test.describe('On a phone', () => {
 
   test('the open menu is over the way into the sidebar', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    const tab = page.getByRole('button', { name: 'Docs', exact: true });
+    // The sidebar's, not the open menu's Docs row (a button there since T011).
+    const tab = page.locator('app-sidebar').getByRole('button', { name: 'Docs', exact: true });
     await expect(tab).toBeVisible({ timeout: LOAD });
     await page.getByRole('button', { name: 'Open the menu' }).click();
     await expect(page.locator('.nav-list')).toBeVisible();
@@ -181,7 +182,7 @@ test.describe('On a phone', () => {
 
   test('no results: no filters to show', async ({ page }) => {
     await page.goto('/content/query?q=xyzzy_no_match_99999');
-    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /No results for/ })).toBeVisible({
       timeout: LOAD,
     });
     await expect(page.getByRole('button', { name: /filters/i })).toHaveCount(0);

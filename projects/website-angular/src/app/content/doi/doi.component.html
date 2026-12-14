@@ -2,12 +2,13 @@
   <article class="doi-page">
     <app-page-header section="Content" title="DOI Listing">
       <p class="description">Browse Reactome pathways with Digital Object Identifiers (DOIs).</p>
+      <app-release-line />
     </app-page-header>
 
     <!-- Search bar -->
     <div class="search-bar">
       <div class="search-input-wrapper">
-        <span class="material-symbols-rounded search-icon">search</span>
+        <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
         <input
           type="text"
           placeholder="Search pathways, DOIs, people..."
@@ -15,14 +16,14 @@
           (input)="onSearchInput($event)"
         />
         @if (searchQuery) {
-          <button type="button" class="clear-btn" (click)="clearSearch()">
-            <span class="material-symbols-rounded">close</span>
+          <button type="button" class="clear-btn" aria-label="Clear search" (click)="clearSearch()">
+            <span aria-hidden="true" class="material-symbols-rounded">close</span>
           </button>
         }
       </div>
     </div>
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       <div class="status-filters">
         <button
           type="button"
@@ -60,17 +61,14 @@
       </div>
     }
 
-    @if (error && !loading) {
-      <div class="error-state">
-        <span class="material-symbols-rounded">error</span>
-        <p>Unable to load data. Please try again later.</p>
-      </div>
+    @if (failure; as situation) {
+      <app-state-message [situation]="situation" thing="the DOI listing" (retry)="loadData()" />
     }
 
-    @if (!loading && !error) {
+    @if (!loading && !failure) {
       @if (filteredPathways.length === 0) {
         <div class="empty-state">
-          <span class="material-symbols-rounded">search_off</span>
+          <span aria-hidden="true" class="material-symbols-rounded">search_off</span>
           <p>No pathways found.</p>
         </div>
       } @else {
@@ -80,16 +78,20 @@
               <tr>
                 <th class="col-topic sortable" (click)="toggleSort('displayName')">
                   Topic
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('displayName') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('displayName')
+                  }}</span>
                 </th>
                 <th class="col-doi sortable" (click)="toggleSort('doi')">
                   DOI
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('doi') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{ sortIcon('doi') }}</span>
                 </th>
                 <th class="col-authors">Authors</th>
                 <th class="col-date sortable" (click)="toggleSort('releaseDate')">
                   Released
-                  <span class="material-symbols-rounded sort-icon">{{ sortIcon('releaseDate') }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
+                    sortIcon('releaseDate')
+                  }}</span>
                 </th>
                 <th class="col-reviewers">Reviewers</th>
                 <th class="col-editors">Editors</th>
@@ -154,13 +156,13 @@
         @if (maxPage > 1) {
           <div class="pagination">
             <button type="button" class="page-btn" [disabled]="currentPage <= 1" (click)="prevPage()">
-              <span class="material-symbols-rounded">chevron_left</span>
+              <span aria-hidden="true" class="material-symbols-rounded">chevron_left</span>
               Previous
             </button>
             <span class="page-info">Page {{ currentPage }} of {{ maxPage }}</span>
             <button type="button" class="page-btn" [disabled]="currentPage >= maxPage" (click)="nextPage()">
               Next
-              <span class="material-symbols-rounded">chevron_right</span>
+              <span aria-hidden="true" class="material-symbols-rounded">chevron_right</span>
             </button>
           </div>
         }

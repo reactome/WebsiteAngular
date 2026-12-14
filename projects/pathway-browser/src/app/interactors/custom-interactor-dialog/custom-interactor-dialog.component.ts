@@ -198,7 +198,7 @@ export class CustomInteractorDialogComponent implements OnInit {
     const userInput = this.getInputs();
 
     this.interactorService
-      .getInteractorsFromToken(this.name.value, userInput.url, userInput.content, this.cy)
+      .getInteractorsFromToken(this.name.value, userInput.upload, userInput.content, this.cy)
       .subscribe({
         next: (result) => {
           this.interactorService.addInteractorOccurrenceNode(
@@ -290,16 +290,16 @@ export class CustomInteractorDialogComponent implements OnInit {
   private getInputs(): InputCategory {
     if (this.tabId === 'psicquic') {
       return {
-        url: this.interactorService.UPLOAD_PSICQUIC_URL,
+        upload: 'psicquic/url',
         content: this.resourceForm.value.psicquicUrl ?? undefined,
       };
     }
-    const url = this.interactorService.UPLOAD_URL + this.selectedValue;
+    const upload = `tuple/${this.selectedValue}`;
     if (this.selectedValue === 'form') {
-      return { url, content: uploadForm(this.resourceForm.value.form) };
+      return { upload, content: uploadForm(this.resourceForm.value.form) };
     }
     const source = this.chosenSource();
-    return { url, content: typeof source === 'string' ? source : undefined };
+    return { upload, content: typeof source === 'string' ? source : undefined };
   }
 }
 

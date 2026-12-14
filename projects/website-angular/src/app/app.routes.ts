@@ -301,13 +301,14 @@ export const routes: Routes = [
       inject(Router).createUrlTree(['/documentation'], { fragment: 'Reactome_Training_Materials' }),
   },
 
-  //404 Page
+  // The not-found page, as the content pages show it for an address they do
+  // not have; `data.notFound` tells the page there is no address to name.
   {
     path: '404',
-    title: 'Page Not Found',
-    loadComponent: () =>
-      import('./page-not-found/page-not-found.component').then((m) => m.PageNotFoundComponent),
-  }, //TODO: Remove?
+    title: 'Page not found',
+    data: { notFound: true },
+    loadComponent: () => import('./page/page.component').then((m) => m.PageComponent),
+  },
   /* Non - CMS Pages Above this Line */
 
   //CMS Pages

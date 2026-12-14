@@ -59,3 +59,18 @@ export function resultAddress(
   if (view.sample) address.searchParams.set('sample', view.sample.replaceAll(' ', '__'));
   return address.href;
 }
+
+/**
+ * The address of a selection in the Pathway Browser, as the phone's sheet
+ * shares it (spec 034, FR-024): the pathway open, with `?select=` the
+ * selection, each by its stable id. An id that is not a stable id is left out,
+ * as above; with neither, the Pathway Browser itself.
+ */
+export function selectionAddress(base: string, pathway?: string, selected?: string): string {
+  const path = pathway && STABLE_ID.test(pathway) ? `PathwayBrowser/${pathway}` : 'PathwayBrowser/';
+  const address = new URL(path, base);
+  if (selected && STABLE_ID.test(selected) && selected !== pathway) {
+    address.searchParams.set('select', selected);
+  }
+  return address.href;
+}

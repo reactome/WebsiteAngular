@@ -1,0 +1,34 @@
+<!-- Each fact whole on its line: a stable id not broken at its hyphens. -->
+<p class="facts">
+  @for (fact of facts(); track $index) {
+    @if (!$first) {
+      {{ '·' }}
+    }
+    <span class="fact">{{ fact }}</span>
+  }
+</p>
+<div class="actions">
+  @if (overview()) {
+    <button type="button" mat-button class="up" aria-label="Up a level" (click)="up.emit()">
+      <mat-icon fontSet="symbols" aria-hidden="true">arrow_upward</mat-icon>
+      <span class="label">Up a level</span>
+    </button>
+  }
+  @if (openable()) {
+    <button type="button" mat-button class="open" aria-label="Open diagram" (click)="openDiagram()">
+      <mat-icon fontSet="symbols" aria-hidden="true">account_tree</mat-icon>
+      <span class="label">Open diagram</span>
+    </button>
+  }
+  <a mat-button class="details-page" [href]="detailsPage()" target="_blank" aria-label="Details page">
+    <mat-icon fontSet="symbols" aria-hidden="true">open_in_new</mat-icon>
+    <span class="label">Details page</span>
+  </a>
+  <button type="button" mat-button class="share" aria-label="Share" (click)="share()">
+    <mat-icon fontSet="symbols" aria-hidden="true">{{ copy() === 'copied' ? 'check' : 'share' }}</mat-icon>
+    <span class="label">{{ copy() === 'copied' ? 'Link copied' : 'Share' }}</span>
+  </button>
+</div>
+<span class="status" aria-live="polite">{{
+  copy() === 'copied' ? 'Link copied' : copy() === 'failed' ? 'Could not copy the link' : ''
+}}</span>

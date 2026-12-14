@@ -236,7 +236,11 @@ SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group
    `next-release.sh fill` (the graph's read-only image and its volume, no graph started);
    java-library and pdf-export built one at a time under the commit's own name
    (`<project>-<service>:<commit>`, by a compose file the script adds to the tree's), never
-   under compose's serving name, which only the switch moves.
+   under compose's serving name, which only the switch moves. On production the
+   manifest's tag is the release's, `Release<NN>`, made on the day by spec 032's
+   workflow, so it may not exist yet: production pulls the commit's images (`IMAGE_TAG`
+   set to the commit for the pull alone), the images that tag is copied from by digest;
+   the tree's `.env` keeps `Release<NN>`.
 4. **The files.** Each file in the manifest downloaded into `<RELEASES_DIR>/.incoming-<NN>`,
    checked against its size and SHA-256 (else exit 66, nothing unpacked), then put in the
    release's folder for its kind: the search index in `<NN>/search` and the release's
@@ -265,8 +269,17 @@ EXPERIMENTS_LINK=<the link it reads the experiments file through>
 ANALYSIS_RESULTS_DIR=<the analysis service's results folder>
 BETA_PROJECT=<dev only: beta's compose project>
 PREVIOUS_GRAPH_PROJECT=<dev's first release only: the project whose graph served>
+OLD_WEB_UNIT=<production's first move only: the old web server's unit>
+HOST_GRAPH_UNIT=<production's first move only: the host graph database's unit>
 ```
 
+0. On production, before anything moves, the release's tag (FR-005): the git tag
+   `Release<NN>` must name the manifest's commit (asked of the repository by
+   `ls-remote`, an annotated tag peeled), and every image of the registry the release's
+   compose files name must be pulled at `Release<NN>` as the very image `stage` pulled at
+   the commit (the same id, the digest of its content). Until spec 032's workflow has made
+   the tag, the switch is refused (exit 66), changing nothing; it then runs at that tag.
+   dev runs at the commit's tag, and is not checked for one.
 1. It records what serves (the server record in the state folder, root's alone: the
    tree, the image tag, the release content-node answers, the four links' targets, the
    releases folder's `current-*` links, java-library's and pdf-export's serving images)
@@ -295,8 +308,33 @@ The record says where the switch stands (`switching`, `switched`, `rolling-back`
 first link has moved, the switch goes back by itself, as `rollback` does, and exits 1. A
 second `switch` after an interruption finishes the same switch; a switch to another
 release or commit while one is not finished is refused (exit 68): roll it back first.
-Restaging the release that serves changes nothing. Production's first move off the old
-stack (`OLD_WEB_UNIT`, `HOST_GRAPH_UNIT` set) is not done here yet.
+Restaging the release that serves changes nothing.
+
+### Production's first move off the old stack
+
+With `OLD_WEB_UNIT` and `HOST_GRAPH_UNIT` set (both or neither, else exit 1), `switch`
+is research R7's first move: both units must be active (else exit 1, nothing moved: the
+two settings come out once the first move is done), and are recorded. Then, as above,
+the links and tags move, and:
+
+1. the commit's `next-release.sh switch`, told the host graph database's unit, stops and
+   disables that database, then starts the graph container, then restarts Tomcat; the
+   stack's services are not running, so it restarts none (FR-019's first half). The
+   switch then checks the host database no longer runs (never two graphs);
+2. every service but the graph and nginx comes up, on the graph container, until
+   content-node answers the release;
+3. the old web server is stopped and disabled, and only then nginx is started on the
+   public ports; it must stay up (running, its restart count unchanged) for 15 seconds
+   (FR-019's second half).
+
+Any failure rolls it back. Its rollback, by the units the record names (whatever the
+settings say by then), stops the stack's services, nginx with them; enables and starts
+the old web server; then `next-release.sh rollback`, told the host database's unit,
+stops the graph container before it starts that database (FR-020); then the links, the
+`.env` and Tomcat and Solr as above. The stack is not brought up again, and the
+rollback is done only when the host database runs again. An interrupted first move is
+finished as it began. Without the two settings, a host whose `neo4j` unit is active is
+refused (exit 1): its graph would be taken for the one a rollback goes back to.
 
 `rollback` puts back what the record says served: first the graph, by `next-release.sh
 rollback` from the switched tree, while the graph is not as it was before the switch
@@ -306,9 +344,8 @@ did not run does not run, or runs the image it had, unless that is the release s
 A change to the graph's compose definition takes effect at a graph release, when
 `next-release.sh` starts the graph: never at a site-only release. A graph that never had to move (this
 project's container already ran the release: a site-only release) is never asked to
-move; one that moved is asked again at each rollback until it is back. (A host graph database
-is production's first move, T044: a host whose `neo4j` unit is active is not one this
-switch is for.) Read from the
+move; one that moved is asked again at each rollback until it is back (at the first
+move, the host graph database running again too). Read from the
 containers, not from `next-release.sh`'s exit code, which is 1 also when it changed
 nothing; then the kept `.env` (kept per switch in the
 state folder), the links, the images' tags (the images that served are kept under
@@ -370,3 +407,122 @@ other machine is refused by sshd. Each request, allowed or refused, is in syslog
 A request that sudo itself refuses (no sudo line, or one that does not match) exits 1
 with sudo's own message, as a failed step does; `sudo -n -l` as the deploy account shows
 which.
+
+## 11. The pipeline that sends the steps
+
+The release server's Jenkins job runs [`Jenkinsfile`](Jenkinsfile), from `main`
+([contracts/jenkins-job.md](../../specs/035-release-pipeline/contracts/jenkins-job.md)).
+The file is thin, by rule: it holds the job's parameters, its credentials by id, the
+stages and their order, the approval and what is archived, and nothing else. It sends no
+mail: a run's result, logs and reports are on its Jenkins page. Every check
+and every request is a script here with a spec of its own, which a stage runs on one line,
+so whatever later replaces Jenkins runs the same scripts in the same order:
+
+- [`check-release.sh`](check-release.sh), the Check stage's checks: the release and
+  commit well formed, the commit on `main`, its compose file naming the release's graph,
+  each image it pulls published at the commit, and the release's folder on the download
+  site (the Check stage runs after the release's last step has published it);
+- [`upload-files.sh`](upload-files.sh), the rest of the Check stage: the four files the
+  servers' `stage` takes, packed and uploaded from the release server to the release's
+  `website` folder in S3 (the only folder the servers may read): the search index's core
+  folder (the level the servers' `SOLR_CORE_DIR` links to, not served while it is packed) as `solr-index.tar.gz`, the two analysis files whole, and only `diagram/`, `ehld/` and
+  `figures/` of the files folder (each a folder, not a link to one, which tar would pack as
+  a link) as `release-files.tar.gz` (the Fireworks layouts are
+  retired, the species overview being Reacfoam, and not shipped); each one's
+  size and SHA-256 read before its upload and its size asked of S3 after; then both
+  manifests, written by `tools/release-check/manifest.ts` from those copies, checked
+  again, and put beside them. The release server has no Node.js and runs no tool on its
+  host but docker, git, ssh and the shell's own (spec 035 research R20,
+  [`host-tools.spec.ts`](host-tools.spec.ts)): `manifest.ts` runs on the node of the
+  release's content-node image at the commit (`<REGISTRY>/content-node:<commit>`, pulled,
+  refused unless its revision label is the commit, run by its ID with no network, a
+  read-only root, no capability and no new privilege, as the invoking user, the
+  checkout's `tools/release-check` and the run's folder mounted read-only), as `check`
+  runs it on the servers (§6); every AWS call runs in the AWS CLI's official image, by
+  version and digest from [`tool-images.env`](tool-images.env), with the host's network
+  so the instance role answers (no credentials passed; `AWS_REGION` and
+  `AWS_DEFAULT_REGION` passed in when set), the one file it uploads mounted read-only.
+  By hand, see [Running `upload-files.sh` by hand](#running-upload-filessh-by-hand);
+- [`remote-step.sh`](remote-step.sh), each step sent to a server with the deploy key
+  (§2), its host key checked against the job's file: a short step answers; a long one is
+  polled through `status` until the server records it done (0), failed or interrupted
+  (1); a refusal's code (64 to 75) is the script's own.
+- [`release-checks.sh`](release-checks.sh), the checks stage after a switch, one mode a
+  line, each from a tree of the commit in Playwright's image (at the version the commit's
+  release-verification workflow names), the site asked for by its name at its origin's
+  address: `smoke` (`tools/release-check/smoke.ts`), `suite` (`npm run e2e:release`, every
+  release check but the external-link report: either failing ends the run before any
+  approval) and `external-links` (that report alone, which the Jenkinsfile runs under
+  `catchError`, so it marks the run unstable at worst, never catching an abort). The suite's and the external-link report's Playwright reports are
+  archived; the smoke tests' result is in the run's log. The image's node must be at least
+  the one `.nvmrc` names, or the step fails saying so; the origin's address is IPv4 (docker's
+  default network has no IPv6). The job runs its steps on the docker host itself.
+- the approval, the one stage that is not a script: Jenkins' `input`, which only the
+  approvers' group (the `release-approvers` credential) may answer, for 72 hours, naming
+  the release, the commit and where dev's reports are, and reminding the approver to make
+  the release tag first (the "Tag release images" workflow). Every stage that touches
+  production is inside the `Approval` stage, after the question, so a run declined, timed
+  out or aborted leaves production untouched. The Check stage refuses an empty group,
+  which would leave the question open to anyone who can run the job.
+- [`check-release-tag.sh`](check-release-tag.sh), the Release tag stage after the
+  approval: the git tag `Release<NN>` names the commit, and every image the commit's
+  compose file pulls is at `Release<NN>` the manifest it is at the commit. It checks the
+  tag, never makes it; production's own `switch` checks it again.
+- production's stages, inside `Approval` after the release tag: `production` sends
+  `check`, `stage` (a stage done days ahead, `ACTION=stage-production`, is said done part
+  by part) and `switch` under the `release-production` lock;
+  `production checks` runs [`production-checks.sh`](production-checks.sh) `smoke`, the
+  smoke tests, which roll production back at once when they fail, asking no one, and end
+  the run; then the release checks (`release-checks.sh suite`), whose failure marks the
+  run failed and goes on; then the external-link report, unstable at worst. Only when the
+  release checks failed, `keep or roll back` asks an approver (the approvers' group, 72
+  hours) whether to keep the release or roll it back, and `production-checks.sh decide`
+  does what was answered: kept, the run goes on, failed; rolled back, it ends. Unanswered,
+  the run ends and the release keeps serving. A rollback is never sent from the
+  Jenkinsfile itself, only by `production-checks.sh` for one of those two reasons.
+- [`finish.sh`](finish.sh), the Finish stage: prints what is left for a person (the edge
+  cache purged, then warmed with `tools/content-node/warm.ts` at the release, run in the
+  release's content-node image since the release server has no node, then the two
+  cleanups once the release is judged good). It sends no mail and does none of it.
+- `ACTION` picks the stages, each top-level stage's `when` naming the actions it runs for:
+  `release` runs all of the above; `stage-production` runs Check and then sends `stage`
+  alone to production (days ahead: it changes nothing that serves, so no approval);
+  `rollback-dev`, `rollback-production`, `cleanup-dev` and `cleanup-production` each send
+  their one step to their one server under its lock, by `RELEASE` alone, and nothing
+  else (no Check: each empties the run's folder itself). The server refuses a rollback
+  or cleanup of a release that is not its last switch's.
+
+### Running `upload-files.sh` by hand
+
+On the release server, from a checkout of `main` (its `tools/release-check` and
+`tool-images.env` are what run), as a user who may run docker, with the job's settings
+given as environment variables, never written in a file here:
+
+```sh
+S3_PREFIX='s3://<bucket>/<release prefix>' \
+FILE_SOURCES='solr-index=<the search index core folder>
+analysis-data=<the analysis data file>
+analysis-experiments=<the experiments file>
+release-files=<the release files folder>' \
+WORK='<a folder of this run, on a disk with room for the packed index and files>' \
+REGISTRY='<registry host>/<path>' \
+  deploy/release/upload-files.sh <release> <commit> <run number>
+```
+
+`<release>` is the release number (`99`), `<commit>` the 40-character commit of `main`
+being released, and `<run number>` a positive number naming this run in the manifests'
+`createdBy` (the Jenkins build number when the job runs it). The settings are the
+credentials' values (`release-s3-prefix`, `release-file-sources`, `release-registry`);
+`FILE_SOURCES` is four lines, each path absolute. Before the first run, check that the
+user can run docker (`docker info`), that the AWS CLI's image in `tool-images.env`
+pulls and the instance role answers in it
+(`docker run --rm --network host <that image> sts get-caller-identity`), and that
+content-node's image is published at the commit (`check-release.sh` checks every image
+the commit pulls). The listing and both manifests are left in `WORK`.
+
+A stage that needs more than a line of shell gets a script instead;
+[`Jenkinsfile.spec.ts`](Jenkinsfile.spec.ts) holds the file to this, to the contract's
+parameters and credential ids, and to the stages' order. Jenkins' declarative linter
+needs a Jenkins server, and is run there when the job is made (spec 035 T030). The job's
+checkout must not be shallow: `check-release.sh` asks git whether the commit is on `main`'s
+history, which a shallow clone cannot answer.

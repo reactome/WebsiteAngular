@@ -1,4 +1,8 @@
 <div class="container">
+  <!-- On a phone, those it has run or opened (spec 034, FR-032). -->
+  @if (isPhone()) {
+    <cr-recent-analyses (opened)="closed.emit({ status: 'finished' })" />
+  }
   <mat-tab-group
     [selectedIndex]="selectedTabIndex()"
     (selectedIndexChange)="shownTab.set($event)"

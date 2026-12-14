@@ -6,7 +6,7 @@
   margin-bottom: 28px;
 
   p {
-    font-size: 15px;
+    font-size: var(--text-body, 1rem);
     line-height: 1.7;
     color: var(--primary);
     margin: 0;
@@ -19,9 +19,10 @@
 }
 
 .summary {
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
   color: var(--primary);
-  opacity: 0.6;
+  // Subdued, but readable: 0.6 was 2.8:1 on the light page (spec 038, T013).
+  opacity: 0.88;
   margin-bottom: 24px;
 
   .summary-count {
@@ -30,8 +31,7 @@
   }
 }
 
-.loading-state,
-.error-state {
+.loading-state {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -74,13 +74,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 18px;
+  font-size: var(--text-subheading, 1.125rem);
   font-weight: 600;
   color: var(--primary);
   margin: 0 0 12px;
 
   .count {
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 600;
     background: var(--primary);
     color: var(--on-primary);
@@ -102,18 +102,18 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 14px;
+  font-size: var(--text-small, 0.875rem);
 }
 
 thead th {
   text-align: left;
   padding: 10px 16px;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   color: var(--primary);
-  opacity: 0.6;
+  opacity: 0.88; // 0.6 was 2.8:1 (spec 038, T013)
   background: rgba(0, 0, 0, 0.02);
   border-bottom: 2px solid rgba(0, 0, 0, 0.08);
   white-space: nowrap;
@@ -198,9 +198,9 @@ tbody {
 
   .doc-subtitle {
     display: block;
-    font-size: 12px;
+    font-size: var(--text-caption, 0.75rem);
     font-weight: 400;
-    opacity: 0.5;
+    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
     margin-top: 2px;
   }
 }
@@ -217,11 +217,11 @@ td.doc-links {
   gap: 4px;
   padding: 4px 10px;
   border-radius: 6px;
-  font-size: 11px;
+  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
   letter-spacing: 0.03em;
   text-decoration: none;
-  color: #1a73e8;
+  color: #1558b0; // #1a73e8 was 4.1:1 on its tint (spec 038, T013), as the download page's
   background: rgba(26, 115, 232, 0.08);
   transition: background 0.15s ease;
 
@@ -235,7 +235,8 @@ td.doc-links {
   }
 
   &.pdf {
-    color: #d93025;
+    // A shade deeper than #d93025, which was 4.2:1 on its tint (spec 038, T013).
+    color: #c5221f;
     background: rgba(217, 48, 37, 0.08);
 
     &:hover {
@@ -293,16 +294,16 @@ td.doc-links {
 
 @media (max-width: 768px) {
   .page-header h1 {
-    font-size: 26px;
+    font-size: var(--text-title, 1.75rem);
   }
 
   .topic-title {
-    font-size: 16px;
+    font-size: var(--text-body, 1rem);
   }
 
   thead th,
   tbody td {
     padding: 8px 12px;
-    font-size: 13px;
+    font-size: var(--text-small, 0.875rem);
   }
 }

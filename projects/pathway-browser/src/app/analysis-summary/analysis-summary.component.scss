@@ -17,27 +17,37 @@
 
 h3 {
   margin: 0 0 4px;
-  font-size: 1rem;
+  font-size: var(--pb-text-body, 0.875rem);
+  font-weight: 600;
 }
 
 // The constraint reads as guidance rather than as an error, because it is
 // neither a warning nor an aside -- it is what the summary below may mean.
 .constraint {
   margin: 0 0 8px;
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
   color: var(--tertiary-contrast-3);
 }
 
 .prose {
   margin: 0;
   line-height: 1.55;
+
+  // The rendered paragraphs keep their spacing between them, not round them.
+  ::ng-deep > :first-child {
+    margin-top: 0;
+  }
+
+  ::ng-deep > :last-child {
+    margin-bottom: 0;
+  }
 }
 
 .incomplete,
 .downgraded,
 .explanation {
   margin: 8px 0 0;
-  font-size: 0.85rem;
+  font-size: var(--pb-text-body, 0.875rem);
   color: var(--negative);
 }
 
@@ -89,7 +99,7 @@ h3 {
   flex-wrap: wrap;
   gap: 0 6px;
   margin: 0;
-  font-size: 0.85rem;
+  font-size: var(--pb-text-body, 0.875rem);
   color: var(--tertiary-contrast-3);
 }
 
@@ -107,7 +117,7 @@ h3 {
   flex-wrap: wrap;
   gap: 8px;
   margin: 10px 0 0;
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
 }
 
 .badge {
@@ -152,7 +162,7 @@ h3 {
 .how-note {
   margin: 6px 0 0;
   padding: 8px 10px;
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
   line-height: 1.5;
   color: var(--tertiary-contrast-3);
   background: var(--surface2, transparent);
@@ -171,7 +181,7 @@ h3 {
 .citations {
   margin: 10px 0 0;
   padding-left: 18px;
-  font-size: 0.85rem;
+  font-size: var(--pb-text-body, 0.875rem);
 }
 
 .rerun {
@@ -182,7 +192,7 @@ h3 {
 
 .ask {
   font: inherit;
-  font-size: 0.85rem;
+  font-size: var(--pb-text-body, 0.875rem);
   padding: 5px 12px;
   border: 1px solid var(--tertiary-contrast-3);
   border-radius: 4px;
@@ -196,6 +206,12 @@ h3 {
   color: white;
 }
 
+// White on the dark theme's lighter purple is 3.8:1; the surface's dark, 4.9:1
+// (spec 038, T010).
+:host-context(.dark) .ask:hover {
+  color: var(--surface);
+}
+
 // Sits under the button it qualifies, and reads as information rather than as a
 // warning: this is what pressing the button does, not a hazard notice.
 .pre-disclosure {
@@ -204,7 +220,7 @@ h3 {
   flex-wrap: wrap;
   gap: 4px 8px;
   margin: 6px 0 0;
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
   color: var(--tertiary-contrast-3);
 }
 
@@ -248,6 +264,6 @@ h3 {
 }
 
 .continue-note {
-  font-size: 0.8rem;
+  font-size: var(--pb-text-small, 0.75rem);
   color: var(--tertiary-contrast-3);
 }

@@ -59,22 +59,27 @@ svg.background {
 }
 
 .header {
+  // The panel's heading, with room under it before the paragraph.
   .title-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
+    margin-bottom: 8px;
   }
 
   .title {
-    font: var(--mat-sys-title-medium);
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    font-weight: 600;
+    line-height: 1.5rem;
     color: var(--primary);
   }
 
   .description {
     column-count: 2;
     column-gap: 20px;
-    text-align: justify;
+    text-align: left;
     color: var(--on-surface);
     font: var(--mat-sys-body-medium);
   }

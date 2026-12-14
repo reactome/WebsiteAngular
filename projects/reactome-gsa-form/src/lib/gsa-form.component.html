@@ -49,7 +49,14 @@
               tourAnchor="method.done"
               clickable
             >
-              <button type="button" [disabled]="!setMethodStep.completed" class="primary-color" mat-fab matStepperNext>
+              <button
+                type="button"
+                [disabled]="!setMethodStep.completed"
+                class="primary-color"
+                mat-fab
+                matStepperNext
+                aria-label="Continue"
+              >
                 <mat-icon fontSet="gsa">keyboard_arrow_right</mat-icon>
               </button>
             </div>
@@ -91,7 +98,7 @@
           @if (!phone()) {
             <div class="nav-button-container align-center flex-container justify-center vertical">
               <div class="flex-container align-center vertical width-hundred">
-                <button type="button" class="margin-top-30 primary-color" mat-fab matStepperPrevious>
+                <button type="button" class="margin-top-30 primary-color" mat-fab matStepperPrevious aria-label="Back">
                   <mat-icon fontSet="gsa">keyboard_arrow_left</mat-icon>
                 </button>
                 <div class="outline-color margin-top-10">Back</div>
@@ -195,7 +202,14 @@
           @if (!phone()) {
             <div class="nav-button-container align-center justify-center flex-container vertical">
               <div class="flex-container align-center vertical width-hundred">
-                <button type="button" class="margin-top-30" class="primary-color" mat-fab matStepperPrevious>
+                <button
+                  type="button"
+                  class="margin-top-30"
+                  class="primary-color"
+                  mat-fab
+                  matStepperPrevious
+                  aria-label="Back"
+                >
                   <mat-icon fontSet="gsa">keyboard_arrow_left</mat-icon>
                 </button>
                 <div class="outline-color margin-top-10">Back</div>
@@ -217,6 +231,7 @@
                   class="primary-color"
                   mat-fab
                   matStepperNext
+                  aria-label="Continue"
                   [disabled]="options()?.allOptionsValid() === false"
                 >
                   <mat-icon fontSet="gsa">keyboard_arrow_right</mat-icon>
@@ -260,6 +275,7 @@
                 class="primary-color"
                 mat-fab
                 matStepperPrevious
+                aria-label="Back"
                 (click)="cancel()"
               >
                 <mat-icon fontSet="gsa">keyboard_arrow_left</mat-icon>

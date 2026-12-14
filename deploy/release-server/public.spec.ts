@@ -49,6 +49,12 @@ const SCANNED = [
   // dev's nginx (T013).
   'deploy/nginx/candidate.spec.ts',
   'deploy/nginx/common/gsa-automation-exemption.conf',
+  // The release checks against real data (T024).
+  'e2e/release/database-agreement.spec.ts',
+  // A DOI new in this release (T027).
+  'e2e/release/new-doi.spec.ts',
+  // The release line the ToC and the DOI listing show (T025).
+  'projects/website-angular/src/app/reactome-components/release-line',
 ];
 
 /**
@@ -56,7 +62,9 @@ const SCANNED = [
  * not there is scanned as nothing, so a mistyped entry would pass unseen:
  * every entry must exist unless it is listed here, and one listed here must
  * not, so the task that adds it takes it off. A file added under another name
- * than its entry's is not caught here: T049 empties this list.
+ * than its entry's is not caught here: T049 checked every file the spec's
+ * commits added against the list. What is left is the load test, deferred with
+ * User Story 4, whose task takes it off.
  */
 const NOT_YET = ['tools/load-test'];
 
@@ -100,6 +108,8 @@ const PATHS = [
   // content-node's two folders for the interactor operations (spec 033 T006).
   '/data/psicquic-cache',
   '/data/custom-interactors',
+  // content-node's ORCID claim log folder (spec 031).
+  '/data/orcid-claims',
   // The guide's second content-node's token store, for the comparison (§10.2).
   '/data/parity',
   '/etc/nginx-reactome',

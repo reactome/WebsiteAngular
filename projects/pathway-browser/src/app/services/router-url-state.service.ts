@@ -84,13 +84,17 @@ export class RouterUrlStateService extends UrlStateService {
     });
 
     this.route.fragment.pipe(untilDestroyed(this)).subscribe((fragment) => {
-      if (fragment) {
+      // Only the old browser's own fragments are routes to convert. Any other
+      // is a section to scroll to, and is left where it is: read as a route, a
+      // link from the search page to a details page's Locations
+      // (`#locationsInPWB`) was rewritten into the search page's address.
+      const match = fragment?.match(FRAGMENT_PATTERN);
+      if (fragment && match) {
         // Convert fragments to params
         const params: Params = {};
         let id = undefined; // Default routing
 
-        const match = fragment.match(FRAGMENT_PATTERN);
-        if (match?.groups) {
+        if (match.groups) {
           if (match.groups['id']) {
             id = match.groups['id'];
           }

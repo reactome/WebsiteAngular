@@ -1,4 +1,6 @@
-<div id="container" class="variables" #container>
+<!-- The browser is the page's main content (spec 038, T012): without a <main>
+     its every element sat outside a landmark, as axe's region rule counted. -->
+<main id="container" class="variables" #container>
   <!-- A phone's one top bar (spec 034, T023), in place of the toolbar below,
        which is hidden at a phone's width: the hierarchy, the pathway's name,
        the search and a menu of what the toolbar's buttons do. Each control
@@ -230,7 +232,10 @@
               @if (!isCurator) {
                 <button
                   type="button"
+                  #analyzeButton
                   (click)="toggleAnalysis()"
+                  (keydown.escape)="closeAnalysisFromKeyboard($event)"
+                  [attr.aria-expanded]="dropdown() === 'analysis'"
                   mat-ripple
                   class="primary"
                   [class.loading]="analysisLoading()"
@@ -272,6 +277,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Previous sample"
+                      aria-label="Previous sample"
                       (click)="previousProfile()"
                       [disabled]="isFirstProfile()"
                     >
@@ -283,6 +289,7 @@
                       class="primary"
                       (click)="toggleIterate()"
                       [matTooltip]="interval ? 'Pause samples' : 'Play samples'"
+                      [attr.aria-label]="interval ? 'Pause samples' : 'Play samples'"
                     >
                       <mat-icon [fontIcon]="interval ? 'pause' : 'play_arrow'"></mat-icon>
                     </button>
@@ -291,6 +298,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Next sample"
+                      aria-label="Next sample"
                       (click)="nextProfile()"
                       [disabled]="isLastProfile()"
                     >
@@ -301,6 +309,7 @@
                       mat-ripple
                       class="primary"
                       matTooltip="Set sample display duration"
+                      aria-label="Set sample display duration"
                       [matMenuTriggerFor]="speed"
                     >
                       <mat-icon>speed</mat-icon>
@@ -310,7 +319,14 @@
               }
 
               @if (analysis.result()) {
-                <button type="button" class="error" mat-ripple (click)="clear()" matTooltip="Clear analyis">
+                <button
+                  type="button"
+                  class="error"
+                  mat-ripple
+                  (click)="clear()"
+                  matTooltip="Clear analysis"
+                  aria-label="Clear analysis"
+                >
                   <mat-icon>close</mat-icon>
                 </button>
               }
@@ -459,10 +475,14 @@
           </div>
         </div>
         <div class="content" #content>
+          <!-- On a phone the details panel is a bottom sheet (spec 034, T028):
+               its drag is the sheet's own, which settles at a height, so the
+               library's is off; the keys are the divider directive's. -->
           <as-split
             direction="vertical"
             gutterSize="4"
-            useTransition="true"
+            [useTransition]="!sheetDragging()"
+            [disabled]="isPhone()"
             gutterDblClickDuration="400"
             (dragEnd)="onViewDetailDragEnd($event)"
             (gutterDblClick)="resetDetails()"
@@ -472,6 +492,9 @@
                 @if (loadingPathwayData()) {
                   <div class="spinner-container">
                     <mat-progress-spinner mode="indeterminate" />
+                    @if (stillWaiting()) {
+                      <app-state-message situation="still-waiting" thing="this pathway" />
+                    }
                   </div>
                 } @else {
                   @if (hasEHLD()) {
@@ -480,13 +503,16 @@
                     <cr-diagram [(pathwayId)]="pathwayId" #diagram [interactor]="interactors()" />
                   } @else if (dataState.pathwayNotFound()) {
                     <div class="no-diagram">
-                      <mat-icon>search_off</mat-icon>
-                      <p role="status">There is no pathway {{ pathwayId() }}.</p>
+                      <app-state-message situation="not-found" kind="pathway" [id]="pathwayId()" />
                     </div>
-                  } @else if (dataState.loadFailed()) {
+                  } @else if (dataState.loadFailure(); as failure) {
+                    <!-- Asked again in place: the tree and the panels stay. -->
                     <div class="no-diagram">
-                      <mat-icon>error</mat-icon>
-                      <p role="alert">Couldn't load this pathway. Please try again later.</p>
+                      <app-state-message
+                        [situation]="failure"
+                        thing="this pathway"
+                        (retry)="dataState.reloadPathway()"
+                      />
                     </div>
                   } @else {
                     <div class="no-diagram">
@@ -499,8 +525,41 @@
               } @else {
                 <cr-reacfoam />
               }
+              <!-- A result that could not be loaded (spec 038): said over the view
+                   until the reader acts on it, and asked for again in place. -->
+              @if (analysis.loadFailure(); as failure) {
+                <div class="result-failure">
+                  @if (failure.situation === 'not-found') {
+                    <div class="result-gone" role="alert">
+                      <p>{{ resultGone }}</p>
+                      <button type="button" class="result-dismiss" (click)="analysis.dismissLoadFailure()">
+                        Dismiss
+                      </button>
+                    </div>
+                  } @else {
+                    <app-state-message
+                      [situation]="failure.situation"
+                      thing="the analysis result"
+                      [offerRetry]="failure.token !== null"
+                      [offerHome]="false"
+                      (retry)="analysis.retryLoad()"
+                    >
+                      <button type="button" class="result-dismiss" (click)="analysis.dismissLoadFailure()">
+                        Dismiss
+                      </button>
+                    </app-state-message>
+                  }
+                </div>
+              }
               @let analysisStatus = dropdown() === 'analysis' ? 'open' : 'closed';
-              <div class="dropdown" [class.open]="dropdown() === 'analysis'">
+              <!-- Inert while closed: its tabs and fields, slid out of sight, took the
+                   keyboard's focus (spec 038, T011). -->
+              <div
+                class="dropdown"
+                [class.open]="dropdown() === 'analysis'"
+                [inert]="dropdown() !== 'analysis'"
+                (keydown.escape)="closeAnalysisFromKeyboard($event)"
+              >
                 <cr-analysis-form (closed)="closeAnalysis()" [status]="analysisStatus" />
               </div>
               @if (showingInteractors() || resourceFoundNothing() || badgesHiddenByZoom()) {
@@ -529,8 +588,15 @@
               orientation="horizontal"
               panel="after"
               [value]="detailShare()"
-              [min]="detailMinSize()"
+              [min]="isPhone() ? sheetShares().peek : detailMinSize()"
+              [heights]="isPhone() ? sheetShares() : undefined"
+              [valueText]="sheetValueText()"
               (valueChange)="onDetailMoved($event)"
+              (pointerdown)="onSheetPointerDown($event)"
+              (pointermove)="onSheetPointerMove($event)"
+              (pointerup)="onSheetPointerUp($event)"
+              (pointercancel)="onSheetPointerUp($event)"
+              (lostpointercapture)="onSheetPointerUp($event)"
             >
               <span class="reach start"></span>
               <span class="reach end"></span>
@@ -543,8 +609,41 @@
                  ~130px reserved. Removing the area from the DOM collapses it
                  reliably and does not depend on the library's hidden handling. -->
             @if (detailVisible() && panels().details) {
-              <as-split-area [size]="detailShare()" [minSize]="detailMinSize()" id="bottom-panel">
-                <cr-details-panel></cr-details-panel>
+              <as-split-area
+                [size]="detailShare()"
+                [minSize]="detailMinSize()"
+                id="bottom-panel"
+                [class.sheet]="isPhone()"
+              >
+                <!-- The sheet's handle on a phone: the pathway's name, all the
+                     sheet shows at peek, and where a finger drags it. -->
+                @if (isPhone()) {
+                  <div
+                    class="sheet-header"
+                    (pointerdown)="onSheetPointerDown($event)"
+                    (pointermove)="onSheetPointerMove($event)"
+                    (pointerup)="onSheetPointerUp($event)"
+                    (pointercancel)="onSheetPointerUp($event)"
+                    (lostpointercapture)="onSheetPointerUp($event)"
+                  >
+                    <span class="sheet-grip" aria-hidden="true"></span>
+                    <span class="sheet-title">{{ sheetTitle() }}</span>
+                  </div>
+                  <!-- At half, under the handle: what is selected, its Details page and Share.
+                       Out of reach at peek, where the sheet hides it. -->
+                  @if (sheetSelection(); as selection) {
+                    <cr-sheet-summary
+                      [obj]="selection"
+                      [pathway]="pathwayId()"
+                      [inert]="sheet() === 'peek'"
+                      (up)="reacfoam()?.upALevel()"
+                    />
+                  }
+                }
+                <!-- No box on a desktop; on a phone the panel's container, under the header. -->
+                <div class="sheet-body">
+                  <cr-details-panel></cr-details-panel>
+                </div>
               </as-split-area>
             }
           </as-split>
@@ -552,7 +651,7 @@
       </div>
     </as-split-area>
   </as-split>
-</div>
+</main>
 
 <!-- The hierarchy panel's content: in the split beside the diagram on a
      desktop, in the drawer on a phone. -->
@@ -589,7 +688,6 @@
         tabindex="0"
         [attr.aria-expanded]="visibility.species"
         aria-controls="species-panel"
-        aria-label="Choose a species"
         (click)="toggleVisibility('species')"
         (keydown.enter)="toggleVisibility('species')"
         (keydown.space)="toggleVisibility('species'); $event.preventDefault()"

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { serves } from '../fixtures/serves';
 import { test, expect, servedRelease } from '../support/release-guard';
 
@@ -56,6 +57,31 @@ test.describe('Download catalogue', () => {
       );
     }
   });
+
+  // The site's /download/current/ is the release's folder on the download site,
+  // the one /download/<release>/ names (spec 035, research R17, the middle set):
+  // after a switch it must move with the release. One file every release writes
+  // anew, compared byte for byte, as the smoke tests do.
+  test(
+    "/download/current/ is the served release's folder",
+    { tag: '@middle' },
+    async ({ request }) => {
+      const served = await servedRelease(request);
+      const file = 'ReactomePathways.txt';
+      const bytes = async (path: string) => {
+        const answer = await request.get(path);
+        expect(answer.status(), path).toBe(200);
+        return answer.body();
+      };
+      const numbered = await bytes(`/download/${served}/${file}`);
+      const current = await bytes(`/download/current/${file}`);
+      expect(numbered.length, `/download/${served}/${file} has content`).toBeGreaterThan(0);
+      expect(
+        createHash('sha256').update(current).digest('hex'),
+        `/download/current/${file} is release ${served}'s (${current.length} bytes, not ${numbered.length})`
+      ).toBe(createHash('sha256').update(numbered).digest('hex'));
+    }
+  );
 
   test('every file it offers is really there', async ({ page, request }) => {
     // The files are external; if the bucket cannot be reached at all, that says

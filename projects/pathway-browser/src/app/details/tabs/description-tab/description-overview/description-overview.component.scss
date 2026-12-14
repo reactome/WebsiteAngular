@@ -99,7 +99,7 @@
   width: var(--column-width);
 
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--pb-text-small, 0.75rem);
   line-height: 20px;
   letter-spacing: 0.5px;
   color: var(--on-surface);
@@ -163,7 +163,7 @@
     color: var(--on-surface);
     font-style: normal;
     font-weight: 400;
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     line-height: 20px;
     letter-spacing: 0.25px;
   }

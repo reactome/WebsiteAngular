@@ -30,7 +30,7 @@
 }
 
 .info-subtext {
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
 }
 
 .learn-more {

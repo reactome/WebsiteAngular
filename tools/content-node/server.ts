@@ -388,9 +388,13 @@ export function app() {
   // every request on its paths, errors included, in its own way: none
   // reaches the ContentService handlers below.
   const orcid = orcidRouter();
-  server.use((request, response, next) => {
-    if (isOrcidPath(request.path)) orcid(request, response, next);
-    else next();
+  server.use((request: express.Request & Request, response, next) => {
+    if (isOrcidPath(request.path)) {
+      orcid(request, response, next);
+      return;
+    }
+    request.signedInOrcid = () => orcid.signedInOrcid(request);
+    next();
   });
 
   // Readable from any origin, as Java's ContentService is: pages on other sites

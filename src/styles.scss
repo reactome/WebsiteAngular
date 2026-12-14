@@ -88,6 +88,19 @@ cr-quantitative-analysis {
   color-scheme: dark;
 }
 
+// Keyboard focus (spec 038, T011). Material's controls (switches, icon buttons,
+// tabs) showed their focus as a faint tint, under 3:1; its strong focus
+// indicators draw a ring in the primary colour instead, only while a control
+// has the keyboard's focus. Declared on body, where the dark theme sets its
+// own --primary, so the ring follows the theme.
+body {
+  @include mat.strong-focus-indicators(
+    (
+      border-color: var(--primary),
+    )
+  );
+}
+
 body {
   height: 100%;
   overflow-y: auto;
@@ -195,7 +208,7 @@ a {
   }
 
   .jump-card-label {
-    font-size: 1.2rem;
+    font-size: var(--text-subheading, 1.125rem);
     font-weight: 500;
     line-height: 1.3;
   }
@@ -224,6 +237,29 @@ h6 {
     font-size: 0.9em;
     margin-right: 0.45em;
   }
+}
+
+// A content heading moved up a level, to follow on from the page's own
+// (utils/levelHeadings.ts, spec 038 T012), keeps the size and spacing it was
+// written at: the browser's own for that level.
+.look-h3 {
+  font-size: 1.17em;
+  margin-block: 1em;
+}
+
+.look-h4 {
+  font-size: 1em;
+  margin-block: 1.33em;
+}
+
+.look-h5 {
+  font-size: 0.83em;
+  margin-block: 1.67em;
+}
+
+.look-h6 {
+  font-size: 0.67em;
+  margin-block: 2.33em;
 }
 
 ul:has(> li > a > .link-icon) {
@@ -334,7 +370,7 @@ details.code-block {
   // text style, an extra span?
   font-style: normal;
   font-weight: 600;
-  font-size: 12px;
+  font-size: var(--text-caption, 0.75rem);
   line-height: 20px; // Avoid sticky to act one one liners
   text-align: right;
   letter-spacing: 0.5px;
@@ -506,7 +542,10 @@ body {
 
     --tertiary-contrast-1: #a48ee0;
     --tertiary-contrast-2: #9b73d3;
-    --tertiary-contrast-3: #8c63c5;
+    // A shade lighter than #8c63c5, which read at 4.1:1 as text on the dark
+    // surface (the analysis summary's "Ask"); #9772ca reads at 4.9:1 (spec 038,
+    // T010). Text on it as a background is the surface's dark, not white.
+    --tertiary-contrast-3: #9772ca;
 
     --drug-contrast-1: #ffb1c8;
     --drug-contrast-2: #f988ae;
@@ -531,7 +570,7 @@ body {
   background: var(--primary);
   color: var(--on-primary, #fff);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: var(--text-body, 1rem);
   text-decoration: none;
   transition:
     filter 0.15s,
@@ -616,13 +655,13 @@ body {
   }
 
   .module-label {
-    font-size: 1.05rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     color: var(--on-surface);
   }
 
   .module-desc {
-    font-size: 0.875rem;
+    font-size: var(--text-small, 0.875rem);
     font-weight: 400;
     color: var(--on-surface-variant, rgba(0, 0, 0, 0.65));
     line-height: 1.45;
@@ -668,13 +707,13 @@ body {
   }
 
   .module-label {
-    font-size: 1rem;
+    font-size: var(--text-body, 1rem);
     font-weight: 600;
     color: var(--on-surface);
   }
 
   .module-desc {
-    font-size: 0.85rem;
+    font-size: var(--text-small, 0.875rem);
     font-weight: 400;
     color: var(--on-surface-variant, rgba(0, 0, 0, 0.6));
     line-height: 1.4;
@@ -741,4 +780,29 @@ body.page-voronoi {
   from {
     opacity: 0;
   }
+}
+
+// The Pathway Browser's three text sizes, everywhere in it but its phone layout:
+// a title, the body (headings are the body's size, semi-bold), and small text
+// for labels, counts and captions. Seven sizes from 10px to 22px read as noise.
+:root {
+  // In rem, so a reader's larger browser font enlarges them (WCAG 1.4.4):
+  // 18px, 14px and 12px at the default 16px.
+  --pb-text-title: 1.125rem;
+  --pb-text-body: 0.875rem;
+  --pb-text-small: 0.75rem;
+}
+
+// The site's type scale, in rem so a reader's larger browser font enlarges it
+// (WCAG 1.4.4): about 45 sizes, px and rem mixed, came down to these seven.
+// Icons are sized as icons and keep their own. 40, 28, 24, 18, 16, 14 and 12px
+// at the browser's default 16px.
+:root {
+  --text-display: 2.5rem;
+  --text-title: 1.75rem;
+  --text-heading: 1.5rem;
+  --text-subheading: 1.125rem;
+  --text-body: 1rem;
+  --text-small: 0.875rem;
+  --text-caption: 0.75rem;
 }

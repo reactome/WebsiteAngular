@@ -66,7 +66,8 @@
   // The phone's one control (spec 034, FR-021), hidden until `phone-controls`
   // below shows it to a finger: the embeddable diagram, whose controls are its partner's
   // page's to size, keeps those it has.
-  cr-fit-button {
+  cr-fit-button,
+  cr-touch-hint {
     display: none;
   }
 }
@@ -97,7 +98,8 @@
       display: none;
     }
 
-    cr-fit-button {
+    cr-fit-button,
+    cr-touch-hint {
       display: block;
     }
   }

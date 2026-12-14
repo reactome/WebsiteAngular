@@ -21,8 +21,8 @@
 
     <div class="content-with-toc">
       <!-- Table of Contents (sidebar) -->
-      <nav class="toc">
-        <h3 class="toc-title">On this page</h3>
+      <nav class="toc" aria-labelledby="toc-title">
+        <h2 class="toc-title" id="toc-title">On this page</h2>
         <ul>
           @for (item of tocItems; track item.id) {
             <li>
@@ -42,7 +42,7 @@
         <!-- Services & Repositories -->
         <section id="services" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">dns</span>
+            <span aria-hidden="true" class="material-symbols-rounded">dns</span>
             Services &amp; Repositories
           </h2>
           <div class="service-cards">
@@ -51,14 +51,14 @@
                    reload the application; other sites open in a new tab. -->
               @if (card.external) {
                 <a class="service-card" [href]="card.url" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded card-icon">{{ card.icon }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded card-icon">{{ card.icon }}</span>
                   <h3>{{ card.title }}</h3>
                   <p>{{ card.description }}</p>
-                  <span class="material-symbols-rounded external-indicator">open_in_new</span>
+                  <span aria-hidden="true" class="material-symbols-rounded external-indicator">open_in_new</span>
                 </a>
               } @else {
                 <a class="service-card" [routerLink]="card.url">
-                  <span class="material-symbols-rounded card-icon">{{ card.icon }}</span>
+                  <span aria-hidden="true" class="material-symbols-rounded card-icon">{{ card.icon }}</span>
                   <h3>{{ card.title }}</h3>
                   <p>{{ card.description }}</p>
                 </a>
@@ -70,7 +70,7 @@
         <!-- Databases -->
         <section id="databases" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">database</span>
+            <span aria-hidden="true" class="material-symbols-rounded">database</span>
             Databases
           </h2>
 
@@ -81,10 +81,13 @@
               <button
                 type="button"
                 class="info-btn"
+                aria-label="About the knowledge graph"
                 (click)="toggleInfo('graphDb')"
                 [attr.aria-expanded]="isInfoExpanded('graphDb')"
               >
-                <span class="material-symbols-rounded">{{ isInfoExpanded('graphDb') ? 'expand_less' : 'info' }}</span>
+                <span aria-hidden="true" class="material-symbols-rounded">{{
+                  isInfoExpanded('graphDb') ? 'expand_less' : 'info'
+                }}</span>
               </button>
             </h3>
             @if (isInfoExpanded('graphDb')) {
@@ -95,7 +98,7 @@
             <div class="download-list">
               @for (item of graphDbDownloads; track item.label) {
                 <a class="download-item" [href]="item.url || getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded dl-icon">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                   <div class="dl-info">
                     <span class="dl-label">{{ item.label }}</span>
                     <span class="dl-desc">{{ item.description }}</span>
@@ -111,7 +114,7 @@
             <div class="download-list">
               @for (item of mysqlDownloads; track item.label) {
                 <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded dl-icon">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                   <div class="dl-info">
                     <span class="dl-label">{{ item.label }}</span>
                     <span class="dl-desc">{{ item.description }}</span>
@@ -125,7 +128,7 @@
         <!-- Identifier Mapping Files -->
         <section id="identifier-mapping" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">swap_horiz</span>
+            <span aria-hidden="true" class="material-symbols-rounded">swap_horiz</span>
             Identifier Mapping Files
           </h2>
           <p class="section-desc">
@@ -137,7 +140,7 @@
             (click)="toggleInfo('identifierMapping')"
             [attr.aria-expanded]="isInfoExpanded('identifierMapping')"
           >
-            <span class="material-symbols-rounded">info</span>
+            <span aria-hidden="true" class="material-symbols-rounded">info</span>
             <span>About mapping levels</span>
           </button>
           @if (isInfoExpanded('identifierMapping')) {
@@ -168,7 +171,7 @@
                           rel="noopener"
                           title="Download {{ db.name }} {{ cat.label }}"
                         >
-                          <span class="material-symbols-rounded">download</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">download</span>
                           TXT
                         </a>
                       </td>
@@ -183,7 +186,7 @@
         <!-- PE Identifier Mapping Files -->
         <section id="pe-mapping" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">hub</span>
+            <span aria-hidden="true" class="material-symbols-rounded">hub</span>
             Physical Entity (PE) Identifier Mapping Files
           </h2>
           <p class="section-desc">
@@ -195,7 +198,7 @@
             (click)="toggleInfo('peMapping')"
             [attr.aria-expanded]="isInfoExpanded('peMapping')"
           >
-            <span class="material-symbols-rounded">info</span>
+            <span aria-hidden="true" class="material-symbols-rounded">info</span>
             <span>About PE mappings</span>
           </button>
           @if (isInfoExpanded('peMapping')) {
@@ -226,7 +229,7 @@
                           rel="noopener"
                           title="Download {{ db.name }} {{ cat.label }}"
                         >
-                          <span class="material-symbols-rounded">download</span>
+                          <span aria-hidden="true" class="material-symbols-rounded">download</span>
                           TSV
                         </a>
                       </td>
@@ -241,14 +244,14 @@
         <!-- Other Mapping Files -->
         <section id="other-mappings" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">link</span>
+            <span aria-hidden="true" class="material-symbols-rounded">link</span>
             Other Mapping Files
           </h2>
           <div class="download-list">
             @for (item of otherMappings; track item.label) {
               <div class="download-row">
                 <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded dl-icon">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                   <div class="dl-info">
                     <span class="dl-label">{{ item.label }}</span>
                   </div>
@@ -257,10 +260,11 @@
                   <button
                     type="button"
                     class="info-btn small"
+                    [attr.aria-label]="'About ' + item.label"
                     (click)="toggleInfo(item.infoKey!)"
                     [attr.aria-expanded]="isInfoExpanded(item.infoKey!)"
                   >
-                    <span class="material-symbols-rounded">{{
+                    <span aria-hidden="true" class="material-symbols-rounded">{{
                       isInfoExpanded(item.infoKey!) ? 'expand_less' : 'info'
                     }}</span>
                   </button>
@@ -278,13 +282,13 @@
         <!-- Pathway Information -->
         <section id="pathway-info" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">account_tree</span>
+            <span aria-hidden="true" class="material-symbols-rounded">account_tree</span>
             Pathway Information
           </h2>
           <div class="download-list">
             @for (item of pathwayDownloads; track item.label) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -297,13 +301,13 @@
         <!-- Pathway Diagrams & Figures -->
         <section id="diagrams" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">image</span>
+            <span aria-hidden="true" class="material-symbols-rounded">image</span>
             Pathway Diagrams &amp; Figures
           </h2>
           <div class="download-list">
             @for (item of diagramDownloads(); track item.file) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -316,13 +320,13 @@
         <!-- Gene Ontology -->
         <section id="gene-ontology" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">genetics</span>
+            <span aria-hidden="true" class="material-symbols-rounded">genetics</span>
             Gene Ontology
           </h2>
           <div class="download-list">
             @for (item of geneOntologyDownloads; track item.label) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -335,7 +339,7 @@
         <!-- Systems Biology -->
         <section id="systems-biology" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">scatter_plot</span>
+            <span aria-hidden="true" class="material-symbols-rounded">scatter_plot</span>
             Systems Biology Formats
           </h2>
           <p class="section-desc">
@@ -344,7 +348,7 @@
           <div class="download-list">
             @for (item of systemsBiologyDownloads; track item.label) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -357,13 +361,13 @@
         <!-- Gene Set -->
         <section id="gene-set" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">biotech</span>
+            <span aria-hidden="true" class="material-symbols-rounded">biotech</span>
             Gene Set
           </h2>
           <div class="download-list">
             @for (item of geneSetDownloads; track item.label) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -376,14 +380,14 @@
         <!-- Ontology -->
         <section id="ontology" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">schema</span>
+            <span aria-hidden="true" class="material-symbols-rounded">schema</span>
             Ontology
           </h2>
           <p class="section-desc">Protege-format ontology files were discontinued as of v94.</p>
           <div class="download-list">
             @for (item of ontologyDownloads; track item.label) {
               <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -396,7 +400,7 @@
         <!-- Protein-Protein Interactions -->
         <section id="ppi" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">share</span>
+            <span aria-hidden="true" class="material-symbols-rounded">share</span>
             Protein-Protein Interactions
           </h2>
 
@@ -405,7 +409,7 @@
             <div class="download-list">
               @for (item of ppiMitabDownloads; track item.label) {
                 <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded dl-icon">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                   <div class="dl-info">
                     <span class="dl-label">{{ item.label }}</span>
                     <span class="dl-desc">{{ item.description }}</span>
@@ -420,7 +424,7 @@
             <div class="download-list">
               @for (item of ppiTabDownloads; track item.label) {
                 <a class="download-item" [href]="getDownloadUrl(item.file)" target="_blank" rel="noopener">
-                  <span class="material-symbols-rounded dl-icon">download</span>
+                  <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                   <div class="dl-info">
                     <span class="dl-label">{{ item.label }}</span>
                     <span class="dl-desc">{{ item.description }}</span>
@@ -434,13 +438,13 @@
         <!-- Functional Interactions -->
         <section id="functional-interactions" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">neurology</span>
+            <span aria-hidden="true" class="material-symbols-rounded">neurology</span>
             Functional Interactions
           </h2>
           <div class="download-list">
             @for (item of functionalInteractions; track item.label) {
               <a class="download-item" [href]="item.url" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ item.label }}</span>
                   <span class="dl-desc">{{ item.description }}</span>
@@ -453,13 +457,13 @@
         <!-- Curator Tool -->
         <section id="curator-tool" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">build</span>
+            <span aria-hidden="true" class="material-symbols-rounded">build</span>
             Curator Tool
           </h2>
           <div class="download-list">
             @for (installer of curatorTool.installers; track installer.label) {
               <a class="download-item" [href]="installer.url" target="_blank" rel="noopener">
-                <span class="material-symbols-rounded dl-icon">download</span>
+                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
                 <div class="dl-info">
                   <span class="dl-label">{{ curatorTool.label }} &mdash; {{ installer.label }}</span>
                   <span class="dl-desc"
@@ -474,12 +478,12 @@
         <!-- Textbook -->
         <section id="textbook" class="section">
           <h2 class="section-title">
-            <span class="material-symbols-rounded">menu_book</span>
+            <span aria-hidden="true" class="material-symbols-rounded">menu_book</span>
             Textbook
           </h2>
           <div class="download-list">
             <a class="download-item" [href]="getDownloadUrl(textbook.file)" target="_blank" rel="noopener">
-              <span class="material-symbols-rounded dl-icon">download</span>
+              <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
               <div class="dl-info">
                 <span class="dl-label">{{ textbook.label }}</span>
                 <span class="dl-desc">{{ textbook.description }}</span>

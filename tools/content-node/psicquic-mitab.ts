@@ -336,7 +336,7 @@ function interaction(columns: string[], longerLines: boolean): MitabInteraction 
   if (!interactorA && !interactorB)
     throw new MitabError(
       'line',
-      'Both interactors are null or empety. We can have a interaction without interactors'
+      "Both interactors are null or empty. We can't have an interaction without interactors"
     );
   return {
     interactorA,

@@ -28,17 +28,28 @@
 }
 
 .header {
+  // The panel's heading, with room under it before the paragraph.
   .title {
-    font: var(--mat-sys-title-medium);
+    display: block;
+    margin-bottom: 8px;
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    font-weight: 600;
+    line-height: 1.5rem;
     color: var(--primary);
   }
 
   .description {
     column-count: 2;
     column-gap: 20px;
-    text-align: justify;
+    text-align: left;
     color: var(--on-surface);
     font: var(--mat-sys-body-medium);
+
+    // Each paragraph whole in one column.
+    > div {
+      break-inside: avoid;
+    }
   }
 }
 
@@ -103,17 +114,12 @@
     border-bottom: 0 !important;
     overflow: clip;
 
+    // Both lists' headings, and their tissues, read from the left, as on a phone.
     .header {
       background: var(--primary);
       color: var(--on-primary);
       padding: 20px;
-
-      &:first-child {
-        text-align: right;
-      }
-      &:last-child {
-        text-align: left;
-      }
+      text-align: left;
     }
   }
 
@@ -152,18 +158,16 @@
         background: var(--surface);
         padding: 0 10px;
 
+        .tissue-box {
+          justify-content: left;
+        }
+
         &:first-child {
           border-bottom-left-radius: var(--corner-radius);
-          .tissue-box {
-            justify-content: right;
-          }
         }
 
         &:last-child {
           border-bottom-right-radius: var(--corner-radius);
-          .tissue-box {
-            justify-content: left;
-          }
         }
       }
     }
@@ -272,24 +276,8 @@
 }
 
 .analysis-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  display: block;
   max-width: 42ch;
-  text-align: center;
-
-  p {
-    margin: 0;
-    font: var(--mat-sys-body-medium);
-    color: var(--on-surface);
-  }
-
-  mat-icon {
-    width: 32px;
-    height: 32px;
-    font-size: 32px;
-  }
 }
 
 // A phone (spec 034, T031, FR-028): the header shows at any height, its

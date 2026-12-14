@@ -29,7 +29,7 @@
 // size it had as an h1, and a line height of its own -- the body's 20px under
 // 28px text made a title that wraps, on a phone, overlap itself.
 .stat-header {
-  font-size: 28px;
+  font-size: var(--text-title, 1.75rem);
   font-weight: 700;
   line-height: 1.2;
   margin: 0.67em 0;
@@ -46,7 +46,7 @@
 // One slim band under the tools (outreach, 24 Nov 2026): the numbers are not
 // links, and as a block of 48px icons above the tools they outweighed them.
 .stat-header {
-  font-size: 1.05rem;
+  font-size: var(--text-body, 1rem);
   font-weight: 600;
   margin: 0 0 6px;
 }
@@ -57,7 +57,7 @@
 
 .stat-header-link {
   margin-left: 12px;
-  font-size: 0.85rem;
+  font-size: var(--text-small, 0.875rem);
   font-weight: 500;
   white-space: nowrap;
 }
@@ -92,4 +92,35 @@
 
 .stat-count {
   font-weight: 600;
+}
+
+// Where the band is wide enough, each label on one line and the white between
+// the numbers even (a curator, Dec 2026). Equal columns with each number at
+// its start left short ones ("Drugs") with a wide gap after them and squeezed
+// "Literature References" onto two lines at 1280 px; at 1024 px it was alone
+// on a second row. Six in a row where they fit, three by two before that,
+// each column as wide as its widest number and the space shared between
+// them. Narrower, as above: the labels wrap within two columns, so nothing
+// runs past a phone's edge (spec 034, T043).
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+@container (min-width: 560px) {
+  .stats-grid {
+    grid-template-columns: repeat(3, auto);
+    justify-content: space-between;
+    column-gap: 24px;
+  }
+
+  .stat-label {
+    white-space: nowrap;
+  }
+}
+
+@container (min-width: 1060px) {
+  .stats-grid {
+    grid-template-columns: repeat(6, auto);
+  }
 }

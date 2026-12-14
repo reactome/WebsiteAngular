@@ -59,22 +59,22 @@ test.describe('The person page', () => {
   test('says a contributor who does not exist was not found', async ({ page }) => {
     await answer(page, person(NO_EVENTS), 404);
     await page.goto(`/content/detail/person/${NO_EVENTS}`);
-    await expect(page.getByRole('heading', { name: 'Person not found' })).toBeVisible({
-      timeout: LOAD,
-    });
+    await expect(
+      page.getByRole('heading', { name: `Reactome has no person ${NO_EVENTS}` })
+    ).toBeVisible({ timeout: LOAD });
   });
 
   test('does not call a contributor it could not load "not found"', async ({ page }) => {
     const thrown = collectThrown(page);
     await answer(page, person(AUTHOR), 500);
     await page.goto(`/content/detail/person/${AUTHOR}`);
-    await expect(page.getByRole('heading', { name: "Couldn't load this contributor" })).toBeVisible(
-      {
-        timeout: LOAD,
-      }
-    );
-    await expect(page.getByText('Please try again later.')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Person not found' })).toHaveCount(0);
+    await expect(
+      page.getByRole('heading', { name: 'Something went wrong loading this contributor' })
+    ).toBeVisible({ timeout: LOAD });
+    await expect(
+      page.getByText('Something unexpected happened. Try again in a little while.')
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Reactome has no/ })).toHaveCount(0);
     expect(thrown).toEqual([]);
   });
 
@@ -105,6 +105,51 @@ test.describe('The person page', () => {
       timeout: LOAD,
     });
     await expect(page.locator('.person-load-error')).toHaveCount(0);
+  });
+
+  // The release curator's ask (#1273): a contributor's page lists what they
+  // authored and reviewed, not their publications. A placeholder contributor
+  // with one publication, and empty lists, all answered here.
+  test('lists no publications', async ({ page }) => {
+    await page.route(person(AUTHOR), (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          dbId: Number(AUTHOR),
+          displayName: `Person ${AUTHOR}, P`,
+          schemaClass: 'Person',
+          className: 'Person',
+          surname: `Person ${AUTHOR}`,
+          firstname: 'P',
+          publications: [
+            {
+              dbId: 1,
+              displayName: 'A placeholder article',
+              title: 'A placeholder article',
+              schemaClass: 'LiteratureReference',
+              className: 'LiteratureReference',
+              journal: 'A Journal',
+              year: 2020,
+              pubMedIdentifier: 1,
+            },
+          ],
+        }),
+      })
+    );
+    for (const list of [
+      'authoredPathways',
+      'authoredReactions',
+      'reviewedPathways',
+      'reviewedReactions',
+    ])
+      await page.route(person(AUTHOR, list), (route) =>
+        route.fulfill({ status: 200, contentType: 'application/json', body: '[]' })
+      );
+    await page.goto(`/content/detail/person/${AUTHOR}`);
+    await expect(heading(page)).toHaveText(`Person ${AUTHOR}, P`, { timeout: LOAD });
+    await expect(page.getByRole('heading', { name: 'Publications' })).toHaveCount(0);
+    await expect(page.getByText('A placeholder article')).toHaveCount(0);
   });
 
   test('names the contributor in the breadcrumb', async ({ page }) => {

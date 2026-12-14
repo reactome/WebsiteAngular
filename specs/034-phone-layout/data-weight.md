@@ -16,23 +16,24 @@ node tools/phone/measure-weight.ts <origin> --column "After T005"
 Without `--token` it first runs a small qualitative analysis (six UniProt
 accessions) on the site to make the results page's token.
 
-| Page                             | 5 Dec (design pass) |  Before (main) | After US1 (beta) | Less than before |
-| -------------------------------- | ------------------: | -------------: | ---------------: | ---------------: |
-| Home                             |        9.38 MB (75) |   9.64 MB (75) |     1.56 MB (71) |              84% |
-| Search for TP53                  |        9.09 MB (72) |   9.36 MB (72) |     1.15 MB (69) |              88% |
-| Detail page, a protein (TP53)    |        8.30 MB (88) |   8.42 MB (86) |     3.35 MB (85) |              60% |
-| Detail page, a pathway           |        8.08 MB (70) |   8.35 MB (70) |     1.10 MB (66) |              87% |
-| Pathway Browser, an illustration |       9.48 MB (117) |  9.48 MB (117) |    1.63 MB (109) |              83% |
-| Pathway Browser, a diagram       |      10.77 MB (208) | 10.81 MB (209) |    2.04 MB (201) |              81% |
-| Analysis form                    |        9.41 MB (97) |   9.41 MB (97) |     1.99 MB (92) |              79% |
-| Analysis results                 |       9.75 MB (119) |  9.78 MB (120) |    2.04 MB (117) |              79% |
+| Page                             | 5 Dec (design pass) |  Before (main) | After US1 (beta) | Less than before |   T039 (beta) | T039 less than before |
+| -------------------------------- | ------------------: | -------------: | ---------------: | ---------------: | ------------: | --------------------: |
+| Home                             |        9.38 MB (75) |   9.64 MB (75) |     1.56 MB (71) |              84% |  1.60 MB (75) |                   83% |
+| Search for TP53                  |        9.09 MB (72) |   9.36 MB (72) |     1.15 MB (69) |              88% |  1.20 MB (73) |                   87% |
+| Detail page, a protein (TP53)    |        8.30 MB (88) |   8.42 MB (86) |     3.35 MB (85) |              60% |  1.15 MB (70) |                   86% |
+| Detail page, a pathway           |        8.08 MB (70) |   8.35 MB (70) |     1.10 MB (66) |              87% |  1.05 MB (65) |                   87% |
+| Pathway Browser, an illustration |       9.48 MB (117) |  9.48 MB (117) |    1.63 MB (109) |              83% | 1.69 MB (108) |                   82% |
+| Pathway Browser, a diagram       |      10.77 MB (208) | 10.81 MB (209) |    2.04 MB (201) |              81% | 2.10 MB (200) |                   81% |
+| Analysis form                    |        9.41 MB (97) |   9.41 MB (97) |     1.99 MB (92) |              79% |  1.62 MB (92) |                   83% |
+| Analysis results                 |       9.75 MB (119) |  9.78 MB (120) |    2.04 MB (117) |              79% | 2.14 MB (118) |                   78% |
 
 "Before (main)" and "After US1 (beta)" are the same script against the same
 kind of deployment (`main` with one preview change to the page background;
 the after one also has a change to the About pages, none of the eight), so
 they compare; "Less than before" is the after column against "Before (main)",
 by bytes. The script does not rewrite it and puts a new column to its right:
-a later run (T039's) updates it or moves it. The two columns T006 measured on
+"T039 (beta)" is that later run, on 9 Dec, and "T039 less than before" is it
+against "Before (main)" in the same way. The two columns T006 measured on
 a local build are kept [below](#t006-the-3d-viewer-on-demand), apart, because
 they compare only with each other.
 
@@ -70,6 +71,22 @@ the two pages whose loading is still going on when the window closes.
   its animation player's WebAssembly (0.37 MB), because it opens on the
   Qualitative tab (T009); the results page carries the analysis's own data.
 
+## The success criteria again (T039)
+
+"T039 (beta)" is one run on 9 Dec 2026, after T018–T022 had reached the
+deployment and before T028–T030 had (they change the Pathway Browser's
+layout on a phone, not what it loads).
+
+- **SC-001, at least 70% less on Home, the protein page and a diagram: met
+  on all three.** Home 83% less (9.64 to 1.60 MB), the protein page 86% less
+  (8.42 to 1.15 MB), the diagram 81% less (10.81 to 2.10 MB). The protein
+  page is the one that moved: its 3D structure now waits for its section to
+  be opened (T019), as T019's measurement below expected ("about 1.2 MB,
+  about 86% less"). Against the spec's 5 Dec figures (9.4, 8.3 and 10.8 MB)
+  the three are 83%, 86% and 81% less.
+- The other five pages stayed within a few percent of "After US1 (beta)":
+  every page is now 78–87% lighter than before.
+
 ## The instrument, checked (T001)
 
 "5 Dec (design pass)" is the design pass's script, whose numbers the spec's
@@ -100,16 +117,16 @@ only. "T006 before (local)" is the same build with the two `index.html` tags
 put back (the 3.3.0 stylesheet and the 3.5.0 script), so the pair differs by
 those tags and nothing else.
 
-| Page                             | T006 before (local) | After T006 (local) |
+| Page | T006 before (local) | After T006 (local) | T039 less than before |
 | -------------------------------- | ------------------: | -----------------: |
-| Home                             |       10.82 MB (75) |       8.76 MB (72) |
-| Search for TP53                  |       11.13 MB (71) |       9.31 MB (70) |
-| Detail page, a protein (TP53)    |       10.68 MB (85) |      10.80 MB (85) |
-| Detail page, a pathway           |        9.84 MB (69) |       7.78 MB (66) |
-| Pathway Browser, an illustration |      12.90 MB (117) |     10.84 MB (114) |
-| Pathway Browser, a diagram       |      13.90 MB (207) |     12.72 MB (207) |
-| Analysis form                    |       12.67 MB (97) |      10.61 MB (94) |
-| Analysis results                 |      13.88 MB (119) |     12.74 MB (118) |
+| Home | 10.82 MB (75) | 8.76 MB (72) |
+| Search for TP53 | 11.13 MB (71) | 9.31 MB (70) |
+| Detail page, a protein (TP53) | 10.68 MB (85) | 10.80 MB (85) |
+| Detail page, a pathway | 9.84 MB (69) | 7.78 MB (66) |
+| Pathway Browser, an illustration | 12.90 MB (117) | 10.84 MB (114) |
+| Pathway Browser, a diagram | 13.90 MB (207) | 12.72 MB (207) |
+| Analysis form | 12.67 MB (97) | 10.61 MB (94) |
+| Analysis results | 13.88 MB (119) | 12.74 MB (118) |
 
 - **Home** is 2,163,970 bytes (2.06 MB) and three requests lighter: the
   plugin's script (1.44 MB), the WebAssembly it injects as a `data:` URL

@@ -74,6 +74,14 @@ image: /uploads/<upload path here>
 <Article Body Here>
 ```
 
+The `date` is required for these three (`YYYY-MM-DD`, the day the article is
+published): the lists are ordered by it, and a check
+(`projects/website-angular/src/app/content/article-dates.spec.ts`) fails without
+it. The sitemap search engines read (`/sitemap-pages.xml` on reactome.org) is
+made from the content when the site is served, with each article's date, so a
+new article needs no other change. A Claude session can follow the project skill
+`.claude/skills/add-article/SKILL.md`.
+
 For all other types of pages:
 
 ```

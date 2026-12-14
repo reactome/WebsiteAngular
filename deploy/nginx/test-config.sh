@@ -146,6 +146,9 @@ download_proxied() {
   printf 'pathways 98' >"$dl/files/98/ReactomePathways.txt"
   printf 'spaced' >"$dl/files/98/a b.txt"
   printf 'old 97' >"$dl/files/97/old.txt"
+  mkdir -p "$dl/files/98/sitemap"
+  printf 'index 98' >"$dl/files/98/sitemap/sitemapindex.xml"
+  printf 'sitemap 1' >"$dl/files/98/sitemap/sitemap_1.txt.gz"
   printf '%s 98;\n' "$host" >"$dl/good/download-release.map"
   printf '%s download.example;\n' "$host" >"$dl/bad/download-release.map"
   openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj /CN=test-ca \
@@ -242,6 +245,36 @@ EOT
   dl_expect missing '^HTTP/[0-9.]+ 404'
   dl_expect missing '^Not found\.$'
   dl_expect missing 'Error|<html' '!'
+  # The release's sitemaps (specs/038), at the site's own addresses: the
+  # download site's sitemap folder for the release this server names, the
+  # query dropped. A sitemap the release did not make is a 404, and nothing
+  # else under /sitemap/ reaches the download site or the site's page.
+  dl_ask '/sitemapindex.xml?a=1'
+  dl_expect 'sitemap index' '^HTTP/[0-9.]+ 200'
+  dl_expect 'sitemap index' '^index 98$'
+  dl_expect 'sitemap index' "$seen uri=/98/sitemap/sitemapindex\.xml "
+  dl_expect 'sitemap index' '^cache-control: public, max-age=3600$'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'a sitemap' '^HTTP/[0-9.]+ 200'
+  dl_expect 'a sitemap' '^sitemap 1$'
+  dl_expect 'a sitemap' "$seen uri=/98/sitemap/sitemap_1\.txt\.gz "
+  dl_ask /sitemap/sitemap_2.txt.gz
+  dl_expect 'a sitemap not made' '^HTTP/[0-9.]+ 404'
+  dl_expect 'a sitemap not made' '^Not found\.$'
+  for path in /sitemap/ /sitemap/sitemapindex.xml /sitemap/sitemap_1.txt /sitemap/x/sitemap_1.txt.gz \
+    '/sitemap/sitemap_1.txt.gz/x' /sitemap/sitemap_01234.txt.gz; do
+    dl_ask "$path"
+    dl_expect "sitemap $path" '^x-seen' '!'
+    dl_expect "sitemap $path" '^HTTP/[0-9.]+ 200' '!'
+    dl_expect "sitemap $path" '<html' '!'
+  done
+  dl_ask /sitemap/
+  dl_expect 'the sitemap folder' '^HTTP/[0-9.]+ 404'
+  for path in /sitemapindex.xml /sitemap/sitemap_1.txt.gz; do
+    dl_ask "$path" -X POST
+    dl_expect "$path, POST" '^HTTP/[0-9.]+ 405'
+    dl_expect "$path, POST" '^x-seen' '!'
+  done
   # A folder asked for as a page: the download site lists none, so the site's
   # own Download Data page, the query dropped, nothing cached, and nothing
   # asked of the download site. Still only GET and HEAD; a file whose name
@@ -278,6 +311,11 @@ EOT
   dl_ask /download/current/ReactomePathways.txt
   dl_expect 'bad map' '^HTTP/[0-9.]+ 503'
   dl_expect 'bad map' 'names no release'
+  dl_ask /sitemapindex.xml
+  dl_expect 'bad map, sitemap index' '^HTTP/[0-9.]+ 503'
+  dl_expect 'bad map, sitemap index' '^x-seen' '!'
+  dl_ask /sitemap/sitemap_1.txt.gz
+  dl_expect 'bad map, a sitemap' '^HTTP/[0-9.]+ 503'
   dl_ask /download/97/old.txt
   dl_expect 'untrusted certificate' '^HTTP/[0-9.]+ 502'
   dl_expect 'untrusted certificate' '^x-seen' '!'
@@ -552,6 +590,61 @@ logs_unchanged() {
   fi
 }
 
+# dev.reactome.org on beta's host is only a front door (dev.conf, specs/035
+# T014): every request but ReactomeGSA's four calls (which go straight to this
+# host's Tomcat) goes to dev's own nginx on its loopback port, over TLS,
+# asked under dev's name in SNI and Host alike, with the reader's address (as
+# read from Cloudflare's header) in X-Forwarded-For and nothing a request chose.
+# Run for real, with no network: a stand-in for dev's nginx on that port,
+# answering with what it was sent, and a request arriving from a Cloudflare
+# address. With the stand-in gone, the name answers 502.
+front_door() {
+  local image=$1
+  shift
+  local conf=deploy/nginx/dev.conf port stub server got want
+  port=$(awk '/^upstream candidate \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  [ -n "$port" ] || { echo "no candidate upstream in $conf"; return 1; }
+  printf 'server {\n  listen 127.0.0.1:%s ssl;\n  ssl_certificate /stub/cert.pem;\n  ssl_certificate_key /stub/key.pem;\n  location / {\n    default_type text/plain;\n    return 200 "host=$host sni=$ssl_server_name fwd=$http_x_forwarded_for cf=$http_cf_connecting_ip uri=$request_uri";\n  }\n}\n' \
+    "$port" >"$work/stub-front-door.conf"
+  mkdir -p "$work/front-door"
+  cp "$work/cert.pem" "$work/key.pem" "$work/front-door/"
+  chmod 644 "$work/front-door/key.pem"
+  stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-front-door.conf:/etc/nginx/conf.d/default.conf:ro" \
+    -v "$work/front-door:/stub:ro" nginx:alpine)
+  containers+=("$stub")
+  docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  want='host=dev.reactome.org sni=dev.reactome.org fwd=203.0.113.7 cf=203.0.113.7 uri=/content/toc?a=1'
+  for _ in $(seq 50); do
+    got=$(docker exec "$stub" curl -sk -m 5 --interface 173.245.48.1 --resolve dev.reactome.org:443:127.0.0.1 \
+      -H 'CF-Connecting-IP: 203.0.113.7' -H 'X-Forwarded-For: 198.51.100.1' \
+      'https://dev.reactome.org/content/toc?a=1' 2>/dev/null) && [ -n "$got" ] && break
+    sleep 0.2
+  done
+  if [ "$got" != "$want" ]; then
+    echo "dev's nginx was sent: ${got:-nothing}"
+    echo "             not: $want"
+    return 1
+  fi
+  # ReactomeGSA's calls never reach dev's nginx: here no Tomcat listens, so 502.
+  got=$(docker exec "$stub" curl -sk -m 5 -o /dev/null -w '%{http_code}' --interface 173.245.48.1 \
+    --resolve dev.reactome.org:443:127.0.0.1 -X POST \
+    'https://dev.reactome.org/AnalysisService/import/form' 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "ReactomeGSA's import reached ${got:-nothing}, not this host's Tomcat (502 here)"
+    return 1
+  fi
+  docker exec "$stub" nginx -s stop
+  sleep 0.5
+  got=$(docker exec "$server" curl -sk -m 5 -o /dev/null -w '%{http_code}' --resolve dev.reactome.org:443:127.0.0.1 \
+    https://dev.reactome.org/ 2>/dev/null || true)
+  if [ "$got" != 502 ]; then
+    echo "with dev's nginx not running, the name answered ${got:-nothing}, not 502"
+    return 1
+  fi
+}
+
 # The candidate's automation rule (candidate.conf, specs/035 T013): the host
 # must not be indexed, so anything announcing itself as a program is refused,
 # except ReactomeGSA's four analysis calls, which reach the analysis service
@@ -736,6 +829,15 @@ for env in dev release production candidate; do
       echo "ok   $env: with no log files named, the access log is the container's output, as before"
     else
       echo "FAIL $env: with no log files named"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+  fi
+  if [ "$env" = dev ]; then
+    if front_door "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: dev.reactome.org goes to dev's nginx, under its name, with the reader's address"
+    else
+      echo "FAIL $env: dev.reactome.org's front door"
       sed 's/^/     /' "$work/out"
       status=1
     fi

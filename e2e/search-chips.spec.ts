@@ -75,9 +75,14 @@ for (const { name, use } of PHONES) {
       expect(askBox.height, 'the invitation is one line').toBeLessThanOrEqual(44);
       expect(askBox.height, 'the invitation is a touch target').toBeGreaterThanOrEqual(40);
 
+      // What the results start with near the top: for TP53, which names one
+      // protein exactly, its best-match card (spec 034, FR-012;
+      // phone-best-match.spec.ts), the rows under it.
+      const lead = page.locator('app-best-match');
+      expect((await box(lead)).y, "the results' top").toBeLessThanOrEqual(300);
+
       // A compact row: its type's icon, its name, its stable id, and no more.
       const first = page.locator('.search-entry').first();
-      expect((await box(first)).y, "the first result's top").toBeLessThanOrEqual(300);
       await expect(first.locator('.subject-icon')).toBeVisible();
       await expect(first.locator('.entry-name')).toBeVisible();
       await expect(first.locator('.entry-name .highlighting').first()).toBeVisible();
@@ -175,7 +180,7 @@ test.describe('The search page on a 390 px phone, finding nothing', () => {
     // A filter carried over to a search with no results: no facets, so no
     // chips; the row of chosen filters is the way to take it off.
     await page.goto('/content/query?q=xyzzy_no_match_99999&species=Mus%20musculus');
-    await expect(page.getByRole('heading', { name: /No results found/ })).toBeVisible({
+    await expect(page.getByRole('heading', { name: /No results for/ })).toBeVisible({
       timeout: LOAD,
     });
     await expect(page.locator('.phone-chips')).toHaveCount(0);

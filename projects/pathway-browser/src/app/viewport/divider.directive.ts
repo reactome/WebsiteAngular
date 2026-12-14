@@ -8,7 +8,7 @@ import {
   input,
   model,
 } from '@angular/core';
-import { dividerKeyTarget } from './layout';
+import { dividerKeyTarget, sheetKeyTarget, type SheetHeight } from './layout';
 
 /**
  * Makes one of angular-split's gutters a window splitter as WAI-ARIA describes
@@ -41,6 +41,13 @@ export class DividerDirective {
   readonly value = model.required<number>();
   readonly min = input(0);
   readonly max = input(100);
+  /**
+   * A phone's sheet (spec 034, FR-027): the heights' shares the keys step
+   * between, in place of a few percent at a time; none on a desktop.
+   */
+  readonly heights = input<Record<SheetHeight, number> | undefined>(undefined);
+  /** What the value is read out as, in place of its percent: "Half height". */
+  readonly valueText = input<string | undefined>(undefined);
 
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
 
@@ -67,14 +74,17 @@ export class DividerDirective {
 
   private onKey(event: KeyboardEvent) {
     if (event.target !== this.gutter() || event.altKey || event.ctrlKey || event.metaKey) return;
-    const target = dividerKeyTarget(
-      event.key,
-      event.shiftKey,
-      this.value(),
-      { min: this.min(), max: this.max() },
-      this.orientation(),
-      this.panel()
-    );
+    const heights = this.heights();
+    const target = heights
+      ? sheetKeyTarget(event.key, this.value(), heights)
+      : dividerKeyTarget(
+          event.key,
+          event.shiftKey,
+          this.value(),
+          { min: this.min(), max: this.max() },
+          this.orientation(),
+          this.panel()
+        );
     if (target === undefined) return;
     event.preventDefault();
     event.stopPropagation();
@@ -92,7 +102,7 @@ export class DividerDirective {
       'aria-valuenow': String(now),
       'aria-valuemin': String(Math.round(this.min())),
       'aria-valuemax': String(Math.round(this.max())),
-      'aria-valuetext': `${now}%`,
+      'aria-valuetext': this.valueText() ?? `${now}%`,
     };
     for (const [name, value] of Object.entries(attributes)) {
       if (gutter.getAttribute(name) !== value) gutter.setAttribute(name, value);

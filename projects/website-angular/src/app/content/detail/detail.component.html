@@ -14,15 +14,17 @@
   @if (loading()) {
     <div class="loading-container">
       <mat-spinner diameter="48"></mat-spinner>
+      @if (stillWaiting()) {
+        <app-state-message situation="still-waiting" thing="this page" [level]="1" />
+      }
     </div>
-  } @else if (error()) {
-    <div class="error-container">
-      <h2>Entity not found</h2>
-      <p>The requested entity could not be found.</p>
-    </div>
+  } @else if (failure(); as situation) {
+    <!-- Any kind of object has an address here, and a 404 says nothing of
+         what it would have been: the words say "object". -->
+    <app-state-message [situation]="situation" thing="this page" [id]="askedId()" [level]="1" (retry)="retry()" />
   } @else if (obj()) {
     <div class="detail-container">
-      <cr-description-tab [obj]="obj()!" [showLocations]="true" [openLocations]="true">
+      <cr-description-tab [obj]="obj()!" [showLocations]="true" [openLocations]="true" [titleLevel]="1">
         <!-- A reaction's downloads go into the reaction diagram section; every
              other event keeps them with the pathway figure. Both copies are
              projected because projected content cannot sit inside a @if, and

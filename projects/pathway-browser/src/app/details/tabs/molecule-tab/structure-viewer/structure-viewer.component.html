@@ -25,15 +25,6 @@
         }
         @if (isProtein()) {
           @switch (viewerState()) {
-            @case ('loading') {
-              <div class="viewer-state" role="status">
-                <mat-progress-spinner
-                  mode="indeterminate"
-                  diameter="32"
-                  aria-label="Loading the 3D viewer"
-                ></mat-progress-spinner>
-              </div>
-            }
             @case ('failed') {
               <div class="viewer-state" role="status">
                 <span>The 3D viewer did not load.</span>
@@ -42,8 +33,22 @@
             }
           }
         }
-        <!-- Kept in the page when the viewer's files fail, so a retry has somewhere to draw. -->
-        <div class="structure-container" #viewer [hidden]="!isProtein() || viewerState() === 'failed'"></div>
+        <!-- Kept in the page when the viewer's files fail, so a retry has somewhere to draw.
+             The spinner sits over it while it loads, not above it: above, it
+             took ~48 px that went when the viewer came, and everything below
+             moved up under a reader's finger (the cross-references' chips). -->
+        <div class="structure-frame" [hidden]="!isProtein() || viewerState() === 'failed'">
+          <div class="structure-container" #viewer></div>
+          @if (isProtein() && viewerState() === 'loading') {
+            <div class="viewer-state viewer-loading" role="status">
+              <mat-progress-spinner
+                mode="indeterminate"
+                diameter="32"
+                aria-label="Loading the 3D viewer"
+              ></mat-progress-spinner>
+            </div>
+          }
+        </div>
       }
 
       @if (chebiStructureSVGData.value() && isChemical()) {

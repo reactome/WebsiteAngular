@@ -11,7 +11,7 @@ td.mat-column-name {
   font-family: 'Roboto', sans-serif;
   font-style: normal;
   font-weight: 400;
-  font-size: 14px;
+  font-size: var(--pb-text-body, 0.875rem);
   line-height: 20px;
 }
 

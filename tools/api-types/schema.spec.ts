@@ -14,7 +14,15 @@ import { type Description, LONG, type Schema, check, parse, routeOf, validator }
 const description = JSON.parse(readFileSync(DESCRIPTION, 'utf8')) as Description;
 
 describe('recorded answers against the API description', () => {
-  const { answers } = recordedAnswers();
+  // Each distinct answer once: the same answer is recorded by many tests (of
+  // the search's 721, 112 differ), and checking every copy put these tests at
+  // 50-54 s of their 60 s limit, past it whenever another run shared the
+  // machine. A copy can only fail as the answer it copies does.
+  const answers = [
+    ...new Map(
+      recordedAnswers().answers.map((a) => [`${a.method} ${a.path} ${a.query} ${a.body}`, a])
+    ).values(),
+  ];
 
   /**
    * Routes the release check asks (spec 032, T032) that no call of the site
@@ -33,7 +41,6 @@ describe('recorded answers against the API description', () => {
     'GET /ContentService/data/entity/{id}/componentOf': RELEASE_CHECK,
     'GET /ContentService/data/instance/{id}/referrers':
       'not in the recordings, which never open an instance’s referrers (calls.ts names the gap)',
-    'GET /ContentService/data/mapping/{resource}/{identifier}/pathways': RELEASE_CHECK,
     'GET /ContentService/data/mapping/{resource}/{identifier}/reactions': RELEASE_CHECK,
     'GET /ContentService/data/participants/{id}/participatingPhysicalEntities': RELEASE_CHECK,
     'GET /ContentService/data/pathway/{id}/containedEvents': RELEASE_CHECK,
@@ -52,15 +59,21 @@ describe('recorded answers against the API description', () => {
     'GET /ContentService/search/query/paginated': 'no call of the site reads it',
   };
 
+  // The whole check reads 450 MB of recorded answers (about 25 s, most of it
+  // parsing them): run once and shared by the two tests that read it, so
+  // neither nears its limit on a loaded machine.
+  let whole: ReturnType<typeof check> | undefined;
+  const checked = () => (whole ??= check(description, answers));
+
   it('has a recorded answer for every route the contract describes, but those listed', () => {
-    const { counted } = check(description, answers);
+    const { counted } = checked();
     expect([...counted].filter(([, n]) => n === 0).map(([route]) => route)).toEqual(
       Object.keys(UNRECORDED)
     );
   }, 60_000);
 
   it('finds every recorded answer of a described route as the description says', () => {
-    expect(check(description, answers).found.slice(0, 40)).toEqual([]);
+    expect(checked().found.slice(0, 40)).toEqual([]);
   }, 60_000);
 
   // The search entry is exactly one of its kinds (FR-004): a check that could

@@ -28,15 +28,21 @@
 }
 
 .header {
+  // The panel's heading, with room under it before the paragraph.
   .title {
-    font: var(--mat-sys-title-medium);
+    display: block;
+    margin-bottom: 8px;
+    font: var(--mat-sys-body-medium);
+    font-size: var(--pb-text-title, 1.125rem);
+    font-weight: 600;
+    line-height: 1.5rem;
     color: var(--primary);
   }
 
   .description {
     column-count: 2;
     column-gap: 20px;
-    text-align: justify;
+    text-align: left;
     color: var(--on-surface);
     font: var(--mat-sys-body-medium);
   }
@@ -250,9 +256,15 @@
       border-radius: 20px;
       transition: all 500ms ease-in-out;
 
-      &:focus-visible {
+      // The ring around the whole card while its checkbox, the scrolling
+      // content inside, has the focus.
+      &:has(> .card-content:focus-visible) {
         outline: 2px solid var(--primary);
         outline-offset: 2px;
+      }
+
+      .card-content:focus-visible {
+        outline: none;
       }
 
       border: 1px solid var(--outline);
@@ -279,7 +291,9 @@
       .header {
         .title {
           text-align: center;
-          font: var(--mat-sys-headline-medium);
+          font: var(--mat-sys-body-medium);
+          font-size: var(--pb-text-title, 1.125rem);
+          line-height: 1.5rem;
           margin-bottom: 0;
         }
 
@@ -303,12 +317,13 @@
         .title {
           color: var(--primary, #006782);
           text-align: center;
-          font: var(--mat-sys-headline-small);
-          margin: 0;
+          font: var(--mat-sys-title-small);
+          font-weight: 600;
+          margin: 0 0 4px;
         }
 
         p:not(.title) {
-          text-align: justify;
+          text-align: left;
           font: var(--mat-sys-body-medium);
           margin-top: 0;
         }
@@ -358,24 +373,8 @@
 // Shown in place of the loader when the submission fails, so the step resolves
 // to something the user can read and act on rather than animating forever.
 .analysis-error {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
+  display: block;
   max-width: 42ch;
-  text-align: center;
-
-  p {
-    margin: 0;
-    font: var(--mat-sys-body-medium);
-    color: var(--on-surface);
-  }
-
-  mat-icon {
-    width: 32px;
-    height: 32px;
-    font-size: 32px;
-  }
 }
 
 // A phone (spec 034, T031, FR-028): the header shows at any height, its

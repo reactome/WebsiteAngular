@@ -7,6 +7,7 @@ import type { SelectableObject } from '../../../../services/event.service';
 import type { ReferenceEntity } from '../../../../model/graph/reference-entity/reference-entity.model';
 import type { Summary } from '../summary';
 import { accessionOf } from './accession';
+import { compartmentNames, objectType } from './object-facts';
 
 /** A count the panel has already loaded, and the section it opens. */
 export interface Tile {
@@ -54,24 +55,13 @@ export class FirstScreenComponent implements OnDestroy {
   readonly openSection = output<string>();
 
   /** The type, as a word or two: "Protein", "Complex", "Pathway", "Transition Reaction". */
-  readonly type = computed(() => {
-    const obj = this.obj();
-    const className = getProperty(obj, DataKeys.CLASS_NAME) ?? obj.schemaClass;
-    const category: string | undefined = getProperty(obj, DataKeys.CATEGORY);
-    if (category) {
-      const failed = obj.schemaClass === 'FailedReaction' ? 'Failed ' : '';
-      return `${failed}${titleCase(category)} ${className}`;
-    }
-    return className === 'TopLevelPathway' ? 'Pathway' : className;
-  });
+  readonly type = computed(() => objectType(this.obj()));
 
   readonly species = computed<string | undefined>(() =>
     getProperty(this.obj(), DataKeys.SPECIES_NAME)
   );
 
-  readonly compartments = computed<string[]>(() =>
-    (getProperty(this.obj(), DataKeys.COMPARTMENT) ?? []).map((has) => has.element.displayName)
-  );
+  readonly compartments = computed<string[]>(() => compartmentNames(this.obj()));
 
   readonly diseases = computed<string[]>(() =>
     (getProperty(this.obj(), DataKeys.DISEASE) ?? []).map((disease) => disease.displayName)
@@ -107,8 +97,4 @@ export class FirstScreenComponent implements OnDestroy {
   ngOnDestroy(): void {
     clearTimeout(this.copiedTimer);
   }
-}
-
-function titleCase(text: string): string {
-  return text.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }

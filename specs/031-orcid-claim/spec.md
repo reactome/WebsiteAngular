@@ -26,7 +26,7 @@ The users are Reactome's authors and reviewers (researchers, signed in with ORCI
 
 ### User Story 1 - Sign in with ORCID from the Person page (Priority: P1)
 
-A researcher opens their Person page, presses "Sign in with ORCID", grants Reactome permission on ORCID's page, and lands back on the same Person page, signed in, with their ORCID iD shown as the signed-in account. They can disconnect ("Disconnect Reactome from my ORCID"), which ends the sign-in on Reactome's side and withdraws the permission they gave Reactome at ORCID.
+A researcher opens their Person page, presses "Sign in with ORCID", grants Reactome permission on ORCID's page, and lands back on the same Person page, signed in, with their ORCID iD shown as the signed-in account. They can disconnect ("Sign out of ORCID"), which ends the sign-in on Reactome's side and withdraws the permission they gave Reactome at ORCID.
 
 **Why this priority**: every other story needs a signed-in session; on its own it proves the OAuth round trip, the credentials and the redirect URIs.
 
@@ -38,9 +38,9 @@ A researcher opens their Person page, presses "Sign in with ORCID", grants React
 2. **Given** ORCID sends the browser back with a code and the matching `state`, **When** the callback is handled, **Then** the content service exchanges the code for a token itself, the browser never sees the token or the code again, and the visitor lands back on the Person page they started from, which confirms the sign-in.
 3. **Given** ORCID sends the browser back with `error=access_denied` (the researcher declined), **When** the callback is handled, **Then** the visitor sees "You did not grant Reactome access to your ORCID record; nothing was changed" and is not signed in.
 4. **Given** a callback whose `state` is missing, unknown, already used or older than ten minutes, **When** it arrives, **Then** no code is exchanged, no session is created, and the visitor sees "The sign-in could not be completed; please try again".
-5. **Given** a signed-in visitor, **When** they press "Disconnect Reactome from my ORCID" and confirm (FR-041), **Then** the session is deleted on the server, its cookie cleared, and the access token revoked at ORCID (FR-016), so Reactome can no longer write to their record.
+5. **Given** a signed-in visitor, **When** they press "Sign out of ORCID" and confirm (FR-041), **Then** the session is deleted on the server, its cookie cleared, and the access token revoked at ORCID (FR-016), so Reactome can no longer write to their record.
 6. **Given** a visitor not signed in on the Person page of a Person with no ORCID iD, **When** the page loads, **Then** it offers "Sign in with ORCID" all the same (the old Person page offered nothing there).
-7. **Given** a visitor signed in on any Person page, **When** the page loads, **Then** it shows the signed-in iD and "Disconnect Reactome from my ORCID" (the old pages had no sign-out control anywhere).
+7. **Given** a visitor signed in on any Person page, **When** the page loads, **Then** it shows the signed-in iD and "Sign out of ORCID" (the old pages had no sign-out control anywhere).
 8. **Given** ORCID gives the account a one-word name, or none, **When** the sign-in completes, **Then** the visitor is signed in (the old module failed such sign-ins).
 
 ---
@@ -85,7 +85,7 @@ A signed-in researcher whose Person page has no ORCID recorded is offered "Let u
 2. **Given** a visitor who is not signed in, **When** the Person page loads, **Then** it offers "Sign in with ORCID", and no "Let us know your ORCID" until they are signed in.
 3. **Given** the contact endpoint refuses the message (the human check fails, or a limit is hit), **When** the form is sent, **Then** the form says the message could not be sent, never "Thank you".
 4. **Given** the visitor edits the iD in the message, **When** the help desk reads it, **Then** the message still ends with the server's line naming the signed-in iD (FR-039).
-5. **Given** a signed-in researcher on the page of a Person with another ORCID iD, **When** the page loads, **Then** it says the signed-in iD is not this Person's, with "Disconnect Reactome from my ORCID", and shows neither claim controls nor "Let us know your ORCID".
+5. **Given** a signed-in researcher on the page of a Person with another ORCID iD, **When** the page loads, **Then** it says the signed-in iD is not this Person's, with "Sign out of ORCID", and shows neither claim controls nor "Let us know your ORCID".
 
 ---
 
@@ -188,7 +188,7 @@ A signed-in researcher whose ORCID record holds works Reactome added presses "Re
 
 #### Tokens at ORCID
 
-- **FR-016**: When the researcher disconnects ("Disconnect Reactome from my ORCID", FR-041) and when a session expires, the service MUST revoke the access token at ORCID, best effort, with ORCID's revocation endpoint (research R5), so that no grant outlives the session; a session whose job runs is revoked when the job ends (FR-008). Expiry is noticed by a sweep once a minute, not only when the browser returns, and a session dropped by the 10,000 cap is revoked too. Reactome never uses a token after the session; a future feature that updates works would ask the researcher again. (Decided 3 Dec 2026, research R5.)
+- **FR-016**: When the researcher disconnects ("Sign out of ORCID", FR-041) and when a session expires, the service MUST revoke the access token at ORCID, best effort, with ORCID's revocation endpoint (research R5), so that no grant outlives the session; a session whose job runs is revoked when the job ends (FR-008). Expiry is noticed by a sweep once a minute, not only when the browser returns, and a session dropped by the 10,000 cap is revoked too. Reactome never uses a token after the session; a future feature that updates works would ask the researcher again. (Decided 3 Dec 2026, research R5.)
 
 #### Disabled, sandbox and production
 
@@ -218,9 +218,9 @@ A signed-in researcher whose ORCID record holds works Reactome added presses "Re
 
 - **FR-029**: The Person page MUST show, when the feature is enabled, on every Person page whether or not the Person has an ORCID iD (the old Person page offered nothing for a Person without one, research R14):
   - to a visitor not signed in: "Are you {the Person's name}?" with "Sign in with ORCID";
-  - when signed in as the page's person (FR-037): the signed-in iD and "Disconnect Reactome from my ORCID"; "Claim all your works (N)" beside the Person's iD; and, beside each of the four lists that has at least one row and only there, its own button ("Claim authored pathways (N)", "Claim reviewed pathways (N)", "Claim authored reactions (N)", "Claim reviewed reactions (N)"), N as FR-032 counts it, whether the list is shown in full or not;
-  - when signed in on a page whose Person has no ORCID iD: the signed-in iD, "Disconnect Reactome from my ORCID" and "Let us know your ORCID";
-  - when signed in on a page whose Person has another ORCID iD: the signed-in iD, "Disconnect Reactome from my ORCID", and the notice "You are signed in with ORCID iD {the session's iD}, which is not this person's ORCID iD."; no claim control and no "Let us know your ORCID" (the user's decision, 2 Dec 2026; the old pages showed nothing there, research R14);
+  - when signed in as the page's person (FR-037): the signed-in iD and "Sign out of ORCID"; "Claim all your works (N)" beside the Person's iD; and, beside each of the four lists that has at least one row and only there, its own button ("Claim authored pathways (N)", "Claim reviewed pathways (N)", "Claim authored reactions (N)", "Claim reviewed reactions (N)"), N as FR-032 counts it, whether the list is shown in full or not;
+  - when signed in on a page whose Person has no ORCID iD: the signed-in iD, "Sign out of ORCID" and "Let us know your ORCID";
+  - when signed in on a page whose Person has another ORCID iD: the signed-in iD, "Sign out of ORCID", and the notice "You are signed in with ORCID iD {the session's iD}, which is not this person's ORCID iD."; no claim control and no "Let us know your ORCID" (the user's decision, 2 Dec 2026; the old pages showed nothing there, research R14);
   - when signed in as the page's person (FR-037, or FR-022's mapping) and the signed-in record holds at least one work Reactome added (from `GET /orcid/works`), "Remove Reactome works from my ORCID record" (N), beside the signed-in iD (Story 6, FR-042);
   - beside the "ORCID" label, a link to the user guide's "Claim your work" page (the old label linked to a page about the integration).
 - **FR-030**: The Person page MUST show the sign-in's outcome when the callback returns to it with `?orcid=`, and then remove the parameter from the address. The words: signed in, "Thank you for connecting your ORCID iD."; declined, US1 scenario 3's; failed, US1 scenario 4's, with the hint about cookies for `reason=state`. Never ORCID's own error text. A sign-in that returns to the home page (an unknown pending sign-in) shows the failure there.
@@ -242,7 +242,7 @@ What the old pages did, from [research R14](research.md), kept where it was righ
 
 #### Decided 3 Dec 2026: disconnecting, and removing Reactome's works
 
-- **FR-041**: "Disconnect Reactome from my ORCID" MUST first ask for confirmation, in a dialog titled "Disconnect Reactome from your ORCID record?" that says "This signs you out and withdraws the access you gave Reactome at ORCID. Works Reactome already added stay in your record; to remove them, use 'Remove Reactome works from my ORCID record' before you disconnect.", with Disconnect and Cancel. Disconnect calls sign-out, which ends the session and revokes the token (FR-016).
+- **FR-041**: "Sign out of ORCID" MUST first ask for confirmation, in a dialog titled "Sign out of ORCID?" that says "Reactome will no longer be able to add works to your ORCID record. Works already added stay in it; to remove them, use 'Remove Reactome works from my ORCID record' first.", with Sign out and Cancel; under the button, "Signing out also ends Reactome's access to your ORCID record. Works already added stay there." (Renamed from "Disconnect Reactome from my ORCID", Dec 2026: it read as unlinking the Person from the iD; T033.) Sign out calls sign-out, which ends the session and revokes the token (FR-016).
 - **FR-042**: "Remove Reactome works from my ORCID record" MUST remove, from the signed-in record only, exactly the works whose source is Reactome's client (research R15), one ORCID delete per work, a few at a time within ORCID's rate limit, as a job (FR-004, FR-014: one per session, shared with claims), with the limits of FR-012. It MUST first ask for confirmation, in a dialog titled "Remove Reactome works from your ORCID record?" that says "{N} works that Reactome added will be removed from your ORCID record. Nothing else in your record changes. You can claim them again at any time from your Person page.", with Remove and Cancel; show FR-034's progress view; and end with a summary "Removing finished" (or, stopped, the job's `message`): "Removed" (`removed`), "Already gone" (`alreadyGone`), and, only when more than 0, "Not removed" (`failed`), with "Visit your ORCID record". A job stopped part-way counts what was removed, and records it (FR-023, FR-036).
 - **FR-043**: The user guide's "Claim your work" page, and the summary after a claim, MUST say that works Reactome added can be removed from the record at any time and claimed again later (the curators' request, 3 Dec 2026).
 

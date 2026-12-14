@@ -1,5 +1,5 @@
 import type { DatabaseObject } from '../../model/graph/database-object.model';
-import { JSOGDeserializer, type JsogObject } from '../../utils/JSOGDeserializer';
+import { flattenJsog, type JsogObject } from '../../utils/JSOGDeserializer';
 
 /**
  * What the Molecules tab lists for an entity, from its enhanced answer asked
@@ -10,7 +10,7 @@ import { JSOGDeserializer, type JsogObject } from '../../utils/JSOGDeserializer'
  * the tab is never mysteriously blank.
  */
 export function moleculesOf(response: JsogObject<DatabaseObject>): DatabaseObject[] {
-  const entity = new JSOGDeserializer().deserialize(response);
+  const entity = flattenJsog(response);
   const all = [
     ...('hasComponent' in entity ? (entity.hasComponent ?? []) : []),
     ...('hasMember' in entity ? (entity.hasMember ?? []) : []),

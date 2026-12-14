@@ -40,7 +40,7 @@
 
   flex: 1;
   min-width: 0;
-  font-size: 0.85rem;
+  font-size: var(--pb-text-title, 1.125rem);
   font-weight: 600;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -99,7 +99,7 @@
     background: none;
     color: inherit;
     font: inherit;
-    font-size: 0.65rem;
+    font-size: var(--pb-text-small, 0.75rem);
     padding: 0.5rem 0.2rem;
     cursor: pointer;
     display: flex;
@@ -165,11 +165,11 @@
   }
 
   .row-label {
-    font-size: 0.8rem;
+    font-size: var(--pb-text-small, 0.75rem);
   }
 
   .row-detail {
-    font-size: 0.68rem;
+    font-size: var(--pb-text-small, 0.75rem);
     opacity: 0.7;
   }
 }
@@ -180,7 +180,7 @@
   gap: 0.35rem;
   margin: 0.35rem 0 0.1rem;
   padding: 0 0.45rem;
-  font-size: 0.66rem;
+  font-size: var(--pb-text-small, 0.75rem);
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
@@ -205,7 +205,7 @@
 .entity-popup__note {
   margin: 0;
   padding: 0.6rem 0.5rem;
-  font-size: 0.78rem;
+  font-size: var(--pb-text-small, 0.75rem);
   opacity: 0.7;
 }
 
@@ -246,7 +246,7 @@
 // with no values beside it there is nothing else to read.
 .row-missed {
   margin-left: 1.3rem;
-  font-size: 0.68rem;
+  font-size: var(--pb-text-small, 0.75rem);
   font-style: italic;
   opacity: 0.6;
 }
@@ -257,7 +257,7 @@
   gap: 0.25rem;
   margin: 0.15rem 0 0 1.3rem;
   font-family: 'Roboto Mono', ui-monospace, monospace;
-  font-size: 0.7rem;
+  font-size: var(--pb-text-small, 0.75rem);
 }
 
 // One chip per sample, carrying its own name: three bare numbers cannot say
@@ -274,7 +274,7 @@
 
 .row-expression__name {
   font-family: inherit;
-  font-size: 0.62rem;
+  font-size: var(--pb-text-small, 0.75rem);
   letter-spacing: 0.02em;
   opacity: 0.75;
 }

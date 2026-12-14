@@ -38,7 +38,7 @@
     letter-spacing: 0.1px;
     font-style: normal;
     font-weight: 500;
-    font-size: 14px;
+    font-size: var(--pb-text-body, 0.875rem);
     line-height: 20px;
     text-align: center;
   }
@@ -46,6 +46,13 @@
 
 :host ::ng-deep .mat-mdc-tab-header {
   padding: 0 20px;
+}
+
+// A tab's body takes the focus so a keyboard can scroll it (ScrollableTabsDirective):
+// its ring drawn inside, where the panel's edge does not clip it.
+:host ::ng-deep .mat-mdc-tab-body-content:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
 }
 
 .tab-description-container {

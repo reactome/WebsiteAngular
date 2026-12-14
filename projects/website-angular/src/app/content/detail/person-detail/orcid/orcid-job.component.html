@@ -1,0 +1,66 @@
+<dialog #confirm class="orcid-dialog" aria-labelledby="orcid-claim-title" (cancel)="cancel()">
+  <h2 id="orcid-claim-title">Claim your works?</h2>
+  <p class="orcid-claim-count">{{ sentence() }}</p>
+  @if (askingAll()) {
+    <p>
+      Alternatively, you can claim only the pathways or only the reactions you authored or reviewed, with the buttons
+      beside each list.
+    </p>
+  }
+  <div class="orcid-dialog-actions">
+    <button mat-button type="button" (click)="cancel()">Cancel</button>
+    <button mat-flat-button type="button" class="orcid-claim-confirm" (click)="claim()">Claim</button>
+  </div>
+</dialog>
+
+@if (orcid.job(); as job) {
+  @if (job.state === 'running') {
+    <section class="orcid-progress" role="status" aria-labelledby="orcid-progress-title">
+      <h2 id="orcid-progress-title">{{ job.kind === 'claim' ? 'Claiming your works' : 'Removing Reactome works' }}</h2>
+      <mat-progress-bar mode="determinate" [value]="percent(job)" aria-label="Works done" />
+      <p class="orcid-progress-count">{{ job.done }} of {{ job.total }} works</p>
+      <p>This goes on if you leave this page; come back to see how it ended.</p>
+    </section>
+  }
+}
+
+<dialog #summary class="orcid-dialog" aria-labelledby="orcid-summary-title" (close)="summaryClosed()">
+  @if (ended(); as job) {
+    <h2 id="orcid-summary-title">
+      @if (job.state === 'finished') {
+        {{ job.kind === 'claim' ? 'Claiming finished' : 'Removing finished' }}
+      } @else {
+        {{ job.message }}
+      }
+    </h2>
+    <dl class="orcid-summary">
+      @for (line of lines(); track line.label) {
+        <dt>{{ line.label }}</dt>
+        <dd>{{ line.count }}</dd>
+      }
+    </dl>
+    @if (job.kind === 'claim') {
+      <p>Works Reactome added can be removed from your ORCID record at any time, and claimed again later.</p>
+    }
+    <p><a [href]="record()" target="_blank" rel="noopener">Visit your ORCID record</a></p>
+  }
+  <div class="orcid-dialog-actions">
+    <button mat-flat-button type="button" (click)="closeSummary()">Close</button>
+  </div>
+</dialog>
+
+<dialog
+  #failure
+  class="orcid-dialog"
+  role="alertdialog"
+  aria-labelledby="orcid-error-title"
+  (close)="orcid.dismissError()"
+>
+  <h2 id="orcid-error-title">{{ orcid.error()?.message }}</h2>
+  <div class="orcid-dialog-actions">
+    @if (orcid.error()?.signIn) {
+      <a mat-flat-button class="orcid-sign-in" [href]="signIn()">Sign in with ORCID</a>
+    }
+    <button mat-button type="button" (click)="closeFailure()">Close</button>
+  </div>
+</dialog>
