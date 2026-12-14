@@ -175,7 +175,7 @@ public site; 404 for non-pages.
       limits GIFs only, so the exporter PNG at qualities 1–4 was measured instead
       (144 requests); no pre-made release PNG exists. Decided: `maxSize` for PNG
       and JPEG on the render service, a diagram's card as PNG and an
-      illustration's as JPEG at 1200 px (R8), which T020 adds.
+      illustration's as JPEG at 1200 px (R8), which T020 adds. (#1382)
 - [ ] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
