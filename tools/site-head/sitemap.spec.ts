@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { lastmod, sitemapEntries, sitemapXml } from './sitemap.ts';
+import { SITEMAP_PATH, lastmod, sitemapEntries, sitemapXml } from './sitemap.ts';
 
 // The sitemap against the repository's own content and routes is checked
 // beside the content (projects/website-angular/src/scripts/pages-sitemap.spec.ts).
@@ -11,6 +11,12 @@ describe('the sitemap, piece by piece', () => {
     expect(lastmod('12/14/2026')).toBeUndefined();
     expect(lastmod('')).toBeUndefined();
     expect(lastmod(undefined)).toBeUndefined();
+  });
+
+  it('is served as XML at the address robots.txt names', () => {
+    // serve-prod.js serves it here and names it in production's robots file;
+    // contracts/head.md gives this address.
+    expect(SITEMAP_PATH).toBe('/sitemap-pages.xml');
   });
 
   it('escapes what XML must not carry bare', () => {
