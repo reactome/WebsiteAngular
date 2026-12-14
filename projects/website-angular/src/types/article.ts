@@ -17,6 +17,11 @@ export interface Article extends ArticleIndexItem {
    * content was staged. Optional: an article without images has none.
    */
   imageSizes?: Record<string, [number, number]>;
+  /**
+   * A research spotlight's short form, in Markdown: what the home page shows,
+   * whole, in place of the article's opening (#1365). Absent on most articles.
+   */
+  summary?: string;
   body: string;
 }
 

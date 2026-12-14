@@ -58,6 +58,12 @@ The article's text, in Markdown.
   The news list is ordered by it, and the sitemap gives it to search engines
   so they notice the new article. A check fails without it. Do not invent a
   date for an older article that has none; ask.
+- A research spotlight takes a **`summary`**: the short form the home page
+  shows in full, while the article itself is the long form on the archive.
+  Write it as Markdown indented under `summary: |-`, one level in. Without
+  one, the home page shows the article's first 35 words, cut off. Use the
+  short text the author gave. If they gave only one text, ask whether there
+  is a short form rather than writing one.
 - `image` is optional. Pictures go in `projects/website-angular/public/uploads/`,
   for articles in `uploads/about/news/`, named after the article
   (`301-version-99-released.png`), and are given by their path from `/uploads/`.
