@@ -70,7 +70,14 @@
                   routerLinkActive="router-active"
                   (click)="closeDrawer()"
                 >
-                  {{ item.value.label }}
+                  @if (item.value.date; as date) {
+                    <span class="sidebar-link-text">
+                      {{ item.value.label }}
+                      <time class="sidebar-date" [attr.datetime]="date.iso">{{ date.shown }}</time>
+                    </span>
+                  } @else {
+                    {{ item.value.label }}
+                  }
                 </a>
               </li>
             }
