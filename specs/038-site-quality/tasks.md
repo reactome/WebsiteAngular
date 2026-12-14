@@ -146,7 +146,7 @@ sees has changed. Everything below waits for the release.
       research R10, with the counts before and now. The check now opens the
       DeltaSignal panel to measure it (no problems); the statistics page's
       frames have titles, and every content page's frames are checked.)
-- [ ] T035 [US1] [after] The release statistics drawn on the page: the
+- [x] T035 [US1] [after] The release statistics drawn on the page: the
       statistics page's two frames of the R script's HTML (girafe chart, gt
       table) and the inferred-events page's PNG, fixed-size, light only and, the
       PNG, unreadable to a screen reader, become a site component content pages
@@ -157,7 +157,7 @@ sees has changed. Everything below waits for the release.
       human's, each with its number, and the same numbers as a table, in both
       themes, the chart scrolling in its own box on a phone. Unit tests for the
       Newick and TSV readers and the layout; `e2e/species-stats.spec.ts`; the
-      statistics page joins the accessibility check's list. PR (pending)
+      statistics page joins the accessibility check's list. (#1368)
 
 ## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
 
