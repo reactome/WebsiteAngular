@@ -1,13 +1,1 @@
-{
-  "detail-protein": {
-    "desktop-dark": {
-      "link-name": 1
-    },
-    "desktop-light": {
-      "link-name": 1
-    },
-    "reasons": {
-      "link-name": "the 3D structure viewer's logo link, unnamed; counted only when the viewer has drawn before the check runs"
-    }
-  }
-}
+{}

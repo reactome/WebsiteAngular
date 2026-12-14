@@ -402,7 +402,7 @@
   .detail-stid {
     font-size: var(--text-small, 0.875rem);
     color: var(--primary);
-    opacity: 0.5;
+    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
     font-family: monospace;
     margin-bottom: 12px;
   }
@@ -411,7 +411,7 @@
     font-size: var(--text-body, 1rem);
     line-height: 1.6;
     color: var(--primary);
-    opacity: 0.8;
+    opacity: 0.88; // 0.8 was 4.2:1 (spec 038, T013)
     margin: 0 0 20px;
   }
 }
@@ -425,7 +425,7 @@
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--primary);
-    opacity: 0.6;
+    opacity: 0.88; // 0.6 was 2.8:1 (spec 038, T013)
     margin: 0 0 8px;
   }
 }
@@ -462,7 +462,7 @@
     text-transform: uppercase;
     letter-spacing: 0.03em;
     color: var(--primary);
-    opacity: 0.5;
+    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
     min-width: 100px;
     flex-shrink: 0;
   }
@@ -515,7 +515,7 @@
   padding: 4px 10px;
   border-radius: 6px;
   font-size: var(--text-small, 0.875rem);
-  color: #1a73e8;
+  color: #1558b0; // #1a73e8 was 4.1:1 on its tint (spec 038, T013), as the download page's
   background: rgba(26, 115, 232, 0.08);
   text-decoration: none;
   transition: background 0.15s ease;
@@ -553,7 +553,9 @@
   border-radius: 6px;
   font-size: var(--text-small, 0.875rem);
   font-weight: 500;
-  color: white;
+  // The theme's ink for its primary fill: white on the dark theme's light
+  // blue was 1.7:1 (spec 038, T013).
+  color: var(--on-primary);
   background: var(--primary);
   text-decoration: none;
   transition: opacity 0.15s ease;

@@ -43,12 +43,26 @@ $spacing-unit: 16px;
   border: solid 1px #000000;
   background: white;
 
+  // The card is white in either theme, and the negative one dark in either,
+  // so their links take the theme colour that reads on them, not the page's:
+  // the dark theme's light blue was 1.7:1 on the white card, and the light
+  // theme's teal 2.9:1 on the dark one (spec 038, T013).
+  .inline-link,
+  .png-trigger {
+    color: #006781;
+  }
+
   &.negative {
     background: #0d1617;
     border: solid 1px #ffffff;
 
     .logo-options {
       border-top: solid 1px #ffffff;
+    }
+
+    .inline-link,
+    .png-trigger {
+      color: #5cd4ff;
     }
   }
 }

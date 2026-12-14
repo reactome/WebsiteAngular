@@ -289,3 +289,21 @@
     }
   }
 }
+
+// On the dark page (spec 038, T013): the fixed colours above are the light
+// page's, and on the dark one they left the people and their ORCID ids dark
+// blue (2.5:1) and the counts grey (3.2:1). The theme's tokens there, as the
+// contents page has them; the light page is unchanged.
+:host-context(.dark) .contributors-page {
+  .person-link,
+  .orcid-link {
+    color: var(--primary);
+  }
+
+  .results-info,
+  .loading-state,
+  .empty-state,
+  .pagination .page-info {
+    color: var(--on-surface-variant);
+  }
+}

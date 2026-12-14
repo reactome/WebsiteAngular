@@ -112,7 +112,7 @@
 
       .chip-count {
         margin-left: 4px;
-        opacity: 0.7;
+        opacity: 0.88; // 0.7 was 4.0:1 on the new chip (spec 038, T013)
       }
     }
   }
@@ -333,5 +333,27 @@
         padding: 8px 6px;
       }
     }
+  }
+}
+
+// On the dark page (spec 038, T013): the fixed colours above are the light
+// page's, and on the dark one they left the pathway names near-black (1.1:1),
+// the links dark blue (2.5:1) and the counts grey (3.2:1). The theme's tokens
+// there, as the contents page has them; the light page is unchanged.
+:host-context(.dark) .doi-page {
+  .pathway-name {
+    color: var(--on-surface);
+  }
+
+  .doi-link,
+  .person-link {
+    color: var(--primary);
+  }
+
+  .results-info,
+  .loading-state,
+  .empty-state,
+  .pagination .page-info {
+    color: var(--on-surface-variant);
   }
 }

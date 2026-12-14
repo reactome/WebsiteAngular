@@ -120,7 +120,8 @@
   border-radius: 3px;
   background: var(--news-chip);
   border: 1px solid var(--news-spine);
-  color: var(--news-ink-faint);
+  // The full ink: the faint one was 4.3:1 on the box's tint (spec 038, T013).
+  color: var(--news-ink);
   font-size: var(--text-caption, 0.75rem);
   box-sizing: border-box;
   transition: background 150ms ease;

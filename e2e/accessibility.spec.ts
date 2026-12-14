@@ -62,6 +62,62 @@ test('faint words are readable', async ({ page }) => {
   expect(await contrast(pages), "the icon library's page count").toBeGreaterThanOrEqual(4.5);
 });
 
+// What axe left undecided, the page's picture behind it, measured (spec 038,
+// T013): words faded with `opacity` below 4.5:1, and a link a shade too light
+// on its tint.
+test('faint words over the page picture are readable', async ({ page }) => {
+  // Soft, so a run names every part that fails rather than the first.
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/community/icon-lib/R-ICO-012449');
+  await expect(page.locator('app-icon-lib article h2')).toBeVisible({ timeout: LOAD });
+  for (const part of [
+    '.detail-stid',
+    '.detail-summation',
+    '.detail-section h3',
+    '.ref-db',
+    '.ehld-link',
+  ]) {
+    expect.soft(await contrast(page.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.goto('/dataSchema/Pathway');
+  const inherited = page.locator('.inherited .type-link').first();
+  await expect(inherited).toBeVisible({ timeout: LOAD });
+  expect
+    .soft(await contrast(inherited), "an inherited attribute's type")
+    .toBeGreaterThanOrEqual(4.5);
+  await page.goto('/content/doi');
+  const count = page.locator('.status-chip.new .chip-count');
+  await expect(count).toBeVisible({ timeout: LOAD });
+  expect.soft(await contrast(count), "the new chip's count").toBeGreaterThanOrEqual(4.5);
+  await page.goto('/');
+  const marker = page.locator('.news-marker--note').first();
+  await expect(marker).toBeVisible({ timeout: LOAD });
+  expect.soft(await contrast(marker), 'a news marker').toBeGreaterThanOrEqual(4.5);
+  await page.goto('/about/logo');
+  const onDark = page.locator('.logo-item.negative .png-trigger').first();
+  await expect(onDark).toBeVisible({ timeout: LOAD });
+  expect
+    .soft(await contrast(onDark), 'a download link on the dark card')
+    .toBeGreaterThanOrEqual(4.5);
+  // Drawn from published Google Sheets, read live, as the accessibility check's pages are.
+  await page.goto('/community/collaboration');
+  await expect(page.locator('app-collaboration .summary')).toBeVisible({ timeout: LOAD });
+  for (const part of ['.summary', 'thead th', '.doc-subtitle', '.doc-badge.pdf']) {
+    expect.soft(await contrast(page.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
+  }
+  await page.goto('/about/release-calendar');
+  const date = page.locator('.release-card:not(.latest) .date').first();
+  await expect(date).toBeVisible({ timeout: LOAD });
+  expect.soft(await contrast(date), "a release's date").toBeGreaterThanOrEqual(4.5);
+  await page.goto('/about/editorial-calendar');
+  await expect(page.locator('app-editorial-calendar .table-wrapper').first()).toBeVisible({
+    timeout: LOAD,
+  });
+  for (const part of ['thead th', '.tbd']) {
+    expect.soft(await contrast(page.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 test('a link in news text is underlined, not told apart by colour alone', async ({ page }) => {
   await page.goto('/about/news');
   const link = page.locator('.excerpt a').first();

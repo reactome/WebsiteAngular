@@ -91,7 +91,7 @@ thead {
     text-transform: uppercase;
     letter-spacing: 0.04em;
     color: var(--primary);
-    opacity: 0.6;
+    opacity: 0.88; // 0.6 was 2.8:1 (spec 038, T013)
     background: rgba(0, 0, 0, 0.02);
     border-bottom: 2px solid rgba(0, 0, 0, 0.08);
     white-space: nowrap;
@@ -140,7 +140,8 @@ tbody {
   font-size: var(--text-caption, 0.75rem);
   font-weight: 500;
   color: var(--primary);
-  opacity: 0.35;
+  // Told apart by its italic; at 0.35 it was 1.8:1 (spec 038, T013).
+  opacity: 0.88;
   font-style: italic;
 }
 
