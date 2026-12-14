@@ -57,6 +57,13 @@ import { DetailSpeciesService } from './providers/detail-species.provider';
 /** How long the dock's Share says the address was copied, in ms (as the first screen's copy buttons). */
 const COPIED_FOR = 2000;
 
+/** A person's own page, for an object the content service says is a Person; otherwise null. */
+function personPageFor(data: { schemaClass?: string; dbId?: number }): string | null {
+  return data.schemaClass === 'Person' && data.dbId !== undefined
+    ? `/content/detail/person/${data.dbId}`
+    : null;
+}
+
 @Component({
   selector: 'app-detail',
   standalone: true,
@@ -292,6 +299,18 @@ export class DetailComponent implements OnInit {
    * rather than pushed, so Back does not return to the address being retired.
    */
   private keepStableAddress(id: string, data: SelectableObject) {
+    // A person is shown on their own page, which has their ORCID sign-in and
+    // claims: the general page showed them without it (a link from search,
+    // or an old address).
+    const personPage = personPageFor(data);
+    if (personPage) {
+      void this.router.navigate([personPage], {
+        replaceUrl: true,
+        queryParamsHandling: 'preserve',
+        preserveFragment: true,
+      });
+      return;
+    }
     if (!data.stId || data.stId === id) return;
     void this.router.navigate(['/content/detail', data.stId], {
       replaceUrl: true,
