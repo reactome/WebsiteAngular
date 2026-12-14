@@ -19,6 +19,13 @@
  *   - hidden      once closed, nothing in the panel it opens takes the focus
  *                 (the closed panel is out of sight, but was still in the Tab order)
  *
+ * The phone's menu is walked the same way at a phone's width, and the analysis
+ * results table's filters in a pathway with a result. A scrolling region that
+ * takes the focus (a details tab, an analysis option card) is held by the
+ * accessibility check's `scrollable-region-focusable` instead: Chromium lets
+ * Tab reach a scroller with nothing focusable inside, so a walk here passes
+ * with or without it, where other browsers would not.
+ *
  * A control Tab does not reach is focused directly so the rest is still asked.
  * What fails today is listed below as known gaps, by control; a fix (T011)
  * removes its gap, and a gap that starts passing fails the test until it is
@@ -27,7 +34,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './support/backend';
-import { DESKTOP } from './support/phone';
+import { DESKTOP, phone } from './support/phone';
 
 type Gap = 'unreached' | 'focus-unseen' | 'inoperable' | 'escape' | 'hidden-focus';
 
@@ -48,6 +55,8 @@ interface Control {
   readonly target: (page: Page) => Locator;
   /** Works the control from the keyboard; returns the gaps it found. */
   readonly operate: (page: Page, target: Locator) => Promise<Gap[]>;
+  /** What must be open before it is on the page (a menu panel), done as a pointer would. */
+  readonly prepare?: (page: Page) => Promise<void>;
 }
 
 /** Whether the control holds the focus (itself, or its own focusable part). */
@@ -348,6 +357,9 @@ interface KeyboardPage {
   readonly controls: readonly Control[];
 }
 
+/** The analysis result the accessibility check opens (e2e/accessibility/pages.ts), recorded. */
+const ANALYSIS_TOKEN = 'MjAyNjEyMTIyMzU1MjJfNg%3D%3D';
+
 const PAGES: readonly KeyboardPage[] = [
   {
     key: 'home',
@@ -540,7 +552,130 @@ const PAGES: readonly KeyboardPage[] = [
       },
     ],
   },
+  {
+    key: 'analysis results',
+    url: `/PathwayBrowser/R-HSA-109606?analysis=${ANALYSIS_TOKEN}&tab=results`,
+    ready: (page) => page.locator('cr-result-tab tr.pathway-row').first(),
+    controls: [
+      {
+        name: 'results filters',
+        // Beside the name's sort control, not inside it: a button there was
+        // no button to a screen reader (the sort control's contents are read
+        // as its text), so this finds it only beside it. Enter opens the
+        // filters and leaves the sorting as it was.
+        target: (page) => page.locator('#result-table').getByRole('button', { name: 'Filters' }),
+        operate: async (page, target) => {
+          const sorted = () =>
+            page.locator('#result-table th.mat-column-name').getAttribute('aria-sort');
+          const before = await sorted();
+          const gaps = await opensAndEscapes(page, target, 'Enter', page.getByRole('menu'));
+          if ((await sorted()) !== before) gaps.push('inoperable');
+          return gaps;
+        },
+      },
+    ],
+  },
 ];
+
+/** The phone's menu, walked at a phone's width. */
+const PHONE_PAGES: readonly KeyboardPage[] = [
+  {
+    key: 'phone menu',
+    url: '/',
+    ready: (page) => page.getByRole('button', { name: 'Open the menu' }),
+    controls: [
+      {
+        name: 'menu button',
+        target: (page) => page.locator('button.menu-button'),
+        operate: (page, target) =>
+          opensAndEscapes(page, target, 'Enter', page.locator('.nav-list')),
+      },
+      {
+        name: 'menu item',
+        // A section of the open menu: Enter opens it in place, the arrow
+        // moves into it, Escape closes it with the focus back on its row, and
+        // Escape again closes the menu with the focus back on its button.
+        prepare: async (page) => {
+          if (!(await page.locator('.nav-list').isVisible()))
+            await page.locator('button.menu-button').click();
+          await expect(page.locator('.nav-list')).toBeVisible();
+        },
+        target: (page) => page.locator('.nav-list .nav-link', { hasText: 'Docs' }),
+        operate: async (page, target) => {
+          const links = page
+            .locator('.nav-list > .nav-item', { hasText: 'Docs' })
+            .locator(':scope > .dropdown-menu a');
+          const step = (ok: () => Promise<boolean>) =>
+            expect
+              .poll(ok, { timeout: 2_000 })
+              .toBe(true)
+              .then(() => true)
+              .catch(() => false);
+          await page.keyboard.press('Enter');
+          if (!(await step(() => links.first().isVisible()))) return ['inoperable'];
+          await page.keyboard.press('ArrowDown');
+          const into = await step(() => focused(links.first()));
+          await page.keyboard.press('Escape');
+          const closed = await step(async () => !(await links.first().isVisible()));
+          const back = closed && (await step(() => focused(target)));
+          await page.keyboard.press('Escape');
+          const menuClosed = await step(async () => !(await page.locator('.nav-list').isVisible()));
+          const onButton =
+            menuClosed && (await step(() => focused(page.locator('button.menu-button'))));
+          const gaps: Gap[] = [];
+          if (!into) gaps.push('inoperable');
+          if (!back || !onButton) gaps.push('escape');
+          return gaps;
+        },
+      },
+    ],
+  },
+];
+
+/** Tabs to each control in turn, light theme then dark, and checks what it finds against KNOWN_GAPS. */
+async function walk(page: Page, entry: KeyboardPage): Promise<void> {
+  // The light theme first; the dark pass below sets its own choice.
+  await page.addInitScript(() => {
+    if (localStorage.getItem('is-dark') === null) localStorage.setItem('is-dark', 'false');
+  });
+  await page.goto(entry.url);
+  await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
+
+  const gaps: Record<string, Gap[]> = {};
+  for (const control of entry.controls) {
+    const target = control.target(page);
+    const found: Gap[] = [];
+    await control.prepare?.(page);
+    await expect(target, `${control.name} is on the page`).toBeAttached({ timeout: LOAD });
+    if (!(await tabTo(page, target))) {
+      found.push('unreached');
+      await target.focus();
+    }
+    if ((await focusRingContrast(target)) < 3) found.push('focus-unseen');
+    found.push(...(await control.operate(page, target)));
+    if (found.length) gaps[control.name] = found;
+  }
+
+  // The focus rings again in the dark theme, each control reached from the
+  // top as before (a ring the light theme sees can vanish in the dark).
+  await page.evaluate(() => localStorage.setItem('is-dark', 'true'));
+  await page.goto(entry.url);
+  await expect(page.locator('body')).toHaveClass(/\bdark\b/, { timeout: LOAD });
+  await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
+  for (const control of entry.controls) {
+    const target = control.target(page);
+    await control.prepare?.(page);
+    await expect(target, `${control.name} is on the page`).toBeAttached({ timeout: LOAD });
+    if (!(await tabTo(page, target))) await target.focus();
+    if ((await focusRingContrast(target)) < 3) gaps[`${control.name}, dark`] = ['focus-unseen'];
+  }
+
+  expect(
+    gaps,
+    'keyboard gaps differ from KNOWN_GAPS in e2e/keyboard.spec.ts: a new gap is a ' +
+      'regression; a listed gap that no longer fails was fixed, so remove it from the list'
+  ).toEqual(KNOWN_GAPS[entry.key] ?? {});
+}
 
 test.describe('the keyboard reaches and works the main controls', () => {
   test.use(DESKTOP);
@@ -548,45 +683,18 @@ test.describe('the keyboard reaches and works the main controls', () => {
   for (const entry of PAGES) {
     test(entry.key, async ({ page }) => {
       test.setTimeout(4 * 60_000);
-      // The light theme first; the dark pass below sets its own choice.
-      await page.addInitScript(() => {
-        if (localStorage.getItem('is-dark') === null) localStorage.setItem('is-dark', 'false');
-      });
-      await page.goto(entry.url);
-      await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
+      await walk(page, entry);
+    });
+  }
+});
 
-      const gaps: Record<string, Gap[]> = {};
-      for (const control of entry.controls) {
-        const target = control.target(page);
-        await expect(target, `${control.name} is on the page`).toBeAttached({ timeout: LOAD });
-        const found: Gap[] = [];
-        if (!(await tabTo(page, target))) {
-          found.push('unreached');
-          await target.focus();
-        }
-        if ((await focusRingContrast(target)) < 3) found.push('focus-unseen');
-        found.push(...(await control.operate(page, target)));
-        if (found.length) gaps[control.name] = found;
-      }
+test.describe('the keyboard reaches and works the phone menu', () => {
+  test.use(phone());
 
-      // The focus rings again in the dark theme, each control reached from the
-      // top as before (a ring the light theme sees can vanish in the dark).
-      await page.evaluate(() => localStorage.setItem('is-dark', 'true'));
-      await page.goto(entry.url);
-      await expect(page.locator('body')).toHaveClass(/\bdark\b/, { timeout: LOAD });
-      await expect(entry.ready(page)).toBeVisible({ timeout: LOAD });
-      for (const control of entry.controls) {
-        const target = control.target(page);
-        await expect(target, `${control.name} is on the page`).toBeAttached({ timeout: LOAD });
-        if (!(await tabTo(page, target))) await target.focus();
-        if ((await focusRingContrast(target)) < 3) gaps[`${control.name}, dark`] = ['focus-unseen'];
-      }
-
-      expect(
-        gaps,
-        'keyboard gaps differ from KNOWN_GAPS in e2e/keyboard.spec.ts: a new gap is a ' +
-          'regression; a listed gap that no longer fails was fixed, so remove it from the list'
-      ).toEqual(KNOWN_GAPS[entry.key] ?? {});
+  for (const entry of PHONE_PAGES) {
+    test(entry.key, async ({ page }) => {
+      test.setTimeout(4 * 60_000);
+      await walk(page, entry);
     });
   }
 });

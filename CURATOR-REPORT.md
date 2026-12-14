@@ -504,7 +504,12 @@ through it and open and close a branch (a branch opened for the first time also
 shows its pathway, as the arrow beside it does with a mouse), and Enter shows a
 pathway or a reaction. Escape closes the analysis form, and while it is closed
 its fields no longer take the focus out of sight. Wherever the keyboard is, a
-clear ring shows it, in the light theme and the dark.
+clear ring shows it, in the light theme and the dark. On a phone, the menu's
+sections are reached with Tab and opened with Enter, and Escape closes the menu.
+The details panel's tabs, and the two analysis option cards, scroll from the
+keyboard once they have the focus. In the results table the filters button is
+a control of its own beside the name's sorting, where a screen reader finds it;
+it was hidden inside the sort control.
 
 **"Add overlay resource" now works, and keeps your data.** The button labelled
 Close did nothing at all -- a Material directive was missing, so the attribute

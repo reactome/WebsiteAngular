@@ -115,6 +115,9 @@ $hamburger-breakpoint: 1100px;
   color: var(--primary);
   border: none;
   background: none;
+  // The phone menu's top items are buttons: the link's type, not a button's.
+  font: inherit;
+  text-align: start;
   cursor: pointer;
   transition: all 0.3s ease;
   position: relative;

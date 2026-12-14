@@ -152,7 +152,8 @@ test.describe('On a phone', () => {
 
   test('the open menu is over the way into the sidebar', async ({ page }) => {
     await page.goto('/documentation/userguide/analysis');
-    const tab = page.getByRole('button', { name: 'Docs', exact: true });
+    // The sidebar's, not the open menu's Docs row (a button there since T011).
+    const tab = page.locator('app-sidebar').getByRole('button', { name: 'Docs', exact: true });
     await expect(tab).toBeVisible({ timeout: LOAD });
     await page.getByRole('button', { name: 'Open the menu' }).click();
     await expect(page.locator('.nav-list')).toBeVisible();

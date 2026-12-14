@@ -14,6 +14,21 @@
       ::ng-deep.mat-sort-header-content {
         text-wrap: balance;
       }
+
+      // The filters button follows the name's sort control in its header cell
+      // (BesideSortHeaderDirective), on the same line.
+      th.mat-column-name {
+        white-space: nowrap;
+
+        ::ng-deep > .mat-sort-header-container {
+          display: inline-flex;
+          vertical-align: middle;
+        }
+
+        > button {
+          vertical-align: middle;
+        }
+      }
     }
   }
 }
