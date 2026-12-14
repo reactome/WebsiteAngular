@@ -1,0 +1,569 @@
+/**
+ * A page's head for an address (specs/038 T016, contracts/head.md): its
+ * title, description, canonical address and link-card tags, as the server
+ * sends them before any script runs. The site renders in the browser only
+ * (research R1), so without this every address was the same page titled
+ * "Reactome", and a link-card reader or a crawler that runs no script saw
+ * nothing of the page (research R4).
+ *
+ * Made from three sources:
+ *
+ * - the build's page index (`site-search-index.json`), for the content pages'
+ *   titles and descriptions;
+ * - the routes' titles, held to the site's routes by head.spec.ts, with the
+ *   title's words shared with the site (`site-text.ts`), so the tab and the
+ *   served head never disagree;
+ * - the content service, for an object's name, summation, species, diagram and
+ *   literature, read once per object and kept in a bounded cache.
+ *
+ * The content service is never waited on for more than 1.5 s: past that the
+ * page goes with the site's default head for its kind of address, and the
+ * answer, when it comes, is kept for the next request.
+ *
+ * serve-prod.js loads this (Node strips the types) and fills each page's head
+ * with it (T017). Which addresses answer 404 is T021's: `headFor` says which
+ * addresses are not pages (`status: 404`), and the server decides what to do.
+ */
+import type { Routes } from '../../projects/contract/routes.ts';
+import {
+  HOME_TITLE,
+  SITE_DESCRIPTION,
+  SITE_NAME,
+  cutAtWord,
+  pageTitle,
+  plainText,
+  titleWithoutSite,
+} from '../../projects/website-angular/src/utils/site-text.ts';
+
+/** The content service's answer for one object, as the contract describes it. */
+type QueryAnswer = Routes['GET /ContentService/data/query/{id}'];
+
+/** What kind of page an address is (contracts/head.md, by row). */
+type HeadKind = 'home' | 'content' | 'route' | 'detail' | 'pathway-browser' | 'other' | 'not-found';
+
+/** A link card's picture. */
+export interface Card {
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+/** A page's head, before it is written as tags. */
+export interface Head {
+  kind: HeadKind;
+  title: string;
+  description?: string;
+  canonical?: string;
+  image?: Card;
+  /** The structured description (Bioschemas, T019); none yet. */
+  jsonLd?: Record<string, unknown>;
+  status: 200 | 404;
+  noindex: boolean;
+}
+
+/** What the head needs of an object of the graph, read from the content service. */
+export interface ObjectRecord {
+  dbId: number;
+  stId?: string;
+  displayName: string;
+  schemaClass: string;
+  speciesName?: string;
+  /** The first summation, as plain text, whole. */
+  summary?: string;
+  hasDiagram: boolean;
+  /** Its literature's PubMed addresses, or the references' own links. */
+  citations: string[];
+}
+
+/** The default card, 1200 × 630 (T015). */
+const DEFAULT_CARD_PATH = '/assets/share/reactome-card.png';
+
+/** How long a page waits for the content service before going with the default head. */
+export const CONTENT_LIMIT_MS = 1500;
+
+/**
+ * The routes with a fixed title, as app.routes.ts (and the top-level routes
+ * file, for the Pathway Browser) title them; held to both by head.spec.ts.
+ * `/` is the home page and `/404` the not-found page, so neither is here.
+ */
+export const ROUTE_TITLES: Readonly<Record<string, string>> = {
+  '/idg': 'IDG',
+  '/about/news': 'News',
+  '/about/logo': 'Our Logo',
+  '/about/release-calendar': 'Release Calendar',
+  '/about/editorial-calendar': 'Editorial Calendar',
+  '/community/partners': 'Partners',
+  '/community/resources': 'Resources',
+  '/community/collaboration': 'Collaboration',
+  '/community/icon-lib': 'Icon Library',
+  '/community/icon-lib/:id': 'Icon Library',
+  '/community/contributors': 'Contributors',
+  '/documentation/faq': 'FAQ',
+  '/download-data': 'Download Data',
+  '/content/reactome-research-spotlight': 'Research Spotlight',
+  '/content/toc': 'Table of Contents',
+  '/content/doi': 'DOIs',
+  '/content/schema': 'Data Schema',
+  '/dataSchema': 'Data Schema',
+  '/content/query': 'Search',
+  '/ContentService': 'Content Service API',
+  '/AnalysisService': 'Analysis Service API',
+  '/PathwayBrowser': 'Pathway Browser',
+};
+
+/**
+ * The routes with no title of their own: pages that name themselves once
+ * their data arrives. An article's is its content file's; the rest get the
+ * site's title from the server. Held to the routes files by head.spec.ts.
+ */
+export const UNTITLED_ROUTES: readonly string[] = [
+  '/about/news/:slug',
+  '/content/reactome-research-spotlight/:slug',
+  '/content/schema/:className',
+  '/dataSchema/:className',
+  '/dataSchema/:className/:dbId',
+  '/content/detail/interactor/:acc',
+  '/content/detail/icon/:id',
+  '/content/detail/person/:id',
+  '/content/detail/:id',
+  '/PathwayBrowser/:id',
+];
+
+/** The article sections, whose articles' titles name the section after them. */
+const ARTICLE_SECTIONS: Readonly<Record<string, string>> = {
+  '/about/news/': 'News',
+  '/content/reactome-research-spotlight/': 'Research Spotlight',
+};
+
+/**
+ * Old addresses the site redirects to their new home, as the routes files'
+ * `redirectTo` has them (held to them by head.spec.ts); a page's canonical
+ * address is the new one. `**` is the rest of the path.
+ */
+export const LEGACY_REDIRECTS: readonly (readonly [string, string])[] = [
+  ['/pathwaybrowser', '/PathwayBrowser'],
+  ['/beta/PathwayBrowser', '/PathwayBrowser'],
+  ['/beta/PathwayBrowser/:id', '/PathwayBrowser/:id'],
+  ['/reacfoam', '/PathwayBrowser'],
+  ['/content/schema/:className/instance/:dbId', '/dataSchema/:className/:dbId'],
+  ['/content/schema/:className/instance', '/dataSchema/:className'],
+  ['/dataSchema/:className/instance/:dbId', '/dataSchema/:className/:dbId'],
+  ['/dataSchema/:className/instance', '/dataSchema/:className'],
+  ['/what-is-reactome', '/about/what-is-reactome'],
+  ['/license', '/about/license'],
+  ['/icon-lib', '/community/icon-lib'],
+  ['/icon-lib/:id', '/community/icon-lib/:id'],
+  ['/icon-info', '/documentation/icon-info'],
+  ['/content/contributors', '/community/contributors'],
+  ['/userguide', '/documentation/userguide'],
+  ['/userguide/:page', '/documentation/userguide/:page'],
+  ['/user/guide/:page', '/documentation/userguide/:page'],
+  ['/dev', '/documentation/dev'],
+  ['/dev/:page', '/documentation/dev/:page'],
+  ['/dev/:section/:page', '/documentation/dev/:section/:page'],
+  // The two the routes compute: the query and fragment they add are not part
+  // of a canonical address.
+  ['/gsa/**', '/PathwayBrowser'],
+  ['/community/training', '/documentation'],
+];
+
+/** A route's path as a pattern: `:name` one segment, `**` the rest. */
+function routePattern(route: string): RegExp {
+  const rest = route.endsWith('/**');
+  const segments = (rest ? route.slice(0, -3) : route)
+    .split('/')
+    .map((segment) =>
+      segment.startsWith(':')
+        ? `(?<${segment.slice(1)}>[^/]+)`
+        : segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    );
+  return new RegExp(`^${segments.join('/')}${rest ? '(?:/.*)?' : ''}$`);
+}
+
+const LEGACY = LEGACY_REDIRECTS.map(([from, to]) => ({ from: routePattern(from), to }));
+const TITLED = Object.entries(ROUTE_TITLES).map(([route, title]) => ({
+  pattern: routePattern(route),
+  title,
+}));
+const UNTITLED = UNTITLED_ROUTES.map(routePattern);
+
+/** An address's path with its old form replaced by the new, as the site redirects it. */
+export function resolveLegacy(path: string): string {
+  for (const { from, to } of LEGACY) {
+    const match = from.exec(path);
+    if (match)
+      return to.replace(/:([A-Za-z]+)/g, (whole, name: string) => match.groups?.[name] ?? whole);
+  }
+  return path;
+}
+
+/** A stable id as the site writes it in addresses, without its version. */
+const STABLE_ID = /^R-[A-Z]{3}-\d+$/;
+
+/** What the detail pages and the Pathway Browser accept as an object's id. */
+const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
+
+/** The site's default card, which T020 replaces for a pathway with a picture of its own. */
+function cardFor(origin: string, _object?: ObjectRecord): Card {
+  return {
+    url: origin + DEFAULT_CARD_PATH,
+    width: 1200,
+    height: 630,
+    alt: 'The Reactome logo',
+  };
+}
+
+interface IndexedPage {
+  title: string;
+  description?: string;
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/**
+ * The page index generate-index.ts writes, by address; undefined when it is
+ * not one, so that a build whose index cannot be read sends every content
+ * page the default head rather than calling each one missing.
+ */
+export function readPageIndex(pageIndex: unknown): Map<string, IndexedPage> | undefined {
+  if (!Array.isArray(pageIndex) || pageIndex.length === 0) return undefined;
+  const pages = new Map<string, IndexedPage>();
+  for (const page of pageIndex) {
+    if (!isRecord(page)) return undefined;
+    const { url, title, description, body } = page;
+    if (typeof url !== 'string' || !url.startsWith('/') || typeof title !== 'string')
+      return undefined;
+    // An index from before the description was added: its text, from the start.
+    const text =
+      typeof description === 'string' && description.trim()
+        ? description
+        : typeof body === 'string' && body.trim()
+          ? body
+          : undefined;
+    pages.set(url, text ? { title, description: cutAtWord(text) } : { title });
+  }
+  return pages;
+}
+
+/** A bounded cache, least recently used out first, each entry kept for `ttlMs`. */
+export class LruCache<V> {
+  private readonly entries = new Map<string, { value: V; expires: number }>();
+  private readonly size: number;
+  private readonly ttlMs: number;
+  private readonly now: () => number;
+
+  constructor(size: number, ttlMs: number, now: () => number = Date.now) {
+    this.size = size;
+    this.ttlMs = ttlMs;
+    this.now = now;
+  }
+
+  get(key: string): V | undefined {
+    const entry = this.entries.get(key);
+    if (!entry) return undefined;
+    this.entries.delete(key);
+    if (entry.expires <= this.now()) return undefined;
+    this.entries.set(key, entry);
+    return entry.value;
+  }
+
+  set(key: string, value: V): void {
+    this.entries.delete(key);
+    this.entries.set(key, { value, expires: this.now() + this.ttlMs });
+    while (this.entries.size > this.size) {
+      const oldest = this.entries.keys().next();
+      if (oldest.done) break;
+      this.entries.delete(oldest.value);
+    }
+  }
+
+  get count(): number {
+    return this.entries.size;
+  }
+}
+
+/** Whether a content-service answer is an object, checked as far as the head reads it. */
+function isQueryAnswer(value: unknown): value is QueryAnswer {
+  return (
+    isRecord(value) &&
+    typeof value['dbId'] === 'number' &&
+    typeof value['displayName'] === 'string' &&
+    typeof value['schemaClass'] === 'string'
+  );
+}
+
+/** A literature reference's address: its PubMed record, or its own link. */
+function citationOf(reference: unknown): string | undefined {
+  if (!isRecord(reference)) return undefined;
+  const pubMed = reference['pubMedIdentifier'];
+  if (typeof pubMed === 'number' && Number.isInteger(pubMed) && pubMed > 0)
+    return `https://pubmed.ncbi.nlm.nih.gov/${pubMed}/`;
+  const link = reference['url'] ?? reference['uniformResourceLocator'];
+  return typeof link === 'string' && /^https?:\/\//.test(link) ? link : undefined;
+}
+
+/** What the head needs of an object, from the content service's answer for it. */
+export function objectRecord(answer: QueryAnswer): ObjectRecord {
+  const record: ObjectRecord = {
+    dbId: answer.dbId,
+    displayName: answer.displayName,
+    schemaClass: answer.schemaClass,
+    hasDiagram: 'hasDiagram' in answer && answer.hasDiagram === true,
+    citations: [],
+  };
+  if ('stId' in answer && typeof answer.stId === 'string') record.stId = answer.stId;
+  if ('speciesName' in answer && typeof answer.speciesName === 'string')
+    record.speciesName = answer.speciesName;
+  // A summation written before in the same answer is its bare dbId: none of
+  // an object's own summations is, as findById writes the object first.
+  const summations = 'summation' in answer ? (answer.summation ?? []) : [];
+  for (const summation of summations) {
+    if (typeof summation === 'number') continue;
+    const text = plainText(summation.text);
+    if (text) {
+      record.summary = text;
+      break;
+    }
+  }
+  const references = 'literatureReference' in answer ? (answer.literatureReference ?? []) : [];
+  for (const reference of references) {
+    const citation = citationOf(reference);
+    if (citation && !record.citations.includes(citation)) record.citations.push(citation);
+  }
+  return record;
+}
+
+/** The content service's answer: an object, none (404), or a failure (thrown). */
+export type FetchContent = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
+
+export interface HeadOptions {
+  /** The deployment's own public origin, which canonical addresses name. */
+  origin: string;
+  /** The build's page index, as read from `site-search-index.json`. */
+  pageIndex: unknown;
+  /** Where the content service answers, without a trailing slash. */
+  contentService: string;
+  /** Fetch, replaceable in tests. */
+  fetchContent?: FetchContent;
+  /** How long a page waits for the content service. */
+  limitMs?: number;
+  /** How long a request to the content service may run on, filling the cache. */
+  requestMs?: number;
+  /** How many objects are kept, and for how long. */
+  cacheSize?: number;
+  cacheTtlMs?: number;
+  now?: () => number;
+}
+
+const TIMED_OUT = Symbol('timed out');
+
+/** The site's own head for a kind of address, when nothing more is known. */
+function siteHead(origin: string, kind: HeadKind, title: string, canonical?: string): Head {
+  const head: Head = {
+    kind,
+    title,
+    description: SITE_DESCRIPTION,
+    image: cardFor(origin),
+    status: 200,
+    noindex: false,
+  };
+  if (canonical) head.canonical = canonical;
+  return head;
+}
+
+/** The head of an address that is not a page: its title and noindex, nothing else. */
+function notFoundHead(): Head {
+  return { kind: 'not-found', title: pageTitle('Page not found'), status: 404, noindex: true };
+}
+
+/** A path as the site matches it: decoded, without a trailing slash. */
+function sitePath(pathname: string): string {
+  let path = pathname;
+  try {
+    path = decodeURIComponent(pathname);
+  } catch {
+    // A malformed escape: matched as it is, and so found nowhere.
+  }
+  return path.length > 1 ? path.replace(/\/+$/, '') || '/' : path;
+}
+
+/**
+ * The head source for a deployment: `headFor(address)` gives an address's head
+ * (contracts/head.md), reading objects from the content service through one
+ * bounded cache. `address` is the path and query the request named.
+ */
+export function headSource(options: HeadOptions) {
+  const origin = options.origin.replace(/\/+$/, '');
+  const pages = readPageIndex(options.pageIndex);
+  const fetchContent: FetchContent = options.fetchContent ?? ((url, init) => fetch(url, init));
+  const limitMs = options.limitMs ?? CONTENT_LIMIT_MS;
+  const requestMs = options.requestMs ?? 10_000;
+  const cache = new LruCache<ObjectRecord>(
+    options.cacheSize ?? 2000,
+    options.cacheTtlMs ?? 24 * 60 * 60 * 1000,
+    options.now
+  );
+  const pending = new Map<string, Promise<ObjectRecord | null>>();
+
+  /** An object by the id an address names: null when the content service has none. */
+  async function readObject(id: string): Promise<ObjectRecord | null> {
+    const url = `${options.contentService}/ContentService/data/query/${encodeURIComponent(id)}`;
+    const response = await fetchContent(url, { signal: AbortSignal.timeout(requestMs) });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error(`the content service answered ${response.status}`);
+    const answer: unknown = await response.json();
+    if (!isQueryAnswer(answer)) throw new Error('the content service answered no object');
+    const record = objectRecord(answer);
+    // Kept by the id asked for and by its stable id: an old form and the
+    // stable id are one object, read once.
+    cache.set(id, record);
+    if (record.stId && record.stId !== id) cache.set(record.stId, record);
+    return record;
+  }
+
+  /** An object, from the cache or the content service, one request at a time per id. */
+  function objectFor(id: string): Promise<ObjectRecord | null> {
+    const cached = cache.get(id);
+    if (cached) return Promise.resolve(cached);
+    let request = pending.get(id);
+    if (!request) {
+      request = readObject(id).finally(() => pending.delete(id));
+      pending.set(id, request);
+    }
+    return request;
+  }
+
+  /** The object, or TIMED_OUT past the limit (the request goes on and fills the cache). */
+  async function withinLimit(id: string): Promise<ObjectRecord | null | typeof TIMED_OUT> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<typeof TIMED_OUT>((resolve) => {
+      timer = setTimeout(() => resolve(TIMED_OUT), limitMs);
+    });
+    const request = objectFor(id);
+    // A failure after the limit is nobody's to hear; it is not cached.
+    request.catch(() => undefined);
+    try {
+      return await Promise.race([request, limit]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /** The head of a detail page or a Pathway Browser address for an object's id. */
+  async function objectHead(kind: 'detail' | 'pathway-browser', id: string): Promise<Head> {
+    const route = kind === 'detail' ? '/content/detail/' : '/PathwayBrowser/';
+    const fallback = () =>
+      siteHead(
+        origin,
+        kind,
+        kind === 'detail' ? pageTitle() : pageTitle(ROUTE_TITLES['/PathwayBrowser']),
+        STABLE_ID.test(id) ? origin + route + id : undefined
+      );
+    let object: ObjectRecord | null | typeof TIMED_OUT;
+    try {
+      object = await withinLimit(id);
+    } catch {
+      return fallback();
+    }
+    if (object === TIMED_OUT) return fallback();
+    if (object === null) return notFoundHead();
+    const name = object.displayName;
+    const title =
+      kind === 'detail'
+        ? pageTitle(object.stId ? `${name} (${object.stId})` : name)
+        : pageTitle(name, ROUTE_TITLES['/PathwayBrowser']);
+    const head = siteHead(
+      origin,
+      kind,
+      title,
+      origin + route + encodeURIComponent(object.stId ?? id)
+    );
+    if (object.summary) head.description = cutAtWord(object.summary);
+    head.image = cardFor(origin, object);
+    return head;
+  }
+
+  async function headFor(address: string): Promise<Head> {
+    let url: URL;
+    try {
+      url = new URL(address, origin);
+    } catch {
+      return notFoundHead();
+    }
+    const path = resolveLegacy(sitePath(url.pathname));
+    const canonical = origin + encodeURI(path);
+
+    if (path === '/') return siteHead(origin, 'home', HOME_TITLE, origin + '/');
+    if (path === '/404') return notFoundHead();
+
+    const detail = /^\/content\/detail\/([^/]+)$/.exec(path)?.[1];
+    if (detail && !['interactor', 'icon', 'person'].includes(detail))
+      return OBJECT_ID.test(detail) ? objectHead('detail', detail) : notFoundHead();
+    const browsed = /^\/PathwayBrowser\/([^/]+)$/.exec(path)?.[1];
+    if (browsed)
+      return OBJECT_ID.test(browsed) ? objectHead('pathway-browser', browsed) : notFoundHead();
+
+    const titled = TITLED.find(({ pattern }) => pattern.test(path));
+    if (titled) return siteHead(origin, 'route', pageTitle(titled.title), canonical);
+
+    const page = pages?.get(path);
+    const section = Object.entries(ARTICLE_SECTIONS).find(([prefix]) =>
+      path.startsWith(prefix)
+    )?.[1];
+    if (page) {
+      const head = siteHead(origin, 'content', pageTitle(page.title, section), canonical);
+      if (page.description) head.description = page.description;
+      return head;
+    }
+    // An article the index does not have is no page; the other untitled
+    // routes are pages that name themselves in the browser.
+    if (!section && UNTITLED.some((pattern) => pattern.test(path)))
+      return siteHead(origin, 'other', pageTitle(), canonical);
+    if (!pages) return siteHead(origin, 'other', pageTitle(), canonical);
+    return notFoundHead();
+  }
+
+  return { headFor, cache };
+}
+
+const escapeHtml = (text: string) =>
+  text.replace(
+    /[&<>"']/g,
+    (c) => `&${{ '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": '#39' }[c]};`
+  );
+
+/** JSON inside a script element: nothing in it can close the element or open a comment. */
+const scriptJson = (value: unknown) =>
+  JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
+
+/** The head as the tags contracts/head.md lists, each value HTML-escaped. */
+export function renderHead(head: Head): string {
+  const tags = [`<title>${escapeHtml(head.title)}</title>`];
+  const meta = (attribute: 'name' | 'property', key: string, value: string) =>
+    tags.push(`<meta ${attribute}="${key}" content="${escapeHtml(value)}" />`);
+  if (head.noindex) meta('name', 'robots', 'noindex');
+  if (head.description) meta('name', 'description', head.description);
+  if (head.canonical) tags.push(`<link rel="canonical" href="${escapeHtml(head.canonical)}" />`);
+  if (head.status === 404) return tags.join('\n');
+  meta('property', 'og:type', 'website');
+  meta('property', 'og:site_name', SITE_NAME);
+  meta('property', 'og:title', titleWithoutSite(head.title));
+  if (head.description) meta('property', 'og:description', head.description);
+  if (head.canonical) meta('property', 'og:url', head.canonical);
+  if (head.image) {
+    meta('property', 'og:image', head.image.url);
+    meta('property', 'og:image:width', String(head.image.width));
+    meta('property', 'og:image:height', String(head.image.height));
+    meta('property', 'og:image:alt', head.image.alt);
+  }
+  meta('name', 'twitter:card', 'summary_large_image');
+  if (head.jsonLd)
+    tags.push(`<script type="application/ld+json">${scriptJson(head.jsonLd)}</script>`);
+  return tags.join('\n');
+}

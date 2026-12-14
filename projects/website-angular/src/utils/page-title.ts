@@ -2,19 +2,11 @@ import { Injectable, inject } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { Route, RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
-/** The site's name, last in every title, and the home page's title. */
-const SITE = 'Reactome';
-export const HOME_TITLE = 'Reactome Pathway Knowledgebase';
+import { HOME_TITLE, pageTitle } from './site-text';
 
-/**
- * A page's title: what it shows, most specific first, then the site's name
- * ("Apoptosis (R-HSA-109581) · Reactome"). Every page was titled "Reactome",
- * so every tab, bookmark and search result read the same.
- */
-export function pageTitle(...parts: (string | null | undefined)[]): string {
-  const named = parts.map((part) => part?.trim()).filter((part): part is string => !!part);
-  return [...named, SITE].join(' · ');
-}
+// The title's words live in site-text.ts, which the server shares to title the
+// page it sends before any script runs (tools/site-head/head.ts).
+export { HOME_TITLE, pageTitle };
 
 /**
  * Sets a route's `title` as the page's on arriving at it; a route with none
