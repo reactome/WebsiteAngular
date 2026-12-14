@@ -1,13 +1,12 @@
 import { NavOptionsService } from '../../../services/nav-options.service';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterModule } from '@angular/router';
-import { ArticleIndexItem } from '../../../types/article';
+import { Article, ArticleIndexItem } from '../../../types/article';
 import { ContentService } from '../../../services/content.service';
 import formatDate from '../../../utils/formatDate';
 import { marked } from 'marked';
 import stripFirstH from '../../../utils/stripFirstH';
 import truncateHtml from '../../../utils/truncateHtml';
-import shortVersion from '../../../utils/shortVersion';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
@@ -21,6 +20,19 @@ export const SPOTLIGHT_WORDS = 35;
  */
 export function spotlightOpening(html: string): string {
   return truncateHtml(stripFirstH(html), SPOTLIGHT_WORDS);
+}
+
+/**
+ * What the home page shows of a spotlight: its short form whole, when the
+ * curators wrote one (#1365), or else its opening, cut as spotlightOpening
+ * cuts it, from the article or, failing that, the index's excerpt.
+ */
+export function spotlightText(
+  article: Pick<Article, 'body' | 'summary'> | null,
+  excerpt: string | undefined
+): { markdown: string; whole: boolean } {
+  if (article?.summary) return { markdown: article.summary, whole: true };
+  return { markdown: article?.body || excerpt || '', whole: false };
 }
 
 @Component({
@@ -59,22 +71,20 @@ export class HomeSpotlightComponent implements OnInit {
         if (!item) return;
         this.spotlight.set(articleIndexItem(item));
 
-        // The full article for its opening, or, when that is missing or could
-        // not be loaded, the index's own excerpt of it: the title and the link
-        // to the article are already shown either way.
-        const show = (markdown: string) =>
+        // The article's short form, or its opening, or, when the article is
+        // missing or could not be loaded, the index's own excerpt of it: the
+        // title and the link to the article are already shown either way.
+        const show = (article: Article | null) =>
           // Callback kept synchronous: an async one hands a promise to code
           // that ignores it, so any rejection in here would vanish.
           void (async () => {
-            // The short version in full when the article carries one,
-            // otherwise the opening of the long form.
-            const short = shortVersion(markdown);
-            const html = rewriteContentUrls(await marked(short ?? markdown));
-            this.renderedContent.set(short ? html : spotlightOpening(html));
+            const { markdown, whole } = spotlightText(article, item.excerpt);
+            const html = rewriteContentUrls(await marked(markdown));
+            this.renderedContent.set(whole ? html : spotlightOpening(html));
           })().catch((error) => console.error('Could not render spotlight', error));
         this.contentService.getArticle('content/reactome-research-spotlight', item.slug).subscribe({
-          next: (article) => show(article?.body || item.excerpt || ''),
-          error: () => show(item.excerpt || ''),
+          next: (article) => show(article),
+          error: () => show(null),
         });
       },
       error: (err) => {
