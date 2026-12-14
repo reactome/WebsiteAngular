@@ -4,10 +4,10 @@
  * Branch lengths are read past, not kept: the charts draw a cladogram, as the
  * statistics generator's R script does (`branch.length = "none"`).
  */
-export interface TreeNode {
+export interface NewickNode {
   /** A tip's species name, with underscores read as spaces; an inner node's label, or ''. */
   readonly name: string;
-  readonly children: readonly TreeNode[];
+  readonly children: readonly NewickNode[];
 }
 
 export class NewickError extends Error {
@@ -15,7 +15,7 @@ export class NewickError extends Error {
 }
 
 /** Parses one Newick tree. Throws a `NewickError` on anything malformed. */
-export function parseNewick(text: string): TreeNode {
+export function parseNewick(text: string): NewickNode {
   let at = 0;
 
   const fail = (what: string): never => {
@@ -65,9 +65,9 @@ export function parseNewick(text: string): TreeNode {
     else at += match[0].length;
   };
 
-  const node = (): TreeNode => {
+  const node = (): NewickNode => {
     skip();
-    const children: TreeNode[] = [];
+    const children: NewickNode[] = [];
     if (text.charAt(at) === '(') {
       at++;
       for (;;) {
@@ -96,11 +96,11 @@ export function parseNewick(text: string): TreeNode {
 }
 
 /** The tips' names, left to right as written. */
-export function tipNames(tree: TreeNode): string[] {
+export function tipNames(tree: NewickNode): string[] {
   return tree.children.length ? tree.children.flatMap(tipNames) : [tree.name];
 }
 
-function tipCount(tree: TreeNode): number {
+function tipCount(tree: NewickNode): number {
   return tree.children.length ? tree.children.reduce((sum, child) => sum + tipCount(child), 0) : 1;
 }
 
@@ -108,11 +108,11 @@ function tipCount(tree: TreeNode): number {
  * The tree cut to the named tips: other tips dropped, and an inner node left
  * with one child replaced by that child. Null when none of the tips is named.
  */
-export function pruneTo(tree: TreeNode, keep: ReadonlySet<string>): TreeNode | null {
+export function pruneTo(tree: NewickNode, keep: ReadonlySet<string>): NewickNode | null {
   if (!tree.children.length) return keep.has(tree.name) ? tree : null;
   const children = tree.children
     .map((child) => pruneTo(child, keep))
-    .filter((child): child is TreeNode => child !== null);
+    .filter((child): child is NewickNode => child !== null);
   if (!children.length) return null;
   const [only] = children;
   if (children.length === 1 && only) return only;
@@ -128,7 +128,7 @@ export function pruneTo(tree: TreeNode, keep: ReadonlySet<string>): TreeNode | n
  * Checked against release 98: the order this gives is the order of the
  * release's `ordered_release_stats.tsv`, which the script sorted by its tree.
  */
-export function ladderize(tree: TreeNode): TreeNode {
+export function ladderize(tree: NewickNode): NewickNode {
   if (!tree.children.length) return tree;
   const bottomFirst = tree.children
     .map((child, index) => ({ child: ladderize(child), size: tipCount(child), index }))

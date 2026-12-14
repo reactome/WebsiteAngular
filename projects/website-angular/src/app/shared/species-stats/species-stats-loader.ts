@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom, timeout } from 'rxjs';
-import { parseNewick, type TreeNode } from './newick';
+import { parseNewick, type NewickNode } from './newick';
 import { arrangeSpecies, parseStatsTsv, type Arranged } from './species-stats-data';
 
 /**
@@ -21,7 +21,7 @@ const text = (http: HttpClient, url: string) =>
  * download site answers 403 for a file it does not have) or it cannot be read;
  * null when neither can be had, and the rows are shown without a tree.
  */
-async function loadTree(http: HttpClient, folder: string): Promise<TreeNode | null> {
+async function loadTree(http: HttpClient, folder: string): Promise<NewickNode | null> {
   for (const url of [`${folder}/species_tree.nwk`, BUNDLED_TREE]) {
     try {
       return parseNewick(await text(http, url));

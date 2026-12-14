@@ -1,4 +1,4 @@
-import { ladderize, pruneTo, tipNames, type TreeNode } from './newick';
+import { ladderize, pruneTo, tipNames, type NewickNode } from './newick';
 
 /** One row of the release's `ordered_release_stats.tsv`. */
 export interface SpeciesCounts {
@@ -95,12 +95,12 @@ export interface Cladogram {
  * and last child's rows. Each node joins its children with an upright line at
  * its own x and a level line to each child.
  */
-export function layoutCladogram(tree: TreeNode, rows: readonly string[]): Cladogram {
-  const height = (node: TreeNode): number =>
+export function layoutCladogram(tree: NewickNode, rows: readonly string[]): Cladogram {
+  const height = (node: NewickNode): number =>
     node.children.length ? 1 + Math.max(...node.children.map(height)) : 0;
   const depth = height(tree);
   const segments: Segment[] = [];
-  const place = (node: TreeNode): { x: number; y: number } => {
+  const place = (node: NewickNode): { x: number; y: number } => {
     const x = depth - height(node);
     if (!node.children.length) {
       const y = rows.indexOf(node.name);
@@ -132,7 +132,7 @@ export interface Arranged {
  * the file's own order and no tree. Species the tree names but the file does
  * not are pruned away, so the tree has a row for every tip.
  */
-export function arrangeSpecies(rows: readonly SpeciesCounts[], tree: TreeNode | null): Arranged {
+export function arrangeSpecies(rows: readonly SpeciesCounts[], tree: NewickNode | null): Arranged {
   const species = new Set(rows.map((row) => row.species));
   const pruned = tree ? pruneTo(tree, species) : null;
   if (!pruned) return { rows, tree: null };
