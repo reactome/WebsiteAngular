@@ -133,7 +133,7 @@ export const PAGES: readonly CheckedPage[] = [
     ready: 'app-page article a[href="about/what-is-reactome"]',
   },
   { key: 'content-page', url: '/about/what-is-reactome', ready: 'app-page .page-body p' },
-  { key: 'documentation', url: '/documentation', ready: 'app-page article h3' },
+  { key: 'documentation', url: '/documentation', ready: 'app-page article .page-body h2' },
   {
     key: 'user-guide',
     url: '/documentation/userguide/pathway-browser',

@@ -366,3 +366,14 @@
     }
   }
 }
+
+// Read by a screen reader, not drawn: the expand column's header, which axe
+// counted as a header with no text (spec 038, T012).
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

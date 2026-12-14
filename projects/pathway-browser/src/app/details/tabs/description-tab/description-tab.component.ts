@@ -280,6 +280,13 @@ export class DescriptionTabComponent implements OnDestroy {
   /** Open a short Locations tree for the reader: content pages do, the browser's details do not. */
   readonly openLocations = input(false);
   readonly showReactionDiagram = input(true);
+  /**
+   * The name's heading level, where it heads the page: a content page's object
+   * page had no heading at all, so a screen reader's list of headings was empty
+   * (axe's page-has-heading-one; spec 038, T012). A role rather than an <h1>, so
+   * the name looks as it did. None in the browser's details panel.
+   */
+  readonly titleLevel = input<number | null>(null);
 
   static referenceTypeToNameSuffix = new Map<string, string>([
     ['ReferenceMolecule', ''],

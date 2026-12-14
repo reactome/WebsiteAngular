@@ -21,8 +21,8 @@
 
     <div class="content-with-toc">
       <!-- Table of Contents (sidebar) -->
-      <nav class="toc">
-        <h3 class="toc-title">On this page</h3>
+      <nav class="toc" aria-labelledby="toc-title">
+        <h2 class="toc-title" id="toc-title">On this page</h2>
         <ul>
           @for (item of tocItems; track item.id) {
             <li>

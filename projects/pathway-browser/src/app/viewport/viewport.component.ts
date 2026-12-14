@@ -554,7 +554,7 @@ export class ViewportComponent {
   readonly diagram = viewChild(DiagramComponent);
   private keepInViewTimer?: ReturnType<typeof setTimeout>;
   readonly content = viewChild.required<ElementRef<HTMLDivElement>>('content');
-  private readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
+  private readonly container = viewChild.required<ElementRef<HTMLElement>>('container');
   private readonly leftTop = viewChild.required<ElementRef<HTMLDivElement>>('leftTop');
   private readonly speciesRow = viewChild.required<ElementRef<HTMLDivElement>>('speciesRow');
   private readonly viewArea = viewChild.required<unknown, ElementRef<HTMLElement>>('view', {

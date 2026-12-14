@@ -165,7 +165,7 @@ test.describe('Content pages render backend data', () => {
   test('a CMS article page renders its body', async ({ page }) => {
     // page.component.ts fetches the compiled content JSON and renders markdown.
     await page.goto('/documentation/userguide');
-    const main = page.locator('app-page, article, main').first();
+    const main = page.locator('app-page').first();
     await expect(main).toBeVisible({ timeout: LOAD });
     // Poll rather than read once: the element is visible as soon as the page
     // shell renders, which is before the body has been fetched and converted
@@ -215,7 +215,7 @@ test.describe('Links from news', () => {
   // one -- so they landed at the top of a long page.
   test('the training section can be linked to from another page', async ({ page }) => {
     await page.goto('/documentation#Reactome_Training_Materials');
-    await expect(page.locator('h3#Reactome_Training_Materials')).toBeInViewport({ timeout: LOAD });
+    await expect(page.locator('h2#Reactome_Training_Materials')).toBeInViewport({ timeout: LOAD });
   });
 
   // reactome.org/gsa was ReactomeGSA's separate landing page; its wizard is

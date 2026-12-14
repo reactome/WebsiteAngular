@@ -14,7 +14,7 @@ const DETAIL = '/content/detail/R-HSA-1640170';
 const HOME = '/';
 const SEARCH = '/content/query?q=TP53';
 
-const header = (page: Page) => page.locator('header.navbar-header');
+const header = (page: Page) => page.locator('.navbar-header');
 const headerBar = (page: Page) => header(page).locator('app-search-bar');
 
 /** An element's box, which a visible element has. */

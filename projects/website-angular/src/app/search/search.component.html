@@ -1,5 +1,8 @@
 <app-page-layout [showSidebar]="false" [showBreadcrumb]="false">
   <div class="search-page">
+    <!-- The page's heading, for a screen reader's list of headings: the search
+         box is what a sighted reader sees as its title (spec 038, T012). -->
+    <h1 class="visually-hidden">Search</h1>
     <!-- Search bar above the two-column layout -->
     <div class="search-top">
       <app-search-bar
@@ -122,9 +125,11 @@
     }
 
     <div class="search-layout">
-      <!-- Facet sidebar -->
+      <!-- Facet sidebar: a region of the page's main content, which an aside's
+           own role, complementary, may not be inside (spec 038, T012). -->
       <aside
         id="search-filters"
+        role="region"
         aria-label="Search filters"
         [class]="
           'facet-sidebar' + (hasNoResults || failure ? ' no-results' : '') + (filtersVisible ? '' : ' collapsed')
@@ -661,7 +666,7 @@ NOTE: This is an automatically generated message.
                         }
                       </div>
                       @if (getGroupTotalPages(group) > 1 && !(group.typeName === 'Protein' && proteinLoading)) {
-                        <nav class="group-pagination">
+                        <nav class="group-pagination" [attr.aria-label]="group.typeName + ' results'">
                           <button
                             type="button"
                             class="page-btn"
@@ -786,7 +791,7 @@ NOTE: This is an automatically generated message.
           <!-- Pagination: the flat view's only. Grouped, each type pages itself,
                and a page of the whole search showed each type again (#1273). -->
           @if (!grouped && totalPages > 1) {
-            <nav class="pagination">
+            <nav class="pagination" aria-label="Result pages">
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(0)">First</button>
               <button type="button" class="page-btn" [disabled]="currentPage === 0" (click)="goToPage(currentPage - 1)">
                 Prev

@@ -17,9 +17,9 @@
         </button>
 
         <!-- Tree sidebar -->
-        <aside class="schema-tree" [class.open]="sidebarOpen">
+        <section class="schema-tree" [class.open]="sidebarOpen" aria-labelledby="schema-tree-title">
           <div class="tree-header">
-            <h3>Data Model</h3>
+            <h3 id="schema-tree-title">Data Model</h3>
           </div>
           <div class="tree-search">
             <span aria-hidden="true" class="material-symbols-rounded search-icon">search</span>
@@ -71,10 +71,10 @@
               </div>
             }
           </div>
-        </aside>
+        </section>
 
         <!-- Main content -->
-        <main class="schema-content">
+        <div class="schema-content">
           @if (selectedClass) {
             <div class="class-header">
               <h1>{{ selectedClass }}</h1>
@@ -386,7 +386,7 @@
               <p>Select a class from the hierarchy to view its properties and entries.</p>
             </div>
           }
-        </main>
+        </div>
       </div>
     }
   </div>

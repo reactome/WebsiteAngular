@@ -8,6 +8,13 @@
  * is lowered (`node e2e/accessibility/update-known.ts`), so a fix locks itself in
  * and the list only shrinks.
  *
+ * The page's structure is held the same way, though axe files those rules as
+ * best practice rather than WCAG failures: landmarks, headings, and the like
+ * (HELD). A page with no <main> or no h1, or headings that skip a level, is
+ * harder to move around with a screen reader, and these went unnoticed while
+ * they were only printed (spec 038, T012). Other best-practice rules are
+ * printed in the test's notes and never fail it.
+ *
  * What axe cannot see, and so what passing here does not mean: axe finds
  * roughly half of WCAG's failures. It cannot judge whether a name or a heading
  * says the right thing, whether the keyboard order makes sense or a focus ring
@@ -30,8 +37,26 @@ import { test, expect } from '../support/backend';
 import { DESKTOP, phone } from '../support/phone';
 import { PAGES, type CheckedPage, type Screen, type Theme, type View } from './pages';
 
-/** The WCAG levels checked; a violation of a rule with none of these is only printed. */
+/** The WCAG levels checked; a violation of a rule with none of these is only printed, unless HELD. */
 const WCAG = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+/** Best-practice rules held as the WCAG ones are: the page's structure, and the rules T012 fixed. */
+const HELD = [
+  'region',
+  'landmark-one-main',
+  'landmark-unique',
+  'landmark-no-duplicate-banner',
+  'landmark-no-duplicate-contentinfo',
+  'landmark-no-duplicate-main',
+  'landmark-banner-is-top-level',
+  'landmark-contentinfo-is-top-level',
+  'landmark-main-is-top-level',
+  'landmark-complementary-is-top-level',
+  'page-has-heading-one',
+  'heading-order',
+  'empty-heading',
+  'empty-table-header',
+  'image-redundant-alt',
+];
 const DELTASIGNAL = 'cr-deltasignal-panel';
 
 type Counts = Record<string, number>;
@@ -47,11 +72,11 @@ function knownCounts(key: string, view: View): Counts {
 }
 
 interface Measured {
-  /** Elements failing, by rule, for the WCAG rules. */
+  /** Elements failing, by rule, for the WCAG rules and the HELD ones. */
   readonly counts: Counts;
   /** One line per failing element, by rule: its selector and axe's help address. */
   readonly elements: Record<string, string[]>;
-  /** Best-practice rules failing: printed, not held. */
+  /** Other best-practice rules failing: printed, not held. */
   readonly advice: Counts;
   /** Elements whose contrast axe could not decide (text over a picture). */
   readonly contrastToReview: number;
@@ -66,7 +91,7 @@ async function measure(page: Page, scope: 'page' | 'deltasignal'): Promise<Measu
   const elements: Record<string, string[]> = {};
   const advice: Counts = {};
   for (const violation of results.violations) {
-    if (!violation.tags.some((tag) => WCAG.includes(tag))) {
+    if (!violation.tags.some((tag) => WCAG.includes(tag)) && !HELD.includes(violation.id)) {
       advice[violation.id] = violation.nodes.length;
       continue;
     }

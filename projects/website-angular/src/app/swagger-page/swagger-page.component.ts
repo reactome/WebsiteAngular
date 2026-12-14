@@ -29,7 +29,9 @@ interface SwaggerPlugin {
     string,
     (
       original: unknown,
-      system: { React: { createElement(type: unknown, props: object): unknown } }
+      system: {
+        React: { createElement(type: unknown, props: object, ...children: unknown[]): unknown };
+      }
     ) => (props: Record<string, unknown>) => unknown
   >;
 }
@@ -62,6 +64,35 @@ const PATH_AS_TEXT = (): SwaggerPlugin => ({
         }),
   },
 });
+
+/**
+ * A heading over the operations, for a screen reader's list of headings, not
+ * drawn: Swagger UI heads its page with an h1 and each group of operations with
+ * an h3, so the outline skipped a level (axe's heading-order; spec 038, T012).
+ * Styled in place: the component's own styles do not reach what Swagger UI draws.
+ */
+const OPERATIONS_HEADING = (): SwaggerPlugin => ({
+  wrapComponents: {
+    operations:
+      (original, { React }) =>
+      (props) =>
+        React.createElement(
+          'div',
+          {},
+          React.createElement('h2', { style: VISUALLY_HIDDEN }, 'Operations'),
+          React.createElement(original, props)
+        ),
+  },
+});
+
+const VISUALLY_HIDDEN = {
+  position: 'absolute',
+  width: '1px',
+  height: '1px',
+  overflow: 'hidden',
+  clipPath: 'inset(50%)',
+  whiteSpace: 'nowrap',
+};
 
 /**
  * Each service's description, under its own root. The content service's is the
@@ -148,7 +179,7 @@ export class SwaggerPageComponent implements AfterViewInit, OnDestroy {
       // Follows `#/{tag}/{operationId}` in the address, so a link to one
       // operation opens it rather than the top of a 98-operation page.
       deepLinking: true,
-      plugins: [PATH_AS_TEXT],
+      plugins: [PATH_AS_TEXT, OPERATIONS_HEADING],
     });
   }
 

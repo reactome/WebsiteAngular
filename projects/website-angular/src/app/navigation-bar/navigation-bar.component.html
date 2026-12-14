@@ -1,4 +1,4 @@
-<header class="navbar-header" [class.with-search]="headerSearch()">
+<div class="navbar-header" [class.with-search]="headerSearch()">
   <div class="navbar-logo">
     <a routerLink="/" class="logo-link">
       <!-- Beside the header's search bar on a phone, the mark alone: the whole
@@ -47,7 +47,7 @@
     </div>
   }
 
-  <nav class="navbar-nav">
+  <nav class="navbar-nav" aria-label="Main">
     @if (windowWidth <= hamburgerBreakpoint) {
       <button
         type="button"
@@ -146,7 +146,7 @@
       </ul>
     }
   </nav>
-</header>
+</div>
 
 <ng-template #dropdownItems let-links let-level="level">
   <ul class="dropdown-list" [class.nested-dropdown-list]="level > 0">

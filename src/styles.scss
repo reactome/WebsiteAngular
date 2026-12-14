@@ -239,6 +239,29 @@ h6 {
   }
 }
 
+// A content heading moved up a level, to follow on from the page's own
+// (utils/levelHeadings.ts, spec 038 T012), keeps the size and spacing it was
+// written at: the browser's own for that level.
+.look-h3 {
+  font-size: 1.17em;
+  margin-block: 1em;
+}
+
+.look-h4 {
+  font-size: 1em;
+  margin-block: 1.33em;
+}
+
+.look-h5 {
+  font-size: 0.83em;
+  margin-block: 1.67em;
+}
+
+.look-h6 {
+  font-size: 0.67em;
+  margin-block: 2.33em;
+}
+
 ul:has(> li > a > .link-icon) {
   list-style: none;
   padding-left: 0;

@@ -60,7 +60,9 @@
           <thead>
             <tr>
               <!-- HEADER -->
-              <th x="0" y="0" class="rows" #corner></th>
+              <!-- The empty corner: a cell, not a header with no text (axe's
+                   empty-table-header; spec 038, T012). -->
+              <th x="0" y="0" class="rows" role="cell" #corner></th>
               @if (settings.showCols) {
                 @let y = 0;
                 @for (cell of data[0]; track $index; let x = $index) {
