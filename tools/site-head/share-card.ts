@@ -3,10 +3,10 @@
  * Renders the site's default link card (spec 038 T015, contracts/head.md):
  * the picture a page shared on social media or in a chat shows when it has no
  * picture of its own. 1200 × 630, the size Open Graph readers ask for: the
- * Reactome logo in white on the home page's teal, with the site's name for
- * what it is beneath. Drawn by Chromium from the committed logo, as the app's
- * icons are (tools/app-icons/generate.ts). The PNG is committed; run this
- * again only when the logo or the colours change.
+ * Reactome logo's light version (drawn for dark backgrounds) on the home
+ * page's teal, with what the site is beneath. Drawn by Chromium from the
+ * committed logo, as the app's icons are (tools/app-icons/generate.ts). The
+ * PNG is committed; run this again only when the logo or the colours change.
  *
  *   node tools/site-head/share-card.ts
  */
@@ -30,8 +30,9 @@ try {
     viewport: { width: WIDTH, height: HEIGHT },
     deviceScaleFactor: 1,
   });
-  // The home page hero's gradient (home-page.component.scss), and its font
-  // stack's first face available everywhere Chromium runs.
+  // The home page hero's gradient (home-page.component.scss). Arial where the
+  // host has it, else its sans-serif: the committed PNG was drawn with Arial,
+  // and a re-render elsewhere may differ in the line beneath the logo.
   await page.setContent(
     `<body style="margin:0">` +
       `<div style="width:${String(WIDTH)}px;height:${String(HEIGHT)}px;box-sizing:border-box;` +

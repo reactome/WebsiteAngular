@@ -1,8 +1,8 @@
 /**
  * The committed default link card (spec 038 T015) against what Open Graph
  * readers take: a PNG at 1200 × 630, well under the megabyte some refuse past.
- * A card re-rendered at another size, or left out of the build's assets, fails
- * here rather than as a blank preview where a page is shared.
+ * A card re-rendered at another size, or deleted, fails here rather than as a
+ * blank preview where a page is shared.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';

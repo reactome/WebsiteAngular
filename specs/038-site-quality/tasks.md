@@ -175,8 +175,8 @@ public site; 404 for non-pages.
 - [x] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
-      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG. The logo in white
-      on the home page's teal, "Pathway Knowledgebase" beneath; 49 KB; a test
+      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG. The logo's light
+      version on the home page's teal, "Pathway Knowledgebase" beneath; 49 KB; a test
       holds it to 1200 × 630 and under 300 KB. (#1375)
 - [ ] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
       head for an address, per [contracts/head.md](contracts/head.md), from the
