@@ -186,7 +186,7 @@ public site; 404 for non-pages.
       server treats as pages are held to `app.routes.ts` by a test. Prove it fails
       with a route removed from the server's list. Check the e2e suite's addresses
       all still answer 200.
-- [ ] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
+- [x] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
       `tools/site-head/sitemap.ts` builds `/sitemap-pages.xml` at server start on
       `SITE_PROFILE=production` only (404 elsewhere), from the build's page index
       and the routes with a fixed title; the robots file gains its second `Sitemap`
@@ -198,7 +198,7 @@ public site; 404 for non-pages.
       FAQ's undated questions listed, shrink-only), and the `add-article` skill
       for curators' Claude sessions. The release's own sitemaps are T033's. Unit
       test that no database id appears; check every address answers 200 on a
-      locally served build (e2e).
+      locally served build (e2e). (#1363)
 - [ ] T023 [US2] [after] Walk quickstart §3's first three items on the public
       site and record the outcomes here (no host names). The search-console step is
       for whoever holds those accounts.
