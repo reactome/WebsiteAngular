@@ -84,6 +84,17 @@ describe('ContentService.getArticle', () => {
     });
   });
 
+  // #1365: a spotlight's short form reaches the home page through here.
+  it("carries the article's short form, and none when it is empty", async () => {
+    const first = request();
+    first.req.flush({ title: 'A', date: '2026-12-14', body: 'Long.', summary: 'Short.' });
+    await expect(first.article).resolves.toMatchObject({ summary: 'Short.' });
+
+    const second = request();
+    second.req.flush({ title: 'A', date: '2026-12-14', body: 'Long.', summary: '  ' });
+    expect(await second.article).not.toHaveProperty('summary');
+  });
+
   // #951: the excerpt ends in "..." only when the body was cut
   it('gives a short article its whole body as its excerpt, with no "..."', async () => {
     const { article, req } = request();

@@ -74,6 +74,21 @@ image: /uploads/<upload path here>
 <Article Body Here>
 ```
 
+A research spotlight has a short form and a long one. The long form is the
+article itself, on the spotlight archive. The short form goes in `summary`,
+and the home page shows it in full; without one, the home page shows the
+article's first 35 words. In Tina it is the "Short form (home page)" box. In
+the file it is Markdown, indented under `summary: |-`:
+
+```
+---
+title: <Title Here>
+date: <YYYY-MM-DD>
+summary: |-
+  <The short form, as many lines and paragraphs as it takes.>
+---
+```
+
 The `date` is required for these three (`YYYY-MM-DD`, the day the article is
 published): the lists are ordered by it, and a check
 (`projects/website-angular/src/app/content/article-dates.spec.ts`) fails without

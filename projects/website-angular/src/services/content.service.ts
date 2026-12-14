@@ -149,6 +149,9 @@ export class ContentService {
           body: body || '',
           excerpt: articleExcerpt(body || ''),
           slug: slug,
+          // A research spotlight's short form, for the home page (#1365).
+          ...(typeof frontmatter['summary'] === 'string' &&
+            frontmatter['summary'].trim() && { summary: frontmatter['summary'] }),
           ...(isImageSizes(frontmatter['imageSizes']) && {
             imageSizes: frontmatter['imageSizes'],
           }),
