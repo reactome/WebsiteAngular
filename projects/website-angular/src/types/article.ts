@@ -20,13 +20,16 @@ export interface Article extends ArticleIndexItem {
   body: string;
 }
 
+/** A FAQ question as the index lists it: the questions carry no date. */
+export type FaqQuestion = Omit<ArticleIndexItem, 'date'> & { date?: Date };
+
 /** A group of FAQ questions: a category's own, or one of its tabs. */
 export interface FaqGroup {
-  articles?: ArticleIndexItem[];
+  articles?: FaqQuestion[];
 }
 
 /**
  * The FAQ index, as `documentation/faq/index.json` is generated: categories,
  * each holding its questions directly or tabs (sub-categories) of them.
  */
-export type FaqIndex = Record<string, FaqGroup & Record<string, FaqGroup | ArticleIndexItem[]>>;
+export type FaqIndex = Record<string, FaqGroup & Record<string, FaqGroup | FaqQuestion[]>>;

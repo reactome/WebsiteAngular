@@ -47,6 +47,16 @@ is how a formatting failure reached CI.
   its `SERVICES` list; and a script that does its work when loaded (writes files,
   starts a browser) joins `RUN_ON_LOAD`, so it is checked without being run.
 
+## Adding a news story or spotlight
+
+Curators add news stories, research spotlights, FAQ answers and other pages as
+Markdown files under `projects/website-angular/content/`. The project skill
+[`add-article`](.claude/skills/add-article/SKILL.md) walks a session through it:
+where the file goes, the frontmatter (a `date` is required), pictures, the
+checks to run and the pull request. The news list, the site search and the
+pages sitemap (`/sitemap-pages.xml`, spec 038 T022) are made from the files
+when the site is built and served, so there is nothing else to update.
+
 ## The node content service (`tools/content-node`)
 
 - **What it does:** it answers ContentService endpoints, one by one, in place of

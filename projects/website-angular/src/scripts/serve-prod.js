@@ -55,6 +55,10 @@ const {
   mountChatHandoffProxy,
 } = require('./search-answer-proxy');
 const { mountContactRoute } = require('./contact-route');
+// TypeScript, which Node 24 loads with its types stripped (specs/038 T022).
+const { PRODUCTION_ORIGIN, SITEMAP_PATH, pagesSitemap } = require(
+  path.join(ROOT, 'tools/site-head/sitemap.ts')
+);
 
 /**
  * Which deployment the page is, where it is not the build's own (specs/032 R2).
@@ -370,7 +374,8 @@ function contentNamed(filePath) {
 //   refused are still refused. nginx refuses some outright whatever this says
 //   (block-ai-crawlers.conf).
 // - The sitemap index is the release's, from the download site (nginx,
-//   download-proxy.conf).
+//   download-proxy.conf); the second sitemap is the site's own pages, made
+//   here from the build (pagesSitemap below, T022).
 const PRODUCTION_ROBOTS = [
   'User-agent: *',
   'Disallow: /AnalysisService/',
@@ -396,9 +401,28 @@ const PRODUCTION_ROBOTS = [
   'User-agent: SemrushBot',
   'Disallow: /',
   '',
-  'Sitemap: https://reactome.org/sitemapindex.xml',
+  `Sitemap: ${PRODUCTION_ORIGIN}/sitemapindex.xml`,
+  `Sitemap: ${PRODUCTION_ORIGIN}${SITEMAP_PATH}`,
   '',
 ].join('\n');
+
+/**
+ * The site's own pages as a sitemap, on production alone: made once the build
+ * is there (waitForBuild, below) from its page index, so it lists exactly the
+ * content that build carries. Every other deployment answers 404, as for any
+ * file it does not have. Until it is made, or if the build's index cannot be
+ * read, 503: a crawler comes back for that, and an empty or partial sitemap
+ * would tell it the pages had gone.
+ */
+let pagesSitemapXml = null;
+function makePagesSitemap() {
+  try {
+    const index = JSON.parse(fs.readFileSync(path.join(DIST, 'site-search-index.json'), 'utf8'));
+    pagesSitemapXml = pagesSitemap(index);
+  } catch (error) {
+    console.error(`serve-prod: no sitemap of the pages: ${error?.message}`);
+  }
+}
 // Asked for by name, the page is still this deployment's, not the build's:
 // however the name is spelled, since the static files below decode and
 // normalise a path before they look (//index.html, /%69ndex.html, a/..%2F).
@@ -415,11 +439,23 @@ if (PROFILE_LINE)
       res.setHeader('Cache-Control', 'no-cache');
       return res.type('text/plain').send(PRODUCTION_ROBOTS);
     }
+    if (asked === SITEMAP_PATH && SITE_PROFILE === 'production') {
+      res.setHeader('Cache-Control', 'no-cache');
+      if (!pagesSitemapXml) {
+        res.setHeader('Retry-After', '60');
+        return res.status(503).type('text/plain').send('The sitemap is not ready.\n');
+      }
+      return res.type('application/xml').send(pagesSitemapXml);
+    }
     return next();
   });
 app.use(
   express.static(DIST, {
     index: false,
+    // A folder of the build is not an address to send anyone to: /content is
+    // the content section's page, and the build's /content/ folder (its
+    // content files) had it answered with a redirect to /content/ (T022).
+    redirect: false,
     setHeaders: (res, filePath) => {
       res.setHeader(
         'Cache-Control',
@@ -496,6 +532,9 @@ function servePage(req, res) {
     pageMissing(error, res);
   });
 }
+// Not a page anywhere: production answers it above, every other deployment
+// says it has no such file rather than sending the site's page with a 200.
+app.get(SITEMAP_PATH, (_req, res) => res.status(404).type('text/plain').send('Not found'));
 app.get(/.*/, servePage);
 
 // Last: anything a route did not answer is answered here in JSON, never with
@@ -514,6 +553,7 @@ waitForBuild().then((ready) => {
     console.error(`No production build appeared at ${DIST}. Giving up.`);
     process.exit(1);
   }
+  if (SITE_PROFILE === 'production') makePagesSitemap();
   app.listen(PORT, HOST, () => {
     console.log(`Serving production build from ${DIST}`);
     console.log(`  http://${HOST}:${PORT}/`);

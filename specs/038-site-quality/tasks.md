@@ -179,11 +179,18 @@ public site; 404 for non-pages.
       with a route removed from the server's list. Check the e2e suite's addresses
       all still answer 200.
 - [ ] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
-      `tools/site-head/sitemap.ts` builds `/sitemap-pages.txt` at server start on
-      `SITE_PROFILE=production` only (404 elsewhere), from the content index and the
-      routes with a fixed title; the robots file gains its second `Sitemap` line. The
-      release's own sitemaps are T033's. Unit test that no database id appears;
-      check every address answers 200 on the beta site.
+      `tools/site-head/sitemap.ts` builds `/sitemap-pages.xml` at server start on
+      `SITE_PROFILE=production` only (404 elsewhere), from the build's page index
+      and the routes with a fixed title; the robots file gains its second `Sitemap`
+      line. XML rather than the plain list first planned, so each article carries
+      its frontmatter `date` as `<lastmod>` and a new or changed one is noticed by
+      its date; a page with no date has none. Nothing to edit when an article is
+      added: it is listed once the site with it is deployed. A content check that
+      every news story, research spotlight and FAQ question has a valid date (the
+      FAQ's undated questions listed, shrink-only), and the `add-article` skill
+      for curators' Claude sessions. The release's own sitemaps are T033's. Unit
+      test that no database id appears; check every address answers 200 on a
+      locally served build (e2e).
 - [ ] T023 [US2] [after] Walk quickstart §3's first three items on the public
       site and record the outcomes here (no host names). The search-console step is
       for whoever holds those accounts.

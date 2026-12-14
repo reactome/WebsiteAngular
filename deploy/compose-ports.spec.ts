@@ -300,6 +300,7 @@ describe('the ports in docker-compose.yml', () => {
         ...['serve-prod.js', 'search-answer-proxy.js', 'contact-route.js', 'human-gate.js'].map(
           (file) => `projects/website-angular/src/scripts/${file}`
         ),
+        'tools/site-head/sitemap.ts',
       ],
       'content-node': sources('tools/content-node'),
       'analysis-gateway': sources('tools/analysis-gateway'),
