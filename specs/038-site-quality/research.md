@@ -308,8 +308,9 @@ nothing else changes for requests without it.
 T020 names, for a pathway's own card:
 
 - **a diagram**: `/RenderService/render/<diagramStId>.png?maxSize=1200` (the default
-  scale 2 then fitted: 1200 px on the longer side for all but the smallest
-  diagrams, which stay at their scale-2 size). Estimated from the measured bytes per
+  scale 2 then fitted: 1200 px on the longer side; all 20 measured are wider
+  than that at scale 2, the smallest about 1,800 px, and a smaller one would
+  stay at its scale-2 size). Estimated from the measured bytes per
   pixel (not measured at that size), about 200–600 KB, under 1 MB.
 - **an illustration**: `/RenderService/render/<stId>.jpeg?maxSize=1200`, 1200 × 750:
   as PNG it would be about 1 MB, half over (q4 above), and an illustration's
@@ -319,13 +320,21 @@ T020 names, for a pathway's own card:
 Through the render service rather than the exporter because the exporter's
 parameters are Java's (a new one there is an answer Java never gave), and the
 render service already shares the drawing budget (`render_rate`). Its answers go
-out `private, no-cache` with an ETag, so the edge does not keep a card; each link
-reader's fetch is the disk cache's ≤ 0.1 s once warm. Cost: one render per
-pathway the first time a card is read, 0.3–3.6 s by the measurements (a card read
-cold that misses the reader's limit would show without a picture that once, and
-the next read is warm); a card is at most about 1 MB of disk cache, against
-`RENDER_CACHE_MAX`'s 2 GB, so the cards are not warmed for every pathway at the
-release (every human pathway's card would be most of the cache). The head falls back to
+out `private, no-cache` with an ETag, so the edge does not keep a card, and each
+fetch passes nginx's `render_rate` (2 a second from one address, a burst of 8):
+a link reader fetching many cards from one address would be refused past the
+burst. And the render service's disk cache (`RENDER_CACHE_MAX`, 2 GB) is shared
+with every other figure, so a card can be evicted and drawn cold again. Cost:
+one render per pathway the first time a card is read, 0.3–3.6 s by the
+measurements, so a card read cold that misses the reader's limit shows without
+a picture that once. A card is at most about 1 MB, so the cards are not warmed
+for every pathway at the release (every human pathway's card would be most of
+the cache).
+
+So T020 also needs a **cache rule for the cards**: a card answer (a `maxSize`
+PNG or JPEG) sent cacheable at the edge for the release, as the content
+service's other release-fixed answers are (spec 011), so link readers are
+answered by the edge, not by `render_rate` or a cold render. The head falls back to
 the default card for a pathway with neither a diagram nor an illustration.
 
 ## R9. The sitemap's size

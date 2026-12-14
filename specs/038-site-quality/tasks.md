@@ -204,9 +204,12 @@ public site; 404 for non-pages.
       the result here.
 - [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
-      with its tests and cache rule; then the head names it for pathways with a
-      diagram or illustration, and falls back to the default card when it is missing
-      or slow. Check ten cards on the beta site load as PNG under 1 MB.
+      with its tests and cache rule (R8: the card answers cacheable at the edge for
+      the release, so link readers are not held to `render_rate` or a cold render);
+      then the head names it for pathways with a diagram or illustration (a
+      diagram's as PNG, an illustration's as JPEG), and falls back to the default
+      card when it is missing or slow. Check ten cards on the beta site load as PNG
+      or JPEG under 1 MB.
 - [ ] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
