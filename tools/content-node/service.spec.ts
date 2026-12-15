@@ -2113,15 +2113,23 @@ describe('fingerprintFiles, what /health hashes', () => {
 describe('writeResult, how a handler answer goes on the wire', () => {
   function recorder() {
     const calls: unknown[][] = [];
-    // The methods writeResult calls on an Express response, recorded.
+    const headers = new Map<string, unknown>();
+    // The methods writeResult calls on an Express response, recorded; send
+    // gives a body an ETag, as Express does, unless one is set.
     const recording = {
       status: (s: number) => (calls.push(['status', s]), recording),
       type: (t: string) => (calls.push(['type', t]), recording),
       setHeader: (name: string, value: string) => (
         calls.push(['setHeader', name, value]),
+        headers.set(name.toLowerCase(), value),
         recording
       ),
-      send: (b: unknown) => (calls.push(['send', b]), recording),
+      getHeader: (name: string) => headers.get(name.toLowerCase()),
+      send: (b: unknown) => {
+        calls.push(['send', b]);
+        if (!headers.has('etag')) headers.set('etag', `W/"made-${calls.length}"`);
+        return recording;
+      },
       end: () => (calls.push(['end']), recording),
     };
     const response = recording as unknown as Parameters<typeof writeResult>[0];
@@ -2136,6 +2144,32 @@ describe('writeResult, how a handler answer goes on the wire', () => {
       ['setHeader', 'Content-Type', 'application/json;charset=UTF-8'],
       ['send', Buffer.from('{"a":"\\u001F"}')],
     ]);
+  });
+
+  // #952: a kept answer's text was turned into bytes and hashed for its ETag
+  // on every request; the Reacfoam tree is over half a megabyte.
+  it("makes a large kept answer's bytes and ETag once, and gives each request the same", () => {
+    const text = JSON.stringify(['x'.repeat(70 * 1024)]);
+    const sent = (calls: unknown[][]) => calls.find(([call]) => call === 'send')?.[1];
+    const first = recorder();
+    writeResult(first.response, { status: 200, body: undefined, serialised: text });
+    // A new answer around the same text, as the Reacfoam tree's handler makes.
+    const second = recorder();
+    writeResult(second.response, { status: 200, body: undefined, serialised: text });
+    expect(sent(second.calls)).toBe(sent(first.calls));
+    expect(second.calls).toContainEqual(['setHeader', 'ETag', first.response.getHeader('ETag')]);
+
+    // Another text is made afresh, and a small one is not kept at all.
+    const third = recorder();
+    writeResult(third.response, { status: 200, body: undefined, serialised: text + ' ' });
+    expect(sent(third.calls)).toEqual(Buffer.from(text + ' '));
+    expect(third.calls.some(([call, name]) => call === 'setHeader' && name === 'ETag')).toBe(false);
+    const small = () => {
+      const rec = recorder();
+      writeResult(rec.response, { status: 200, body: undefined, serialised: '[1]' });
+      return sent(rec.calls);
+    };
+    expect(small()).not.toBe(small());
   });
 
   it('sends a string as it is, a serialised body as given, and no body at all as nothing', () => {

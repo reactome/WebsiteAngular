@@ -64,6 +64,15 @@
 <ng-template #display let-palette let-displayLabels="displayLabels">
   <div class="palette" [style.background]="palette.verticalGradient">
     @if (displayLabels) {
+      @for (pin of pins(); track $index) {
+        <span
+          class="pin"
+          [class.median]="pin.median"
+          [style.bottom.%]="pin.at"
+          [attr.data-value]="pin.value"
+          aria-hidden="true"
+        ></span>
+      }
       @if (result?.summary?.type === 'GSA_REGULATION') {
         <span class="even" matTooltip="Significantly down regulated">
           <mat-icon fontSet="symbols" data-icon="keyboard_double_arrow_down" />

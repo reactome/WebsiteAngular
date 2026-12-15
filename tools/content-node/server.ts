@@ -300,8 +300,67 @@ export function writeResult(response: Written, result: Answer) {
   else if (result.body instanceof Readable) {
     const body = result.body;
     pipeline(body, response as express.Response).catch(() => body.destroy());
-  } else if (result.serialised) sendText(response, 'application/json', result.serialised);
+  } else if (result.serialised) sendKept(response, result.serialised);
   else sendText(response, 'application/json', javaJson(result.body));
+}
+
+/**
+ * A large kept answer's bytes, and the ETag Express gave them, made once for
+ * its text rather than on every request (#952): the Reacfoam tree, over half a
+ * megabyte that a handler keeps as text, was turned into bytes and hashed
+ * afresh each time, a tenth of the service's time under load. Keyed by the
+ * text, as handlers hand the same kept text back in a new answer each time;
+ * only large ones, where the work is worth keeping, and the most recently sent
+ * first, within a bound that counts the text kept as the key as well as its
+ * bytes (a text's length is at least its share of memory).
+ */
+const KEPT_FROM = 64 * 1024;
+const KEPT_UP_TO = 32 * 1024 * 1024;
+/** A text's bytes, and the ETag Express gave them once sent. */
+interface Kept {
+  bytes: Buffer;
+  /** What keeping it costs: its bytes and its text's length. */
+  size: number;
+  etag?: string | number | string[] | undefined;
+}
+const kept = new Map<string, Kept>();
+let keptBytes = 0;
+
+function keptFor(text: string): Kept {
+  const known = kept.get(text);
+  if (known) {
+    // The most recently sent last, so the least recent goes first.
+    kept.delete(text);
+    kept.set(text, known);
+    return known;
+  }
+  const bytes = Buffer.from(text, 'utf8');
+  const made: Kept = { bytes, size: bytes.length + text.length };
+  if (made.size > KEPT_UP_TO) return made;
+  kept.set(text, made);
+  keptBytes += made.size;
+  for (const [oldest, { size }] of kept) {
+    if (keptBytes <= KEPT_UP_TO) break;
+    kept.delete(oldest);
+    keptBytes -= size;
+  }
+  return made;
+}
+
+function sendKept(response: Written, text: string) {
+  if (text.length < KEPT_FROM) return sendText(response, 'application/json', text);
+  const made = keptFor(text);
+  response.setHeader('Content-Type', javaContentType('application/json'));
+  // A handler's own ETag stands, and is not kept for the text.
+  const own = response.getHeader('ETag') !== undefined;
+  // Express skips its own ETag when one is set: the one it made the first time,
+  // after the length as Express writes them, so the head reads as it did.
+  if (!own && made.etag !== undefined) {
+    response.setHeader('Content-Length', made.bytes.length);
+    response.setHeader('ETag', made.etag);
+  }
+  response.send(made.bytes);
+  if (!own) made.etag ??= response.getHeader('ETag');
 }
 
 /**

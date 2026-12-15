@@ -10,6 +10,7 @@ import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { app } from './server.ts';
 import { searchEntry } from './search-core.ts';
 import { javaJson } from './answers.ts';
+import { caseInsensitive } from './java-text.ts';
 
 const icon = {
   dbId: '013428',
@@ -244,6 +245,63 @@ describe('searchEntry, as SolrConverter.buildEntry builds an Entry', () => {
     ]);
     expect(entry['date']).toBe(Date.UTC(2020, 0, 2));
     expect(javaJson(entry['replacementDbIds'])).toBe('[7]');
+  });
+});
+
+/**
+ * The TreeSet as the service first built it, inserting one entity at a time
+ * into a sorted list: the reference the faster build is held to (#952).
+ */
+function treeSetOneAtATime(packed: string[]) {
+  const set: Record<string, string>[] = [];
+  const names: string[] = [];
+  for (const one of packed) {
+    const [stId = '', type = '', name = '', compartments = ''] = one.split('#');
+    const displayName = name + (compartments.trim() === '' ? '' : ` [${compartments}]`);
+    const at = names.findIndex((other) => caseInsensitive(displayName, other) <= 0);
+    if (at > -1 && caseInsensitive(displayName, names[at] ?? '') === 0) continue;
+    const where = at === -1 ? set.length : at;
+    const parts = Object.entries({ stId, type, name, compartments, displayName });
+    set.splice(where, 0, Object.fromEntries(parts.filter(([, value]) => value !== '')));
+    names.splice(where, 0, displayName);
+  }
+  return set;
+}
+
+describe("an icon's entities, sorted at once (#952)", () => {
+  it('are the TreeSet inserting one at a time made, order and repeats alike', () => {
+    // Names that collide but for case, share prefixes, and sit in and out of
+    // compartments: where ordering and keeping the first can differ.
+    const names = [
+      'ALCAM',
+      'alcam',
+      'Alcam',
+      'ALCAM2',
+      'beta',
+      'Beta',
+      'b',
+      'ß',
+      'Ä',
+      'ä',
+      'z',
+      '',
+    ];
+    const compartments = ['plasma membrane', 'Plasma membrane', 'cytosol', 'null', ' '];
+    let seed = 7;
+    const next = (n: number) => {
+      seed = (seed * 1103515245 + 12345) % 2 ** 31;
+      return seed % n;
+    };
+    for (let round = 0; round < 300; round += 1) {
+      const packed = Array.from(
+        { length: 1 + next(40) },
+        (_, at) =>
+          `R-HSA-${at}#ReferenceGeneProduct#${names[next(names.length)]}#${compartments[next(compartments.length)]}`
+      );
+      expect(
+        searchEntry({ dbId: '1', iconPhysicalEntities: packed }, {})['iconPhysicalEntities']
+      ).toEqual(treeSetOneAtATime(packed));
+    }
   });
 });
 
