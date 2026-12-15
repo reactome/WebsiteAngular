@@ -185,9 +185,33 @@ describe('RouterUrlStateService, a number in a legacy fragment', () => {
   });
 
   it('ends on the human stable id with that number where the database has no such object', async () => {
-    expect(await landsOn({ body: '{"code":404}', status: 404 })).toBe(
-      '/PathwayBrowser/R-HSA-9987681'
-    );
+    // The content service's own envelope, as it answers an id it has not found.
+    const noSuchId = JSON.stringify({
+      code: 404,
+      reason: 'NOT_FOUND',
+      url: 'http://localhost/ContentService/data/query/9987681/stId',
+      messages: ['Id: 9987681 has not been found in the System'],
+      targets: null,
+    });
+    expect(await landsOn({ body: noSuchId, status: 404 })).toBe('/PathwayBrowser/R-HSA-9987681');
+  });
+
+  it("keeps the number on a 404 that is not the content service's no such id", async () => {
+    // A proxy's page, an envelope without the code, and the content service's
+    // answer for an object that has no stable id (a Species, say).
+    for (const body of [
+      '<html><body>Not Found</body></html>',
+      '{"status":404}',
+      JSON.stringify({
+        code: 404,
+        reason: 'NOT_FOUND',
+        messages: ["Attribute: 'stId' has not been found for object: Species"],
+        targets: null,
+      }),
+    ]) {
+      TestBed.resetTestingModule();
+      expect(await landsOn({ body, status: 404 })).not.toContain('R-HSA-');
+    }
   });
 
   it('does not guess a stable id when the content service could not say', async () => {

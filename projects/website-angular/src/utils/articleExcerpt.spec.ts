@@ -62,4 +62,19 @@ describe('firstPathwayLink, the featured pathway in an announcement', () => {
     });
     expect(firstPathwayLink(articleExcerpt('No pathway here.'))).toBeNull();
   });
+
+  it('passes over a linked picture, which has no text, for the next link', () => {
+    // As the V58 announcement opens: its illustration, linked to a pathway.
+    const body =
+      '**[![An illustration](/uploads/a.png)](</PathwayBrowser/#R-HSA-8862803>)**\n\n' +
+      'New: [FBXL7 down-regulates AURKA](</PathwayBrowser/#R-HSA-8854050>) and ' +
+      '[Keratinization](</PathwayBrowser/#R-HSA-6805567>).';
+    expect(firstPathwayLink(articleExcerpt(body))).toEqual({
+      name: 'FBXL7 down-regulates AURKA',
+      stId: 'R-HSA-8854050',
+    });
+    expect(
+      firstPathwayLink(articleExcerpt('[![A picture](/a.png)](</PathwayBrowser/#R-HSA-1>)'))
+    ).toBeNull();
+  });
 });

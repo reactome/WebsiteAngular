@@ -24,12 +24,16 @@ export default function articleExcerpt(body: string): string {
 /**
  * The first pathway an excerpt links to, `/PathwayBrowser/#R-HSA-n` or `#n`,
  * with its link's text: a release announcement's featured pathway, as the home
- * page reads it.
+ * page reads it. A link with no text, a linked picture, is passed over for the
+ * next: an announcement that opens with its illustration names its pathway
+ * after it.
  */
 export function firstPathwayLink(excerpt: string): { name: string; stId: string } | null {
-  const link = /<a\s[^>]*href="\/PathwayBrowser\/#(?:R-HSA-)?(\d+)"[^>]*>([\s\S]*?)<\/a>/.exec(
-    excerpt
-  );
-  const name = link?.[2] === undefined ? '' : plainText(link[2]);
-  return link?.[1] && name ? { name, stId: `R-HSA-${link[1]}` } : null;
+  for (const link of excerpt.matchAll(
+    /<a\s[^>]*href="\/PathwayBrowser\/#(?:R-HSA-)?(\d+)"[^>]*>([\s\S]*?)<\/a>/g
+  )) {
+    const name = link[2] === undefined ? '' : plainText(link[2]);
+    if (link[1] && name) return { name, stId: `R-HSA-${link[1]}` };
+  }
+  return null;
 }
