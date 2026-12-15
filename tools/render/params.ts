@@ -171,6 +171,12 @@ export function bracketed(query: Query) {
 const FIGURE_CACHE = 'private, no-cache';
 /** A card's: kept at the edge until the release purge, an hour in a browser (spec 011). */
 const CARD_CACHE = 'public, max-age=3600, s-maxage=31536000';
+/**
+ * A card's longest side, as the page's head names it (`CARD_SIZE` in the
+ * site's utils/site-text.ts, which imports nothing, so it cannot share this
+ * one; tools/render/card-size.spec.ts holds the two together).
+ */
+const CARD_SIZE = '1200';
 
 /**
  * The caching label on a figure (spec 038 T020, research R8). A pathway's link
@@ -179,12 +185,13 @@ const CARD_CACHE = 'public, max-age=3600, s-maxage=31536000';
  * and link readers give up within seconds, so the edge keeps it, as it keeps
  * the content service's release-fixed answers. Every other figure stays
  * `private, no-cache`: a download outlived the renderer that drew it when the
- * edge kept one (service.ts). Only the one spelling, as sent, is public, so
- * the edge holds at most one card per pathway and size, whatever is asked.
+ * edge kept one (service.ts). Only the card's one spelling, as sent and at the
+ * card's size, is public, so the edge holds at most one card per pathway and
+ * format, whatever is asked: a run through every size from 1 to 8000 is not
+ * kept there 8000 times over.
  */
 export function figureCacheControl(format: string, originalUrl: string) {
   if (format !== 'png' && format !== 'jpeg') return FIGURE_CACHE;
   const query = originalUrl.includes('?') ? originalUrl.slice(originalUrl.indexOf('?') + 1) : '';
-  const size = /^maxSize=([1-9]\d*)$/.exec(query)?.[1];
-  return size !== undefined && inBounds('maxSize', size) ? CARD_CACHE : FIGURE_CACHE;
+  return query === `maxSize=${CARD_SIZE}` ? CARD_CACHE : FIGURE_CACHE;
 }
