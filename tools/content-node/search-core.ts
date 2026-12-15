@@ -110,20 +110,25 @@ function javaIsBlank(text: string) {
  * parts is Java's ArrayIndexOutOfBoundsException, a failure here too.
  */
 function iconPhysicalEntities(doc: SolrDoc) {
-  const set: Record<string, string>[] = [];
   // Each entity's display name, kept apart: NON_EMPTY may leave it out of
   // what is written, but the TreeSet still orders by it.
-  const names: string[] = [];
-  for (const packed of solrStrings(doc, 'iconPhysicalEntities')) {
+  const unpacked = solrStrings(doc, 'iconPhysicalEntities').map((packed) => {
     const [stId, type, name, compartments] = fourParts(packed, '#', [0, 1, 2, 3]);
     const displayName = name + (javaIsBlank(compartments) ? '' : ` [${compartments}]`);
-    const at = names.findIndex((other) => caseInsensitive(displayName, other) <= 0);
-    if (at > -1 && caseInsensitive(displayName, names[at] as string) === 0) continue;
-    const where = at === -1 ? set.length : at;
+    return { displayName, entity: { stId, type, name, compartments, displayName } };
+  });
+  // The TreeSet, without inserting one at a time into a sorted list (which
+  // was quadratic, and a sixth of the service's time under load, #952): a
+  // stable sort keeps the order they came in among names equal but for case,
+  // so the first of each run is the one the TreeSet kept.
+  unpacked.sort((a, b) => caseInsensitive(a.displayName, b.displayName));
+  const set: Record<string, string>[] = [];
+  let last: string | undefined;
+  for (const { displayName, entity } of unpacked) {
+    if (last !== undefined && caseInsensitive(displayName, last) === 0) continue;
+    last = displayName;
     // NON_EMPTY reaches into the bean: an empty part is left out.
-    const parts = Object.entries({ stId, type, name, compartments, displayName });
-    set.splice(where, 0, Object.fromEntries(parts.filter(([, value]) => value !== '')));
-    names.splice(where, 0, displayName);
+    set.push(Object.fromEntries(Object.entries(entity).filter(([, value]) => value !== '')));
   }
   return set;
 }
