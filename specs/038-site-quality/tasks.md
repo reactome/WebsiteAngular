@@ -171,7 +171,7 @@ sees has changed. Everything below waits for the release.
       the chart as before; without the report, no percentages. The bundled
       tree is the generator's topology-only one. Unit tests for the report
       reader, the rotation and the columns; `e2e/species-stats.spec.ts` with
-      fixture files. (#PRNUM)
+      fixture files. (#1400)
 
 ## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
 
