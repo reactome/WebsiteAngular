@@ -175,7 +175,12 @@
                   <span class="species-note">{{ parts.humanNote }}</span>
                 }
               </th>
-              <td role="cell">{{ item.inferredText }}</td>
+              <td role="cell">
+                {{ item.inferredText }}
+                @if (item.human) {
+                  <span class="species-note">from other species</span>
+                }
+              </td>
               <td role="cell">{{ item.curatedText }}</td>
               @if (parts.percents) {
                 <td role="cell">
@@ -242,7 +247,8 @@
       <p>
         <i>Homo sapiens</i> is the reference: its row shows all human reactions{{
           parts.percents ? ' and how many of them were eligible for inference' : ''
-        }}.
+        }}. In its row, the first figure counts human reactions that were themselves inferred, from experiments in other
+        species.
       </p>
       <p>
         Inferred and curated reactions are counted separately. A curated reaction may describe the same biology as an
