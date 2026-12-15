@@ -230,8 +230,11 @@ public site; 404 for non-pages.
       answers a card read before, and a cold one is a render like any other. The
       head (server and site) names `<stId>.jpeg?maxSize=1200` for an illustration
       (1200 × 750), `<stId>.png?maxSize=1200` for a diagram (no size tags), from
-      `hasEHLD` and `hasDiagram`, else the default card. **Pending deployment**:
-      the ten-card check on beta waits for the merge, beta being built from main. (#1386)
+      `hasEHLD` and `hasDiagram`, else the default card. **Checked on the test
+      site, 15 Dec 2026**, after #1386 was deployed there with the new render
+      service: the ten human top-level pathways' cards (all illustrations, JPEG)
+      each came back at 1200 × 750, 200–573 KB, all under 1 MB, drawn cold in
+      0.4–3.7 s, and sent `public, max-age=3600, s-maxage=31536000`. (#1386)
 - [x] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
