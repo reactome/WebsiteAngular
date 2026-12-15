@@ -26,6 +26,12 @@ in one place, read by both the server and the site:
 > Reactome is a free, open-source, curated and peer-reviewed pathway database,
 > with tools to visualise, interpret and analyse pathway knowledge.
 
+An object's head waits 1.5 s at most for the content service, then is sent with
+the default head. Its answer is kept a day, its own "not found" five minutes and
+a failure one minute, and at most 16 requests to it run at once: past that, the
+page is sent with the default head and a 200, never a 404. A path that starts
+with `//` is read as the path with one slash, never as a host.
+
 ## The tags
 
 ```html

@@ -275,6 +275,24 @@ describe('the head, by kind of address (contracts/head.md)', () => {
     expect(old.canonical).toBe(`${ORIGIN}/PathwayBrowser/R-HSA-109581`);
   });
 
+  it('reads a path that starts with two slashes as a path, as the one with one', async () => {
+    const heads = source(contentService(PATHWAYS));
+    const pairs: [string, string][] = [
+      ['//PathwayBrowser/R-HSA-109581', '/PathwayBrowser/R-HSA-109581'],
+      ['//about/what-is-reactome?x=1', '/about/what-is-reactome?x=1'],
+      ['///about/news/42-a-story', '/about/news/42-a-story'],
+      ['//no-such-page', '/no-such-page'],
+    ];
+    for (const [doubled, single] of pairs) {
+      expect(await heads.headFor(doubled)).toEqual(await heads.headFor(single));
+    }
+    expect((await heads.headFor('//PathwayBrowser/R-HSA-109581')).status).toBe(200);
+    // A request in absolute form names its host and path.
+    expect((await heads.headFor('http://other.example/about/what-is-reactome')).title).toBe(
+      'What is Reactome? · Reactome'
+    );
+  });
+
   it('describes an object with no summation by the site', async () => {
     const entity = {
       dbId: 9,
@@ -382,14 +400,20 @@ describe('the content service, waited on and remembered', () => {
     expect(stub.asked).toEqual(['109581']);
   });
 
-  it('sends the default head when the content service fails, and does not remember the failure', async () => {
+  it('sends the default head when the content service fails, and remembers the failure a minute', async () => {
     let failing = true;
+    let now = 0;
     const stub = contentService(PATHWAYS, { status: () => (failing ? 500 : 0) });
-    const { headFor } = source(stub);
+    const { headFor } = source(stub, { now: () => now });
     const failed = await headFor('/content/detail/R-HSA-109581');
     expect(failed.title).toBe('Reactome');
     expect(failed.status).toBe(200);
     failing = false;
+    // Within the minute the failure is remembered: the default head, unasked.
+    now = 59_999;
+    expect((await headFor('/content/detail/R-HSA-109581')).title).toBe('Reactome');
+    expect(stub.asked).toHaveLength(1);
+    now = 60_000;
     expect((await headFor('/content/detail/R-HSA-109581')).title).toBe(
       'Apoptosis (R-HSA-109581) · Reactome'
     );
@@ -424,6 +448,47 @@ describe('the content service, waited on and remembered', () => {
     }
     const { headFor } = source(contentService({}));
     expect((await headFor('/content/detail/R-HSA-109581')).status).toBe(404);
+  });
+
+  it("remembers the content service's not found for five minutes", async () => {
+    let now = 0;
+    const stub = contentService({});
+    const { headFor } = source(stub, { now: () => now });
+    for (const at of [0, 1000, 299_999]) {
+      now = at;
+      expect((await headFor('/content/detail/R-HSA-99999999')).status).toBe(404);
+    }
+    expect(stub.asked).toEqual(['R-HSA-99999999']);
+    now = 300_000;
+    expect((await headFor('/content/detail/R-HSA-99999999')).status).toBe(404);
+    expect(stub.asked).toEqual(['R-HSA-99999999', 'R-HSA-99999999']);
+  });
+
+  it('asks the content service for 16 objects at once at most, and sends the rest the default head', async () => {
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const asked: string[] = [];
+    const fetchContent: FetchContent = async (url) => {
+      if (url.endsWith('/database/version')) return new Response(RELEASE);
+      asked.push(url);
+      await held;
+      return new Response('{"code":404,"reason":"Not Found"}', { status: 404 });
+    };
+    const { headFor } = source({ fetchContent, asked: [] }, { limitMs: 20 });
+    const ids = Array.from({ length: 20 }, (_, i) => `R-HSA-${9_000_000 + i}`);
+    const heads = await Promise.all(ids.map((id) => headFor(`/content/detail/${id}`)));
+    expect(asked).toHaveLength(16);
+    // Past the cap: a page, with the default head, never a 404 or an error.
+    expect(heads.slice(16).map((h) => [h.status, h.title])).toEqual(
+      Array.from({ length: 4 }, () => [200, 'Reactome'])
+    );
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    // Once they are answered, an id past the cap is asked for.
+    expect((await headFor(`/content/detail/${ids[19]}`)).status).toBe(404);
+    expect(asked).toHaveLength(17);
   });
 
   it('keeps a bounded number of objects, least recently used out first, each for a time', () => {

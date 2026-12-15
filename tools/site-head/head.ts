@@ -282,9 +282,10 @@ export class LruCache<V> {
     return entry.value;
   }
 
-  set(key: string, value: V): void {
+  /** Keeps `value` for the cache's time, or for `ttlMs` where given. */
+  set(key: string, value: V, ttlMs: number = this.ttlMs): void {
     this.entries.delete(key);
-    this.entries.set(key, { value, expires: this.now() + this.ttlMs });
+    this.entries.set(key, { value, expires: this.now() + ttlMs });
     while (this.entries.size > this.size) {
       const oldest = this.entries.keys().next();
       if (oldest.done) break;
@@ -360,8 +361,23 @@ export interface HeadOptions {
   /** How many objects are kept, and for how long. */
   cacheSize?: number;
   cacheTtlMs?: number;
+  /**
+   * How long the content service's "not found" for an id is kept, and its
+   * failure: briefly, so a crawler asking for made-up ids asks it once a while
+   * per id, and a content service that is back is soon heard.
+   */
+  notFoundTtlMs?: number;
+  failureTtlMs?: number;
+  /**
+   * How many requests to the content service may run at once. Past it, a page
+   * is sent with the default head (a 200), and nothing is asked.
+   */
+  maxInFlight?: number;
   now?: () => number;
 }
+
+/** What the head remembers of an id the content service gave no object for. */
+type Miss = 'not-found' | 'failed';
 
 const TIMED_OUT = Symbol('timed out');
 
@@ -426,6 +442,13 @@ export function headSource(options: HeadOptions) {
     options.cacheTtlMs ?? 24 * 60 * 60 * 1000,
     options.now
   );
+  const misses = new LruCache<Miss>(
+    options.cacheSize ?? 2000,
+    options.notFoundTtlMs ?? 5 * 60 * 1000,
+    options.now
+  );
+  const failureTtlMs = options.failureTtlMs ?? 60 * 1000;
+  const maxInFlight = options.maxInFlight ?? 16;
   const pending = new Map<string, Promise<ObjectRecord | null>>();
   const clock = options.now ?? Date.now;
 
@@ -438,7 +461,10 @@ export function headSource(options: HeadOptions) {
     // content service) says nothing of the object, and is a failure.
     if (response.status === 404) {
       const body: unknown = await response.json().catch(() => undefined);
-      if (isRecord(body) && body['code'] === 404) return null;
+      if (isRecord(body) && body['code'] === 404) {
+        misses.set(id, 'not-found');
+        return null;
+      }
       throw new Error("a 404 that is not the content service's");
     }
     if (!response.ok) throw new Error(`the content service answered ${response.status}`);
@@ -456,9 +482,19 @@ export function headSource(options: HeadOptions) {
   function objectFor(id: string): Promise<ObjectRecord | null> {
     const cached = cache.get(id);
     if (cached) return Promise.resolve(cached);
+    const missed = misses.get(id);
+    if (missed === 'not-found') return Promise.resolve(null);
+    if (missed === 'failed') return Promise.reject(new Error('the content service failed lately'));
     let request = pending.get(id);
     if (!request) {
-      request = readObject(id).finally(() => pending.delete(id));
+      if (pending.size >= maxInFlight)
+        return Promise.reject(new Error('the content service is asked for enough at once'));
+      request = readObject(id)
+        .catch((error: unknown) => {
+          misses.set(id, 'failed', failureTtlMs);
+          throw error;
+        })
+        .finally(() => pending.delete(id));
       pending.set(id, request);
     }
     return request;
@@ -500,7 +536,7 @@ export function headSource(options: HeadOptions) {
     const limit = new Promise<typeof TIMED_OUT>((resolve) => {
       timer = setTimeout(() => resolve(TIMED_OUT), Math.max(0, ms));
     });
-    // A failure after the limit is nobody's to hear; it is not cached.
+    // A failure after the limit is nobody's to hear, but is kept a while.
     request.catch(() => undefined);
     try {
       return await Promise.race([request, limit]);
@@ -564,13 +600,16 @@ export function headSource(options: HeadOptions) {
   async function headFor(address: string, requestOrigin?: string): Promise<Head> {
     const origin = requestOrigin?.replace(/\/+$/, '') ?? defaultOrigin;
     const pages = currentPages();
+    // A path and query, read after a fixed base: a path that starts `//` is a
+    // path, not another host, and reads as the path with one slash. (A request
+    // in absolute form names its whole address, which is read as it is.)
     let url: URL;
     try {
-      url = new URL(address, origin);
+      url = new URL(address.startsWith('/') ? 'http://site.invalid' + address : address);
     } catch {
       return notFoundHead();
     }
-    const path = resolveLegacy(sitePath(url.pathname));
+    const path = resolveLegacy(sitePath(url.pathname.replace(/^\/{2,}/, '/')));
     const canonical = origin + encodeURI(path);
 
     if (path === '/') {

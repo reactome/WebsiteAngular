@@ -188,7 +188,8 @@ public site; 404 for non-pages.
       `page-title.ts`) and the content service (name, summation, species, diagram,
       literature), with a bounded in-memory cache and a 1.5 s limit after which the
       site's default head is sent. Plain-text descriptions cut at a word. Join
-      `SERVICES` in `tools/load.spec.ts`.
+      `SERVICES` in `tools/load.spec.ts`: `tools/site-head` is there already (T022),
+      so `head.ts`, at the top of it, is loaded as it is, with nothing to change.
 - [x] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
       T016's module before sending it, on every profile (canonical addresses use the
       deployment's own origin). Tests in `serve-prod.spec.ts` against a fixture build
