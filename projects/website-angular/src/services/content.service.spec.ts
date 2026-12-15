@@ -181,6 +181,37 @@ describe('ContentService.getFaqIndex', () => {
   }
 });
 
+// The news and spotlight indexes are written as `{ articles: [...] }`
+// (scripts/generate-index.ts): an article's breadcrumb finds its title there.
+describe('ContentService.getArticleIndexItem', () => {
+  let service: ContentService;
+  let httpTesting: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(ContentService);
+    httpTesting = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => httpTesting.verify());
+
+  it('finds an article in an index written as { articles }', async () => {
+    const item = firstValueFrom(service.getArticleIndexItem('about/news', '291-v96-released'));
+    httpTesting
+      .expectOne((r) => r.url.endsWith('/about/news/index.json'))
+      .flush({ articles: [{ slug: '291-v96-released', title: 'V96 Released' }] });
+    await expect(item).resolves.toMatchObject({ title: 'V96 Released' });
+  });
+
+  it('answers null for an article the index does not hold', async () => {
+    const item = firstValueFrom(service.getArticleIndexItem('about/news', 'nope'));
+    httpTesting.expectOne((r) => r.url.endsWith('/about/news/index.json')).flush({ articles: [] });
+    await expect(item).resolves.toBeNull();
+  });
+});
+
 describe('ContentService asks the server, not a saved copy', () => {
   // A content file keeps its name when it is edited. Served for a while as
   // cacheable for a year, a rewritten documentation page stayed old in every
