@@ -17,7 +17,9 @@
 
     @if (split(); as parts) {
       <ul class="legend">
-        <li><span class="key part inferred-part"></span>Inferred from human</li>
+        <li>
+          <span class="key part inferred-part"></span>Inferred from human (for <i>Homo sapiens</i>, from other species)
+        </li>
         <li><span class="key part curated-part"></span>Curated in this species</li>
         @if (parts.inferableText) {
           <li><span class="key mark-key"></span>Human reactions eligible for inference</li>

@@ -71,6 +71,20 @@ describe('the files the chart and the range sentence share', () => {
     expect(await second).toEqual(await first);
   });
 
+  it('asks again for a report that arrived but could not be read', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const http = TestBed.inject(HttpClient);
+    const unread = loadInferenceReport(http, FOLDER);
+    TestBed.inject(HttpTestingController).expectOne(URL).flush('<html>a proxy error</html>');
+    expect(await unread).toBeNull();
+    const again = loadInferenceReport(http, FOLDER);
+    TestBed.inject(HttpTestingController)
+      .expectOne(URL)
+      .flush('hsap to mmus:\t8939 out of 11170 eligible reactions (80.03%)\n');
+    expect(await again).toEqual(new Map([['Mus musculus', 11170]]));
+    warn.mockRestore();
+  });
+
   it('asks again after a failure, so "Try again" can work', async () => {
     const http = TestBed.inject(HttpClient);
     const failed = loadSpeciesCounts(http, FOLDER);

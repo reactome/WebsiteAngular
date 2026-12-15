@@ -218,6 +218,13 @@ describe('the percentage of eligible reactions', () => {
     expect(chicken && percentOfEligible(chicken, report)).toBe((100 * 7201) / 9000);
   });
 
+  it('is undefined rather than over 100% when the file claims more inferred than eligible', () => {
+    const fewer = parseInferenceReport(
+      'hsap to mmus:\t100 out of 100 eligible reactions (100.00%)'
+    );
+    expect(mouse && percentOfEligible(mouse, fewer)).toBeUndefined();
+  });
+
   it('is undefined for human, without a report, without a line, or without the breakdown', () => {
     expect(human && percentOfEligible(human, report)).toBeUndefined();
     expect(mouse && percentOfEligible(mouse, null)).toBeUndefined();
@@ -339,14 +346,14 @@ describe('inferredRange, the sentence on the inferred-events page (#1384)', () =
     });
   });
 
-  it('falls back to the percentage of the most reactions without the report or the breakdown', () => {
-    const most = {
-      highest: { species: 'Mus musculus', percent: (100 * 10538) / 16503 },
-      lowest: { species: 'Gallus gallus', percent: (100 * 7408) / 16503 },
-    };
-    expect(inferredRange(parseStatsTsv(SPLIT_TSV), null)).toEqual(most);
-    expect(inferredRange(parseStatsTsv(SPLIT_TSV))).toEqual(most);
+  it('names no figure with the breakdown but no report, as the page shows none', () => {
+    expect(inferredRange(parseStatsTsv(SPLIT_TSV), null)).toBeUndefined();
+    expect(inferredRange(parseStatsTsv(SPLIT_TSV))).toBeUndefined();
+  });
+
+  it('falls back to the percentage of the most reactions without the breakdown', () => {
     const oldRows = parseStatsTsv(TSV);
+    expect(inferredRange(oldRows)?.highest.percent).toBeGreaterThan(0);
     expect(inferredRange(oldRows, parseInferenceReport(REPORT))).toEqual(inferredRange(oldRows));
   });
 

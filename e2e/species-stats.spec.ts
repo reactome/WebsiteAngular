@@ -295,7 +295,7 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     await expect(chart.locator('.row .stack')).toHaveCount(15);
     await expect(chart.locator('.row.human .mark')).toHaveCount(1);
     await expect(stats(page).locator('.legend li')).toHaveText([
-      'Inferred from human',
+      'Inferred from human (for Homo sapiens, from other species)',
       'Curated in this species',
       'Human reactions eligible for inference',
     ]);
@@ -310,7 +310,11 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     const rows = table.locator('tbody tr');
     await expect(rows.first()).toContainText('Homo sapiens');
     await expect(rows.first()).toContainText('16,503 reactions · 11,170 eligible for inference');
-    await expect(rows.first().locator('td')).toHaveText(['2,477', '13,710', 'Reference']);
+    await expect(rows.first().locator('td')).toHaveText([
+      /^2,477\s*from other species$/,
+      '13,710',
+      'Reference',
+    ]);
     // 8,939 ÷ mouse's own 11,170 eligible; a species the report does not name has none.
     await expect(rows.nth(1).locator('td')).toHaveText(['8,939', '0', '80.0%']);
     await expect(rows.filter({ hasText: 'Gallus gallus' }).locator('td')).toHaveText([

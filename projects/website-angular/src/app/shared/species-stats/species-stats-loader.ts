@@ -39,9 +39,21 @@ function keptText(http: HttpClient, url: string): Promise<string> {
   return asked;
 }
 
+/** Lets a file go that arrived but could not be read, so "Try again" asks again. */
+function forget(http: HttpClient, url: string): void {
+  kept.get(http)?.delete(url);
+}
+
 /** A release's species rows, in the file's order, without the tree. */
 export async function loadSpeciesCounts(http: HttpClient, folder: string) {
-  return parseStatsTsv(await keptText(http, `${folder}/ordered_release_stats.tsv`));
+  const url = `${folder}/ordered_release_stats.tsv`;
+  const text = await keptText(http, url);
+  try {
+    return parseStatsTsv(text);
+  } catch (error) {
+    forget(http, url);
+    throw error;
+  }
 }
 
 /**
@@ -89,7 +101,10 @@ export async function loadInferenceReport(
   const url = `${folder}/report_ortho_inference.txt`;
   try {
     const report = parseInferenceReport(await keptText(http, url));
-    if (!report) console.warn(`No readable line in the inference report at ${url}`);
+    if (!report) {
+      forget(http, url);
+      console.warn(`No readable line in the inference report at ${url}`);
+    }
     return report;
   } catch (error) {
     console.warn(`No usable inference report at ${url}`, error);

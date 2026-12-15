@@ -226,6 +226,9 @@ export function inferredRange(
   rows: readonly SpeciesCounts[],
   report: InferenceReport | null = null
 ): { highest: RangeEnd; lowest: RangeEnd } | undefined {
+  // With the inferred/curated counts but no report, the page shows no
+  // percentage, so the sentence names none either: its own words stay.
+  if (hasBreakdown(rows) && !report) return undefined;
   const percents = eligibleShown(rows, report)
     ? rows.map((row) => percentOfEligible(row, report))
     : percentOfMostReactions(rows);
@@ -314,7 +317,11 @@ export function percentOfEligible(
 ): number | undefined {
   // The report names only the species inferred to, never human.
   const eligible = report?.get(row.species);
-  return row.breakdown && eligible ? (100 * row.breakdown.inferred) / eligible : undefined;
+  // A statistics file and a report from different points of the release
+  // could claim more inferred than eligible: no percentage rather than 101%.
+  return row.breakdown && eligible && row.breakdown.inferred <= eligible
+    ? (100 * row.breakdown.inferred) / eligible
+    : undefined;
 }
 
 /**

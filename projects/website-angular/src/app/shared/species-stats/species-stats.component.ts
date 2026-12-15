@@ -117,30 +117,24 @@ export class SpeciesStatsComponent {
   protected readonly columns = COLUMNS;
 
   private readonly release = resource({
-    loader: async () => {
+    params: () => ({ view: this.view() }),
+    loader: async ({ params }) => {
       const [release, base] = await Promise.all([
         this.statsService.getVersion(),
         this.statsService.getDownloadBaseUrl(),
       ]);
       const folder = `${base}/${release}/stats`;
-      return { release, folder, stats: await loadSpeciesStats(this.http, folder) };
+      const stats = await loadSpeciesStats(this.http, folder);
+      // The inferred-events chart's percentages of eligible reactions: asked
+      // for only when the statistics file has the inferred/curated counts, and
+      // in the same load, so the chart is drawn once and does not jump when it
+      // arrives; null when the release has none or it is unreadable.
+      const report =
+        params.view === 'inferred' && hasBreakdown(stats.rows)
+          ? await loadInferenceReport(this.http, folder)
+          : null;
+      return { release, folder, stats, report };
     },
-  });
-
-  /**
-   * The release's inference report, for the inferred-events chart's
-   * percentages of eligible reactions: asked for only when the statistics
-   * file has the inferred/curated counts, and after it, so the chart is
-   * never held up by it; null when the release has none or it is unreadable.
-   */
-  private readonly inference = resource({
-    params: () => {
-      const data = this.data();
-      return data && this.view() === 'inferred' && hasBreakdown(data.stats.rows)
-        ? data.folder
-        : undefined;
-    },
-    loader: ({ params }) => loadInferenceReport(this.http, params),
   });
 
   protected readonly waited = stillWaiting(() => this.release.isLoading());
@@ -193,7 +187,7 @@ export class SpeciesStatsComponent {
   protected readonly split = computed(() => {
     const data = this.data();
     if (!data || this.view() !== 'inferred' || !hasBreakdown(data.stats.rows)) return null;
-    const report = this.inference.hasValue() ? this.inference.value() : null;
+    const report = data.report;
     const eligible = eligibleRange(report);
     const inferable = eligible?.most;
     const none = { inferred: 0, curated: 0 };
@@ -254,7 +248,7 @@ export class SpeciesStatsComponent {
       const percents = split.percents
         ? ' Beside each other species, the percentage of its eligible human reactions that were inferred.'
         : '';
-      return `Stacked bar chart: human reactions inferred in each of ${species} species, and the reactions curated in that species, on one scale of reactions${order}. Homo sapiens is first, as the reference${mark}.${percents} The numbers are in the table that follows.`;
+      return `Stacked bar chart: human reactions inferred in each of ${species - 1} other species, and the reactions curated in each species, on one scale of reactions${order}. Homo sapiens is first, as the reference: its inferred part is its reactions inferred from other species${mark}.${percents} The numbers are in the table that follows.`;
     }
     return this.view() === 'inferred'
       ? `Bar chart: the percentage of human reactions inferred for each of ${species} species${order}. The numbers are in the table that follows.`
