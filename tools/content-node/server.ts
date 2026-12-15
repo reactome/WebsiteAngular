@@ -311,13 +311,16 @@ export function writeResult(response: Written, result: Answer) {
  * afresh each time, a tenth of the service's time under load. Keyed by the
  * text, as handlers hand the same kept text back in a new answer each time;
  * only large ones, where the work is worth keeping, and the most recently sent
- * first, within a bound.
+ * first, within a bound that counts the text kept as the key as well as its
+ * bytes (a text's length is at least its share of memory).
  */
 const KEPT_FROM = 64 * 1024;
 const KEPT_UP_TO = 32 * 1024 * 1024;
 /** A text's bytes, and the ETag Express gave them once sent. */
 interface Kept {
   bytes: Buffer;
+  /** What keeping it costs: its bytes and its text's length. */
+  size: number;
   etag?: string | number | string[] | undefined;
 }
 const kept = new Map<string, Kept>();
@@ -331,14 +334,15 @@ function keptFor(text: string): Kept {
     kept.set(text, known);
     return known;
   }
-  const made: Kept = { bytes: Buffer.from(text, 'utf8') };
-  if (made.bytes.length > KEPT_UP_TO) return made;
+  const bytes = Buffer.from(text, 'utf8');
+  const made: Kept = { bytes, size: bytes.length + text.length };
+  if (made.size > KEPT_UP_TO) return made;
   kept.set(text, made);
-  keptBytes += made.bytes.length;
-  for (const [oldest, { bytes }] of kept) {
+  keptBytes += made.size;
+  for (const [oldest, { size }] of kept) {
     if (keptBytes <= KEPT_UP_TO) break;
     kept.delete(oldest);
-    keptBytes -= bytes.length;
+    keptBytes -= size;
   }
   return made;
 }
