@@ -8,16 +8,16 @@ public site). Values are HTML-escaped where they are inserted.
 
 ## The head, by kind of address
 
-| Address                                                       | `<title>`                                         | description                                                                         | picture                                               | canonical                                                 |
-| ------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- | --------------------------------------------------------- |
-| `/`                                                           | `Reactome Pathway Knowledgebase`                  | the site's description (below)                                                      | default card                                          | `ORIGIN/`                                                 |
-| a content page (`/about/…`, `/documentation/…`, news, …)      | `pageTitle(title, section)`, as the tab shows now | the page's `description` frontmatter if any, else its first paragraph as plain text | default card                                          | `ORIGIN/<path>`, no trailing slash, legacy paths resolved |
-| a route with a fixed `title` (`/download-data`, `/idg`, …)    | `pageTitle(route title)`                          | the site's description                                                              | default card                                          | `ORIGIN/<path>`                                           |
-| `/content/detail/<stId>` (event, entity)                      | `pageTitle("<displayName> (<stId>)")`             | the summation, plain text, cut at a word at about 160 characters                    | the diagram card for a pathway with one; else default | `ORIGIN/content/detail/<stId>`                            |
-| `/content/detail/<dbId>` or a legacy form                     | as for its stable id                              | as for its stable id                                                                | as for its stable id                                  | the stable id's address (constitution IV)                 |
-| `/PathwayBrowser/<stId>` (query ignored)                      | `pageTitle(displayName, "Pathway Browser")`       | as the detail page                                                                  | as the detail page                                    | `ORIGIN/PathwayBrowser/<stId>`                            |
-| `/content/query?q=…`, `/PathwayBrowser` without an id, others | the route's title or the site's                   | the site's description                                                              | default card                                          | the path without the query                                |
-| an address that is not a page                                 | `pageTitle("Page not found")`                     | none                                                                                | none                                                  | none; status 404, `noindex`                               |
+| Address                                                       | `<title>`                                         | description                                                                         | picture                                                   | canonical                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------- | --------------------------------------------------------- |
+| `/`                                                           | `Reactome Pathway Knowledgebase`                  | the site's description (below)                                                      | default card                                              | `ORIGIN/`                                                 |
+| a content page (`/about/…`, `/documentation/…`, news, …)      | `pageTitle(title, section)`, as the tab shows now | the page's `description` frontmatter if any, else its first paragraph as plain text | default card                                              | `ORIGIN/<path>`, no trailing slash, legacy paths resolved |
+| a route with a fixed `title` (`/download-data`, `/idg`, …)    | `pageTitle(route title)`                          | the site's description                                                              | default card                                              | `ORIGIN/<path>`                                           |
+| `/content/detail/<stId>` (event, entity)                      | `pageTitle("<displayName> (<stId>)")`             | the summation, plain text, cut at a word at about 160 characters                    | the pathway's card (below) where it has one; else default | `ORIGIN/content/detail/<stId>`                            |
+| `/content/detail/<dbId>` or a legacy form                     | as for its stable id                              | as for its stable id                                                                | as for its stable id                                      | the stable id's address (constitution IV)                 |
+| `/PathwayBrowser/<stId>` (query ignored)                      | `pageTitle(displayName, "Pathway Browser")`       | as the detail page                                                                  | as the detail page                                        | `ORIGIN/PathwayBrowser/<stId>`                            |
+| `/content/query?q=…`, `/PathwayBrowser` without an id, others | the route's title or the site's                   | the site's description                                                              | default card                                              | the path without the query                                |
+| an address that is not a page                                 | `pageTitle("Page not found")`                     | none                                                                                | none                                                      | none; status 404, `noindex`                               |
 
 `pageTitle` is `projects/website-angular/src/utils/page-title.ts`'s, so the
 server and the tab never disagree. The site's description is one sentence, kept
@@ -42,6 +42,7 @@ in one place, read by both the server and the site:
 <meta property="og:image" content="…" />
 <!-- absolute; PNG or JPEG -->
 <meta property="og:image:width" content="1200" />
+<!-- width and height: where the card's size is known -->
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="…" />
 <meta name="twitter:card" content="summary_large_image" />
@@ -59,10 +60,18 @@ the Open Graph tags when its own are missing.
 - **Default card**: `assets/share/reactome-card.png`, 1200 × 630, the Reactome
   logo on the site's background, made by a script from the committed logo files
   (as spec 036's icons are).
-- **A pathway's card**: a PNG of the pathway's diagram, or a JPEG of its
-  illustration, at most 1200 px on the longer side, from the source research R8 settles. Link-card readers do not
-  read SVG, and give up within a few seconds, so the picture must already exist
-  or come back quickly.
+- **A pathway's card**: a JPEG of its illustration where it has one
+  (`hasEHLD`), `ORIGIN/RenderService/render/<stId>.jpeg?maxSize=1200`, 1200 × 750;
+  else a PNG of its diagram (`hasDiagram`),
+  `ORIGIN/RenderService/render/<stId>.png?maxSize=1200`, at most 1200 px on the
+  longer side, its size left out (`og:image:width` and `og:image:height` are not
+  written: it follows the layout); else the default card. Both read from the
+  content service's answer the head already waits for; the picture itself is
+  only named, never waited on (research R8). Link-card readers do not read SVG,
+  and give up within a few seconds, so the render service sends exactly these
+  addresses `public, max-age=3600, s-maxage=31536000`, kept at the edge until
+  the release purge, and every other figure `private, no-cache`
+  (`tools/render/params.ts`, `figureCacheControl`).
 
 ## Structured description (Bioschemas, research R7)
 

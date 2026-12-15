@@ -41,6 +41,7 @@ import {
   cutAtWord,
   defaultCard,
   headTags,
+  objectCard,
   pageTitle,
   summaryOf,
   type Card,
@@ -79,6 +80,7 @@ export interface Head {
 export interface ObjectRecord extends DescribedObject {
   dbId: number;
   hasDiagram: boolean;
+  hasEHLD: boolean;
   citations: string[];
 }
 
@@ -214,9 +216,9 @@ const PATHWAY_BROWSER_RENDER = /^\/PathwayBrowser\/render(?:\/[^/]+)?$/;
 /** What the detail pages and the Pathway Browser accept as an object's id. */
 const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 
-/** The site's default card, which T020 replaces for a pathway with a picture of its own. */
-function cardFor(origin: string, _object?: ObjectRecord): Card {
-  return defaultCard(origin);
+/** An object's card: a pathway's picture of its own where it has one (T020), else the default. */
+function cardFor(origin: string, object?: ObjectRecord): Card {
+  return object ? objectCard(origin, object) : defaultCard(origin);
 }
 
 interface IndexedPage {
@@ -312,6 +314,7 @@ export function objectRecord(answer: QueryAnswer): ObjectRecord {
     displayName: answer.displayName,
     schemaClass: answer.schemaClass,
     hasDiagram: 'hasDiagram' in answer && answer.hasDiagram === true,
+    hasEHLD: 'hasEHLD' in answer && answer.hasEHLD === true,
     citations: [],
   };
   if ('stId' in answer && typeof answer.stId === 'string') record.stId = answer.stId;

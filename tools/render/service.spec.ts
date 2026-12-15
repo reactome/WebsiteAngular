@@ -254,6 +254,37 @@ describe('the cache key', () => {
   });
 });
 
+describe("a figure's caching label (spec 038 T020)", () => {
+  // Answered before anything is drawn: the ETag is the cache key, so a
+  // conditional request for the figure is a 304 with no browser or network.
+  const card = {
+    pathway: 'R-HSA-69620',
+    format: 'png',
+    token: '',
+    scale: 2,
+    subpathways: true,
+    delay: 1000,
+    maxSize: 1200,
+    dark: false,
+    select: '',
+    layout: '',
+    highlight: '',
+  };
+
+  it("keeps a pathway's card at the edge, and every other figure private", async () => {
+    const asked = async (query: string, key: object) => {
+      const response = await fetch(`${base}/render/R-HSA-69620.png${query}`, {
+        headers: { 'If-None-Match': `"${cacheKey({ ...card, ...key })}"` },
+      });
+      expect(response.status, query).toBe(304);
+      return response.headers.get('Cache-Control');
+    };
+    expect(await asked('?maxSize=1200', {})).toBe('public, max-age=3600, s-maxage=31536000');
+    expect(await asked('', { maxSize: 0 })).toBe('private, no-cache');
+    expect(await asked('?maxSize=1200&scale=1', { scale: 1 })).toBe('private, no-cache');
+  });
+});
+
 describe('the request handler runs at all', () => {
   it('refuses a name that is not an identifier before anything is asked of the content service', async () => {
     // Express decodes the name: %2F and %3F would reach the content service's

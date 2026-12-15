@@ -118,8 +118,9 @@ export function cutAtWord(text: string, max = DESCRIPTION_LENGTH): string {
 /** A link card's picture. */
 export interface Card {
   url: string;
-  width: number;
-  height: number;
+  /** Its size, where known before it is drawn: a diagram's follows its layout. */
+  width?: number;
+  height?: number;
   alt: string;
 }
 
@@ -129,6 +130,43 @@ const DEFAULT_CARD_PATH = '/assets/share/reactome-card.png';
 /** The site's default card, at `origin`. */
 export function defaultCard(origin: string): Card {
   return { url: origin + DEFAULT_CARD_PATH, width: 1200, height: 630, alt: 'The Reactome logo' };
+}
+
+/** A pathway's card's longest side, in pixels (research R8). */
+const CARD_SIZE = 1200;
+
+/** What an object's card is chosen by, as the content service answers it. */
+export interface Pictured {
+  stId?: string | undefined;
+  displayName: string;
+  hasDiagram?: boolean | undefined;
+  hasEHLD?: boolean | undefined;
+}
+
+/**
+ * An object's card (FR-011, T020): a pathway's illustration as JPEG, or its
+ * diagram as PNG, drawn by the render service at most CARD_SIZE on the longer
+ * side; the default card for anything with neither. Only named: the head never
+ * waits on the picture. An illustration is drawn in the render page's 1600 ×
+ * 1000 box, so its card's size is known; a diagram's follows its layout.
+ */
+export function objectCard(origin: string, object: Pictured): Card {
+  const { stId, displayName } = object;
+  if (stId && /^R-[A-Z]{3}-\d+$/.test(stId)) {
+    const render = `${origin}/RenderService/render/${stId}`;
+    if (object.hasEHLD) {
+      return {
+        url: `${render}.jpeg?maxSize=${CARD_SIZE}`,
+        width: CARD_SIZE,
+        height: (CARD_SIZE * 1000) / 1600,
+        alt: `The illustration of ${displayName}`,
+      };
+    }
+    if (object.hasDiagram) {
+      return { url: `${render}.png?maxSize=${CARD_SIZE}`, alt: `The diagram of ${displayName}` };
+    }
+  }
+  return defaultCard(origin);
 }
 
 /** What a page's head says, before it is written as tags (contracts/head.md). */
@@ -177,8 +215,10 @@ export function headTags(head: HeadParts): HeadTag[] {
   if (head.canonical) meta('property', 'og:url', head.canonical);
   if (head.image) {
     meta('property', 'og:image', head.image.url);
-    meta('property', 'og:image:width', String(head.image.width));
-    meta('property', 'og:image:height', String(head.image.height));
+    if (head.image.width && head.image.height) {
+      meta('property', 'og:image:width', String(head.image.width));
+      meta('property', 'og:image:height', String(head.image.height));
+    }
     meta('property', 'og:image:alt', head.image.alt);
   }
   meta('name', 'twitter:card', 'summary_large_image');

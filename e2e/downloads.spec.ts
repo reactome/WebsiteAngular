@@ -896,6 +896,41 @@ test.describe('The render page, without the render service', () => {
     expect(state.groups, 'the tree drawn is the pathways, not an empty one').toBeGreaterThan(0);
   });
 
+  // The render service fits a link card's longest side before drawing it, from
+  // the size the page says it draws at (spec 038 T020): a size other than the
+  // picture's would fit the card to the wrong size.
+  for (const [what, id] of [
+    ['a diagram', DIAGRAM],
+    ['an illustration', ILLUSTRATION],
+  ] as const) {
+    test(`says the size it draws ${what} at`, async ({ page }) => {
+      await page.goto(`/PathwayBrowser/render/${id}`);
+      await expect(page.locator('cr-render[data-render-ready="true"]')).toHaveCount(1, {
+        timeout: 120_000,
+      });
+      const { said, drawn } = await page.evaluate(async () => {
+        const api = (
+          window as unknown as {
+            __renderExport: {
+              size: () => { width: number; height: number } | null;
+              png: (scale: number) => Promise<string>;
+            };
+          }
+        ).__renderExport;
+        const image = new Image();
+        image.src = await api.png(0.5);
+        await image.decode();
+        return { said: api.size(), drawn: [image.naturalWidth, image.naturalHeight] };
+      });
+      expect(said, 'the page says a size').not.toBeNull();
+      const [width = 0, height = 0] = drawn;
+      expect(Math.abs(width - (said?.width ?? 0) * 0.5), `width ${width}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(height - (said?.height ?? 0) * 0.5), `height ${height}`).toBeLessThanOrEqual(
+        1
+      );
+    });
+  }
+
   // A highlight was marked only when the figure was taken, before the diagram
   // had redrawn its lines selected: each highlighted line ended where an
   // unselected one ends, and on a held page, quicker to draw, sometimes

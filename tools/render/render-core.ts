@@ -312,7 +312,9 @@ export async function render(
         'utf8'
       );
     } else if (format === 'png' || format === 'jpeg') {
-      bytes = await rasterBytes(page, scale, format);
+      bytes = await fittedRaster(page, scale, maxSize, format);
+      const drawn = maxSize ? rasterSize(bytes) : null;
+      if (drawn) detail.size = drawn.join('x');
     } else if (format === 'pdf') {
       bytes = await pdfFromSvg(page, timeout);
     } else if (format === 'gif') {
@@ -359,6 +361,61 @@ export async function render(
     if (handler) await page.unroute(isDownload, handler);
     if (outside) await page.unroute(outside.matches, outside.answer);
   }
+}
+
+/**
+ * The scale that fits a picture's longest side into `maxSize` pixels: the scale
+ * asked for, or less, never more (spec 038 T020, research R8). `size` is the
+ * picture at scale 1; no `maxSize`, or none known, keeps the scale.
+ */
+export function fitScale(
+  scale: number,
+  maxSize: number,
+  size: { width: number; height: number } | null
+): number {
+  if (!maxSize || !size) return scale;
+  const longest = Math.max(size.width, size.height) * scale;
+  return longest > maxSize ? (scale * maxSize) / longest : scale;
+}
+
+/**
+ * A PNG's or JPEG's width and height, read from its header (PNG's IHDR, JPEG's
+ * first start-of-frame marker); null for bytes that are neither.
+ */
+export function rasterSize(bytes: Buffer): [number, number] | null {
+  if (bytes.length >= 24 && bytes.readUInt32BE(0) === 0x89504e47) {
+    return [bytes.readUInt32BE(16), bytes.readUInt32BE(20)];
+  }
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
+  let at = 2;
+  while (at + 9 < bytes.length) {
+    if (bytes[at] !== 0xff) return null;
+    const marker = bytes[at + 1] as number;
+    // SOF0 to SOF15, but DHT (C4), JPG (C8) and DAC (CC), which are not frames.
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];
+    }
+    at += 2 + bytes.readUInt16BE(at + 2);
+  }
+  return null;
+}
+
+/**
+ * The picture as PNG or JPEG with its longest side at most `maxSize` (0: no
+ * limit), drawn once at its final size where the page can say its size first;
+ * a site built before `size()` is drawn, measured, and drawn again smaller only
+ * if it came out too large.
+ */
+async function fittedRaster(page: Page, scale: number, maxSize: number, format: 'png' | 'jpeg') {
+  if (!maxSize) return await rasterBytes(page, scale, format);
+  const size = await page.evaluate(() => window.__renderExport.size?.() ?? undefined);
+  if (size !== undefined) return await rasterBytes(page, fitScale(scale, maxSize, size), format);
+  const drawn = await rasterBytes(page, scale, format);
+  const measured = rasterSize(drawn);
+  const fit = measured
+    ? fitScale(scale, maxSize, { width: measured[0] / scale, height: measured[1] / scale })
+    : scale;
+  return fit === scale ? drawn : await rasterBytes(page, fit, format);
 }
 
 /** The diagram as raster bytes, decoded from the data URL the page hands back. */

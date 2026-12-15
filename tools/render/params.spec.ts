@@ -18,6 +18,7 @@ import {
   REACTION_CLASSES,
   badEnums,
   bracketed,
+  figureCacheControl,
   canonicalUrl,
   inBounds,
   repeated,
@@ -192,5 +193,29 @@ describe('a parameter given with brackets', () => {
     expect(canonicalUrl('R-HSA-1', 'png', { token: { a: 'x' }, scale: '1' })).toBe(
       '/render/R-HSA-1.png?scale=1'
     );
+  });
+});
+
+describe("a figure's caching label (spec 038 T020)", () => {
+  const card = 'public, max-age=3600, s-maxage=31536000';
+  it("keeps a pathway's card, a PNG or JPEG with maxSize alone, at the edge", () => {
+    expect(figureCacheControl('png', '/render/R-HSA-1.png?maxSize=1200')).toBe(card);
+    expect(figureCacheControl('jpeg', '/render/R-HSA-1.jpeg?maxSize=1200')).toBe(card);
+  });
+
+  it('keeps every other figure private: another format, parameter or spelling', () => {
+    for (const [format, url] of [
+      ['png', '/render/R-HSA-1.png'],
+      ['gif', '/render/R-HSA-1.gif?maxSize=1200'],
+      ['svg', '/render/R-HSA-1.svg?maxSize=1200'],
+      ['png', '/render/R-HSA-1.png?maxSize=1200&scale=1'],
+      ['png', '/render/R-HSA-1.png?scale=1&maxSize=1200'],
+      ['png', '/render/R-HSA-1.png?maxSize=01200'],
+      ['png', '/render/R-HSA-1.png?maxSize=0'],
+      ['png', '/render/R-HSA-1.png?maxSize=9000'],
+      ['png', '/render/R-HSA-1.png?maxSize=1200&token=T'],
+    ] as const) {
+      expect(figureCacheControl(format, url), url).toBe('private, no-cache');
+    }
   });
 });

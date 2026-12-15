@@ -249,7 +249,7 @@ describe('the head, by kind of address (contracts/head.md)', () => {
       'Apoptosis is a distinct form of cell death that is functionally and morphologically ' +
         'different from necrosis. Nuclear chromatin condensation & cytoplasmic…'
     );
-    expect(head.image?.url).toBe(CARD);
+    expect(head.image?.url).toBe(`${ORIGIN}/RenderService/render/R-HSA-109581.png?maxSize=1200`);
     expect(head.status).toBe(200);
   });
 
@@ -319,7 +319,9 @@ describe('the head, by kind of address (contracts/head.md)', () => {
     const { headFor } = source(contentService(PATHWAYS));
     const asked = await headFor('/content/detail/109581', 'http://beta.test.example/');
     expect(asked.canonical).toBe('http://beta.test.example/content/detail/R-HSA-109581');
-    expect(asked.image?.url).toBe('http://beta.test.example/assets/share/reactome-card.png');
+    expect(asked.image?.url).toBe(
+      'http://beta.test.example/RenderService/render/R-HSA-109581.png?maxSize=1200'
+    );
     expect((await headFor('/about/what-is-reactome')).canonical).toBe(
       `${ORIGIN}/about/what-is-reactome`
     );
@@ -452,6 +454,41 @@ describe('the content service, waited on and remembered', () => {
   });
 });
 
+describe("a pathway's own card (FR-011, T020)", () => {
+  const card = async (object: Record<string, unknown>) => {
+    const stub = contentService({ [String(object['stId'])]: { ...PATHWAY, ...object } });
+    const head = await source(stub).headFor(`/content/detail/${String(object['stId'])}`);
+    return { image: head.image, tags: renderHead(head) };
+  };
+
+  it('is its illustration as a JPEG, 1200 × 750, where it has one', async () => {
+    const { image, tags } = await card({ stId: 'R-HSA-1', hasEHLD: true });
+    expect(image).toEqual({
+      url: `${ORIGIN}/RenderService/render/R-HSA-1.jpeg?maxSize=1200`,
+      width: 1200,
+      height: 750,
+      alt: 'The illustration of Apoptosis',
+    });
+    expect(tags).toContain('<meta property="og:image:height" content="750" />');
+  });
+
+  it('is its diagram as a PNG, without a size it cannot know, where it has no illustration', async () => {
+    const { image, tags } = await card({ stId: 'R-HSA-2', hasEHLD: false });
+    expect(image).toEqual({
+      url: `${ORIGIN}/RenderService/render/R-HSA-2.png?maxSize=1200`,
+      alt: 'The diagram of Apoptosis',
+    });
+    expect(tags).toContain(`<meta property="og:image" content="${image?.url ?? ''}" />`);
+    expect(tags).not.toContain('og:image:width');
+  });
+
+  it('is the default card for an object with neither', async () => {
+    expect((await card({ stId: 'R-HSA-3', hasDiagram: false })).image?.url).toBe(CARD);
+    const reaction = { stId: 'R-HSA-4', schemaClass: 'Reaction', className: 'Reaction' };
+    expect((await card({ ...reaction, hasDiagram: undefined })).image?.url).toBe(CARD);
+  });
+});
+
 describe('an object, as the head reads it', () => {
   it("takes its name, species, diagram and literature from the content service's answer", () => {
     expect(objectRecord(PATHWAY)).toEqual({
@@ -462,6 +499,7 @@ describe('an object, as the head reads it', () => {
       speciesName: 'Homo sapiens',
       summary: plainText(SUMMATION),
       hasDiagram: true,
+      hasEHLD: false,
       citations: [
         'https://pubmed.ncbi.nlm.nih.gov/123/',
         'https://doi.org/10.1000/xyz',

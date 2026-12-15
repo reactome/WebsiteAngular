@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { verdict } from './pages.ts';
-import { inAppAddress, render } from './render-core.ts';
+import { fitScale, inAppAddress, rasterSize, render } from './render-core.ts';
 
 // A stand-in page: only what render reaches before the test stops it.
 const stand = (page: object) => page as Page;
@@ -403,5 +403,109 @@ describe('a held page is moved to the address as the app routes it (review of 20
     expect(
       inAppAddress('http://host/site/PathwayBrowser/render/R-HSA-1', 'http://host/site/')
     ).toBe('/PathwayBrowser/render/R-HSA-1');
+  });
+});
+
+describe('a PNG or JPEG fitted to maxSize (spec 038 T020, research R8)', () => {
+  /** A PNG header saying width × height, padded past the size floor. */
+  const png = (width: number, height: number) => {
+    const bytes = Buffer.alloc(6000);
+    bytes.writeUInt32BE(0x89504e47, 0);
+    bytes.writeUInt32BE(width, 16);
+    bytes.writeUInt32BE(height, 20);
+    return bytes;
+  };
+
+  /**
+   * A stand-in page that has drawn a 6000 × 3000 diagram (at scale 1), and
+   * records the scales it is asked to draw at. `sized` is whether it can say
+   * its size first, as a site built before size() cannot.
+   */
+  function drawn(sized: boolean) {
+    const scales: number[] = [];
+    const page = {
+      on() {},
+      off() {},
+      async goto() {},
+      async waitForSelector() {
+        return { async dispose() {} };
+      },
+      async evaluate(fn: () => unknown, arg?: unknown) {
+        if (Array.isArray(arg)) {
+          const at = arg[0] as number;
+          scales.push(at);
+          const bytes = png(Math.floor(6000 * at), Math.floor(3000 * at));
+          return `data:image/png;base64,${bytes.toString('base64')}`;
+        }
+        const code = String(fn);
+        if (code.includes('size')) return sized ? { width: 6000, height: 3000 } : undefined;
+        if (code.includes('__renderNavigate')) return false;
+        return { ready: true, error: null, view: 'diagram' };
+      },
+    };
+    return { page, scales };
+  }
+
+  it('draws once, at the scale that makes the longest side maxSize', async () => {
+    const { page, scales } = drawn(true);
+    const { bytes, state } = await render(stand(page), {
+      base: 'http://site',
+      format: 'png',
+      maxSize: 1200,
+    });
+    expect(scales).toEqual([0.2]);
+    expect(rasterSize(bytes)).toEqual([1200, 600]);
+    expect(state.size).toBe('1200x600');
+  });
+
+  it('draws as before without maxSize, at the scale asked for', async () => {
+    const { page, scales } = drawn(true);
+    await render(stand(page), { base: 'http://site', format: 'jpeg', scale: 1 });
+    expect(scales).toEqual([1]);
+  });
+
+  it('measures and draws again on a site that cannot say its size', async () => {
+    const { page, scales } = drawn(false);
+    const { bytes } = await render(stand(page), {
+      base: 'http://site',
+      format: 'png',
+      maxSize: 1200,
+    });
+    expect(scales).toEqual([2, 0.2]);
+    expect(rasterSize(bytes)).toEqual([1200, 600]);
+  });
+
+  it('never draws larger than asked: a small picture keeps its scale', () => {
+    expect(fitScale(2, 1200, { width: 400, height: 300 })).toBe(2);
+    expect(fitScale(2, 1200, { width: 1600, height: 1000 })).toBe(0.75);
+    expect(fitScale(2, 1200, { width: 500, height: 1500 })).toBe(0.8);
+    expect(fitScale(2, 0, { width: 6000, height: 3000 })).toBe(2);
+    expect(fitScale(2, 1200, null)).toBe(2);
+  });
+
+  it("reads a PNG's and a JPEG's size from their headers", () => {
+    expect(rasterSize(png(1200, 750))).toEqual([1200, 750]);
+    // SOI, an APP0 segment of 16 bytes, then SOF0: precision, height, width.
+    const jpeg = Buffer.from([
+      0xff,
+      0xd8,
+      0xff,
+      0xe0,
+      0x00,
+      0x10,
+      ...Array<number>(14).fill(0),
+      0xff,
+      0xc0,
+      0x00,
+      0x11,
+      0x08,
+      0x02,
+      0xee,
+      0x04,
+      0xb0,
+      ...Array<number>(12).fill(0),
+    ]);
+    expect(rasterSize(jpeg)).toEqual([1200, 750]);
+    expect(rasterSize(Buffer.from('<svg/>'))).toBeNull();
   });
 });

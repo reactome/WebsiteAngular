@@ -9,8 +9,10 @@ import {
   SITE_DESCRIPTION,
   defaultCard,
   headTags,
+  objectCard,
   summaryOf,
   type HeadParts,
+  type Pictured,
   type HeadTag,
 } from './site-text';
 import {
@@ -50,6 +52,8 @@ export interface PageHeadFields {
   describe?: Describe | undefined;
   /** Whether the description names the release (a pathway's): made again when it is known. */
   versioned?: boolean | undefined;
+  /** The object whose card the page shows (T020): a pathway's picture; the default card where not given. */
+  pictured?: Pictured | undefined;
 }
 
 /**
@@ -80,12 +84,28 @@ function describedObject(answer: unknown): DescribedObject | undefined {
  * The head's description of an object's page, for `set`: a pathway's names
  * the release, made again once it is known.
  */
-export function objectDescription(answer: unknown): Pick<PageHeadFields, 'describe' | 'versioned'> {
+export function objectDescription(
+  answer: unknown
+): Pick<PageHeadFields, 'describe' | 'versioned' | 'pictured'> {
   const object = describedObject(answer);
   if (!object) return {};
   return {
     describe: ({ origin, version }) => objectLd(origin, object, version),
     versioned: describesVersion(object.schemaClass),
+    pictured: picturedObject(answer, object),
+  };
+}
+
+/** What the card is chosen by, as the server reads it (head.ts's objectRecord). */
+function picturedObject(answer: unknown, object: DescribedObject): Pictured {
+  const fields: Record<string, unknown> =
+    typeof answer === 'object' && answer !== null ? { ...answer } : {};
+  const { hasDiagram, hasEHLD } = fields;
+  return {
+    stId: object.stId,
+    displayName: object.displayName,
+    hasDiagram: hasDiagram === true,
+    hasEHLD: hasEHLD === true,
   };
 }
 
@@ -160,7 +180,7 @@ export class PageHead {
       title: fields.title,
       description: fields.description || SITE_DESCRIPTION,
       canonical,
-      image: defaultCard(origin),
+      image: fields.pictured ? objectCard(origin, fields.pictured) : defaultCard(origin),
       jsonLd: fields.describe?.(context),
       noindex: false,
       notFound: false,

@@ -101,6 +101,41 @@ describe("the page's head, kept current", () => {
     expect(owned()).toContain(`canonical=${ORIGIN}/about/news`);
   });
 
+  it("shows a pathway's own picture as its card, as the server names it (T020)", () => {
+    const head = TestBed.inject(PageHead);
+    const pathway = {
+      stId: 'R-HSA-109581',
+      displayName: 'Apoptosis',
+      schemaClass: 'Pathway',
+      hasDiagram: true,
+      hasEHLD: true,
+    };
+    const card = () => owned().filter((tag) => tag.startsWith('og:image'));
+    head.set({ title: 'Apoptosis · Reactome', ...objectDescription(pathway) });
+    expect(card()).toEqual(
+      [
+        `og:image=${ORIGIN}/RenderService/render/R-HSA-109581.jpeg?maxSize=1200`,
+        'og:image:alt=The illustration of Apoptosis',
+        'og:image:height=750',
+        'og:image:width=1200',
+      ].sort()
+    );
+    // A diagram's size follows its layout: the illustration's is not left behind.
+    head.set({
+      title: 'Apoptosis · Reactome',
+      ...objectDescription({ ...pathway, hasEHLD: false }),
+    });
+    expect(card()).toEqual(
+      [
+        `og:image=${ORIGIN}/RenderService/render/R-HSA-109581.png?maxSize=1200`,
+        'og:image:alt=The diagram of Apoptosis',
+      ].sort()
+    );
+    const reaction = { stId: 'R-HSA-1', displayName: 'A reaction', schemaClass: 'Reaction' };
+    head.set({ title: 'A reaction · Reactome', ...objectDescription(reaction) });
+    expect(card()).toContain(`og:image=${ORIGIN}/assets/share/reactome-card.png`);
+  });
+
   it('gives no canonical address where the page has none', () => {
     TestBed.inject(PageHead).set({ title: 'Pathway Browser · Reactome', path: null });
     expect(owned().some((tag) => /^(canonical|og:url)=/.test(tag))).toBe(false);
