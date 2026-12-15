@@ -311,7 +311,7 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     await expect(rows.first()).toContainText('Homo sapiens');
     await expect(rows.first()).toContainText('16,503 reactions · 11,170 eligible for inference');
     await expect(rows.first().locator('td')).toHaveText([
-      /^2,477\s*from other species$/,
+      '2,477 from other species',
       '13,710',
       'Reference',
     ]);
