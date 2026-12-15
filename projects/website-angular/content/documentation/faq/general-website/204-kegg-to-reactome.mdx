@@ -5,7 +5,7 @@ category: "documentation"
 
 ##  Is there a mapping file between KEGG and Reactome pathways? 
 
-Reactome does not have a mapping file to KEGG. The best reference for such a comparison is [ComPath](<https://compath.scai.fraunhofer.de/>) (reference [here](<https://pubmed.ncbi.nlm.nih.gov/30564458/>)), however this resource may not be up to date.
+Reactome does not have a mapping file to KEGG. The best reference for such a comparison is [ComPath](<https://web.archive.org/web/20220623072711/https://compath.scai.fraunhofer.de/>) (reference [here](<https://pubmed.ncbi.nlm.nih.gov/30564458/>)), however this resource may not be up to date.
 
 As an alternate approach, users can try the method used to establish links from models in the BioModels database to Reactome. For each model, we took its gene set, ran a gene set enrichment analysis against Reactome using the Reactome API documented [here](</documentation/dev/analysis>), and then added links to the Reactome pathways below a certain p value cutoff. 
 

@@ -90,7 +90,7 @@ OK! You’ve reached this far :) so let’s see how to start using the analysis 
 
 There are two ways to submit your sample of identifiers for analysis. The first method is to POST all the identifiers (or the file containing them). The second involves letting the analysis service know where the sample is by providing its URL. Many types of identifiers that can be submitted, including UniProt, chEBI, Ensembl, miRBase, GenBank/EMBL/DDBJ, RefPep, RefSeq, EntrezGene, OMIM, InterPro, Affymetrix, Agilent, Compound, Illumina, etc. Please get in touch with our [help@reactome.org](<mailto:help@reactome.org>) if your sample identifiers are not supported.
 
-In the following examples we use [curl](<http://curl.haxx.se/docs/manual.html>) to query the analysis service from the command line. They show how to send some gene names (PIK3C2A, PTEN and UNC5B) to be analysed and also how to provide the location of your data via the **url** interface.
+In the following examples we use [curl](<https://curl.se/docs/tutorial.html>) to query the analysis service from the command line. They show how to send some gene names (PIK3C2A, PTEN and UNC5B) to be analysed and also how to provide the location of your data via the **url** interface.
 
 The simplest approach is to send your gene names via POST to the **<https://reactome.org/AnalysisService/identifiers/projection>** method.
     
@@ -135,10 +135,10 @@ Every item in the **pathways** array, contains information about a specific path
 
 #### Pointing to your resource as data provider for the analysis
 
-Let’s suppose that you have some data to be analysed on your server and you want to point Reactome analysis to retrieve it directly. We use [PRIDE](<https://www.ebi.ac.uk/pride>) data for our examples. More specifically we analyse PRIDE data stored in <https://www.ebi.ac.uk/pride/ws/archive/protein/list/assay/27929.acc>. This can be done by using the **/identifiers/url** methods:
+Let’s suppose that you have some data to be analysed on your server and you want to point Reactome analysis to retrieve it directly. The file must be plain text, one identifier per line, at an address the analysis service can reach; here `https://example.org/my-identifiers.txt` stands for yours. This can be done by using the **/identifiers/url** methods:
     
     
-    curl -H "Content-Type: text/plain" -d "https://www.ebi.ac.uk/pride/ws/archive/protein/list/assay/27929.acc" -X POST --url https://reactome.org/AnalysisService/identifiers/url/projection/\?pageSize\=1\&page\=1
+    curl -H "Content-Type: text/plain" -d "https://example.org/my-identifiers.txt" -X POST --url https://reactome.org/AnalysisService/identifiers/url/projection/\?pageSize\=1\&page\=1
 
 Just **POST** ing the **URL** , where the data is, to the **https://reactome.org/AnalysisService/identifiers/url/projection/** method is enough to perform the analysis. The rest of the parameters work exactly as explained above. It is also important to take into account that **URL** s sent to this method can either be **HTTP** or **HTTPS** , if your service uses [secure HTTP](<http://en.wikipedia.org/wiki/HTTPS>), we can deal with it ;).
 
@@ -176,7 +176,7 @@ Figure 3: Example HTML
 
 ![example 01](/uploads/documentation/dev/analysis/example_01.png)
 
-The next step is to write the code that connects to the analysis service and presents the data back to the client. Please note that we will use the **/identifiers/url/projection** method in order to request the analysis of [data](<https://www.ebi.ac.uk/pride/ws/archive/protein/list/assay/27929.acc>) stored in the PRIDE repository.
+The next step is to write the code that connects to the analysis service and presents the data back to the client. Please note that we will use the **/identifiers/url/projection** method in order to request the analysis of a list of identifiers kept at an address of your own (`https://example.org/my-identifiers.txt` below).
 
 HTML: Example with JavaScript code included
     
@@ -191,7 +191,7 @@ HTML: Example with JavaScript code included
     				// The URL of the analysis method
     				var reactomeURI = 'https://reactome.org/AnalysisService/identifiers/url/projection?pageSize=20&page=1';
     				// The URL of our sample to be submitted for analysis
-    				var dataUrl = "http://www.ebi.ac.uk/pride/ws/archive/protein/list/assay/27929.acc";
+    				var dataUrl = "https://example.org/my-identifiers.txt";
     				// Perform the ajax call to the analysis service
     				jQuery.ajax({
     					type: "POST",
