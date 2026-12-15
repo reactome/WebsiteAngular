@@ -318,9 +318,9 @@ public site; 404 for non-pages.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T031 [after] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the head, robots,
+- [x] T031 [after] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the head, robots,
       sitemap and states as **auto** rows naming their specs; the screen-reader walk
-      (quickstart §3, last item) as a once-only walk, not a per-release row.
+      (quickstart §3, last item) as a once-only walk, not a per-release row. (#1393)
 - [ ] T032 [after] The screen-reader walk; anything it finds becomes a task here.
 
 ## Dependencies
