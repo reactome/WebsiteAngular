@@ -99,7 +99,7 @@ describe('ContentService.getArticle', () => {
   it('gives a short article its whole body as its excerpt, with no "..."', async () => {
     const { article, req } = request();
     req.flush({ title: 'Version 63 Released', date: '2017-12-18', body: 'Out now.' });
-    await expect(article).resolves.toMatchObject({ excerpt: 'Out now.' });
+    await expect(article).resolves.toMatchObject({ excerpt: '<p>Out now.</p>\n' });
   });
 
   it('cuts a long article for its excerpt, ending it in "..."', async () => {
@@ -107,7 +107,7 @@ describe('ContentService.getArticle', () => {
     const { article, req } = request();
     req.flush({ title: 'Version 63 Released', date: '2017-12-18', body: words.join(' ') });
     await expect(article).resolves.toMatchObject({
-      excerpt: `${words.slice(0, 50).join(' ')} ...`,
+      excerpt: `<p>${words.slice(0, 50).join(' ')} ...</p>`,
     });
   });
 

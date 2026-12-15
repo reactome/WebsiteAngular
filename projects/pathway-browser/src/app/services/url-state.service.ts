@@ -1,7 +1,7 @@
 import { inject, Signal, signal, WritableSignal } from '@angular/core';
 import type { NavigationExtras, Params } from '@angular/router';
 import { catchError, firstValueFrom, of } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { CONTENT_SERVICE } from '../../environments/environment';
 import type { PaletteName } from './analysis.service';
 import type * as Analysis from '../model/analysis.model';
@@ -294,4 +294,60 @@ export abstract class UrlStateService implements StateValues {
         .pipe(catchError(() => of(dbId + '')))
     );
   }
+
+  /**
+   * The stable id for a bare number in a legacy fragment (`#9987681`): its
+   * object's where it is a dbId the content service knows, else the human
+   * stable id with that number. The news links write a pathway's number so,
+   * and its dbId is that number for every pathway made before stable ids; one
+   * the database does not have ended on `/PathwayBrowser/9987681`, a dbId no
+   * release will know, where `R-HSA-9987681` names what was meant and gets
+   * the "Reactome has no pathway" message. Any other failure keeps the number,
+   * which the browser can still load, as dbIdToStId does: a 404 that is not
+   * the content service's own "no such id" (a proxy's, or its answer for an
+   * object that has no stable id) says nothing of the number.
+   */
+  async legacyNumberToStId(number: number): Promise<string> {
+    return firstValueFrom(
+      this.http
+        .get(`${CONTENT_SERVICE}/data/query/${number}/stId`, { responseType: 'text' })
+        .pipe(
+          catchError((error: unknown) =>
+            of(
+              error instanceof HttpErrorResponse && isNoSuchId(error)
+                ? `R-HSA-${number}`
+                : `${number}`
+            )
+          )
+        )
+    );
+  }
+}
+
+/**
+ * Whether a failed answer is the content service's own "no such id": a 404 in
+ * its JSON envelope with code 404 (as the site's server reads it, specs/038
+ * T021), naming an id it has not found. Its answer for an object with no stable
+ * id is a 404 in the envelope too, but names the attribute instead.
+ */
+function isNoSuchId(error: HttpErrorResponse): boolean {
+  if (error.status !== 404) return false;
+  let body: unknown = error.error;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch {
+      return false;
+    }
+  }
+  if (typeof body !== 'object' || body === null) return false;
+  if (!('code' in body) || body.code !== 404 || !('messages' in body)) return false;
+  const messages: unknown = body.messages;
+  return (
+    Array.isArray(messages) &&
+    messages.some(
+      (m: unknown) =>
+        typeof m === 'string' && /^Ids?: .* ha(?:s|ve) not been found in the System$/.test(m)
+    )
+  );
 }

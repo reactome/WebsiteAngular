@@ -146,10 +146,11 @@ export class RouterUrlStateService extends UrlStateService {
         //
         // Then swap the URL for the stable id, replacing rather than pushing: a
         // dbId is not stable across releases, so it is not a URL to leave a
-        // reader holding, but correcting it is not a step they took.
+        // reader holding, but correcting it is not a step they took. A number
+        // the database does not know is read as a human stable id's.
         go(id);
         if (id && /^\d+$/.test(id)) {
-          void this.dbIdToStId(Number(id)).then((stId) => {
+          void this.legacyNumberToStId(Number(id)).then((stId) => {
             if (stId && stId !== id) {
               void this.navigateTo(stId, {
                 queryParamsHandling: 'preserve',

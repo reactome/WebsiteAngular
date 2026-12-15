@@ -198,4 +198,29 @@ test.describe('the inferred-events page', () => {
     );
     await expect(page.locator('app-page img[src*="reaction_release_stats"]')).toHaveCount(0);
   });
+
+  // The sentence above the table named the range by hand, 81.1% to 8.8%, and
+  // outlived the release it was true of (#1384): it reads the table's ends now.
+  test("names the table's highest and lowest species in its sentence", async ({ page }) => {
+    await page.goto('/documentation/inferred-events');
+    const rows = stats(page).locator('.species-table tbody tr');
+    await expect(rows).toHaveCount(15, { timeout: LOAD });
+    // The table as shown, human left out: species and percentage.
+    const shown = (await rows.all()).map(async (row) => ({
+      species: (await row.locator('th').innerText()).trim(),
+      percent: (await row.locator('td').nth(1).innerText()).trim(),
+    }));
+    const others = (await Promise.all(shown)).filter(({ species }) => species !== 'Homo sapiens');
+    const byPercent = [...others].sort((a, b) => parseFloat(b.percent) - parseFloat(a.percent));
+    const [highest] = byPercent;
+    const lowest = byPercent.at(-1);
+    const sentence = page.locator('app-page reactome-species-range');
+    await expect(sentence).toHaveText(
+      `${highest?.percent} for ${highest?.species} to ${lowest?.percent} for ${lowest?.species}`,
+      { timeout: LOAD }
+    );
+    await expect(sentence.locator('i')).toHaveText([highest?.species ?? '', lowest?.species ?? '']);
+    // And the recorded file's ends, so the table is not merely agreeing with itself.
+    expect([highest?.species, lowest?.species]).toEqual(['Mus musculus', 'Plasmodium falciparum']);
+  });
 });

@@ -166,3 +166,25 @@ export function bracketed(query: Query) {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
   });
 }
+
+/** A figure's label: asked again before it is reused, and never by the edge. */
+const FIGURE_CACHE = 'private, no-cache';
+/** A card's: kept at the edge until the release purge, an hour in a browser (spec 011). */
+const CARD_CACHE = 'public, max-age=3600, s-maxage=31536000';
+
+/**
+ * The caching label on a figure (spec 038 T020, research R8). A pathway's link
+ * card -- a PNG or JPEG asked for with `maxSize` and nothing else, exactly as
+ * the page's head names it -- is the same for everyone for the whole release,
+ * and link readers give up within seconds, so the edge keeps it, as it keeps
+ * the content service's release-fixed answers. Every other figure stays
+ * `private, no-cache`: a download outlived the renderer that drew it when the
+ * edge kept one (service.ts). Only the one spelling, as sent, is public, so
+ * the edge holds at most one card per pathway and size, whatever is asked.
+ */
+export function figureCacheControl(format: string, originalUrl: string) {
+  if (format !== 'png' && format !== 'jpeg') return FIGURE_CACHE;
+  const query = originalUrl.includes('?') ? originalUrl.slice(originalUrl.indexOf('?') + 1) : '';
+  const size = /^maxSize=([1-9]\d*)$/.exec(query)?.[1];
+  return size !== undefined && inBounds('maxSize', size) ? CARD_CACHE : FIGURE_CACHE;
+}

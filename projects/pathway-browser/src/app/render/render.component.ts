@@ -602,6 +602,9 @@ export class RenderComponent {
       // format that silently disappeared on the switch would be a regression
       // nobody asked for.
       jpeg: (scale = 1) => this.exportRaster(scale, 'jpeg'),
+      // What those two draw at scale 1, so the render service can fit a card's
+      // longest side before drawing it, and draw it once (spec 038 T020).
+      size: () => this.rasterSize(),
       // Animation primitives rather than an animation. What an animated format
       // needs is a way to choose a sample and a way to grab what is on screen;
       // deciding frame order, palette and timing is the caller's business, and
@@ -1805,6 +1808,47 @@ export class RenderComponent {
     }
 
     throw new Error('nothing on this page can export SVG');
+  }
+
+  /**
+   * The size `exportRaster` draws at scale 1, read the way each view sizes its
+   * picture: a cytoscape view's elements' box (the viewport's, when the export
+   * is framed on a selection) times the pixel ratio cytoscape multiplies by; an
+   * illustration's rendered box; the genome-wide view's box (its `pixelRatio` is the
+   * scale alone). Null for a view
+   * that cannot export a picture.
+   */
+  private rasterSize(): { width: number; height: number } | null {
+    const ratio = window.devicePixelRatio || 1;
+    const boxOf = (cy: cytoscape.Core, full: boolean) => {
+      if (!full) return { width: cy.width() * ratio, height: cy.height() * ratio };
+      const box = cy.elements().boundingBox();
+      return { width: Math.ceil(box.w) * ratio, height: Math.ceil(box.h) * ratio };
+    };
+
+    const reaction = this.reaction()?.core();
+    if (reaction) return boxOf(reaction, true);
+
+    const { instances } = this.exportableInstances();
+    const [instance] = instances;
+    if (instance) return boxOf(instance, !this.frameSelection(instance));
+
+    const svg = this.illustration();
+    if (svg) {
+      const { width, height } = svg.getBoundingClientRect();
+      return { width: Math.round(width), height: Math.round(height) };
+    }
+
+    const reacfoam = this.reacfoam();
+    if (reacfoam) {
+      const tree = untracked(reacfoam.foamTree);
+      const dataObject = tree.get('dataObject');
+      const geometry = dataObject ? tree.get('geometry', dataObject) : undefined;
+      if (geometry?.boxWidth && geometry.boxHeight) {
+        return { width: geometry.boxWidth, height: geometry.boxHeight };
+      }
+    }
+    return null;
   }
 
   /**

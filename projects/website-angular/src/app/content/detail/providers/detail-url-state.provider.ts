@@ -22,6 +22,7 @@ type NotOnContentPages =
   | 'queryParams'
   | 'ensureStId'
   | 'dbIdToStId'
+  | 'legacyNumberToStId'
   // The Pathway Browser's viewport reads these to keep old tab names working.
   | 'oldToNewTab';
 

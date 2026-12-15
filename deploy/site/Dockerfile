@@ -60,10 +60,17 @@ COPY projects/website-angular/src/scripts/serve-prod.js \
      projects/website-angular/src/scripts/contact-route.js \
      projects/website-angular/src/scripts/human-gate.js \
      ./projects/website-angular/src/scripts/
-# The pages sitemap's module (specs/038 T022), TypeScript that Node runs with
-# its types stripped, and the package file that makes it a module.
+# The pages sitemap's module (specs/038 T022) and the pages' head (T016, T017),
+# TypeScript that Node runs with its types stripped, the package file that
+# makes them modules, and what the head imports from the site: its words and
+# its structured data (T019). The head's other import, the API contract, is of
+# types alone, which Node strips. image-files.spec.ts walks what the server
+# loads and fails on a file missing here.
 COPY tools/package.json ./tools/
-COPY tools/site-head/sitemap.ts ./tools/site-head/
+COPY tools/site-head/sitemap.ts tools/site-head/head.ts ./tools/site-head/
+COPY projects/website-angular/src/utils/site-text.ts \
+     projects/website-angular/src/utils/structured-data.ts \
+     ./projects/website-angular/src/utils/
 COPY --from=build /app/dist/reactome/browser ./dist/reactome/browser
 COPY --from=build /app/dist/reactome-diagram/browser ./dist/reactome-diagram/browser
 USER node

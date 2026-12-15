@@ -56,7 +56,7 @@
  * highlight=<stId>,<stId>...,
  * layout=reaction,
  * and delay and
- * maxSize for GIF.
+ * maxSize for GIF, PNG and JPEG (the longest side, in pixels).
  */
 import express, { type Request, type Response } from 'express';
 import {
@@ -67,6 +67,7 @@ import {
   badEnums,
   bracketed,
   canonicalUrl,
+  figureCacheControl,
   inBounds,
   repeated,
 } from './params.ts';
@@ -418,6 +419,9 @@ function cacheKey({
         highlight,
         // Only when set, so every figure cached before it keeps its key.
         ...(species ? [species] : []),
+        // A PNG or JPEG with maxSize was drawn at full size until spec 038
+        // T020 fitted it: one cached before is not the fitted picture.
+        ...(maxSize && (format === 'png' || format === 'jpeg') ? ['fitted'] : []),
         // Where the page's files came from: a figure drawn from the download
         // site is not served as one drawn from a release's own files, nor the
         // reverse. Only when set, as above.
@@ -696,8 +700,13 @@ app.disable('x-powered-by');
 app.set('query parser', 'extended');
 
 /** A refusal, or a failure, as the contract has it. */
+/**
+ * A refusal, kept by nobody: an error is never a figure's answer to reuse, and
+ * a card's address that failed must not be held at the edge as its card
+ * (spec 038 T020).
+ */
 const refuse = (res: Response, status: number, body: RenderRefusal) =>
-  res.status(status).json(body);
+  res.status(status).setHeader('Cache-Control', 'no-store').json(body);
 
 app.get('/health', (_req, res) => {
   // So `site` says the site's build within a minute of it changing, figures
@@ -863,9 +872,13 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
   // validator -- and answering here means a repeat download costs a round trip
   // rather than a render.
   const etag = `"${cacheKey(params)}"`;
+  // A 304 says what the answer it stands for would have: the edge and a
+  // browser refresh a card's lifetime from it.
+  const cacheControl = figureCacheControl(format, req.originalUrl);
   if (req.headers['if-none-match'] === etag) {
     stats.served++;
     res.setHeader('ETag', etag);
+    res.setHeader('Cache-Control', cacheControl);
     return res.status(304).end();
   }
 
@@ -887,7 +900,11 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
     // after the full-size fix had shipped. The alternative was stamping a
     // version into every figure's URL, which worked and which nobody should have
     // to remember to bump.
-    res.setHeader('Cache-Control', 'private, no-cache');
+    //
+    // A pathway's link card is the exception (figureCacheControl): kept at the
+    // edge for the release, so a link reader is answered there, not held to
+    // `render_rate` or a cold render (spec 038 T020).
+    res.setHeader('Cache-Control', cacheControl);
     // A figure is public and read-only, and anyone can already ask for one
     // through the site -- CORS decides whether a *browser* may read the
     // response, not who may ask. Without it, a deployment served from a

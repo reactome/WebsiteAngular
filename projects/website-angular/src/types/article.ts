@@ -22,6 +22,10 @@ export interface Article extends ArticleIndexItem {
    * whole, in place of the article's opening (#1365). Absent on most articles.
    */
   summary?: string;
+  /** Its `description` frontmatter, which its head describes it by (T018). */
+  description?: string;
+  /** Its `date` frontmatter as written, which its structured description names (T019). */
+  published?: string;
   body: string;
 }
 
