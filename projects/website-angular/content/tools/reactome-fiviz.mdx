@@ -139,7 +139,7 @@ Pathway in the FI Network View
 
 Pathway Enrichment Results
 
-  3. **Perform GSEA analysis** : Gene Set Enrichment Analysis ([GSEA](<http://software.broadinstitute.org/gsea/index.jsp>)) is a rank-based pathway enrichment analysis approach, widely used in pathway-based data analysis. ReactomeFIViz provides support to perform GSEA analysis for Reactome pathways using a gene score file. Gene score may be t-score from differential gene expression analysis or other type of scores that can be ranked. To perform the GSEA pathway enrichment analysis, you need to provide a tab-delimited text file containing two columns: the first for gene symbols (human only) and the second for gene scores. The first row is reserved for the column headers, and will not be imported for analysis. To perform GSEA analysis, use popup menu "Perform GSEA Analysis" in the pathway tree to bring up the GSEA configuration dialog, where you can enter the gene score file and choose the minimum and maximum size of pathways along with the permutation number. 
+  3. **Perform GSEA analysis** : Gene Set Enrichment Analysis ([GSEA](<https://www.gsea-msigdb.org/gsea/index.jsp>)) is a rank-based pathway enrichment analysis approach, widely used in pathway-based data analysis. ReactomeFIViz provides support to perform GSEA analysis for Reactome pathways using a gene score file. Gene score may be t-score from differential gene expression analysis or other type of scores that can be ranked. To perform the GSEA pathway enrichment analysis, you need to provide a tab-delimited text file containing two columns: the first for gene symbols (human only) and the second for gene scores. The first row is reserved for the column headers, and will not be imported for analysis. To perform GSEA analysis, use popup menu "Perform GSEA Analysis" in the pathway tree to bring up the GSEA configuration dialog, where you can enter the gene score file and choose the minimum and maximum size of pathways along with the permutation number. 
 
 ![Perform GSEA Analysis](/uploads/tools/reactome-fiviz/PerformGSEAAnalysis.png)
 
@@ -149,7 +149,7 @@ Perform GSEA Analysis
 
 Configure GSEA Analysis
 
-The GSEA analysis results are displayed in the table labeled as "Reactome GSEA Analysis" in Cytoscape Table Panel. Pathways subject to GSEA analysis in the pathway tree are highlighted based on FDR values as in the gene set-based pathway enrichment analysis (See above). For details about the meanings of columns shown in the results table, please consult the original GSEA document: [GSEA Document](<http://software.broadinstitute.org/cancer/software/gsea/wiki/index.php/Main_Page>).
+The GSEA analysis results are displayed in the table labeled as "Reactome GSEA Analysis" in Cytoscape Table Panel. Pathways subject to GSEA analysis in the pathway tree are highlighted based on FDR values as in the gene set-based pathway enrichment analysis (See above). For details about the meanings of columns shown in the results table, please consult the original GSEA document: [GSEA Document](<https://docs.gsea-msigdb.org/>).
 
 ![GSEA Analysis Results](/uploads/tools/reactome-fiviz/GSEAAnalysisResults.png)
 
@@ -251,7 +251,7 @@ Two Sample Comparison
 
 #### Boolean Network Based Pathway Analysis
 
-We have developed an approach (Manuscript in preparation) to convert biochemical reactions-based Reactome pathways into Boolean networks and then perform pathway simulation based on the constrained fuzzy logic method according to [Training Signaling Pathway Maps to Biochemical Data with Constrained Fuzzy Logic: Quantitative Analysis of Liver Cell Responses to Inflammatory Stimuli](<http://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1001099>) and [Querying quantitative logic models (Q2LM) to study intracellular signaling networks and cell-cytokine interactions](<https://www.ncbi.nlm.nih.gov/pmc/articles/PMC3292705/>). Based on this approach, the user can perform pathway simulation inside Cytoscape using rich Reactome pathways based on fuzzy logic built upon Boolean networks.
+We have developed an approach (Manuscript in preparation) to convert biochemical reactions-based Reactome pathways into Boolean networks and then perform pathway simulation based on the constrained fuzzy logic method according to [Training Signaling Pathway Maps to Biochemical Data with Constrained Fuzzy Logic: Quantitative Analysis of Liver Cell Responses to Inflammatory Stimuli](<http://journals.plos.org/ploscompbiol/article?id=10.1371/journal.pcbi.1001099>) and [Querying quantitative logic models (Q2LM) to study intracellular signaling networks and cell-cytokine interactions](<https://pmc.ncbi.nlm.nih.gov/articles/PMC3292705/>). Based on this approach, the user can perform pathway simulation inside Cytoscape using rich Reactome pathways based on fuzzy logic built upon Boolean networks.
 
   1. **Set up and run logic model simulation** : Choose popup menu "Run Logic Model Analysis" in the Pathway Diagram View to get the New Simulation dialog. Enter a name for the simulation and the default value, which usually should be 1.0 to enable that the simulation can proceed, and then choose either PROD or MIN for the AND gate mode (the default choice PROD usually should be fine).   
 **Note** : You may also choose an Transfer Function and adjust parameters for Hill function. However, for simplicity, it is suggested to use "Identity Function" first. For how to apply drugs for logic model simulation, see below.   
@@ -393,7 +393,7 @@ Pathways in FI Sub-Network
 
   
 _Tip: To analyze pathway or GO term enrichment on a set of genes that are not linked together, select the "Show genes not linked to others" option in the "Set Parameters for FI Network" dialog._
-  * **Cluster FI network** : run a network clustering algorithm (spectral partition based network clustering by [Newman 2006](<http://www.ncbi.nlm.nih.gov/pubmed/16723398>)) on the displayed FI network. Nodes in different network modules will be shown in different colors (different colors used only for first 15 modules based on sizes). 
+  * **Cluster FI network** : run a network clustering algorithm (spectral partition based network clustering by [Newman 2006](<https://pubmed.ncbi.nlm.nih.gov/16723398/>)) on the displayed FI network. Nodes in different network modules will be shown in different colors (different colors used only for first 15 modules based on sizes). 
 
 ![](/uploads/tools/reactome-fiviz/NetworkModules.png)
 
@@ -457,7 +457,7 @@ Choose MCL Modules
 
 ### Visualize Drugs in the Contexts of Reactome Pathways and FI Network
 
-ReactomeFIViz provide a suite of features to assist users to visualize drugs in the contexts of Reactome pathways and networks. The drug data sources include two: Cancer Targetome ([Blucher et al 2017](<https://www.ncbi.nlm.nih.gov/pubmed/28964549>)), which collected all FDA-approved cancer drugs (prior to 2018) and their target interactions from four sources, including DrugBank, Therapeutic Targets Database, IUPHAR, and BindingDB; [DrugCentral](<http://drugcentral.org>), a comprehensive drug database supported by [NIH IDG program](<https://ncats.nih.gov/idg>). 
+ReactomeFIViz provide a suite of features to assist users to visualize drugs in the contexts of Reactome pathways and networks. The drug data sources include two: Cancer Targetome ([Blucher et al 2017](<https://pubmed.ncbi.nlm.nih.gov/28964549/>)), which collected all FDA-approved cancer drugs (prior to 2018) and their target interactions from four sources, including DrugBank, Therapeutic Targets Database, IUPHAR, and BindingDB; [DrugCentral](<http://drugcentral.org>), a comprehensive drug database supported by [NIH IDG program](<https://ncats.nih.gov/research/research-activities/idg>). 
 
 #### Visualize Drugs in Reactome Pathways
 
@@ -611,16 +611,16 @@ You may also use the "Compare" button to check the detailed difference in the co
 p-S456-ABL1 Values
 
   
-**Note** : From the above comparison, we can see that application of imatinib will significantly impact the formation of the complex in HDR, an effect of imatinib on DNA repair pathway has been reported by others (e.g. [Imatinib (STI571) induces DNA damage in BCR/ABL-expressing leukemic cells but not in normal lymphocytes](<https://www.ncbi.nlm.nih.gov/pubmed/15840387>)). You may see a little bit different simulation results because of update in pathway annotations in new versions of ReactomeFIViz.
+**Note** : From the above comparison, we can see that application of imatinib will significantly impact the formation of the complex in HDR, an effect of imatinib on DNA repair pathway has been reported by others (e.g. [Imatinib (STI571) induces DNA damage in BCR/ABL-expressing leukemic cells but not in normal lymphocytes](<https://pubmed.ncbi.nlm.nih.gov/15840387/>)). You may see a little bit different simulation results because of update in pathway annotations in new versions of ReactomeFIViz.
 
 ### Perform scRNA-seq Data Analysis and Visualization
 
-ReactomeFIViz implements a suite of features for users to conduct scRNA-seq data analysis and visualization. To do this, we have packaged several popular Python packages developed for scRNA-seq data analysis and visualization together into a Python standalone application. These packages include [scanpy](<https://scanpy.readthedocs.io/en/stable/>) for routine scRNA-seq data analysis and visualization and [scVelo](<https://scvelo.readthedocs.io>) for RNA velocity based data analysis and visualization.   
+ReactomeFIViz implements a suite of features for users to conduct scRNA-seq data analysis and visualization. To do this, we have packaged several popular Python packages developed for scRNA-seq data analysis and visualization together into a Python standalone application. These packages include [scanpy](<https://scanpy.scverse.org/en/stable/>) for routine scRNA-seq data analysis and visualization and [scVelo](<https://scvelo.readthedocs.io>) for RNA velocity based data analysis and visualization.   
 **Note** : For scRNA-seq data analysis and visualization, you need to have Python 3.7 installed at your computer. If you have not installed Python at your computer, you can do so by downloading an installer from [https://www.python.org/downloads](<https://www.python.org/downloads/>) for your computer. We have tested Python 3.7 only and therefore suggest that you use 3.7 for these features. However, you don't need to install our standalone Python application independently from ReactomeFIViz. When needed, ReactomeFIViz will automatically download and update the application for you as long as you point to the correct Python application path (i.e. directory and application file).
 
 #### Standard Analysis via Scanpy
 
-  1. **Set up the analysis:** The Python package, [scanpy](<https://scanpy.readthedocs.io/en/stable/>), provides a set of powerful analysis and visualization features for scRNA-seq data. ReactomeFIViz wraps these features for users to take advantage of pathway and network analysis and visualization facilities provided by Cytoscape in general and ReactomeFIViz in particular. To conduct a scRNA-seq analysis using scanpy, choose menu Apps/Reactome FI/Single Cell Analysis/Analyze to get the configuration window as shown below: 
+  1. **Set up the analysis:** The Python package, [scanpy](<https://scanpy.scverse.org/en/stable/>), provides a set of powerful analysis and visualization features for scRNA-seq data. ReactomeFIViz wraps these features for users to take advantage of pathway and network analysis and visualization facilities provided by Cytoscape in general and ReactomeFIViz in particular. To conduct a scRNA-seq analysis using scanpy, choose menu Apps/Reactome FI/Single Cell Analysis/Analyze to get the configuration window as shown below: 
 
 ![scRNA-seq Analysis Configuration](/uploads/tools/reactome-fiviz/scRNASeqConfig.png)
 
@@ -635,7 +635,7 @@ ReactomeFIViz supports scRNA-seq data generated from mouse and human. You should
 Set up Python
 
 **Note** : Currently only Python 3.7 is supported.  
-ReactomeFIViz uses the functions provided by scanpy for pre-processing, normalization, UMAP analysis, cell clustering and all other scRNA-seq analysis except imputation, which is handled by [MAGIC](<https://github.com/KrishnaswamyLab/MAGIC>), if checked. See details in the scanpy document: <https://scanpy.readthedocs.io/en/stable/api/index.html>. For parameters used for these functions, open the ReactomeFIViz.{data}.log file (see above).
+ReactomeFIViz uses the functions provided by scanpy for pre-processing, normalization, UMAP analysis, cell clustering and all other scRNA-seq analysis except imputation, which is handled by [MAGIC](<https://github.com/KrishnaswamyLab/MAGIC>), if checked. See details in the scanpy document: <https://scanpy.scverse.org/en/stable/api/index.html>. For parameters used for these functions, open the ReactomeFIViz.{data}.log file (see above).
   3. **Visualize Cell Networks** : Dependent on the sample size and the computing power, it may take several minutes to finish the analysis. After that, two networks, one for cell clusters and another for single cells, are displayed in Cytoscape and listed under "SingleCellClusterNetwork" and "SingleCellNetwork" in the left-side, Network tab, respectively. 
 
 ![ScRNA-seq Cluster Network](/uploads/tools/reactome-fiviz/ScClusterNetwork.png)
@@ -723,7 +723,7 @@ RNA velocity analysis is a powerful approach to quantitatively model dynamic beh
 
 RNA Velocity Analysis Configuration
 
-  2. **Visualize the RNA velocity analysis results** : Dependent on the mode you choose, it may take a while to conduct the RNA velocity analysis. The outputs are the same as ones from a standard analysis using scanpy except that the single cell cluster network is displayed as directed, weighted network with directions corresponding to times in the inferred trajectory based on the [PAGA](<https://genomebiology.biomedcentral.com/articles/10.1186/s13059-019-1663-x>) approach and weights for the connectivities between cell clusters. The following figure shows an example of such a weighted, directed cell cluster network. 
+  2. **Visualize the RNA velocity analysis results** : Dependent on the mode you choose, it may take a while to conduct the RNA velocity analysis. The outputs are the same as ones from a standard analysis using scanpy except that the single cell cluster network is displayed as directed, weighted network with directions corresponding to times in the inferred trajectory based on the [PAGA](<https://link.springer.com/article/10.1186/s13059-019-1663-x>) approach and weights for the connectivities between cell clusters. The following figure shows an example of such a weighted, directed cell cluster network. 
 
 ![RNA Velocity Cluster Network](/uploads/tools/reactome-fiviz/RNAVelocityNetwork.png)
 
