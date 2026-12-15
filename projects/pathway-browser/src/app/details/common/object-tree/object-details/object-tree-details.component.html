@@ -1,7 +1,7 @@
 <div class="details-content-container">
   <!-- provide more details for the selectable object on details tab,overview,  externalRefs(including structure for protein and chemical), xRefs-->
   @if (!isMoleculeView()) {
-    <cr-description-overview [obj]="obj()" [showSpecies]="false"></cr-description-overview>
+    <cr-description-overview [obj]="obj()" [showSpecies]="false" [showModifications]="true"></cr-description-overview>
   }
 
   @if (isLoading()) {

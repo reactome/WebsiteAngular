@@ -95,6 +95,16 @@
           <div class="value">{{ name().slice(1).join(', ') }}</div>
         </div>
       }
+      @if (modifications().length > 0) {
+        <div class="row">
+          <div class="label">Modifications</div>
+          <div class="value">
+            @for (modification of modifications(); track modification.element.dbId) {
+              <span>{{ modification.element.displayName }}</span>
+            }
+          </div>
+        </div>
+      }
       @if (organ(); as organ) {
         <div class="row">
           <div class="label">Organ</div>
@@ -128,6 +138,8 @@
           <mat-progress-spinner
             color="primary"
             mode="determinate"
+            [diameter]="36"
+            [strokeWidth]="3"
             [value]="star.percentage"
             [attr.aria-label]="'Review status: ' + star.score + ' of 5'"
           ></mat-progress-spinner>

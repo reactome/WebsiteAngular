@@ -25,12 +25,22 @@
 }
 
 .sponsor-logo {
-  max-width: 80px;
-  max-height: 50px;
+  // Large enough to read the institutes' names (#1396): at 50px high the
+  // logos' lettering was too small to make out.
+  max-width: 160px;
+  max-height: 90px;
   // Sized by the limits alone, keeping the logo's shape; the width and height
   // attributes NgOptimizedImage needs only give the browser that shape early.
   width: auto;
   height: auto;
+}
+
+// The three side by side in a phone's width, with room for their gaps.
+@media (width <= 600px) {
+  .sponsor-logo {
+    max-width: 100px;
+    max-height: 60px;
+  }
 }
 
 .grant-link {

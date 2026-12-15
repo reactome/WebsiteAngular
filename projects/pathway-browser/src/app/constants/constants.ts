@@ -65,6 +65,7 @@ export const DataKeys = {
   NORMAL_REACTION: 'normalReaction',
   DISEASE_PATHWAYS: 'diseasePathways',
   DISEASE_REACTIONS: 'diseaseReactions',
+  ENTITY_FUNCTIONAL_STATUS: 'entityFunctionalStatus',
 } as const;
 
 // Labels
@@ -113,6 +114,7 @@ export const Labels = {
   NORMAL_PATHWAY: 'Normal pathway',
   DISEASE_PATHWAYS: 'Disease variants',
   DISEASE_REACTIONS: 'Disease variants',
+  FUNCTIONAL_STATUS: 'Functional status',
 } as const;
 
 export enum SchemaClasses {

@@ -387,6 +387,26 @@ test.describe('Reaction page', () => {
   });
 });
 
+// A disease reaction's functional status, which the old browser showed and
+// this page did not (#1397): the entity that has it, and the status in words.
+test.describe('Disease reaction page', () => {
+  test.describe.configure({ timeout: 2 * 60 * 1000 });
+
+  test('shows the functional status of its disease entity', async ({ page }) => {
+    // Defective ABCA3 does not transport PC, PG from ER membrane to lamellar body
+    await page.goto('/content/detail/R-HSA-5683672');
+    const section = page.locator('.functional-status');
+    await expect(section).toContainText('ABCA3 mutants [lamellar body membrane]', {
+      timeout: BOOT,
+    });
+    await expect(section.getByRole('link', { name: /ABCA3 mutants/ })).toHaveAttribute(
+      'href',
+      /R-HSA-5683704$/
+    );
+    await expect(section).toContainText('loss of function via point mutation');
+  });
+});
+
 // One page, one renderer. The thumbnail used to come from the content service's
 // diagram exporter -- which reimplements the drawing server side -- while the
 // download buttons beside it went through the render service, so the picture on
@@ -508,6 +528,40 @@ test.describe('Details overview', () => {
     const row = overview.locator('.row').filter({ hasText: 'GO biological process' });
     await expect(row).toContainText('blood coagulation (GO:0007596)');
     await expect(row.locator('a')).toHaveAttribute('href', /QuickGO\/term\/GO:0007596/);
+
+    // The review score sits inside its ring (#1398): "5/5" spilled over a
+    // 28px ring, its first and last characters across the line.
+    const ring = await overview.locator('.spinner-container mat-progress-spinner').boundingBox();
+    const score = await overview.locator('.spinner-container .score').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+    expect(ring, 'the review ring').not.toBeNull();
+    if (ring) {
+      // Inside the ring's stroke: a margin of 3px on either side.
+      expect(score.x, 'score starts inside the ring').toBeGreaterThanOrEqual(ring.x + 3);
+      expect(score.x + score.width, 'score ends inside the ring').toBeLessThanOrEqual(
+        ring.x + ring.width - 3
+      );
+    }
+  });
+
+  // A protein opened in a reaction's list showed no modifications; the old
+  // browser listed "Post-translational modification: O4'-phospho-L-tyrosine at
+  // 317" for p-Y317-PAG1 (#1401).
+  test("lists a protein's modifications when it is opened in a list", async ({ page }) => {
+    await page.goto('/PathwayBrowser/R-HSA-202403?select=R-HSA-203774&tab=details');
+    const node = (name: string) =>
+      page.locator('cr-description-tab cr-object-tree .mat-tree-node', { hasText: name });
+    await node('Csk:p-PAG').first().locator('.toggle-icon-container').click({ timeout: BOOT });
+    await node('p-Y317-PAG1').last().locator('.toggle-icon-container').click();
+
+    const overview = page.locator('cr-object-tree-details cr-description-overview').first();
+    await expect(overview).toContainText('R-HSA-180494', { timeout: 30_000 });
+    const row = overview.locator('.row').filter({ hasText: 'Modifications' });
+    await expect(row).toContainText("O4'-phospho-L-tyrosine at 317");
   });
 
   test('has no GO row for an event without one', async ({ page }) => {

@@ -139,33 +139,36 @@
 }
 
 /* Star system */
+// The ring and its score in one grid cell, the score centred over the ring
+// (#1398): at 28px, "5/5" spilled over both sides of it.
 .spinner-container {
-  display: flex;
-  align-content: center;
-  align-items: center !important;
-  position: relative;
+  display: grid;
+  grid-template-areas: 'ring';
+  justify-content: start;
+  align-items: center;
+
+  --review-ring: 36px;
 
   mat-progress-spinner {
-    box-shadow: 0 0 0 2px var(--outline-variant) inset; // Create a filled shadow circle for mat-progress-spinner
+    grid-area: ring;
+    box-shadow: 0 0 0 3px var(--outline-variant) inset; // Create a filled shadow circle for mat-progress-spinner
     border-radius: 50%;
 
-    width: 28px !important;
-    height: 28px !important;
+    width: var(--review-ring) !important;
+    height: var(--review-ring) !important;
   }
 
   .score {
-    position: absolute;
-    //left: 14.29%;
-    //right: 10.71%;
-    top: 14.29%;
-    bottom: 14.29%;
+    grid-area: ring;
+    width: var(--review-ring);
+    text-align: center;
 
     color: var(--on-surface);
     font-style: normal;
     font-weight: 400;
-    font-size: var(--pb-text-body, 0.875rem);
-    line-height: 20px;
-    letter-spacing: 0.25px;
+    font-size: var(--pb-text-small, 0.75rem);
+    line-height: var(--review-ring);
+    letter-spacing: 0;
   }
 }
 

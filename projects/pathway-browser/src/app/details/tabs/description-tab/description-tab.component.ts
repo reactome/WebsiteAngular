@@ -35,7 +35,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { InstanceEdit } from '../../../model/graph/instance-edit.model';
 import { Publication } from '../../../model/graph/publication/publication.model';
 import { SelectableObject } from '../../../services/event.service';
-import { of } from 'rxjs';
+import { forkJoin, of, catchError } from 'rxjs';
 import { PhysicalEntity } from '../../../model/graph/physical-entity/physical-entity.model';
 import { InteractorService } from '../../../interactors/services/interactor.service';
 import { EntityService } from '../../../services/entity.service';
@@ -195,6 +195,27 @@ export class DescriptionTabComponent implements OnDestroy {
     // Not called without params: the resource stays idle.
     stream: ({ params }) => this.entity.getParticipatingPathways(params.stId, params.taxId),
   });
+
+  /**
+   * A disease event's functional statuses, each read for its entity and its
+   * status terms, which the event's own answer names only (#1397).
+   */
+  private readonly _functionalStatuses = rxResource({
+    params: () => {
+      const statuses = getProperty(this.obj(), DataKeys.ENTITY_FUNCTIONAL_STATUS);
+      return statuses?.length ? statuses.map((status) => status.dbId) : undefined;
+    },
+    // Each on its own: one that cannot be read leaves the others shown. A
+    // reaction has two at most (release 98).
+    stream: ({ params }) =>
+      forkJoin(
+        params.map((dbId) => this.entity.getFunctionalStatus(dbId).pipe(catchError(() => of(null))))
+      ),
+  });
+
+  readonly functionalStatuses = computed(() =>
+    this._functionalStatuses.hasValue() ? this._functionalStatuses.value().filter(isDefined) : []
+  );
 
   /** Everything except the pathway already open, which is not "other". */
   /**
@@ -666,6 +687,9 @@ export class DescriptionTabComponent implements OnDestroy {
     'catalystActivitiesTemplate'
   );
   readonly inferencesTemplate$ = viewChild.required<TemplateRef<unknown>>('inferencesTemplate');
+  readonly functionalStatusTemplate$ = viewChild.required<TemplateRef<unknown>>(
+    'functionalStatusTemplate'
+  );
   readonly orthologousEventsTemplate$ = viewChild.required<TemplateRef<unknown>>(
     'orthologousEventsTemplate'
   );
@@ -769,6 +793,13 @@ export class DescriptionTabComponent implements OnDestroy {
       label: Labels.EVENTS,
       hasDepthControl: true,
       scope: 'event',
+    },
+    {
+      key: DataKeys.ENTITY_FUNCTIONAL_STATUS,
+      label: Labels.FUNCTIONAL_STATUS,
+      manual: true,
+      template: this.functionalStatusTemplate$,
+      isPresent: computed(() => this.functionalStatuses().length > 0),
     },
     { key: DataKeys.INPUT, label: Labels.INPUTS, hasDepthControl: true },
     { key: DataKeys.OUTPUT, label: Labels.OUTPUTS, hasDepthControl: true },
@@ -1042,6 +1073,8 @@ export class DescriptionTabComponent implements OnDestroy {
         return this.otherForms().size > 0;
       case DataKeys.ORTHOLOGOUS_EVENT:
         return this.orthologousEvents().size > 0;
+      case DataKeys.ENTITY_FUNCTIONAL_STATUS:
+        return this.functionalStatuses().length > 0;
       case camelCase(Labels.AUTHORSHIP):
         return this.authorship().length > 0;
       case DataKeys.INTERACTORS:

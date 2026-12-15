@@ -17,6 +17,8 @@
   --slot-3: #1baf7a;
   --slot-4: #4a3aa7;
   --curated: var(--slot-2);
+  // A neutral at least 3:1 against the page in both themes (non-text contrast).
+  --reference: color-mix(in srgb, var(--on-surface) 55%, var(--card));
   // What the content page's card is drawn in (page-layout), behind the columns
   // that stay still while the rest scrolls past.
   --card: white;
@@ -217,12 +219,13 @@ figcaption {
     overflow: hidden;
   }
 
-  .inferred-part {
+  // The species' own curation first, then what inference adds to it.
+  .curated-part {
     flex: none;
-    width: calc(100% * var(--inferred));
+    width: calc(100% * (1 - var(--inferred)));
   }
 
-  .curated-part {
+  .inferred-part {
     flex: 1 1 0;
   }
 
@@ -248,7 +251,20 @@ figcaption {
   }
 }
 
-// Human's bar, the reference: outlined as the single-series chart's is.
+// Human's bar, the reference: all its reactions in one neutral colour, neither
+// legend's inferred nor curated (its own few inferred reactions came from other
+// species, which the table says), outlined as the single-series chart's is.
+.part.reference-part,
+.human .stack .part {
+  background: var(--reference);
+}
+
+// The legend's swatch outlined as human's bar is.
+.key.reference-part {
+  outline: 1px solid var(--on-surface);
+  outline-offset: 1px;
+}
+
 .human .stack {
   outline: 2px solid var(--on-surface);
   outline-offset: 1px;

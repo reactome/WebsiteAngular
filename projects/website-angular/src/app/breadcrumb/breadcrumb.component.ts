@@ -295,7 +295,10 @@ export class BreadcrumbComponent implements OnInit {
    * Format a URL segment into a readable label (e.g., "why-reactome" -> "Why Reactome")
    */
   private formatSegmentLabel(segment: string): string {
+    // A content file's name starts with its number ("221-cypher-…"), which
+    // means nothing to a reader (#1392); a bare number (a dbId) is kept.
     return segment
+      .replace(/^\d+-(?=\D)/, '')
       .split('-')
       .map((word) =>
         BreadcrumbComponent.ACRONYMS.has(word.toLowerCase())

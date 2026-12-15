@@ -385,6 +385,28 @@
   </div>
 </ng-template>
 
+<!-- Functional status of a disease event's entity (#1397) -->
+<ng-template #functionalStatusTemplate>
+  <div class="functional-status element-container">
+    @for (status of functionalStatuses(); track status.dbId) {
+      <div class="functional-status-entry">
+        @if (status.entity; as entity) {
+          <div class="row padding">
+            <div class="label-container">Disease entity</div>
+            <div class="composition-container">
+              <a [href]="`${CONTENT_DETAIL_PATH}/${entity.stId}`">{{ entity.displayName }}</a>
+            </div>
+          </div>
+        }
+        <div class="row padding">
+          <div class="label-container">Functional status</div>
+          <div class="composition-container">{{ status.statuses.join(', ') }}</div>
+        </div>
+      </div>
+    }
+  </div>
+</ng-template>
+
 <ng-template #orthologousEventsTemplate>
   <div class="orthologous-events element-container columns">
     @for (item of orthologousEvents() | keyvalue | sortByText: 'key'; track item.key) {

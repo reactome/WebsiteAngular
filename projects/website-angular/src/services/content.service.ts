@@ -111,14 +111,12 @@ export class ContentService {
    * Get article index item by slug
    */
   getArticleIndexItem(path: string, slug: string): Observable<ArticleIndexItem | null> {
-    return this.http
-      .get<ArticleIndexItem[]>(`${this.contentBasePath}/${path}/index.json`, REVALIDATE)
-      .pipe(
-        map((items) => {
-          const item = items.find((i) => i.slug === slug);
-          return item || null;
-        })
-      );
+    // Read as the lists read it: a news index is `{ articles: [...] }`, and
+    // treating that as a list failed every lookup, so an article's breadcrumb
+    // fell back to its file's name ("291 V96 Released", #1392).
+    return this.getAllArticles(path).pipe(
+      map((items) => items.find((i) => i.slug === slug) ?? null)
+    );
   }
 
   /**

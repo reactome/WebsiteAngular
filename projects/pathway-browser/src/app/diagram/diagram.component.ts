@@ -76,7 +76,7 @@ import { IS_CURATOR } from '../../environments/environment';
 import { FlagBannerComponent } from './flag-banner/flag-banner.component';
 import { FitButtonComponent } from './fit-button/fit-button.component';
 import { TouchHintComponent } from './touch-hint/touch-hint.component';
-import { foundValues, nodeExpression } from './node-expression';
+import { nodeExpression } from './node-expression';
 import {
   graphLeaves,
   interactorAccessions,
@@ -1067,14 +1067,6 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
           this.openPathway(e.target)
         );
 
-        // An entity's hit values on the analysis legend while it is hovered
-        // or selected (#154).
-        cy.on('mouseover', '.PhysicalEntity', (e: cytoscape.EventObjectNode) =>
-          this.hoveredValues.set(foundValues(e.target.data('exp')))
-        );
-        cy.on('mouseout', '.PhysicalEntity', () => this.hoveredValues.set(undefined));
-        cy.on('select unselect', '.PhysicalEntity', () => this.showSelectedValues(cy));
-
         // Right-click menu on entities. The old site offered Molecule /
         // Pathways / Interactors here and curators still reach for it; each
         // item is a shortcut to somewhere the details panel already goes.
@@ -1607,20 +1599,6 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
    * though the analysis had hit nothing in it.
    */
   readonly analysisFailed = signal(false);
-
-  /**
-   * The hit values of the entity under the pointer, and of the one selected,
-   * which the analysis legend marks (#154): for a complex or set, those of its
-   * components the analysis hit, as the old browser's legend showed.
-   */
-  private readonly hoveredValues = signal<number[] | undefined>(undefined);
-  private readonly selectedValues = signal<number[]>([]);
-  readonly legendValues = computed(() => this.hoveredValues() ?? this.selectedValues());
-
-  /** The selected entity's values, read again: after a selection or a recolouring. */
-  private showSelectedValues(cy: cytoscape.Core) {
-    this.selectedValues.set(foundValues(cy.nodes('.PhysicalEntity:selected').first().data('exp')));
-  }
   readonly analysisNotice = computed(() =>
     this.analysisFailed()
       ? "Couldn't load the analysis results for this diagram, so nothing is coloured. Try again in a moment."
@@ -1744,9 +1722,6 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
             this.recolourStyles();
           });
         });
-        // Another sample's values for the entity still selected.
-        const [main] = this.cys;
-        if (main) this.showSelectedValues(main);
       };
 
       this._loadAnalysisFn(this.analysis.sampleIndex());
@@ -1762,8 +1737,6 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     if (!shadow) return;
 
     this.cys.forEach((cy) => {
-      this.hoveredValues.set(undefined);
-      this.selectedValues.set([]);
       cy.batch(() => {
         cy.nodes().removeData('exp');
         cy.edges('[?color]').style({

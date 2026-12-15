@@ -17,10 +17,12 @@
 
     @if (split(); as parts) {
       <ul class="legend">
-        <li>
-          <span class="key part inferred-part"></span>Inferred from human (for <i>Homo sapiens</i>, from other species)
-        </li>
         <li><span class="key part curated-part"></span>Curated in this species</li>
+        <li><span class="key part inferred-part"></span>Inferred from human</li>
+        <li>
+          <span class="key part reference-part"></span
+          ><span><i>Homo sapiens</i>: all its reactions (the reference)</span>
+        </li>
         @if (parts.inferableText) {
           <li><span class="key mark-key"></span>Human reactions eligible for inference</li>
         }
@@ -83,8 +85,8 @@
                 [style.--inferred]="item.inferredShare"
               >
                 <span class="stack">
-                  <span class="part inferred-part"></span>
                   <span class="part curated-part"></span>
+                  <span class="part inferred-part"></span>
                 </span>
                 @if (item.mark !== null) {
                   <span class="mark" [style.--mark]="item.mark"></span>

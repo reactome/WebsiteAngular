@@ -111,14 +111,32 @@ describe('BreadcrumbComponent', () => {
     ]);
   });
 
-  it("falls back to the file's name for an article the index does not list", () => {
+  it("falls back to the file's name, less its number, for an article the index does not list", () => {
     navOptions.set({ about: { label: 'About', link: '/about' } as NavOption });
     segments.next(url('content/reactome-research-spotlight/12-a-spotlight'));
     TestBed.tick();
     vi.advanceTimersByTime(100);
     expect(component.breadcrumbs.at(-1)).toEqual({
-      label: '12 A Spotlight',
+      label: 'A Spotlight',
       link: '/content/reactome-research-spotlight/12-a-spotlight',
     });
+  });
+
+  it("names an FAQ question by its file's name without the file's number", () => {
+    navOptions.set({ documentation: { label: 'Docs', link: '/documentation' } as NavOption });
+    segments.next(url('documentation/faq/analysis/215-pathway-analysis-api'));
+    TestBed.tick();
+    expect(component.breadcrumbs.map((crumb) => crumb.label)).toEqual([
+      'Docs',
+      'FAQ',
+      'Pathway Analysis API',
+    ]);
+  });
+
+  it('keeps a segment that is only a number', () => {
+    navOptions.set({ about: { label: 'About', link: '/about' } as NavOption });
+    segments.next(url('dataSchema/Pathway/instance/109581'));
+    TestBed.tick();
+    expect(component.breadcrumbs.at(-1)?.label).toBe('109581');
   });
 });

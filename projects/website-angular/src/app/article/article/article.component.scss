@@ -6,12 +6,17 @@
 
 .article-header {
   border-bottom: 1px solid var(--primary-contrast-1);
-  padding-bottom: 1rem;
+  // The rule closes the title and date, so it sits near them; the text it
+  // introduces starts well clear of it.
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .article-title {
   margin: 0 0 1rem 0;
-  line-height: 32px;
+  // A long title runs to two lines or more, which 32px on 28px type all but
+  // ran together (#1399).
+  line-height: 1.3;
   color: var(--primary);
 }
 
@@ -20,7 +25,6 @@
   gap: 1rem;
   color: var(--primary-contrast-2);
   font-size: var(--text-small, 0.875rem);
-  margin-bottom: 0.5rem;
 }
 
 .article-tags {
