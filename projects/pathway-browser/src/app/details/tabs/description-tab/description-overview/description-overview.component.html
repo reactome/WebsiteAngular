@@ -128,6 +128,8 @@
           <mat-progress-spinner
             color="primary"
             mode="determinate"
+            [diameter]="36"
+            [strokeWidth]="3"
             [value]="star.percentage"
             [attr.aria-label]="'Review status: ' + star.score + ' of 5'"
           ></mat-progress-spinner>

@@ -508,6 +508,24 @@ test.describe('Details overview', () => {
     const row = overview.locator('.row').filter({ hasText: 'GO biological process' });
     await expect(row).toContainText('blood coagulation (GO:0007596)');
     await expect(row.locator('a')).toHaveAttribute('href', /QuickGO\/term\/GO:0007596/);
+
+    // The review score sits inside its ring (#1398): "5/5" spilled over a
+    // 28px ring, its first and last characters across the line.
+    const ring = await overview.locator('.spinner-container mat-progress-spinner').boundingBox();
+    const score = await overview.locator('.spinner-container .score').evaluate((element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const box = range.getBoundingClientRect();
+      return { x: box.x, y: box.y, width: box.width, height: box.height };
+    });
+    expect(ring, 'the review ring').not.toBeNull();
+    if (ring) {
+      // Inside the ring's stroke: a margin of 3px on either side.
+      expect(score.x, 'score starts inside the ring').toBeGreaterThanOrEqual(ring.x + 3);
+      expect(score.x + score.width, 'score ends inside the ring').toBeLessThanOrEqual(
+        ring.x + ring.width - 3
+      );
+    }
   });
 
   test('has no GO row for an event without one', async ({ page }) => {
