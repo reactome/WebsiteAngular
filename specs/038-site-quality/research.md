@@ -236,20 +236,106 @@ out until a community profile fits them. Profiles' required fields and
 
 ## R8. A pathway's picture for link cards
 
-**Measured**: the render service's PNG of R-HSA-109606 on the beta site:
-4.3 s to the first byte cold, 0.04 s warm, **7.0 MB at 11,952 × 6,700 px**;
-R-HSA-1640170: 0.7 s, 2.1 MB at 3,200 × 2,000. `maxSize` limits GIFs only
-(`tools/render/gif.ts`), and `scale` stops at 0.25, so the service cannot today
-give a card-sized picture. The detail page shows the SVG, which link-card readers
-do not accept.
+Link-card readers (Facebook, LinkedIn, Slack, X) take PNG or JPEG, best at
+1200 × 630 or at least 1200 px wide, under about 1 MB (they refuse at about
+5–8 MB), and give up after a few seconds, so the picture must be quick even cold.
 
-**So**: as served today the pictures are too large (link readers refuse images
-over a few megabytes and give up within a few seconds) and too slow when cold.
+**Sources looked at.**
 
-**Decision (provisional; T014 settles it)**: a card-sized PNG made once per
-release per pathway, either by a new size option on the render service (cached
-like its other answers) or from the release's figures. Until T014 measures both,
-every page uses the default card, which loses nothing that works today.
+- _The render service's PNG_ at its default scale: R-HSA-109606 was 4.3 s to the
+  first byte cold, **7.0 MB at 11,952 × 6,700 px**. `maxSize` limits GIFs only
+  (`tools/render/gif.ts`); a PNG's or JPEG's size is `scale` (0.25 to 2, default 2)
+  times the layout's own size, so nothing caps its pixels.
+- _The exporter PNG_, `/ContentService/exporter/diagram/<stId>.png?quality=N` (what
+  the home carousel uses, at 2 and 3). Node maps `quality` 1–10 to the render
+  service's `scale`: 0.1 at 1, 1 at 5, 3 at 10 in straight lines, clamped to 0.25–2
+  (`renderScale` in `tools/content-node/exporters-endpoints.ts`), so 1 → 0.25,
+  2 → 0.325, 3 → 0.55, 4 → 0.775, 5 → 1. An illustrated pathway is drawn from
+  its illustration at a fixed 1600 × 1000 times the scale; a diagram at its
+  layout's size times the scale. The answer is labelled
+  `public, max-age=3600, s-maxage=31536000` (spec 011: kept at the edge until the
+  release purge), and the render service keeps it in its disk cache behind that.
+- _A pre-made release figure_: there is none in PNG. Per release the download site
+  has `ehld/<stId>.svg` (illustrations) and `diagram/<stId>.json` (layouts);
+  `ehld/<stId>.png`, `diagram/<stId>.png` and `figures/<stId>.png` are not found.
+  The release's `figures/` folder holds curated literature figures (an event's
+  `figure` attribute), not one picture per pathway. SVG is not read by link readers.
+
+**Measured** (V98 on the beta site, 14 Dec 2026): 20 human pathways, 12
+illustrated (8 top-level: R-HSA-9612973, -1643685, -9909396, -9748784, -397014,
+-1474165, -1852241, -9609507; 4 below: R-HSA-372790, -195721, -157118, -15869) and
+8 with a diagram only (R-HSA-71737, -1475029, -189445, -2564830, -163685,
+-202131, -1362409, -1483249). Each URL once cold (its first request), then warm,
+2 s apart, one at a time, 144 requests. Top-level pathways the carousel shows were
+left out so that cold meant cold (one, R-HSA-1643685 at quality 3, still answered
+in 0.05 s: someone had asked for it before). On the beta site no edge cache sits
+in front, so warm is the render service's disk cache; behind Cloudflare a warm
+answer is the edge's.
+
+| Exporter PNG    | Pixels (wide)          | Size, median (max) | Over 1 MB | First byte cold, median (max) | Warm, median (max) |
+| --------------- | ---------------------- | ------------------ | --------- | ----------------------------- | ------------------ |
+| Illustrated, q1 | 400 × 250              | 140 KB (161)       | 0 of 12   | 0.93 s (1.09)                 | 0.04 s (0.05)      |
+| Illustrated, q2 | 520 × 325              | 224 KB (255)       | 0 of 12   | 0.43 s (0.55)                 | 0.04 s (0.05)      |
+| Illustrated, q3 | 880 × 550              | 553 KB (631)       | 0 of 12   | 0.38 s (0.45)                 | 0.04 s (0.07)      |
+| Illustrated, q4 | 1240 × 775             | 1003 KB (1169)     | 6 of 12   | 0.84 s (3.63)                 | 0.09 s (0.10)      |
+| Diagram, q1     | 226–1752 (median 716)  | 102 KB (747)       | 0 of 8    | 1.60 s (2.59)                 | 0.05 s (0.09)      |
+| Diagram, q2     | 293–2278 (median 931)  | 147 KB (1090)      | 1 of 8    | 1.09 s (2.45)                 | 0.04 s (0.11)      |
+| Diagram, q3     | 497–3855 (median 1576) | 294 KB (2151)      | 2 of 8    | 1.27 s (3.53)                 | 0.06 s (0.10)      |
+
+All 144 answers were 200, `image/png`. An illustrated pathway's first request at
+any quality pays for loading its illustration (q1 was asked first, hence its
+slower cold time); a diagram's cold time grows with the diagram (R-HSA-163685:
+2.3–3.5 s). Quality 5 was not asked for: it is q4's width times 1.3 for
+illustrations (1600 × 1000, well over 1 MB) and q3's times 1.8 for diagrams.
+
+**So**: no existing option fits. An illustration has a fixed size, and quality 4
+gives the right width (1240 px) but half of them over 1 MB as PNG; quality 3 is
+under 1 MB but 880 px wide. A diagram's width follows its layout: at any one
+quality the 20 pathways' widths span a factor of eight (quality 1: a small
+diagram is 226 px wide, a large one 1,752 px; quality 3: up to 3,855 px and
+2.1 MB). The pre-made release figure does not exist. Warm answers are fast
+everywhere (≤ 0.11 s); cold ones are 0.3–3.6 s, inside a link reader's few
+seconds but not by much for the largest diagrams.
+
+**Decision**: a new size option on the render service, as T020 allows: honour
+`maxSize` for PNG and JPEG as it is honoured for GIFs, fitting the longer side to
+at most that many pixels (the scale becomes `min(scale, scale × maxSize / longest)`
+from the layout's or illustration's own size, before drawing, so the picture is
+drawn once at its final size). `maxSize` is already a parameter (`params.ts`,
+0–8000) and already in the cache key, so a card is cached as every figure is, and
+nothing else changes for requests without it.
+
+T020 names, for a pathway's own card:
+
+- **a diagram**: `/RenderService/render/<diagramStId>.png?maxSize=1200` (the default
+  scale 2 then fitted: 1200 px on the longer side; all 20 measured are wider
+  than that at scale 2, the smallest about 1,800 px, and a smaller one would
+  stay at its scale-2 size). Estimated from the measured bytes per
+  pixel (not measured at that size), about 200–600 KB, under 1 MB.
+- **an illustration**: `/RenderService/render/<stId>.jpeg?maxSize=1200`, 1200 × 750:
+  as PNG it would be about 1 MB, half over (q4 above), and an illustration's
+  gradients are what JPEG is for. T020 measures the JPEG and, if it is used,
+  changes contracts/head.md ("Pictures") from "a PNG" to "a PNG or JPEG".
+
+Through the render service rather than the exporter because the exporter's
+parameters are Java's (a new one there is an answer Java never gave), and the
+render service already shares the drawing budget (`render_rate`). Its answers go
+out `private, no-cache` with an ETag, so the edge does not keep a card, and each
+fetch passes nginx's `render_rate` (2 a second from one address, a burst of 8):
+a link reader fetching many cards from one address would be refused past the
+burst. And the render service's disk cache (`RENDER_CACHE_MAX`, 2 GB) is shared
+with every other figure, so a card can be evicted and drawn cold again. Cost:
+one render per pathway the first time a card is read, 0.3–3.6 s by the
+measurements, so a card read cold that misses the reader's limit shows without
+a picture that once. A card is at most about 1 MB, so the cards are not warmed
+for every pathway at the release (every human pathway's card would be most of
+the cache).
+
+So T020 also needs a **cache rule for the cards**: a card answer (a `maxSize`
+PNG or JPEG) sent cacheable at the edge for the release, as the content
+service's other release-fixed answers are (spec 011), so link readers are
+answered by the edge, not by `render_rate` or a cold render. The head falls back to
+the default card for a pathway with neither a diagram nor an illustration.
 
 ## R9. The sitemap's size
 
