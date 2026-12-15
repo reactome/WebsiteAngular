@@ -4,7 +4,6 @@ import { UrlStateService } from '../../services/url-state.service';
 import { DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { MatTooltip } from '@angular/material/tooltip';
 import { MatIcon } from '@angular/material/icon';
-import { getArrayStats } from '../../services/utils';
 
 @Component({
   selector: 'cr-analysis-legend',
@@ -31,9 +30,6 @@ export class AnalysisLegendComponent {
   );
 
   readonly floating = input(true);
-  //TODO support values representation
-  readonly values = input<number[]>([]);
-  readonly valuesStats = computed(() => getArrayStats(this.values()));
   readonly name = computed(() => this.state.sample() || 'FDR');
 
   selectingPalette = false;
