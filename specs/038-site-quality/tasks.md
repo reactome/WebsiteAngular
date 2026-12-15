@@ -189,7 +189,7 @@ public site; 404 for non-pages.
       literature), with a bounded in-memory cache and a 1.5 s limit after which the
       site's default head is sent. Plain-text descriptions cut at a word. Join
       `SERVICES` in `tools/load.spec.ts`: `tools/site-head` is there already (T022),
-      so `head.ts`, at the top of it, is loaded as it is, with nothing to change.
+      so `head.ts`, at the top of it, is loaded as it is, with nothing to change. (#1386)
 - [x] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
       T016's module before sending it, on every profile (canonical addresses use the
       deployment's own origin). Tests in `serve-prod.spec.ts` against a fixture build
@@ -198,12 +198,12 @@ public site; 404 for non-pages.
       is `SITE_ORIGIN` where set, reactome.org's on production, else the request's
       host and forwarded protocol; the content service is the one the proxy table
       sends the pages' `/data/query/` to; the build's page index is read again when
-      it changes. The beta check waits for the merge: beta is built from main.
+      it changes. The beta check waits for the merge: beta is built from main. (#1386)
 - [x] T018 [US2] [after] The site keeps the head current on navigation: a head
       service beside `pageTitle` sets the description, card tags and canonical
       address wherever pages set their titles today (article, page, detail, search,
       the Pathway Browser's viewport). End-to-end test: navigate home → content page
-      → pathway and read the head at each step; prove it fails without the service.
+      → pathway and read the head at each step; prove it fails without the service. (#1386)
 - [x] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
       on the home page and `Dataset` on each pathway's detail page and Pathway
       Browser address, from T016. Unit test against the profiles' required and
@@ -214,7 +214,7 @@ public site; 404 for non-pages.
       query answer the server reads carries no authors, so `curatorsOf` (tested with
       placeholder people) names nobody yet. **Pending deployment**: the validator
       check of three pages needs a public address, so it waits for the merge and
-      beta; its result goes here then.
+      beta; its result goes here then. (#1386)
 - [x] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
       with its tests and cache rule (R8: the card answers cacheable at the edge for
@@ -231,7 +231,7 @@ public site; 404 for non-pages.
       head (server and site) names `<stId>.jpeg?maxSize=1200` for an illustration
       (1200 × 750), `<stId>.png?maxSize=1200` for a diagram (no size tags), from
       `hasEHLD` and `hasDiagram`, else the default card. **Pending deployment**:
-      the ten-card check on beta waits for the merge, beta being built from main.
+      the ten-card check on beta waits for the merge, beta being built from main. (#1386)
 - [x] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
@@ -245,7 +245,7 @@ public site; 404 for non-pages.
       is a page but the four that test the not-found page (and `/admin/index.html`, a
       file of the build), and the stable ids they name are known but the deliberately
       missing ones (checked by a script, 15 Dec);
-      `homepage`, `content-pages` and `legacy-links` pass against this server.
+      `homepage`, `content-pages` and `legacy-links` pass against this server. (#1386)
 - [x] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
       `tools/site-head/sitemap.ts` builds `/sitemap-pages.xml` at server start on
       `SITE_PROFILE=production` only (404 elsewhere), from the build's page index
