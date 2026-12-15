@@ -24,7 +24,8 @@ export function nameViewerLogo(root: HTMLElement): () => void {
     for (const image of root.querySelectorAll<HTMLImageElement>('.msp-pdbe-link img')) {
       if (image.dataset['watched']) continue;
       image.dataset['watched'] = 'yes';
-      const hide = () => (image.hidden = true);
+      // Inline, so no rule of the viewer's own stylesheet shows it again.
+      const hide = () => image.style.setProperty('display', 'none');
       if (image.complete && image.naturalWidth === 0 && image.getAttribute('src')) hide();
       else image.addEventListener('error', hide, { once: true });
     }

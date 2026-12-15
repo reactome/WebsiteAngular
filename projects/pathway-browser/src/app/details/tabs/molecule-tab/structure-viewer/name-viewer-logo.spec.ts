@@ -66,8 +66,8 @@ describe('nameViewerLogo', () => {
     const image = link.appendChild(document.createElement('img'));
     image.src = 'https://logos.invalid/logo.png';
     await settle();
-    expect(image.hidden).toBe(false);
+    expect(image.style.display).toBe('');
     image.dispatchEvent(new Event('error'));
-    expect(image.hidden).toBe(true);
+    expect(image.style.display).toBe('none');
   });
 });
