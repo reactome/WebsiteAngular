@@ -626,7 +626,10 @@ function withHead(html, tags) {
   return replaced.slice(0, at) + tags + replaced.slice(at);
 }
 
-/** A page's head and status, never an error: the page as built where the head fails. */
+/**
+ * A page's head and status: never an error, and never a 404 but where the
+ * head says the address is not a page.
+ */
 async function headOf(address, req) {
   try {
     await refreshPageIndex();
@@ -649,9 +652,11 @@ function pageMissing(error, res) {
 
 /**
  * Client-side routing: anything not matched above is an Angular route, sent
- * as the build's page with the deployment's line and the address's head.
- * `address` is the one to fill the head for, where it is not the request's
- * own (index.html asked for by name is the home page).
+ * as the build's page with the deployment's line and the address's head. An
+ * address that is not a page (T021) is the same page with the not-found head
+ * and a 404, so a crawler drops it and a reader still sees the site's own
+ * not-found page. `address` is the one to fill the head for, where it is not
+ * the request's own (index.html asked for by name is the home page).
  */
 async function servePage(req, res, address = req.originalUrl) {
   res.setHeader('Cache-Control', API_PAGE_ROOT.test(req.path) ? 'no-store' : 'no-cache');
@@ -662,9 +667,9 @@ async function servePage(req, res, address = req.originalUrl) {
   } catch (error) {
     return pageMissing(error, res);
   }
-  const { tags } = await headOf(address, req);
+  const { tags, status } = await headOf(address, req);
   const page = withProfile(tags === undefined ? html : withHead(html, tags));
-  res.type('html').send(page);
+  res.status(status).type('html').send(page);
 }
 // Not a page anywhere: production answers it above, every other deployment
 // says it has no such file rather than sending the site's page with a 200.

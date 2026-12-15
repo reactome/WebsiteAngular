@@ -1141,6 +1141,44 @@ describe.each([
     expect(html).toContain(INDEX_MARKER);
   });
 
+  // T021: an address that is no page is the same page, with a 404 and the
+  // not-found head, so a crawler drops it and a reader still sees the site's
+  // own not-found page.
+  for (const [address, why] of [
+    ['/no-such-page', 'a content-shaped path with no content'],
+    ['/about/news/999-no-such-story', 'an article the build does not have'],
+    ['/content/detail/R-HSA-0000404', 'a stable id the content service does not know'],
+    ['/PathwayBrowser/R-HSA-0000404', 'the same in the Pathway Browser'],
+  ])
+    it(`answers 404 for ${why}, with the page and the not-found head`, async () => {
+      const { status, html } = await get(address);
+      expect(status).toBe(404);
+      expect(titleOf(html)).toBe('Page not found · Reactome');
+      expect(metaOf(html, 'robots')).toBe('noindex');
+      expect(canonicalOf(html)).toBeUndefined();
+      expect(metaOf(html, 'description')).toBeUndefined();
+      expect(html.endsWith(`<body>${INDEX_MARKER}<app-root></app-root></body></html>`)).toBe(true);
+    });
+
+  it("sends a page, not a 404, on a 404 that is not the content service's own", async () => {
+    const { status, html } = await get(`/content/detail/${FOREIGN_404}`);
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('Reactome');
+  });
+
+  it('knows an article added to the build while it serves', async () => {
+    // A rebuild rewrites the page index under a running server: a new article
+    // must not be a 404 until the server is restarted.
+    const file = path.join(dist, 'site-search-index.json');
+    const read: unknown = JSON.parse(await readFile(file, 'utf8'));
+    const index: unknown[] = Array.isArray(read) ? read : [];
+    const added = { id: 3, url: '/about/news/43-added', title: 'Added', body: 'New.' };
+    await writeFile(file, JSON.stringify([...index, added]));
+    const { status, html } = await get('/about/news/43-added');
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('Added · News · Reactome');
+  });
+
   it('asks the content service the proxy table sends the pages to', () => {
     expect(asked).toContain('R-HSA-109581');
   });

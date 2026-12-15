@@ -21,8 +21,12 @@
  * answer, when it comes, is kept for the next request.
  *
  * serve-prod.js loads this (Node strips the types) and fills each page's head
- * with it (T017). Which addresses answer 404 is T021's: `headFor` says which
- * addresses are not pages (`status: 404`), and the server decides what to do.
+ * with it (T017), answering 404 where `headFor` says an address is not a page
+ * (`status: 404`, T021). An address is a page unless something says it is not:
+ * the build's page index, which a content-shaped path must be in, or the
+ * content service's own "not found" for an object's id. A slow or failing
+ * content service, or an index that cannot be read, gives the default head and
+ * a 200, never a 404.
  */
 import type { Routes } from '../../projects/contract/routes.ts';
 import {
@@ -200,6 +204,13 @@ export function resolveLegacy(path: string): string {
 
 /** A stable id as the site writes it in addresses, without its version. */
 const STABLE_ID = /^R-[A-Z]{3}-\d+$/;
+
+/**
+ * The Pathway Browser's render page, `render` and `render/:pathwayId` in its
+ * routes (projects/pathway-browser/src/app/app-routing.module.ts), declared
+ * before the viewport that would otherwise read "render" as an id.
+ */
+const PATHWAY_BROWSER_RENDER = /^\/PathwayBrowser\/render(?:\/[^/]+)?$/;
 
 /** What the detail pages and the Pathway Browser accept as an object's id. */
 const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
@@ -432,7 +443,14 @@ export function headSource(options: HeadOptions) {
   async function readObject(id: string): Promise<ObjectRecord | null> {
     const url = `${options.contentService}/ContentService/data/query/${encodeURIComponent(id)}`;
     const response = await fetchContent(url, { signal: AbortSignal.timeout(requestMs) });
-    if (response.status === 404) return null;
+    // Not found only when the content service says so in its own envelope: a
+    // 404 from anything else in the way (a proxy, a server that is not the
+    // content service) says nothing of the object, and is a failure.
+    if (response.status === 404) {
+      const body: unknown = await response.json().catch(() => undefined);
+      if (isRecord(body) && body['code'] === 404) return null;
+      throw new Error("a 404 that is not the content service's");
+    }
     if (!response.ok) throw new Error(`the content service answered ${response.status}`);
     const answer: unknown = await response.json();
     if (!isQueryAnswer(answer)) throw new Error('the content service answered no object');
@@ -532,7 +550,12 @@ export function headSource(options: HeadOptions) {
     const detail = /^\/content\/detail\/([^/]+)$/.exec(path)?.[1];
     if (detail && !['interactor', 'icon', 'person'].includes(detail))
       return OBJECT_ID.test(detail) ? objectHead(origin, 'detail', detail) : notFoundHead();
-    const browsed = /^\/PathwayBrowser\/([^/]+)$/.exec(path)?.[1];
+    // The headless render page, which the render service draws figures with.
+    if (PATHWAY_BROWSER_RENDER.test(path))
+      return siteHead(origin, 'other', pageTitle(ROUTE_TITLES['/PathwayBrowser']), canonical);
+    // The Pathway Browser's viewport takes the whole rest of the path, and
+    // reads its first segment as the object's id.
+    const browsed = /^\/PathwayBrowser\/([^/]+)(?:\/.*)?$/.exec(path)?.[1];
     if (browsed)
       return OBJECT_ID.test(browsed)
         ? objectHead(origin, 'pathway-browser', browsed)

@@ -383,6 +383,26 @@ describe('the content service, waited on and remembered', () => {
     );
   });
 
+  it("calls an object missing only on the content service's own not-found answer", async () => {
+    // A 404 from anything else in the way (a proxy, a server that is not the
+    // content service) says nothing of the object: the page is sent, with the
+    // default head.
+    for (const answer of [
+      new Response('<html>Not Found</html>', { status: 404 }),
+      new Response('{"status":404}', { status: 404 }),
+      new Response('', { status: 404 }),
+    ]) {
+      const { headFor } = source({
+        fetchContent: () => Promise.resolve(answer.clone()),
+        asked: [],
+      });
+      const head = await headFor('/content/detail/R-HSA-109581');
+      expect([head.status, head.title]).toEqual([200, 'Reactome']);
+    }
+    const { headFor } = source(contentService({}));
+    expect((await headFor('/content/detail/R-HSA-109581')).status).toBe(404);
+  });
+
   it('keeps a bounded number of objects, least recently used out first, each for a time', () => {
     let now = 0;
     const cache = new LruCache<number>(2, 1000, () => now);
@@ -548,6 +568,59 @@ describe("the head's routes, held to the site's", () => {
       (r) => !r.title && !r.redirect && !r.children && r.path !== '/**'
     ).map((r) => r.path);
     expect([...untitled, '/PathwayBrowser/:id'].sort()).toEqual([...UNTITLED_ROUTES].sort());
+  });
+
+  // T021: an address the server answers 404 is one the site has no page for,
+  // so a route the server does not know would be a real page sent as missing.
+  it('answers every route of the site as a page', async () => {
+    const pages = ALL_ROUTES.filter(
+      (r) => !r.redirect && !r.children && !['/**', '/404'].includes(r.path)
+    );
+    expect(pages.length).toBeGreaterThan(30);
+    // Each route's parameters as an address would fill them: an article's slug
+    // from the index, an object's id the content service knows.
+    const sample = (route: string) =>
+      route
+        .replace('/about/news/:slug', '/about/news/42-a-story')
+        .replace('/content/reactome-research-spotlight/:slug', INDEX[2]?.url ?? '')
+        .replace(/:(id|dbId)$/, (_, name: string) => (name === 'id' ? 'R-HSA-109581' : '109581'))
+        .replace(/:[A-Za-z]+/g, 'Pathway');
+    const { headFor } = source(contentService(PATHWAYS));
+    const answers = await Promise.all(
+      [...pages.map((r) => sample(r.path)), '/PathwayBrowser/R-HSA-109581'].map(
+        async (address) => [address, (await headFor(address)).status] as const
+      )
+    );
+    expect(answers.filter(([, status]) => status !== 200)).toEqual([]);
+  });
+
+  it("answers the Pathway Browser's own routes as pages", async () => {
+    // Its routes file: the render page, then the viewport, which takes the
+    // whole path and reads its first segment as the id.
+    const text = readFileSync(
+      path.join(ROOT, 'projects/pathway-browser/src/app/app-routing.module.ts'),
+      'utf8'
+    );
+    const routes = text.slice(text.indexOf('export const routes'));
+    expect([...routes.matchAll(/\bpath: '([^']*)'/g)].map((m) => m[1])).toEqual([
+      'render',
+      '',
+      ':pathwayId',
+    ]);
+    expect(routes).toContain('consumed: segments, posParams: { pathwayId }');
+    const { headFor } = source(contentService(PATHWAYS));
+    for (const address of [
+      '/PathwayBrowser/render',
+      '/PathwayBrowser/render/R-HSA-109581',
+      '/PathwayBrowser/render/R-HSA-0000000',
+    ])
+      expect((await headFor(address)).status, address).toBe(200);
+    const deeper = await headFor('/PathwayBrowser/R-HSA-109581/more');
+    expect([deeper.status, deeper.canonical]).toEqual([
+      200,
+      `${ORIGIN}/PathwayBrowser/R-HSA-109581`,
+    ]);
+    expect((await headFor('/PathwayBrowser/R-HSA-0000000/more')).status).toBe(404);
   });
 
   it('resolves every old address the site redirects, to where it redirects it', () => {

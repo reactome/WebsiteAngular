@@ -207,12 +207,20 @@ public site; 404 for non-pages.
       with its tests and cache rule; then the head names it for pathways with a
       diagram or illustration, and falls back to the default card when it is missing
       or slow. Check ten cards on the beta site load as PNG under 1 MB.
-- [ ] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
+- [x] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
       server treats as pages are held to `app.routes.ts` by a test. Prove it fails
       with a route removed from the server's list. Check the e2e suite's addresses
-      all still answer 200.
+      all still answer 200. Only the content service's own not-found answer (its
+      JSON envelope, `code: 404`) makes an object's page a 404: a timeout, a 5xx or
+      another server's 404 sends the page with the default head and a 200, as does
+      a build whose page index cannot be read. The Pathway Browser's render page and
+      its addresses below an id are pages. Every literal address the e2e specs open
+      is a page but the four that test the not-found page (and `/admin/index.html`, a
+      file of the build), and the stable ids they name are known but the deliberately
+      missing ones (checked by a script, 15 Dec);
+      `homepage`, `content-pages` and `legacy-links` pass against this server.
 - [x] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
       `tools/site-head/sitemap.ts` builds `/sitemap-pages.xml` at server start on
       `SITE_PROFILE=production` only (404 elsewhere), from the build's page index
