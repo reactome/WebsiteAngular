@@ -34,3 +34,8 @@ mat-list-option[aria-selected='true'] .species::ng-deep svg * {
   height: 32px;
   width: 32px;
 }
+
+.species-failed {
+  display: block;
+  padding: 0 10px 10px;
+}

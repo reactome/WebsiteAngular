@@ -1,8 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ChangeDetectorRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { ReleaseCalendarComponent } from './release-calendar.component';
 
@@ -48,5 +48,35 @@ describe('ReleaseCalendarComponent CSV', () => {
     expect(groups.flatMap((group) => group.releases.map((release) => release.version))).toEqual([
       99,
     ]);
+  });
+});
+
+// #321: the announcements' failure read as releases with none.
+describe('ReleaseCalendarComponent announcements', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('logs announcements that could not be loaded, and still shows the calendar', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideRouter([]),
+        { provide: ChangeDetectorRef, useValue: { markForCheck: () => undefined } },
+      ],
+    });
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const component = TestBed.runInInjectionContext(() => new ReleaseCalendarComponent());
+    const backend = TestBed.inject(HttpTestingController);
+
+    component.load();
+    backend
+      .expectOne((r) => r.url.endsWith('/about/news/index.json'))
+      .flush('', { status: 500, statusText: 'Server Error' });
+    backend.expectOne((r) => !r.url.endsWith('index.json')).flush('Version,Date\n99,9/2026\n');
+
+    expect(component.failure).toBeUndefined();
+    expect(component.yearGroups.length).toBe(1);
+    expect(logged).toHaveBeenCalled();
+    backend.verify();
   });
 });

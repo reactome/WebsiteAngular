@@ -59,6 +59,15 @@
         } @else if (groups().length === 0) {
           <p class="entity-popup__note">{{ emptyMessage() }}</p>
         } @else {
+          @if (incomplete()) {
+            <!-- Some rows' details failed: not Others, and not missed by the analysis (#321). -->
+            <app-state-message
+              situation="part-failed"
+              part="some of these molecules' details"
+              [offerRetry]="true"
+              (retry)="retryMolecules()"
+            />
+          }
           @for (group of groups(); track group.label ?? $index) {
             @if (group.label) {
               <h3 class="entity-popup__group">

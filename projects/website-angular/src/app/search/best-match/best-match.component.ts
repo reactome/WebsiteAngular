@@ -2,18 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
-import { CONTENT_SERVICE } from '../../../../../pathway-browser/src/environments/environment';
-import {
-  firstSentences,
-  summaryOf,
-} from '../../../../../pathway-browser/src/app/details/tabs/description-tab/summary';
-import type {
-  PlainGraphObject,
-  PlainPathway,
-} from '../../../../../pathway-browser/src/app/model/graph/plain.model';
 import type { SearchEntry } from '../../../model/search.model';
 import { plainText } from './best-match';
+import { functionOf, pathwayCountOf } from './best-match-requests';
 
 /**
  * The best match leading a phone's search results (spec 034, FR-012): the
@@ -49,37 +40,13 @@ export class BestMatchComponent {
 
   private readonly functionOf = rxResource({
     params: () => ({ id: this.entry().id || plainText(this.entry().stId) }),
-    stream: ({ params }) =>
-      this.http
-        .get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${encodeURIComponent(params.id)}`)
-        .pipe(
-          map((answer) => {
-            // An entity's reference entity, written out in full: its comments
-            // hold UniProt's function. A number is one written already, none.
-            const reference =
-              'referenceEntity' in answer && typeof answer.referenceEntity === 'object'
-                ? answer.referenceEntity
-                : undefined;
-            const summary = reference ? summaryOf(reference) : undefined;
-            return summary ? firstSentences(summary.text, 1) : undefined;
-          }),
-          catchError(() => of(undefined))
-        ),
+    stream: ({ params }) => functionOf(this.http, params.id),
   });
   protected readonly function = computed(() => this.functionOf.value());
 
   private readonly pathwaysOf = rxResource({
     params: () => ({ accession: this.accession(), species: this.species() }),
-    stream: ({ params }) =>
-      this.http
-        .get<PlainPathway[]>(
-          `${CONTENT_SERVICE}/data/mapping/UniProt/${encodeURIComponent(params.accession)}/pathways`,
-          { params: params.species ? { species: params.species } : {} }
-        )
-        .pipe(
-          map((answer) => (Array.isArray(answer) ? answer.length : undefined)),
-          catchError(() => of(undefined))
-        ),
+    stream: ({ params }) => pathwayCountOf(this.http, params.accession, params.species),
   });
   protected readonly pathways = computed(() => this.pathwaysOf.value());
 }

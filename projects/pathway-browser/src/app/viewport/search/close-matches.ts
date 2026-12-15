@@ -1,4 +1,7 @@
+import type { HttpClient } from '@angular/common/http';
+import { catchError, map, of, type Observable } from 'rxjs';
 import type * as Search from '../../model/search.model';
+import { reportUnlessNone } from '../../../../../website-angular/src/utils/failure';
 
 /**
  * Below this many characters a query is a gene symbol or a word ("EGFR",
@@ -52,4 +55,38 @@ export function closeNameMatches(query: string, entries: readonly Search.Entry[]
     seen.add(entry.dbId);
     return true;
   });
+}
+
+/**
+ * The entities named as the query is, which the grouped list leaves out (see
+ * closeNameMatches): a second, narrow request, made only for a query long
+ * enough to name one. The diagram's search takes no species (spec 011).
+ *
+ * An extra beside the search's own answer, which says for itself when it
+ * fails: a 404 is "none", and any other failure leaves the list as it was, but
+ * is logged so that it can be told from none (#321).
+ */
+export function fetchCloseMatches(
+  http: HttpClient,
+  url: string,
+  params: Search.Params,
+  bySpecies: boolean
+): Observable<Search.Entry[]> {
+  if (!asksForCloseMatches(params.query)) return of([]);
+  const request: Record<string, string | number | boolean | readonly string[]> = {
+    query: params.query,
+    ...(bySpecies && params.species ? { species: params.species } : {}),
+    ...(params.types?.length ? { types: params.types } : {}),
+    start: 0,
+    rows: CLOSE_MATCH_ROWS,
+    includeInteractors: false,
+    scope: 'PHYSICAL_ENTITY',
+  };
+  return http.get<Search.Result>(url, { params: request }).pipe(
+    map((result) => closeNameMatches(params.query, result.entries ?? [])),
+    catchError((error: unknown) => {
+      reportUnlessNone(`the close matches for ${params.query}`, error);
+      return of([]);
+    })
+  );
 }

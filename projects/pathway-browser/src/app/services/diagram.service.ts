@@ -21,6 +21,7 @@ import { CONTENT_SERVICE, environment } from '../../environments/environment';
 import { SchemaClasses } from '../constants/constants';
 import { GeneralService } from './general.service';
 import { uniqueEdgeId } from './edge-id';
+import { reportUnlessNone } from '../../../../website-angular/src/utils/failure';
 type NodeDefinition = Types.NodeDefinition;
 type ReactionDefinition = Types.ReactionDefinition;
 type EdgeTypeDefinition = Types.EdgeTypeDefinition;
@@ -212,6 +213,47 @@ export class DiagramService {
       .catch((_err) => undefined);
   }
 
+  /**
+   * A disease diagram with its normal pathway drawn in beneath it, for the
+   * comparison handle.
+   *
+   * The comparison is an extra: when the normal pathway cannot be loaded the
+   * disease diagram is still drawn, without it. A failure other than a 404 (no
+   * normal pathway, or no diagram for it) is logged, so it can be told from a
+   * disease pathway that has nothing to compare with (#321).
+   */
+  withNormalPathway(
+    downloadBase: string,
+    diagram: Diagram,
+    graph: Graph.Data
+  ): Observable<{ diagram: Diagram; graph: Graph.Data }> {
+    return this.getNormalPathway(diagram.stableId).pipe(
+      switchMap((normalPathwayId) =>
+        forkJoin({
+          normalDiagram: this.http.get<Diagram>(`${downloadBase}/diagram/${normalPathwayId}.json`),
+          normalGraph: this.http.get<Graph.Data>(
+            `${downloadBase}/diagram/${normalPathwayId}.graph.json`
+          ),
+        })
+      ),
+      map(({ normalGraph, normalDiagram }) => {
+        graph.nodes.push(...normalGraph.nodes);
+        graph.edges.push(...normalGraph.edges);
+        normalDiagram.shadows.forEach((shadow) => (shadow.isFadeOut = true));
+        diagram.shadows.push(...normalDiagram.shadows);
+        // Either graph leaves out subpathways when it has none: a spread of the
+        // missing list threw, and the disease diagram was drawn knowing nothing
+        // of its normal pathway.
+        graph.subpathways = [...(graph.subpathways ?? []), ...(normalGraph.subpathways ?? [])];
+        return { diagram, graph };
+      }),
+      catchError((error: unknown) => {
+        reportUnlessNone(`the normal pathway of ${diagram.stableId}`, error);
+        return of({ diagram, graph });
+      })
+    );
+  }
+
   public getDiagram(id: number | string): Observable<cytoscape.ElementsDefinition> {
     // Wait for the download base URL to settle before fetching. When S3 is
     // preferred this ensures the version has resolved so requests go to the
@@ -223,43 +265,11 @@ export class DiagramService {
           graph: this.http.get<Graph.Data>(`${downloadBase}/diagram/${id}.graph.json`),
         }).pipe(
           // tap(({diagram, graph}) => console.log('Original diagram:', diagram, 'Original graph', graph)),
-          switchMap(({ diagram, graph }) => {
-            if (diagram.forNormalDraw === false) {
-              return this.getNormalPathway(diagram.stableId).pipe(
-                switchMap((normalPathwayId) =>
-                  forkJoin({
-                    normalDiagram: this.http.get<Diagram>(
-                      `${downloadBase}/diagram/${normalPathwayId}.json`
-                    ),
-                    normalGraph: this.http.get<Graph.Data>(
-                      `${downloadBase}/diagram/${normalPathwayId}.graph.json`
-                    ),
-                  })
-                ),
-                // tap(({
-                //        normalGraph,
-                //        normalDiagram
-                //      }) => console.log('Normal diagram:', normalGraph, 'Normal graph', normalDiagram)),
-                map(({ normalGraph, normalDiagram }) => {
-                  graph.nodes.push(...normalGraph.nodes);
-                  graph.edges.push(...normalGraph.edges);
-                  normalDiagram.shadows.forEach((shadow) => (shadow.isFadeOut = true));
-                  diagram.shadows.push(...normalDiagram.shadows);
-                  // Either graph leaves out subpathways when it has none: a
-                  // spread of the missing list threw, and the disease diagram
-                  // was drawn knowing nothing of its normal pathway.
-                  graph.subpathways = [
-                    ...(graph.subpathways ?? []),
-                    ...(normalGraph.subpathways ?? []),
-                  ];
-                  return { diagram, graph };
-                }),
-                catchError((_err) => of({ diagram, graph }))
-              );
-            } else {
-              return of({ diagram, graph });
-            }
-          }),
+          switchMap(({ diagram, graph }) =>
+            diagram.forNormalDraw === false
+              ? this.withNormalPathway(downloadBase, diagram, graph)
+              : of({ diagram, graph })
+          ),
           // tap((mergedResponse) => console.log('All responses:', mergedResponse)),
           map((mergedResponse) => ({
             ...mergedResponse,

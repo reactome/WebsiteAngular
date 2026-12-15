@@ -1,6 +1,7 @@
 import { computed, effect, Injectable, signal, inject } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { catchError, map, Observable, of } from 'rxjs';
+import { catchError, map, Observable, of, throwError } from 'rxjs';
+import { meansNone } from '../../../../website-angular/src/utils/failure';
 import { CONTENT_SERVICE } from '../../environments/environment';
 import { ListedSpecies, OrthologousMap, ShownSpecies, Species } from '../model/graph/species.model';
 import { Event } from '../model/graph/event/event.model';
@@ -117,7 +118,15 @@ export class SpeciesService {
           (mapping) =>
             new Map(identifiers.map((i) => [i, i.startsWith('R-ALL') ? i : mapping[i]?.stId]))
         ),
-        catchError((_e) => of(new Map(identifiers.map((i) => [i, undefined]))))
+        // A 404 is "no equivalents in that species". Anything else is a
+        // failure, which reached the reader as one too: every id mapped to
+        // nothing, so the browser opened the species with no pathway at all, as
+        // if this one had no equivalent there (#321).
+        catchError((error: unknown) =>
+          meansNone(error)
+            ? of<OrthologousMap>(new Map(identifiers.map((i) => [i, undefined])))
+            : throwError(() => error)
+        )
       );
   }
 

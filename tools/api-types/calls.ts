@@ -109,8 +109,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/deltasignal/deltasignal.service.ts`, method: 'fetchMemberClosure', http: 'GET', route: '/data/query/enhanced/{id}', type: 'ContentServiceEntity' },
   { file: `${PB}/details/common/reaction-diagram/reaction-diagram.component.ts`, method: 'ngAfterViewInit', http: 'GET', route: '/exporter/reaction/{id}/diagram', type: 'ReactionLayout' },
   { file: `${PB}/diagram/entity-popup/entity-popup.component.ts`, method: 'molecules', http: 'GET', route: '/data/query/enhanced/{id}', query: { includeRef: 'true' }, type: 'JsogObject<DatabaseObject>' },
-  { file: `${PB}/diagram/entity-popup/entity-popup.component.ts`, method: 'molecules', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
-  { file: `${PB}/diagram/entity-popup/entity-popup.component.ts`, method: 'annotated', http: 'GET', route: '/data/participants/{id}/referenceEntities', type: 'PlainReferenceEntity[]' },
+  { file: `${PB}/diagram/entity-popup/molecules-of.ts`, method: 'componentRefOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${PB}/diagram/entity-popup/molecules-of.ts`, method: 'participantsOf', http: 'GET', route: '/data/participants/{id}/referenceEntities', type: 'PlainReferenceEntity[]' },
   { file: `${PB}/diagram/entity-popup/entity-popup.component.ts`, method: 'pathways', http: 'GET', route: '/data/pathways/low/entity/{id}', type: 'PlainPathway[]' },
   { file: `${PB}/diagram/entity-popup/entity-popup.component.ts`, method: 'interactors', http: 'GET', route: '/interactors/static/molecule/{acc}/details', type: 'Interactors', gap: 'the recordings never open an interactor popup' },
   { file: `${PB}/interactors/services/interactor.service.ts`, method: 'fetchInteractorData', http: 'POST', route: ['/interactors/static/molecules/details', '/interactors/psicquic/molecules/{resource}/details'], type: 'DrawnInteractors' },
@@ -154,8 +154,8 @@ export const CALLS: Call[] = [
   { file: `${PB}/viewport/search/search.component.ts`, method: 'selectedResultPathways', http: 'GET', route: '/search/pathways/of/{dbId}', type: 'Search.PathwayOf[]' },
 
   // website-angular
-  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'functionOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
-  { file: `${WEB}/app/search/best-match/best-match.component.ts`, method: 'pathwaysOf', http: 'GET', route: '/data/mapping/{resource}/{identifier}/pathways', type: 'PlainPathway[]' },
+  { file: `${WEB}/app/search/best-match/best-match-requests.ts`, method: 'functionOf', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${WEB}/app/search/best-match/best-match-requests.ts`, method: 'pathwayCountOf', http: 'GET', route: '/data/mapping/{resource}/{identifier}/pathways', type: 'PlainPathway[]' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', http: 'GET', route: '/data/person/{id}', type: 'Person' },
   { file: `${WEB}/app/breadcrumb/breadcrumb.component.ts`, method: 'ngOnInit', n: 2, http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${WEB}/app/content/detail/interactor-detail/interactor-detail.component.ts`, method: 'loadInteractions', http: 'GET', route: '/interactors/static/molecule/{acc}/withEntities', type: 'InteractionWithEntities[]' },

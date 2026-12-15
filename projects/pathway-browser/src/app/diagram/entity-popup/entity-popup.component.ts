@@ -15,22 +15,25 @@ import { MatTooltip } from '@angular/material/tooltip';
 import { DecimalPipe } from '@angular/common';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
-import { catchError, map, switchMap } from 'rxjs/operators';
+import { map, switchMap } from 'rxjs/operators';
 import { CONTENT_SERVICE } from '../../../environments/environment';
 import { SchemaClasses } from '../../constants/constants';
 import { PropertyType } from '../../model/property-type';
 import { AnalysisService } from '../../services/analysis.service';
 import { UrlStateService } from '../../services/url-state.service';
 import type { Interactors } from '../../../../../contract/interactors.ts';
-import type {
-  PlainGraphObject,
-  PlainPathway,
-  PlainReferenceEntity,
-} from '../../model/graph/plain.model';
+import type { PlainPathway } from '../../model/graph/plain.model';
 import { getProperty } from '../../services/utils';
 import type { DatabaseObject } from '../../model/graph/database-object.model';
 import type { JsogObject } from '../../utils/JSOGDeserializer';
-import { moleculesOf } from './molecules-of';
+import {
+  componentRefOf,
+  moleculesOf,
+  participantsOf,
+  type ComponentRef,
+  type Participants,
+} from './molecules-of';
+import { StateMessageComponent } from '../../../../../website-angular/src/app/shared/state-message/state-message.component';
 
 export type EntityPopupTab = 'molecules' | 'pathways' | 'interactors';
 
@@ -51,11 +54,6 @@ export interface EntityPopupTarget {
 
 /** What the second lookup tells us about a component: its reference class, and
  *  the identifiers an analysis might have matched it by. */
-interface ComponentRef {
-  schemaClass?: string;
-  ids?: string[];
-}
-
 interface PopupRow {
   label: string;
   /** Whether this molecule was in the submitted analysis, when one is running. */
@@ -70,6 +68,11 @@ interface PopupRow {
   hasDiagram?: boolean;
   /** External link, for interactors. */
   href?: string;
+  /**
+   * Its details could not be loaded (#321): its type, so it is listed under
+   * Others, or what an analysis found of it, so it carries no marker.
+   */
+  unresolved?: true;
 }
 
 /** Rows under an optional heading. Only the Molecules tab groups its rows. */
@@ -146,7 +149,7 @@ const TYPE_ORDER: string[] = [
     '(document:contextmenu)': 'onDocumentPointer($event)',
   },
   standalone: true,
-  imports: [MatIcon, MatTooltip, DecimalPipe],
+  imports: [MatIcon, MatTooltip, DecimalPipe, StateMessageComponent],
   templateUrl: './entity-popup.component.html',
   styleUrl: './entity-popup.component.scss',
 })
@@ -229,35 +232,9 @@ export class EntityPopupComponent {
                 if (ambiguous.length === 0)
                   return of(this.group(source, new Map<string, ComponentRef>()));
 
-                return forkJoin(
-                  ambiguous.map((stId) =>
-                    this.http.get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${stId}`).pipe(
-                      map((full) => {
-                        const ref =
-                          full.schemaClass === 'EntityWithAccessionedSequence' &&
-                          typeof full.referenceEntity === 'object'
-                            ? full.referenceEntity
-                            : undefined;
-                        // The identifiers come from this lookup too: components
-                        // arrive from the enhanced query with no referenceEntity,
-                        // so there is nothing to match an analysis against until
-                        // this second request is made.
-                        return [
-                          stId,
-                          {
-                            schemaClass: ref?.schemaClass,
-                            ids: [ref?.identifier, ...(ref?.geneName ?? [])].filter(
-                              (id): id is string => typeof id === 'string' && id !== ''
-                            ),
-                          },
-                        ] as [string, ComponentRef];
-                      }),
-                      // One failed lookup should not empty the whole tab; that
-                      // row just falls back to Others.
-                      catchError(() => of([stId, {}] as [string, ComponentRef]))
-                    )
-                  )
-                ).pipe(map((pairs) => this.group(source, new Map(pairs))));
+                return forkJoin(ambiguous.map((stId) => componentRefOf(this.http, stId))).pipe(
+                  map((pairs) => this.group(source, new Map(pairs)))
+                );
               })
             )
         : of<PopupGroup[] | undefined>(undefined),
@@ -325,20 +302,9 @@ export class EntityPopupComponent {
       ] as string[];
       if (!stIds.length) return of(params.groups);
 
-      return forkJoin(
-        stIds.map((stId) =>
-          this.http
-            .get<PlainReferenceEntity[]>(
-              `${CONTENT_SERVICE}/data/participants/${stId}/referenceEntities`
-            )
-            .pipe(
-              map((refs) => [stId, refs] as [string, PlainReferenceEntity[]]),
-              // A row we cannot resolve stays unmarked rather than being called
-              // absent, which would be a claim we cannot make.
-              catchError(() => of([stId, []] as [string, PlainReferenceEntity[]]))
-            )
-        )
-      ).pipe(map((pairs) => this.annotate(params.groups, new Map(pairs), params.hits)));
+      return forkJoin(stIds.map((stId) => participantsOf(this.http, stId))).pipe(
+        map((pairs) => this.annotate(params.groups, new Map(pairs), params.hits))
+      );
     },
   });
 
@@ -355,14 +321,17 @@ export class EntityPopupComponent {
    */
   private annotate(
     groups: PopupGroup[],
-    participants: Map<string, PlainReferenceEntity[]>,
+    participants: Map<string, Participants>,
     hits: Map<string, number[]>
   ): PopupGroup[] {
     const byExpression = this.hasExpressionValues();
 
     return groups.map((group) => {
       const rows = group.rows.map((row) => {
-        const refs = row.stId ? (participants.get(row.stId) ?? []) : [];
+        const answer = row.stId ? participants.get(row.stId) : undefined;
+        // Not known, rather than not found: no marker, and said so.
+        if (answer === 'failed') return { ...row, unresolved: true as const };
+        const refs = answer ?? [];
         if (!refs.length) return row;
 
         // A gene product's gene names too: the other reference entities have none.
@@ -430,7 +399,11 @@ export class EntityPopupComponent {
         typeFromSchemaClass(component.schemaClass) ?? typeFromReferenceClass(ref?.schemaClass);
 
       const rows = byType.get(type) ?? [];
-      rows.push({ label, ...(stId !== undefined && { stId }) });
+      rows.push({
+        label,
+        ...(stId !== undefined && { stId }),
+        ...(ref?.failed && { unresolved: true as const }),
+      });
       byType.set(type, rows);
     }
 
@@ -508,6 +481,19 @@ export class EntityPopupComponent {
         : this.active().value();
     return (base ?? []).filter((g) => g.rows.length > 0);
   });
+  /**
+   * Some molecules' details could not be loaded: their rows are still listed,
+   * and the tab says it is incomplete rather than passing them off as Others
+   * or as not in the analysis (#321).
+   */
+  readonly incomplete = computed(
+    () => this.tab() === 'molecules' && this.groups().some((g) => g.rows.some((r) => r.unresolved))
+  );
+
+  /** Asks for the molecules again; their analysis markers follow. */
+  retryMolecules(): void {
+    this.molecules.reload();
+  }
   readonly loading = computed(() => this.active().isLoading());
   readonly failed = computed(() => this.active().status() === 'error');
 
