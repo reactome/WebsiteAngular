@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { loadInferenceReport } from './species-stats-loader';
+import { loadInferenceReport, loadSpeciesCounts } from './species-stats-loader';
 
 const FOLDER = 'https://download.example/99/stats';
 const URL = `${FOLDER}/report_ortho_inference.txt`;
@@ -47,5 +47,39 @@ describe('loadInferenceReport', () => {
     TestBed.inject(HttpTestingController).expectOne(URL).flush('not a report');
     expect(await report).toBeNull();
     expect(warn).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the files the chart and the range sentence share', () => {
+  const COUNTS = `${FOLDER}/ordered_release_stats.tsv`;
+  const TSV =
+    'SPECIES\tPROTEINS\tISOFORMS\tCOMPLEXES\tREACTIONS\tPATHWAYS\nMus musculus\t1\t0\t1\t1\t1\n';
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('asks for the statistics file once for both', async () => {
+    const http = TestBed.inject(HttpClient);
+    const first = loadSpeciesCounts(http, FOLDER);
+    const second = loadSpeciesCounts(http, FOLDER);
+    TestBed.inject(HttpTestingController).expectOne(COUNTS).flush(TSV);
+    expect((await first).map((row) => row.species)).toEqual(['Mus musculus']);
+    expect(await second).toEqual(await first);
+  });
+
+  it('asks again after a failure, so "Try again" can work', async () => {
+    const http = TestBed.inject(HttpClient);
+    const failed = loadSpeciesCounts(http, FOLDER);
+    TestBed.inject(HttpTestingController)
+      .expectOne(COUNTS)
+      .flush('down', { status: 503, statusText: 'Service Unavailable' });
+    await expect(failed).rejects.toBeTruthy();
+    const again = loadSpeciesCounts(http, FOLDER);
+    TestBed.inject(HttpTestingController).expectOne(COUNTS).flush(TSV);
+    expect(await again).toHaveLength(1);
   });
 });

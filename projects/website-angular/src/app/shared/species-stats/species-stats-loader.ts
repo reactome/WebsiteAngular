@@ -23,6 +23,28 @@ const text = (http: HttpClient, url: string) =>
   firstValueFrom(http.get(url, { responseType: 'text' }).pipe(timeout(LIMIT)));
 
 /**
+ * The statistics file and the inference report, kept per client and address:
+ * the inferred-events page shows the chart and the range sentence, which read
+ * the same files. A failure is not kept, so "Try again" asks again.
+ */
+const kept = new WeakMap<HttpClient, Map<string, Promise<string>>>();
+function keptText(http: HttpClient, url: string): Promise<string> {
+  let files = kept.get(http);
+  if (!files) kept.set(http, (files = new Map<string, Promise<string>>()));
+  const known = files.get(url);
+  if (known) return known;
+  const asked = text(http, url);
+  files.set(url, asked);
+  asked.catch(() => files.delete(url));
+  return asked;
+}
+
+/** A release's species rows, in the file's order, without the tree. */
+export async function loadSpeciesCounts(http: HttpClient, folder: string) {
+  return parseStatsTsv(await keptText(http, `${folder}/ordered_release_stats.tsv`));
+}
+
+/**
  * The release's tree, or the bundled one when the release has none (the
  * download site answers 403 for a file it does not have) or it cannot be read;
  * null when neither can be had, and the rows are shown without a tree.
@@ -46,10 +68,10 @@ async function loadTree(http: HttpClient, folder: string): Promise<NewickNode | 
  */
 export async function loadSpeciesStats(http: HttpClient, folder: string): Promise<Arranged> {
   const [counts, tree] = await Promise.all([
-    text(http, `${folder}/ordered_release_stats.tsv`),
+    loadSpeciesCounts(http, folder),
     loadTree(http, folder),
   ]);
-  return arrangeSpecies(parseStatsTsv(counts), tree);
+  return arrangeSpecies(counts, tree);
 }
 
 /**
@@ -66,7 +88,7 @@ export async function loadInferenceReport(
 ): Promise<InferenceReport | null> {
   const url = `${folder}/report_ortho_inference.txt`;
   try {
-    const report = parseInferenceReport(await text(http, url));
+    const report = parseInferenceReport(await keptText(http, url));
     if (!report) console.warn(`No readable line in the inference report at ${url}`);
     return report;
   } catch (error) {

@@ -312,7 +312,8 @@ export function percentOfEligible(
   row: SpeciesCounts,
   report: InferenceReport | null
 ): number | undefined {
-  const eligible = row.species === REFERENCE_SPECIES ? undefined : report?.get(row.species);
+  // The report names only the species inferred to, never human.
+  const eligible = report?.get(row.species);
   return row.breakdown && eligible ? (100 * row.breakdown.inferred) / eligible : undefined;
 }
 

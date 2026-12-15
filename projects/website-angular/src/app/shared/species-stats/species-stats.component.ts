@@ -118,8 +118,10 @@ export class SpeciesStatsComponent {
 
   private readonly release = resource({
     loader: async () => {
-      const release = await this.statsService.getVersion();
-      const base = await this.statsService.getDownloadBaseUrl();
+      const [release, base] = await Promise.all([
+        this.statsService.getVersion(),
+        this.statsService.getDownloadBaseUrl(),
+      ]);
       const folder = `${base}/${release}/stats`;
       return { release, folder, stats: await loadSpeciesStats(this.http, folder) };
     },
@@ -194,8 +196,12 @@ export class SpeciesStatsComponent {
     const report = this.inference.hasValue() ? this.inference.value() : null;
     const eligible = eligibleRange(report);
     const inferable = eligible?.most;
-    const parts = data.stats.rows.map((row) => row.breakdown ?? { inferred: 0, curated: 0 });
-    const scale = Math.max(0, inferable ?? 0, ...parts.map((part) => part.inferred + part.curated));
+    const none = { inferred: 0, curated: 0 };
+    const scale = Math.max(
+      0,
+      inferable ?? 0,
+      ...data.stats.rows.map(({ breakdown = none }) => breakdown.inferred + breakdown.curated)
+    );
     const human = data.stats.rows.find((row) => this.isHuman(row));
     return {
       percents: report !== null,
@@ -215,20 +221,21 @@ export class SpeciesStatsComponent {
             .filter(Boolean)
             .join(' · ')
         : '',
-      rows: data.stats.rows.map((row, index) => {
-        const { inferred, curated } = parts[index] ?? { inferred: 0, curated: 0 };
+      rows: data.stats.rows.map((row) => {
+        const { inferred, curated } = row.breakdown ?? none;
         const percent = percentOfEligible(row, report);
         const total = inferred + curated;
+        const isHuman = row === human;
         return {
           row,
           short: shortName(row.species),
-          human: this.isHuman(row),
+          human: isHuman,
           inferredText: count.format(inferred),
           curatedText: count.format(curated),
           fraction: fractionOf(total, scale),
           inferredShare: total ? inferred / total : 0,
           percentText: percent === undefined ? null : percentText(percent),
-          mark: this.isHuman(row) && inferable !== undefined ? fractionOf(inferable, scale) : null,
+          mark: isHuman && inferable !== undefined ? fractionOf(inferable, scale) : null,
         };
       }),
     };

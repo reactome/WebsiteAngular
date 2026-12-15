@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { StatsService } from '../../../services/stats.service';
-import { loadInferenceReport, loadSpeciesStats } from './species-stats-loader';
+import { loadInferenceReport, loadSpeciesCounts } from './species-stats-loader';
 import { hasBreakdown, inferredRange, percentText } from './species-stats-data';
 
 /**
@@ -34,10 +34,12 @@ export class SpeciesRangeComponent {
 
   private readonly release = resource({
     loader: async () => {
-      const release = await this.statsService.getVersion();
-      const base = await this.statsService.getDownloadBaseUrl();
+      const [release, base] = await Promise.all([
+        this.statsService.getVersion(),
+        this.statsService.getDownloadBaseUrl(),
+      ]);
       const folder = `${base}/${release}/stats`;
-      const { rows } = await loadSpeciesStats(this.http, folder);
+      const rows = await loadSpeciesCounts(this.http, folder);
       const report = hasBreakdown(rows) ? await loadInferenceReport(this.http, folder) : null;
       return inferredRange(rows, report);
     },
