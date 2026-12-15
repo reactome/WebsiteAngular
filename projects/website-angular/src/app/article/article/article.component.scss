@@ -6,7 +6,10 @@
 
 .article-header {
   border-bottom: 1px solid var(--primary-contrast-1);
-  padding-bottom: 1rem;
+  // The rule closes the title and date, so it sits near them; the text it
+  // introduces starts well clear of it.
+  padding-bottom: 0.75rem;
+  margin-bottom: 1.5rem;
 }
 
 .article-title {
@@ -22,7 +25,6 @@
   gap: 1rem;
   color: var(--primary-contrast-2);
   font-size: var(--text-small, 0.875rem);
-  margin-bottom: 0.5rem;
 }
 
 .article-tags {

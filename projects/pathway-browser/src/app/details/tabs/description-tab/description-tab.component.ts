@@ -35,7 +35,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { InstanceEdit } from '../../../model/graph/instance-edit.model';
 import { Publication } from '../../../model/graph/publication/publication.model';
 import { SelectableObject } from '../../../services/event.service';
-import { forkJoin, of } from 'rxjs';
+import { forkJoin, of, catchError } from 'rxjs';
 import { PhysicalEntity } from '../../../model/graph/physical-entity/physical-entity.model';
 import { InteractorService } from '../../../interactors/services/interactor.service';
 import { EntityService } from '../../../services/entity.service';
@@ -205,7 +205,12 @@ export class DescriptionTabComponent implements OnDestroy {
       const statuses = getProperty(this.obj(), DataKeys.ENTITY_FUNCTIONAL_STATUS);
       return statuses?.length ? statuses.map((status) => status.dbId) : undefined;
     },
-    stream: ({ params }) => forkJoin(params.map((dbId) => this.entity.getFunctionalStatus(dbId))),
+    // Each on its own: one that cannot be read leaves the others shown. A
+    // reaction has two at most (release 98).
+    stream: ({ params }) =>
+      forkJoin(
+        params.map((dbId) => this.entity.getFunctionalStatus(dbId).pipe(catchError(() => of(null))))
+      ),
   });
 
   readonly functionalStatuses = computed(() =>

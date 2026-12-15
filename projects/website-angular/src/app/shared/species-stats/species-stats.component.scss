@@ -17,7 +17,8 @@
   --slot-3: #1baf7a;
   --slot-4: #4a3aa7;
   --curated: var(--slot-2);
-  --reference: color-mix(in srgb, var(--on-surface) 38%, var(--card));
+  // A neutral at least 3:1 against the page in both themes (non-text contrast).
+  --reference: color-mix(in srgb, var(--on-surface) 55%, var(--card));
   // What the content page's card is drawn in (page-layout), behind the columns
   // that stay still while the rest scrolls past.
   --card: white;
@@ -256,6 +257,12 @@ figcaption {
 .part.reference-part,
 .human .stack .part {
   background: var(--reference);
+}
+
+// The legend's swatch outlined as human's bar is.
+.key.reference-part {
+  outline: 1px solid var(--on-surface);
+  outline-offset: 1px;
 }
 
 .human .stack {

@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { functionalStatusRow } from './functional-status';
 import type { PlainEntityFunctionalStatus } from '../../../model/graph/plain.model';
 
-// As /data/query/5683662 answers it (release 98), trimmed: the functional
-// status of "Defective ABCA3 does not transport PC, PG from ER membrane to
-// lamellar body" (R-HSA-5683672).
+// Built on /data/query/5683662's answer (release 98): the functional status
+// of "Defective ABCA3 does not transport PC, PG from ER membrane to lamellar
+// body" (R-HSA-5683672). Its second status is written here as a bare dbId,
+// the way the plain answer repeats an object it has already written, which
+// the real answer does not do for this one: that case is constructed.
 const ABCA3: PlainEntityFunctionalStatus = {
   dbId: 5683662,
   displayName: 'loss_of_function of ABCA3 mutants [lamellar body membrane]',

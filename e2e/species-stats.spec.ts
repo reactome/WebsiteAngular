@@ -288,7 +288,7 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     await serveSplit(page, true);
     await page.goto('/documentation/inferred-events');
     const chart = stats(page).getByRole('img', {
-      name: /stacked bar chart: human reactions inferred/i,
+      name: /stacked bar chart: the reactions curated in each of 14 species other than human, followed by those inferred from human/i,
     });
     await expect(chart).toBeVisible({ timeout: LOAD });
     await expect(chart).toHaveAccessibleName(/marked at the 11,170 of its reactions eligible/);

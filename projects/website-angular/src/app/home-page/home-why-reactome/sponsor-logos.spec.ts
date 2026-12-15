@@ -13,17 +13,25 @@ const MOST_PIXELS_PER_BOX_PIXEL = 3;
 
 // Logos over that limit today, each held at what it is: the number may fall
 // (resize the file and delete its line), never rise.
-const OVER_THE_LIMIT_TODAY: Readonly<Record<string, number>> = {};
+const OVER_THE_LIMIT_TODAY: Readonly<Record<string, number>> = {
+  'assets/logo/sponsor/sju_logo.png': 258 / 60,
+};
 
 const here = __dirname;
 const template = readFileSync(join(here, 'home-why-reactome.component.html'), 'utf8');
 const stylesheet = readFileSync(join(here, 'home-why-reactome.component.scss'), 'utf8');
 
+/**
+ * The smallest box any .sponsor-logo rule gives (a phone's, in a media query,
+ * is smaller than the desktop's): the densest the file is drawn.
+ */
 function boxLimit(property: 'max-width' | 'max-height'): number {
-  const rule = /\.sponsor-logo\s*\{([^}]*)\}/.exec(stylesheet)?.[1] ?? '';
-  const px = new RegExp(`(?:^|[\\s;])${property}:\\s*(\\d+)px`).exec(rule)?.[1];
-  if (px === undefined) throw new Error(`.sponsor-logo has no ${property} in px`);
-  return Number(px);
+  const sizes = [...stylesheet.matchAll(/\.sponsor-logo\s*\{([^}]*)\}/g)].flatMap((rule) => {
+    const px = new RegExp(`(?:^|[\\s;])${property}:\\s*(\\d+)px`).exec(rule[1] ?? '')?.[1];
+    return px === undefined ? [] : [Number(px)];
+  });
+  if (!sizes.length) throw new Error(`.sponsor-logo has no ${property} in px`);
+  return Math.min(...sizes);
 }
 
 interface Logo {
