@@ -230,6 +230,39 @@ failure named had none, and the figures for 8 are the repeat's.
   `tools/content-node/settings.ts`; `SOLR_CONCURRENCY` in the environment or
   the credentials file still overrides it, 1–16.
 
+### Node's own work under load, since (#952)
+
+What was left after the two changes above was node's single process
+queueing under load. A CPU profile of the service under 8 clients, on a mix of
+ten typical requests (a pathway's enhanced query, the top pathways, the
+Reacfoam tree, a suggestion, a clustered search, participants, contained
+events, a display name, a schema count and the database version), showed
+two of node's own costs at the top, both now paid once:
+
+- **An icon's entities** were put in order one at a time into a sorted list,
+  quadratic in the icon's size: about a sixth of the service's busy time,
+  through the search answers that carry icons. They are now sorted once.
+- **A large answer kept as text**, such as the Reacfoam tree, was turned into
+  bytes and hashed for its ETag on every request. The bytes and the ETag are
+  now kept for the text (texts of 64 KB and more, the most recent within
+  32 MB).
+
+Measured on 15 December 2026, against a node started on its own port, before
+and after, runs alternated, ten seconds apart, 8 clients for 20 seconds each,
+the machine at a load of about 2–3:
+
+| Mix, 8 clients      | Requests/s | The tree (median) | Clustered search (median) |
+| ------------------- | ---------- | ----------------- | ------------------------- |
+| Before (three runs) | 70–75      | 92–99 ms          | 271–355 ms                |
+| After (three runs)  | 104–105    | 31–35 ms          | 211–212 ms                |
+
+No errors. The answers were compared with the code before, status, head and
+bytes: 20 search and icon requests, and three rounds of eight kept answers,
+with the 304 a matching ETag gets. This mix is heavier than the one above (it
+has the participants and the enhanced query), so its requests per second are
+not comparable with that table's. What is left is mostly waiting on the graph
+and Solr (about a third of the profile is idle) and writing answers out.
+
 ## Caveats
 
 - **Caching.** Java's Spring caches probably explain its fast Reacfoam tree.
