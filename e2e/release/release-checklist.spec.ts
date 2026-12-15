@@ -54,7 +54,16 @@ test.describe('Release checklist: front page', () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     for (const menu of NAV_MENUS) {
-      const item = page.locator('.nav-list > .nav-item').filter({ hasText: menu }).first();
+      // By the top link's own label: the whole item also holds its menu's
+      // links, and a sub-link such as "Analysis Tools" would match "Tools".
+      const item = page
+        .locator('.nav-list > .nav-item')
+        .filter({
+          has: page.locator(':scope > .nav-link-wrapper .nav-link', {
+            hasText: new RegExp(`^\\s*\\S*\\s*${menu}\\s*\\S*\\s*$`),
+          }),
+        })
+        .first();
       await expect(item, menu).toBeVisible({ timeout: BOOT });
       await item.hover();
       const dropdown = item.locator(':scope > .dropdown-menu');
