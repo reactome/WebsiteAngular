@@ -214,14 +214,23 @@ public site; 404 for non-pages.
       placeholder people) names nobody yet. **Pending deployment**: the validator
       check of three pages needs a public address, so it waits for the merge and
       beta; its result goes here then.
-- [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
+- [x] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
       with its tests and cache rule (R8: the card answers cacheable at the edge for
       the release, so link readers are not held to `render_rate` or a cold render);
       then the head names it for pathways with a diagram or illustration (a
       diagram's as PNG, an illustration's as JPEG), and falls back to the default
       card when it is missing or slow. Check ten cards on the beta site load as PNG
-      or JPEG under 1 MB.
+      or JPEG under 1 MB. Done: `maxSize` fits a PNG's or JPEG's longest side
+      before drawing, from the size the render page says (`size()`); a card, a PNG
+      or JPEG with `maxSize` alone, is kept at the edge for the release (spec
+      011's label) and every other figure stays `private, no-cache`; the release
+      purge names `/RenderService/`. Cards stay under `render_rate`: the edge
+      answers a card read before, and a cold one is a render like any other. The
+      head (server and site) names `<stId>.jpeg?maxSize=1200` for an illustration
+      (1200 × 750), `<stId>.png?maxSize=1200` for a diagram (no size tags), from
+      `hasEHLD` and `hasDiagram`, else the default card. **Pending deployment**:
+      the ten-card check on beta waits for the merge, beta being built from main.
 - [x] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
