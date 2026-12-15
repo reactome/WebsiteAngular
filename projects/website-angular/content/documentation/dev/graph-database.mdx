@@ -25,13 +25,13 @@ category: "documentation"
 
 ### [__More Info](<#MoreInfo>)
 
-At the cellular level, life is a network of molecular reactions. In Reactome, these processes are systematically described in molecular detail to generate an ordered network of molecular transformations [(Fabregat et al. 2015)](<http://www.ncbi.nlm.nih.gov/pubmed/26656494>). This amounts to millions of interconnected terms naturally forming a [graph](<http://en.wikipedia.org/wiki/Graph_\(abstract_data_type\)>) of biological knowledge. The Reactome Graph provides an intuitive way for data retrieval as well as interpretation and analysis of pathway knowledge.
+At the cellular level, life is a network of molecular reactions. In Reactome, these processes are systematically described in molecular detail to generate an ordered network of molecular transformations [(Fabregat et al. 2015)](<https://pubmed.ncbi.nlm.nih.gov/26656494/>). This amounts to millions of interconnected terms naturally forming a [graph](<http://en.wikipedia.org/wiki/Graph_\(abstract_data_type\)>) of biological knowledge. The Reactome Graph provides an intuitive way for data retrieval as well as interpretation and analysis of pathway knowledge.
 
 Retrieving, and especially analysing such complex data becomes tedious when using relational databases. Queries across the pathway knowledgebase are composed by a number of expensive join operations resulting in poor performance and a hard-to-maintain project. Due to the schema-based approach, relational databases are limited in how information is stored and thus are difficult to scale for new requirements. In order to overcome these problems the Reactome database is imported in [Neo4j](<http://neo4j.com/>), creating one large interconnected graph. Graph database technology is an effective tool for modelling highly connected data.
 
 Storing Reactome data in this form has many benefits. No denormalisation is required so data can be stored in its natural form. Nodes in the vicinity of a starting point can quickly be traversed giving the user the possibility to not only retrieve data but also perform fast analysis of these neighbour networks. Thus, knowledge that previously was unavailable due to the limitations of relational data storage can now be retrieved.
 
-To easily access and benefit from the graph database, we have developed the GraphCore; an open source library implemented in Java. This project uses [Spring Data Neo4j](<http://projects.spring.io/spring-data-neo4j/>), which provides an automatic object graph mapping on top of Neo4j and tightly integrates with other parts of the spring framework used across the project.
+To easily access and benefit from the graph database, we have developed the GraphCore; an open source library implemented in Java. This project uses [Spring Data Neo4j](<https://spring.io/projects/spring-data-neo4j/>), which provides an automatic object graph mapping on top of Neo4j and tightly integrates with other parts of the spring framework used across the project.
 
 ### [__Get Started](<#GetStarted>)
 
@@ -43,7 +43,7 @@ To run our graph database on your personal computer, please choose the installat
 
 #### 1\. Docker
 
-If you are comfortable working with docker, you can build a [docker image](<https://hub.docker.com/r/reactome/graphdb/tags>) that contains Neo4j and a Reactome graph database
+If you are comfortable working with docker, you can build a [docker image](<https://gallery.ecr.aws/reactome/graphdb>) that contains Neo4j and a Reactome graph database
 
 You can use the Neo4j graph database: 
 
@@ -79,7 +79,7 @@ If you have trouble using the Neo4j 3.5.X with our data, we strongly recommend u
 
 Our Graph Database is available in our [download data section](</download-data>). It is possible to use it in your local environment by following these steps:
 
-  1. Download and install the [Neo4j V4](<https://neo4j.com/download/other-releases/>).
+  1. Download and install the [Neo4j V4](<https://neo4j.com/deployment-center/>).
      1. Untar/unzip Neo4j tar/zip file.
   2. Download the [Graph Database](<https://download.reactome.org/{release}/reactome.graphdb.tgz>) for the latest data release.
   3. Install the Graph Database for Mac/Linux users.
@@ -100,7 +100,7 @@ Our Graph Database is available in our [download data section](</download-data>)
 
 You can also [restore a graph database ](<https://neo4j.com/docs/operations-manual/current/backup-restore/restore-dump/>)dump file to Neo4j Community if you have Java 11 installed on your local.
 
-  1. Download and install the [Neo4j V4](<https://neo4j.com/download/other-releases/>).
+  1. Download and install the [Neo4j V4](<https://neo4j.com/deployment-center/>).
      1. Untar/unzip Neo4j tar/zip file.
   2. Download the Graph Database Dump file.
   3. Run ./path/to/neo4j/bin/neo4j-admin load --force --from=/path/to/reactome.graphdb.dump --database=graph.db
@@ -149,7 +149,7 @@ Great! Now you have your own copy of the current version of the Reactome data co
 
 #### Directly querying to the Reactome Graph Database
 
-The Neo4j browser offers a nice interface to submit your own queries to the graph database. We recommend using this platform for the first interaction with the Reactome Graph database to see how easy is to use the [Cypher query language](<http://neo4j.com/developer/cypher/>).
+The Neo4j browser offers a nice interface to submit your own queries to the graph database. We recommend using this platform for the first interaction with the Reactome Graph database to see how easy is to use the [Cypher query language](<https://neo4j.com/docs/cypher-manual/current/introduction/>).
 
 Please refer to our [extracting pathway participating molecules](</documentation/dev/graph-database/extract-participating-molecules>) tutorial to introduce yourself to using Cypher to query the Reactome Graph Database.
 
