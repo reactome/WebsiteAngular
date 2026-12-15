@@ -183,11 +183,15 @@ public site; 404 for non-pages.
       literature), with a bounded in-memory cache and a 1.5 s limit after which the
       site's default head is sent. Plain-text descriptions cut at a word. Join
       `SERVICES` in `tools/load.spec.ts`.
-- [ ] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
+- [x] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
       T016's module before sending it, on every profile (canonical addresses use the
       deployment's own origin). Tests in `serve-prod.spec.ts` against a fixture build
       and a stub content service, fetching without scripts; prove they fail with the
-      step bypassed. Check the head on the beta site with quickstart §2.
+      step bypassed. Check the head on the beta site with quickstart §2. The origin
+      is `SITE_ORIGIN` where set, reactome.org's on production, else the request's
+      host and forwarded protocol; the content service is the one the proxy table
+      sends the pages' `/data/query/` to; the build's page index is read again when
+      it changes. The beta check waits for the merge: beta is built from main.
 - [ ] T018 [US2] [after] The site keeps the head current on navigation: a head
       service beside `pageTitle` sets the description, card tags and canonical
       address wherever pages set their titles today (article, page, detail, search,

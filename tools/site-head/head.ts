@@ -339,10 +339,19 @@ export function objectRecord(answer: QueryAnswer): ObjectRecord {
 export type FetchContent = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 
 export interface HeadOptions {
-  /** The deployment's own public origin, which canonical addresses name. */
+  /**
+   * The deployment's own public origin, which canonical addresses name, where
+   * `headFor` is not given the request's.
+   */
   origin: string;
   /** The build's page index, as read from `site-search-index.json`. */
   pageIndex: unknown;
+  /**
+   * The current page index, in place of `pageIndex`, for a server whose build
+   * is rewritten under it: read for each address, and its pages read again
+   * whenever it gives another value.
+   */
+  currentPageIndex?: () => unknown;
   /** Where the content service answers, without a trailing slash. */
   contentService: string;
   /** Fetch, replaceable in tests. */
@@ -395,8 +404,20 @@ function sitePath(pathname: string): string {
  * bounded cache. `address` is the path and query the request named.
  */
 export function headSource(options: HeadOptions) {
-  const origin = options.origin.replace(/\/+$/, '');
-  const pages = readPageIndex(options.pageIndex);
+  const defaultOrigin = options.origin.replace(/\/+$/, '');
+  let indexRead: unknown = undefined;
+  let pages: Map<string, IndexedPage> | undefined;
+  let indexKnown = false;
+  /** The page index's pages, read again when the index given is another. */
+  function currentPages(): Map<string, IndexedPage> | undefined {
+    const index = options.currentPageIndex ? options.currentPageIndex() : options.pageIndex;
+    if (!indexKnown || index !== indexRead) {
+      indexRead = index;
+      pages = readPageIndex(index);
+      indexKnown = true;
+    }
+    return pages;
+  }
   const fetchContent: FetchContent = options.fetchContent ?? ((url, init) => fetch(url, init));
   const limitMs = options.limitMs ?? CONTENT_LIMIT_MS;
   const requestMs = options.requestMs ?? 10_000;
@@ -452,7 +473,11 @@ export function headSource(options: HeadOptions) {
   }
 
   /** The head of a detail page or a Pathway Browser address for an object's id. */
-  async function objectHead(kind: 'detail' | 'pathway-browser', id: string): Promise<Head> {
+  async function objectHead(
+    origin: string,
+    kind: 'detail' | 'pathway-browser',
+    id: string
+  ): Promise<Head> {
     const route = kind === 'detail' ? '/content/detail/' : '/PathwayBrowser/';
     const fallback = () =>
       siteHead(
@@ -485,7 +510,13 @@ export function headSource(options: HeadOptions) {
     return head;
   }
 
-  async function headFor(address: string): Promise<Head> {
+  /**
+   * An address's head. `requestOrigin` is the origin the request was made to,
+   * which canonical addresses then name; without it, the deployment's.
+   */
+  async function headFor(address: string, requestOrigin?: string): Promise<Head> {
+    const origin = requestOrigin?.replace(/\/+$/, '') ?? defaultOrigin;
+    const pages = currentPages();
     let url: URL;
     try {
       url = new URL(address, origin);
@@ -500,10 +531,12 @@ export function headSource(options: HeadOptions) {
 
     const detail = /^\/content\/detail\/([^/]+)$/.exec(path)?.[1];
     if (detail && !['interactor', 'icon', 'person'].includes(detail))
-      return OBJECT_ID.test(detail) ? objectHead('detail', detail) : notFoundHead();
+      return OBJECT_ID.test(detail) ? objectHead(origin, 'detail', detail) : notFoundHead();
     const browsed = /^\/PathwayBrowser\/([^/]+)$/.exec(path)?.[1];
     if (browsed)
-      return OBJECT_ID.test(browsed) ? objectHead('pathway-browser', browsed) : notFoundHead();
+      return OBJECT_ID.test(browsed)
+        ? objectHead(origin, 'pathway-browser', browsed)
+        : notFoundHead();
 
     const titled = TITLED.find(({ pattern }) => pattern.test(path));
     if (titled) return siteHead(origin, 'route', pageTitle(titled.title), canonical);

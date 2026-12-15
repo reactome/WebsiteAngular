@@ -294,6 +294,28 @@ describe('the head, by kind of address (contracts/head.md)', () => {
     expect(await headFor('/404')).toEqual(notFound);
   });
 
+  it("names the request's origin where it is given, and the deployment's where not", async () => {
+    const { headFor } = source(contentService(PATHWAYS));
+    const asked = await headFor('/content/detail/109581', 'http://beta.test.example/');
+    expect(asked.canonical).toBe('http://beta.test.example/content/detail/R-HSA-109581');
+    expect(asked.image?.url).toBe('http://beta.test.example/assets/share/reactome-card.png');
+    expect((await headFor('/about/what-is-reactome')).canonical).toBe(
+      `${ORIGIN}/about/what-is-reactome`
+    );
+  });
+
+  it('reads the current page index again when it is another', async () => {
+    let index: unknown = INDEX;
+    const { headFor } = source(contentService({}), { currentPageIndex: () => index });
+    expect((await headFor('/about/news/43-new')).status).toBe(404);
+    index = [...INDEX, { url: '/about/news/43-new', title: 'New', body: 'Just added.' }];
+    const added = await headFor('/about/news/43-new');
+    expect([added.status, added.title]).toEqual([200, 'New · News · Reactome']);
+    // An index that cannot be read again: no content page is called missing.
+    index = undefined;
+    expect((await headFor('/about/news/44-unread')).status).toBe(200);
+  });
+
   it('calls no content page missing when the index cannot be read', async () => {
     for (const pageIndex of [undefined, [], [{ title: 'no address' }]]) {
       const head = await source(contentService({}), { pageIndex }).headFor('/about/anything');
