@@ -176,7 +176,7 @@ public site; 404 for non-pages.
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
       `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG.
-- [ ] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
+- [x] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
       head for an address, per [contracts/head.md](contracts/head.md), from the
       staged content index, the routes' titles (shared with the site's
       `page-title.ts`) and the content service (name, summation, species, diagram,
