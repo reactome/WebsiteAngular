@@ -16,11 +16,15 @@ import { PhoneService } from '../../../../../pathway-browser/src/app/shared/phon
 import { classifySiteFailure } from '../../../utils/failure';
 import { StateMessageComponent } from '../state-message/state-message.component';
 import { stillWaiting } from '../state-message/still-waiting';
-import { loadSpeciesStats } from './species-stats-loader';
+import { loadInferenceReport, loadSpeciesStats } from './species-stats-loader';
 import {
   fractionOf,
+  hasBreakdown,
+  eligibleRange,
+  percentOfEligible,
   percentOfMostReactions,
   percentText,
+  REFERENCE_SPECIES,
   type Measure,
   type SpeciesCounts,
 } from './species-stats-data';
@@ -116,8 +120,25 @@ export class SpeciesStatsComponent {
     loader: async () => {
       const release = await this.statsService.getVersion();
       const base = await this.statsService.getDownloadBaseUrl();
-      return { release, stats: await loadSpeciesStats(this.http, `${base}/${release}/stats`) };
+      const folder = `${base}/${release}/stats`;
+      return { release, folder, stats: await loadSpeciesStats(this.http, folder) };
     },
+  });
+
+  /**
+   * The release's inference report, for the inferred-events chart's
+   * percentages of eligible reactions: asked for only when the statistics
+   * file has the inferred/curated counts, and after it, so the chart is
+   * never held up by it; null when the release has none or it is unreadable.
+   */
+  private readonly inference = resource({
+    params: () => {
+      const data = this.data();
+      return data && this.view() === 'inferred' && hasBreakdown(data.stats.rows)
+        ? data.folder
+        : undefined;
+    },
+    loader: ({ params }) => loadInferenceReport(this.http, params),
   });
 
   protected readonly waited = stillWaiting(() => this.release.isLoading());
@@ -159,11 +180,75 @@ export class SpeciesStatsComponent {
     }));
   });
 
+  /**
+   * The inferred-events chart from the newer statistics file: each species'
+   * reactions inferred from human and curated in it, stacked on one scale;
+   * with the inference report, the percentage of its eligible human reactions
+   * inferred, and human's bar marked at how many of its reactions could be.
+   * Null for the older file, which keeps the chart of percentages of the most
+   * reactions.
+   */
+  protected readonly split = computed(() => {
+    const data = this.data();
+    if (!data || this.view() !== 'inferred' || !hasBreakdown(data.stats.rows)) return null;
+    const report = this.inference.hasValue() ? this.inference.value() : null;
+    const eligible = eligibleRange(report);
+    const inferable = eligible?.most;
+    const parts = data.stats.rows.map((row) => row.breakdown ?? { inferred: 0, curated: 0 });
+    const scale = Math.max(0, inferable ?? 0, ...parts.map((part) => part.inferred + part.curated));
+    const human = data.stats.rows.find((row) => this.isHuman(row));
+    return {
+      percents: report !== null,
+      release: data.release,
+      inferableText: inferable === undefined ? null : count.format(inferable),
+      /** "11,170", or "between 9,000 and 11,170" should the species' counts differ. */
+      eligibleText: !eligible
+        ? null
+        : eligible.fewest === eligible.most
+          ? count.format(eligible.most)
+          : `between ${count.format(eligible.fewest)} and ${count.format(eligible.most)}`,
+      humanNote: human
+        ? [
+            `${count.format(human.reactions)} reactions`,
+            inferable === undefined ? null : `${count.format(inferable)} eligible for inference`,
+          ]
+            .filter(Boolean)
+            .join(' · ')
+        : '',
+      rows: data.stats.rows.map((row, index) => {
+        const { inferred, curated } = parts[index] ?? { inferred: 0, curated: 0 };
+        const percent = percentOfEligible(row, report);
+        const total = inferred + curated;
+        return {
+          row,
+          short: shortName(row.species),
+          human: this.isHuman(row),
+          inferredText: count.format(inferred),
+          curatedText: count.format(curated),
+          fraction: fractionOf(total, scale),
+          inferredShare: total ? inferred / total : 0,
+          percentText: percent === undefined ? null : percentText(percent),
+          mark: this.isHuman(row) && inferable !== undefined ? fractionOf(inferable, scale) : null,
+        };
+      }),
+    };
+  });
+
   protected readonly tree = computed(() => this.data()?.stats.tree ?? null);
 
   protected readonly chartLabel = computed(() => {
     const species = this.rows().length;
     const order = this.tree() ? ', ordered and grouped by their evolutionary tree' : '';
+    const split = this.split();
+    if (split) {
+      const mark = split.inferableText
+        ? `, its bar marked at the ${split.inferableText} of its reactions eligible for inference`
+        : '';
+      const percents = split.percents
+        ? ' Beside each other species, the percentage of its eligible human reactions that were inferred.'
+        : '';
+      return `Stacked bar chart: human reactions inferred in each of ${species} species, and the reactions curated in that species, on one scale of reactions${order}. Homo sapiens is first, as the reference${mark}.${percents} The numbers are in the table that follows.`;
+    }
     return this.view() === 'inferred'
       ? `Bar chart: the percentage of human reactions inferred for each of ${species} species${order}. The numbers are in the table that follows.`
       : `Bar chart${this.shown().length > 1 ? 's' : ''}: ${this.shown()
@@ -180,7 +265,7 @@ export class SpeciesStatsComponent {
   }
 
   protected isHuman(row: SpeciesCounts): boolean {
-    return row.species === 'Homo sapiens';
+    return row.species === REFERENCE_SPECIES;
   }
 
   protected retry(): void {

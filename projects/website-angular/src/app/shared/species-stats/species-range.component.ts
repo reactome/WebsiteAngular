@@ -1,14 +1,16 @@
 import { ChangeDetectionStrategy, Component, computed, inject, resource } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { StatsService } from '../../../services/stats.service';
-import { loadSpeciesStats } from './species-stats-loader';
-import { inferredRange, percentText } from './species-stats-data';
+import { loadInferenceReport, loadSpeciesStats } from './species-stats-loader';
+import { hasBreakdown, inferredRange, percentText } from './species-stats-data';
 
 /**
  * The range of the inferred species' share of human reactions, in a sentence
  * (#1384): "63.9% for <i>Mus musculus</i> to 5.9% for <i>Plasmodium
  * falciparum</i>", from the release's statistics, as the inferred-events
- * page's table (`<reactome-species-stats view="inferred">`) counts them. It was
+ * page's table (`<reactome-species-stats view="inferred">`) counts them: of
+ * each species' eligible reactions when the release has the inferred/curated
+ * counts and its inference report, of the most reactions otherwise. It was
  * written into the page by hand, and outlived the release it was true of.
  *
  * Content pages write it inline, around the words to show while the numbers
@@ -34,7 +36,10 @@ export class SpeciesRangeComponent {
     loader: async () => {
       const release = await this.statsService.getVersion();
       const base = await this.statsService.getDownloadBaseUrl();
-      return inferredRange((await loadSpeciesStats(this.http, `${base}/${release}/stats`)).rows);
+      const folder = `${base}/${release}/stats`;
+      const { rows } = await loadSpeciesStats(this.http, folder);
+      const report = hasBreakdown(rows) ? await loadInferenceReport(this.http, folder) : null;
+      return inferredRange(rows, report);
     },
   });
 

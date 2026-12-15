@@ -159,6 +159,19 @@ sees has changed. Everything below waits for the release.
       the table a block per species; nothing scrolls sideways. Unit tests for the
       Newick and TSV readers and the layout; `e2e/species-stats.spec.ts`; the
       statistics page joins the accessibility check's list. (#1368)
+- [x] T036 [US1] [after] The inferred-events chart as the curators asked
+      (statistics-generator's INFERRED_REACTIONS and CURATED_REACTIONS columns,
+      and the orthoinference step's `report_ortho_inference.txt`): human first
+      on both pages, the tree rotated at every node so its clade leads; on the
+      inferred-events page, one bar a species stacking reactions inferred from
+      human (solid) and curated in it (striped), human's marked at its eligible
+      reactions, each other species' inferred reactions as a percentage of its
+      eligible ones, the table to match, and how the numbers are counted below
+      it; the range sentence (#1384) counts the same way. Without the columns,
+      the chart as before; without the report, no percentages. The bundled
+      tree is the generator's topology-only one. Unit tests for the report
+      reader, the rotation and the columns; `e2e/species-stats.spec.ts` with
+      fixture files. (#PRNUM)
 
 ## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
 

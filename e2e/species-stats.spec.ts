@@ -24,6 +24,14 @@ const RECORDED = TSV.trim()
   .slice(1)
   .map((line) => line.split('\t'));
 const counts = new Intl.NumberFormat('en-US');
+/**
+ * The rows as the page draws them: the tree's order (the file's: the R script
+ * sorted it by the same tree), rotated so human, the reference, comes first.
+ */
+const DRAWN = [
+  ...RECORDED.filter(([species]) => species === 'Homo sapiens'),
+  ...RECORDED.filter(([species]) => species !== 'Homo sapiens'),
+];
 
 const stats = (page: Page) => page.locator('app-page reactome-species-stats');
 
@@ -47,16 +55,16 @@ test.describe('the statistics page', () => {
     await expect(rows).toHaveCount(15, { timeout: LOAD });
     expect(RECORDED).toHaveLength(15);
 
-    // Every number of every species, in the file's order (the tree's: the R
-    // script sorted the file by it, and the page sorts by the same tree).
-    for (const [index, [species, ...numbers]] of RECORDED.entries()) {
+    // Every number of every species, in the tree's order, human first.
+    for (const [index, [species, ...numbers]] of DRAWN.entries()) {
       // As shown: a phone's labels are in the cells too, hidden on a desktop.
       await expect(rows.nth(index).locator('th, td')).toHaveText(
         [species ?? '', ...numbers.map((n) => counts.format(Number(n)))],
         { useInnerText: true }
       );
     }
-    await expect(rows.first().locator('th i')).toHaveText('Mus musculus');
+    await expect(rows.first().locator('th i')).toHaveText('Homo sapiens');
+    await expect(rows.nth(1).locator('th i')).toHaveText('Mus musculus');
 
     // The chart: a row a species, the tree drawn over them, and a bar per count.
     const chart = stats(page).getByRole('img', {
@@ -67,7 +75,7 @@ test.describe('the statistics page', () => {
     await expect(chart.locator('.row')).toHaveCount(15);
     await expect(chart.locator('.row .bar')).toHaveCount(60);
     expect(await chart.locator('svg.tree line').count()).toBeGreaterThan(15);
-    await expect(chart.locator('.row').nth(2)).toContainText('11,496');
+    await expect(chart.locator('.row').first()).toContainText('11,496');
 
     // The frames are gone.
     await expect(page.locator('app-page iframe')).toHaveCount(0);
@@ -94,7 +102,7 @@ test.describe('the statistics page', () => {
         const reactions = control.getByRole('button', { name: 'Reactions' });
         await expect(proteins).toHaveAttribute('aria-pressed', 'true');
         await expect(reactions).toHaveAttribute('aria-pressed', 'false');
-        const human = stats(page).locator('.chart .row').nth(2);
+        const human = stats(page).locator('.chart .row').first();
         await expect(human.locator('.short')).toHaveText('H. sapiens');
         await expect(human.locator('.value')).toHaveText(['11,496']);
 
@@ -116,8 +124,8 @@ test.describe('the statistics page', () => {
           const box = await cell.boundingBox();
           expect(box && box.x >= 0 && box.x + box.width <= width, 'on the screen').toBe(true);
         }
-        await expect(rows.nth(2)).toContainText('Homo sapiens');
-        await expect(rows.nth(2)).toContainText('16,503');
+        await expect(rows.first()).toContainText('Homo sapiens');
+        await expect(rows.first()).toContainText('16,503');
       });
 
       test('fits the inferred-events chart with nothing scrolling sideways', async ({ page }) => {
@@ -183,6 +191,16 @@ test.describe('the statistics page', () => {
 });
 
 test.describe('the inferred-events page', () => {
+  test('puts human first, as the reference, in the chart and the table', async ({ page }) => {
+    await page.goto('/documentation/inferred-events');
+    const rows = stats(page).locator('.species-table tbody th');
+    await expect(rows).toHaveCount(15, { timeout: LOAD });
+    await expect(rows).toHaveText(DRAWN.map(([species]) => species ?? ''));
+    await expect(stats(page).locator('.chart .row').first()).toHaveClass(/human/);
+    // The older file has no inferred/curated counts: today's chart, and the
+    // inference report is never asked for.
+    await expect(stats(page).locator('.explanation')).toHaveCount(0);
+  });
   test('draws each species’ reactions as a percentage of human reactions', async ({ page }) => {
     await page.goto('/documentation/inferred-events');
     const chart = stats(page).getByRole('img', { name: /percentage of human reactions/i });
@@ -222,5 +240,107 @@ test.describe('the inferred-events page', () => {
     await expect(sentence.locator('i')).toHaveText([highest?.species ?? '', lowest?.species ?? '']);
     // And the recorded file's ends, so the table is not merely agreeing with itself.
     expect([highest?.species, lowest?.species]).toEqual(['Mus musculus', 'Plasmodium falciparum']);
+  });
+});
+
+/**
+ * The statistics file the statistics generator writes after release 99, with
+ * INFERRED_REACTIONS and CURATED_REACTIONS at the end, and the orthoinference
+ * step's report. FIXTURE data: the recorded release 98 file with the columns
+ * added (the 98 graph's counts for human, mouse, chicken and fly; every other
+ * species' reactions all counted as inferred), and a report with the 98
+ * example line for mouse only.
+ */
+const BREAKDOWN: Readonly<Record<string, readonly [number, number]>> = {
+  'Homo sapiens': [2477, 13710],
+  'Mus musculus': [8939, 0],
+  'Gallus gallus': [7201, 153],
+  'Drosophila melanogaster': [4809, 224],
+};
+const SPLIT_TSV = [
+  `${TSV.trim().split('\n')[0]}\tINFERRED_REACTIONS\tCURATED_REACTIONS`,
+  ...RECORDED.map((cells) => {
+    const [inferred, curated] = BREAKDOWN[cells[0] ?? ''] ?? [Number(cells[4]), 0];
+    return [...cells, inferred, curated].join('\t');
+  }),
+].join('\n');
+const REPORT = [
+  '#Inferred reactions report for v98',
+  'hsap to mmus:\t8939 out of 11170 eligible reactions (80.03%)',
+  'not a line the page can read',
+].join('\n');
+
+async function serveSplit(page: Page, report: boolean) {
+  await page.route('**/stats/ordered_release_stats.tsv', (route) =>
+    route.fulfill({ contentType: 'text/tab-separated-values', body: SPLIT_TSV })
+  );
+  await page.route('**/stats/report_ortho_inference.txt', (route) =>
+    report
+      ? route.fulfill({ contentType: 'text/plain', body: REPORT })
+      : route.fulfill({ status: 403, contentType: 'application/xml', body: '<Error/>' })
+  );
+}
+
+test.describe('the inferred-events page, with inferred and curated counts', () => {
+  test('stacks inferred and curated reactions, with the percentage of eligible ones', async ({
+    page,
+  }) => {
+    await serveSplit(page, true);
+    await page.goto('/documentation/inferred-events');
+    const chart = stats(page).getByRole('img', {
+      name: /stacked bar chart: human reactions inferred/i,
+    });
+    await expect(chart).toBeVisible({ timeout: LOAD });
+    await expect(chart).toHaveAccessibleName(/marked at the 11,170 of its reactions eligible/);
+    await expect(chart.locator('.row .stack')).toHaveCount(15);
+    await expect(chart.locator('.row.human .mark')).toHaveCount(1);
+    await expect(stats(page).locator('.legend li')).toHaveText([
+      'Inferred from human',
+      'Curated in this species',
+      'Human reactions eligible for inference',
+    ]);
+
+    const table = stats(page).locator('.species-table');
+    await expect(table.locator('thead th')).toHaveText([
+      'Species',
+      'Inferred from human',
+      'Curated in this species',
+      '% of eligible human reactions inferred',
+    ]);
+    const rows = table.locator('tbody tr');
+    await expect(rows.first()).toContainText('Homo sapiens');
+    await expect(rows.first()).toContainText('16,503 reactions · 11,170 eligible for inference');
+    await expect(rows.first().locator('td')).toHaveText(['2,477', '13,710', 'Reference']);
+    // 8,939 ÷ mouse's own 11,170 eligible; a species the report does not name has none.
+    await expect(rows.nth(1).locator('td')).toHaveText(['8,939', '0', '80.0%']);
+    await expect(rows.filter({ hasText: 'Gallus gallus' }).locator('td')).toHaveText([
+      '7,201',
+      '153',
+      /–/,
+    ]);
+    await expect(stats(page).locator('.explanation li')).toHaveCount(3);
+    await expect(stats(page).locator('.explanation')).toContainText(
+      '11,170 in release 98, from the release'
+    );
+    // The sentence above counts the same way, over the species the report names.
+    await expect(page.locator('app-page reactome-species-range')).toHaveText(
+      '80.0% for Mus musculus to 80.0% for Mus musculus'
+    );
+  });
+
+  test('leaves the percentages out without the inference report', async ({ page }) => {
+    await serveSplit(page, false);
+    await page.goto('/documentation/inferred-events');
+    const table = stats(page).locator('.species-table');
+    await expect(table.locator('thead th')).toHaveText(
+      ['Species', 'Inferred from human', 'Curated in this species'],
+      { timeout: LOAD }
+    );
+    await expect(table.locator('tbody tr').first()).toContainText('16,503 reactions');
+    await expect(table.locator('tbody tr').first()).not.toContainText('eligible');
+    await expect(stats(page).locator('.chart .mark')).toHaveCount(0);
+    await expect(stats(page).locator('.explanation li')).toHaveCount(2);
+    await expect(stats(page).locator('.explanation')).not.toContainText('%');
+    await expect(stats(page).getByRole('alert')).toHaveCount(0);
   });
 });
