@@ -3,8 +3,8 @@
  * reads it (home-page.component.ts): of the ten newest stories (in the news
  * index's order, generate-index.ts), the first whose headline announces a
  * release ("V99 Released", "Version 98 Released"), and the first pathway its
- * excerpt links to (the index's first 50 words: a later link the page never
- * sees, so neither does this).
+ * excerpt links to (the index's first 50 words, rendered: a later link the
+ * page never sees, so neither does this).
  *
  * From the content, not written into the tests: each release's announcement
  * changes it, and a test that named V98's pathway failed the pull request
@@ -12,7 +12,9 @@
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import articleExcerpt from '../../projects/website-angular/src/utils/articleExcerpt';
+import articleExcerpt, {
+  firstPathwayLink,
+} from '../../projects/website-angular/src/utils/articleExcerpt';
 import parseFrontmatter from '../../projects/website-angular/src/utils/parseFrontmatter';
 
 const NEWS = path.join(__dirname, '../../projects/website-angular/content/about/news');
@@ -42,13 +44,11 @@ function readFeatured(): Featured {
     .sort((a, b) => b.date - a.date || a.slug.localeCompare(b.slug))
     .slice(0, 10);
   const announcement = stories.find(({ title }) => /^\s*(?:V|Version\s+)\d+\b/i.test(title));
-  const link = announcement
-    ? /\[([^\]]+)\]\(<?\/PathwayBrowser\/#(?:R-HSA-)?(\d+)>?\)/.exec(announcement.excerpt)
-    : null;
-  if (!link?.[1] || !link[2]) {
+  const link = announcement ? firstPathwayLink(announcement.excerpt) : null;
+  if (!link) {
     throw new Error('No release announcement among the ten newest news stories links to a pathway');
   }
-  return { name: link[1].trim(), stId: `R-HSA-${link[2]}` };
+  return link;
 }
 
 export const FEATURED: Featured = readFeatured();

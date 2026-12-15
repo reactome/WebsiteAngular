@@ -27,6 +27,7 @@ import { RouterLink } from '@angular/router';
 import { MatIcon } from '@angular/material/icon';
 import { HomeCarouselComponent } from './home-carousel/home-carousel.component';
 import { picturesOf, slidesWith, type Slide } from './home-carousel/slides';
+import { firstPathwayLink } from '../../utils/articleExcerpt';
 
 @Component({
   selector: 'app-home-page',
@@ -140,15 +141,9 @@ function releaseOf(title: string): string | null {
   return number ? `V${number}` : null;
 }
 
-/** The first pathway an announcement links to, `[name](</PathwayBrowser/#R-HSA-n>)` or `#n`. */
-function featuredIn(markdown: string, release: string): Slide | null {
-  const link = /\[([^\]]+)\]\(<?\/PathwayBrowser\/#(?:R-HSA-)?(\d+)>?\)/.exec(markdown);
-  if (!link?.[1] || !link[2]) return null;
-  const stId = `R-HSA-${link[2]}`;
-  return {
-    release,
-    name: link[1].trim(),
-    stId,
-    ...picturesOf(stId),
-  };
+/** The first pathway an announcement's excerpt links to (its rendered opening, #951). */
+function featuredIn(excerpt: string, release: string): Slide | null {
+  const link = firstPathwayLink(excerpt);
+  if (!link) return null;
+  return { release, ...link, ...picturesOf(link.stId) };
 }

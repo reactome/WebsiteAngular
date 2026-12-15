@@ -9,7 +9,6 @@ import { MatIcon } from '@angular/material/icon';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import stripFirstH from '../../../utils/stripFirstH';
 import levelHeadings from '../../../utils/levelHeadings';
-import { marked } from 'marked';
 import rewriteContentUrls from '../../../utils/rewriteContentUrls';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { classifySiteFailure, type FailureClass } from '../../../utils/failure';
@@ -86,23 +85,17 @@ export class ArticlePageComponent implements OnInit {
     // Fetch all articles from TinaCMS GraphQL API
     this.contentService.getAllArticles(path).subscribe({
       next: (result) => {
-        // Callback kept synchronous: an async one hands a promise to code
-        // that ignores it, so any rejection in here would vanish.
-        void (async () => {
-          this.articles = result.map(articleIndexItem);
-
-          // Awaited as a batch: previously these were started and abandoned,
-          // so loading flipped to false while the excerpts were still raw
-          // markdown, and any failure went unreported.
-          await Promise.all(
-            this.articles.map(async (article) => {
-              const html = await marked(article.excerpt || '');
-              // Under the card's h2 title, an excerpt's headings start at h3.
-              article.excerpt = levelHeadings(stripFirstH(rewriteContentUrls(html)), 3);
-            })
+        this.articles = result.map(articleIndexItem);
+        // The excerpts are rendered HTML already (#951): run through Markdown
+        // again, an excerpt's own text could be read as syntax.
+        for (const article of this.articles) {
+          // Under the card's h2 title, an excerpt's headings start at h3.
+          article.excerpt = levelHeadings(
+            stripFirstH(rewriteContentUrls(article.excerpt || '')),
+            3
           );
-          this.loading = false;
-        })().catch((error) => console.error('Could not render article list', error));
+        }
+        this.loading = false;
         this.cdr.markForCheck();
       },
       error: (err: unknown) => {
