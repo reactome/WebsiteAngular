@@ -12,6 +12,7 @@ import { TitleCasePipe } from '@angular/common';
 import { OntologyTermComponent } from '../../../common/ontology-term/ontology-term.component';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 type HasCompartment = Relationship.HasCompartment;
+type HasModifiedResidue = Relationship.HasModifiedResidue;
 
 @Component({
   selector: 'cr-description-overview',
@@ -22,6 +23,17 @@ type HasCompartment = Relationship.HasCompartment;
 export class DescriptionOverviewComponent {
   readonly obj = input.required<DatabaseObject>();
   readonly showSpecies = input<boolean>(true);
+  /**
+   * Whether to list a protein's modifications here: in a row opened in a
+   * list (#1401), where nothing else shows them; not on the object's own
+   * page, which has a section of them.
+   */
+  readonly showModifications = input<boolean>(false);
+
+  /** The residues it is modified at ("O4'-phospho-L-tyrosine at 317"), when asked to show them. */
+  readonly modifications: Signal<HasModifiedResidue[]> = computed(() =>
+    this.showModifications() ? (getProperty(this.obj(), DataKeys.MODIFIED_RESIDUES) ?? []) : []
+  );
 
   /**
    * The stable identifier with its version (`R-HSA-1257604.6`), as the old

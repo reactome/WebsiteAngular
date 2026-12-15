@@ -548,6 +548,22 @@ test.describe('Details overview', () => {
     }
   });
 
+  // A protein opened in a reaction's list showed no modifications; the old
+  // browser listed "Post-translational modification: O4'-phospho-L-tyrosine at
+  // 317" for p-Y317-PAG1 (#1401).
+  test("lists a protein's modifications when it is opened in a list", async ({ page }) => {
+    await page.goto('/PathwayBrowser/R-HSA-202403?select=R-HSA-203774&tab=details');
+    const node = (name: string) =>
+      page.locator('cr-description-tab cr-object-tree .mat-tree-node', { hasText: name });
+    await node('Csk:p-PAG').first().locator('.toggle-icon-container').click({ timeout: BOOT });
+    await node('p-Y317-PAG1').last().locator('.toggle-icon-container').click();
+
+    const overview = page.locator('cr-object-tree-details cr-description-overview').first();
+    await expect(overview).toContainText('R-HSA-180494', { timeout: 30_000 });
+    const row = overview.locator('.row').filter({ hasText: 'Modifications' });
+    await expect(row).toContainText("O4'-phospho-L-tyrosine at 317");
+  });
+
   test('has no GO row for an event without one', async ({ page }) => {
     // TP53RK phosphorylates TP53 has no GO biological process.
     await page.goto(`/PathwayBrowser/R-HSA-6804756?select=${REACTION}&tab=details`);

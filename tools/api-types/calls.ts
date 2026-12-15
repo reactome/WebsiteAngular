@@ -121,7 +121,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', http: 'GET', route: '/citation/static/{id}', type: 'text' },
   { file: `${PB}/services/citation.service.ts`, method: 'getCitation', n: 2, http: 'GET', route: '/citation/pathway/{id}', type: 'PathwayCitation', gap: 'the recordings never cite a pathway' },
   { file: `${PB}/services/content-reads.ts`, method: 'enhancedData', http: 'GET', route: '/data/query/enhanced/v2/{id}', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<T>' },
-  { file: `${PB}/services/content-reads.ts`, method: 'entityInDepth', http: 'GET', route: '/data/entity/{id}/in-depth', type: 'JsogObject<DatabaseObject> | null', reads: 'JsogObject<E> | null', gap: 'never recorded' },
+  { file: `${PB}/services/content-reads.ts`, method: 'entityInDepth', http: 'GET', route: '/data/entity/{id}/in-depth', type: 'JsogObject<DatabaseObject> | null', reads: 'JsogObject<E> | null' },
   { file: `${PB}/services/content-reads.ts`, method: 'eventInDepth', http: 'GET', route: '/data/event/{id}/in-depth', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<E>', gap: 'never recorded' },
   { file: `${PB}/services/content-reads.ts`, method: 'otherForms', http: 'GET', route: '/data/entity/{id}/otherForms', type: 'PhysicalEntity[]' },
   { file: `${PB}/services/content-reads.ts`, method: 'participatingPathways', http: 'GET', route: '/data/pathways/low/entity/{id}', type: 'Pathway[]' },
