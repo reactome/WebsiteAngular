@@ -57,4 +57,17 @@ describe('nameViewerLogo', () => {
     await settle();
     expect(link.hasAttribute('aria-label')).toBe(false);
   });
+
+  it("hides PDBe's logo beside the structure's name when it does not arrive", async () => {
+    const root = document.createElement('div');
+    stop = nameViewerLogo(root);
+    const link = root.appendChild(document.createElement('a'));
+    link.className = 'msp-pdbe-link';
+    const image = link.appendChild(document.createElement('img'));
+    image.src = 'https://logos.invalid/logo.png';
+    await settle();
+    expect(image.hidden).toBe(false);
+    image.dispatchEvent(new Event('error'));
+    expect(image.hidden).toBe(true);
+  });
 });

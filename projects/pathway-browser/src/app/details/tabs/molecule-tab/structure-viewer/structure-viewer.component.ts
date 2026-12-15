@@ -29,6 +29,7 @@ import { MatButton } from '@angular/material/button';
 import { getProperty } from '../../../../services/utils';
 import { loadPdbeMolstar, showPdbeMolstarSkin } from './pdbe-molstar-loader';
 import { nameViewerLogo } from './name-viewer-logo';
+import { alphaFoldModel } from './alphafold-model';
 import { bestPdbStructures, chebiStructure } from './structure-requests';
 import { StateMessageComponent } from '../../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 
@@ -143,15 +144,16 @@ export class StructureViewerComponent {
 
   reactomeStyle: Style = new Style(document.body);
 
-  readonly alphaFoldEntryId = linkedSignal(() => {
-    if (!this.isProtein()) return null;
-    const summary = this.alphafoldSummary.value();
-    if (summary?.structures?.[0]?.summary?.model_url) {
-      const id = getProperty(this.obj(), 'identifier');
-      return `AF-${id}-F1`;
-    }
-    return null;
+  /** The protein's AlphaFold model: its own (alphafold-model.ts). */
+  private readonly alphaFoldListed = computed(() => {
+    if (!this.isProtein()) return undefined;
+    const accession = getProperty(this.obj(), 'identifier');
+    return accession === undefined
+      ? undefined
+      : alphaFoldModel(this.alphafoldSummary.value()?.structures, String(accession));
   });
+
+  readonly alphaFoldEntryId = linkedSignal(() => this.alphaFoldListed()?.id ?? null);
 
   readonly selected = signal<string | null>(null);
 
@@ -218,7 +220,7 @@ export class StructureViewerComponent {
 
   readonly alphafoldUrl = computed(
     () =>
-      this.alphafoldSummary.value()?.structures?.[0]?.summary?.model_url ||
+      this.alphaFoldListed()?.url ??
       `https://alphafold.ebi.ac.uk/files/${this.alphaFoldEntryId()}-model_v6.cif`
   );
 
