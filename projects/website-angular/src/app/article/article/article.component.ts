@@ -4,7 +4,10 @@ import type { Subscription } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ContentService } from '../../../services/content.service';
-import { Title } from '@angular/platform-browser';
+import { pageDescription } from '../../../utils/page-description';
+import { PageHead } from '../../../utils/page-head';
+import { defaultCard } from '../../../utils/site-text';
+import { articleLd } from '../../../utils/structured-data';
 import { pageTitle } from '../../../utils/page-title';
 import { Article } from '../../../types/article';
 import formatDate from '../../../utils/formatDate';
@@ -52,7 +55,7 @@ export class ArticleComponent implements OnInit {
   // in hand.
   private cdr = inject(ChangeDetectorRef);
 
-  private title = inject(Title);
+  private head = inject(PageHead);
 
   /** The section an article belongs to, second in its title. */
   private section(path: string): string {
@@ -88,11 +91,27 @@ export class ArticleComponent implements OnInit {
 
     this.request = this.contentService.getArticle(path, slug).subscribe({
       next: (article) => {
-        if (article) this.title.setTitle(pageTitle(article.title, this.section(path)));
+        if (article) {
+          const description = pageDescription({ description: article.description }, article.body);
+          this.head.set({
+            title: pageTitle(article.title, this.section(path)),
+            description,
+            // An article, by its byline or Reactome (T019), as the server has it.
+            describe: ({ origin, canonical }) =>
+              articleLd(origin, {
+                title: article.title,
+                description,
+                date: article.published,
+                author: article.author,
+                url: canonical ?? origin + '/' + path,
+                image: defaultCard(origin).url,
+              }),
+          });
+        }
         if (!article) {
           this.notFound = true;
           this.loading = false;
-          this.title.setTitle(pageTitle('Not found', this.section(path)));
+          this.head.notFound(pageTitle('Not found', this.section(path)));
           this.cdr.markForCheck();
           return;
         }

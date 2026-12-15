@@ -1,8 +1,8 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, Params, provideRouter } from '@angular/router';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, Params, provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BehaviorSubject, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
@@ -158,5 +158,64 @@ describe('RouterUrlStateService, a null or undefined query parameter', () => {
     expect(state.flag()).toEqual([]);
     expect(state.overlay()).toBeNull();
     expect(state.significance()).toBe(0.01);
+  });
+});
+
+/**
+ * A bare number in a legacy fragment, as the news links write a pathway
+ * (`/PathwayBrowser/#9987681`): a known one ends on its stable id, and one the
+ * database does not have on the human stable id with that number, not on the
+ * number, which no release would know.
+ */
+describe('RouterUrlStateService, a number in a legacy fragment', () => {
+  async function landsOn(answer: { body: string; status: number }) {
+    await openAt('/PathwayBrowser/#9987681');
+    const asked = TestBed.inject(HttpTestingController).expectOne((request) =>
+      request.url.endsWith('/data/query/9987681/stId')
+    );
+    asked.flush(answer.body, { status: answer.status, statusText: 'answer' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return TestBed.inject(Router).url;
+  }
+
+  it('ends on the stable id the content service names for it', async () => {
+    expect(await landsOn({ body: 'R-HSA-1169410', status: 200 })).toBe(
+      '/PathwayBrowser/R-HSA-1169410'
+    );
+  });
+
+  it('ends on the human stable id with that number where the database has no such object', async () => {
+    // The content service's own envelope, as it answers an id it has not found.
+    const noSuchId = JSON.stringify({
+      code: 404,
+      reason: 'NOT_FOUND',
+      url: 'http://localhost/ContentService/data/query/9987681/stId',
+      messages: ['Id: 9987681 has not been found in the System'],
+      targets: null,
+    });
+    expect(await landsOn({ body: noSuchId, status: 404 })).toBe('/PathwayBrowser/R-HSA-9987681');
+  });
+
+  it("keeps the number on a 404 that is not the content service's no such id", async () => {
+    // A proxy's page, an envelope without the code, and the content service's
+    // answer for an object that has no stable id (a Species, say).
+    for (const body of [
+      '<html><body>Not Found</body></html>',
+      '{"status":404}',
+      JSON.stringify({
+        code: 404,
+        reason: 'NOT_FOUND',
+        messages: ["Attribute: 'stId' has not been found for object: Species"],
+        targets: null,
+      }),
+    ]) {
+      TestBed.resetTestingModule();
+      expect(await landsOn({ body, status: 404 })).not.toContain('R-HSA-');
+    }
+  });
+
+  it('does not guess a stable id when the content service could not say', async () => {
+    // The number stays, which the browser can still load (dbIdToStId).
+    expect(await landsOn({ body: '', status: 502 })).not.toContain('R-HSA-');
   });
 });

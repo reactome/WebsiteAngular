@@ -7,6 +7,7 @@ import formatDate from '../../../utils/formatDate';
 import { ContentService } from '../../../services/content.service';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { articleIndexItem } from '../../../utils/articleIndexItem';
+import { plainText } from '../../../utils/site-text';
 
 @Component({
   selector: 'app-home-latest-news',
@@ -46,26 +47,11 @@ export class HomeLatestNewsComponent implements OnInit {
   }
 
   /**
-   * One line of context for the lead item.
-   *
-   * Excerpts are raw markdown -- headings, images, link syntax -- so this strips
-   * to plain prose and gives up rather than printing markup at a reader.
+   * One line of context for the lead item: the excerpt's text. The excerpt is
+   * rendered HTML (#951), so its tags are dropped and its entities read.
    */
   summaryOf(article: ArticleIndexItem): string | null {
-    let text = (article.excerpt ?? '')
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
-      // The excerpt is cut at a word count, sometimes through a link: keep its text
-      .replace(/\[([^\]]*)\]\([^)]*$/, '$1 ...')
-      .replace(/\[([^\]]*)$/, '$1')
-      // An address in angle brackets is shown as the address
-      .replace(/<((?:https?|mailto):[^>\s]*)>/g, '$1')
-      // Tags (only what is shaped like one, not "p < 0.05 ... >") go before
-      // markdown's characters: stripping '>' first leaves '</p' behind
-      .replace(/<\/?[A-Za-z][\w-]*(?:\s[^>]*)?\/?>/g, '')
-      .replace(/[#>*_`]/g, '')
-      .replace(/\s+/g, ' ')
-      .trim();
+    let text = plainText(article.excerpt ?? '');
 
     // Excerpts usually open with the title again as a heading; printing it
     // directly under the headline just reads as a stutter.

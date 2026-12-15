@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { describe, expect, it } from 'vitest';
+import articleExcerpt from '../utils/articleExcerpt';
 import parseFrontmatter from '../utils/parseFrontmatter';
 import { duplicateArticles } from './article-duplicates';
 
@@ -51,6 +52,23 @@ describe('authored content', () => {
           title: parseFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8')).frontmatter['title'],
         }));
       expect(duplicateArticles(items)).toEqual([]);
+    });
+
+    // #951: the list showed excerpts' Markdown -- `**` and links written out
+    // as `[Name](</content/detail/…>)` -- to readers. Each excerpt, as the
+    // index (generate-index.ts) writes it, holds words and HTML only.
+    it(`writes no Markdown into an excerpt in ${listing}`, () => {
+      const dir = path.join(CONTENT, listing);
+      const markdown = fs
+        .readdirSync(dir)
+        .filter((f) => /\.mdx?$/.test(f))
+        .filter((f) => {
+          const excerpt = articleExcerpt(
+            parseFrontmatter(fs.readFileSync(path.join(dir, f), 'utf8')).body
+          );
+          return excerpt.includes('**') || excerpt.includes('](');
+        });
+      expect(markdown).toEqual([]);
     });
   }
 });

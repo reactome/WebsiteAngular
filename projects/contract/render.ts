@@ -79,6 +79,12 @@ export interface RenderExport {
   shapes(): RenderShapes | null;
   png(scale?: number): Promise<string>;
   jpeg(scale?: number): Promise<string>;
+  /**
+   * The size, in pixels at scale 1, that `png` and `jpeg` draw the view at, so
+   * a caller can choose a scale that fits a longest side before drawing (spec
+   * 038 T020). Null where the view cannot say; absent on a site built before it.
+   */
+  size?(): { width: number; height: number } | null;
   /** The analysis's sample names, for an animation; empty without one. */
   samples(): string[];
   showSample(name: string): Promise<void>;

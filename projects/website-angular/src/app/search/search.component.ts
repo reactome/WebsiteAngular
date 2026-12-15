@@ -1,4 +1,4 @@
-import { Title } from '@angular/platform-browser';
+import { PageHead } from '../../utils/page-head';
 import { pageTitle } from '../../utils/page-title';
 import { isTypingTarget } from '../../utils/typing-target';
 import {
@@ -95,7 +95,7 @@ export interface FilterChipGroup {
 export class SearchComponent implements OnInit, OnDestroy {
   private icons = inject(IconService);
   private route = inject(ActivatedRoute);
-  private title = inject(Title);
+  private head = inject(PageHead);
   private router = inject(Router);
   private searchService = inject(SearchService);
   private siteSearch = inject(SiteSearchService);
@@ -393,7 +393,7 @@ export class SearchComponent implements OnInit, OnDestroy {
         }
       }
       // "TP53 · Search · Reactome"; the route's own "Search · Reactome" without a query
-      this.title.setTitle(pageTitle(q, 'Search'));
+      this.head.set({ title: pageTitle(q, 'Search') });
 
       this.query = q;
       this.searchedFor = q;

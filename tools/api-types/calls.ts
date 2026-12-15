@@ -146,6 +146,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/species.service.ts`, method: 'allSpecies', http: 'GET', route: '/data/species/main', type: 'Species[]' },
   { file: `${PB}/services/species.service.ts`, method: 'getOrthologousMap', http: 'POST', route: '/data/orthologies/ids/species/{dbId}', type: '{ [p: string]: SelectableObject }' },
   { file: `${PB}/services/url-state.service.ts`, method: 'dbIdToStId', http: 'GET', route: '/data/query/{id}/stId', type: 'text' },
+  { file: `${PB}/services/url-state.service.ts`, method: 'legacyNumberToStId', http: 'GET', route: '/data/query/{id}/stId', type: 'text' },
   { file: `${PB}/services/file-download.service.ts`, method: 'start', http: 'GET', route: '/exporter/{kind}/{file}', type: 'blob', indirect: 'the download URL is its caller’s' },
   { file: `${PB}/viewport/search/search.component.ts`, method: 'suggestions', http: 'GET', route: '/search/suggest', type: 'string[]' },
   { file: `${PB}/viewport/search/search.component.ts`, method: 'scopes', http: 'GET', route: '/search/diagram/{id}', type: 'Search.Result' },
