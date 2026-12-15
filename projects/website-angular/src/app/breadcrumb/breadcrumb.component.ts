@@ -51,6 +51,9 @@ export class BreadcrumbComponent implements OnInit {
   /** The page shown, so a leaf asked for by a page since left is dropped. */
   private currentPath = '';
 
+  /** The last leaf named for a page, kept by a rebuild of the page's crumbs. */
+  private leaf: BreadcrumbEntry | undefined;
+
   /** Set once destroyed, so a leaf still waiting for navOptions stops waiting. */
   private destroyed = false;
 
@@ -72,37 +75,30 @@ export class BreadcrumbComponent implements OnInit {
       this.currentPath = '/' + path_segments.join('/');
 
       if (path_segments.length > 0) {
-        const second_lastSegment =
-          path_segments.length >= 2 ? path_segments[path_segments.length - 1] : null;
+        // An article's address is its list's and its file's name: the crumb
+        // after the list is the article's title, not the name ("300 Single
+        // Cell Multiomics…"). This read the last segment, so it matched only
+        // the list itself, and every article fell through to its file's name.
+        const parent = path_segments.length >= 2 ? path_segments.at(-2) : undefined;
 
-        if (second_lastSegment === 'news' || second_lastSegment === 'reactome-research-spotlight') {
-          this.updateBreadcrumbs(path_segments.slice(0, path_segments.length - 1));
-
-          //wait for breadcrumbs to update before adding article title
-          if (this.breadcrumbs.length === 0) {
-            setTimeout(() => {
-              this.updateBreadcrumbs(path_segments.slice(0, path_segments.length - 1));
-            }, 50);
-          }
-
-          const articleSegment = path_segments.at(-1) ?? '';
+        if (parent === 'news' || parent === 'reactome-research-spotlight') {
+          const fullPath = this.currentPath;
+          const slug = path_segments.at(-1) ?? '';
+          this.updateBreadcrumbs(path_segments.slice(0, -1));
           this.contentService
             .getArticleIndexItem(
-              second_lastSegment === 'news' ? 'about/news' : 'content/reactome-research-spotlight',
-              articleSegment
+              parent === 'news' ? 'about/news' : 'content/reactome-research-spotlight',
+              slug
             )
             .subscribe({
-              next: (article) => {
-                if (article) {
-                  this.breadcrumbs.push({
-                    label: article.title,
-                    link: path_segments.join('/'),
-                  });
-                }
-              },
-              error: (err) => {
+              next: (article) =>
+                this.replaceLeafBreadcrumb(
+                  article?.title || this.formatSegmentLabel(slug),
+                  fullPath
+                ),
+              error: (err: unknown) => {
                 console.error('Error loading article for breadcrumb:', err);
-                this.updateBreadcrumbs(path_segments);
+                this.replaceLeafBreadcrumb(this.formatSegmentLabel(slug), fullPath);
               },
             });
         } else if (
@@ -223,6 +219,12 @@ export class BreadcrumbComponent implements OnInit {
         currentNavLevel = {};
       }
     }
+    // The page's own leaf, named since (an article's title): a rebuild once
+    // the site's navigation arrives would otherwise drop it.
+    const leaf = this.leaf;
+    if (leaf?.link === this.currentPath && this.breadcrumbs.at(-1)?.link !== leaf.link) {
+      this.breadcrumbs.push(leaf);
+    }
     this.cdr.markForCheck();
   }
 
@@ -254,6 +256,7 @@ export class BreadcrumbComponent implements OnInit {
       setTimeout(() => this.replaceLeafBreadcrumb(label, link), 50);
       return;
     }
+    this.leaf = { label, link };
     // The leaf may not be there yet: its append can still be waiting.
     const last = this.breadcrumbs[this.breadcrumbs.length - 1];
     if (last?.link === link) {
