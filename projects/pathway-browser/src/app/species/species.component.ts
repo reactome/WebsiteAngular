@@ -1,4 +1,4 @@
-import { Component, input, model, inject, signal } from '@angular/core';
+import { Component, effect, input, model, inject, signal, untracked } from '@angular/core';
 import { ListedSpecies } from '../model/graph/species.model';
 import { SpeciesService } from '../services/species.service';
 import { UntilDestroy } from '@ngneat/until-destroy';
@@ -36,6 +36,12 @@ export class SpeciesComponent {
     this.availableSpeciesIcons = new Set(
       this.iconService.getSpeciesIcons().map((icon) => icon.name)
     );
+    // The message is about this pathway's equivalents: another pathway has
+    // none failed yet, so the message goes with the pathway it was about.
+    effect(() => {
+      this.pathwayId();
+      untracked(() => this.failedSpecies.set(null));
+    });
   }
 
   /**
@@ -47,6 +53,7 @@ export class SpeciesComponent {
 
   onSpeciesChange(newSpecies: ListedSpecies) {
     const previous = this.speciesService.currentSpecies();
+    const asked = this.pathwayId();
     this.failedSpecies.set(null);
     this.speciesService.currentSpecies.set(newSpecies);
 
@@ -66,7 +73,9 @@ export class SpeciesComponent {
         },
         error: () => {
           this.speciesService.currentSpecies.set(previous);
-          this.failedSpecies.set(newSpecies);
+          // A lookup that fails after the reader has moved on was about a
+          // pathway no longer shown.
+          if (this.pathwayId() === asked) this.failedSpecies.set(newSpecies);
         },
       });
   }

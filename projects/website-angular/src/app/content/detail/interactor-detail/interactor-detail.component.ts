@@ -187,10 +187,13 @@ export class InteractorDetailComponent implements OnInit {
         `https://rest.uniprot.org/uniprotkb/${encodeURIComponent(baseAcc)}.json`
       )
       .pipe(
-        // UniProt's 404 is an accession it does not know; anything else is
-        // logged, so that a failure can be told from no synonyms (#321).
+        // UniProt's 404 is an accession it does not know, and its 400 one that
+        // is not UniProt's at all (an interactor from ChEBI or IntAct): both
+        // mean no synonyms. Anything else is logged, so that a failure can be
+        // told from none (#321).
         catchError((error: unknown) => {
-          reportUnlessNone(`the UniProt synonyms of ${baseAcc}`, error);
+          const notUniProts = error instanceof HttpErrorResponse && error.status === 400;
+          if (!notUniProts) reportUnlessNone(`the UniProt synonyms of ${baseAcc}`, error);
           return of(null);
         })
       )
