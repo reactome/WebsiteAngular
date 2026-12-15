@@ -700,8 +700,13 @@ app.disable('x-powered-by');
 app.set('query parser', 'extended');
 
 /** A refusal, or a failure, as the contract has it. */
+/**
+ * A refusal, kept by nobody: an error is never a figure's answer to reuse, and
+ * a card's address that failed must not be held at the edge as its card
+ * (spec 038 T020).
+ */
 const refuse = (res: Response, status: number, body: RenderRefusal) =>
-  res.status(status).json(body);
+  res.status(status).setHeader('Cache-Control', 'no-store').json(body);
 
 app.get('/health', (_req, res) => {
   // So `site` says the site's build within a minute of it changing, figures
