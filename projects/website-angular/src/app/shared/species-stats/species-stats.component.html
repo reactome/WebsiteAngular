@@ -15,6 +15,18 @@
       }
     </figcaption>
 
+    @if (split(); as parts) {
+      <ul class="legend">
+        <li>
+          <span class="key part inferred-part"></span>Inferred from human (for <i>Homo sapiens</i>, from other species)
+        </li>
+        <li><span class="key part curated-part"></span>Curated in this species</li>
+        @if (parts.inferableText) {
+          <li><span class="key mark-key"></span>Human reactions eligible for inference</li>
+        }
+      </ul>
+    }
+
     @if (oneAtATime()) {
       <div class="choose" role="group" aria-label="Count shown">
         @for (panel of panels; track panel.measure) {
@@ -31,7 +43,11 @@
       <div class="chart" [class.with-tree]="tree()" [style.--rows]="rows().length" [style.--panels]="shown().length">
         <div class="head tree-head"></div>
         <div class="head name-head">Species</div>
-        @if (view() === 'inferred') {
+        @if (split(); as parts) {
+          <div class="head panel-head" style="grid-column: 3">
+            Reactions{{ parts.percents ? ' · % of eligible inferred' : '' }}
+          </div>
+        } @else if (view() === 'inferred') {
           <div class="head panel-head" style="grid-column: 3">% of human reactions</div>
         } @else {
           @for (panel of shown(); track panel.measure) {
@@ -53,26 +69,58 @@
           </svg>
         }
 
-        @for (item of rows(); track item.row.species) {
-          <div class="row" [class.human]="isHuman(item.row)" [style.grid-row]="$index + 2">
-            <div class="name">
-              <span class="full">{{ item.row.species }}</span>
-              <span class="short">{{ item.short }}</span>
-            </div>
-            @if (view() === 'inferred') {
-              <div class="cell">
-                <span class="bar" data-slot="0" [style.--fraction]="item.percent / 100"></span>
-                <span class="value">{{ item.percentText }}</span>
+        @if (split(); as parts) {
+          @for (item of parts.rows; track item.row.species) {
+            <div class="row" [class.human]="item.human" [style.grid-row]="$index + 2">
+              <div class="name">
+                <span class="full">{{ item.row.species }}</span>
+                <span class="short">{{ item.short }}</span>
               </div>
-            } @else {
-              @for (bar of item.bars; track bar.measure) {
+              <div
+                class="cell split-cell"
+                [class.with-values]="parts.percents"
+                [style.--fraction]="item.fraction"
+                [style.--inferred]="item.inferredShare"
+              >
+                <span class="stack">
+                  <span class="part inferred-part"></span>
+                  <span class="part curated-part"></span>
+                </span>
+                @if (item.mark !== null) {
+                  <span class="mark" [style.--mark]="item.mark"></span>
+                }
+                @if (item.human) {
+                  @if (parts.inferableText) {
+                    <span class="value">{{ parts.inferableText }}<span class="value-unit"> eligible</span></span>
+                  }
+                } @else if (item.percentText) {
+                  <span class="value">{{ item.percentText }}<span class="value-unit"> of eligible</span></span>
+                }
+              </div>
+            </div>
+          }
+        } @else {
+          @for (item of rows(); track item.row.species) {
+            <div class="row" [class.human]="isHuman(item.row)" [style.grid-row]="$index + 2">
+              <div class="name">
+                <span class="full">{{ item.row.species }}</span>
+                <span class="short">{{ item.short }}</span>
+              </div>
+              @if (view() === 'inferred') {
                 <div class="cell">
-                  <span class="bar" [attr.data-slot]="bar.slot" [style.--fraction]="bar.fraction"></span>
-                  <span class="value">{{ bar.text }}</span>
+                  <span class="bar" data-slot="0" [style.--fraction]="item.percent / 100"></span>
+                  <span class="value">{{ item.percentText }}</span>
                 </div>
+              } @else {
+                @for (bar of item.bars; track bar.measure) {
+                  <div class="cell">
+                    <span class="bar" [attr.data-slot]="bar.slot" [style.--fraction]="bar.fraction"></span>
+                    <span class="value">{{ bar.text }}</span>
+                  </div>
+                }
               }
-            }
-          </div>
+            </div>
+          }
         }
       </div>
     </div>
@@ -80,7 +128,9 @@
 
   <!-- The table's title outside its box, so it never scrolls with a wide table. -->
   <p class="table-title" [id]="id + '-table'">
-    @if (view() === 'inferred') {
+    @if (split()) {
+      Reactions inferred from human and curated in each species
+    } @else if (view() === 'inferred') {
       Reactions in each species, and as a percentage of human reactions
     } @else {
       Counts by species{{ subtitle() ? ', ' + subtitle() : '' }}
@@ -101,7 +151,13 @@
       <thead role="rowgroup">
         <tr role="row">
           <th scope="col" role="columnheader">Species</th>
-          @if (view() === 'inferred') {
+          @if (split(); as parts) {
+            <th scope="col" role="columnheader">Inferred from human</th>
+            <th scope="col" role="columnheader">Curated in this species</th>
+            @if (parts.percents) {
+              <th scope="col" role="columnheader">% of eligible human reactions inferred</th>
+            }
+          } @else if (view() === 'inferred') {
             <th scope="col" role="columnheader">Reactions</th>
             <th scope="col" role="columnheader">% of human</th>
           } @else {
@@ -112,27 +168,97 @@
         </tr>
       </thead>
       <tbody role="rowgroup">
-        @for (item of rows(); track item.row.species) {
-          <tr role="row">
-            <th scope="row" role="rowheader">
-              <i>{{ item.row.species }}</i>
-            </th>
-            @if (view() === 'inferred') {
-              <td role="cell">{{ format(item.row.reactions) }}</td>
-              <td role="cell">{{ item.percentText }}</td>
-            } @else {
-              @for (column of columns; track column.measure) {
+        @if (split(); as parts) {
+          @for (item of parts.rows; track item.row.species) {
+            <tr role="row" [class.human]="item.human">
+              <th scope="row" role="rowheader">
+                <i>{{ item.row.species }}</i>
+                @if (item.human) {
+                  <span class="species-note">{{ parts.humanNote }}</span>
+                }
+              </th>
+              <td role="cell">
+                {{ item.inferredText }}
+                @if (item.human) {
+                  <span class="species-note">from other species</span>
+                }
+              </td>
+              <td role="cell">{{ item.curatedText }}</td>
+              @if (parts.percents) {
                 <td role="cell">
-                  <span class="cell-label" aria-hidden="true">{{ column.label }}</span>
-                  <span class="cell-value">{{ format(item.row[column.measure]) }}</span>
+                  @if (item.human) {
+                    Reference
+                  } @else if (item.percentText) {
+                    {{ item.percentText }}
+                  } @else {
+                    <span aria-hidden="true">–</span><span class="visually-hidden">Not in the inference report</span>
+                  }
                 </td>
               }
-            }
-          </tr>
+            </tr>
+          }
+        } @else {
+          @for (item of rows(); track item.row.species) {
+            <tr role="row">
+              <th scope="row" role="rowheader">
+                <i>{{ item.row.species }}</i>
+              </th>
+              @if (view() === 'inferred') {
+                <td role="cell">{{ format(item.row.reactions) }}</td>
+                <td role="cell">{{ item.percentText }}</td>
+              } @else {
+                @for (column of columns; track column.measure) {
+                  <td role="cell">
+                    <span class="cell-label" aria-hidden="true">{{ column.label }}</span>
+                    <span class="cell-value">{{ format(item.row[column.measure]) }}</span>
+                  </td>
+                }
+              }
+            </tr>
+          }
         }
       </tbody>
     </table>
   </div>
+
+  @if (split(); as parts) {
+    <section class="explanation" [attr.aria-labelledby]="id + '-how'">
+      <h3 [id]="id + '-how'">How these numbers are counted</h3>
+      <p>
+        Each release, Reactome uses human reactions, together with the proteins that correspond to each other between
+        species (orthologs), to predict the same reactions in other species. This is called <i>inference</i>. For each
+        species:
+      </p>
+      <ul>
+        <li><strong>Inferred from human:</strong> reactions predicted from a human reaction in this release.</li>
+        <li>
+          <strong>Curated in this species:</strong> reactions that curators described from experiments in this species,
+          for this species. Not counted here: reactions curated as evidence for another species' reaction (most often a
+          human one, so they appear under human), and reactions that combine molecules from more than one species.
+        </li>
+        @if (parts.percents) {
+          <li>
+            <strong>% of eligible human reactions inferred:</strong> inferred reactions ÷ the human reactions that were
+            eligible for inference in this release ({{ parts.eligibleText }} in release {{ parts.release }}, from the
+            release's inference report). A human reaction is eligible unless it is of a kind never inferred, such as a
+            disease reaction; it is inferred to a species only when that species has corresponding proteins for its
+            molecules.
+          </li>
+        }
+      </ul>
+      <p>
+        <i>Homo sapiens</i> is the reference: its row shows all human reactions{{
+          parts.percents ? ' and how many of them were eligible for inference' : ''
+        }}. In its row, the first figure counts human reactions that were themselves inferred, from experiments in other
+        species.
+      </p>
+      <p>
+        Inferred and curated reactions are counted separately. A curated reaction may describe the same biology as an
+        inferred one, but this cannot be checked automatically, so the two counts should not be added together as a
+        measure of coverage.
+      </p>
+    </section>
+  }
 } @else if (waited()) {
   <app-state-message situation="still-waiting" thing="the release statistics" [plural]="true" />
 } @else {

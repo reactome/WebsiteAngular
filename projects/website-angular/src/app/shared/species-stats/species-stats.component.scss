@@ -4,7 +4,9 @@
 // (OKLab distances under simulated colour blindness, and contrast with the
 // page): blue, orange, aqua, violet in the light theme, each a step lighter on
 // the dark page. Slot 0 is the inferred-events chart's single series, the
-// site's own primary (the R chart's #006782, as it happens).
+// site's own primary (the R chart's #006782, as it happens). Curated is the
+// inferred-events chart's second part: orange, against slot 0's blue, and
+// striped as well, so colour is not the only thing telling the two apart.
 :host {
   display: block;
   margin: 1.5rem 0;
@@ -14,6 +16,7 @@
   --slot-2: #eb6834;
   --slot-3: #1baf7a;
   --slot-4: #4a3aa7;
+  --curated: var(--slot-2);
   // What the content page's card is drawn in (page-layout), behind the columns
   // that stay still while the rest scrolls past.
   --card: white;
@@ -191,6 +194,109 @@ figcaption {
   outline-offset: 1px;
 }
 
+// The inferred-events chart from the newer statistics file: inferred (solid)
+// and curated (striped) stacked into one bar on one scale of reactions, its
+// value (the percentage of eligible reactions) after it; human's bar marked
+// at the human reactions eligible for inference.
+.split-cell {
+  --pad: 8px;
+  --room: 1em;
+  position: relative;
+  gap: 0;
+
+  &.with-values {
+    --room: 9em;
+  }
+
+  .stack {
+    flex: none;
+    display: flex;
+    width: calc((100% - var(--room)) * var(--fraction));
+    height: 14px;
+    border-radius: 0 4px 4px 0;
+    overflow: hidden;
+  }
+
+  .inferred-part {
+    flex: none;
+    width: calc(100% * var(--inferred));
+  }
+
+  .curated-part {
+    flex: 1 1 0;
+  }
+
+  .value {
+    margin-left: 6px;
+  }
+}
+
+.part {
+  display: block;
+  height: 100%;
+
+  &.inferred-part {
+    background: var(--slot-0);
+  }
+
+  &.curated-part {
+    background: repeating-linear-gradient(
+      135deg,
+      var(--curated) 0 3px,
+      color-mix(in srgb, var(--curated) 45%, var(--card)) 3px 6px
+    );
+  }
+}
+
+// Human's bar, the reference: outlined as the single-series chart's is.
+.human .stack {
+  outline: 2px solid var(--on-surface);
+  outline-offset: 1px;
+}
+
+// How many human reactions were eligible for inference, on the same scale.
+.mark {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: calc(var(--pad) + (100% - 2 * var(--pad) - var(--room)) * var(--mark) - 1px);
+  width: 0;
+  border-left: 3px solid var(--on-surface);
+  box-shadow: 0 0 0 1px var(--card);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+  font-size: var(--text-small, 0.875rem);
+  color: var(--on-surface);
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .key {
+    display: inline-block;
+    width: 22px;
+    height: 12px;
+    border-radius: 2px;
+  }
+
+  .mark-key {
+    width: 0;
+    height: 18px;
+    margin: 0 9px;
+    border-left: 3px solid var(--on-surface);
+    border-radius: 0;
+  }
+}
+
 .value {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -257,6 +363,19 @@ figcaption {
     padding: 0 4px;
   }
 
+  .split-cell {
+    --pad: 4px;
+    gap: 0;
+
+    &.with-values {
+      --room: 6em;
+    }
+
+    .value-unit {
+      display: none;
+    }
+  }
+
   .name {
     padding: 0 6px 0 4px;
 
@@ -266,6 +385,44 @@ figcaption {
     .short {
       display: inline;
     }
+  }
+}
+
+.species-note {
+  display: block;
+  font-size: var(--text-caption, 0.75rem);
+  color: var(--on-surface-variant);
+}
+
+.species-table tr.human th i {
+  font-weight: 600;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.explanation {
+  margin-top: 24px;
+  color: var(--on-surface);
+
+  h3 {
+    margin: 0 0 8px;
+    font-size: var(--text-subheading, 1.125rem);
+    font-weight: 600;
+  }
+
+  ul {
+    padding-left: 1.25rem;
+  }
+
+  li + li {
+    margin-top: 6px;
   }
 }
 

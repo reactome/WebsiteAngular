@@ -1,8 +1,10 @@
 /**
- * Newick, the tree format of the release's `species_tree.nwk` (from TimeTree),
- * read as far as the statistics charts need: the shape and the tips' names.
- * Branch lengths are read past, not kept: the charts draw a cladogram, as the
- * statistics generator's R script does (`branch.length = "none"`).
+ * Newick, the tree format of the release's `species_tree.nwk`, read as far as
+ * the statistics charts need: the shape and the tips' names. Branch lengths and
+ * inner labels are optional (release 98's tree, from TimeTree, has both; the
+ * statistics generator's topology-only tree has neither); lengths are read
+ * past, not kept: the charts draw a cladogram, as the generator's R script did
+ * (`branch.length = "none"`).
  */
 export interface NewickNode {
   /** A tip's species name, with underscores read as spaces; an inner node's label, or ''. */
@@ -134,4 +136,20 @@ export function ladderize(tree: NewickNode): NewickNode {
     .map((child, index) => ({ child: ladderize(child), size: tipCount(child), index }))
     .sort((a, b) => a.size - b.size || a.index - b.index);
   return { name: tree.name, children: bottomFirst.reverse().map(({ child }) => child) };
+}
+
+/**
+ * The tree rotated so the named tip comes first: at every node, the child that
+ * holds it moved to the front, the others left in their order. A rotation
+ * changes how the tree is drawn, not what it says. Unchanged without the tip.
+ */
+export function rotateFirst(tree: NewickNode, tip: string): NewickNode {
+  if (!tree.children.length) return tree;
+  const holds = (node: NewickNode): boolean =>
+    node.children.length ? node.children.some(holds) : node.name === tip;
+  const children = tree.children.map((child) => rotateFirst(child, tip));
+  const at = children.findIndex(holds);
+  const held = children[at];
+  if (at <= 0 || !held) return { name: tree.name, children };
+  return { name: tree.name, children: [held, ...children.slice(0, at), ...children.slice(at + 1)] };
 }

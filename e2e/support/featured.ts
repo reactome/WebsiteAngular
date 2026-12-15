@@ -73,7 +73,8 @@ function readNewestSpotlight(): string {
       const date = typeof frontmatter['date'] === 'string' ? frontmatter['date'] : '';
       return {
         slug,
-        title: typeof frontmatter['title'] === 'string' ? frontmatter['title'] : slug,
+        // As generate-index.ts: an empty title falls back to the file's name.
+        title: (typeof frontmatter['title'] === 'string' && frontmatter['title']) || slug,
         date: date ? new Date(date).getTime() : -Infinity,
       };
     })
