@@ -20,6 +20,7 @@ import { loadSpeciesStats } from './species-stats-loader';
 import {
   fractionOf,
   percentOfMostReactions,
+  percentText,
   type Measure,
   type SpeciesCounts,
 } from './species-stats-data';
@@ -59,10 +60,6 @@ const COLUMNS: readonly { measure: Measure; label: string }[] = [
 ];
 
 const count = new Intl.NumberFormat('en-US');
-const percent = new Intl.NumberFormat('en-US', {
-  maximumFractionDigits: 1,
-  minimumFractionDigits: 1,
-});
 
 /** "M. musculus", as the R script shortens a name, for narrow screens. */
 function shortName(species: string): string {
@@ -153,7 +150,7 @@ export class SpeciesStatsComponent {
       row,
       short: shortName(row.species),
       percent: percents[index] ?? 0,
-      percentText: `${percent.format(percents[index] ?? 0)}%`,
+      percentText: percentText(percents[index] ?? 0),
       bars: this.shown().map((panel) => ({
         ...panel,
         fraction: fractionOf(row[panel.measure], largest(panel.measure)),

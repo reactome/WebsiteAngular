@@ -3,9 +3,11 @@ import { parseNewick } from './newick';
 import {
   arrangeSpecies,
   fractionOf,
+  inferredRange,
   layoutCladogram,
   parseStatsTsv,
   percentOfMostReactions,
+  percentText,
   StatsFileError,
   type SpeciesCounts,
 } from './species-stats-data';
@@ -130,5 +132,32 @@ describe('the bars', () => {
     expect(fractionOf(5, 10)).toBe(0.5);
     expect(fractionOf(10, 10)).toBe(1);
     expect(fractionOf(3, 0)).toBe(0);
+  });
+});
+
+describe('inferredRange, the sentence on the inferred-events page (#1384)', () => {
+  it('names the highest and lowest share of human reactions, human itself left out', () => {
+    const rows = [
+      row('Mus musculus', 10538),
+      row('Homo sapiens', 16503),
+      row('Danio rerio', 6244),
+      row('Plasmodium falciparum', 970),
+      row('Gallus gallus', 7408),
+    ];
+    expect(inferredRange(rows)).toEqual({
+      highest: { species: 'Mus musculus', percent: (100 * 10538) / 16503 },
+      lowest: { species: 'Plasmodium falciparum', percent: (100 * 970) / 16503 },
+    });
+    expect(percentText((100 * 10538) / 16503)).toBe('63.9%');
+    expect(percentText((100 * 970) / 16503)).toBe('5.9%');
+  });
+
+  it('takes the first of two equal, and has none without another species', () => {
+    const rows = [row('Homo sapiens', 10), row('A b', 5), row('C d', 5)];
+    expect(inferredRange(rows)).toEqual({
+      highest: { species: 'A b', percent: 50 },
+      lowest: { species: 'A b', percent: 50 },
+    });
+    expect(inferredRange([row('Homo sapiens', 10)])).toBeUndefined();
   });
 });

@@ -157,6 +157,48 @@ export function percentOfMostReactions(rows: readonly SpeciesCounts[]): number[]
   return rows.map((row) => (most ? (100 * row.reactions) / most : 0));
 }
 
+const percentFormat = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 1,
+  minimumFractionDigits: 1,
+});
+
+/** A percentage as the table writes it: "63.9%". */
+export function percentText(value: number): string {
+  return `${percentFormat.format(value)}%`;
+}
+
+/** The species the others' reactions are inferred from, left out of their range. */
+const REFERENCE_SPECIES = 'Homo sapiens';
+
+/** One end of the inferred species' range: a species and its percentage of human reactions. */
+export interface RangeEnd {
+  readonly species: string;
+  readonly percent: number;
+}
+
+/**
+ * The species with the highest and the lowest percentage of human reactions
+ * inferred (#1384), as the table counts them, human itself left out; the first
+ * in the file's order where two are equal. Undefined without another species.
+ */
+export function inferredRange(
+  rows: readonly SpeciesCounts[]
+): { highest: RangeEnd; lowest: RangeEnd } | undefined {
+  const percents = percentOfMostReactions(rows);
+  const others = rows
+    .map((row, index) => ({ species: row.species, percent: percents[index] ?? 0 }))
+    .filter((end) => end.species !== REFERENCE_SPECIES);
+  const [first] = others;
+  if (!first) return undefined;
+  let highest = first;
+  let lowest = first;
+  for (const end of others) {
+    if (end.percent > highest.percent) highest = end;
+    if (end.percent < lowest.percent) lowest = end;
+  }
+  return { highest, lowest };
+}
+
 /** A bar's length as a fraction of its panel: the panel's largest value fills it. */
 export function fractionOf(value: number, largest: number): number {
   return largest > 0 ? Math.min(1, Math.max(0, value / largest)) : 0;
