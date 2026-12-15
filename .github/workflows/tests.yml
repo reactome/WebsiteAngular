@@ -225,7 +225,7 @@ jobs:
     # package.json: the browsers in the image are the ones that version drives,
     # and tools/workflows.spec.ts fails while the two differ.
     container:
-      image: mcr.microsoft.com/playwright:v1.65.1-resolute
+      image: mcr.microsoft.com/playwright:v1.66.0-resolute
       # Chromium uses shared memory freely; the container's default is small.
       options: --ipc=host
     # 40, not 25: since the accessibility sweeps and the states' test joined
