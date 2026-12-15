@@ -1,6 +1,7 @@
 import { serves } from './fixtures/serves';
 import type { APIRequestContext } from '@playwright/test';
 import { test, expect } from './support/backend';
+import { NEWEST_SPOTLIGHT } from './support/featured';
 
 // Coverage for the content pages and shared navigation chrome.
 //
@@ -237,13 +238,8 @@ test.describe('Research Spotlight', () => {
   test('explains itself, starts with the newest, and lists each once', async ({ page }) => {
     await page.goto('/content/reactome-research-spotlight');
     const titles = page.locator('.news-card h2');
-    // The newest, 3 November 2026 (imported with V98's news)
-    await expect(titles.first()).toHaveText(
-      'Single-cell multiomics connects 3D genome and transcriptome alterations in Alzheimer’s disease',
-      {
-        timeout: LOAD,
-      }
-    );
+    // The newest by its date, read from the content (support/featured.ts).
+    await expect(titles.first()).toHaveText(NEWEST_SPOTLIGHT, { timeout: LOAD });
     await expect(page.locator('.page-header')).toContainText('Each month, Reactome highlights');
     await expect(page.locator('.page-header a')).toHaveAttribute('href', '/');
 
@@ -256,10 +252,9 @@ test.describe('Research Spotlight', () => {
 
   test('the home page shows the newest one', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('.home-spotlight-headline').first()).toContainText(
-      'Single-cell multiomics connects 3D genome and transcriptome alterations in Alzheimer’s disease',
-      { timeout: LOAD }
-    );
+    await expect(page.locator('.home-spotlight-headline').first()).toContainText(NEWEST_SPOTLIGHT, {
+      timeout: LOAD,
+    });
   });
 });
 

@@ -31,8 +31,10 @@ const SPECIES = [
   'Homo sapiens',
 ];
 
-// "Scroll over these items in the Navigation Bar ... They should all have a drop-down menu"
-const NAV_MENUS = ['About', 'Content', 'Docs', 'Tools', 'Community', 'Downloads'];
+// "Scroll over these items in the Navigation Bar ... They should all have a drop-down menu".
+// The old checklist named a Downloads drop-down; this site's Download is one
+// link, to the download page.
+const NAV_MENUS = ['About', 'Content', 'Docs', 'Tools', 'Community'];
 
 test.describe('Release checklist: front page', () => {
   test('search p53 returns the expected order of magnitude of results', async ({ page }) => {
@@ -46,20 +48,23 @@ test.describe('Release checklist: front page', () => {
     expect(n).toBeGreaterThan(1700);
   });
 
-  // The checklist expects a persistent nav bar with About / Content / Docs /
-  // Tools / Community / Downloads drop-downs. This app renders none of them on
-  // '/' -- NavigationBarComponent is imported by AppComponent but not used in
-  // its template (the build warns about exactly this), and the nav is instead
-  // exposed as the <app-reactome-header> custom element for the legacy site to
-  // embed. Identical on Angular 19 and 21, so it is not an upgrade regression;
-  // left here as a documented gap rather than a silent omission.
-  test.fixme('navigation bar exposes every documented drop-down', async ({ page }) => {
+  // Marked fixme from August 2026, when the app drew no navigation bar of its
+  // own; it has had one since, and the reason no longer held.
+  test('navigation bar opens every documented drop-down, and links Download', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/');
     for (const menu of NAV_MENUS) {
-      await expect(page.getByRole('button', { name: menu, exact: true })).toBeVisible({
-        timeout: BOOT,
-      });
+      const item = page.locator('.nav-list > .nav-item').filter({ hasText: menu }).first();
+      await expect(item, menu).toBeVisible({ timeout: BOOT });
+      await item.hover();
+      const dropdown = item.locator(':scope > .dropdown-menu');
+      await expect(dropdown, menu).toHaveClass(/show/);
+      await expect(dropdown.locator('a[href]').first(), menu).toBeVisible();
     }
+    const download = page
+      .locator('.nav-list > .nav-item a.nav-link')
+      .filter({ hasText: 'Download' });
+    await expect(download).toHaveAttribute('href', /download/);
   });
 });
 

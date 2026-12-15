@@ -53,5 +53,36 @@ function readFeatured(): Featured {
 
 export const FEATURED: Featured = readFeatured();
 
+const SPOTLIGHTS = path.join(
+  __dirname,
+  '../../projects/website-angular/content/content/reactome-research-spotlight'
+);
+
+/**
+ * The newest Research Spotlight's title, as the spotlight list and the home
+ * page choose it: the latest `date`, ties by file name (generate-index.ts).
+ * From the content: a test that named November's spotlight failed the pull
+ * request that added December's.
+ */
+function readNewestSpotlight(): string {
+  const [newest] = readdirSync(SPOTLIGHTS)
+    .filter((file) => /\.mdx?$/.test(file))
+    .map((file) => {
+      const slug = file.replace(/\.mdx?$/, '');
+      const { frontmatter } = parseFrontmatter(readFileSync(path.join(SPOTLIGHTS, file), 'utf8'));
+      const date = typeof frontmatter['date'] === 'string' ? frontmatter['date'] : '';
+      return {
+        slug,
+        title: typeof frontmatter['title'] === 'string' ? frontmatter['title'] : slug,
+        date: date ? new Date(date).getTime() : -Infinity,
+      };
+    })
+    .sort((a, b) => b.date - a.date || a.slug.localeCompare(b.slug));
+  if (!newest) throw new Error('No Research Spotlight in the content');
+  return newest.title;
+}
+
+export const NEWEST_SPOTLIGHT: string = readNewestSpotlight();
+
 /** A name as a part of a regular expression, matched as written. */
 export const literally = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
