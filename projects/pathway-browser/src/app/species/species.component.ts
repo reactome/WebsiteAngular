@@ -1,4 +1,4 @@
-import { Component, input, model, inject, signal } from '@angular/core';
+import { Component, effect, input, model, inject, signal, untracked } from '@angular/core';
 import { ListedSpecies } from '../model/graph/species.model';
 import { SpeciesService } from '../services/species.service';
 import { UntilDestroy } from '@ngneat/until-destroy';
@@ -36,6 +36,12 @@ export class SpeciesComponent {
     this.availableSpeciesIcons = new Set(
       this.iconService.getSpeciesIcons().map((icon) => icon.name)
     );
+    // The message is about this pathway's equivalents: another pathway has
+    // none failed yet, so the message goes with the pathway it was about.
+    effect(() => {
+      this.pathwayId();
+      untracked(() => this.failedSpecies.set(null));
+    });
   }
 
   /**
