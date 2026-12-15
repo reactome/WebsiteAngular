@@ -1,8 +1,8 @@
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { ActivatedRoute, Params, provideRouter } from '@angular/router';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ActivatedRoute, Params, provideRouter, Router } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { BehaviorSubject, of } from 'rxjs';
 import { describe, expect, it } from 'vitest';
@@ -158,5 +158,40 @@ describe('RouterUrlStateService, a null or undefined query parameter', () => {
     expect(state.flag()).toEqual([]);
     expect(state.overlay()).toBeNull();
     expect(state.significance()).toBe(0.01);
+  });
+});
+
+/**
+ * A bare number in a legacy fragment, as the news links write a pathway
+ * (`/PathwayBrowser/#9987681`): a known one ends on its stable id, and one the
+ * database does not have on the human stable id with that number, not on the
+ * number, which no release would know.
+ */
+describe('RouterUrlStateService, a number in a legacy fragment', () => {
+  async function landsOn(answer: { body: string; status: number }) {
+    await openAt('/PathwayBrowser/#9987681');
+    const asked = TestBed.inject(HttpTestingController).expectOne((request) =>
+      request.url.endsWith('/data/query/9987681/stId')
+    );
+    asked.flush(answer.body, { status: answer.status, statusText: 'answer' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    return TestBed.inject(Router).url;
+  }
+
+  it('ends on the stable id the content service names for it', async () => {
+    expect(await landsOn({ body: 'R-HSA-1169410', status: 200 })).toBe(
+      '/PathwayBrowser/R-HSA-1169410'
+    );
+  });
+
+  it('ends on the human stable id with that number where the database has no such object', async () => {
+    expect(await landsOn({ body: '{"code":404}', status: 404 })).toBe(
+      '/PathwayBrowser/R-HSA-9987681'
+    );
+  });
+
+  it('does not guess a stable id when the content service could not say', async () => {
+    // The number stays, which the browser can still load (dbIdToStId).
+    expect(await landsOn({ body: '', status: 502 })).not.toContain('R-HSA-');
   });
 });

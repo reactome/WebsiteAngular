@@ -1,7 +1,7 @@
 import { inject, Signal, signal, WritableSignal } from '@angular/core';
 import type { NavigationExtras, Params } from '@angular/router';
 import { catchError, firstValueFrom, of } from 'rxjs';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { CONTENT_SERVICE } from '../../environments/environment';
 import type { PaletteName } from './analysis.service';
 import type * as Analysis from '../model/analysis.model';
@@ -292,6 +292,32 @@ export abstract class UrlStateService implements StateValues {
       this.http
         .get(`${CONTENT_SERVICE}/data/query/${dbId}/stId`, { responseType: 'text' })
         .pipe(catchError(() => of(dbId + '')))
+    );
+  }
+
+  /**
+   * The stable id for a bare number in a legacy fragment (`#9987681`): its
+   * object's where it is a dbId the content service knows, else the human
+   * stable id with that number. The news links write a pathway's number so,
+   * and its dbId is that number for every pathway made before stable ids; one
+   * the database does not have ended on `/PathwayBrowser/9987681`, a dbId no
+   * release will know, where `R-HSA-9987681` names what was meant and gets
+   * the "Reactome has no pathway" message. Any other failure keeps the number,
+   * which the browser can still load, as dbIdToStId does.
+   */
+  async legacyNumberToStId(number: number): Promise<string> {
+    return firstValueFrom(
+      this.http
+        .get(`${CONTENT_SERVICE}/data/query/${number}/stId`, { responseType: 'text' })
+        .pipe(
+          catchError((error: unknown) =>
+            of(
+              error instanceof HttpErrorResponse && error.status === 404
+                ? `R-HSA-${number}`
+                : `${number}`
+            )
+          )
+        )
     );
   }
 }
