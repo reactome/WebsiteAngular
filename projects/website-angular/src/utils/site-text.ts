@@ -1,13 +1,13 @@
 /**
- * The words a page's head is made of, shared by the site (page-title.ts, the
- * page search's index) and the server, which fills each page's head before
+ * The words a page's head is made of, and its tags, shared by the site
+ * (page-title.ts, page-head.ts, the page search's index) and the server, which fills each page's head before
  * any script runs (tools/site-head/head.ts, specs/038 T016). Kept here, with
  * no import, so Node loads it as it is and the tab and the served head never
  * disagree.
  */
 
 /** The site's name, last in every title. */
-export const SITE_NAME = 'Reactome';
+const SITE_NAME = 'Reactome';
 
 /** The home page's title. */
 export const HOME_TITLE = 'Reactome Pathway Knowledgebase';
@@ -82,6 +82,24 @@ export function plainText(html: string): string {
 }
 
 /**
+ * An object's summary: the first of its summations with any text, as plain
+ * text, whole. A summation written before in the same answer is a bare dbId,
+ * or a JSOG reference: none of an object's own is, as the content service
+ * writes the object first.
+ */
+export function summaryOf(summations: unknown): string | undefined {
+  if (!Array.isArray(summations)) return undefined;
+  const written: readonly unknown[] = summations;
+  for (const summation of written) {
+    if (typeof summation !== 'object' || summation === null || !('text' in summation)) continue;
+    if (typeof summation.text !== 'string') continue;
+    const plain = plainText(summation.text);
+    if (plain) return plain;
+  }
+  return undefined;
+}
+
+/**
  * Text at most `max` characters long, cut at a word: what fits, up to the last
  * space before the limit, and an ellipsis to say there is more. A single word
  * longer than the limit is cut where the limit falls.
@@ -95,4 +113,65 @@ export function cutAtWord(text: string, max = DESCRIPTION_LENGTH): string {
   const space = chars[max - 1] === ' ' ? room.length : room.lastIndexOf(' ');
   const kept = space > 0 ? room.slice(0, space) : room;
   return kept.replace(/[\s,;:.–—-]+$/, '') + '…';
+}
+
+/** A link card's picture. */
+export interface Card {
+  url: string;
+  width: number;
+  height: number;
+  alt: string;
+}
+
+/** The default card, 1200 × 630 (T015), under the deployment's origin. */
+const DEFAULT_CARD_PATH = '/assets/share/reactome-card.png';
+
+/** The site's default card, at `origin`. */
+export function defaultCard(origin: string): Card {
+  return { url: origin + DEFAULT_CARD_PATH, width: 1200, height: 630, alt: 'The Reactome logo' };
+}
+
+/** What a page's head says, before it is written as tags (contracts/head.md). */
+export interface HeadParts {
+  title: string;
+  description?: string | undefined;
+  canonical?: string | undefined;
+  image?: Card | undefined;
+  noindex: boolean;
+  /** An address that is not a page: its title, noindex and description alone. */
+  notFound: boolean;
+}
+
+/** One tag of a page's head. */
+export type HeadTag =
+  | { kind: 'title'; text: string }
+  | { kind: 'meta'; attribute: 'name' | 'property'; key: string; content: string }
+  | { kind: 'canonical'; href: string };
+
+/**
+ * A page's head as the tags contracts/head.md lists, in order: what the server
+ * writes (tools/site-head/head.ts) and what the site sets as a reader moves
+ * around (page-head.ts), so the two never disagree.
+ */
+export function headTags(head: HeadParts): HeadTag[] {
+  const tags: HeadTag[] = [{ kind: 'title', text: head.title }];
+  const meta = (attribute: 'name' | 'property', key: string, content: string) =>
+    tags.push({ kind: 'meta', attribute, key, content });
+  if (head.noindex) meta('name', 'robots', 'noindex');
+  if (head.description) meta('name', 'description', head.description);
+  if (head.canonical) tags.push({ kind: 'canonical', href: head.canonical });
+  if (head.notFound) return tags;
+  meta('property', 'og:type', 'website');
+  meta('property', 'og:site_name', SITE_NAME);
+  meta('property', 'og:title', titleWithoutSite(head.title));
+  if (head.description) meta('property', 'og:description', head.description);
+  if (head.canonical) meta('property', 'og:url', head.canonical);
+  if (head.image) {
+    meta('property', 'og:image', head.image.url);
+    meta('property', 'og:image:width', String(head.image.width));
+    meta('property', 'og:image:height', String(head.image.height));
+    meta('property', 'og:image:alt', head.image.alt);
+  }
+  meta('name', 'twitter:card', 'summary_large_image');
+  return tags;
 }

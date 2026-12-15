@@ -19,7 +19,9 @@ import addImageSizes from '../../utils/addImageSizes';
 import renderContentBody from '../../utils/renderContentBody';
 import sanitize from '../../utils/sanitize';
 import { StatsService } from '../../services/stats.service';
-import { DomSanitizer, SafeHtml, Title } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { pageDescription } from '../../utils/page-description';
+import { PageHead } from '../../utils/page-head';
 import { pageTitle } from '../../utils/page-title';
 import { ViewportScroller } from '@angular/common';
 import loadHubspotMeetingsIfPresent from '../../utils/loadHubspotMeetingsIfPresent';
@@ -113,12 +115,12 @@ export class PageComponent implements OnInit {
     });
   }
 
-  private title = inject(Title);
+  private head = inject(PageHead);
 
   /** A page we do not have: said in the tab too, which kept the site's name alone. */
   private markNotFound(): void {
     this.notFound = true;
-    this.title.setTitle(pageTitle('Page not found'));
+    this.head.notFound(pageTitle('Page not found'));
   }
 
   private async loadPage(pageType: string, slug: string) {
@@ -132,7 +134,10 @@ export class PageComponent implements OnInit {
         void (async () => {
           if (page) {
             this.page = page;
-            this.title.setTitle(pageTitle(page.title));
+            this.head.set({
+              title: pageTitle(page.title),
+              description: pageDescription({ description: page.description }, page.body),
+            });
             let html = await marked(page.body);
             if (needsRelease(html)) {
               const release = await releaseWithin(this.stats.getVersion(), { skip: IS_CURATOR });

@@ -32,11 +32,12 @@ import type { Routes } from '../../projects/contract/routes.ts';
 import {
   HOME_TITLE,
   SITE_DESCRIPTION,
-  SITE_NAME,
   cutAtWord,
+  defaultCard,
+  headTags,
   pageTitle,
-  plainText,
-  titleWithoutSite,
+  summaryOf,
+  type Card,
 } from '../../projects/website-angular/src/utils/site-text.ts';
 
 /** The content service's answer for one object, as the contract describes it. */
@@ -44,14 +45,6 @@ type QueryAnswer = Routes['GET /ContentService/data/query/{id}'];
 
 /** What kind of page an address is (contracts/head.md, by row). */
 type HeadKind = 'home' | 'content' | 'route' | 'detail' | 'pathway-browser' | 'other' | 'not-found';
-
-/** A link card's picture. */
-export interface Card {
-  url: string;
-  width: number;
-  height: number;
-  alt: string;
-}
 
 /** A page's head, before it is written as tags. */
 export interface Head {
@@ -79,9 +72,6 @@ export interface ObjectRecord {
   /** Its literature's PubMed addresses, or the references' own links. */
   citations: string[];
 }
-
-/** The default card, 1200 × 630 (T015). */
-const DEFAULT_CARD_PATH = '/assets/share/reactome-card.png';
 
 /** How long a page waits for the content service before going with the default head. */
 export const CONTENT_LIMIT_MS = 1500;
@@ -217,12 +207,7 @@ const OBJECT_ID = /^[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}$/;
 
 /** The site's default card, which T020 replaces for a pathway with a picture of its own. */
 function cardFor(origin: string, _object?: ObjectRecord): Card {
-  return {
-    url: origin + DEFAULT_CARD_PATH,
-    width: 1200,
-    height: 630,
-    alt: 'The Reactome logo',
-  };
+  return defaultCard(origin);
 }
 
 interface IndexedPage {
@@ -327,17 +312,8 @@ export function objectRecord(answer: QueryAnswer): ObjectRecord {
   if ('stId' in answer && typeof answer.stId === 'string') record.stId = answer.stId;
   if ('speciesName' in answer && typeof answer.speciesName === 'string')
     record.speciesName = answer.speciesName;
-  // A summation written before in the same answer is its bare dbId: none of
-  // an object's own summations is, as findById writes the object first.
-  const summations = 'summation' in answer ? (answer.summation ?? []) : [];
-  for (const summation of summations) {
-    if (typeof summation === 'number') continue;
-    const text = plainText(summation.text);
-    if (text) {
-      record.summary = text;
-      break;
-    }
-  }
+  const summary = summaryOf('summation' in answer ? answer.summation : undefined);
+  if (summary) record.summary = summary;
   const references = 'literatureReference' in answer ? (answer.literatureReference ?? []) : [];
   for (const reference of references) {
     const citation = citationOf(reference);
@@ -598,28 +574,26 @@ const scriptJson = (value: unknown) =>
     .replace(/&/g, '\\u0026')
     .replace(/[\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16)}`);
 
-/** The head as the tags contracts/head.md lists, each value HTML-escaped. */
+/** The head as the tags contracts/head.md lists (site-text.ts's headTags), each value HTML-escaped. */
 export function renderHead(head: Head): string {
-  const tags = [`<title>${escapeHtml(head.title)}</title>`];
-  const meta = (attribute: 'name' | 'property', key: string, value: string) =>
-    tags.push(`<meta ${attribute}="${key}" content="${escapeHtml(value)}" />`);
-  if (head.noindex) meta('name', 'robots', 'noindex');
-  if (head.description) meta('name', 'description', head.description);
-  if (head.canonical) tags.push(`<link rel="canonical" href="${escapeHtml(head.canonical)}" />`);
-  if (head.status === 404) return tags.join('\n');
-  meta('property', 'og:type', 'website');
-  meta('property', 'og:site_name', SITE_NAME);
-  meta('property', 'og:title', titleWithoutSite(head.title));
-  if (head.description) meta('property', 'og:description', head.description);
-  if (head.canonical) meta('property', 'og:url', head.canonical);
-  if (head.image) {
-    meta('property', 'og:image', head.image.url);
-    meta('property', 'og:image:width', String(head.image.width));
-    meta('property', 'og:image:height', String(head.image.height));
-    meta('property', 'og:image:alt', head.image.alt);
-  }
-  meta('name', 'twitter:card', 'summary_large_image');
-  if (head.jsonLd)
+  const tags = headTags({
+    title: head.title,
+    description: head.description,
+    canonical: head.canonical,
+    image: head.image,
+    noindex: head.noindex,
+    notFound: head.status === 404,
+  }).map((tag) => {
+    switch (tag.kind) {
+      case 'title':
+        return `<title>${escapeHtml(tag.text)}</title>`;
+      case 'meta':
+        return `<meta ${tag.attribute}="${tag.key}" content="${escapeHtml(tag.content)}" />`;
+      case 'canonical':
+        return `<link rel="canonical" href="${escapeHtml(tag.href)}" />`;
+    }
+  });
+  if (head.jsonLd && head.status !== 404)
     tags.push(`<script type="application/ld+json">${scriptJson(head.jsonLd)}</script>`);
   return tags.join('\n');
 }

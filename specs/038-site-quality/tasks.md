@@ -192,7 +192,7 @@ public site; 404 for non-pages.
       host and forwarded protocol; the content service is the one the proxy table
       sends the pages' `/data/query/` to; the build's page index is read again when
       it changes. The beta check waits for the merge: beta is built from main.
-- [ ] T018 [US2] [after] The site keeps the head current on navigation: a head
+- [x] T018 [US2] [after] The site keeps the head current on navigation: a head
       service beside `pageTitle` sets the description, card tags and canonical
       address wherever pages set their titles today (article, page, detail, search,
       the Pathway Browser's viewport). End-to-end test: navigate home → content page

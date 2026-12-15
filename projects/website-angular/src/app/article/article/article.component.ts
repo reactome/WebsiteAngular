@@ -4,7 +4,8 @@ import type { Subscription } from 'rxjs';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 
 import { ContentService } from '../../../services/content.service';
-import { Title } from '@angular/platform-browser';
+import { pageDescription } from '../../../utils/page-description';
+import { PageHead } from '../../../utils/page-head';
 import { pageTitle } from '../../../utils/page-title';
 import { Article } from '../../../types/article';
 import formatDate from '../../../utils/formatDate';
@@ -52,7 +53,7 @@ export class ArticleComponent implements OnInit {
   // in hand.
   private cdr = inject(ChangeDetectorRef);
 
-  private title = inject(Title);
+  private head = inject(PageHead);
 
   /** The section an article belongs to, second in its title. */
   private section(path: string): string {
@@ -88,11 +89,15 @@ export class ArticleComponent implements OnInit {
 
     this.request = this.contentService.getArticle(path, slug).subscribe({
       next: (article) => {
-        if (article) this.title.setTitle(pageTitle(article.title, this.section(path)));
+        if (article)
+          this.head.set({
+            title: pageTitle(article.title, this.section(path)),
+            description: pageDescription({ description: article.description }, article.body),
+          });
         if (!article) {
           this.notFound = true;
           this.loading = false;
-          this.title.setTitle(pageTitle('Not found', this.section(path)));
+          this.head.notFound(pageTitle('Not found', this.section(path)));
           this.cdr.markForCheck();
           return;
         }

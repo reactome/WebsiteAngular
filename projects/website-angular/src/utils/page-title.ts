@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
-import { Title } from '@angular/platform-browser';
 import { Route, RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
+import { PageHead } from './page-head';
 import { HOME_TITLE, pageTitle } from './site-text';
 
 // The title's words live in site-text.ts, which the server shares to title the
@@ -11,7 +11,9 @@ export { HOME_TITLE, pageTitle };
 /**
  * Sets a route's `title` as the page's on arriving at it; a route with none
  * gets the site's name until its page, once its data arrives, names itself
- * (an article, a pathway, a search).
+ * (an article, a pathway, a search). The rest of the head with it (T018): the
+ * site's description and the address's canonical one, which a page that names
+ * itself then replaces, so nothing of the page before is left behind.
  *
  * Only on arriving: a navigation the router answers with the same page (a new
  * query, a selection the Pathway Browser keeps in the address) leaves the
@@ -20,7 +22,7 @@ export { HOME_TITLE, pageTitle };
  */
 @Injectable()
 export class ReactomeTitleStrategy extends TitleStrategy {
-  private readonly title = inject(Title);
+  private readonly head = inject(PageHead);
   private shown?: Route | null;
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
@@ -30,6 +32,9 @@ export class ReactomeTitleStrategy extends TitleStrategy {
     this.shown = leaf.routeConfig;
     if (!arrived) return;
     const own = this.buildTitle(snapshot);
-    this.title.setTitle(own === HOME_TITLE ? HOME_TITLE : pageTitle(own));
+    this.head.set({
+      title: own === HOME_TITLE ? HOME_TITLE : pageTitle(own),
+      path: snapshot.url,
+    });
   }
 }

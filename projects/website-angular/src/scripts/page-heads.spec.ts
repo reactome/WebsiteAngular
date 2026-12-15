@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { headSource } from '../../../../tools/site-head/head.ts';
-import { pageDescription, siteSearchItems } from './site-search-items';
+import { pageDescription } from '../utils/page-description';
+import { siteSearchItems } from './site-search-items';
 
 const CONTENT = 'projects/website-angular/content';
 

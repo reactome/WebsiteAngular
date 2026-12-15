@@ -13,7 +13,9 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { CdkCopyToClipboard, Clipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
+import { PageHead } from '../../../utils/page-head';
 import { pageTitle } from '../../../utils/page-title';
+import { cutAtWord, summaryOf } from '../../../utils/site-text';
 import { classifyFailure, type FailureClass } from '../../../utils/failure';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { stillWaiting } from '../../shared/state-message/still-waiting';
@@ -103,6 +105,7 @@ export class DetailComponent implements OnInit {
   private iconService = inject(IconService);
 
   private title = inject(Title);
+  private head = inject(PageHead);
   readonly obj = signal<SelectableObject | undefined>(undefined);
   readonly loading = signal(true);
   /** Loading long enough for a reader to wonder: the page says it is still working. */
@@ -354,17 +357,22 @@ export class DetailComponent implements OnInit {
       .subscribe(({ id, data, failure }) => {
         if (data) {
           this.obj.set(data);
-          // "Apoptosis (R-HSA-109581) · Reactome": what is on show, and its id
-          this.title.setTitle(
-            pageTitle(data.stId ? `${data.displayName} (${data.stId})` : data.displayName)
-          );
+          // "Apoptosis (R-HSA-109581) · Reactome": what is on show, and its id,
+          // described by its summary, at the stable id's address (T018).
+          const summary = summaryOf(data.summation);
+          this.head.set({
+            title: pageTitle(data.stId ? `${data.displayName} (${data.stId})` : data.displayName),
+            description: summary && cutAtWord(summary),
+            path: `/content/detail/${encodeURIComponent(data.stId || id)}`,
+          });
           this.dataState.selectedElement.set(data);
           this.keepStableAddress(id, data);
         } else {
           // An answer of nothing is the service saying there is no such object.
           const why = failure ?? 'not-found';
           this.failure.set(why);
-          this.title.setTitle(pageTitle(why === 'not-found' ? 'Not found' : 'Not available'));
+          if (why === 'not-found') this.head.notFound(pageTitle('Not found'));
+          else this.head.set({ title: pageTitle('Not available') });
         }
         this.loading.set(false);
       });
