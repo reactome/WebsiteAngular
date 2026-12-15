@@ -56,4 +56,12 @@ describe("the interactor page's extras", () => {
     expect(component.failure()).toBeUndefined();
     expect(logged).not.toHaveBeenCalled();
   });
+
+  it("says nothing of an accession that is not UniProt's, which UniProt refuses", () => {
+    interactions().flush([]);
+    search().flush('', { status: 404, statusText: 'Not Found' });
+    uniprot().flush('', { status: 400, statusText: 'Bad Request' });
+    expect(component.failure()).toBeUndefined();
+    expect(logged).not.toHaveBeenCalled();
+  });
 });
