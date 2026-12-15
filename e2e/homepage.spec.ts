@@ -124,6 +124,11 @@ test.describe('Homepage', () => {
           (i) => (i as HTMLImageElement).complete && (i as HTMLImageElement).naturalWidth > 0
         );
       expect(drawn, `${href} logo drew`).toBe(true);
+
+      // Large enough to read (#1396): drawn 50px high, the institutes' names
+      // in their logos could not be made out on a desktop screen.
+      const height = (await logo.locator('img').boundingBox())?.height ?? 0;
+      expect(height, `${href} logo height`).toBeGreaterThanOrEqual(80);
     }
   });
 });

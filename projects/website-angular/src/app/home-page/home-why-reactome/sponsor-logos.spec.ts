@@ -13,9 +13,7 @@ const MOST_PIXELS_PER_BOX_PIXEL = 3;
 
 // Logos over that limit today, each held at what it is: the number may fall
 // (resize the file and delete its line), never rise.
-const OVER_THE_LIMIT_TODAY: Readonly<Record<string, number>> = {
-  'assets/logo/sponsor/sju_logo.png': 258 / 50,
-};
+const OVER_THE_LIMIT_TODAY: Readonly<Record<string, number>> = {};
 
 const here = __dirname;
 const template = readFileSync(join(here, 'home-why-reactome.component.html'), 'utf8');
