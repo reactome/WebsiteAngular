@@ -25,16 +25,3 @@ export function nodeExpression(
     .map((leaf) => (leaf.identifier ? found.get(leaf.identifier) : undefined))
     .sort((a, b) => (a !== undefined ? (b !== undefined ? a - b : -1) : 1));
 }
-
-/**
- * The values an entity's hit leaves have, as `nodeExpression` gave them (its
- * `exp` data): what the analysis legend marks for an entity hovered or
- * selected (#154), as the old browser's legend did. None for an entity with no
- * analysis data, or none hit.
- */
-export function foundValues(exp: unknown): number[] {
-  if (!Array.isArray(exp)) return [];
-  return exp.filter(
-    (value): value is number => typeof value === 'number' && Number.isFinite(value)
-  );
-}
