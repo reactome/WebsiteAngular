@@ -144,8 +144,7 @@ $transition: all 0.3s ease;
   // straight into the section under it.
   margin-bottom: 16px;
 
-  > app-tile:nth-child(1),
-  > app-tile:nth-child(2) {
+  > .home-news-tile {
     display: flex;
 
     // The tile's own inner div is what carries the background, so it has to
@@ -159,11 +158,12 @@ $transition: all 0.3s ease;
     }
   }
 
-  // 2:3 of the width left after the gap. 40% and 60% plus the 16px gap came to
-  // more than the row, and the news panel ran past the page's right margin.
-  // Proposal: the news first, at 3, beside the side column at 2.
-  > app-tile:nth-child(1) {
-    flex: 3 1 0;
+  // 3:2 of the width left after the gap (side column : news). 40% and 60% plus the
+  // 16px gap came to more than the row, and the news panel ran past the page's right margin.
+  // The side column (spotlight and "Why Reactome?") on the left at 3, the news
+  // list on the right at 2.
+  > .home-news-tile {
+    flex: 2 1 0;
     min-width: 0;
   }
 
@@ -174,14 +174,11 @@ $transition: all 0.3s ease;
       flex: unset;
     }
 
-    > app-tile:nth-child(1),
-    > app-tile:nth-child(2) {
+    // Stacked, the news stays above the side column as before.
+    > .home-news-tile {
+      order: -1;
       max-width: 100%;
       flex: unset;
-    }
-
-    > app-tile:nth-child(2) {
-      min-width: 100%;
     }
   }
 }
@@ -256,19 +253,19 @@ $transition: all 0.3s ease;
   }
 }
 
-// The news beside a column holding the spotlight card and "Why Reactome?".
+// A column holding the spotlight card and "Why Reactome?", beside the news.
 .home-side-column {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  flex: 2 1 0;
+  flex: 3 1 0;
   min-width: 0;
 
   > app-tile {
     display: block;
   }
 
-  // The last one fills what is left, so the column ends with the news beside it.
+  // The last one fills what is left, so the column ends level with the news beside it.
   > app-tile:last-child {
     flex: 1;
   }
