@@ -626,3 +626,20 @@ test.describe('Section sidebar', () => {
     });
   }
 });
+
+test.describe('A research spotlight', () => {
+  // Its title runs to two lines or more, and at a line height of 32px on 28px
+  // type the lines all but touched (#1399).
+  test('has room between the lines of its title', async ({ page }) => {
+    await page.goto(
+      '/content/reactome-research-spotlight/300-single-cell-multiomics-connects-3d-genome-and-transcriptome-alterations-in-alzheimer-s-disease'
+    );
+    const title = page.locator('h1.article-title');
+    await expect(title).toContainText('Single-cell multiomics', { timeout: LOAD });
+    const { fontSize, lineHeight } = await title.evaluate((element) => {
+      const style = getComputedStyle(element);
+      return { fontSize: parseFloat(style.fontSize), lineHeight: parseFloat(style.lineHeight) };
+    });
+    expect(lineHeight / fontSize, 'line height to type size').toBeGreaterThanOrEqual(1.25);
+  });
+});
