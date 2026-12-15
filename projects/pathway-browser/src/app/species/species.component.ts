@@ -53,6 +53,7 @@ export class SpeciesComponent {
 
   onSpeciesChange(newSpecies: ListedSpecies) {
     const previous = this.speciesService.currentSpecies();
+    const asked = this.pathwayId();
     this.failedSpecies.set(null);
     this.speciesService.currentSpecies.set(newSpecies);
 
@@ -72,7 +73,9 @@ export class SpeciesComponent {
         },
         error: () => {
           this.speciesService.currentSpecies.set(previous);
-          this.failedSpecies.set(newSpecies);
+          // A lookup that fails after the reader has moved on was about a
+          // pathway no longer shown.
+          if (this.pathwayId() === asked) this.failedSpecies.set(newSpecies);
         },
       });
   }

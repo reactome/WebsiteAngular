@@ -24,13 +24,31 @@ let skinLink: HTMLLinkElement | undefined;
 
 /**
  * Shows the viewer in the site's theme: its panels were light on a dark site.
- * A stylesheet already on the page changes in place, so an open viewer
- * follows the theme switch; one not yet added is added in this skin.
+ * One not yet added is added in this skin. One already on the page is
+ * replaced, so an open viewer follows the theme switch: the new stylesheet is
+ * added beside the old, which goes once the new one has loaded, so the panels
+ * are never left unstyled while it arrives, or at all if it fails (the old
+ * skin stays).
  */
-export function showPdbeMolstarSkin(dark: boolean): void {
+export function showPdbeMolstarSkin(dark: boolean, doc: Document = document): void {
   skin = dark ? 'dark' : 'light';
   const href = PDBE_MOLSTAR_STYLESHEETS[skin];
-  if (skinLink && skinLink.getAttribute('href') !== href) skinLink.href = href;
+  const shown = skinLink;
+  if (!shown || shown.getAttribute('href') === href) return;
+  const next = doc.createElement('link');
+  next.rel = 'stylesheet';
+  next.href = href;
+  skinLink = next;
+  next.addEventListener('load', () => shown.remove(), { once: true });
+  next.addEventListener(
+    'error',
+    () => {
+      next.remove();
+      if (skinLink === next) skinLink = shown;
+    },
+    { once: true }
+  );
+  shown.after(next);
 }
 
 /**
@@ -59,7 +77,8 @@ export function loadPdbeMolstar(doc: Document = document): Promise<void> {
     },
     () => {
       stylesheet = undefined;
-      skinLink = undefined;
+      // Unless a theme switch has already put another in its place.
+      if (!skinLink?.isConnected) skinLink = undefined;
     }
   );
   script ??= add(

@@ -51,11 +51,36 @@ describe('loadPdbeMolstar', () => {
     void loadPdbeMolstar();
     expect(links().map((l) => l.getAttribute('href'))).toEqual([PDBE_MOLSTAR_STYLESHEETS.dark]);
 
+    fire(links()[0], 'load');
+
+    // The new skin goes in beside the old, which goes once the new one loads.
     showPdbeMolstarSkin(false);
-    expect(
-      links().map((l) => l.getAttribute('href')),
-      'one stylesheet, changed in place'
-    ).toEqual([PDBE_MOLSTAR_STYLESHEETS.light]);
+    const hrefs = () => links().map((l) => l.getAttribute('href'));
+    expect(hrefs()).toEqual([PDBE_MOLSTAR_STYLESHEETS.dark, PDBE_MOLSTAR_STYLESHEETS.light]);
+    fire(links()[1], 'load');
+    expect(hrefs()).toEqual([PDBE_MOLSTAR_STYLESHEETS.light]);
+  });
+
+  it('keeps the skin it has when the other fails to arrive', async () => {
+    const { loadPdbeMolstar, showPdbeMolstarSkin, PDBE_MOLSTAR_STYLESHEETS } = await fresh();
+    const loading = loadPdbeMolstar();
+    fire(links()[0], 'load');
+    fire(scripts()[0], 'load');
+    await loading;
+
+    showPdbeMolstarSkin(true);
+    fire(links()[1], 'error');
+    const hrefs = () => links().map((l) => l.getAttribute('href'));
+    expect(hrefs(), 'the light one stays').toEqual([PDBE_MOLSTAR_STYLESHEETS.light]);
+
+    // And a later switch is tried again from there.
+    showPdbeMolstarSkin(false);
+    showPdbeMolstarSkin(true);
+    fire(links()[1], 'load');
+    expect(hrefs()).toEqual([PDBE_MOLSTAR_STYLESHEETS.dark]);
+    // Loaded, the viewer adds nothing more.
+    await loadPdbeMolstar();
+    expect(links()).toHaveLength(1);
   });
 
   it('settles only when both have loaded', async () => {
