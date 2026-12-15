@@ -29,7 +29,8 @@ describe('loadPdbeMolstar', () => {
   });
 
   it('adds one script and one stylesheet, both of one version, however often it is asked', async () => {
-    const { loadPdbeMolstar, PDBE_MOLSTAR_SCRIPT, PDBE_MOLSTAR_STYLESHEET } = await fresh();
+    const { loadPdbeMolstar, PDBE_MOLSTAR_SCRIPT, PDBE_MOLSTAR_STYLESHEETS } = await fresh();
+    const PDBE_MOLSTAR_STYLESHEET = PDBE_MOLSTAR_STYLESHEETS.light;
     expect(PDBE_MOLSTAR_SCRIPT).toBe(
       'https://cdn.jsdelivr.net/npm/pdbe-molstar@3.5.0/build/pdbe-molstar-plugin.js'
     );
@@ -42,6 +43,19 @@ describe('loadPdbeMolstar', () => {
     expect(links().map((l) => l.getAttribute('href'))).toEqual([PDBE_MOLSTAR_STYLESHEET]);
     expect(links()[0]?.getAttribute('rel')).toBe('stylesheet');
     expect(scripts().map((s) => s.getAttribute('src'))).toEqual([PDBE_MOLSTAR_SCRIPT]);
+  });
+
+  it("shows the site's theme, and follows it while the viewer is open", async () => {
+    const { loadPdbeMolstar, showPdbeMolstarSkin, PDBE_MOLSTAR_STYLESHEETS } = await fresh();
+    showPdbeMolstarSkin(true);
+    void loadPdbeMolstar();
+    expect(links().map((l) => l.getAttribute('href'))).toEqual([PDBE_MOLSTAR_STYLESHEETS.dark]);
+
+    showPdbeMolstarSkin(false);
+    expect(
+      links().map((l) => l.getAttribute('href')),
+      'one stylesheet, changed in place'
+    ).toEqual([PDBE_MOLSTAR_STYLESHEETS.light]);
   });
 
   it('settles only when both have loaded', async () => {

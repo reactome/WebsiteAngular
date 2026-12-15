@@ -9,7 +9,29 @@
  */
 const BUILD = 'https://cdn.jsdelivr.net/npm/pdbe-molstar@3.5.0/build';
 export const PDBE_MOLSTAR_SCRIPT = `${BUILD}/pdbe-molstar-plugin.js`;
-export const PDBE_MOLSTAR_STYLESHEET = `${BUILD}/pdbe-molstar-light.css`;
+/**
+ * Its two skins: the viewer's panels and menus, which its own background
+ * option does not reach. Molstar's own is the dark one; 3.5.0 names no other.
+ */
+export const PDBE_MOLSTAR_STYLESHEETS = {
+  light: `${BUILD}/pdbe-molstar-light.css`,
+  dark: `${BUILD}/pdbe-molstar.css`,
+} as const;
+
+/** The skin the site's theme asks for, and the stylesheet showing it, once added. */
+let skin: keyof typeof PDBE_MOLSTAR_STYLESHEETS = 'light';
+let skinLink: HTMLLinkElement | undefined;
+
+/**
+ * Shows the viewer in the site's theme: its panels were light on a dark site.
+ * A stylesheet already on the page changes in place, so an open viewer
+ * follows the theme switch; one not yet added is added in this skin.
+ */
+export function showPdbeMolstarSkin(dark: boolean): void {
+  skin = dark ? 'dark' : 'light';
+  const href = PDBE_MOLSTAR_STYLESHEETS[skin];
+  if (skinLink && skinLink.getAttribute('href') !== href) skinLink.href = href;
+}
 
 /**
  * Each file's one load on this page, while it is pending or once it has
@@ -31,10 +53,14 @@ export function loadPdbeMolstar(doc: Document = document): Promise<void> {
     () => {
       const link = doc.createElement('link');
       link.rel = 'stylesheet';
-      link.href = PDBE_MOLSTAR_STYLESHEET;
+      link.href = PDBE_MOLSTAR_STYLESHEETS[skin];
+      skinLink = link;
       return link;
     },
-    () => (stylesheet = undefined)
+    () => {
+      stylesheet = undefined;
+      skinLink = undefined;
+    }
   );
   script ??= add(
     doc,

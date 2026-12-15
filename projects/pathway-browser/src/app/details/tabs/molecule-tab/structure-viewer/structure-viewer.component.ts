@@ -27,7 +27,7 @@ import { StructureService } from '../../../../services/structure.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatButton } from '@angular/material/button';
 import { getProperty } from '../../../../services/utils';
-import { loadPdbeMolstar } from './pdbe-molstar-loader';
+import { loadPdbeMolstar, showPdbeMolstarSkin } from './pdbe-molstar-loader';
 import { nameViewerLogo } from './name-viewer-logo';
 import { bestPdbStructures, chebiStructure } from './structure-requests';
 import { StateMessageComponent } from '../../../../../../../website-angular/src/app/shared/state-message/state-message.component';
@@ -232,6 +232,7 @@ export class StructureViewerComponent {
   });
 
   constructor() {
+    effect(() => showPdbeMolstarSkin(this.dark.isDark()));
     effect(() => {
       const [isProtein, isChemical] = [this.isProtein(), this.isChemical()];
 
