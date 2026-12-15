@@ -167,11 +167,15 @@ public site; 404 for non-pages.
 
 **Independent test**: quickstart §1 (the head) and §2.
 
-- [ ] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
+- [x] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
       for 20 pathways (diagrams and illustrations, small and large), the render
       service's PNG at `maxSize=1200` on the beta site, spaced: time to first byte
       cold and warm, and size. Decide between it and a pre-made release figure;
-      record the decision in research R8. Measurement only.
+      record the decision in research R8. Measurement only. Done: `maxSize`
+      limits GIFs only, so the exporter PNG at qualities 1–4 was measured instead
+      (144 requests); no pre-made release PNG exists. Decided: `maxSize` for PNG
+      and JPEG on the render service, a diagram's card as PNG and an
+      illustration's as JPEG at 1200 px (R8), which T020 adds. (#1382)
 - [x] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
@@ -202,9 +206,12 @@ public site; 404 for non-pages.
       the result here.
 - [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
-      with its tests and cache rule; then the head names it for pathways with a
-      diagram or illustration, and falls back to the default card when it is missing
-      or slow. Check ten cards on the beta site load as PNG under 1 MB.
+      with its tests and cache rule (R8: the card answers cacheable at the edge for
+      the release, so link readers are not held to `render_rate` or a cold render);
+      then the head names it for pathways with a diagram or illustration (a
+      diagram's as PNG, an illustration's as JPEG), and falls back to the default
+      card when it is missing or slow. Check ten cards on the beta site load as PNG
+      or JPEG under 1 MB.
 - [ ] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the

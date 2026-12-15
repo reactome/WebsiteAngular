@@ -48,6 +48,7 @@
     "format:check": "prettier --check .",
     "prepare": "husky",
     "import:news": "npx tsx projects/website-angular/src/scripts/import-news.ts",
+    "next-article-number": "npx tsx projects/website-angular/src/scripts/article-numbers.ts",
     "e2e:release": "playwright test --project=release",
     "preflight": "bash scripts/preflight.sh",
     "check:types": "node scripts/check-types.mjs",

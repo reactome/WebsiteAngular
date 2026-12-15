@@ -59,8 +59,8 @@ the Open Graph tags when its own are missing.
 - **Default card**: `assets/share/reactome-card.png`, 1200 × 630, the Reactome
   logo on the site's background, made by a script from the committed logo files
   (as spec 036's icons are).
-- **A pathway's card**: a PNG of the pathway's diagram or illustration at most
-  1200 px wide, from the source research R8 settles. Link-card readers do not
+- **A pathway's card**: a PNG of the pathway's diagram, or a JPEG of its
+  illustration, at most 1200 px on the longer side, from the source research R8 settles. Link-card readers do not
   read SVG, and give up within a few seconds, so the picture must already exist
   or come back quickly.
 
