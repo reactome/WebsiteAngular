@@ -4,7 +4,7 @@ import { ChangeDetectorRef, signal } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ActivatedRoute, UrlSegment } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { BreadcrumbComponent } from './breadcrumb.component';
 import { NavOptionsService } from '../../services/nav-options.service';
 import { ContentService } from '../../services/content.service';
@@ -33,7 +33,18 @@ describe('BreadcrumbComponent', () => {
         },
         { provide: ActivatedRoute, useValue: { url: segments } },
         { provide: NavOptionsService, useValue: { navOptions } },
-        { provide: ContentService, useValue: {} },
+        {
+          provide: ContentService,
+          useValue: {
+            // The list's index, as the article page reads it: one article known.
+            getArticleIndexItem: (_path: string, slug: string) =>
+              of(
+                slug === '300-single-cell-multiomics'
+                  ? { slug, title: 'Multiomics, cell by cell' }
+                  : null
+              ),
+          },
+        },
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -77,5 +88,37 @@ describe('BreadcrumbComponent', () => {
     TestBed.resetTestingModule();
     vi.advanceTimersByTime(100);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // The last crumb of an article was its file's name ("300 Single Cell
+  // Multiomics"): the branch for articles read the last segment, which is the
+  // file, so only the list itself matched it.
+  it("names a news story by its title, after its list, once the site's navigation has loaded", () => {
+    segments.next(url('about/news/300-single-cell-multiomics'));
+    navOptions.set({
+      about: {
+        label: 'About',
+        link: '/about',
+        dropdownLinks: { news: { label: 'News', link: '/about/news' } },
+      } as NavOption,
+    });
+    TestBed.tick();
+    vi.advanceTimersByTime(100);
+    expect(component.breadcrumbs).toEqual([
+      { label: 'About', link: '/about' },
+      { label: 'News', link: '/about/news' },
+      { label: 'Multiomics, cell by cell', link: '/about/news/300-single-cell-multiomics' },
+    ]);
+  });
+
+  it("falls back to the file's name for an article the index does not list", () => {
+    navOptions.set({ about: { label: 'About', link: '/about' } as NavOption });
+    segments.next(url('content/reactome-research-spotlight/12-a-spotlight'));
+    TestBed.tick();
+    vi.advanceTimersByTime(100);
+    expect(component.breadcrumbs.at(-1)).toEqual({
+      label: '12 A Spotlight',
+      link: '/content/reactome-research-spotlight/12-a-spotlight',
+    });
   });
 });

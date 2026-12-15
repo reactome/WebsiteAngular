@@ -12,6 +12,7 @@ import {
 } from '@angular/core';
 import { PageLayoutComponent } from '../page-layout/page-layout.component';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import type { Subscription } from 'rxjs';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ContentService, type PageContent } from '../../services/content.service';
 import { marked } from 'marked';
@@ -19,7 +20,9 @@ import addImageSizes from '../../utils/addImageSizes';
 import renderContentBody from '../../utils/renderContentBody';
 import sanitize from '../../utils/sanitize';
 import { StatsService } from '../../services/stats.service';
-import { DomSanitizer, SafeHtml, Title } from '@angular/platform-browser';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
+import { pageDescription } from '../../utils/page-description';
+import { PageHead } from '../../utils/page-head';
 import { pageTitle } from '../../utils/page-title';
 import { ViewportScroller } from '@angular/common';
 import loadHubspotMeetingsIfPresent from '../../utils/loadHubspotMeetingsIfPresent';
@@ -50,10 +53,19 @@ export class PageComponent implements OnInit {
   /** Site components the body includes (content-components.ts), destroyed with it. */
   private included: ComponentRef<unknown>[] = [];
   private destroyed = false;
+  /**
+   * The page being fetched, and how many have been asked for, so a late answer
+   * is dropped: going from one page to another before the first had come, its
+   * answer would otherwise set its head and body over the second's (as the
+   * article page does).
+   */
+  private request: Subscription | undefined;
+  private asked = 0;
 
   constructor() {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
+      this.request?.unsubscribe();
       this.removeIncluded();
     });
   }
@@ -113,31 +125,41 @@ export class PageComponent implements OnInit {
     });
   }
 
-  private title = inject(Title);
+  private head = inject(PageHead);
 
   /** A page we do not have: said in the tab too, which kept the site's name alone. */
   private markNotFound(): void {
     this.notFound = true;
-    this.title.setTitle(pageTitle('Page not found'));
+    this.head.notFound(pageTitle('Page not found'));
   }
 
   private async loadPage(pageType: string, slug: string) {
+    this.request?.unsubscribe();
+    const asked = ++this.asked;
+    /** Another page has been asked for since this one. */
+    const superseded = () => asked !== this.asked;
     this.loading = true;
     this.error = null;
 
-    this.contentService.getPage(pageType, slug).subscribe({
+    this.request = this.contentService.getPage(pageType, slug).subscribe({
       next: (page) => {
         // Callback kept synchronous: an async one hands a promise to code
         // that ignores it, so any rejection in here would vanish.
         void (async () => {
+          if (superseded()) return;
           if (page) {
             this.page = page;
-            this.title.setTitle(pageTitle(page.title));
+            this.head.set({
+              title: pageTitle(page.title),
+              description: pageDescription({ description: page.description }, page.body),
+            });
             let html = await marked(page.body);
             if (needsRelease(html)) {
               const release = await releaseWithin(this.stats.getVersion(), { skip: IS_CURATOR });
               if (release) html = applyRelease(html, release);
             }
+            // Another page was chosen while this one was drawn.
+            if (superseded()) return;
             html = rewriteContentUrls(html);
             // renderContentBody holds the chain every content body needs, and
             // why each step is there. `addImageSizes` last of the html steps, so it sees every `<img>`

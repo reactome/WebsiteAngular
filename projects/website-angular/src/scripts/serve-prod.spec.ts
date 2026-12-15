@@ -6,6 +6,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { RUNTIME_PROFILES } from '../config/environments';
+import { HOME_TITLE, SITE_DESCRIPTION } from '../utils/site-text';
 
 // The express server that serves beta, which had no test at all: the e2e suite
 // starts `ng serve` instead, so nothing exercised the thing real users hit.
@@ -19,7 +20,8 @@ import { RUNTIME_PROFILES } from '../config/environments';
 // call this server healthy while it serves HTML for every image on the site.
 
 const SCRIPT = path.join(process.cwd(), 'projects/website-angular/src/scripts/serve-prod.js');
-const INDEX_MARKER = '<title>test index</title>';
+// Not a title: the server replaces the page's title with the address's own.
+const INDEX_MARKER = '<meta name="test-index" content="index.html" />';
 
 /** A port nothing else is on, so this can run beside a real dev server. */
 async function freePort() {
@@ -178,9 +180,13 @@ describe('serve-prod', () => {
     expect(await response.text()).toContain(INDEX_MARKER);
   });
 
-  it('sends the page exactly as built when no deployment is named', async () => {
-    // Beta's systemd service sets no SITE_PROFILE; its pages must not change.
-    expect(await (await fetch(base + '/')).text()).toBe(`<!doctype html>${INDEX_MARKER}`);
+  it('sends the page as built but for its head when no deployment is named', async () => {
+    // Beta's systemd service sets no SITE_PROFILE: its pages carry no
+    // deployment's line, only the head every deployment fills (T017).
+    const html = await (await fetch(base + '/')).text();
+    expect(html.startsWith(`<!doctype html><title>${HOME_TITLE}</title>`), html).toBe(true);
+    expect(html.endsWith(INDEX_MARKER)).toBe(true);
+    expect(html).not.toContain('__APP_ENV');
   });
 
   it('serves a real asset as itself', async () => {
@@ -923,4 +929,304 @@ describe('serve-prod as a deployment named when it is served', () => {
     const list = /const RUNTIME_PROFILES = (\[[^\]]*\]);/.exec(text)?.[1] ?? 'missing';
     expect(JSON.parse(list.replace(/'/g, '"'))).toEqual([...RUNTIME_PROFILES]);
   });
+});
+
+// specs/038 T017: each page's head, filled by the server before any script
+// runs, on every deployment, from the build's page index and the content
+// service. Read as a crawler or a link-card reader reads it: one request, no
+// scripts.
+describe.each([
+  { profile: '', origin: 'https://beta.test.example' },
+  { profile: 'release', origin: 'https://beta.test.example' },
+  // reactome.org's own origin, whatever name a request came in by.
+  { profile: 'production', origin: 'https://reactome.org' },
+])("serve-prod fills each page's head ($profile)", ({ profile, origin }) => {
+  let dist = '';
+  let port = 0;
+  let server: ChildProcess | undefined;
+  let contentService: Server | undefined;
+  const asked: string[] = [];
+
+  /** The build's page, with the head tags a build has, which the server replaces. */
+  const BUILT =
+    '<!doctype html><html lang="en"><head><meta charset="utf-8" /><title>Reactome</title>' +
+    '<base href="/" /><meta name="description" content="the build\'s own" /></head>' +
+    `<body>${INDEX_MARKER}<app-root></app-root></body></html>`;
+
+  const SUMMATION =
+    'Apoptosis is a <i>distinct</i> form of cell death that is functionally and ' +
+    'morphologically different from necrosis.';
+  const APOPTOSIS = {
+    dbId: 109581,
+    stId: 'R-HSA-109581',
+    displayName: 'Apoptosis',
+    className: 'Pathway',
+    schemaClass: 'Pathway',
+    speciesName: 'Homo sapiens',
+    hasDiagram: true,
+    summation: [
+      {
+        dbId: 1,
+        displayName: 's',
+        className: 'Summation',
+        schemaClass: 'Summation',
+        text: SUMMATION,
+      },
+    ],
+  };
+  /** Ids the stub answers slowly, with a failure, or with a 404 that is not its own. */
+  const SLOW = 'R-HSA-9000001';
+  const FAILING = 'R-HSA-9000002';
+  const FOREIGN_404 = 'R-HSA-9000003';
+
+  /** A request as a crawler makes it, through the deployment's nginx. */
+  const get = (
+    address: string,
+    headers: Record<string, string> = {
+      host: 'beta.test.example',
+      'x-forwarded-proto': 'https',
+    }
+  ) =>
+    new Promise<{ status: number | undefined; html: string; ms: number }>((resolve, reject) => {
+      const started = Date.now();
+      const call = httpGet({ host: '127.0.0.1', port, path: address, headers }, (response) => {
+        let html = '';
+        response.on('data', (chunk: Buffer) => (html += chunk.toString()));
+        response.on('end', () =>
+          resolve({ status: response.statusCode, html, ms: Date.now() - started })
+        );
+      });
+      call.on('error', reject);
+    });
+  const headOf = (html: string) => html.slice(0, html.indexOf('</head>'));
+  const titleOf = (html: string) => /<title>([^<]*)<\/title>/.exec(html)?.[1];
+  const metaOf = (html: string, key: string) =>
+    new RegExp(`<meta (?:name|property)="${key}" content="([^"]*)" />`).exec(html)?.[1];
+  const canonicalOf = (html: string) => /<link rel="canonical" href="([^"]*)" \/>/.exec(html)?.[1];
+
+  beforeAll(async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-head-'));
+    await writeFile(path.join(dist, 'index.html'), BUILT, 'utf8');
+    await writeFile(
+      path.join(dist, 'site-search-index.json'),
+      JSON.stringify([
+        {
+          id: 1,
+          url: '/about/what-is-reactome',
+          title: 'What is Reactome?',
+          body: 'Reactome is a database.',
+          description: 'Reactome is a free database of pathways.',
+        },
+        { id: 2, url: '/about/news/42-a-story', title: 'A story', body: 'Something happened.' },
+      ]),
+      'utf8'
+    );
+
+    const contentPort = await freePort();
+    const stub = createHttpServer((req, res) => {
+      if (req.url === '/ContentService/data/database/version') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('98');
+        return;
+      }
+      const id = decodeURIComponent(
+        /^\/ContentService\/data\/query\/([^/?]+)$/.exec(req.url ?? '')?.[1] ?? ''
+      );
+      asked.push(id);
+      const json = (status: number, body: unknown) => {
+        res.writeHead(status, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify(body));
+      };
+      if (id === SLOW) setTimeout(() => json(200, { ...APOPTOSIS, stId: SLOW }), 4000);
+      else if (id === FAILING) json(503, { code: 503, reason: 'SERVICE_UNAVAILABLE' });
+      else if (id === FOREIGN_404) {
+        res.writeHead(404, { 'Content-Type': 'text/html' });
+        res.end('<html>Not Found</html>');
+      } else if (id === 'R-HSA-109581' || id === '109581') json(200, APOPTOSIS);
+      else
+        json(404, { code: 404, reason: 'NOT_FOUND', messages: [`Id: ${id} has not been found`] });
+    });
+    contentService = stub;
+    await new Promise<void>((resolve) => stub.listen(contentPort, '127.0.0.1', resolve));
+
+    port = await freePort();
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        SITE_PROFILE: profile,
+        CONTENT_NODE_TARGET: `http://127.0.0.1:${contentPort}`,
+        HEALTH_CONTENT_NODE: 'http://127.0.0.1:9/health',
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(`http://127.0.0.1:${port}`), 'the server came up').toBe(true);
+  }, 40_000);
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    contentService?.close();
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  it('names the home page, describes the site, and keeps the rest of the page as built', async () => {
+    const { status, html } = await get('/');
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe(HOME_TITLE);
+    expect(metaOf(html, 'description')).toBe(SITE_DESCRIPTION);
+    expect(canonicalOf(html)).toBe(`${origin}/`);
+    expect(metaOf(html, 'og:url')).toBe(`${origin}/`);
+    expect(metaOf(html, 'og:image')).toBe(`${origin}/assets/share/reactome-card.png`);
+    // One of each: the build's title and description are replaced, not added to.
+    expect(html.match(/<title>/g)).toHaveLength(1);
+    expect(html.match(/<meta name="description"/g)).toHaveLength(1);
+    expect(html).not.toContain("the build's own");
+    expect(headOf(html)).toContain('<meta charset="utf-8" />');
+    expect(headOf(html)).toContain('<base href="/" />');
+    expect(html.endsWith(`<body>${INDEX_MARKER}<app-root></app-root></body></html>`)).toBe(true);
+    // The deployment's line is still there, where one is named.
+    expect(html.includes('window.__APP_ENV')).toBe(profile !== '');
+  });
+
+  it('titles and describes a content page from the build, at its canonical address', async () => {
+    const { status, html } = await get('/about/what-is-reactome/?utm_source=x');
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('What is Reactome? · Reactome');
+    expect(metaOf(html, 'description')).toBe('Reactome is a free database of pathways.');
+    expect(canonicalOf(html)).toBe(`${origin}/about/what-is-reactome`);
+    expect(titleOf((await get('/about/news/42-a-story')).html)).toBe('A story · News · Reactome');
+    // An old address names its new home.
+    expect(canonicalOf((await get('/what-is-reactome')).html)).toBe(
+      `${origin}/about/what-is-reactome`
+    );
+  });
+
+  it("names an object's pages from the content service, at the stable id's address", async () => {
+    for (const address of ['/content/detail/R-HSA-109581', '/content/detail/109581']) {
+      const { status, html } = await get(address);
+      expect(status, address).toBe(200);
+      expect(titleOf(html), address).toBe('Apoptosis (R-HSA-109581) · Reactome');
+      expect(metaOf(html, 'description'), address).toBe(
+        'Apoptosis is a distinct form of cell death that is functionally and morphologically ' +
+          'different from necrosis.'
+      );
+      expect(canonicalOf(html), address).toBe(`${origin}/content/detail/R-HSA-109581`);
+      expect(html, address).toContain(INDEX_MARKER);
+    }
+    const browser = await get('/PathwayBrowser/R-HSA-109581?analysis=abc');
+    expect(browser.status).toBe(200);
+    expect(titleOf(browser.html)).toBe('Apoptosis · Pathway Browser · Reactome');
+    expect(canonicalOf(browser.html)).toBe(`${origin}/PathwayBrowser/R-HSA-109581`);
+  });
+
+  // T019: what a crawler that runs no script reads of what the page is.
+  it('describes the home page as a catalogue and a pathway as a dataset of the release', async () => {
+    const structured = (html: string) =>
+      [
+        ...html.matchAll(
+          /<script type="application\/ld\+json" id="structured-data">(.*?)<\/script>/g
+        ),
+      ].map(([, json]): unknown => JSON.parse(json ?? ''));
+    expect(structured((await get('/')).html)).toEqual([
+      expect.objectContaining({ '@type': 'DataCatalog', '@id': `${origin}/` }),
+    ]);
+    for (const address of ['/content/detail/R-HSA-109581', '/PathwayBrowser/R-HSA-109581']) {
+      expect(structured((await get(address)).html), address).toEqual([
+        expect.objectContaining({
+          '@type': 'Dataset',
+          identifier: 'R-HSA-109581',
+          url: `${origin}/content/detail/R-HSA-109581`,
+          version: '98',
+        }),
+      ]);
+    }
+    expect((await get('/about/what-is-reactome')).html).not.toContain('application/ld+json');
+  });
+
+  it('names the page asked for by its file name as the home page', async () => {
+    const { status, html } = await get('/index.html');
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe(HOME_TITLE);
+  });
+
+  it('sends the default head, with a 200, when the content service is slow', async () => {
+    const { status, html, ms } = await get(`/content/detail/${SLOW}`);
+    expect(status).toBe(200);
+    expect(ms).toBeLessThan(3000);
+    expect(titleOf(html)).toBe('Reactome');
+    expect(metaOf(html, 'description')).toBe(SITE_DESCRIPTION);
+    expect(canonicalOf(html)).toBe(`${origin}/content/detail/${SLOW}`);
+    expect(html).toContain(INDEX_MARKER);
+  }, 10_000);
+
+  it('sends the default head, with a 200, when the content service fails', async () => {
+    const { status, html } = await get(`/PathwayBrowser/${FAILING}`);
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('Pathway Browser · Reactome');
+    expect(html).toContain(INDEX_MARKER);
+  });
+
+  // T021: an address that is no page is the same page, with a 404 and the
+  // not-found head, so a crawler drops it and a reader still sees the site's
+  // own not-found page.
+  for (const [address, why] of [
+    ['/no-such-page', 'a content-shaped path with no content'],
+    ['/about/news/999-no-such-story', 'an article the build does not have'],
+    ['/content/detail/R-HSA-0000404', 'a stable id the content service does not know'],
+    ['/PathwayBrowser/R-HSA-0000404', 'the same in the Pathway Browser'],
+  ])
+    it(`answers 404 for ${why}, with the page and the not-found head`, async () => {
+      const { status, html } = await get(address);
+      expect(status).toBe(404);
+      expect(titleOf(html)).toBe('Page not found · Reactome');
+      expect(metaOf(html, 'robots')).toBe('noindex');
+      expect(canonicalOf(html)).toBeUndefined();
+      expect(metaOf(html, 'description')).toBeUndefined();
+      expect(html.endsWith(`<body>${INDEX_MARKER}<app-root></app-root></body></html>`)).toBe(true);
+    });
+
+  it("sends a page, not a 404, on a 404 that is not the content service's own", async () => {
+    const { status, html } = await get(`/content/detail/${FOREIGN_404}`);
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('Reactome');
+  });
+
+  it('knows an article added to the build while it serves', async () => {
+    // A rebuild rewrites the page index under a running server: a new article
+    // must not be a 404 until the server is restarted.
+    const file = path.join(dist, 'site-search-index.json');
+    const read: unknown = JSON.parse(await readFile(file, 'utf8'));
+    const index: unknown[] = Array.isArray(read) ? read : [];
+    const added = { id: 3, url: '/about/news/43-added', title: 'Added', body: 'New.' };
+    await writeFile(file, JSON.stringify([...index, added]));
+    const { status, html } = await get('/about/news/43-added');
+    expect(status).toBe(200);
+    expect(titleOf(html)).toBe('Added · News · Reactome');
+  });
+
+  it('asks the content service the proxy table sends the pages to', () => {
+    expect(asked).toContain('R-HSA-109581');
+  });
+
+  it(
+    profile === 'production'
+      ? "names reactome.org's origin, whatever name the request came by"
+      : "names the request's own origin, as nginx forwards it",
+    async () => {
+      const plain = await get('/download-data', { host: 'other.test.example' });
+      const named = await get('/download-data', { host: 'bad host/' });
+      if (profile === 'production') {
+        expect(canonicalOf(plain.html)).toBe('https://reactome.org/download-data');
+        expect(canonicalOf(named.html)).toBe('https://reactome.org/download-data');
+      } else {
+        expect(canonicalOf(plain.html)).toBe('http://other.test.example/download-data');
+        // A host no request could name is not written into the page.
+        expect(canonicalOf(named.html)).toBe(`http://localhost:${port}/download-data`);
+      }
+    }
+  );
 });

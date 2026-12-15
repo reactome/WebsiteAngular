@@ -10,7 +10,7 @@ import { PageLayoutComponent } from '../../../page-layout/page-layout.component'
 import { TileComponent } from '../../../reactome-components/tile/tile.component';
 import { CONTENT_SERVICE } from '../../../../../../pathway-browser/src/environments/environment';
 import { InteractionWithEntities } from '../../../../model/interactor.model';
-import { classifyFailure, type FailureClass } from '../../../../utils/failure';
+import { classifyFailure, reportUnlessNone, type FailureClass } from '../../../../utils/failure';
 import { StateMessageComponent } from '../../../shared/state-message/state-message.component';
 // The search's own types: its type filter is not applied, so the first hit can
 // be an Icon, which has no reference identifier, URL or database.
@@ -107,7 +107,15 @@ export class InteractorDetailComponent implements OnInit {
         .get<SearchResult>(`${CONTENT_SERVICE}/search/query`, {
           params: { query: acc, types: 'Interactor', cluster: 'true' },
         })
-        .pipe(catchError(() => of(null))),
+        // The summary is an extra over the interactions: without it the page
+        // names the accession plainly. A 404 is a search that found nothing;
+        // anything else is logged, so it can be told from that (#321).
+        .pipe(
+          catchError((error: unknown) => {
+            reportUnlessNone(`the summary of ${acc}`, error);
+            return of(null);
+          })
+        ),
     }).subscribe({
       next: ({ interactions, search }) => {
         // Project the backend rows into the template's InteractionRow
@@ -178,7 +186,17 @@ export class InteractorDetailComponent implements OnInit {
       .get<UniProtResponse>(
         `https://rest.uniprot.org/uniprotkb/${encodeURIComponent(baseAcc)}.json`
       )
-      .pipe(catchError(() => of(null)))
+      .pipe(
+        // UniProt's 404 is an accession it does not know, and its 400 one that
+        // is not UniProt's at all (an interactor from ChEBI or IntAct): both
+        // mean no synonyms. Anything else is logged, so that a failure can be
+        // told from none (#321).
+        catchError((error: unknown) => {
+          const notUniProts = error instanceof HttpErrorResponse && error.status === 400;
+          if (!notUniProts) reportUnlessNone(`the UniProt synonyms of ${baseAcc}`, error);
+          return of(null);
+        })
+      )
       .subscribe((uniprot) => {
         if (!uniprot) return;
         const syns: string[] = [];

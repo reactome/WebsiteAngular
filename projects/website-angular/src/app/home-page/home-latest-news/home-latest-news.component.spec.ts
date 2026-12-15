@@ -24,25 +24,32 @@ function component(): HomeLatestNewsComponent {
 }
 
 describe('HomeLatestNewsComponent.summaryOf', () => {
-  it('prints no tag, even one whose closing bracket it would strip as markdown', () => {
-    const summary = component().summaryOf({
-      title: 'V98 Released',
-      date: new Date(0),
-      slug: 'v98',
-      tags: [],
-      excerpt:
-        '## V98 Released\n\nTopics with new or revised pathways in this release include several ...</https>',
-    });
-    expect(summary).toBe('Topics with new or revised pathways in this release include several ...');
-  });
-
   const summary = (excerpt: string) =>
     component().summaryOf({ title: 'A title', date: new Date(0), slug: 'a', tags: [], excerpt });
+  /** The line for a story with this body, through the excerpt the news index writes (#951). */
+  const ofStory = (title: string, body: string) =>
+    component().summaryOf({
+      title,
+      date: new Date(0),
+      slug: 'a',
+      tags: [],
+      excerpt: articleExcerpt(body),
+    });
+
+  it('prints no tag, and leaves out the title the story opens with', () => {
+    expect(
+      ofStory(
+        'V98 Released',
+        '## V98 Released\n\nTopics with new or revised pathways in this release include several'
+      )
+    ).toBe('Topics with new or revised pathways in this release include several');
+  });
 
   it('shows an address written in angle brackets as the address', () => {
     // As the deprecated RESTful API announcement reads
     expect(
-      summary(
+      ofStory(
+        'An API',
         'It is available from our website at <https://reactome.org/ContentService/> and is designed'
       )
     ).toBe(
@@ -51,20 +58,25 @@ describe('HomeLatestNewsComponent.summaryOf', () => {
   });
 
   it('keeps prose with a less-than and a greater-than', () => {
-    expect(summary('Pathways enriched at p < 0.05 and q > 1 here')).toBe(
-      'Pathways enriched at p < 0.05 and q 1 here'
+    expect(ofStory('Enriched', 'Pathways enriched at p < 0.05 and q > 1 here')).toBe(
+      'Pathways enriched at p < 0.05 and q > 1 here'
     );
   });
 
   it('prints no half of a link the excerpt was cut through', () => {
-    // As V77's and V96's excerpts end
+    // As V77's and V96's excerpts ended: the cut went through the link.
+    const opening = Array.from({ length: 46 }, () => 'word').join(' ');
     expect(
-      summary(
-        'Updated pathways include [Maturation of nucleoprotein](</PathwayBrowser/#R-HSA-1>...'
+      ofStory(
+        'V77',
+        `${opening} include [Maturation of the nucleoprotein](</PathwayBrowser/#R-HSA-1>) and more`
       )
-    ).toBe('Updated pathways include Maturation of nucleoprotein ...');
-    expect(summary('Updated pathways include Developmental biology ([Differentiation of ...')).toBe(
-      'Updated pathways include Developmental biology (Differentiation of ...'
+    ).toBe(`${opening} include Maturation of the ...`);
+  });
+
+  it('reads the text of an excerpt written as HTML', () => {
+    expect(summary('<p>Out now: <a href="/x">A &amp; B</a> are new.</p>')).toBe(
+      'Out now: A & B are new.'
     );
   });
 

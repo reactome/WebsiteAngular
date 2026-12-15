@@ -8,7 +8,11 @@ import { catchError } from 'rxjs/operators';
 import { PageLayoutComponent } from '../../page-layout/page-layout.component';
 import { ContentService } from '../../../services/content.service';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
-import { classifyThirdPartyFailure, type FailureClass } from '../../../utils/failure';
+import {
+  classifyThirdPartyFailure,
+  reportUnlessNone,
+  type FailureClass,
+} from '../../../utils/failure';
 
 interface Release {
   version: number;
@@ -101,10 +105,17 @@ export class ReleaseCalendarComponent implements OnInit {
     this.loading = true;
     this.failure = undefined;
     // The announcements are a nicety: if that request fails the calendar still
-    // renders, with no cards claiming to be links.
+    // renders, with no cards claiming to be links. A missing index is already
+    // an empty list (getAllArticles), so what arrives here is a failure, and is
+    // logged so that it can be told from a release with no announcement (#321).
     forkJoin({
       csv: this.http.get(CSV_URL, { responseType: 'text' }),
-      news: this.content.getAllArticles('about/news').pipe(catchError(() => of([]))),
+      news: this.content.getAllArticles('about/news').pipe(
+        catchError((error: unknown) => {
+          reportUnlessNone('the release announcements', error);
+          return of([]);
+        })
+      ),
     }).subscribe({
       next: ({ csv, news }) => {
         this.yearGroups = this.parseCsv(csv, announcementsByVersion(news));

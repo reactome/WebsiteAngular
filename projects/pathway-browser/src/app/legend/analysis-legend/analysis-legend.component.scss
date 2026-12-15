@@ -65,6 +65,27 @@
 
     justify-content: space-between;
     overflow: hidden;
+    position: relative;
+
+    // The hovered or selected entity's values (#154): a line across the
+    // gradient each, in both themes' surface colour with an outline in the
+    // other, so it reads on any colour of the gradient; the median wider.
+    .pin {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 2px;
+      transform: translateY(50%);
+      background: var(--surface);
+      box-shadow: 0 0 0 1px var(--on-surface);
+      pointer-events: none;
+
+      &.median {
+        height: 4px;
+        background: var(--on-surface);
+        box-shadow: 0 0 0 1px var(--surface);
+      }
+    }
 
     &:hover {
       cursor: pointer;

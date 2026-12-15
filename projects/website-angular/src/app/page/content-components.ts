@@ -8,7 +8,8 @@ import {
 
 /**
  * Site components a content page can include by writing their tag in its
- * markdown, on a line of its own:
+ * markdown, on a line of its own (or inline, around the words to show until it
+ * has drawn, for one that projects its content):
  *
  *     <reactome-species-stats view="counts">
  *     </reactome-species-stats>
@@ -21,6 +22,8 @@ import {
 const COMPONENTS: Readonly<Record<string, () => Promise<Type<unknown>>>> = {
   'reactome-species-stats': () =>
     import('../shared/species-stats/species-stats.component').then((m) => m.SpeciesStatsComponent),
+  'reactome-species-range': () =>
+    import('../shared/species-stats/species-range.component').then((m) => m.SpeciesRangeComponent),
 };
 
 /** Whether a rendered body includes any of them. */
@@ -48,8 +51,16 @@ export async function mountContentComponents(
       if (hostElement.dataset['mounted']) continue;
       // Read before the component is made, which adds attributes of its own.
       const inputs = [...hostElement.attributes].map(({ name, value }) => [name, value] as const);
+      // What the page wrote inside the tag, handed to the component to show
+      // where it projects its content (a fallback while it loads); made inside
+      // the host, the component would otherwise clear it.
+      const written = [...hostElement.childNodes];
       hostElement.dataset['mounted'] = 'true';
-      const ref = createComponent(component, { environmentInjector, hostElement });
+      const ref = createComponent(component, {
+        environmentInjector,
+        hostElement,
+        projectableNodes: [written],
+      });
       for (const [name, value] of inputs) ref.setInput(name, value);
       application.attachView(ref.hostView);
       mounted.push(ref);

@@ -18,7 +18,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { extract, Style } from 'ngx-reactome-cytoscape-style';
 import { DarkService } from '../../../../services/dark.service';
 import { ReferenceEntity } from '../../../../model/graph/reference-entity/reference-entity.model';
-import { catchError, map, of } from 'rxjs';
+import { of } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { SafePipe } from '../../../../pipes/safe.pipe';
 import { SelectableObject } from '../../../../services/event.service';
@@ -27,25 +27,11 @@ import { StructureService } from '../../../../services/structure.service';
 import { MatProgressSpinner } from '@angular/material/progress-spinner';
 import { MatButton } from '@angular/material/button';
 import { getProperty } from '../../../../services/utils';
-import { loadPdbeMolstar } from './pdbe-molstar-loader';
+import { loadPdbeMolstar, showPdbeMolstarSkin } from './pdbe-molstar-loader';
 import { nameViewerLogo } from './name-viewer-logo';
-
-export interface StructureEntry {
-  pdb_id: string;
-  chain_id: string;
-  experimental_method: string;
-  tax_id: number;
-  coverage: number;
-  resolution: number;
-  start: number;
-  end: number;
-  unp_start: number;
-  unp_end: number;
-}
-
-interface BestStructure {
-  [key: string]: StructureEntry[];
-}
+import { alphaFoldModel } from './alphafold-model';
+import { bestPdbStructures, chebiStructure } from './structure-requests';
+import { StateMessageComponent } from '../../../../../../../website-angular/src/app/shared/state-message/state-message.component';
 
 /**
  * AlphaFold's own API, which this site does not control or version against: its
@@ -132,6 +118,7 @@ interface PdbeMolstarOptions {
     SafePipe,
     MatProgressSpinner,
     MatButton,
+    StateMessageComponent,
   ],
   styleUrl: './structure-viewer.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -157,15 +144,16 @@ export class StructureViewerComponent {
 
   reactomeStyle: Style = new Style(document.body);
 
-  readonly alphaFoldEntryId = linkedSignal(() => {
-    if (!this.isProtein()) return null;
-    const summary = this.alphafoldSummary.value();
-    if (summary?.structures?.[0]?.summary?.model_url) {
-      const id = getProperty(this.obj(), 'identifier');
-      return `AF-${id}-F1`;
-    }
-    return null;
+  /** The protein's AlphaFold model: its own (alphafold-model.ts). */
+  private readonly alphaFoldListed = computed(() => {
+    if (!this.isProtein()) return undefined;
+    const accession = getProperty(this.obj(), 'identifier');
+    return accession === undefined
+      ? undefined
+      : alphaFoldModel(this.alphafoldSummary.value()?.structures, String(accession));
   });
+
+  readonly alphaFoldEntryId = linkedSignal(() => this.alphaFoldListed()?.id ?? null);
 
   readonly selected = signal<string | null>(null);
 
@@ -194,13 +182,18 @@ export class StructureViewerComponent {
     stream: ({ params }) => {
       const id = params;
       if (!id) return of(undefined); // NG0991: must emit
-      return this.http
-        .get(`https://www.ebi.ac.uk/chebi/backend/api/public/compound/${id}/structure/`, {
-          responseType: 'text',
-        })
-        .pipe(catchError(() => of(undefined)));
+      return chebiStructure(this.http, id);
     },
   });
+
+  /** The chemical's 2D drawing, when ChEBI has one. */
+  readonly chebiSvg = computed(() => {
+    const structure = this.chebiStructureSVGData.value();
+    return typeof structure === 'object' ? structure.svg : undefined;
+  });
+
+  /** ChEBI could not be asked: said so, rather than showing no structure. */
+  readonly chebiFailed = computed(() => this.chebiStructureSVGData.value() === 'failed');
 
   readonly isChebiLoading = computed(() => this.chebiStructureSVGData.isLoading());
 
@@ -210,19 +203,7 @@ export class StructureViewerComponent {
     params: () => getProperty(this.obj(), 'identifier'),
     stream: ({ params }) => {
       if (!this.isProtein()) return of(undefined); // NG0991: must emit
-      const id = params;
-      return this.http
-        .get<BestStructure>(`https://www.ebi.ac.uk/pdbe/api/mappings/best_structures/${id}/`)
-        .pipe(
-          map((response) => {
-            const value = response[id];
-            // An id the service has no structures for: none, rather than a throw.
-            if (!value) return undefined;
-            const ids = new Set(value.map((item) => item.pdb_id.toUpperCase()));
-            return Array.from(ids);
-          }),
-          catchError(() => of(undefined))
-        );
+      return bestPdbStructures(this.http, params);
     },
   });
 
@@ -239,12 +220,12 @@ export class StructureViewerComponent {
 
   readonly alphafoldUrl = computed(
     () =>
-      this.alphafoldSummary.value()?.structures?.[0]?.summary?.model_url ||
+      this.alphaFoldListed()?.url ??
       `https://alphafold.ebi.ac.uk/files/${this.alphaFoldEntryId()}-model_v6.cif`
   );
 
   readonly hasAnyStructure = computed(
-    () => this.chebiStructureSVGData.hasValue() || !!this.proteinStructureData()?.length
+    () => !!this.chebiSvg() || this.chebiFailed() || !!this.proteinStructureData()?.length
   );
 
   readonly bgColor = computed(() => {
@@ -253,6 +234,7 @@ export class StructureViewerComponent {
   });
 
   constructor() {
+    effect(() => showPdbeMolstarSkin(this.dark.isDark()));
     effect(() => {
       const [isProtein, isChemical] = [this.isProtein(), this.isChemical()];
 

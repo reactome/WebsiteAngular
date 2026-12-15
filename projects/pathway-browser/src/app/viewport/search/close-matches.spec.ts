@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { firstValueFrom } from 'rxjs';
 import type * as Search from '../../model/search.model';
-import { asksForCloseMatches, closeNameMatches } from './close-matches';
+import { asksForCloseMatches, closeNameMatches, fetchCloseMatches } from './close-matches';
 
 const protein = (dbId: string, name: string, referenceName: string): Search.Entry => ({
   dbId,
@@ -73,5 +77,46 @@ describe('close name matches the grouped search leaves out', () => {
     expect(asksForCloseMatches('EGFR')).toBe(false);
     expect(asksForCloseMatches(' TP53 ')).toBe(false);
     expect(asksForCloseMatches('p-6Y-EGFR A289T')).toBe(true);
+  });
+});
+
+// #321: the request for close matches answered "none" for every failure, so a
+// failed one could not be told from a query that named nothing.
+describe('asking for close matches', () => {
+  let http: HttpClient;
+  let backend: HttpTestingController;
+  let logged: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpClient);
+    backend = TestBed.inject(HttpTestingController);
+    logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    backend.verify();
+    vi.restoreAllMocks();
+  });
+
+  const ask = () =>
+    firstValueFrom(
+      fetchCloseMatches(http, '/search/fireworks', { query: 'p-6Y-EGFR A289T' }, true)
+    );
+  const request = () => backend.expectOne((r) => r.url === '/search/fireworks');
+
+  it('logs a failed request, and leaves the list as it was', async () => {
+    const answer = ask();
+    request().flush('', { status: 500, statusText: 'Server Error' });
+    expect(await answer).toEqual([]);
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('calls a 404 none, quietly', async () => {
+    const answer = ask();
+    request().flush('', { status: 404, statusText: 'Not Found' });
+    expect(await answer).toEqual([]);
+    expect(logged).not.toHaveBeenCalled();
   });
 });

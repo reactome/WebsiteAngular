@@ -59,6 +59,7 @@ const { mountContactRoute } = require('./contact-route');
 const { PRODUCTION_ORIGIN, SITEMAP_PATH, pagesSitemap } = require(
   path.join(ROOT, 'tools/site-head/sitemap.ts')
 );
+const { headSource, renderHead } = require(path.join(ROOT, 'tools/site-head/head.ts'));
 
 /**
  * Which deployment the page is, where it is not the build's own (specs/032 R2).
@@ -144,17 +145,24 @@ function releaseWithClient(proxyReq, _req, res) {
 // Same backends the dev server proxies, so relative /ContentService calls work
 // exactly as they do in development.
 const proxyConfig = require(path.join(ROOT, 'proxy.conf.js'));
+
+/**
+ * Whether a proxy context takes a request. Contexts read the way the dev
+ * server (Vite) reads them: one starting with `^` is a regex over the path and
+ * query, any other is a path prefix.
+ */
+function contextMatcher(context) {
+  const pattern = context.startsWith('^') ? new RegExp(context) : undefined;
+  return pattern
+    ? (_pathname, req) => pattern.test(req.url ?? '')
+    : (pathname) => pathname === context || pathname.startsWith(`${context}/`);
+}
+
 for (const [context, options] of Object.entries(proxyConfig)) {
   // Selected with pathFilter rather than mounted with app.use(context, ...):
   // mounting makes Express strip the prefix before the proxy sees the request,
   // so /ContentService/data/... would reach the backend as /data/... and 404.
-  //
-  // Contexts read the way the dev server (Vite) reads them: one starting with
-  // `^` is a regex over the path and query, any other is a path prefix.
-  const pattern = context.startsWith('^') ? new RegExp(context) : undefined;
-  const inContext = pattern
-    ? (_pathname, req) => pattern.test(req.url ?? '')
-    : (pathname) => pathname === context || pathname.startsWith(`${context}/`);
+  const inContext = contextMatcher(context);
   app.use(
     createProxyMiddleware({
       // The dev server's `bypass` hook, honoured here too: a path it claims for
@@ -423,32 +431,32 @@ function makePagesSitemap() {
     console.error(`serve-prod: no sitemap of the pages: ${error?.message}`);
   }
 }
-// Asked for by name, the page is still this deployment's, not the build's:
-// however the name is spelled, since the static files below decode and
-// normalise a path before they look (//index.html, /%69ndex.html, a/..%2F).
-if (PROFILE_LINE)
-  app.get(/.*/, (req, res, next) => {
-    let asked;
-    try {
-      asked = path.posix.normalize(decodeURIComponent(req.path));
-    } catch {
-      return next();
-    }
-    if (asked === '/index.html') return servePage(req, res);
-    if (asked === '/robots.txt' && SITE_PROFILE === 'production') {
-      res.setHeader('Cache-Control', 'no-cache');
-      return res.type('text/plain').send(PRODUCTION_ROBOTS);
-    }
-    if (asked === SITEMAP_PATH && SITE_PROFILE === 'production') {
-      res.setHeader('Cache-Control', 'no-cache');
-      if (!pagesSitemapXml) {
-        res.setHeader('Retry-After', '60');
-        return res.status(503).type('text/plain').send('The sitemap is not ready.\n');
-      }
-      return res.type('application/xml').send(pagesSitemapXml);
-    }
+// Asked for by name, the page is still this deployment's, with its head
+// filled, not the build's as built: however the name is spelled, since the
+// static files below decode and normalise a path before they look
+// (//index.html, /%69ndex.html, a/..%2F).
+app.get(/.*/, (req, res, next) => {
+  let asked;
+  try {
+    asked = path.posix.normalize(decodeURIComponent(req.path));
+  } catch {
     return next();
-  });
+  }
+  if (asked === '/index.html') return servePage(req, res, '/');
+  if (asked === '/robots.txt' && SITE_PROFILE === 'production') {
+    res.setHeader('Cache-Control', 'no-cache');
+    return res.type('text/plain').send(PRODUCTION_ROBOTS);
+  }
+  if (asked === SITEMAP_PATH && SITE_PROFILE === 'production') {
+    res.setHeader('Cache-Control', 'no-cache');
+    if (!pagesSitemapXml) {
+      res.setHeader('Retry-After', '60');
+      return res.status(503).type('text/plain').send('The sitemap is not ready.\n');
+    }
+    return res.type('application/xml').send(pagesSitemapXml);
+  }
+  return next();
+});
 app.use(
   express.static(DIST, {
     index: false,
@@ -504,6 +512,135 @@ const REBUILDING = `<!doctype html><meta charset="utf-8"><title>Rebuilding…</t
  */
 const API_PAGE_ROOT = /^\/(ContentService|AnalysisService)\/?$/;
 
+/**
+ * Each page's head, filled before it is sent (specs/038 T016, T017): its
+ * title, description, canonical address and link-card tags, which a crawler
+ * or a link-card reader that runs no script would otherwise never see -- every
+ * address was the same page titled "Reactome". On every deployment, beta's
+ * included.
+ *
+ * The content service is asked as the pages ask it: through the proxy table,
+ * at whatever this server sends `/ContentService/data/query/…` to, so it is
+ * the deployment's own (never the public host round the edge and back). The
+ * page index is the build's, read again when a rebuild replaces it.
+ */
+const CONTENT_SERVICE = (() => {
+  const probe = '/ContentService/data/query/R-HSA-1';
+  for (const [context, options] of Object.entries(proxyConfig)) {
+    if (contextMatcher(context)(probe, { url: probe })) return options.target.replace(/\/+$/, '');
+  }
+  throw new Error('serve-prod: the proxy table sends nothing to the content service');
+})();
+
+/**
+ * The origin canonical addresses name. Explicit where it is set (SITE_ORIGIN),
+ * and reactome.org's on production, whatever name a request came in by;
+ * elsewhere the request's own host and protocol, as nginx forwards them, so a
+ * test site's addresses never name the public site.
+ */
+const SITE_ORIGIN = (() => {
+  const set = process.env.SITE_ORIGIN;
+  if (set) {
+    let url;
+    try {
+      url = new URL(set);
+    } catch {
+      url = undefined;
+    }
+    if (!url || !/^https?:$/.test(url.protocol) || url.origin === 'null') {
+      console.error(`SITE_ORIGIN "${set}" is not an http or https origin.`);
+      process.exit(1);
+    }
+    return url.origin;
+  }
+  return SITE_PROFILE === 'production' ? PRODUCTION_ORIGIN : undefined;
+})();
+/** A host as a request may name it: a name or address, and a port. */
+const HOST_HEADER =
+  /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*|\[[0-9a-f:.]+\])(?::\d{1,5})?$/i;
+function originOf(req) {
+  if (SITE_ORIGIN) return SITE_ORIGIN;
+  const forwarded = String(req.headers['x-forwarded-proto'] ?? '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const protocol = forwarded === 'https' || forwarded === 'http' ? forwarded : req.protocol;
+  const host = String(req.headers.host ?? '');
+  return `${protocol}://${HOST_HEADER.test(host) ? host.toLowerCase() : `localhost:${PORT}`}`;
+}
+
+/** The build's page index, read again when its file changes; undefined while it cannot be read. */
+const PAGE_INDEX_FILE = path.join(DIST, 'site-search-index.json');
+let pageIndex = { stamp: '', value: undefined };
+async function refreshPageIndex() {
+  let stamp = '';
+  try {
+    const stat = await fs.promises.stat(PAGE_INDEX_FILE);
+    stamp = `${stat.mtimeMs}:${stat.size}`;
+  } catch {
+    // No index: every content page gets the default head, and none is a 404.
+  }
+  if (stamp === pageIndex.stamp) return;
+  let value;
+  try {
+    value = stamp ? JSON.parse(await fs.promises.readFile(PAGE_INDEX_FILE, 'utf8')) : undefined;
+  } catch {
+    // Mid-rebuild: read again on the next page.
+    value = undefined;
+    stamp = '';
+  }
+  pageIndex = { stamp, value };
+}
+
+const heads = headSource({
+  origin: SITE_ORIGIN ?? `http://localhost:${PORT}`,
+  pageIndex: undefined,
+  currentPageIndex: () => pageIndex.value,
+  contentService: CONTENT_SERVICE,
+});
+
+/** The page's head tags that the served head replaces. */
+const REPLACED_HEAD_TAGS =
+  /<title\b[^>]*>[\s\S]*?<\/title>|<meta\s[^>]*\b(?:name="(?:description|robots|twitter:[^"]*)"|property="og:[^"]*")[^>]*>|<link\s[^>]*\brel="canonical"[^>]*>/gi;
+
+/**
+ * The page with its head's title, description, canonical address and card
+ * tags replaced by `tags`: where its title was, else at the end of its head.
+ */
+function withHead(html, tags) {
+  const end = html.search(/<\/head>/i);
+  const headPart = end < 0 ? html : html.slice(0, end);
+  const rest = end < 0 ? '' : html.slice(end);
+  let placed = false;
+  const replaced = headPart.replace(REPLACED_HEAD_TAGS, (tag) => {
+    if (placed || !/^<title/i.test(tag)) return '';
+    placed = true;
+    return tags;
+  });
+  if (placed) return replaced + rest;
+  if (end >= 0) return replaced + tags + rest;
+  // No head at all (a page cut down to nothing): after the doctype.
+  const doctype = /<!doctype html>/i.exec(replaced);
+  if (!doctype) return tags + replaced;
+  const at = doctype.index + doctype[0].length;
+  return replaced.slice(0, at) + tags + replaced.slice(at);
+}
+
+/**
+ * A page's head and status: never an error, and never a 404 but where the
+ * head says the address is not a page.
+ */
+async function headOf(address, req) {
+  try {
+    await refreshPageIndex();
+    const head = await heads.headFor(address, originOf(req));
+    return { tags: renderHead(head), status: head.status };
+  } catch (error) {
+    console.error(`serve-prod: the page's head: ${error?.message}`);
+    return { tags: undefined, status: 200 };
+  }
+}
+
 /** The page could not be read: a rebuild in flight, or worse. */
 function pageMissing(error, res) {
   if (error.code === 'ENOENT') {
@@ -513,29 +650,31 @@ function pageMissing(error, res) {
   res.status(500).type('text/plain').send('Could not read the build output');
 }
 
-// Client-side routing: anything not matched above is an Angular route.
-function servePage(req, res) {
+/**
+ * Client-side routing: anything not matched above is an Angular route, sent
+ * as the build's page with the deployment's line and the address's head. An
+ * address that is not a page (T021) is the same page with the not-found head
+ * and a 404, so a crawler drops it and a reader still sees the site's own
+ * not-found page. `address` is the one to fill the head for, where it is not
+ * the request's own (index.html asked for by name is the home page).
+ */
+async function servePage(req, res, address = req.originalUrl) {
   res.setHeader('Cache-Control', API_PAGE_ROOT.test(req.path) ? 'no-store' : 'no-cache');
-  if (PROFILE_LINE) {
-    // Read per request, as sendFile does: a rebuild replaces the file in place.
-    return fs.readFile(INDEX, 'utf8', (error, html) => {
-      if (error) return pageMissing(error, res);
-      res.type('html').send(withProfile(html));
-    });
+  // Read per request: a rebuild replaces the file in place.
+  let html;
+  try {
+    html = await fs.promises.readFile(INDEX, 'utf8');
+  } catch (error) {
+    return pageMissing(error, res);
   }
-  // Relative to its root, so only 'index.html' is checked for a leading dot:
-  // given the whole path, Express 5 (send 1) refuses a build that sits under
-  // any dot-directory -- ~/.something, .claude/worktrees -- and every page
-  // was a 500.
-  res.sendFile('index.html', { root: DIST }, (error) => {
-    if (!error || res.headersSent) return;
-    pageMissing(error, res);
-  });
+  const { tags, status } = await headOf(address, req);
+  const page = withProfile(tags === undefined ? html : withHead(html, tags));
+  res.status(status).type('html').send(page);
 }
 // Not a page anywhere: production answers it above, every other deployment
 // says it has no such file rather than sending the site's page with a 200.
 app.get(SITEMAP_PATH, (_req, res) => res.status(404).type('text/plain').send('Not found'));
-app.get(/.*/, servePage);
+app.get(/.*/, (req, res) => servePage(req, res));
 
 // Last: anything a route did not answer is answered here in JSON, never with
 // Express's default page, which carries the stack trace (NODE_ENV is unset).

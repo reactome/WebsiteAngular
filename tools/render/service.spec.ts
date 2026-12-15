@@ -254,6 +254,113 @@ describe('the cache key', () => {
   });
 });
 
+describe("a figure's caching label (spec 038 T020)", () => {
+  // Answered before anything is drawn: the ETag is the cache key, so a
+  // conditional request for the figure is a 304 with no browser or network.
+  const card = {
+    pathway: 'R-HSA-69620',
+    format: 'png',
+    token: '',
+    scale: 2,
+    subpathways: true,
+    delay: 1000,
+    maxSize: 1200,
+    dark: false,
+    select: '',
+    layout: '',
+    highlight: '',
+  };
+
+  it("keeps a pathway's card at the edge, and every other figure private", async () => {
+    const asked = async (query: string, key: object) => {
+      const response = await fetch(`${base}/render/R-HSA-69620.png${query}`, {
+        headers: { 'If-None-Match': `"${cacheKey({ ...card, ...key })}"` },
+      });
+      expect(response.status, query).toBe(304);
+      return response.headers.get('Cache-Control');
+    };
+    expect(await asked('?maxSize=1200', {})).toBe('public, max-age=3600, s-maxage=31536000');
+    expect(await asked('', { maxSize: 0 })).toBe('private, no-cache');
+    expect(await asked('?maxSize=1200&scale=1', { scale: 1 })).toBe('private, no-cache');
+  });
+});
+
+describe('the cache key of a fitted card (spec 038 T020)', () => {
+  // Pinned from the key before T020, with RENDER_CACHE_KEY and RENDER_FILES
+  // unset: a figure T020 did not change keeps its key, and so its cached file.
+  const card = {
+    pathway: 'R-HSA-69620',
+    format: 'png',
+    token: '',
+    scale: 2,
+    subpathways: true,
+    delay: 1000,
+    maxSize: 0,
+    dark: false,
+    select: '',
+    layout: '',
+    highlight: '',
+  };
+  const salted = Boolean(process.env['RENDER_CACHE_KEY'] || process.env['RENDER_FILES']);
+
+  it.skipIf(salted)('keeps the key of every figure it did not fit', () => {
+    expect(cacheKey(card)).toBe('6f13d2b92b75c2981060dfe53a1fbf226bfcdb6ad759b748771c49035ce84e51');
+    // An SVG takes no fitting: maxSize changes nothing of it here.
+    expect(cacheKey({ ...card, format: 'svg', maxSize: 1200 })).toBe(
+      '68d27431a1807713f53772a1a1d71878fb6b3776d53604e6bb62320a1fdb08cf'
+    );
+  });
+
+  it.skipIf(salted)(
+    'gives a fitted PNG or JPEG a key of its own, not the one drawn at full size',
+    () => {
+      const fitted = cacheKey({ ...card, maxSize: 1200 });
+      // The same parameters' key before T020, when the PNG was drawn at full size.
+      expect(fitted).not.toBe('0000c76ab572a7ecf2c3fc40c642a0533e19f6b38ca178a1134f501a7816c623');
+      expect(fitted).not.toBe(cacheKey(card));
+      expect(cacheKey({ ...card, format: 'jpeg', maxSize: 1200 })).not.toBe(
+        cacheKey({ ...card, format: 'jpeg' })
+      );
+    }
+  );
+});
+
+describe('an error never gets the public label (spec 038 T020)', () => {
+  const realFetch = globalThis.fetch;
+  afterEach(() => vi.unstubAllGlobals());
+  /** The content service, answering every object as `status`. */
+  const contentAnswers = (status: number) =>
+    vi.stubGlobal('fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = input instanceof Request ? input.url : String(input);
+      if (url.startsWith(base)) return realFetch(input, init);
+      return new Response('{"code":404,"reason":"Not Found"}', { status });
+    });
+
+  it("answers a card's address for a pathway there is not with no public label", async () => {
+    contentAnswers(404);
+    for (const format of ['png', 'jpeg']) {
+      const response = await fetch(`${base}/render/R-HSA-99999999.${format}?maxSize=1200`);
+      expect(response.status, format).toBe(404);
+      expect(response.headers.get('Cache-Control') ?? '', format).not.toContain('public');
+    }
+  });
+
+  it('marks every refusal no-store', async () => {
+    contentAnswers(404);
+    for (const [address, status] of [
+      ['/render/R-HSA-99999999.png?maxSize=1200', 404],
+      ['/render/R-HSA-1.png?maxSize=1200&bogus=1', 400],
+      ['/render/..%2Fx.png?maxSize=1200', 404],
+      ['/render/R-HSA-1.tiff?maxSize=1200', 400],
+      ['/render/icon/R-HSA-1.png', 404],
+    ] as const) {
+      const response = await fetch(`${base}${address}`);
+      expect([address, response.status]).toEqual([address, status]);
+      expect([address, response.headers.get('Cache-Control')]).toEqual([address, 'no-store']);
+    }
+  });
+});
+
 describe('the request handler runs at all', () => {
   it('refuses a name that is not an identifier before anything is asked of the content service', async () => {
     // Express decodes the name: %2F and %3F would reach the content service's
@@ -399,7 +506,7 @@ describe("an icon's PNG, /render/icon/<id>.png (icon.ts)", () => {
     standIn(() => new Response('', { status: 500 }));
     const response = await fetch(`${base}/render/icon/R-ICO-000001.png`);
     expect(response.status).toBe(502);
-    expect(response.headers.get('cache-control')).toBeNull();
+    expect(response.headers.get('cache-control')).toBe('no-store');
     expect(asked).toEqual([expect.stringMatching(/\/ContentService\/data\/database\/version$/)]);
   });
 

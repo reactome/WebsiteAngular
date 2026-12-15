@@ -88,7 +88,7 @@
           </button>
           @if (analysis.result()) {
             <div class="analysis-legend">
-              <cr-analysis-legend></cr-analysis-legend>
+              <cr-analysis-legend [values]="legendValues()"></cr-analysis-legend>
             </div>
           }
         </div>

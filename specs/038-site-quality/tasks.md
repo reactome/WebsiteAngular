@@ -167,48 +167,88 @@ public site; 404 for non-pages.
 
 **Independent test**: quickstart §1 (the head) and §2.
 
-- [ ] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
+- [x] T014 [P] [US2] [before] Measure the pathway picture's source (research R8):
       for 20 pathways (diagrams and illustrations, small and large), the render
       service's PNG at `maxSize=1200` on the beta site, spaced: time to first byte
       cold and warm, and size. Decide between it and a pre-made release figure;
-      record the decision in research R8. Measurement only.
-- [ ] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
+      record the decision in research R8. Measurement only. Done: `maxSize`
+      limits GIFs only, so the exporter PNG at qualities 1–4 was measured instead
+      (144 requests); no pre-made release PNG exists. Decided: `maxSize` for PNG
+      and JPEG on the render service, a diagram's card as PNG and an
+      illustration's as JPEG at 1200 px (R8), which T020 adds. (#1382)
+- [x] T015 [P] [US2] [after] Write `tools/site-head/share-card.ts`: renders the
       default card, 1200 × 630, from the committed logo files, into
       `projects/website-angular/src/assets/share/reactome-card.png`. Join
-      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG.
-- [ ] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
+      `RUN_ON_LOAD` in `tools/load.spec.ts`. Commit the PNG. The logo's light
+      version on the home page's teal, "Pathway Knowledgebase" beneath; 49 KB; a test
+      holds it to 1200 × 630 and under 300 KB. (#1375)
+- [x] T016 [US2] [after] Write `tools/site-head/head.ts` and `head.spec.ts`: the
       head for an address, per [contracts/head.md](contracts/head.md), from the
       staged content index, the routes' titles (shared with the site's
       `page-title.ts`) and the content service (name, summation, species, diagram,
       literature), with a bounded in-memory cache and a 1.5 s limit after which the
       site's default head is sent. Plain-text descriptions cut at a word. Join
-      `SERVICES` in `tools/load.spec.ts`.
-- [ ] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
+      `SERVICES` in `tools/load.spec.ts`: `tools/site-head` is there already (T022),
+      so `head.ts`, at the top of it, is loaded as it is, with nothing to change. (#1386)
+- [x] T017 [US2] [after] [all pages] `serve-prod.js` fills each page's head with
       T016's module before sending it, on every profile (canonical addresses use the
       deployment's own origin). Tests in `serve-prod.spec.ts` against a fixture build
       and a stub content service, fetching without scripts; prove they fail with the
-      step bypassed. Check the head on the beta site with quickstart §2.
-- [ ] T018 [US2] [after] The site keeps the head current on navigation: a head
+      step bypassed. Check the head on the beta site with quickstart §2. The origin
+      is `SITE_ORIGIN` where set, reactome.org's on production, else the request's
+      host and forwarded protocol; the content service is the one the proxy table
+      sends the pages' `/data/query/` to; the build's page index is read again when
+      it changes. The beta check waits for the merge: beta is built from main. (#1386)
+- [x] T018 [US2] [after] The site keeps the head current on navigation: a head
       service beside `pageTitle` sets the description, card tags and canonical
       address wherever pages set their titles today (article, page, detail, search,
       the Pathway Browser's viewport). End-to-end test: navigate home → content page
-      → pathway and read the head at each step; prove it fails without the service.
-- [ ] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
+      → pathway and read the head at each step; prove it fails without the service. (#1386)
+- [x] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
       on the home page and `Dataset` on each pathway's detail page and Pathway
       Browser address, from T016. Unit test against the profiles' required and
       recommended fields; check three pages in a structured-data validator and record
-      the result here.
-- [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
+      the result here. Also an entity's page (Protein, MolecularEntity,
+      BioChemEntity; Reactome's alone) and an article's (Article, by its byline or
+      Reactome), added 14 Dec. A pathway's `creator` is Reactome for now: the flat
+      query answer the server reads carries no authors, so `curatorsOf` (tested with
+      placeholder people) names nobody yet. **Pending deployment**: the validator
+      check of three pages needs a public address, so it waits for the merge and
+      beta; its result goes here then. (#1386)
+- [x] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
-      with its tests and cache rule; then the head names it for pathways with a
-      diagram or illustration, and falls back to the default card when it is missing
-      or slow. Check ten cards on the beta site load as PNG under 1 MB.
-- [ ] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
+      with its tests and cache rule (R8: the card answers cacheable at the edge for
+      the release, so link readers are not held to `render_rate` or a cold render);
+      then the head names it for pathways with a diagram or illustration (a
+      diagram's as PNG, an illustration's as JPEG), and falls back to the default
+      card when it is missing or slow. Check ten cards on the beta site load as PNG
+      or JPEG under 1 MB. Done: `maxSize` fits a PNG's or JPEG's longest side
+      before drawing, from the size the render page says (`size()`); a card, a PNG
+      or JPEG with `maxSize` alone, is kept at the edge for the release (spec
+      011's label) and every other figure stays `private, no-cache`; the release
+      purge names `/RenderService/`. Cards stay under `render_rate`: the edge
+      answers a card read before, and a cold one is a render like any other. The
+      head (server and site) names `<stId>.jpeg?maxSize=1200` for an illustration
+      (1200 × 750), `<stId>.png?maxSize=1200` for a diagram (no size tags), from
+      `hasEHLD` and `hasDiagram`, else the default card. **Checked on the test
+      site, 15 Dec 2026**, after #1386 was deployed there with the new render
+      service: the ten human top-level pathways' cards (all illustrations, JPEG)
+      each came back at 1200 × 750, 200–573 KB, all under 1 MB, drawn cold in
+      0.4–3.7 s, and sent `public, max-age=3600, s-maxage=31536000`. (#1386)
+- [x] T021 [US2] [after] 404 for an address that is not a page (FR-016): the
       server answers 404, with the same page, for a content-shaped path with no
       content and for a stable id the content service does not know; the routes the
       server treats as pages are held to `app.routes.ts` by a test. Prove it fails
       with a route removed from the server's list. Check the e2e suite's addresses
-      all still answer 200.
+      all still answer 200. Only the content service's own not-found answer (its
+      JSON envelope, `code: 404`) makes an object's page a 404: a timeout, a 5xx or
+      another server's 404 sends the page with the default head and a 200, as does
+      a build whose page index cannot be read. The Pathway Browser's render page and
+      its addresses below an id are pages. Every literal address the e2e specs open
+      is a page but the four that test the not-found page (and `/admin/index.html`, a
+      file of the build), and the stable ids they name are known but the deliberately
+      missing ones (checked by a script, 15 Dec);
+      `homepage`, `content-pages` and `legacy-links` pass against this server. (#1386)
 - [x] T022 [US2] [after] The content pages' sitemap (contracts/head.md):
       `tools/site-head/sitemap.ts` builds `/sitemap-pages.xml` at server start on
       `SITE_PROFILE=production` only (404 elsewhere), from the build's page index
@@ -278,9 +318,9 @@ public site; 404 for non-pages.
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [ ] T031 [after] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the head, robots,
+- [x] T031 [after] `RELEASE-TESTING.md` and `CURATOR-REPORT.md`: the head, robots,
       sitemap and states as **auto** rows naming their specs; the screen-reader walk
-      (quickstart §3, last item) as a once-only walk, not a per-release row.
+      (quickstart §3, last item) as a once-only walk, not a per-release row. (#1393)
 - [ ] T032 [after] The screen-reader walk; anything it finds becomes a task here.
 
 ## Dependencies

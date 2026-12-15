@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { TestBed } from '@angular/core/testing';
+import { HttpClient, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { firstValueFrom } from 'rxjs';
 import type { DatabaseObject } from '../../model/graph/database-object.model';
 import type { JsogObject } from '../../utils/JSOGDeserializer';
-import { moleculesOf } from './molecules-of';
+import { componentRefOf, moleculesOf, participantsOf } from './molecules-of';
 
 // #762: the entity popup's Molecules tab read the enhanced query plain, where
 // an object the answer has already written comes again as its bare dbId -- and
@@ -85,5 +89,71 @@ describe("the entity popup's molecules", () => {
       answer({ '@id': '1', dbId: 100, displayName: 'ATP', schemaClass: 'SimpleEntity' })
     );
     expect(molecules.map((m) => m.displayName)).toEqual(['ATP']);
+  });
+});
+
+// #321: a lookup that failed read as an answer. A protein whose reference could
+// not be fetched was listed under Others, and one whose participants could not
+// be fetched carried no marker, as if the analysis had not been asked.
+describe("the entity popup's per-molecule lookups", () => {
+  let http: HttpClient;
+  let backend: HttpTestingController;
+  let logged: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    http = TestBed.inject(HttpClient);
+    backend = TestBed.inject(HttpTestingController);
+    logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    backend.verify();
+    vi.restoreAllMocks();
+  });
+
+  const reference = () => backend.expectOne((r) => r.url.endsWith('/data/query/R-HSA-200'));
+  const participants = () =>
+    backend.expectOne((r) => r.url.endsWith('/data/participants/R-HSA-200/referenceEntities'));
+
+  it("reads a molecule's reference", async () => {
+    const answer = firstValueFrom(componentRefOf(http, 'R-HSA-200'));
+    reference().flush({
+      schemaClass: 'EntityWithAccessionedSequence',
+      referenceEntity: { schemaClass: 'ReferenceGeneProduct', identifier: 'P04637' },
+    });
+    expect(await answer).toEqual([
+      'R-HSA-200',
+      { schemaClass: 'ReferenceGeneProduct', ids: ['P04637'] },
+    ]);
+  });
+
+  it('marks a reference that could not be loaded as failed, and logs it', async () => {
+    const answer = firstValueFrom(componentRefOf(http, 'R-HSA-200'));
+    reference().flush('', { status: 503, statusText: 'Service Unavailable' });
+    expect(await answer).toEqual(['R-HSA-200', { failed: true }]);
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('calls a 404 for a reference none, quietly', async () => {
+    const answer = firstValueFrom(componentRefOf(http, 'R-HSA-200'));
+    reference().flush('', { status: 404, statusText: 'Not Found' });
+    expect(await answer).toEqual(['R-HSA-200', {}]);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it('marks participants that could not be loaded as failed, not as none', async () => {
+    const answer = firstValueFrom(participantsOf(http, 'R-HSA-200'));
+    participants().error(new ProgressEvent('error'));
+    expect(await answer).toEqual(['R-HSA-200', 'failed']);
+    expect(logged).toHaveBeenCalled();
+  });
+
+  it('calls a 404 for participants none, quietly', async () => {
+    const answer = firstValueFrom(participantsOf(http, 'R-HSA-200'));
+    participants().flush('', { status: 404, statusText: 'Not Found' });
+    expect(await answer).toEqual(['R-HSA-200', []]);
+    expect(logged).not.toHaveBeenCalled();
   });
 });

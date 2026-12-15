@@ -1,25 +1,19 @@
 import { Injectable, inject } from '@angular/core';
-import { Title } from '@angular/platform-browser';
 import { Route, RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
-/** The site's name, last in every title, and the home page's title. */
-const SITE = 'Reactome';
-export const HOME_TITLE = 'Reactome Pathway Knowledgebase';
+import { PageHead, describeHome } from './page-head';
+import { HOME_TITLE, pageTitle } from './site-text';
 
-/**
- * A page's title: what it shows, most specific first, then the site's name
- * ("Apoptosis (R-HSA-109581) · Reactome"). Every page was titled "Reactome",
- * so every tab, bookmark and search result read the same.
- */
-export function pageTitle(...parts: (string | null | undefined)[]): string {
-  const named = parts.map((part) => part?.trim()).filter((part): part is string => !!part);
-  return [...named, SITE].join(' · ');
-}
+// The title's words live in site-text.ts, which the server shares to title the
+// page it sends before any script runs (tools/site-head/head.ts).
+export { HOME_TITLE, pageTitle };
 
 /**
  * Sets a route's `title` as the page's on arriving at it; a route with none
  * gets the site's name until its page, once its data arrives, names itself
- * (an article, a pathway, a search).
+ * (an article, a pathway, a search). The rest of the head with it (T018): the
+ * site's description and the address's canonical one, which a page that names
+ * itself then replaces, so nothing of the page before is left behind.
  *
  * Only on arriving: a navigation the router answers with the same page (a new
  * query, a selection the Pathway Browser keeps in the address) leaves the
@@ -28,7 +22,7 @@ export function pageTitle(...parts: (string | null | undefined)[]): string {
  */
 @Injectable()
 export class ReactomeTitleStrategy extends TitleStrategy {
-  private readonly title = inject(Title);
+  private readonly head = inject(PageHead);
   private shown?: Route | null;
 
   override updateTitle(snapshot: RouterStateSnapshot): void {
@@ -38,6 +32,11 @@ export class ReactomeTitleStrategy extends TitleStrategy {
     this.shown = leaf.routeConfig;
     if (!arrived) return;
     const own = this.buildTitle(snapshot);
-    this.title.setTitle(own === HOME_TITLE ? HOME_TITLE : pageTitle(own));
+    const home = own === HOME_TITLE;
+    this.head.set({
+      title: home ? HOME_TITLE : pageTitle(own),
+      path: snapshot.url,
+      describe: home ? describeHome : undefined,
+    });
   }
 }

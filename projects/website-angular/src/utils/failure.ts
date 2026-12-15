@@ -83,3 +83,27 @@ function classifyStatus(status: number): FailureClass {
       return 'failed';
   }
 }
+
+/**
+ * Whether a failed request for something optional means "there is none": a
+ * 404 (or 410), and nothing else.
+ *
+ * Several parts of a page ask for an extra they can do without: a molecule's
+ * 2D structure, a ranking of its 3D ones, a protein's synonyms (#321). Those
+ * parts showed every failure as "none", so a server that was down read as a
+ * molecule that has no structure, and nothing anywhere said otherwise.
+ */
+export function meansNone(error: unknown): boolean {
+  return classifyFailure(error) === 'not-found';
+}
+
+/**
+ * Logs a failed request for an optional extra unless it meant "none"
+ * (`meansNone`), so that a real failure can be told from an absence even where
+ * the page carries on without the extra. Returns whether it was a real failure.
+ */
+export function reportUnlessNone(what: string, error: unknown): boolean {
+  if (meansNone(error)) return false;
+  console.error(`Could not load ${what}`, error);
+  return true;
+}

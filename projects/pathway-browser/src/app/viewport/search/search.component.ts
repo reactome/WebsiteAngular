@@ -21,7 +21,6 @@ import { CONTENT_SERVICE } from '../../../environments/environment';
 import {
   BehaviorSubject,
   catchError,
-  map,
   throwError,
   Observable,
   of,
@@ -48,7 +47,7 @@ import { RevealDirective } from '../../utils/reveal.directive';
 import { fieldByName } from '../../services/utils';
 import Entry = Search.Entry;
 import * as Search from '../../model/search.model';
-import { asksForCloseMatches, CLOSE_MATCH_ROWS, closeNameMatches } from './close-matches';
+import { fetchCloseMatches } from './close-matches';
 
 const MIN_SUGGEST_LENGTH = 2;
 const AVAILABLE_IN_HEIGHT = 20;
@@ -284,7 +283,12 @@ export class SearchComponent {
       },
       (params) =>
         params.diagram
-          ? this.closeMatches(`${CONTENT_SERVICE}/search/diagram/${params.diagram}`, params, false)
+          ? fetchCloseMatches(
+              this.http,
+              `${CONTENT_SERVICE}/search/diagram/${params.diagram}`,
+              params,
+              false
+            )
           : of([])
     ),
     global: new SearchDataSource(
@@ -313,38 +317,11 @@ export class SearchComponent {
             })
           );
       },
-      (params) => this.closeMatches(`${CONTENT_SERVICE}/search/fireworks`, params, true)
+      (params) => fetchCloseMatches(this.http, `${CONTENT_SERVICE}/search/fireworks`, params, true)
     ),
   };
 
   readonly currentScope = computed(() => this.scopes[this.currentScopeName()]);
-
-  /**
-   * The entities named as the query is, which the grouped list leaves out (see
-   * closeNameMatches): a second, narrow request, made only for a query long
-   * enough to name one. The diagram's search takes no species (spec 011).
-   */
-  private closeMatches(
-    url: string,
-    params: Search.Params,
-    bySpecies: boolean
-  ): Observable<Search.Entry[]> {
-    if (!asksForCloseMatches(params.query)) return of([]);
-    const request: Record<string, string | number | boolean | readonly string[]> = {
-      query: params.query,
-      ...(bySpecies && params.species ? { species: params.species } : {}),
-      ...(params.types?.length ? { types: params.types } : {}),
-      start: 0,
-      rows: CLOSE_MATCH_ROWS,
-      includeInteractors: false,
-      scope: 'PHYSICAL_ENTITY',
-    };
-    return this.http.get<Search.Result>(url, { params: request }).pipe(
-      map((result) => closeNameMatches(params.query, result.entries ?? [])),
-      // A 404 is "none"; and any failure only leaves the list as it was.
-      catchError(() => of([]))
-    );
-  }
 
   readonly resultHeight = computed(() => {
     const [scope] = [

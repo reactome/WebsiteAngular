@@ -1,7 +1,13 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError, firstValueFrom, NEVER, timeout } from 'rxjs';
-import { describe, expect, it } from 'vitest';
-import { classifyFailure, classifySiteFailure, classifyThirdPartyFailure } from './failure';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  classifyFailure,
+  classifySiteFailure,
+  classifyThirdPartyFailure,
+  meansNone,
+  reportUnlessNone,
+} from './failure';
 
 const http = (status: number) => new HttpErrorResponse({ status });
 
@@ -81,5 +87,26 @@ describe('classifySiteFailure', () => {
     expect(classifySiteFailure(http(503))).toBe('unavailable');
     expect(classifySiteFailure(http(0))).toBe('unavailable');
     expect(classifySiteFailure(http(504))).toBe('slow');
+  });
+});
+
+describe('reportUnlessNone', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('logs a server error or no answer at all, and says it was a failure', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(reportUnlessNone('the thing', new HttpErrorResponse({ status: 503 }))).toBe(true);
+    expect(reportUnlessNone('the thing', new HttpErrorResponse({ status: 0 }))).toBe(true);
+    expect(reportUnlessNone('the thing', new HttpErrorResponse({ status: 500 }))).toBe(true);
+    expect(logged).toHaveBeenCalledTimes(3);
+    expect(logged.mock.calls[0]?.[0]).toBe('Could not load the thing');
+  });
+
+  it('says nothing of a 404, which means there is none', () => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    expect(reportUnlessNone('the thing', new HttpErrorResponse({ status: 404 }))).toBe(false);
+    expect(meansNone(new HttpErrorResponse({ status: 404 }))).toBe(true);
+    expect(meansNone(new HttpErrorResponse({ status: 500 }))).toBe(false);
+    expect(logged).not.toHaveBeenCalled();
   });
 });
