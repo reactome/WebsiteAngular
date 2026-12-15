@@ -248,7 +248,7 @@ export class SpeciesStatsComponent {
       const percents = split.percents
         ? ' Beside each other species, the percentage of its eligible human reactions that were inferred.'
         : '';
-      return `Stacked bar chart: human reactions inferred in each of ${species - 1} other species, and the reactions curated in each species, on one scale of reactions${order}. Homo sapiens is first, as the reference: its inferred part is its reactions inferred from other species${mark}.${percents} The numbers are in the table that follows.`;
+      return `Stacked bar chart: the reactions curated in each of ${species - 1} species other than human, followed by those inferred from human, on one scale of reactions${order}. Homo sapiens is first, as the reference, its bar all its reactions${mark}.${percents} The numbers are in the table that follows.`;
     }
     return this.view() === 'inferred'
       ? `Bar chart: the percentage of human reactions inferred for each of ${species} species${order}. The numbers are in the table that follows.`

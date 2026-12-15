@@ -295,8 +295,9 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     await expect(chart.locator('.row .stack')).toHaveCount(15);
     await expect(chart.locator('.row.human .mark')).toHaveCount(1);
     await expect(stats(page).locator('.legend li')).toHaveText([
-      'Inferred from human (for Homo sapiens, from other species)',
       'Curated in this species',
+      'Inferred from human',
+      'Homo sapiens: all its reactions (the reference)',
       'Human reactions eligible for inference',
     ]);
 
