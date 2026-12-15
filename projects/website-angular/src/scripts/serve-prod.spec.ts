@@ -1024,6 +1024,11 @@ describe.each([
 
     const contentPort = await freePort();
     const stub = createHttpServer((req, res) => {
+      if (req.url === '/ContentService/data/database/version') {
+        res.writeHead(200, { 'Content-Type': 'text/plain' });
+        res.end('98');
+        return;
+      }
       const id = decodeURIComponent(
         /^\/ContentService\/data\/query\/([^/?]+)$/.exec(req.url ?? '')?.[1] ?? ''
       );
@@ -1116,6 +1121,30 @@ describe.each([
     expect(browser.status).toBe(200);
     expect(titleOf(browser.html)).toBe('Apoptosis · Pathway Browser · Reactome');
     expect(canonicalOf(browser.html)).toBe(`${origin}/PathwayBrowser/R-HSA-109581`);
+  });
+
+  // T019: what a crawler that runs no script reads of what the page is.
+  it('describes the home page as a catalogue and a pathway as a dataset of the release', async () => {
+    const structured = (html: string) =>
+      [
+        ...html.matchAll(
+          /<script type="application\/ld\+json" id="structured-data">(.*?)<\/script>/g
+        ),
+      ].map(([, json]): unknown => JSON.parse(json ?? ''));
+    expect(structured((await get('/')).html)).toEqual([
+      expect.objectContaining({ '@type': 'DataCatalog', '@id': `${origin}/` }),
+    ]);
+    for (const address of ['/content/detail/R-HSA-109581', '/PathwayBrowser/R-HSA-109581']) {
+      expect(structured((await get(address)).html), address).toEqual([
+        expect.objectContaining({
+          '@type': 'Dataset',
+          identifier: 'R-HSA-109581',
+          url: `${origin}/content/detail/R-HSA-109581`,
+          version: '98',
+        }),
+      ]);
+    }
+    expect((await get('/about/what-is-reactome')).html).not.toContain('application/ld+json');
   });
 
   it('names the page asked for by its file name as the home page', async () => {

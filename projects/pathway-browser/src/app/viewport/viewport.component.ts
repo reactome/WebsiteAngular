@@ -1,4 +1,4 @@
-import { PageHead } from '../../../../website-angular/src/utils/page-head';
+import { PageHead, objectDescription } from '../../../../website-angular/src/utils/page-head';
 import { pageTitle } from '../../../../website-angular/src/utils/page-title';
 import { cutAtWord, summaryOf } from '../../../../website-angular/src/utils/site-text';
 import { StateMessageComponent } from '../../../../website-angular/src/app/shared/state-message/state-message.component';
@@ -620,6 +620,8 @@ export class ViewportComponent {
           id && (pathway || STABLE_ID.test(id))
             ? `/PathwayBrowser/${encodeURIComponent(id)}`
             : null,
+        // The pathway as a dataset (T019), as its detail page has it.
+        ...objectDescription(pathway),
       });
     });
     // A result that could not be loaded is said on the page until the reader

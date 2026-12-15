@@ -18,6 +18,10 @@ import {
   type HeadOptions,
 } from './head.ts';
 import {
+  dataCatalogLd,
+  datasetLd,
+} from '../../projects/website-angular/src/utils/structured-data.ts';
+import {
   SITE_DESCRIPTION,
   cutAtWord,
   pageTitle,
@@ -43,6 +47,7 @@ const INDEX = [
     body: 'Something happened.',
     description: 'Something happened.',
     date: '2026-12-01',
+    author: 'Test Person',
   },
   {
     url: '/content/reactome-research-spotlight/7-a-finding',
@@ -120,16 +125,31 @@ const PATHWAY: Pathway<number> = {
 
 interface Stub {
   fetchContent: FetchContent;
+  /** The objects asked for, by the id each was asked by. */
   asked: string[];
+  /** How many times the release's number was asked for. */
+  releases?: () => number;
 }
 
-/** A content service that knows the given objects by each of their ids. */
+/** The release the stub content service names. */
+const RELEASE = '98';
+
+/** A content service that knows the given objects by each of their ids, and its release. */
 function contentService(
   objects: Record<string, unknown>,
-  { delayMs = 0, status }: { delayMs?: number; status?: () => number } = {}
+  {
+    delayMs = 0,
+    status,
+    release = () => new Response(RELEASE, { status: 200 }),
+  }: { delayMs?: number; status?: () => number; release?: () => Response | Promise<Response> } = {}
 ): Stub {
   const asked: string[] = [];
+  let releases = 0;
   const fetchContent: FetchContent = async (url) => {
+    if (url === `${CONTENT}/ContentService/data/database/version`) {
+      releases++;
+      return release();
+    }
     const id = decodeURIComponent(url.slice(`${CONTENT}/ContentService/data/query/`.length));
     asked.push(id);
     if (delayMs) await new Promise((resolve) => setTimeout(resolve, delayMs));
@@ -140,7 +160,7 @@ function contentService(
       ? new Response(JSON.stringify(object), { status: 200 })
       : new Response('{"code":404,"reason":"Not Found"}', { status: 404 });
   };
-  return { fetchContent, asked };
+  return { fetchContent, asked, releases: () => releases };
 }
 
 function source(stub: Stub, more: Partial<HeadOptions> = {}) {
@@ -165,6 +185,7 @@ describe('the head, by kind of address (contracts/head.md)', () => {
         'Reactome is a free, open-source, curated and peer-reviewed pathway database, with tools to visualise, interpret and analyse pathway knowledge.',
       canonical: `${ORIGIN}/`,
       image: { url: CARD, width: 1200, height: 630, alt: 'The Reactome logo' },
+      jsonLd: dataCatalogLd(ORIGIN, SITE_DESCRIPTION),
       status: 200,
       noindex: false,
     });
@@ -474,6 +495,150 @@ describe('plain text, cut at a word', () => {
   });
 });
 
+describe('the structured description (T019, contracts/head.md)', () => {
+  /** A protein, as the flat query writes one. */
+  const PROTEIN = {
+    dbId: 7,
+    stId: 'R-HSA-7',
+    displayName: 'TP53 [nucleoplasm]',
+    className: 'Protein',
+    schemaClass: 'EntityWithAccessionedSequence',
+    speciesName: 'Homo sapiens',
+  };
+  const REACTION = { ...PROTEIN, stId: 'R-HSA-8', className: 'Reaction', schemaClass: 'Reaction' };
+
+  it("describes a pathway's page, and its Pathway Browser address, as a dataset of the release", async () => {
+    const stub = contentService(PATHWAYS);
+    const { headFor } = source(stub);
+    const detail = await headFor('/content/detail/R-HSA-109581');
+    const expected = datasetLd(ORIGIN, objectRecord(PATHWAY), RELEASE);
+    expect(detail.jsonLd).toEqual(expected);
+    expect(detail.jsonLd).toMatchObject({
+      '@type': 'Dataset',
+      identifier: 'R-HSA-109581',
+      version: '98',
+      url: `${ORIGIN}/content/detail/R-HSA-109581`,
+      creator: { '@type': 'Organization', name: 'Reactome' },
+      citation: [
+        'https://pubmed.ncbi.nlm.nih.gov/123/',
+        'https://doi.org/10.1000/xyz',
+        'https://example.org/c',
+      ],
+    });
+    expect((await headFor('/PathwayBrowser/R-HSA-109581?flg=TP53')).jsonLd).toEqual(expected);
+    // The release is read once, and kept.
+    expect(stub.releases?.()).toBe(1);
+  });
+
+  it("leaves the version out when the release's number is slow or cannot be read, and asks again", async () => {
+    let answer = () => new Response('{"code":500}', { status: 500 });
+    const stub = contentService(PATHWAYS, { release: () => answer() });
+    const { headFor } = source(stub);
+    const failed = await headFor('/content/detail/R-HSA-109581');
+    expect(failed.title).toBe('Apoptosis (R-HSA-109581) · Reactome');
+    expect(failed.jsonLd).toBeDefined();
+    expect(failed.jsonLd).not.toHaveProperty('version');
+    answer = () => new Response(RELEASE, { status: 200 });
+    expect((await headFor('/content/detail/R-HSA-109581')).jsonLd).toHaveProperty('version', '98');
+
+    const slow = contentService(PATHWAYS, {
+      release: () =>
+        new Promise((resolve) => setTimeout(() => resolve(new Response(RELEASE)), 1000)),
+    });
+    const asked = performance.now();
+    const late = await source(slow, { limitMs: 20 }).headFor('/content/detail/R-HSA-109581');
+    // Within the limit, not when the release comes.
+    expect(performance.now() - asked).toBeLessThan(500);
+    expect(late.title).toBe('Apoptosis (R-HSA-109581) · Reactome');
+    expect(late.jsonLd).not.toHaveProperty('version');
+  });
+
+  it("describes the entity pages as their own kinds, Reactome's, and nothing else of the graph", async () => {
+    const { headFor } = source(
+      contentService({ 'R-HSA-7': PROTEIN, 'R-HSA-8': REACTION, 'R-HSA-9': PATHWAY })
+    );
+    expect((await headFor('/content/detail/R-HSA-7')).jsonLd).toMatchObject({
+      '@type': 'Protein',
+      identifier: 'R-HSA-7',
+      name: 'TP53 [nucleoplasm]',
+      taxonomicRange: 'Homo sapiens',
+      subjectOf: { '@type': 'DataCatalog', '@id': `${ORIGIN}/` },
+    });
+    expect((await headFor('/content/detail/R-HSA-7')).jsonLd).not.toHaveProperty('creator');
+    expect((await headFor('/content/detail/R-HSA-8')).jsonLd).toBeUndefined();
+    expect(renderHead(await headFor('/content/detail/R-HSA-8'))).not.toContain('ld+json');
+  });
+
+  it("describes a news story by its byline, and an article with none as Reactome's", async () => {
+    const { headFor } = source(contentService({}));
+    expect((await headFor('/about/news/42-a-story')).jsonLd).toEqual({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      '@id': `${ORIGIN}/about/news/42-a-story`,
+      headline: 'A story',
+      url: `${ORIGIN}/about/news/42-a-story`,
+      mainEntityOfPage: `${ORIGIN}/about/news/42-a-story`,
+      image: CARD,
+      description: 'Something happened.',
+      datePublished: '2026-12-01',
+      author: { '@type': 'Person', name: 'Test Person' },
+      publisher: { '@type': 'Organization', name: 'Reactome', url: `${ORIGIN}/` },
+    });
+    expect(
+      (await headFor('/content/reactome-research-spotlight/7-a-finding')).jsonLd
+    ).toMatchObject({ author: { '@type': 'Organization', name: 'Reactome' } });
+    // A page that is no article has none.
+    expect((await headFor('/about/what-is-reactome')).jsonLd).toBeUndefined();
+    expect((await headFor('/about/news')).jsonLd).toBeUndefined();
+  });
+
+  it('names no description on a page that is not found', async () => {
+    const { headFor } = source(contentService({}));
+    const missing = await headFor('/content/detail/R-HSA-404');
+    expect(missing.status).toBe(404);
+    expect(renderHead({ ...missing, jsonLd: { name: 'x' } })).not.toContain('ld+json');
+  });
+
+  it("names a pathway's curators where the answer writes them whole, and Reactome where not", () => {
+    // Placeholder people: never a real one in a fixture.
+    const person = {
+      dbId: 11,
+      displayName: 'Person, T',
+      className: 'Person',
+      schemaClass: 'Person' as const,
+      surname: 'Person',
+      firstname: 'Test',
+      initial: 'T',
+      orcidId: '0000-0000-0000-0000',
+    };
+    const edit = (dbId: number, author?: (typeof person)[]) => ({
+      dbId,
+      displayName: 'an edit',
+      className: 'InstanceEdit',
+      schemaClass: 'InstanceEdit' as const,
+      dateTime: '2026-01-01',
+      ...(author && { author }),
+    });
+    const curated = objectRecord({ ...PATHWAY, authored: [edit(12, [person])] });
+    expect(curated.curators?.creators).toEqual([
+      {
+        '@type': 'Person',
+        name: 'Test Person',
+        givenName: 'Test',
+        familyName: 'Person',
+        '@id': 'https://orcid.org/0000-0000-0000-0000',
+        identifier: 'https://orcid.org/0000-0000-0000-0000',
+      },
+    ]);
+    // As the flat query writes them: edits without their authors, or bare dbIds.
+    const flat = objectRecord({ ...PATHWAY, authored: [edit(12), 13], reviewed: [14] });
+    expect(flat.curators).toBeUndefined();
+    expect(datasetLd(ORIGIN, flat)).toMatchObject({
+      creator: { '@type': 'Organization', name: 'Reactome' },
+    });
+  });
+});
+
 describe('the tags', () => {
   it('writes every tag contracts/head.md lists, escaped', async () => {
     const head = await source(contentService({})).headFor('/');
@@ -492,6 +657,9 @@ describe('the tags', () => {
       '<meta property="og:image:height" content="630" />',
       '<meta property="og:image:alt" content="The Reactome logo" />',
       '<meta name="twitter:card" content="summary_large_image" />',
+      `<script type="application/ld+json" id="structured-data">${JSON.stringify(
+        dataCatalogLd(ORIGIN, SITE_DESCRIPTION)
+      )}</script>`,
     ]);
   });
 
@@ -511,7 +679,7 @@ describe('the tags', () => {
       jsonLd: { name: '</script><script>alert(1)</script>' },
     });
     expect(tags).toContain(
-      '<script type="application/ld+json">{"name":"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"}</script>'
+      '<script type="application/ld+json" id="structured-data">{"name":"\\u003c/script\\u003e\\u003cscript\\u003ealert(1)\\u003c/script\\u003e"}</script>'
     );
     expect(tags.match(/<\/script>/g)).toHaveLength(1);
   });

@@ -16,6 +16,11 @@
  * - the content service, for an object's name, summation, species, diagram and
  *   literature, read once per object and kept in a bounded cache.
  *
+ * With it, the page's structured description (T019, `structured-data.ts`, which
+ * the site's head service shares): Reactome as a catalogue on the home page, a
+ * pathway as a dataset of the release (the content service's database version,
+ * read every few minutes), an entity as its kind, and an article.
+ *
  * The content service is never waited on for more than 1.5 s: past that the
  * page goes with the site's default head for its kind of address, and the
  * answer, when it comes, is kept for the next request.
@@ -32,6 +37,7 @@ import type { Routes } from '../../projects/contract/routes.ts';
 import {
   HOME_TITLE,
   SITE_DESCRIPTION,
+  STRUCTURED_DATA_ID,
   cutAtWord,
   defaultCard,
   headTags,
@@ -39,6 +45,16 @@ import {
   summaryOf,
   type Card,
 } from '../../projects/website-angular/src/utils/site-text.ts';
+import {
+  articleLd,
+  citationsOf,
+  curatorsOf,
+  dataCatalogLd,
+  describesVersion,
+  objectLd,
+  type DescribedObject,
+  type JsonLd,
+} from '../../projects/website-angular/src/utils/structured-data.ts';
 
 /** The content service's answer for one object, as the contract describes it. */
 type QueryAnswer = Routes['GET /ContentService/data/query/{id}'];
@@ -53,23 +69,16 @@ export interface Head {
   description?: string;
   canonical?: string;
   image?: Card;
-  /** The structured description (Bioschemas, T019); none yet. */
-  jsonLd?: Record<string, unknown>;
+  /** The structured description (T019): the home page's, a pathway's, an article's, an entity's. */
+  jsonLd?: JsonLd;
   status: 200 | 404;
   noindex: boolean;
 }
 
 /** What the head needs of an object of the graph, read from the content service. */
-export interface ObjectRecord {
+export interface ObjectRecord extends DescribedObject {
   dbId: number;
-  stId?: string;
-  displayName: string;
-  schemaClass: string;
-  speciesName?: string;
-  /** The first summation, as plain text, whole. */
-  summary?: string;
   hasDiagram: boolean;
-  /** Its literature's PubMed addresses, or the references' own links. */
   citations: string[];
 }
 
@@ -213,6 +222,9 @@ function cardFor(origin: string, _object?: ObjectRecord): Card {
 interface IndexedPage {
   title: string;
   description?: string;
+  /** An article's `date` and byline, as written. */
+  date?: string;
+  author?: string;
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -228,7 +240,7 @@ export function readPageIndex(pageIndex: unknown): Map<string, IndexedPage> | un
   const pages = new Map<string, IndexedPage>();
   for (const page of pageIndex) {
     if (!isRecord(page)) return undefined;
-    const { url, title, description, body } = page;
+    const { url, title, description, body, date, author } = page;
     if (typeof url !== 'string' || !url.startsWith('/') || typeof title !== 'string')
       return undefined;
     // An index from before the description was added: its text, from the start.
@@ -238,7 +250,10 @@ export function readPageIndex(pageIndex: unknown): Map<string, IndexedPage> | un
         : typeof body === 'string' && body.trim()
           ? body
           : undefined;
-    pages.set(url, text ? { title, description: cutAtWord(text) } : { title });
+    const indexed: IndexedPage = text ? { title, description: cutAtWord(text) } : { title };
+    if (typeof date === 'string' && date.trim()) indexed.date = date;
+    if (typeof author === 'string' && author.trim()) indexed.author = author;
+    pages.set(url, indexed);
   }
   return pages;
 }
@@ -290,16 +305,6 @@ function isQueryAnswer(value: unknown): value is QueryAnswer {
   );
 }
 
-/** A literature reference's address: its PubMed record, or its own link. */
-function citationOf(reference: unknown): string | undefined {
-  if (!isRecord(reference)) return undefined;
-  const pubMed = reference['pubMedIdentifier'];
-  if (typeof pubMed === 'number' && Number.isInteger(pubMed) && pubMed > 0)
-    return `https://pubmed.ncbi.nlm.nih.gov/${pubMed}/`;
-  const link = reference['url'] ?? reference['uniformResourceLocator'];
-  return typeof link === 'string' && /^https?:\/\//.test(link) ? link : undefined;
-}
-
 /** What the head needs of an object, from the content service's answer for it. */
 export function objectRecord(answer: QueryAnswer): ObjectRecord {
   const record: ObjectRecord = {
@@ -314,11 +319,13 @@ export function objectRecord(answer: QueryAnswer): ObjectRecord {
     record.speciesName = answer.speciesName;
   const summary = summaryOf('summation' in answer ? answer.summation : undefined);
   if (summary) record.summary = summary;
-  const references = 'literatureReference' in answer ? (answer.literatureReference ?? []) : [];
-  for (const reference of references) {
-    const citation = citationOf(reference);
-    if (citation && !record.citations.includes(citation)) record.citations.push(citation);
-  }
+  record.citations = citationsOf(
+    'literatureReference' in answer ? answer.literatureReference : undefined
+  );
+  // Whoever the answer names whole: the flat query writes each edit without
+  // its authors, so for now every pathway is Reactome's (contracts/head.md).
+  const curators = curatorsOf(answer);
+  if (curators.creators.length || curators.contributors.length) record.curators = curators;
   return record;
 }
 
@@ -354,6 +361,9 @@ export interface HeadOptions {
 }
 
 const TIMED_OUT = Symbol('timed out');
+
+/** How long the release's number is kept before it is read again. */
+const RELEASE_TTL_MS = 10 * 60 * 1000;
 
 /** The site's own head for a kind of address, when nothing more is known. */
 function siteHead(origin: string, kind: HeadKind, title: string, canonical?: string): Head {
@@ -414,6 +424,7 @@ export function headSource(options: HeadOptions) {
     options.now
   );
   const pending = new Map<string, Promise<ObjectRecord | null>>();
+  const clock = options.now ?? Date.now;
 
   /** An object by the id an address names: null when the content service has none. */
   async function readObject(id: string): Promise<ObjectRecord | null> {
@@ -450,13 +461,42 @@ export function headSource(options: HeadOptions) {
     return request;
   }
 
-  /** The object, or TIMED_OUT past the limit (the request goes on and fills the cache). */
-  async function withinLimit(id: string): Promise<ObjectRecord | null | typeof TIMED_OUT> {
+  /**
+   * The release's number, which a pathway's description names as its version
+   * (T019): the content service's database version, read once in a while.
+   * Undefined where it cannot say (a curation graph has none), never thrown.
+   */
+  let release: { value: string; expires: number } | undefined;
+  let releasePending: Promise<string | undefined> | undefined;
+  async function readRelease(): Promise<string | undefined> {
+    const url = `${options.contentService}/ContentService/data/database/version`;
+    const response = await fetchContent(url, { signal: AbortSignal.timeout(requestMs) });
+    if (!response.ok) return undefined;
+    const text = (await response.text()).trim();
+    return /^\d{1,6}$/.test(text) ? text : undefined;
+  }
+  function releaseVersion(): Promise<string | undefined> {
+    if (release && release.expires > clock()) return Promise.resolve(release.value);
+    releasePending ??= readRelease()
+      .then(
+        (value) => {
+          if (value) release = { value, expires: clock() + RELEASE_TTL_MS };
+          return value;
+        },
+        () => undefined
+      )
+      .finally(() => {
+        releasePending = undefined;
+      });
+    return releasePending;
+  }
+
+  /** What `request` gives, or TIMED_OUT past `ms` (the request goes on, and fills its cache). */
+  async function within<T>(request: Promise<T>, ms: number): Promise<T | typeof TIMED_OUT> {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const limit = new Promise<typeof TIMED_OUT>((resolve) => {
-      timer = setTimeout(() => resolve(TIMED_OUT), limitMs);
+      timer = setTimeout(() => resolve(TIMED_OUT), Math.max(0, ms));
     });
-    const request = objectFor(id);
     // A failure after the limit is nobody's to hear; it is not cached.
     request.catch(() => undefined);
     try {
@@ -480,9 +520,12 @@ export function headSource(options: HeadOptions) {
         kind === 'detail' ? pageTitle() : pageTitle(ROUTE_TITLES['/PathwayBrowser']),
         STABLE_ID.test(id) ? origin + route + id : undefined
       );
+    const started = clock();
+    // Asked beside the object, so a pathway's waits no longer than the object.
+    const version = releaseVersion();
     let object: ObjectRecord | null | typeof TIMED_OUT;
     try {
-      object = await withinLimit(id);
+      object = await within(objectFor(id), limitMs);
     } catch {
       return fallback();
     }
@@ -501,6 +544,13 @@ export function headSource(options: HeadOptions) {
     );
     if (object.summary) head.description = cutAtWord(object.summary);
     head.image = cardFor(origin, object);
+    let release: string | undefined;
+    if (describesVersion(object.schemaClass)) {
+      const known = await within(version, limitMs - (clock() - started));
+      if (known !== TIMED_OUT) release = known;
+    }
+    const jsonLd = objectLd(origin, object, release);
+    if (jsonLd) head.jsonLd = jsonLd;
     return head;
   }
 
@@ -520,7 +570,11 @@ export function headSource(options: HeadOptions) {
     const path = resolveLegacy(sitePath(url.pathname));
     const canonical = origin + encodeURI(path);
 
-    if (path === '/') return siteHead(origin, 'home', HOME_TITLE, origin + '/');
+    if (path === '/') {
+      const home = siteHead(origin, 'home', HOME_TITLE, origin + '/');
+      home.jsonLd = dataCatalogLd(origin, SITE_DESCRIPTION);
+      return home;
+    }
     if (path === '/404') return notFoundHead();
 
     const detail = /^\/content\/detail\/([^/]+)$/.exec(path)?.[1];
@@ -547,6 +601,13 @@ export function headSource(options: HeadOptions) {
     if (page) {
       const head = siteHead(origin, 'content', pageTitle(page.title, section), canonical);
       if (page.description) head.description = page.description;
+      // A news story or research spotlight: an article, by its byline or Reactome.
+      if (section)
+        head.jsonLd = articleLd(origin, {
+          ...page,
+          url: canonical,
+          image: cardFor(origin).url,
+        });
       return head;
     }
     // An article the index does not have is no page; the other untitled
@@ -581,6 +642,7 @@ export function renderHead(head: Head): string {
     description: head.description,
     canonical: head.canonical,
     image: head.image,
+    jsonLd: head.jsonLd,
     noindex: head.noindex,
     notFound: head.status === 404,
   }).map((tag) => {
@@ -591,9 +653,9 @@ export function renderHead(head: Head): string {
         return `<meta ${tag.attribute}="${tag.key}" content="${escapeHtml(tag.content)}" />`;
       case 'canonical':
         return `<link rel="canonical" href="${escapeHtml(tag.href)}" />`;
+      case 'json-ld':
+        return `<script type="application/ld+json" id="${STRUCTURED_DATA_ID}">${scriptJson(tag.data)}</script>`;
     }
   });
-  if (head.jsonLd && head.status !== 404)
-    tags.push(`<script type="application/ld+json">${scriptJson(head.jsonLd)}</script>`);
   return tags.join('\n');
 }

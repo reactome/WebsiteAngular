@@ -1,13 +1,15 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Title } from '@angular/platform-browser';
 import { provideRouter, TitleStrategy } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { renderHead } from '../../../../tools/site-head/head.ts';
-import { PageHead, canonicalPath } from './page-head';
+import { GeneralService } from '../../../pathway-browser/src/app/services/general.service';
+import { PageHead, canonicalPath, describeHome, objectDescription } from './page-head';
 import { HOME_TITLE, ReactomeTitleStrategy, pageTitle } from './page-title';
 import { SITE_DESCRIPTION } from './site-text';
+import { dataCatalogLd, datasetLd } from './structured-data';
 
 /** The head's tags a page owns, as `key=value` lines, sorted. */
 function owned(): string[] {
@@ -33,9 +35,17 @@ const SERVED = renderHead({
   description: 'Apoptosis is a distinct form of cell death.',
   canonical: `${ORIGIN}/content/detail/R-HSA-109581`,
   image: { url: `${ORIGIN}/card.png`, width: 1200, height: 630, alt: 'The Reactome logo' },
+  jsonLd: { '@type': 'Dataset', name: 'Apoptosis' },
   status: 200,
   noindex: false,
 });
+
+/** The page's structured descriptions, each read. */
+function structured(): unknown[] {
+  return [...document.head.querySelectorAll('script[type="application/ld+json"]')].map(
+    (script): unknown => JSON.parse(script.textContent)
+  );
+}
 
 // Specs/038 T018: the head follows the page as a reader moves around without a
 // reload. Before, the served head stayed whatever page the reader went on to.
@@ -135,5 +145,83 @@ describe('the title strategy, with the head', () => {
     await router.navigateByUrl('/content/detail/R-HSA-1');
     expect(owned()).toContain(`og:title=Reactome`);
     expect(owned()).toContain(`canonical=${ORIGIN}/content/detail/R-HSA-1`);
+  });
+});
+
+// T019: the structured description, kept current as the rest of the head is.
+describe("the page's structured description, kept current", () => {
+  const release = signal<number | undefined>(undefined);
+  const PATHWAY = {
+    stId: 'R-HSA-109581',
+    displayName: 'Apoptosis',
+    schemaClass: 'Pathway',
+    speciesName: 'Homo sapiens',
+    summation: [
+      { text: 'Apoptosis is a <i>distinct</i> form of cell death, described at length.' },
+    ],
+    literatureReference: [{ pubMedIdentifier: 123 }],
+  };
+
+  beforeEach(() => {
+    release.set(undefined);
+    document.head.innerHTML = SERVED;
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), { provide: GeneralService, useValue: { current: release } }],
+    });
+  });
+  afterEach(() => {
+    document.head.innerHTML = '';
+  });
+
+  it('replaces the served description in place, by its id, and takes it away from a page with none', () => {
+    const head = TestBed.inject(PageHead);
+    head.set({ title: 'Reactome', path: '/', describe: describeHome });
+    expect(structured()).toEqual([dataCatalogLd(ORIGIN, SITE_DESCRIPTION)]);
+    expect(document.head.querySelector('script#structured-data')).not.toBeNull();
+    head.set({ title: 'News · Reactome', path: '/about/news' });
+    expect(structured()).toEqual([]);
+    head.set({ title: 'Reactome', path: '/', describe: describeHome });
+    head.notFound('Page not found · Reactome');
+    expect(structured()).toEqual([]);
+  });
+
+  it('describes a pathway as the server does, and names the release once it is known', () => {
+    const head = TestBed.inject(PageHead);
+    head.set({ title: 'Apoptosis · Reactome', ...objectDescription(PATHWAY) });
+    const object = {
+      stId: 'R-HSA-109581',
+      displayName: 'Apoptosis',
+      schemaClass: 'Pathway',
+      speciesName: 'Homo sapiens',
+      summary: 'Apoptosis is a distinct form of cell death, described at length.',
+      citations: ['https://pubmed.ncbi.nlm.nih.gov/123/'],
+    };
+    expect(structured()).toEqual([datasetLd(ORIGIN, object)]);
+    release.set(98);
+    TestBed.tick();
+    expect(structured()).toEqual([datasetLd(ORIGIN, object, '98')]);
+    // A page moved on from is not described again when the release comes.
+    release.set(undefined);
+    TestBed.tick();
+    head.set({ title: 'News · Reactome', path: '/about/news' });
+    release.set(99);
+    TestBed.tick();
+    expect(structured()).toEqual([]);
+    // Nor one found missing.
+    release.set(undefined);
+    TestBed.tick();
+    head.set({ title: 'Apoptosis · Reactome', ...objectDescription(PATHWAY) });
+    head.notFound('Not found · Reactome');
+    release.set(100);
+    TestBed.tick();
+    expect(structured()).toEqual([]);
+  });
+
+  it('describes an object of no described kind with nothing', () => {
+    TestBed.inject(PageHead).set({
+      title: 'A reaction · Reactome',
+      ...objectDescription({ ...PATHWAY, schemaClass: 'Reaction' }),
+    });
+    expect(structured()).toEqual([]);
   });
 });

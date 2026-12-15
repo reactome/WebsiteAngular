@@ -13,7 +13,7 @@ import {
 import { DOCUMENT } from '@angular/common';
 import { CdkCopyToClipboard, Clipboard } from '@angular/cdk/clipboard';
 import { Title } from '@angular/platform-browser';
-import { PageHead } from '../../../utils/page-head';
+import { PageHead, objectDescription } from '../../../utils/page-head';
 import { pageTitle } from '../../../utils/page-title';
 import { cutAtWord, summaryOf } from '../../../utils/site-text';
 import { classifyFailure, type FailureClass } from '../../../utils/failure';
@@ -364,6 +364,8 @@ export class DetailComponent implements OnInit {
             title: pageTitle(data.stId ? `${data.displayName} (${data.stId})` : data.displayName),
             description: summary && cutAtWord(summary),
             path: `/content/detail/${encodeURIComponent(data.stId || id)}`,
+            // A pathway as a dataset, an entity as its kind (T019).
+            ...objectDescription(data),
           });
           this.dataState.selectedElement.set(data);
           this.keepStableAddress(id, data);

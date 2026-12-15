@@ -197,11 +197,17 @@ public site; 404 for non-pages.
       address wherever pages set their titles today (article, page, detail, search,
       the Pathway Browser's viewport). End-to-end test: navigate home → content page
       → pathway and read the head at each step; prove it fails without the service.
-- [ ] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
+- [x] T019 [US2] [after] Bioschemas JSON-LD (contracts/head.md): `DataCatalog`
       on the home page and `Dataset` on each pathway's detail page and Pathway
       Browser address, from T016. Unit test against the profiles' required and
       recommended fields; check three pages in a structured-data validator and record
-      the result here.
+      the result here. Also an entity's page (Protein, MolecularEntity,
+      BioChemEntity; Reactome's alone) and an article's (Article, by its byline or
+      Reactome), added 14 Dec. A pathway's `creator` is Reactome for now: the flat
+      query answer the server reads carries no authors, so `curatorsOf` (tested with
+      placeholder people) names nobody yet. **Pending deployment**: the validator
+      check of three pages needs a public address, so it waits for the merge and
+      beta; its result goes here then.
 - [ ] T020 [US2] [after] A pathway's own card picture (FR-011), from the source
       T014 decided: if that is a new size option on the render service, add it there
       with its tests and cache rule; then the head names it for pathways with a

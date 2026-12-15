@@ -45,10 +45,10 @@ in one place, read by both the server and the site:
 <meta property="og:image:height" content="630" />
 <meta property="og:image:alt" content="…" />
 <meta name="twitter:card" content="summary_large_image" />
-<script type="application/ld+json">
+<script type="application/ld+json" id="structured-data">
   …
 </script>
-<!-- home page and pathways only -->
+<!-- the home page, pathways, entities and articles only -->
 ```
 
 Twitter's own title, description and picture tags are not added: its cards read
@@ -70,9 +70,9 @@ Home page, `DataCatalog` (profile `0.3-RELEASE-2019_07_01`):
 
 ```json
 {
-  "@context": "https://schema.org",
+  "@context": ["https://schema.org", { "dct": "http://purl.org/dc/terms/" }],
   "@type": "DataCatalog",
-  "dct:conformsTo": "https://bioschemas.org/profiles/DataCatalog/0.3-RELEASE-2019_07_01",
+  "dct:conformsTo": { "@id": "https://bioschemas.org/profiles/DataCatalog/0.3-RELEASE-2019_07_01" },
   "@id": "ORIGIN/",
   "name": "Reactome",
   "description": "<the site's description>",
@@ -88,9 +88,9 @@ A pathway's page, `Dataset` (profile `1.0-RELEASE`):
 
 ```json
 {
-  "@context": "https://schema.org",
+  "@context": ["https://schema.org", { "dct": "http://purl.org/dc/terms/" }],
   "@type": "Dataset",
-  "dct:conformsTo": "https://bioschemas.org/profiles/Dataset/1.0-RELEASE",
+  "dct:conformsTo": { "@id": "https://bioschemas.org/profiles/Dataset/1.0-RELEASE" },
   "@id": "ORIGIN/content/detail/<stId>",
   "identifier": "<stId>",
   "name": "<displayName>",
@@ -98,17 +98,46 @@ A pathway's page, `Dataset` (profile `1.0-RELEASE`):
   "url": "ORIGIN/content/detail/<stId>",
   "keywords": ["pathway", "<species name>"],
   "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "isAccessibleForFree": true,
   "version": "<release number>",
   "isPartOf": { "@type": "DataCatalog", "@id": "ORIGIN/", "name": "Reactome" },
+  "includedInDataCatalog": { "@type": "DataCatalog", "@id": "ORIGIN/", "name": "Reactome" },
   "creator": { "@type": "Organization", "name": "Reactome" },
-  "citation": "<the pathway's literature references' DOIs or PubMed addresses, where it has any>"
+  "publisher": { "@type": "Organization", "name": "Reactome", "url": "ORIGIN/" },
+  "citation": ["<the pathway's literature references' DOIs or PubMed addresses, where it has any>"]
 }
 ```
 
-The `@context` also maps `dct` to `http://purl.org/dc/terms/`. A summary shorter
-than the profile's 50 characters is followed by the object's species and type
-("A pathway in Homo sapiens") so the field is still valid. Reactions and other
+The `@context` also maps `dct` to `http://purl.org/dc/terms/`, and the profile
+is named as an address (`@id`), as Bioschemas' validator reads it. A summary
+shorter than the profile's 50 characters is followed by the object's type and
+species ("A pathway in Homo sapiens, curated and peer-reviewed in Reactome.") so
+the field is still valid. `version` is the content service's database version,
+left out when it cannot say within the page's 1.5 s.
+
+**Curators** (decision of 14 Dec): a pathway names its curated authors as
+`creator` (`Person`, with the ORCID iD as `@id` where present) and its reviewers
+and editors as `contributor`, Reactome as `publisher`, from the edits of the
+content service's answer. The flat `/data/query/{id}` answer the server reads
+writes each edit without its authors, so today every pathway's `creator` is
+Reactome, and the site's head service names nobody either, so the two agree; the
+mapping is in `structured-data.ts` (`curatorsOf`), tested with placeholder people.
+
+**Entities and articles** (added 14 Dec): an entity's detail page is described
+as its kind, Reactome's alone: a protein (`EntityWithAccessionedSequence`) as
+Bioschemas `Protein` (0.11-RELEASE), a small molecule (`SimpleEntity`) as
+`MolecularEntity` (0.5-RELEASE), a complex as schema.org's `BioChemEntity` (no
+profile describes one), each with `identifier`, `name`, `description` (the rule
+above), `url`, `taxonomicRange` (its species) and `subjectOf` Reactome's
+catalogue. A news story or research spotlight is a schema.org `Article`:
+`headline`, `description`, `url`, `image` (the card), `datePublished` (its
+`date`, as written), `author` (its byline as a `Person`, or Reactome without one
+or with one naming Reactome) and `publisher` Reactome. Reactions and other
 objects get no structured description in this spec.
+
+The server writes it (`tools/site-head/head.ts`), and the site keeps it current
+as a reader moves around (`utils/page-head.ts`), in one element replaced in
+place by its id; both make it with `utils/structured-data.ts`.
 
 ## robots.txt
 

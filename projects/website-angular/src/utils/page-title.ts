@@ -1,7 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { Route, RouterStateSnapshot, TitleStrategy } from '@angular/router';
 
-import { PageHead } from './page-head';
+import { PageHead, describeHome } from './page-head';
 import { HOME_TITLE, pageTitle } from './site-text';
 
 // The title's words live in site-text.ts, which the server shares to title the
@@ -32,9 +32,11 @@ export class ReactomeTitleStrategy extends TitleStrategy {
     this.shown = leaf.routeConfig;
     if (!arrived) return;
     const own = this.buildTitle(snapshot);
+    const home = own === HOME_TITLE;
     this.head.set({
-      title: own === HOME_TITLE ? HOME_TITLE : pageTitle(own),
+      title: home ? HOME_TITLE : pageTitle(own),
       path: snapshot.url,
+      describe: home ? describeHome : undefined,
     });
   }
 }

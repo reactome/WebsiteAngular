@@ -101,6 +101,8 @@ export function siteSearchItems(contentRoot: string): SiteSearchIndexItem[] {
       excerpt,
       date: (frontmatter['date'] as string) || undefined,
       description: pageDescription(frontmatter, body),
+      ...(typeof frontmatter['author'] === 'string' &&
+        frontmatter['author'].trim() && { author: frontmatter['author'] }),
     });
   }
 

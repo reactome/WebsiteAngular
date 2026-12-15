@@ -152,6 +152,7 @@ export class ContentService {
           ...(typeof frontmatter['description'] === 'string' && {
             description: frontmatter['description'],
           }),
+          ...(typeof frontmatter['date'] === 'string' && { published: frontmatter['date'] }),
           // A research spotlight's short form, for the home page (#1365).
           ...(typeof frontmatter['summary'] === 'string' &&
             frontmatter['summary'].trim() && { summary: frontmatter['summary'] }),

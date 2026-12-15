@@ -137,6 +137,8 @@ export interface HeadParts {
   description?: string | undefined;
   canonical?: string | undefined;
   image?: Card | undefined;
+  /** The structured description (T019): the home page's, a pathway's, an article's, an entity's. */
+  jsonLd?: Record<string, unknown> | undefined;
   noindex: boolean;
   /** An address that is not a page: its title, noindex and description alone. */
   notFound: boolean;
@@ -146,7 +148,14 @@ export interface HeadParts {
 export type HeadTag =
   | { kind: 'title'; text: string }
   | { kind: 'meta'; attribute: 'name' | 'property'; key: string; content: string }
-  | { kind: 'canonical'; href: string };
+  | { kind: 'canonical'; href: string }
+  | { kind: 'json-ld'; data: Record<string, unknown> };
+
+/**
+ * The structured description's element's id: one per page, replaced in place
+ * as the reader moves around.
+ */
+export const STRUCTURED_DATA_ID = 'structured-data';
 
 /**
  * A page's head as the tags contracts/head.md lists, in order: what the server
@@ -173,5 +182,6 @@ export function headTags(head: HeadParts): HeadTag[] {
     meta('property', 'og:image:alt', head.image.alt);
   }
   meta('name', 'twitter:card', 'summary_large_image');
+  if (head.jsonLd) tags.push({ kind: 'json-ld', data: head.jsonLd });
   return tags;
 }
