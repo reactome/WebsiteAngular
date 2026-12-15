@@ -387,6 +387,26 @@ test.describe('Reaction page', () => {
   });
 });
 
+// A disease reaction's functional status, which the old browser showed and
+// this page did not (#1397): the entity that has it, and the status in words.
+test.describe('Disease reaction page', () => {
+  test.describe.configure({ timeout: 2 * 60 * 1000 });
+
+  test('shows the functional status of its disease entity', async ({ page }) => {
+    // Defective ABCA3 does not transport PC, PG from ER membrane to lamellar body
+    await page.goto('/content/detail/R-HSA-5683672');
+    const section = page.locator('.functional-status');
+    await expect(section).toContainText('ABCA3 mutants [lamellar body membrane]', {
+      timeout: BOOT,
+    });
+    await expect(section.getByRole('link', { name: /ABCA3 mutants/ })).toHaveAttribute(
+      'href',
+      /R-HSA-5683704$/
+    );
+    await expect(section).toContainText('loss of function via point mutation');
+  });
+});
+
 // One page, one renderer. The thumbnail used to come from the content service's
 // diagram exporter -- which reimplements the drawing server side -- while the
 // download buttons beside it went through the render service, so the picture on

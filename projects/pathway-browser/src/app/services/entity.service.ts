@@ -9,7 +9,14 @@ import { rxResource, toObservable } from '@angular/core/rxjs-interop';
 import { ParticipantService } from './participant.service';
 import { DataKeys, Labels } from '../constants/constants';
 import { fieldByName, isDefined, isRefEntity, isReferenceEntityStId } from './utils';
-import { entityInDepth, eventInDepth, otherForms, participatingPathways } from './content-reads';
+import {
+  entityInDepth,
+  eventInDepth,
+  functionalStatus,
+  otherForms,
+  participatingPathways,
+} from './content-reads';
+import type { FunctionalStatusRow } from '../details/tabs/description-tab/functional-status';
 
 /** A reference entity's fields the description panel lists, labelled, the empty left out. */
 export function transformedExternalRef(refEntity: ReferenceEntity | undefined) {
@@ -86,6 +93,11 @@ export class EntityService {
    */
   getParticipatingPathways(stId: string, taxId: string): Observable<Pathway[]> {
     return participatingPathways(this.http, stId, taxId);
+  }
+
+  /** A disease event's functional status, with its entity and status terms (#1397). */
+  getFunctionalStatus(dbId: number): Observable<FunctionalStatusRow | null> {
+    return functionalStatus(this.http, dbId);
   }
 
   getEntityInDepth<E extends object>(id: string | number, depth: number): Observable<E | null> {

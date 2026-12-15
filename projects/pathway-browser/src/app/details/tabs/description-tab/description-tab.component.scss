@@ -310,6 +310,14 @@
   width: 100%;
 }
 
+// One functional status: its entity over its status, the next a little apart.
+.functional-status-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
 /* Multiple persons in a authorship row */
 .flex-column {
   flex-direction: column;

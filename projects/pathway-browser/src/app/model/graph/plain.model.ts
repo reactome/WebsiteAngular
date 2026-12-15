@@ -17,3 +17,6 @@ export type PlainPathway = Graph.AnyPathway<number>;
 
 /** A reference entity, plain (/data/participants/{id}/referenceEntities). */
 export type PlainReferenceEntity = Graph.ReferenceEntity<number>;
+
+/** A disease event's entity functional status, plain (/data/query/{id}). */
+export type PlainEntityFunctionalStatus = Graph.EntityFunctionalStatus<number>;

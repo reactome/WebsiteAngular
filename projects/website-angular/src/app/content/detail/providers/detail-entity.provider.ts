@@ -10,11 +10,13 @@ import {
 import {
   entityInDepth,
   eventInDepth,
+  functionalStatus,
   otherForms,
   participatingPathways,
 } from '../../../../../../pathway-browser/src/app/services/content-reads';
 import { PhysicalEntity } from '../../../../../../pathway-browser/src/app/model/graph/physical-entity/physical-entity.model';
 import { Pathway } from '../../../../../../pathway-browser/src/app/model/graph/event/pathway.model';
+import type { FunctionalStatusRow } from '../../../../../../pathway-browser/src/app/details/tabs/description-tab/functional-status';
 import { ReferenceEntity } from '../../../../../../pathway-browser/src/app/model/graph/reference-entity/reference-entity.model';
 
 @Injectable()
@@ -54,6 +56,10 @@ export class DetailEntityService implements Partial<EntityService> {
 
   getEventInDepth<E extends object>(id: string | number, depth: number): Observable<E> {
     return eventInDepth<E>(this.http, id, depth);
+  }
+
+  getFunctionalStatus(dbId: number): Observable<FunctionalStatusRow | null> {
+    return functionalStatus(this.http, dbId);
   }
 
   getGroupedData<T, K = string>(data: T[], getKey: (item: T) => K): Map<K, T[]> {

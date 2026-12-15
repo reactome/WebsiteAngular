@@ -14,6 +14,11 @@ import type { PhysicalEntity } from '../model/graph/physical-entity/physical-ent
 import type { CustomInteraction } from '../interactors/model/interactor.model';
 import { flattenJsog, type JsogObject } from '../utils/JSOGDeserializer';
 import { isReferenceEntityStId } from './utils';
+import type { PlainGraphObject } from '../model/graph/plain.model';
+import {
+  functionalStatusRow,
+  type FunctionalStatusRow,
+} from '../details/tabs/description-tab/functional-status';
 
 export interface EnhancedOptions {
   fetchIncomingRelationships: boolean;
@@ -124,4 +129,21 @@ export function customInteractorsByAcc(
   return http.get<CustomInteraction[]>(
     `${CONTENT_SERVICE}/interactors/static/molecule/enhanced/${acc}/details`
   );
+}
+
+/**
+ * A disease event's functional status, with its entity and status terms
+ * (#1397); null for an id that names anything else.
+ */
+export function functionalStatus(
+  http: HttpClient,
+  dbId: number
+): Observable<FunctionalStatusRow | null> {
+  return http
+    .get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${dbId}`)
+    .pipe(
+      map((answer) =>
+        answer.schemaClass === 'EntityFunctionalStatus' ? functionalStatusRow(answer) : null
+      )
+    );
 }

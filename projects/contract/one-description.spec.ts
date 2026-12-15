@@ -196,6 +196,7 @@ const READER_ALIASES = [
   // An event's participants (T025f): the molecules tab's view of a reference entity.
   'Molecule',
   'TreeMolecule',
+  'PlainEntityFunctionalStatus',
   'PlainEvent',
   'PlainGraphObject',
   'PlainPathway',
