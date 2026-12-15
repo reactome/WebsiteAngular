@@ -13,4 +13,13 @@
       </mat-list-option>
     }
   </mat-selection-list>
+  @if (failedSpecies(); as species) {
+    <app-state-message
+      class="species-failed"
+      situation="part-failed"
+      [part]="'the pathways in ' + species.displayName"
+      [offerRetry]="true"
+      (retry)="onSpeciesChange(species)"
+    />
+  }
 </div>

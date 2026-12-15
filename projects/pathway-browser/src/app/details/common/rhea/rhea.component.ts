@@ -154,39 +154,9 @@ export class RheaComponent {
 
   readonly rheaResources = computed(() => this._rheaResources.value());
 
-  //todo: custom layout, remove it when dropping this layout
-
-  // _structureSVGs = rxResource({
-  //   params: () => this.rheaResources() || [],
-  //   stream: (params) => {
-  //     const rheas = params.params;
-  //
-  //     return forkJoin((
-  //       rheas.map(rhea => {
-  //
-  //         // Id and URL when not using widget for participants
-  //         // const id =  participant.idprefix ==='chebi' ? participant.id : participant.reactivePart[0].id;
-  //         // https://www.rhea-db.org/chebi/${participant.id}
-  //
-  //         const id = rhea.id;
-  //         return this.http.get(`https://www.rhea-db.org/rhea/${id}/svg`, {responseType: 'text'}).pipe(
-  //           map(result => [rhea.id, result] as unknown as [string, string | undefined]),
-  //           //  catchError(() => of([rhea.id, undefined] as [string, undefined])) // fallback if error
-  //         )
-  //       })
-  //     )).pipe(
-  //       map(entries => new Map(entries)) // Transform to Map [id, result] from tuple arrays
-  //     )
-  //   }
-  // })
-
   readonly allParticipantStructures = computed(() => {
     return this.rheaResources()?.flatMap((rheaJson) => rheaJson.participants);
   });
-
-  //todo: custom layout, remove it when dropping this layout
-
-  // structuredSVGs = computed(() => this._structureSVGs.value() || new Map<string, string | undefined>());
 
   //todo: custom layout, remove it when dropping this layout
 

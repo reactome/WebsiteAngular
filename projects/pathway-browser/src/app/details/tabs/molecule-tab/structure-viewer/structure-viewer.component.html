@@ -51,8 +51,18 @@
         </div>
       }
 
-      @if (chebiStructureSVGData.value() && isChemical()) {
-        <div class="chebi-background" [innerHTML]="chebiStructureSVGData.value()! | safe: 'html' : true"></div>
+      @if (isChemical()) {
+        @if (chebiSvg(); as svg) {
+          <div class="chebi-background" [innerHTML]="svg | safe: 'html' : true"></div>
+        } @else if (chebiFailed()) {
+          <!-- ChEBI could not be asked: not a molecule without a structure (#321). -->
+          <app-state-message
+            situation="part-failed"
+            part="the structure"
+            [offerRetry]="true"
+            (retry)="chebiStructureSVGData.reload()"
+          />
+        }
       }
     </div>
   </div>
