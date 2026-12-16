@@ -1,9 +1,15 @@
-/** The editorial calendar's published sheet, and how its tabs are read. */
-export interface EditorialEntry {
-  pathway: string;
-  curator: string;
-  author: string;
-  reviewer: string;
+/**
+ * The editorial calendar's published sheet, and how its tabs are read.
+ *
+ * The page shows each tab exactly as curators wrote it (#1420): its own column
+ * titles from its first row, every cell as written, blank cells blank, rows in
+ * the sheet's order. Nothing is filled in, renamed or sorted here.
+ */
+
+/** One tab: its column titles and its rows, each a cell per column. */
+export interface SheetTable {
+  headers: string[];
+  rows: string[][];
 }
 
 const SPREADSHEET_BASE =
@@ -14,51 +20,48 @@ const SPREADSHEET_BASE =
 export const CURRENT_CSV = `${SPREADSHEET_BASE}?gid=6&single=true&output=csv`;
 export const PIPELINE_CSV = `${SPREADSHEET_BASE}?gid=5&single=true&output=csv`;
 
-export function parseEditorialCsv(csv: string): EditorialEntry[] {
-  const lines = csv.trim().split('\n');
-  const entries: EditorialEntry[] = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCsvLine(lines[i] ?? '');
-    if (cols.length < 3) continue;
-
-    const pathway = cols[0]?.trim();
-    if (!pathway) continue;
-
-    entries.push({
-      pathway,
-      curator: cols[1]?.trim() || '',
-      author: cols[2]?.trim() || '',
-      reviewer: cols[3]?.trim() || '',
-    });
-  }
-
-  // In the sheet's own order, as the sheet the old site embedded showed it:
-  // curators order it, and an alphabetical sort made the two differ.
-  return entries;
+/**
+ * A tab's CSV as a table. Rows with no text in any cell are left out (the
+ * sheet's spacer rows); every other row is kept, padded to the header's width.
+ */
+export function parseSheetCsv(csv: string): SheetTable {
+  const [headers = [], ...body] = csvRows(csv).map((row) => row.map((cell) => cell.trim()));
+  const width = headers.length;
+  const rows = body
+    .filter((row) => row.some((cell) => cell !== ''))
+    .map((row) => Array.from({ length: Math.max(width, row.length) }, (_, i) => row[i] ?? ''));
+  return { headers, rows };
 }
 
-function parseCsvLine(line: string): string[] {
-  const result: string[] = [];
-  let current = '';
-  let inQuotes = false;
-
-  for (let i = 0; i < line.length; i++) {
-    const char = line[i];
-    if (char === '"') {
-      if (inQuotes && i + 1 < line.length && line[i + 1] === '"') {
-        current += '"';
+/** RFC 4180 rows: quoted cells may hold commas, doubled quotes and line breaks. */
+function csvRows(csv: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < csv.length; i++) {
+    const char = csv[i];
+    if (quoted) {
+      if (char === '"' && csv[i + 1] === '"') {
+        cell += '"';
         i++;
-      } else {
-        inQuotes = !inQuotes;
-      }
-    } else if (char === ',' && !inQuotes) {
-      result.push(current);
-      current = '';
-    } else {
-      current += char;
-    }
+      } else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (char === '\n' || char === '\r') {
+      if (char === '\r' && csv[i + 1] === '\n') i++;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += char;
   }
-  result.push(current);
-  return result;
+  if (cell !== '' || row.length) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows;
 }

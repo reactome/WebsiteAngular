@@ -19,78 +19,44 @@
     }
 
     @if (!loading && !failure) {
-      <section class="table-section">
-        <h2 class="section-title">
-          <span aria-hidden="true" class="section-icon material-symbols-rounded">edit_note</span>
-          Current Release
-          <span class="count">{{ currentEntries.length }}</span>
-        </h2>
-        <!-- Focusable, so a keyboard can scroll it sideways on a phone (spec 038, T011). -->
-        <div class="table-wrapper" tabindex="0" role="region" aria-label="Current release">
-          <table>
-            <thead>
-              <tr>
-                <th>Pathway</th>
-                <th>Curator</th>
-                <th>Author</th>
-                <th>Reviewer</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (entry of currentEntries; track entry.pathway) {
+      <!-- Each table shows its tab exactly as the sheet holds it: its own
+           column titles, every cell as written, blank cells blank (#1420). -->
+      @for (
+        section of [
+          { title: 'Current Release', icon: 'edit_note', table: current },
+          { title: 'Next Release', icon: 'schedule', table: next },
+        ];
+        track section.title
+      ) {
+        <section class="table-section">
+          <h2 class="section-title">
+            <span aria-hidden="true" class="section-icon material-symbols-rounded">{{ section.icon }}</span>
+            {{ section.title }}
+            <span class="count">{{ section.table.rows.length }}</span>
+          </h2>
+          <!-- Focusable, so a keyboard can scroll it sideways on a phone (spec 038, T011). -->
+          <div class="table-wrapper" tabindex="0" role="region" [attr.aria-label]="section.title">
+            <table>
+              <thead>
                 <tr>
-                  <td class="pathway-name">{{ entry.pathway }}</td>
-                  <td>{{ entry.curator }}</td>
-                  <td>{{ entry.author }}</td>
-                  <td>
-                    @if (entry.reviewer) {
-                      {{ entry.reviewer }}
-                    } @else {
-                      <span class="tbd">TBD</span>
-                    }
-                  </td>
+                  @for (header of section.table.headers; track $index) {
+                    <th>{{ header }}</th>
+                  }
                 </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section class="table-section">
-        <h2 class="section-title">
-          <span aria-hidden="true" class="section-icon material-symbols-rounded">schedule</span>
-          Next Release
-          <span class="count">{{ pipelineEntries.length }}</span>
-        </h2>
-        <div class="table-wrapper" tabindex="0" role="region" aria-label="Next release">
-          <table>
-            <thead>
-              <tr>
-                <th>Pathway</th>
-                <th>Curator</th>
-                <th>Author</th>
-                <th>Reviewer</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (entry of pipelineEntries; track entry.pathway) {
-                <tr>
-                  <td class="pathway-name">{{ entry.pathway }}</td>
-                  <td>{{ entry.curator }}</td>
-                  <td>{{ entry.author }}</td>
-                  <td>
-                    @if (entry.reviewer && entry.reviewer !== 'TBD') {
-                      {{ entry.reviewer }}
-                    } @else {
-                      <span class="tbd">TBD</span>
+              </thead>
+              <tbody>
+                @for (row of section.table.rows; track $index) {
+                  <tr>
+                    @for (cell of row; track $index; let first = $first) {
+                      <td [class.pathway-name]="first">{{ cell }}</td>
                     }
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      </section>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        </section>
+      }
     }
   </article>
 </app-page-layout>

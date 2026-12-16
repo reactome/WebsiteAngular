@@ -6,7 +6,7 @@ import { forkJoin } from 'rxjs';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { classifyThirdPartyFailure, type FailureClass } from '../../../utils/failure';
 
-import { CURRENT_CSV, EditorialEntry, PIPELINE_CSV, parseEditorialCsv } from './editorial-sheet';
+import { CURRENT_CSV, PIPELINE_CSV, parseSheetCsv, type SheetTable } from './editorial-sheet';
 
 @Component({
   selector: 'app-editorial-calendar',
@@ -20,8 +20,8 @@ export class EditorialCalendarComponent implements OnInit {
   // nothing notices them changing without being told.
   private cdr = inject(ChangeDetectorRef);
 
-  currentEntries: EditorialEntry[] = [];
-  pipelineEntries: EditorialEntry[] = [];
+  current: SheetTable = { headers: [], rows: [] };
+  next: SheetTable = { headers: [], rows: [] };
   loading = true;
   /** Why the calendar could not be read; the sheets are a third party's. */
   failure: FailureClass | undefined;
@@ -39,8 +39,8 @@ export class EditorialCalendarComponent implements OnInit {
       pipeline: this.http.get(PIPELINE_CSV, { responseType: 'text' }),
     }).subscribe({
       next: ({ current, pipeline }) => {
-        this.currentEntries = parseEditorialCsv(current);
-        this.pipelineEntries = parseEditorialCsv(pipeline);
+        this.current = parseSheetCsv(current);
+        this.next = parseSheetCsv(pipeline);
         this.loading = false;
         this.cdr.markForCheck();
       },
