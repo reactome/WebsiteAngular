@@ -24,6 +24,10 @@
 // D5): a redirect is followed only to DOWNLOAD_SITE (https://download.reactome.org
 // unless set), and the file it gives is checked as one served would be.
 //
+// React-to-Me, the chat, is checked on every target: its guest app's page (or
+// the human check's, where a reader without its cookie is sent), and its
+// status, which must name the release's embeddings, holding documents.
+//
 // An answer that is the edge's page rather than the site's (edge-block.ts)
 // fails its check saying so, rather than whatever the check expected. Exits 1
 // naming each failed check, 2 on a usage error. Run from the commit's checkout:
@@ -321,6 +325,84 @@ async function gsaCalls(): Promise<void> {
     throw new Failed('the imported result gave no token');
 }
 
+/** React-to-Me's guest app, which needs no account. */
+const CHAT = '/chat/guest/';
+/** The chat's status (reactome_chatbot spec 016 T032): the embeddings it answers from. */
+const CHAT_STATUS = `${CHAT}api/status`;
+
+/**
+ * The chat's page: its own, not the site's shell (which answers any address
+ * the routes do not send elsewhere). A reader without the human check's cookie
+ * is redirected to the check's page, which is the chat's too, so one redirect
+ * within the chat is followed.
+ */
+async function chatPage(): Promise<void> {
+  let path = CHAT;
+  const first = await ask(path);
+  if ([301, 302, 303, 307, 308].includes(first.status)) {
+    const to = new URL(first.headers['location'] ?? '', new URL(path, base));
+    if (to.hostname !== base.hostname || !to.pathname.startsWith(CHAT))
+      throw new Failed(`${CHAT} redirects to ${to.href}, outside the chat`);
+    path = to.pathname + to.search;
+  }
+  const answer = await ok(path);
+  const type = answer.headers['content-type'] ?? '';
+  if (!type.startsWith('text/html'))
+    throw new Failed(`${path} is not a page (${type || 'no type'})`);
+  if (answer.body.toString('utf8').includes('<app-root'))
+    throw new Failed(`${path} is the site's page, not the chat's`);
+}
+
+/**
+ * The embeddings the chat answers from: the release's, holding documents. The
+ * status answers 503 when its reactome bundle is unusable, saying why in the
+ * bundle's entry; a chat image older than the status answers its own page for
+ * the address (or 404), not JSON. The User Guide's bundle may be an older
+ * release's, as the guide is not rebuilt every release, so only its error is
+ * checked.
+ */
+async function chatEmbeddings(): Promise<void> {
+  const answer = await ask(CHAT_STATUS);
+  const body = answer.body.toString('utf8');
+  const block = edgeBlock({ ...answer, body });
+  if (block) throw new Failed(blockedMessage(new URL(CHAT_STATUS, base).href, block));
+  const old = 'a chat image without its status address';
+  if (answer.status === 404) throw new Failed(`${CHAT_STATUS} answered 404: ${old}`);
+  if (answer.status !== 200 && answer.status !== 503)
+    throw new Failed(`${CHAT_STATUS} answered ${answer.status}`);
+  let status: unknown;
+  try {
+    status = JSON.parse(body) as unknown;
+  } catch {
+    throw new Failed(`${CHAT_STATUS} answered ${answer.status} without JSON: ${old}`);
+  }
+  const embeddings = isRecord(status) ? status['embeddings'] : undefined;
+  const bundle = (name: string) => (isRecord(embeddings) ? embeddings[name] : undefined);
+  const reactome = bundle('reactome');
+  const error = isRecord(reactome) ? reactome['error'] : undefined;
+  const documents = isRecord(reactome) ? reactome['documents'] : undefined;
+  const empty = typeof documents !== 'number' || documents < 1;
+  if (answer.status === 503) {
+    const why = !isRecord(reactome)
+      ? 'no reactome bundle'
+      : typeof error === 'string'
+        ? `reactome bundle ${error}`
+        : empty
+          ? 'reactome bundle empty'
+          : 'no reason given';
+    throw new Failed(`the chat's status answered 503: ${why}`);
+  }
+  if (!isRecord(reactome)) throw new Failed("the chat's status names no reactome bundle");
+  if (typeof error === 'string') throw new Failed(`the chat's reactome bundle reports "${error}"`);
+  const served = reactome['release'];
+  if (served !== Number(release))
+    throw new Failed(`the chat serves release ${String(served)}'s embeddings, not ${release}`);
+  if (empty) throw new Failed("the chat's reactome embeddings hold no documents");
+  const guide = bundle('userguide');
+  if (isRecord(guide) && typeof guide['error'] === 'string')
+    throw new Failed(`the chat's userguide bundle reports "${guide['error']}"`);
+}
+
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 
 const CHECKS: [string, () => Promise<void>][] = [
@@ -390,6 +472,12 @@ const CHECKS: [string, () => Promise<void>][] = [
         );
     },
   ],
+  // Every target runs the chat: production's, the release server's and dev's
+  // nginx each route /chat/ to it (dev's is the host's, shared with beta). The
+  // chat's own switch to a release's embeddings (reactome_chatbot spec 016)
+  // must come before the site's on each server, or this fails.
+  ['React-to-Me, the chat', chatPage],
+  ['React-to-Me’s embeddings', chatEmbeddings],
   ...(target === 'dev'
     ? [['ReactomeGSA’s calls, as its workers send them', gsaCalls] satisfies [string, unknown]]
     : []),

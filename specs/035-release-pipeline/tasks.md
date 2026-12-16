@@ -195,6 +195,7 @@ allow.
 - [ ] T069 [server] Rehearse quickstart §8 and §9: the checks job for a release (its record passed, in S3 and on the run's page); the move job with that record to the first pause, both servers staged, nothing serving changed; a pause left to time out (nothing more moves); a run with a record for another commit refused at Check; then dev switched and checked at the first play, and the run aborted at the second pause, production's `status` unchanged (SC-002, SC-008, SC-009). Replaces T034.
 - [ ] T070 [server] Release day: the release checks job (record passed); the move job, `ACTION=release`, with the record's commit; the release tag made before the second play; production switched, checked and cleaned up; the snapshot pair listed; the edge cache purged and warmed (quickstart §9). Replaces T048.
 - [ ] T071 [US8] The middle set in the pipeline (split from T061; research R17, FR-035): `release-checks.sh middle` (the smoke tests, then `--grep @middle` in the release project); the middle record written (T056) and put in S3 after each middle set; the middle set in the move pipeline after dev's smoke tests (before the second pause) and after production's; `ACTION=middle-dev` and `ACTION=middle-production` running it alone (`check-release.sh` and the Jenkinsfile spec's actions table taking the two new actions, which run no Check). Seen failing: the Jenkinsfile spec with dev's middle set after the second pause; `release-checks.sh middle` selecting a test without the tag.
+- [ ] T072 [US7] [US8] React-to-Me in the smoke tests (added 2026-12-16): the release checks confirm the chat works as far as automation can, and serves the release's embeddings. `tools/release-check/smoke.ts` gains two checks on every target (production's, the release server's and dev's nginx each route `/chat/` to a chat; dev's is the host's, shared with beta): `/chat/guest/` answers the chat's own page, following one redirect within the chat (a reader without the human check's cookie is sent to the check's page), and not the site's shell; and `/chat/guest/api/status` (reactome_chatbot spec 016 T032, public, no human check) names the `reactome` bundle at the smoke run's release, holding documents, and a `userguide` bundle, if any, without an error (its release may be older). A 503 says the chat's own reason; a 404, or a page in place of JSON (what a chat image older than the status answers), says the image lacks the status address. Since the smoke tests also open the middle set (T061, T071), a chat not yet switched to the release's bundle on a server (reactome_chatbot spec 016 T014, T015) fails that server's checks: the chat's switch comes first. `RELEASE-TESTING.md` gains the auto row `#check-chat-embeddings` and the human row and checklist item `#check-chat-answer`: a person passes the human check as a guest and asks about something new in the release. `e2e/release/` gains nothing: the release suite runs where the smoke tests do, and a browser adds no check of the status. Seen failing, each against the stub with `smoke.ts` mutated from a kept copy: a passing chat (its redirect not followed; the checks left out), another release's bundle (the comparison removed), no documents (the count unchecked), a 503 (read as a 200), no status address (the 404 unexplained), the User Guide's error (unchecked), the site's shell at `/chat/` (accepted).
 
 ---
 
@@ -220,6 +221,8 @@ allow.
   (after T059, T062), then T064 last of the code tasks. T055 before T054 is merged (its root
   is the one T054 commits). T065 any time; T066 before T063 is rehearsed; T067 after T057;
   T068 after T057; T069 after T055, T057–T063, T066–T068; T070 after T069, T045–T047.
+  T072 any time; its checks pass on a server only once that server's chat runs an image
+  with the status address and has switched to the release's bundle.
 
 ## Parallel opportunities
 
@@ -250,4 +253,4 @@ Marked [server]: T011, T012, T017, T018, T030, T033, T034, T038, T045, T046, T04
 The amendment of 2026-12-12 adds 19 (T052–T070): 12 in this repository (T052–T054,
 T056–T064), [server] T055, T067, T068, T069, T070 (5), [owner] T065, T066 (2); and
 supersedes T033, T034 and T048 (marked, not done as written) and parts of T029, T041, T042,
-T043, T049 and T050. T071 was split from T061 (2026-12-12), in this repository.
+T043, T049 and T050. T071 was split from T061 (2026-12-12), in this repository. T072 was added on 2026-12-16, in this repository.
