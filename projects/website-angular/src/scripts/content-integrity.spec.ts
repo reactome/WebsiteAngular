@@ -51,6 +51,28 @@ describe('authored content', () => {
     expect(found).toEqual([]);
   });
 
+  // #1414: the Events page still called a November 2025 meeting "Upcoming" a
+  // year later. Its years run newest first, and only the current year (or a
+  // later one) may have an "Upcoming" heading.
+  it('lists events newest year first, with nothing upcoming in a past year', () => {
+    const body = parseFrontmatter(
+      fs.readFileSync(path.join(CONTENT, 'community/events.mdx'), 'utf8')
+    ).body;
+    const years: number[] = [];
+    const staleUpcoming: number[] = [];
+    for (const line of body.split('\n')) {
+      const year = /^##\s+(\d{4})\s*$/.exec(line);
+      if (year) years.push(Number(year[1]));
+      else if (/^##\s+Upcoming/i.test(line) && years.length > 0) {
+        const under = years[years.length - 1];
+        if (under !== undefined && under < new Date().getFullYear()) staleUpcoming.push(under);
+      }
+    }
+    expect(years.length).toBeGreaterThan(1);
+    expect(years).toEqual([...years].sort((a, b) => b - a));
+    expect(staleUpcoming).toEqual([]);
+  });
+
   // Each listing -- news, spotlights -- shows every article once.
   for (const listing of ['about/news', 'content/reactome-research-spotlight']) {
     it(`lists each article in ${listing} once`, () => {
