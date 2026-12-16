@@ -73,6 +73,15 @@ describe('authored content', () => {
     expect(staleUpcoming).toEqual([]);
   });
 
+  // #1433: the Cytomics guide sent readers to "the Structure tab", which the
+  // Pathway Browser no longer has: structures are in the Details tab.
+  it('sends no reader to a Structure tab', () => {
+    const found = files
+      .filter((file) => /\bthe structures? tab\b/i.test(fs.readFileSync(file, 'utf8')))
+      .map((file) => path.relative(CONTENT, file));
+    expect(found).toEqual([]);
+  });
+
   // Each listing -- news, spotlights -- shows every article once.
   for (const listing of ['about/news', 'content/reactome-research-spotlight']) {
     it(`lists each article in ${listing} once`, () => {
