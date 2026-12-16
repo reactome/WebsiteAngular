@@ -84,6 +84,9 @@ export async function renderedOutsideLinks(
   hrefs: readonly string[]
 ): Promise<{ url: string; where: string }[]> {
   const found: { url: string; where: string }[] = [];
+  // The menu and the footer are on every page: their links are read from the
+  // first page only, or each would be reported as found on every page.
+  let chrome = true;
   for (const href of hrefs) {
     await page.goto(href, { waitUntil: 'domcontentloaded' });
     await page
@@ -97,13 +100,20 @@ export async function renderedOutsideLinks(
       .catch(() => undefined);
     // Cards and lists can fill in after the first text, from a request.
     await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
-    const urls = await page.evaluate(() => [
-      ...new Set(
-        [...document.querySelectorAll('a[href]')]
-          .map((anchor) => (anchor as HTMLAnchorElement).href)
-          .filter((url) => /^https?:\/\//i.test(url) && new URL(url).origin !== location.origin)
-      ),
-    ]);
+    const urls = await page.evaluate(
+      (withChrome) => [
+        ...new Set(
+          [...document.querySelectorAll('a[href]')]
+            .filter(
+              (anchor) => withChrome || !anchor.closest('app-navigation-bar, app-copyright-footer')
+            )
+            .map((anchor) => (anchor as HTMLAnchorElement).href)
+            .filter((url) => /^https?:\/\//i.test(url) && new URL(url).origin !== location.origin)
+        ),
+      ],
+      chrome
+    );
+    chrome = false;
     for (const url of urls) found.push({ url, where: `rendered on ${href}` });
   }
   return found;
