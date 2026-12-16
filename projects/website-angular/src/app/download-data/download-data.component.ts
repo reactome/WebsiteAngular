@@ -24,7 +24,6 @@ import {
   PPI_MITAB_DOWNLOADS,
   PPI_TAB_DOWNLOADS,
   FUNCTIONAL_INTERACTIONS,
-  CURATOR_TOOL,
   TEXTBOOK,
   INFO_PANELS,
   buildUrl,
@@ -83,7 +82,6 @@ export class DownloadDataComponent implements OnInit, OnDestroy {
   readonly ppiMitabDownloads = PPI_MITAB_DOWNLOADS;
   readonly ppiTabDownloads = PPI_TAB_DOWNLOADS;
   readonly functionalInteractions = FUNCTIONAL_INTERACTIONS;
-  readonly curatorTool = CURATOR_TOOL;
   readonly textbook = TEXTBOOK;
   readonly infoPanels = INFO_PANELS;
 

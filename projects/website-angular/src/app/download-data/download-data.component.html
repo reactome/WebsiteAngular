@@ -454,27 +454,6 @@
           </div>
         </section>
 
-        <!-- Curator Tool -->
-        <section id="curator-tool" class="section">
-          <h2 class="section-title">
-            <span aria-hidden="true" class="material-symbols-rounded">build</span>
-            Curator Tool
-          </h2>
-          <div class="download-list">
-            @for (installer of curatorTool.installers; track installer.label) {
-              <a class="download-item" [href]="installer.url" target="_blank" rel="noopener">
-                <span aria-hidden="true" class="material-symbols-rounded dl-icon">download</span>
-                <div class="dl-info">
-                  <span class="dl-label">{{ curatorTool.label }} &mdash; {{ installer.label }}</span>
-                  <span class="dl-desc"
-                    >{{ curatorTool.version }} ({{ curatorTool.date }}) &mdash; {{ curatorTool.description }}</span
-                  >
-                </div>
-              </a>
-            }
-          </div>
-        </section>
-
         <!-- Textbook -->
         <section id="textbook" class="section">
           <h2 class="section-title">
