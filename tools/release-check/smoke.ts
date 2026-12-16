@@ -19,6 +19,11 @@
 // origin may present a certificate only the edge trusts, so certificates are
 // not checked then -- and only then: against the public name they always are.
 //
+// /download/ may answer the file itself (production proxies the download
+// site) or redirect to the download site (the release server does, specs/032
+// D5): a redirect is followed only to DOWNLOAD_SITE (https://download.reactome.org
+// unless set), and the file it gives is checked as one served would be.
+//
 // An answer that is the edge's page rather than the site's (edge-block.ts)
 // fails its check saying so, rather than whatever the check expected. Exits 1
 // naming each failed check, 2 on a usage error. Run from the commit's checkout:
@@ -39,6 +44,8 @@ const run = AbortSignal.timeout(RUN_MS);
 const PATHWAY = 'R-HSA-109581';
 /** A file of the download site's that every release writes anew. */
 const DOWNLOAD_FILE = 'ReactomePathways.txt';
+/** Where /download/ may redirect: the download site, and nowhere else. */
+const DOWNLOAD_SITE = new URL(process.env['DOWNLOAD_SITE'] || 'https://download.reactome.org');
 const EXAMPLES = join(
   import.meta.dirname,
   '../../projects/pathway-browser/src/assets/data/analysis-examples'
@@ -204,6 +211,33 @@ async function ok(path: string, init?: Parameters<typeof ask>[1]): Promise<Answe
 
 const text = async (path: string) => (await ok(path)).body.toString('utf8').trim();
 
+/**
+ * A file under /download/: answered by the site, or by the download site it
+ * redirects to (the release server's way, specs/032 D5). A redirect anywhere
+ * else, or one whose file is not there, fails.
+ */
+async function downloaded(path: string): Promise<Buffer> {
+  const answer = await ask(path);
+  const block = edgeBlock({ ...answer, body: answer.body.toString('utf8') });
+  if (block) throw new Failed(blockedMessage(new URL(path, base).href, block));
+  if (answer.status === 200) return answer.body;
+  if (![301, 302, 303, 307, 308].includes(answer.status))
+    throw new Failed(`${path} answered ${answer.status}`);
+  const location = answer.headers['location'];
+  if (!location) throw new Failed(`${path} answered ${answer.status} with no Location`);
+  const to = new URL(location, new URL(path, base));
+  if (to.origin !== DOWNLOAD_SITE.origin)
+    throw new Failed(`${path} redirects to ${to.origin}, not the download site`);
+  const file = await fetch(to, {
+    redirect: 'manual',
+    headers: { 'User-Agent': 'reactome-release-smoke' },
+    signal: AbortSignal.any([run, AbortSignal.timeout(REQUEST_MS)]),
+  });
+  if (file.status !== 200)
+    throw new Failed(`${path} redirects to ${to.href}, which answered ${file.status}`);
+  return Buffer.from(await file.arrayBuffer());
+}
+
 async function json(path: string, init?: Parameters<typeof ask>[1]): Promise<unknown> {
   const body = (await ok(path, init)).body.toString('utf8');
   try {
@@ -346,8 +380,8 @@ const CHECKS: [string, () => Promise<void>][] = [
   [
     'download current',
     async () => {
-      const current = await ok(`/download/current/${DOWNLOAD_FILE}`);
-      const numbered = await ok(`/download/${release}/${DOWNLOAD_FILE}`);
+      const current = { body: await downloaded(`/download/current/${DOWNLOAD_FILE}`) };
+      const numbered = { body: await downloaded(`/download/${release}/${DOWNLOAD_FILE}`) };
       if (numbered.body.length === 0)
         throw new Failed(`/download/${release}/${DOWNLOAD_FILE} is empty`);
       if (sha256(current.body) !== sha256(numbered.body))

@@ -32,6 +32,12 @@ interface Site {
   slow: boolean;
   /** ReactomeGSA's paths refused to a Python client's user agent, as the automation rule would. */
   gsaBlocked: boolean;
+  /**
+   * Where /download/ redirects, as the release server's nginx does, or null to
+   * answer the files itself as production's proxy does: `local` for the
+   * stand-in download site (this server at 127.0.0.1), or any other origin.
+   */
+  downloadRedirect: string | null;
 }
 const RIGHT: Site = {
   contentRelease: '99',
@@ -44,6 +50,7 @@ const RIGHT: Site = {
   interactors: true,
   slow: false,
   gsaBlocked: false,
+  downloadRedirect: null,
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
@@ -57,7 +64,22 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     res.writeHead(status, { 'Content-Type': type });
     res.end(body);
   };
+  // The stand-in download site, asked by its address: the release's folder.
+  // The stand-in download site, asked by its address: the staged release's
+  // folder, which /download/current/ names, and the release's own.
+  if (req.headers.host?.split(':')[0] === '127.0.0.1') {
+    if (path === '/staged/ReactomePathways.txt') return send(200, site.current);
+    if (path === '/99/ReactomePathways.txt') return send(200, RIGHT.current);
+  }
   if (req.headers.host?.split(':')[0] !== NAME) return send(421, 'not this name');
+  if (site.downloadRedirect !== null && path.startsWith('/download/')) {
+    const origin =
+      site.downloadRedirect === 'local' ? `http://127.0.0.1:${port}` : site.downloadRedirect;
+    const folder = path.startsWith('/download/current/') ? 'staged' : '99';
+    res.writeHead(302, { Location: `${origin}/${folder}/${path.split('/').pop() ?? ''}` });
+    res.end();
+    return;
+  }
   if (site.edge)
     return res
       .writeHead(403, { Server: 'cloudflare', 'Content-Type': 'text/html' })
@@ -225,6 +247,25 @@ describe('the smoke tests', () => {
     expect(status).toBe(1);
     expect(failedIn(stderr)).toEqual(['download current']);
     expect(stdout).toMatch(/\/download\/current\/ReactomePathways\.txt is not release 99's/);
+  });
+
+  it('follow /download/ redirecting to the download site, as the release server does', async () => {
+    const env = { SITE_ADDRESS: '127.0.0.1', DOWNLOAD_SITE: `http://127.0.0.1:${port}` };
+    const { status, stderr } = await smoke({ downloadRedirect: 'local' }, env);
+    expect(failedIn(stderr)).toEqual([]);
+    expect(status).toBe(0);
+    // Followed, and the file it gives still checked against the release's.
+    const stale = await smoke({ downloadRedirect: 'local', current: 'release 98 pathways\n' }, env);
+    expect(failedIn(stale.stderr)).toEqual(['download current']);
+  });
+
+  it('fail when /download/ redirects anywhere but the download site', async () => {
+    const { status, stdout, stderr } = await smoke({
+      downloadRedirect: 'http://elsewhere.example',
+    });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['download current']);
+    expect(stdout).toMatch(/redirects to http:\/\/elsewhere\.example, not the download site/);
   });
 
   it('fail when an analysis finds no identifiers', async () => {
