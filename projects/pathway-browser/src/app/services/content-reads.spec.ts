@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpClient, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { firstValueFrom } from 'rxjs';
-import { enhancedData, participatingPathways } from './content-reads';
+import { enhancedData, functionalStatus, participatingPathways } from './content-reads';
 
 // The reads both applications make, written once (spec 012 T029): what each
 // asks the content service, and how it reads the answer.
@@ -73,5 +73,49 @@ describe('the shared content reads', () => {
     expect(request.request.params.get('species')).toBe('9606');
     request.flush('', { status: 500, statusText: 'Server Error' });
     await expect(pathways).rejects.toMatchObject({ status: 500 });
+  });
+
+  // R-HSA-2769015's functional status (beta, 16 Dec 2026), its statuses
+  // trimmed to what the read uses: #1424.
+  const query = (dbId: number) =>
+    backend.expectOne((request) => request.url.endsWith(`/data/query/${dbId}`));
+  const status = (dbId: number, displayName: string) => ({
+    dbId,
+    displayName,
+    className: 'FunctionalStatus',
+    schemaClass: 'FunctionalStatus',
+  });
+
+  it('reads each functional status in full, keeping the name of one it cannot', async () => {
+    const row = firstValueFrom(functionalStatus(http, 2775824));
+    query(2775824).flush({
+      dbId: 2775824,
+      displayName: 'gain_of_function of NICD1 PEST Domain Mutants [cytosol]',
+      functionalStatus: [
+        status(2775827, 'gain_of_function via frameshift_truncation'),
+        status(2775818, 'gain_of_function via stop_gained'),
+      ],
+      className: 'EntityFunctionalStatus',
+      schemaClass: 'EntityFunctionalStatus',
+    });
+    query(2775827).flush({
+      ...status(2775827, 'gain_of_function via frameshift_truncation'),
+      functionalStatusType: {
+        dbId: 2426108,
+        displayName: 'gain_of_function',
+        name: ['gain_of_function'],
+        className: 'FunctionalStatusType',
+        schemaClass: 'FunctionalStatusType',
+      },
+    });
+    query(2775818).flush(null, { status: 404, statusText: 'Not Found' });
+    expect((await row)?.statuses).toEqual([
+      {
+        dbId: 2775827,
+        name: 'gain of function via frameshift truncation',
+        type: { name: 'gain of function', synonyms: [] },
+      },
+      { dbId: 2775818, name: 'gain of function via stop gained' },
+    ]);
   });
 });

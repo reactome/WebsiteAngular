@@ -20,3 +20,6 @@ export type PlainReferenceEntity = Graph.ReferenceEntity<number>;
 
 /** A disease event's entity functional status, plain (/data/query/{id}). */
 export type PlainEntityFunctionalStatus = Graph.EntityFunctionalStatus<number>;
+
+/** A functional status with its type and structural variant, plain (/data/query/{id}). */
+export type PlainFunctionalStatus = Graph.FunctionalStatus<number>;
