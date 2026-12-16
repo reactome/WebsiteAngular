@@ -21,7 +21,8 @@ export const EXTERNAL_LINKS = {
     label: 'Release Notes',
     link: `${environment.host}${APP_CONFIG.releaseNotesPath}`,
   },
-  feedback: { label: 'Feedback', link: 'https://forms.gle/TPBxaWnnVLLZj66p8' },
+  // Feedback goes to the help address; the old Google Form is no longer used.
+  feedback: { label: 'Feedback', link: 'mailto:help@reactome.org' },
   // Deliberately absolute and not derived from `environment.host`: the whole
   // point of a status page is to be reachable when the site it reports on is
   // not, so it must not be built from the host that might be down.
