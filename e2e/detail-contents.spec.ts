@@ -418,8 +418,9 @@ test.describe('Disease reaction page', () => {
     // Shut until opened: the section shows each status's name alone.
     await expect(status.getByText('Structural variant')).toBeHidden();
     await status.locator('summary').click();
-    await expect(status).toContainText('gain of function');
-    await expect(status).toContainText('frameshift truncation');
+    // The rows themselves, not words the summary already shows.
+    await expect(status.getByText('Status type', { exact: true })).toBeVisible();
+    await expect(status.getByText('Structural variant', { exact: true })).toBeVisible();
     await expect(status).toContainText('reading frame to be shortened');
     await expect(status).toContainText('frameshft truncation');
     await expect(status.getByRole('link', { name: 'SO:0001910' })).toHaveAttribute(

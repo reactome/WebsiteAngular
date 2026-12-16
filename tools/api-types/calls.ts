@@ -126,6 +126,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/content-reads.ts`, method: 'otherForms', http: 'GET', route: '/data/entity/{id}/otherForms', type: 'PhysicalEntity[]' },
   { file: `${PB}/services/content-reads.ts`, method: 'participatingPathways', http: 'GET', route: '/data/pathways/low/entity/{id}', type: 'Pathway[]' },
   { file: `${PB}/services/content-reads.ts`, method: 'functionalStatus', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
+  { file: `${PB}/services/content-reads.ts`, method: 'statusDetail', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${PB}/services/content-reads.ts`, method: 'customInteractorsByAcc', http: 'GET', route: '/interactors/static/molecule/enhanced/{acc}/details', type: 'CustomInteraction[]' },
   { file: `${PB}/services/data-state.service.ts`, method: 'getReacfoamFlagging', http: 'GET', route: '/search/fireworks/flag', type: 'SpeciesOverviewFlagResult', gap: 'recorded only as aborted requests' },
   { file: `${PB}/services/data-state.service.ts`, method: 'getDiagramFlagging', http: 'GET', route: '/search/diagram/{id}/flag', type: 'DiagramFlagResult' },

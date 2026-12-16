@@ -4,14 +4,14 @@ import type {
 } from '../../../model/graph/plain.model';
 
 /** A term the status is made of, in words: its name, definition and synonyms. */
-export interface StatusTerm {
+interface StatusTerm {
   name: string;
   definition?: string;
   synonyms: string[];
 }
 
 /** The status's structural variant: a Sequence Ontology term, with its id and link. */
-export interface StructuralVariant extends StatusTerm {
+interface StructuralVariant extends StatusTerm {
   /** "SO:0001910", when the answer gives its database and identifier. */
   id?: string;
   url?: string;
