@@ -64,11 +64,14 @@ async function releaseWindow(
 }
 
 /** The rows the page shows with `status`'s filter on, as (status badge, date). */
+/** The page's words for each status (doi.component.ts). */
+const LABEL = { NEW: 'New Pathway', UPDATED: 'Updated Pathway' } as const;
+
 async function filtered(page: Page, status: 'NEW' | 'UPDATED') {
   const chip = page.locator(`.status-chip.${status.toLowerCase()}`);
   await chip.click();
   await expect(chip).toHaveClass(/\bactive\b/);
-  await expect(page.locator('.results-info')).toContainText(`with status "${status}"`);
+  await expect(page.locator('.results-info')).toContainText(`marked "${LABEL[status]}"`);
   // The name, badge and date only: the other columns name people.
   return page.locator('table tbody tr:has(.col-date)').evaluateAll((rows) =>
     rows.map((row) => ({
@@ -127,7 +130,7 @@ for (const [name, path, source] of [
         // The DOI listing shows 25 to a page.
         expect(rows.length, `${name}'s ${status} rows`).toBe(Math.min(expected, 25));
         for (const row of rows) {
-          expect(row.badges, `a row under ${status}`).toEqual([status]);
+          expect(row.badges, `a row under ${status}`).toEqual([LABEL[status]]);
           const shown = day(row.date);
           if (status === 'NEW') {
             expect(shown > after && shown <= until, `a NEW row dated ${shown}`).toBe(true);

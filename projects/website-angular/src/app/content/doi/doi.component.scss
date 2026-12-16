@@ -74,8 +74,15 @@
 
   .status-filters {
     display: flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: 8px;
     margin-bottom: 12px;
+
+    .status-label {
+      font-size: var(--text-small, 0.875rem);
+      font-weight: 500;
+    }
 
     .status-chip {
       padding: 5px 14px;
