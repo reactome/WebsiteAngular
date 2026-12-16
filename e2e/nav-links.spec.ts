@@ -1,5 +1,5 @@
 import { test, expect } from './support/backend';
-import { brokenLinks, navigationLinks } from './support/navigation-crawl';
+import { crawl, navigationLinks } from './support/navigation-crawl';
 
 // Every link in the site navigation, visited, on the site this suite serves
 // (support/navigation-crawl.ts says why; release/navigation-links.spec.ts
@@ -20,8 +20,7 @@ test.describe('Site navigation', () => {
     // means the navigation failed to render, which is worth failing over.
     expect(hrefs.length, 'links found in the navigation').toBeGreaterThan(50);
 
-    expect(await brokenLinks(page, hrefs), 'navigation links that do not render a page').toEqual(
-      []
-    );
+    const { broken } = await crawl(page, hrefs);
+    expect(broken, 'navigation links that do not render a page').toEqual([]);
   });
 });

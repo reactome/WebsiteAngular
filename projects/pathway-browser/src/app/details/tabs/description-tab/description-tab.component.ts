@@ -53,10 +53,11 @@ import { UrlStateService } from '../../../services/url-state.service';
 import {
   CONTENT_DETAIL,
   CONTENT_DETAIL_PATH,
-  CONTENT_SCHEMA,
+  PERSON_BASE,
   environment,
 } from '../../../../environments/environment';
 import { SpeciesService } from '../../../services/species.service';
+import { personPage } from './person-page';
 import { Summation } from '../../../model/graph/summation.model';
 import { FigureService } from './figure/figure.service';
 import { PhoneService } from '../../../shared/phone/phone';
@@ -985,7 +986,7 @@ export class DescriptionTabComponent implements OnDestroy {
 
     effect(() => {
       const ids = this.elements.map((e) => e.key);
-      this.observer = observeSections(ids, this.selectedKey, this.manualSelection, false);
+      this.observer = observeSections(ids, this.selectedKey, () => this.manualSelection, false);
     });
   }
 
@@ -1152,7 +1153,8 @@ export class DescriptionTabComponent implements OnDestroy {
 
   protected readonly CONTENT_DETAIL = CONTENT_DETAIL;
   protected readonly CONTENT_DETAIL_PATH = CONTENT_DETAIL_PATH;
-  protected readonly CONTENT_SCHEMA = CONTENT_SCHEMA;
+  protected readonly PERSON_BASE = PERSON_BASE;
+  protected readonly personPage = personPage;
   protected readonly environment = environment;
 }
 

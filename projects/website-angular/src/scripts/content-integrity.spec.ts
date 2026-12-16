@@ -51,6 +51,17 @@ describe('authored content', () => {
     expect(found).toEqual([]);
   });
 
+  // The old site hid its email addresses from spambots with a script; the
+  // importer kept the script's placeholder text, not the address, so pages
+  // offered "This email address is being protected from spambots" where the
+  // link to write to was (#107).
+  it('has no spambot placeholder in place of an email address', () => {
+    const found = files
+      .filter((file) => /protected from spambots/i.test(fs.readFileSync(file, 'utf8')))
+      .map((file) => path.relative(CONTENT, file));
+    expect(found).toEqual([]);
+  });
+
   // #1414: the Events page still called a November 2025 meeting "Upcoming" a
   // year later. Its years run newest first, and only the current year (or a
   // later one) may have an "Upcoming" heading.

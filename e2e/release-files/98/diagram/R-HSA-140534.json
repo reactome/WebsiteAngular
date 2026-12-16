@@ -1,0 +1,3582 @@
+{
+  "dbId" : 140534,
+  "stableId" : "R-HSA-140534",
+  "displayName" : "Caspase activation via Death Receptors in the presence of ligand",
+  "nodes" : [ {
+    "id" : 202,
+    "reactomeId" : 2562550,
+    "displayName" : "active caspase-8",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 797,
+      "y" : 441
+    },
+    "minX" : 654,
+    "maxX" : 869,
+    "minY" : 327,
+    "maxY" : 541,
+    "prop" : {
+      "x" : 743,
+      "y" : 430,
+      "width" : 108,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 744,
+      "y" : 417
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 851,
+          "y" : 430
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 851,
+          "y" : 430
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 204,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 809,
+          "y" : 427
+        },
+        "to" : {
+          "x" : 869,
+          "y" : 376
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 3,
+        "shape" : {
+          "a" : {
+            "x" : 833,
+            "y" : 395
+          },
+          "b" : {
+            "x" : 845,
+            "y" : 407
+          },
+          "type" : "BOX",
+          "empty" : true,
+          "centre" : {
+            "x" : 839,
+            "y" : 401
+          }
+        }
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 812,
+          "y" : 419
+        },
+        "b" : {
+          "x" : 809,
+          "y" : 427
+        },
+        "c" : {
+          "x" : 817,
+          "y" : 426
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 817,
+          "y" : 426
+        }
+      }
+    }, {
+      "edgeId" : 204,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 796,
+          "y" : 427
+        },
+        "to" : {
+          "x" : 795,
+          "y" : 330
+        }
+      }, {
+        "from" : {
+          "x" : 795,
+          "y" : 330
+        },
+        "to" : {
+          "x" : 852,
+          "y" : 331
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 856,
+          "y" : 331
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 856,
+          "y" : 331
+        }
+      }
+    }, {
+      "edgeId" : 300,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 797,
+          "y" : 455
+        },
+        "to" : {
+          "x" : 799,
+          "y" : 533
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 799,
+          "y" : 537
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 799,
+          "y" : 537
+        }
+      }
+    }, {
+      "edgeId" : 557,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 758,
+          "y" : 427
+        },
+        "to" : {
+          "x" : 654,
+          "y" : 400
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 750,
+          "y" : 429
+        },
+        "b" : {
+          "x" : 758,
+          "y" : 427
+        },
+        "c" : {
+          "x" : 752,
+          "y" : 421
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 752,
+          "y" : 421
+        }
+      }
+    } ]
+  }, {
+    "id" : 205,
+    "reactomeId" : 2671814,
+    "displayName" : "DISC",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 1005,
+      "y" : 435
+    },
+    "minX" : 869,
+    "maxX" : 1023,
+    "minY" : 376,
+    "maxY" : 446,
+    "prop" : {
+      "x" : 988,
+      "y" : 424,
+      "width" : 35,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 991,
+      "y" : 418
+    },
+    "connectors" : [ {
+      "edgeId" : 204,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 982,
+          "y" : 427
+        },
+        "to" : {
+          "x" : 869,
+          "y" : 376
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 974,
+          "y" : 428
+        },
+        "b" : {
+          "x" : 982,
+          "y" : 427
+        },
+        "c" : {
+          "x" : 977,
+          "y" : 421
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 977,
+          "y" : 421
+        }
+      }
+    } ]
+  }, {
+    "id" : 206,
+    "reactomeId" : 2671813,
+    "displayName" : "DISC:procaspase-8-dimer",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 1021,
+      "y" : 200
+    },
+    "minX" : 957,
+    "maxX" : 1085,
+    "minY" : 182,
+    "maxY" : 218,
+    "prop" : {
+      "x" : 957,
+      "y" : 182,
+      "width" : 128,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 962,
+      "y" : 182
+    },
+    "connectors" : [ {
+      "edgeId" : 204,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 476,
+    "reactomeId" : 73887,
+    "displayName" : "Death Receptor Signaling",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "EncapsulatedNode",
+    "position" : {
+      "x" : 55,
+      "y" : 100
+    },
+    "minX" : 0,
+    "maxX" : 111,
+    "minY" : 78,
+    "maxY" : 122,
+    "prop" : {
+      "x" : 0,
+      "y" : 78,
+      "width" : 111,
+      "height" : 44
+    },
+    "textPosition" : {
+      "x" : 17,
+      "y" : 72
+    },
+    "connectors" : [ ]
+  }, {
+    "id" : 223,
+    "reactomeId" : 57031,
+    "displayName" : "CASP8(1-479)",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "renderableClass" : "Protein",
+    "position" : {
+      "x" : 232,
+      "y" : 215
+    },
+    "minX" : 186,
+    "maxX" : 762,
+    "minY" : 143,
+    "maxY" : 428,
+    "prop" : {
+      "x" : 186,
+      "y" : 204,
+      "width" : 93,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 200,
+      "y" : 198
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 279,
+          "y" : 204
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 279,
+          "y" : 204
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 228,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 244,
+          "y" : 229
+        },
+        "to" : {
+          "x" : 317,
+          "y" : 287
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 248,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 242,
+          "y" : 229
+        },
+        "to" : {
+          "x" : 329,
+          "y" : 313
+        }
+      }, {
+        "from" : {
+          "x" : 329,
+          "y" : 313
+        },
+        "to" : {
+          "x" : 330,
+          "y" : 428
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 232,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 282,
+          "y" : 208
+        },
+        "to" : {
+          "x" : 762,
+          "y" : 143
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 222,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 253,
+          "y" : 201
+        },
+        "to" : {
+          "x" : 336,
+          "y" : 161
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 224,
+    "reactomeId" : 75114,
+    "displayName" : "FASL:FAS trimer:FADD:CASP8(1-479)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 296,
+      "y" : 101
+    },
+    "minX" : 130,
+    "maxX" : 367,
+    "minY" : 77,
+    "maxY" : 526,
+    "prop" : {
+      "x" : 232,
+      "y" : 83,
+      "width" : 129,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 242,
+      "y" : 70
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 361,
+          "y" : 83
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 361,
+          "y" : 83
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 253,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 262,
+          "y" : 122
+        },
+        "to" : {
+          "x" : 130,
+          "y" : 189
+        }
+      }, {
+        "from" : {
+          "x" : 130,
+          "y" : 189
+        },
+        "to" : {
+          "x" : 131,
+          "y" : 474
+        }
+      }, {
+        "from" : {
+          "x" : 131,
+          "y" : 474
+        },
+        "to" : {
+          "x" : 207,
+          "y" : 526
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 222,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 308,
+          "y" : 122
+        },
+        "to" : {
+          "x" : 336,
+          "y" : 161
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 225,
+    "reactomeId" : 2671811,
+    "displayName" : "FASL:FAS receptor trimer:FADD:procaspase-8-dimer",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 479,
+      "y" : 100
+    },
+    "minX" : 421,
+    "maxX" : 543,
+    "minY" : 62,
+    "maxY" : 132,
+    "prop" : {
+      "x" : 421,
+      "y" : 68,
+      "width" : 116,
+      "height" : 64
+    },
+    "textPosition" : {
+      "x" : 425,
+      "y" : 55
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 537,
+          "y" : 68
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 537,
+          "y" : 68
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 222,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 483,
+    "reactomeId" : 2671796,
+    "displayName" : "viral c-FLIP homologue",
+    "schemaClass" : "DefinedSet",
+    "renderableClass" : "EntitySet",
+    "position" : {
+      "x" : 947,
+      "y" : 331
+    },
+    "isDisease" : true,
+    "minX" : 877,
+    "maxX" : 985,
+    "minY" : 313,
+    "maxY" : 349,
+    "prop" : {
+      "x" : 909,
+      "y" : 313,
+      "width" : 76,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 909,
+      "y" : 307
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 204
+    },
+    "fgColor" : {
+      "r" : 0,
+      "g" : 0,
+      "b" : 0
+    },
+    "connectors" : [ {
+      "edgeId" : 204,
+      "type" : "INHIBITOR",
+      "segments" : [ {
+        "from" : {
+          "x" : 903,
+          "y" : 331
+        },
+        "to" : {
+          "x" : 877,
+          "y" : 331
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 877,
+          "y" : 335
+        },
+        "b" : {
+          "x" : 877,
+          "y" : 327
+        },
+        "c" : {
+          "x" : 877,
+          "y" : 331
+        },
+        "type" : "STOP",
+        "centre" : {
+          "x" : 877,
+          "y" : 331
+        }
+      }
+    } ]
+  }, {
+    "id" : 227,
+    "reactomeId" : 3465357,
+    "displayName" : "FLIP(S)",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "renderableClass" : "Protein",
+    "position" : {
+      "x" : 567,
+      "y" : 237
+    },
+    "minX" : 335,
+    "maxX" : 793,
+    "minY" : 152,
+    "maxY" : 277,
+    "prop" : {
+      "x" : 545,
+      "y" : 226,
+      "width" : 45,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 551,
+      "y" : 220
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 590,
+          "y" : 226
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 590,
+          "y" : 226
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 228,
+      "type" : "INHIBITOR",
+      "segments" : [ {
+        "from" : {
+          "x" : 542,
+          "y" : 238
+        },
+        "to" : {
+          "x" : 339,
+          "y" : 249
+        }
+      }, {
+        "from" : {
+          "x" : 339,
+          "y" : 249
+        },
+        "to" : {
+          "x" : 339,
+          "y" : 277
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 335,
+          "y" : 277
+        },
+        "b" : {
+          "x" : 343,
+          "y" : 277
+        },
+        "c" : {
+          "x" : 339,
+          "y" : 277
+        },
+        "type" : "STOP",
+        "centre" : {
+          "x" : 339,
+          "y" : 277
+        }
+      }
+    }, {
+      "edgeId" : 232,
+      "type" : "INHIBITOR",
+      "segments" : [ {
+        "from" : {
+          "x" : 593,
+          "y" : 232
+        },
+        "to" : {
+          "x" : 788,
+          "y" : 192
+        }
+      }, {
+        "from" : {
+          "x" : 788,
+          "y" : 192
+        },
+        "to" : {
+          "x" : 789,
+          "y" : 152
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 785,
+          "y" : 152
+        },
+        "b" : {
+          "x" : 793,
+          "y" : 152
+        },
+        "c" : {
+          "x" : 789,
+          "y" : 152
+        },
+        "type" : "STOP",
+        "centre" : {
+          "x" : 789,
+          "y" : 152
+        }
+      }
+    }, {
+      "edgeId" : 222,
+      "type" : "INHIBITOR",
+      "segments" : [ {
+        "from" : {
+          "x" : 542,
+          "y" : 234
+        },
+        "to" : {
+          "x" : 368,
+          "y" : 219
+        }
+      }, {
+        "from" : {
+          "x" : 368,
+          "y" : 219
+        },
+        "to" : {
+          "x" : 369,
+          "y" : 169
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 365,
+          "y" : 169
+        },
+        "b" : {
+          "x" : 373,
+          "y" : 169
+        },
+        "c" : {
+          "x" : 369,
+          "y" : 169
+        },
+        "type" : "STOP",
+        "centre" : {
+          "x" : 369,
+          "y" : 169
+        }
+      }
+    } ]
+  }, {
+    "id" : 484,
+    "reactomeId" : 5637468,
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:CASP8(1-479)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 685,
+      "y" : 84
+    },
+    "minX" : 119,
+    "maxX" : 762,
+    "minY" : 53,
+    "maxY" : 524,
+    "prop" : {
+      "x" : 622,
+      "y" : 59,
+      "width" : 127,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 634,
+      "y" : 46
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 749,
+          "y" : 59
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 749,
+          "y" : 59
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 232,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 717,
+          "y" : 112
+        },
+        "to" : {
+          "x" : 762,
+          "y" : 143
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 251,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 619,
+          "y" : 68
+        },
+        "to" : {
+          "x" : 564,
+          "y" : 55
+        }
+      }, {
+        "from" : {
+          "x" : 564,
+          "y" : 55
+        },
+        "to" : {
+          "x" : 120,
+          "y" : 54
+        }
+      }, {
+        "from" : {
+          "x" : 120,
+          "y" : 54
+        },
+        "to" : {
+          "x" : 119,
+          "y" : 487
+        }
+      }, {
+        "from" : {
+          "x" : 119,
+          "y" : 487
+        },
+        "to" : {
+          "x" : 167,
+          "y" : 524
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 229,
+    "reactomeId" : 140976,
+    "displayName" : "TRADD:TRAF2:RIP1:FADD:CASP8(1-479)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 222,
+      "y" : 320
+    },
+    "minX" : 158,
+    "maxX" : 317,
+    "minY" : 287,
+    "maxY" : 338,
+    "prop" : {
+      "x" : 158,
+      "y" : 302,
+      "width" : 129,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 159,
+      "y" : 289
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 287,
+          "y" : 302
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 287,
+          "y" : 302
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 228,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 273,
+          "y" : 299
+        },
+        "to" : {
+          "x" : 317,
+          "y" : 287
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 230,
+    "reactomeId" : 2671812,
+    "displayName" : "TRAF2:TRADD:RIP1:FADD:2xCASP8(1-479)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 437,
+      "y" : 288
+    },
+    "minX" : 374,
+    "maxX" : 507,
+    "minY" : 257,
+    "maxY" : 313,
+    "prop" : {
+      "x" : 374,
+      "y" : 263,
+      "width" : 127,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 374,
+      "y" : 264
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 501,
+          "y" : 263
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 501,
+          "y" : 263
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 228,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 234,
+    "reactomeId" : 2671816,
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:2xCASP8(1-479)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 892,
+      "y" : 89
+    },
+    "minX" : 829,
+    "maxX" : 962,
+    "minY" : 58,
+    "maxY" : 114,
+    "prop" : {
+      "x" : 829,
+      "y" : 64,
+      "width" : 127,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 834,
+      "y" : 51
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 956,
+          "y" : 64
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 956,
+          "y" : 64
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 232,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 301,
+    "reactomeId" : 3371381,
+    "displayName" : "DISC:procaspase-8:FLIP(L)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 681,
+      "y" : 602
+    },
+    "minX" : 619,
+    "maxX" : 750,
+    "minY" : 578,
+    "maxY" : 620,
+    "prop" : {
+      "x" : 619,
+      "y" : 584,
+      "width" : 125,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 622,
+      "y" : 585
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 744,
+          "y" : 584
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 744,
+          "y" : 584
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 300,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 558,
+    "reactomeId" : 2562542,
+    "displayName" : "activated TLR4:TRIF:RIP1:FADD:pro-caspase-8",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 578,
+      "y" : 482
+    },
+    "minX" : 514,
+    "maxX" : 648,
+    "minY" : 403,
+    "maxY" : 507,
+    "prop" : {
+      "x" : 514,
+      "y" : 457,
+      "width" : 128,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 525,
+      "y" : 458
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 642,
+          "y" : 457
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 642,
+          "y" : 457
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 557,
+      "type" : "INPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 557,
+      "type" : "CATALYST",
+      "segments" : [ {
+        "from" : {
+          "x" : 598,
+          "y" : 454
+        },
+        "to" : {
+          "x" : 637,
+          "y" : 411
+        }
+      }, {
+        "from" : {
+          "x" : 637,
+          "y" : 411
+        },
+        "to" : {
+          "x" : 635,
+          "y" : 409
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "c" : {
+          "x" : 631,
+          "y" : 407
+        },
+        "r" : 4,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 631,
+          "y" : 407
+        }
+      }
+    } ]
+  }, {
+    "id" : 302,
+    "reactomeId" : 3465483,
+    "displayName" : "CFLAR(377-480)",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "renderableClass" : "Protein",
+    "position" : {
+      "x" : 929,
+      "y" : 516
+    },
+    "minX" : 836,
+    "maxX" : 989,
+    "minY" : 499,
+    "maxY" : 549,
+    "prop" : {
+      "x" : 875,
+      "y" : 505,
+      "width" : 108,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 875,
+      "y" : 505
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 983,
+          "y" : 505
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 983,
+          "y" : 505
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 300,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 898,
+          "y" : 530
+        },
+        "to" : {
+          "x" : 836,
+          "y" : 549
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 893,
+          "y" : 536
+        },
+        "b" : {
+          "x" : 898,
+          "y" : 530
+        },
+        "c" : {
+          "x" : 890,
+          "y" : 528
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 890,
+          "y" : 528
+        }
+      }
+    } ]
+  }, {
+    "id" : 303,
+    "reactomeId" : 3465431,
+    "displayName" : "DISC:p43/p41CASP8:p43 FLIP(L)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 904,
+      "y" : 609
+    },
+    "minX" : 836,
+    "maxX" : 976,
+    "minY" : 549,
+    "maxY" : 634,
+    "prop" : {
+      "x" : 838,
+      "y" : 584,
+      "width" : 132,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 838,
+      "y" : 585
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 970,
+          "y" : 584
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 970,
+          "y" : 584
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 300,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 875,
+          "y" : 581
+        },
+        "to" : {
+          "x" : 836,
+          "y" : 549
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 867,
+          "y" : 580
+        },
+        "b" : {
+          "x" : 875,
+          "y" : 581
+        },
+        "c" : {
+          "x" : 872,
+          "y" : 574
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 872,
+          "y" : 574
+        }
+      }
+    } ]
+  }, {
+    "id" : 559,
+    "reactomeId" : 2562577,
+    "displayName" : "activated TLR4:TRIF:RIP1:FADD",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 703,
+      "y" : 349
+    },
+    "minX" : 639,
+    "maxX" : 773,
+    "minY" : 325,
+    "maxY" : 400,
+    "prop" : {
+      "x" : 639,
+      "y" : 331,
+      "width" : 128,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 651,
+      "y" : 332
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 767,
+          "y" : 331
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 767,
+          "y" : 331
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 557,
+      "type" : "OUTPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 685,
+          "y" : 370
+        },
+        "to" : {
+          "x" : 654,
+          "y" : 400
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 683,
+          "y" : 378
+        },
+        "b" : {
+          "x" : 685,
+          "y" : 370
+        },
+        "c" : {
+          "x" : 677,
+          "y" : 372
+        },
+        "type" : "ARROW",
+        "centre" : {
+          "x" : 677,
+          "y" : 372
+        }
+      }
+    } ]
+  }, {
+    "id" : 569,
+    "reactomeId" : 166166,
+    "displayName" : "MyD88-independent TLR4 cascade",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "EncapsulatedNode",
+    "position" : {
+      "x" : 502,
+      "y" : 365
+    },
+    "minX" : 438,
+    "maxX" : 566,
+    "minY" : 336,
+    "maxY" : 394,
+    "prop" : {
+      "x" : 438,
+      "y" : 336,
+      "width" : 128,
+      "height" : 58
+    },
+    "textPosition" : {
+      "x" : 449,
+      "y" : 336
+    },
+    "connectors" : [ ]
+  }, {
+    "id" : 249,
+    "reactomeId" : 3371356,
+    "displayName" : "CFLAR(1-480)",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "renderableClass" : "Protein",
+    "position" : {
+      "x" : 244,
+      "y" : 429
+    },
+    "minX" : 167,
+    "maxX" : 330,
+    "minY" : 412,
+    "maxY" : 526,
+    "prop" : {
+      "x" : 198,
+      "y" : 418,
+      "width" : 92,
+      "height" : 22
+    },
+    "textPosition" : {
+      "x" : 198,
+      "y" : 418
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 290,
+          "y" : 418
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 290,
+          "y" : 418
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 248,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 293,
+          "y" : 428
+        },
+        "to" : {
+          "x" : 330,
+          "y" : 428
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 251,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 235,
+          "y" : 443
+        },
+        "to" : {
+          "x" : 167,
+          "y" : 524
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    }, {
+      "edgeId" : 253,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 239,
+          "y" : 443
+        },
+        "to" : {
+          "x" : 207,
+          "y" : 526
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 250,
+    "reactomeId" : 3465532,
+    "displayName" : "TRADD:TRAF2:RIP1:FADD:procaspase-8:FLIP(L)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 334,
+      "y" : 518
+    },
+    "minX" : 269,
+    "maxX" : 406,
+    "minY" : 487,
+    "maxY" : 543,
+    "prop" : {
+      "x" : 269,
+      "y" : 493,
+      "width" : 131,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 271,
+      "y" : 494
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 400,
+          "y" : 493
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 400,
+          "y" : 493
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 248,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 252,
+    "reactomeId" : 3371390,
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:CASP8(1-479):CFLAR",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 191,
+      "y" : 612
+    },
+    "minX" : 128,
+    "maxX" : 261,
+    "minY" : 574,
+    "maxY" : 644,
+    "prop" : {
+      "x" : 128,
+      "y" : 580,
+      "width" : 127,
+      "height" : 64
+    },
+    "textPosition" : {
+      "x" : 140,
+      "y" : 581
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 255,
+          "y" : 580
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 255,
+          "y" : 580
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 251,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 572,
+    "reactomeId" : 140977,
+    "displayName" : "TRADD:TRAF2:RIPK1:FADD",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 266,
+      "y" : 380
+    },
+    "minX" : 217,
+    "maxX" : 330,
+    "minY" : 356,
+    "maxY" : 428,
+    "prop" : {
+      "x" : 217,
+      "y" : 362,
+      "width" : 99,
+      "height" : 36
+    },
+    "textPosition" : {
+      "x" : 219,
+      "y" : 363
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 316,
+          "y" : 362
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 316,
+          "y" : 362
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 248,
+      "type" : "INPUT",
+      "segments" : [ {
+        "from" : {
+          "x" : 290,
+          "y" : 401
+        },
+        "to" : {
+          "x" : 330,
+          "y" : 428
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 573,
+    "reactomeId" : 9818805,
+    "displayName" : "K63polyUb-CFLAR(1-480)",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "renderableClass" : "Protein",
+    "position" : {
+      "x" : 412,
+      "y" : 450
+    },
+    "minX" : 339,
+    "maxX" : 476,
+    "minY" : 426,
+    "maxY" : 469,
+    "prop" : {
+      "x" : 354,
+      "y" : 432,
+      "width" : 116,
+      "height" : 37
+    },
+    "innerProp" : {
+      "x" : 354,
+      "y" : 438,
+      "width" : 116,
+      "height" : 31
+    },
+    "textPosition" : {
+      "x" : 355,
+      "y" : 433
+    },
+    "nodeAttachments" : [ {
+      "reactomeId" : 9818803,
+      "label" : "U",
+      "description" : "ubiquitinylated lysine (K63polyUb [cytosol]) at 460",
+      "shape" : {
+        "a" : {
+          "x" : 364,
+          "y" : 426
+        },
+        "b" : {
+          "x" : 376,
+          "y" : 438
+        },
+        "s" : "U",
+        "type" : "BOX",
+        "empty" : true,
+        "centre" : {
+          "x" : 370,
+          "y" : 432
+        }
+      }
+    }, {
+      "reactomeId" : 9818801,
+      "label" : "U",
+      "description" : "ubiquitinylated lysine (K63polyUb [cytosol]) at 462",
+      "shape" : {
+        "a" : {
+          "x" : 380,
+          "y" : 426
+        },
+        "b" : {
+          "x" : 392,
+          "y" : 438
+        },
+        "s" : "U",
+        "type" : "BOX",
+        "empty" : true,
+        "centre" : {
+          "x" : 386,
+          "y" : 432
+        }
+      }
+    }, {
+      "reactomeId" : 9818800,
+      "label" : "U",
+      "description" : "ubiquitinylated lysine (K63polyUb [cytosol]) at 473",
+      "shape" : {
+        "a" : {
+          "x" : 396,
+          "y" : 426
+        },
+        "b" : {
+          "x" : 408,
+          "y" : 438
+        },
+        "s" : "U",
+        "type" : "BOX",
+        "empty" : true,
+        "centre" : {
+          "x" : 402,
+          "y" : 432
+        }
+      }
+    }, {
+      "reactomeId" : 9818806,
+      "label" : "U",
+      "description" : "ubiquitinylated lysine (K63polyUb [cytosol]) at 474",
+      "shape" : {
+        "a" : {
+          "x" : 412,
+          "y" : 426
+        },
+        "b" : {
+          "x" : 424,
+          "y" : 438
+        },
+        "s" : "U",
+        "type" : "BOX",
+        "empty" : true,
+        "centre" : {
+          "x" : 418,
+          "y" : 432
+        }
+      }
+    } ],
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 470,
+          "y" : 432
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 470,
+          "y" : 432
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 248,
+      "type" : "INHIBITOR",
+      "segments" : [ {
+        "from" : {
+          "x" : 351,
+          "y" : 450
+        },
+        "to" : {
+          "x" : 339,
+          "y" : 451
+        }
+      } ],
+      "stoichiometry" : {
+        "value" : 1
+      },
+      "endShape" : {
+        "a" : {
+          "x" : 339,
+          "y" : 447
+        },
+        "b" : {
+          "x" : 339,
+          "y" : 455
+        },
+        "c" : {
+          "x" : 339,
+          "y" : 451
+        },
+        "type" : "STOP",
+        "centre" : {
+          "x" : 339,
+          "y" : 451
+        }
+      }
+    } ]
+  }, {
+    "id" : 254,
+    "reactomeId" : 3465499,
+    "displayName" : "FASL:FAS Receptor Trimer:FADD:pro-Caspase-8:FLIP(L)",
+    "schemaClass" : "Complex",
+    "renderableClass" : "Complex",
+    "position" : {
+      "x" : 336,
+      "y" : 604
+    },
+    "minX" : 277,
+    "maxX" : 402,
+    "minY" : 573,
+    "maxY" : 629,
+    "prop" : {
+      "x" : 277,
+      "y" : 579,
+      "width" : 119,
+      "height" : 50
+    },
+    "textPosition" : {
+      "x" : 277,
+      "y" : 566
+    },
+    "bgColor" : {
+      "r" : 204,
+      "g" : 255,
+      "b" : 255
+    },
+    "interactorsSummary" : {
+      "type" : "TR",
+      "shape" : {
+        "c" : {
+          "x" : 396,
+          "y" : 579
+        },
+        "r" : 6,
+        "type" : "CIRCLE",
+        "empty" : true,
+        "centre" : {
+          "x" : 396,
+          "y" : 579
+        }
+      }
+    },
+    "connectors" : [ {
+      "edgeId" : 253,
+      "type" : "OUTPUT",
+      "segments" : [ ],
+      "stoichiometry" : {
+        "value" : 1
+      }
+    } ]
+  }, {
+    "id" : 574,
+    "reactomeId" : 75893,
+    "displayName" : "TNF signaling",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "EncapsulatedNode",
+    "position" : {
+      "x" : 458,
+      "y" : 599
+    },
+    "minX" : 407,
+    "maxX" : 509,
+    "minY" : 582,
+    "maxY" : 617,
+    "prop" : {
+      "x" : 407,
+      "y" : 582,
+      "width" : 102,
+      "height" : 35
+    },
+    "textPosition" : {
+      "x" : 408,
+      "y" : 585
+    },
+    "connectors" : [ ]
+  } ],
+  "edges" : [ {
+    "id" : 228,
+    "reactomeId" : 141159,
+    "displayName" : "TNF-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 339,
+      "y" : 286
+    },
+    "minX" : 317,
+    "maxX" : 371,
+    "minY" : 281,
+    "maxY" : 291,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 317,
+        "y" : 287
+      },
+      "to" : {
+        "x" : 339,
+        "y" : 286
+      }
+    }, {
+      "from" : {
+        "x" : 339,
+        "y" : 286
+      },
+      "to" : {
+        "x" : 371,
+        "y" : 286
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 364,
+        "y" : 290
+      },
+      "b" : {
+        "x" : 371,
+        "y" : 286
+      },
+      "c" : {
+        "x" : 364,
+        "y" : 282
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 364,
+        "y" : 282
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 339,
+        "y" : 286
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 339,
+        "y" : 286
+      }
+    },
+    "inputs" : [ {
+      "id" : 223,
+      "points" : [ {
+        "x" : 244,
+        "y" : 229
+      } ]
+    }, {
+      "id" : 229,
+      "points" : [ {
+        "x" : 273,
+        "y" : 299
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 230
+    } ],
+    "inhibitors" : [ {
+      "id" : 227,
+      "points" : [ {
+        "x" : 542,
+        "y" : 238
+      }, {
+        "x" : 339,
+        "y" : 249
+      } ]
+    } ]
+  }, {
+    "id" : 248,
+    "reactomeId" : 3371360,
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in TNF signaling",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 330,
+      "y" : 451
+    },
+    "minX" : 325,
+    "maxX" : 335,
+    "minY" : 428,
+    "maxY" : 490,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 330,
+        "y" : 428
+      },
+      "to" : {
+        "x" : 330,
+        "y" : 451
+      }
+    }, {
+      "from" : {
+        "x" : 330,
+        "y" : 451
+      },
+      "to" : {
+        "x" : 332,
+        "y" : 490
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 328,
+        "y" : 483
+      },
+      "b" : {
+        "x" : 332,
+        "y" : 490
+      },
+      "c" : {
+        "x" : 336,
+        "y" : 483
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 336,
+        "y" : 483
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 330,
+        "y" : 451
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 330,
+        "y" : 451
+      }
+    },
+    "inputs" : [ {
+      "id" : 572,
+      "points" : [ {
+        "x" : 290,
+        "y" : 401
+      } ]
+    }, {
+      "id" : 249,
+      "points" : [ {
+        "x" : 293,
+        "y" : 428
+      } ]
+    }, {
+      "id" : 223,
+      "points" : [ {
+        "x" : 242,
+        "y" : 229
+      }, {
+        "x" : 329,
+        "y" : 313
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 250
+    } ],
+    "inhibitors" : [ {
+      "id" : 573,
+      "points" : [ {
+        "x" : 351,
+        "y" : 450
+      } ]
+    } ]
+  }, {
+    "id" : 232,
+    "reactomeId" : 141156,
+    "displayName" : "TRAIL-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 789,
+      "y" : 143
+    },
+    "minX" : 762,
+    "maxX" : 844,
+    "minY" : 117,
+    "maxY" : 148,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 762,
+        "y" : 143
+      },
+      "to" : {
+        "x" : 789,
+        "y" : 143
+      }
+    }, {
+      "from" : {
+        "x" : 789,
+        "y" : 143
+      },
+      "to" : {
+        "x" : 844,
+        "y" : 117
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 839,
+        "y" : 124
+      },
+      "b" : {
+        "x" : 844,
+        "y" : 117
+      },
+      "c" : {
+        "x" : 836,
+        "y" : 116
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 836,
+        "y" : 116
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 789,
+        "y" : 143
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 789,
+        "y" : 143
+      }
+    },
+    "inputs" : [ {
+      "id" : 223,
+      "points" : [ {
+        "x" : 282,
+        "y" : 208
+      } ]
+    }, {
+      "id" : 484,
+      "points" : [ {
+        "x" : 717,
+        "y" : 112
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 234
+    } ],
+    "inhibitors" : [ {
+      "id" : 227,
+      "points" : [ {
+        "x" : 593,
+        "y" : 232
+      }, {
+        "x" : 788,
+        "y" : 192
+      } ]
+    } ]
+  }, {
+    "id" : 251,
+    "reactomeId" : 3371359,
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in TRAIL signaling",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 168,
+      "y" : 552
+    },
+    "minX" : 163,
+    "maxX" : 178,
+    "minY" : 524,
+    "maxY" : 577,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 167,
+        "y" : 524
+      },
+      "to" : {
+        "x" : 168,
+        "y" : 552
+      }
+    }, {
+      "from" : {
+        "x" : 168,
+        "y" : 552
+      },
+      "to" : {
+        "x" : 178,
+        "y" : 577
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 172,
+        "y" : 572
+      },
+      "b" : {
+        "x" : 178,
+        "y" : 577
+      },
+      "c" : {
+        "x" : 179,
+        "y" : 569
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 179,
+        "y" : 569
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 168,
+        "y" : 552
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 168,
+        "y" : 552
+      }
+    },
+    "inputs" : [ {
+      "id" : 249,
+      "points" : [ {
+        "x" : 235,
+        "y" : 443
+      } ]
+    }, {
+      "id" : 484,
+      "points" : [ {
+        "x" : 619,
+        "y" : 68
+      }, {
+        "x" : 564,
+        "y" : 55
+      }, {
+        "x" : 120,
+        "y" : 54
+      }, {
+        "x" : 119,
+        "y" : 487
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 252
+    } ]
+  }, {
+    "id" : 204,
+    "reactomeId" : 139952,
+    "displayName" : "Caspase-8 processing in the DISC",
+    "schemaClass" : "BlackBoxEvent",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 868,
+      "y" : 331
+    },
+    "minX" : 862,
+    "maxX" : 986,
+    "minY" : 224,
+    "maxY" : 376,
+    "reactionType" : "omitted",
+    "segments" : [ {
+      "from" : {
+        "x" : 986,
+        "y" : 224
+      },
+      "to" : {
+        "x" : 870,
+        "y" : 279
+      }
+    }, {
+      "from" : {
+        "x" : 870,
+        "y" : 279
+      },
+      "to" : {
+        "x" : 868,
+        "y" : 331
+      }
+    }, {
+      "from" : {
+        "x" : 868,
+        "y" : 331
+      },
+      "to" : {
+        "x" : 869,
+        "y" : 376
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 862,
+        "y" : 325
+      },
+      "b" : {
+        "x" : 874,
+        "y" : 337
+      },
+      "s" : "\\\\",
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 868,
+        "y" : 331
+      }
+    },
+    "inputs" : [ {
+      "id" : 206
+    } ],
+    "outputs" : [ {
+      "id" : 202,
+      "points" : [ {
+        "x" : 809,
+        "y" : 427
+      } ],
+      "stoichiometry" : 3
+    }, {
+      "id" : 205,
+      "points" : [ {
+        "x" : 982,
+        "y" : 427
+      } ]
+    } ],
+    "catalysts" : [ {
+      "id" : 202,
+      "points" : [ {
+        "x" : 796,
+        "y" : 427
+      }, {
+        "x" : 795,
+        "y" : 330
+      } ]
+    } ],
+    "inhibitors" : [ {
+      "id" : 483,
+      "points" : [ {
+        "x" : 903,
+        "y" : 331
+      } ]
+    } ]
+  }, {
+    "id" : 300,
+    "reactomeId" : 3465448,
+    "displayName" : "Caspase-8 and FLIP(L) processing at DISC",
+    "schemaClass" : "BlackBoxEvent",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 799,
+      "y" : 549
+    },
+    "minX" : 696,
+    "maxX" : 836,
+    "minY" : 543,
+    "maxY" : 581,
+    "reactionType" : "omitted",
+    "segments" : [ {
+      "from" : {
+        "x" : 696,
+        "y" : 581
+      },
+      "to" : {
+        "x" : 727,
+        "y" : 550
+      }
+    }, {
+      "from" : {
+        "x" : 727,
+        "y" : 550
+      },
+      "to" : {
+        "x" : 799,
+        "y" : 549
+      }
+    }, {
+      "from" : {
+        "x" : 799,
+        "y" : 549
+      },
+      "to" : {
+        "x" : 836,
+        "y" : 549
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 793,
+        "y" : 543
+      },
+      "b" : {
+        "x" : 805,
+        "y" : 555
+      },
+      "s" : "\\\\",
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 799,
+        "y" : 549
+      }
+    },
+    "inputs" : [ {
+      "id" : 301
+    } ],
+    "outputs" : [ {
+      "id" : 302,
+      "points" : [ {
+        "x" : 898,
+        "y" : 530
+      } ]
+    }, {
+      "id" : 303,
+      "points" : [ {
+        "x" : 875,
+        "y" : 581
+      } ]
+    } ],
+    "catalysts" : [ {
+      "id" : 202,
+      "points" : [ {
+        "x" : 797,
+        "y" : 455
+      } ]
+    } ]
+  }, {
+    "id" : 557,
+    "reactomeId" : 2562564,
+    "displayName" : "Caspase-8 processing within TLR4 complex",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 621,
+      "y" : 401
+    },
+    "minX" : 591,
+    "maxX" : 654,
+    "minY" : 395,
+    "maxY" : 454,
+    "reactionType" : "transition",
+    "segments" : [ {
+      "from" : {
+        "x" : 591,
+        "y" : 454
+      },
+      "to" : {
+        "x" : 621,
+        "y" : 401
+      }
+    }, {
+      "from" : {
+        "x" : 621,
+        "y" : 401
+      },
+      "to" : {
+        "x" : 654,
+        "y" : 400
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 615,
+        "y" : 395
+      },
+      "b" : {
+        "x" : 627,
+        "y" : 407
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 621,
+        "y" : 401
+      }
+    },
+    "inputs" : [ {
+      "id" : 558
+    } ],
+    "outputs" : [ {
+      "id" : 559,
+      "points" : [ {
+        "x" : 685,
+        "y" : 370
+      } ]
+    }, {
+      "id" : 202,
+      "points" : [ {
+        "x" : 758,
+        "y" : 427
+      } ]
+    } ],
+    "catalysts" : [ {
+      "id" : 558,
+      "points" : [ {
+        "x" : 598,
+        "y" : 454
+      }, {
+        "x" : 637,
+        "y" : 411
+      } ]
+    } ]
+  }, {
+    "id" : 253,
+    "reactomeId" : 3465459,
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in FasL/CD95 signaling",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 208,
+      "y" : 553
+    },
+    "minX" : 203,
+    "maxX" : 274,
+    "minY" : 526,
+    "maxY" : 580,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 207,
+        "y" : 526
+      },
+      "to" : {
+        "x" : 208,
+        "y" : 553
+      }
+    }, {
+      "from" : {
+        "x" : 208,
+        "y" : 553
+      },
+      "to" : {
+        "x" : 274,
+        "y" : 580
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 266,
+        "y" : 581
+      },
+      "b" : {
+        "x" : 274,
+        "y" : 580
+      },
+      "c" : {
+        "x" : 269,
+        "y" : 574
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 269,
+        "y" : 574
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 208,
+        "y" : 553
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 208,
+        "y" : 553
+      }
+    },
+    "inputs" : [ {
+      "id" : 249,
+      "points" : [ {
+        "x" : 239,
+        "y" : 443
+      } ]
+    }, {
+      "id" : 224,
+      "points" : [ {
+        "x" : 262,
+        "y" : 122
+      }, {
+        "x" : 130,
+        "y" : 189
+      }, {
+        "x" : 131,
+        "y" : 474
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 254
+    } ]
+  }, {
+    "id" : 222,
+    "reactomeId" : 73945,
+    "displayName" : "FAS-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "renderableClass" : "Reaction",
+    "position" : {
+      "x" : 369,
+      "y" : 160
+    },
+    "minX" : 336,
+    "maxX" : 418,
+    "minY" : 131,
+    "maxY" : 165,
+    "reactionType" : "binding",
+    "segments" : [ {
+      "from" : {
+        "x" : 336,
+        "y" : 161
+      },
+      "to" : {
+        "x" : 369,
+        "y" : 160
+      }
+    }, {
+      "from" : {
+        "x" : 369,
+        "y" : 160
+      },
+      "to" : {
+        "x" : 418,
+        "y" : 131
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 414,
+        "y" : 138
+      },
+      "b" : {
+        "x" : 418,
+        "y" : 131
+      },
+      "c" : {
+        "x" : 410,
+        "y" : 131
+      },
+      "type" : "ARROW",
+      "centre" : {
+        "x" : 410,
+        "y" : 131
+      }
+    },
+    "reactionShape" : {
+      "c" : {
+        "x" : 369,
+        "y" : 160
+      },
+      "r" : 5,
+      "type" : "CIRCLE",
+      "centre" : {
+        "x" : 369,
+        "y" : 160
+      }
+    },
+    "inputs" : [ {
+      "id" : 223,
+      "points" : [ {
+        "x" : 253,
+        "y" : 201
+      } ]
+    }, {
+      "id" : 224,
+      "points" : [ {
+        "x" : 308,
+        "y" : 122
+      } ]
+    } ],
+    "outputs" : [ {
+      "id" : 225
+    } ],
+    "inhibitors" : [ {
+      "id" : 227,
+      "points" : [ {
+        "x" : 542,
+        "y" : 234
+      }, {
+        "x" : 368,
+        "y" : 219
+      } ]
+    } ]
+  } ],
+  "compartments" : [ {
+    "id" : 550,
+    "reactomeId" : 17940,
+    "displayName" : "endosome",
+    "schemaClass" : "Compartment",
+    "renderableClass" : "Compartment",
+    "position" : {
+      "x" : 603,
+      "y" : 407
+    },
+    "minX" : 496,
+    "maxX" : 711,
+    "minY" : 328,
+    "maxY" : 487,
+    "prop" : {
+      "x" : 496,
+      "y" : 328,
+      "width" : 215,
+      "height" : 159
+    },
+    "textPosition" : {
+      "x" : 567,
+      "y" : 346
+    },
+    "insets" : {
+      "x" : 506,
+      "y" : 336,
+      "width" : 196,
+      "height" : 143
+    },
+    "bgColor" : {
+      "r" : 250,
+      "g" : 240,
+      "b" : 240
+    },
+    "componentIds" : [ 559, 558, 557, 569, 571 ]
+  }, {
+    "id" : 221,
+    "reactomeId" : 70101,
+    "displayName" : "cytosol",
+    "schemaClass" : "Compartment",
+    "renderableClass" : "Compartment",
+    "position" : {
+      "x" : 543,
+      "y" : 353
+    },
+    "minX" : 57,
+    "maxX" : 1030,
+    "minY" : 97,
+    "maxY" : 610,
+    "prop" : {
+      "x" : 57,
+      "y" : 97,
+      "width" : 973,
+      "height" : 513
+    },
+    "textPosition" : {
+      "x" : 951,
+      "y" : 118
+    },
+    "insets" : {
+      "x" : 68,
+      "y" : 105,
+      "width" : 951,
+      "height" : 494
+    },
+    "bgColor" : {
+      "r" : 250,
+      "g" : 240,
+      "b" : 240
+    },
+    "componentIds" : [ 202, 222, 223, 227, 224, 225, 228, 229, 230, 232, 234, 248, 249, 250, 252, 301, 302, 303, 254, 253, 300, 483, 484, 251, 235, 226, 231, 206, 205, 204, 476, 482, 550, 572, 573, 574, 576 ]
+  } ],
+  "notes" : [ ],
+  "links" : [ {
+    "id" : 576,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 456,
+      "y" : 479
+    },
+    "minX" : 440,
+    "maxX" : 462,
+    "minY" : 472,
+    "maxY" : 579,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 457,
+        "y" : 579
+      },
+      "to" : {
+        "x" : 456,
+        "y" : 479
+      }
+    }, {
+      "from" : {
+        "x" : 456,
+        "y" : 479
+      },
+      "to" : {
+        "x" : 440,
+        "y" : 472
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 448,
+        "y" : 471
+      },
+      "b" : {
+        "x" : 440,
+        "y" : 472
+      },
+      "c" : {
+        "x" : 445,
+        "y" : 478
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 445,
+        "y" : 478
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 450,
+        "y" : 473
+      },
+      "b" : {
+        "x" : 462,
+        "y" : 485
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 456,
+        "y" : 479
+      }
+    },
+    "inputs" : [ {
+      "id" : 574
+    } ],
+    "outputs" : [ {
+      "id" : 573
+    } ]
+  }, {
+    "id" : 226,
+    "renderableClass" : "EntitySetAndMemberLink",
+    "position" : {
+      "x" : 901,
+      "y" : 193
+    },
+    "minX" : 540,
+    "maxX" : 951,
+    "minY" : 112,
+    "maxY" : 199,
+    "segments" : [ {
+      "from" : {
+        "x" : 540,
+        "y" : 112
+      },
+      "to" : {
+        "x" : 901,
+        "y" : 193
+      }
+    }, {
+      "from" : {
+        "x" : 901,
+        "y" : 193
+      },
+      "to" : {
+        "x" : 951,
+        "y" : 196
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 895,
+        "y" : 187
+      },
+      "b" : {
+        "x" : 907,
+        "y" : 199
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 901,
+        "y" : 193
+      }
+    },
+    "inputs" : [ {
+      "id" : 225
+    } ],
+    "outputs" : [ {
+      "id" : 206
+    } ]
+  }, {
+    "id" : 482,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 94,
+      "y" : 313
+    },
+    "minX" : 59,
+    "maxX" : 155,
+    "minY" : 125,
+    "maxY" : 319,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 59,
+        "y" : 125
+      },
+      "to" : {
+        "x" : 94,
+        "y" : 313
+      }
+    }, {
+      "from" : {
+        "x" : 94,
+        "y" : 313
+      },
+      "to" : {
+        "x" : 155,
+        "y" : 316
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 148,
+        "y" : 320
+      },
+      "b" : {
+        "x" : 155,
+        "y" : 316
+      },
+      "c" : {
+        "x" : 148,
+        "y" : 312
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 148,
+        "y" : 312
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 88,
+        "y" : 307
+      },
+      "b" : {
+        "x" : 100,
+        "y" : 319
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 94,
+        "y" : 313
+      }
+    },
+    "inputs" : [ {
+      "id" : 476
+    } ],
+    "outputs" : [ {
+      "id" : 229
+    } ]
+  }, {
+    "id" : 546,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 394,
+      "y" : 6
+    },
+    "minX" : 66,
+    "maxX" : 684,
+    "minY" : 0,
+    "maxY" : 75,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 66,
+        "y" : 75
+      },
+      "to" : {
+        "x" : 105,
+        "y" : 7
+      }
+    }, {
+      "from" : {
+        "x" : 105,
+        "y" : 7
+      },
+      "to" : {
+        "x" : 683,
+        "y" : 6
+      }
+    }, {
+      "from" : {
+        "x" : 683,
+        "y" : 6
+      },
+      "to" : {
+        "x" : 684,
+        "y" : 56
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 680,
+        "y" : 49
+      },
+      "b" : {
+        "x" : 684,
+        "y" : 56
+      },
+      "c" : {
+        "x" : 688,
+        "y" : 49
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 688,
+        "y" : 49
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 388,
+        "y" : 0
+      },
+      "b" : {
+        "x" : 400,
+        "y" : 12
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 394,
+        "y" : 6
+      }
+    },
+    "inputs" : [ {
+      "id" : 476
+    } ],
+    "outputs" : [ {
+      "id" : 484
+    } ]
+  }, {
+    "id" : 578,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 105,
+      "y" : 656
+    },
+    "minX" : 99,
+    "maxX" : 459,
+    "minY" : 321,
+    "maxY" : 662,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 458,
+        "y" : 620
+      },
+      "to" : {
+        "x" : 459,
+        "y" : 657
+      }
+    }, {
+      "from" : {
+        "x" : 459,
+        "y" : 657
+      },
+      "to" : {
+        "x" : 105,
+        "y" : 656
+      }
+    }, {
+      "from" : {
+        "x" : 105,
+        "y" : 656
+      },
+      "to" : {
+        "x" : 105,
+        "y" : 323
+      }
+    }, {
+      "from" : {
+        "x" : 105,
+        "y" : 323
+      },
+      "to" : {
+        "x" : 155,
+        "y" : 321
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 148,
+        "y" : 325
+      },
+      "b" : {
+        "x" : 155,
+        "y" : 321
+      },
+      "c" : {
+        "x" : 148,
+        "y" : 317
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 148,
+        "y" : 317
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 99,
+        "y" : 650
+      },
+      "b" : {
+        "x" : 111,
+        "y" : 662
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 105,
+        "y" : 656
+      }
+    },
+    "inputs" : [ {
+      "id" : 574
+    } ],
+    "outputs" : [ {
+      "id" : 229
+    } ]
+  }, {
+    "id" : 231,
+    "renderableClass" : "EntitySetAndMemberLink",
+    "position" : {
+      "x" : 907,
+      "y" : 225
+    },
+    "minX" : 504,
+    "maxX" : 951,
+    "minY" : 214,
+    "maxY" : 279,
+    "segments" : [ {
+      "from" : {
+        "x" : 504,
+        "y" : 279
+      },
+      "to" : {
+        "x" : 907,
+        "y" : 225
+      }
+    }, {
+      "from" : {
+        "x" : 907,
+        "y" : 225
+      },
+      "to" : {
+        "x" : 951,
+        "y" : 214
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 901,
+        "y" : 219
+      },
+      "b" : {
+        "x" : 913,
+        "y" : 231
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 907,
+        "y" : 225
+      }
+    },
+    "inputs" : [ {
+      "id" : 230
+    } ],
+    "outputs" : [ {
+      "id" : 206
+    } ]
+  }, {
+    "id" : 235,
+    "renderableClass" : "EntitySetAndMemberLink",
+    "position" : {
+      "x" : 903,
+      "y" : 174
+    },
+    "minX" : 895,
+    "maxX" : 951,
+    "minY" : 117,
+    "maxY" : 185,
+    "segments" : [ {
+      "from" : {
+        "x" : 895,
+        "y" : 117
+      },
+      "to" : {
+        "x" : 903,
+        "y" : 174
+      }
+    }, {
+      "from" : {
+        "x" : 903,
+        "y" : 174
+      },
+      "to" : {
+        "x" : 951,
+        "y" : 185
+      }
+    } ],
+    "reactionShape" : {
+      "a" : {
+        "x" : 897,
+        "y" : 168
+      },
+      "b" : {
+        "x" : 909,
+        "y" : 180
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 903,
+        "y" : 174
+      }
+    },
+    "inputs" : [ {
+      "id" : 234
+    } ],
+    "outputs" : [ {
+      "id" : 206
+    } ]
+  }, {
+    "id" : 571,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 540,
+      "y" : 425
+    },
+    "minX" : 520,
+    "maxX" : 560,
+    "minY" : 397,
+    "maxY" : 454,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 520,
+        "y" : 397
+      },
+      "to" : {
+        "x" : 560,
+        "y" : 454
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 553,
+        "y" : 451
+      },
+      "b" : {
+        "x" : 560,
+        "y" : 454
+      },
+      "c" : {
+        "x" : 559,
+        "y" : 446
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 559,
+        "y" : 446
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 534,
+        "y" : 419
+      },
+      "b" : {
+        "x" : 546,
+        "y" : 431
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 540,
+        "y" : 425
+      }
+    },
+    "inputs" : [ {
+      "id" : 569
+    } ],
+    "outputs" : [ {
+      "id" : 558
+    } ]
+  }, {
+    "id" : 478,
+    "renderableClass" : "Interaction",
+    "position" : {
+      "x" : 202,
+      "y" : 40
+    },
+    "minX" : 75,
+    "maxX" : 295,
+    "minY" : 34,
+    "maxY" : 80,
+    "interactionType" : "Activate",
+    "segments" : [ {
+      "from" : {
+        "x" : 75,
+        "y" : 75
+      },
+      "to" : {
+        "x" : 112,
+        "y" : 40
+      }
+    }, {
+      "from" : {
+        "x" : 112,
+        "y" : 40
+      },
+      "to" : {
+        "x" : 293,
+        "y" : 40
+      }
+    }, {
+      "from" : {
+        "x" : 293,
+        "y" : 40
+      },
+      "to" : {
+        "x" : 295,
+        "y" : 80
+      }
+    } ],
+    "endShape" : {
+      "a" : {
+        "x" : 291,
+        "y" : 73
+      },
+      "b" : {
+        "x" : 295,
+        "y" : 80
+      },
+      "c" : {
+        "x" : 299,
+        "y" : 73
+      },
+      "type" : "ARROW",
+      "empty" : true,
+      "centre" : {
+        "x" : 299,
+        "y" : 73
+      }
+    },
+    "reactionShape" : {
+      "a" : {
+        "x" : 196,
+        "y" : 34
+      },
+      "b" : {
+        "x" : 208,
+        "y" : 46
+      },
+      "type" : "BOX",
+      "empty" : true,
+      "centre" : {
+        "x" : 202,
+        "y" : 40
+      }
+    },
+    "inputs" : [ {
+      "id" : 476
+    } ],
+    "outputs" : [ {
+      "id" : 224
+    } ]
+  } ],
+  "shadows" : [ {
+    "id" : 579,
+    "reactomeId" : 69416,
+    "displayName" : "Dimerization of procaspase-8",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "Shadow",
+    "position" : {
+      "x" : 557,
+      "y" : 198
+    },
+    "minX" : 148,
+    "maxX" : 966,
+    "minY" : 49,
+    "maxY" : 348,
+    "prop" : {
+      "x" : 148,
+      "y" : 49,
+      "width" : 818,
+      "height" : 299
+    },
+    "points" : [ {
+      "x" : 148,
+      "y" : 49
+    }, {
+      "x" : 966,
+      "y" : 49
+    }, {
+      "x" : 966,
+      "y" : 348
+    }, {
+      "x" : 148,
+      "y" : 348
+    } ],
+    "colour" : "#4684ee"
+  }, {
+    "id" : 580,
+    "reactomeId" : 3371378,
+    "displayName" : "Regulation by c-FLIP",
+    "schemaClass" : "Pathway",
+    "renderableClass" : "Shadow",
+    "position" : {
+      "x" : 555,
+      "y" : 351
+    },
+    "minX" : 118,
+    "maxX" : 993,
+    "minY" : 49,
+    "maxY" : 654,
+    "prop" : {
+      "x" : 118,
+      "y" : 348,
+      "width" : 875,
+      "height" : 306
+    },
+    "points" : [ {
+      "x" : 118,
+      "y" : 49
+    }, {
+      "x" : 993,
+      "y" : 49
+    }, {
+      "x" : 993,
+      "y" : 654
+    }, {
+      "x" : 118,
+      "y" : 654
+    } ],
+    "colour" : "#dc3912"
+  } ],
+  "minX" : 0,
+  "maxX" : 1085,
+  "minY" : 0,
+  "maxY" : 662,
+  "disease" : false
+}

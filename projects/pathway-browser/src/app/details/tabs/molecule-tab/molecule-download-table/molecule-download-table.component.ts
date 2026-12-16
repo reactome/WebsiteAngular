@@ -9,7 +9,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { MoleculeGroup } from '../molecule-tab.component';
-import { MatTable, MatTableModule } from '@angular/material/table';
+import { MatTable, MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { MatCheckbox } from '@angular/material/checkbox';
 import { FormsModule, ReactiveFormsModule } from '@angular/forms';
 import { MatSort, MatSortHeader } from '@angular/material/sort';
@@ -17,7 +17,6 @@ import { MatIcon } from '@angular/material/icon';
 import { MatButton, MatIconButton } from '@angular/material/button';
 import { MatMenu, MatMenuItem, MatMenuTrigger } from '@angular/material/menu';
 import { MatTooltip } from '@angular/material/tooltip';
-import { TableVirtualScrollDataSource, TableVirtualScrollModule } from 'ng-table-virtual-scroll';
 import { ScrollingModule } from '@angular/cdk/scrolling';
 
 type MoleculeRow = {
@@ -42,7 +41,6 @@ type MoleculeRow = {
     MatMenu,
     MatMenuItem,
     MatTooltip,
-    TableVirtualScrollModule,
     ScrollingModule,
     MatTableModule,
   ],
@@ -105,7 +103,14 @@ export class MoleculeDownloadTableComponent {
     return maxData;
   });
 
-  dataSource = new TableVirtualScrollDataSource<MoleculeRow>([]);
+  /**
+   * A plain data source: the CDK table scrolls virtually by itself inside a
+   * virtual scroll viewport. ng-table-virtual-scroll's data source, kept from
+   * before the table could, cut the rows to the range in view too, so the
+   * table cut an already cut list: fewer rows with every scroll, then none
+   * (#1432).
+   */
+  dataSource = new MatTableDataSource<MoleculeRow>([]);
 
   constructor() {
     effect(() => {

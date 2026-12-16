@@ -97,7 +97,6 @@
     "marked": "^17.0.6",
     "minisearch": "^7.2.0",
     "neo4j-driver": "^6.2.0",
-    "ng-table-virtual-scroll": "^1.6.1",
     "ngrx-wieder": "^16.0.0",
     "ngx-custom-material-file-input": "^21.0.3",
     "ngx-reactome-cytoscape-style": "github:reactome/ngx-reactome-base#dist/ngx-reactome-cytoscape-style",
