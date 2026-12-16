@@ -433,22 +433,36 @@ export function average(numbers: number[]): number {
 }
 
 // ideas => https://levelup.gitconnected.com/building-a-html-table-of-contents-with-automatic-highlighting-7bf51ec4c972
+/**
+ * Marks the topmost section on screen as the selected one in a table of
+ * contents, while the reader scrolls.
+ *
+ * `manualSelection` is asked on every change, not read once: a boolean passed
+ * here was a copy, so a section chosen in the contents was overruled while the
+ * list scrolled to it (#1432). And the topmost is of every section on screen,
+ * not only of those whose visibility just changed: a callback reports only
+ * those, so choosing "DNA/RNA" marked "Proteins", the one that had just come
+ * into view below it.
+ */
 export function observeSections(
   elementIds: string[],
   selectedKey: WritableSignal<string>,
-  manualSelection: boolean,
+  manualSelection: () => boolean,
   includeDownload: boolean
 ) {
+  const onScreen = new Set<Element>();
   const observer = new IntersectionObserver((entries) => {
-    if (manualSelection) return;
-    // filtering visible elements
-    const visibles = entries
-      .filter((e) => e.isIntersecting)
-      .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+    for (const entry of entries) {
+      if (entry.isIntersecting) onScreen.add(entry.target);
+      else onScreen.delete(entry.target);
+    }
+    if (manualSelection()) return;
 
-    const [topmost] = visibles;
+    const [topmost] = [...onScreen].sort(
+      (a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top
+    );
     if (topmost) {
-      const id = topmost.target.id;
+      const id = topmost.id;
       if (id && id !== selectedKey()) {
         selectedKey.set(id);
       }

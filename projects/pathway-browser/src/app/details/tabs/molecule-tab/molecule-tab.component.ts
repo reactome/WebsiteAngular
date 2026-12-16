@@ -176,7 +176,7 @@ export class MoleculeTabComponent implements OnDestroy {
       const ids = this.moleculeData().map((e) => this.sanitizeId(e.category));
       // The last observer goes first: one was added on every change of the list.
       this.observer?.();
-      this.observer = observeSections(ids, this.selectedKey, this.manualSelection, false);
+      this.observer = observeSections(ids, this.selectedKey, () => this.manualSelection, false);
     });
   }
 
