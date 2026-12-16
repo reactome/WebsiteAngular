@@ -468,6 +468,77 @@ async function grabFrom(page: Page, format: string): Promise<Buffer> {
   return readFileSync(await (download as Download).path());
 }
 
+/**
+ * A pathway's GO-CAM model (spec 039): offered on the Download tab only for a
+ * pathway under an approved top-level pathway (Metabolism, for now), and only
+ * when the release has its file, which a HEAD request asks. Release 98, which
+ * the recordings and beta hold, has no single models, so each test answers that
+ * HEAD itself.
+ */
+test.describe('GO-CAM models', () => {
+  test.describe.configure({ timeout: 3 * 60 * 1000 });
+
+  const GLYCOLYSIS = 'R-HSA-70171'; // under Metabolism
+  const MODEL = `/download/current/gocam/${GLYCOLYSIS}.ttl`;
+
+  const pathwayFormat = (page: Page, name: string) =>
+    page.locator('.container.pathway').getByText(name, { exact: true });
+
+  test('an approved pathway offers its model, without holding up the other formats', async ({
+    page,
+  }) => {
+    // The answer is held until the other formats are on screen: they must not
+    // wait for it.
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = '';
+    await page.route(`**${MODEL}`, async (route) => {
+      asked = route.request().method();
+      await held;
+      await route.fulfill({ status: 200, contentType: 'text/turtle', body: '' });
+    });
+
+    await openDownloadTab(page, GLYCOLYSIS);
+    await expect(pathwayFormat(page, 'SBML')).toBeVisible();
+    await expect(pathwayFormat(page, 'GO-CAM')).toHaveCount(0);
+    release();
+
+    const gocam = page.locator('.container.pathway a', { hasText: /^\s*GO-CAM\s*$/ });
+    await expect(gocam).toBeVisible();
+    expect(asked, 'whether the model exists is asked with a HEAD').toBe('HEAD');
+    expect(new URL((await gocam.getAttribute('href')) ?? '', page.url()).pathname).toBe(MODEL);
+  });
+
+  test('a pathway outside every approved branch never offers one, nor asks', async ({ page }) => {
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (request.url().includes('/gocam/')) asked.push(request.url());
+    });
+    await openDownloadTab(page, ILLUSTRATION); // Apoptosis: its own top-level pathway
+    await expect(pathwayFormat(page, 'SBML')).toBeVisible();
+    await expect(pathwayFormat(page, 'GO-CAM')).toHaveCount(0);
+    expect(asked).toEqual([]);
+  });
+
+  test('an approved pathway whose model the release does not have offers none', async ({
+    page,
+  }) => {
+    // What the download site answers for a file it does not hold.
+    let answered = false;
+    await page.route(`**${MODEL}`, async (route) => {
+      await route.fulfill({ status: 403, body: '' });
+      answered = true;
+    });
+    await openDownloadTab(page, GLYCOLYSIS);
+    await expect(pathwayFormat(page, 'SBML')).toBeVisible();
+    await expect.poll(() => answered, { message: 'the model was asked for' }).toBe(true);
+    // Time for the answer to reach the tab, which a check that retries until
+    // the option is absent would not give: absent is how it starts.
+    await page.waitForTimeout(1500);
+    await expect(pathwayFormat(page, 'GO-CAM')).toHaveCount(0);
+  });
+});
+
 test.describe('Reaction page downloads', () => {
   test.describe.configure({ timeout: 6 * 60 * 1000 });
 
