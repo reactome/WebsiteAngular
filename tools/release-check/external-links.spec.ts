@@ -289,7 +289,10 @@ describe('outcomeOf', () => {
 
 /** A fetch that answers from a table, recording what it was asked. */
 function fake(
-  answers: Record<string, { status: number; location?: string } | 'timeout' | 'refused'>,
+  answers: Record<
+    string,
+    { status: number; location?: string; html?: string } | 'timeout' | 'refused'
+  >,
   asked: string[] = []
 ): typeof fetch {
   return (async (input: string | URL | Request, init?: RequestInit) => {
@@ -301,9 +304,14 @@ function fake(
     if (answer === 'refused' || !answer) {
       throw new TypeError('fetch failed', { cause: new Error('connect ECONNREFUSED') });
     }
-    return new Response(method === 'HEAD' || answer.location ? null : 'body', {
+    // A page given as HTML says so in its head, and its text is the GET's body.
+    const body = method === 'HEAD' || answer.location ? null : (answer.html ?? 'body');
+    return new Response(body, {
       status: answer.status,
-      headers: answer.location ? { location: answer.location } : {},
+      headers: {
+        ...(answer.location ? { location: answer.location } : {}),
+        ...(answer.html === undefined ? {} : { 'content-type': 'text/html; charset=utf-8' }),
+      },
     });
   }) as typeof fetch;
 }
@@ -445,6 +453,74 @@ describe('check', () => {
     }
   });
 
+  // #1410: a private citation collection answered 200 with a page saying no
+  // one could see it. Its words, as it served them.
+  const PRIVATE_COLLECTION =
+    '<html><head><meta name="robots" content="noindex, nofollow"></head><body>' +
+    '<div class="pp-errorbox"><h1>You cannot view or change <br>the references of this document</h1>' +
+    '<p>You need access to the Google Docs Document</p></div></body></html>';
+
+  it('calls a page that answers but says it cannot be viewed suspect, reading only its start', async () => {
+    const asked: string[] = [];
+    const result = await check(
+      at('https://cite.example/c/N1/x'),
+      asker(
+        fake({ 'https://cite.example/c/N1/x': { status: 200, html: PRIVATE_COLLECTION } }, asked)
+      )
+    );
+    expect(result).toMatchObject({ outcome: 'suspect', status: 200 });
+    expect(result.detail).toContain('You cannot view or change the references of this document');
+    expect(asked).toEqual(['HEAD https://cite.example/c/N1/x', 'GET https://cite.example/c/N1/x']);
+  });
+
+  it('is content with a page whose title and heading are its own', async () => {
+    const page =
+      '<html><head><title>BRAF - Open Targets</title></head><body><h1>BRAF</h1></body></html>';
+    const result = await check(
+      at('https://a.example/x'),
+      asker(fake({ 'https://a.example/x': { status: 200, html: page } }))
+    );
+    expect(result).toMatchObject({ outcome: 'ok' });
+  });
+
+  it('calls a redirect to a home page or a sign-in page suspect, not moved', async () => {
+    const home = await check(
+      at('https://a.example/gene/pathway?g=1'),
+      asker(
+        fake({
+          'https://a.example/gene/pathway?g=1': { status: 301, location: 'https://www.a.example/' },
+          'https://www.a.example/': { status: 200 },
+        })
+      )
+    );
+    expect(home).toMatchObject({ outcome: 'suspect', finalUrl: 'https://www.a.example/' });
+    expect(home.detail).toContain('home page');
+    const signIn = await check(
+      at('https://a.example/shared/1'),
+      asker(
+        fake({
+          'https://a.example/shared/1': { status: 302, location: '/login?next=%2Fshared%2F1' },
+          'https://a.example/login?next=%2Fshared%2F1': { status: 200 },
+        })
+      )
+    );
+    expect(signIn).toMatchObject({ outcome: 'suspect' });
+    expect(signIn.detail).toContain('sign-in');
+  });
+
+  it('does not call a home page linked as one suspect', async () => {
+    const result = await check(
+      at('http://a.example'),
+      asker(
+        fake({
+          'http://a.example/': { status: 301, location: 'https://a.example/' },
+          'https://a.example/': { status: 200 },
+        })
+      )
+    );
+    expect(result.outcome).toBe('ok');
+  });
+
   it('calls a refusal of the check blocked', async () => {
     const result = await check(
       at('https://a.example/x'),
@@ -542,6 +618,7 @@ describe('the report', () => {
       checked: 4,
       ok: 1,
       moved: 1,
+      suspect: 0,
       broken: 1,
       blocked: 1,
       own: 1,

@@ -363,6 +363,9 @@ export function generate() {
     openapi: '3.1.1',
     info: {
       ...java.info,
+      // Java's documentation names the old address, which only redirects;
+      // the site's own links name the page (check-links.ts).
+      termsOfService: '/about/license',
       title: 'Reactome Content Service',
       version: 'contract',
       description:
