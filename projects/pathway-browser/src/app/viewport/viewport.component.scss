@@ -61,7 +61,11 @@
     height: 44px;
     margin-left: -6px;
     color: light-dark(var(--on-primary), var(--primary));
-    width: max-content;
+    // The logo's own size (assets/icons/general/logo.svg is 44 by 44), not
+    // max-content: the icon's SVG is 100% wide, so max-content is circular,
+    // and older Safari (seen in WebKit 17.4) took an SVG's default 300px and
+    // drew the logo in the middle of that, over the search box.
+    width: 44px;
   }
 }
 
