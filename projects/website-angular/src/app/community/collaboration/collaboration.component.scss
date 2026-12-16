@@ -62,248 +62,127 @@
   }
 }
 
-.topic-section {
-  margin-bottom: 32px;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-}
-
-.topic-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--text-subheading, 1.125rem);
-  font-weight: 600;
-  color: var(--primary);
-  margin: 0 0 12px;
-
-  .count {
-    font-size: var(--text-caption, 0.75rem);
-    font-weight: 600;
-    background: var(--primary);
-    color: var(--on-primary);
-    padding: 2px 7px;
-    border-radius: 10px;
-  }
-}
-
 .table-wrapper {
   overflow-x: auto;
+  border: 1px solid rgba(0, 0, 0, 0.12);
   border-radius: 8px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
 
   :host-context(.dark) & {
-    border-color: rgba(255, 255, 255, 0.1);
+    border-color: rgba(255, 255, 255, 0.14);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 }
 
+// Compact, as the sheet the old site showed: small text, every cell bordered,
+// so a row can be followed across the columns.
+// Fixed shares, so the documents' long file names wrap in their columns
+// instead of pushing the pathway and the contact out of sight. Below 880px
+// the table scrolls inside its box rather than squeezing every column.
 table {
   width: 100%;
+  min-width: 880px;
+  table-layout: fixed;
   border-collapse: collapse;
-  font-size: var(--text-small, 0.875rem);
+  font-size: var(--text-caption, 0.75rem);
+  line-height: 1.4;
+  color: var(--primary);
+}
+
+th,
+td {
+  padding: 4px 8px;
+  overflow-wrap: anywhere;
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  text-align: left;
+  vertical-align: top;
+
+  :host-context(.dark) & {
+    border-color: rgba(255, 255, 255, 0.12);
+  }
 }
 
 thead th {
-  text-align: left;
-  padding: 10px 16px;
-  font-weight: 600;
-  font-size: var(--text-caption, 0.75rem);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--primary);
-  opacity: 0.88; // 0.6 was 2.8:1 (spec 038, T013)
-  background: rgba(0, 0, 0, 0.02);
-  border-bottom: 2px solid rgba(0, 0, 0, 0.08);
-  white-space: nowrap;
+  font-weight: 700;
+  background: rgba(0, 0, 0, 0.06);
+  overflow-wrap: normal;
+
+  :host-context(.dark) & {
+    background: rgba(255, 255, 255, 0.08);
+  }
+}
+
+tbody tr:nth-child(even) {
+  background: rgba(0, 0, 0, 0.025);
 
   :host-context(.dark) & {
     background: rgba(255, 255, 255, 0.03);
-    border-bottom-color: rgba(255, 255, 255, 0.1);
   }
+}
+
+td.number {
+  font-variant-numeric: tabular-nums;
+}
+
+.col-row {
+  width: 3.5em;
+}
+
+.col-id {
+  width: 6.5em;
+}
+
+.col-doc {
+  width: 15%;
 }
 
 .col-pathway {
-  width: 40%;
+  width: 18%;
 }
 
 .col-curator {
-  width: 25%;
+  width: 11%;
 }
 
-.col-links {
-  width: 20%;
+.col-topic {
+  width: 12%;
 }
 
 .col-contact {
-  width: 15%;
-  text-align: center;
+  width: 9.5em;
 }
 
-tbody {
-  tr {
-    transition: background 0.15s ease;
-
-    &:hover {
-      background: rgba(0, 0, 0, 0.02);
-
-      :host-context(.dark) & {
-        background: rgba(255, 255, 255, 0.03);
-      }
-    }
-
-    &:not(:last-child) td {
-      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
-
-      :host-context(.dark) & {
-        border-bottom-color: rgba(255, 255, 255, 0.06);
-      }
-    }
-  }
-
-  td {
-    padding: 10px 16px;
-    color: var(--primary);
-    vertical-align: middle;
-  }
+td a {
+  color: var(--primary);
 }
 
 .pathway-name {
-  font-weight: 500;
-
-  a {
-    color: var(--primary);
-    text-decoration: none;
-    display: inline-flex;
-    align-items: baseline;
-    gap: 4px;
-
-    .external-icon {
-      font-size: 14px;
-      opacity: 0.35;
-      transition: opacity 0.15s ease;
-      position: relative;
-      top: 2px;
-    }
-
-    &:hover {
-      text-decoration: underline;
-
-      .external-icon {
-        opacity: 0.7;
-      }
-    }
-  }
-
-  .doc-subtitle {
-    display: block;
-    font-size: var(--text-caption, 0.75rem);
-    font-weight: 400;
-    opacity: 0.88; // 0.5 was 2.3:1, light, and 3.6:1, dark (spec 038, T013)
-    margin-top: 2px;
-  }
-}
-
-td.doc-links {
-  .doc-badge + .doc-badge {
-    margin-left: 6px;
-  }
-}
-
-.doc-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 6px;
-  font-size: var(--text-caption, 0.75rem);
   font-weight: 600;
-  letter-spacing: 0.03em;
-  text-decoration: none;
-  color: #1558b0; // #1a73e8 was 4.1:1 on its tint (spec 038, T013), as the download page's
-  background: rgba(26, 115, 232, 0.08);
-  transition: background 0.15s ease;
+}
+
+.doc-link {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 4px;
+  text-decoration: underline;
 
   .material-symbols-rounded {
     font-size: 16px;
+    color: #1558b0; // 4.5:1 or better on the page (spec 038, T013)
   }
 
-  &:hover {
-    background: rgba(26, 115, 232, 0.16);
-    text-decoration: none;
-  }
-
-  &.pdf {
-    // A shade deeper than #d93025, which was 4.2:1 on its tint (spec 038, T013).
+  &.pdf .material-symbols-rounded {
     color: #c5221f;
-    background: rgba(217, 48, 37, 0.08);
-
-    &:hover {
-      background: rgba(217, 48, 37, 0.16);
-    }
   }
 
-  :host-context(.dark) & {
+  :host-context(.dark) & .material-symbols-rounded {
     color: #8ab4f8;
-    background: rgba(138, 180, 248, 0.12);
-
-    &:hover {
-      background: rgba(138, 180, 248, 0.2);
-    }
-
-    &.pdf {
-      color: #f28b82;
-      background: rgba(242, 139, 130, 0.12);
-
-      &:hover {
-        background: rgba(242, 139, 130, 0.2);
-      }
-    }
-  }
-}
-
-.contact-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 6px;
-  color: var(--primary);
-  opacity: 0.5;
-  transition:
-    opacity 0.15s ease,
-    background 0.15s ease;
-  text-decoration: none;
-
-  .material-symbols-rounded {
-    font-size: 18px;
   }
 
-  &:hover {
-    opacity: 1;
-    background: rgba(0, 0, 0, 0.05);
-    text-decoration: none;
-
-    :host-context(.dark) & {
-      background: rgba(255, 255, 255, 0.08);
-    }
-  }
-}
-
-@media (max-width: 768px) {
-  .page-header h1 {
-    font-size: var(--text-title, 1.75rem);
-  }
-
-  .topic-title {
-    font-size: var(--text-body, 1rem);
-  }
-
-  thead th,
-  tbody td {
-    padding: 8px 12px;
-    font-size: var(--text-small, 0.875rem);
+  :host-context(.dark) &.pdf .material-symbols-rounded {
+    color: #f28b82;
   }
 }
