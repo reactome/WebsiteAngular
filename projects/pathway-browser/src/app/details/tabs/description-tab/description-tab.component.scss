@@ -318,6 +318,48 @@
   width: 100%;
 }
 
+// A status's name opens on its type and structural variant (#1424): the
+// marker is the name's own, as a summary laid out as a row shows none.
+.functional-status-detail {
+  width: 100%;
+
+  summary {
+    cursor: pointer;
+    list-style: none;
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+  }
+
+  .status-name::before {
+    content: '';
+    display: inline-block;
+    margin-right: 6px;
+    border-style: solid;
+    border-width: 4px 0 4px 6px;
+    border-color: transparent transparent transparent currentColor;
+    transition: transform 0.15s;
+  }
+
+  &[open] .status-name::before {
+    transform: rotate(90deg);
+  }
+
+  &[open] > .row:not(summary) {
+    margin-top: 4px;
+  }
+
+  .synonyms,
+  .ontology-id {
+    margin-left: 0.4em;
+  }
+
+  .synonyms {
+    color: var(--on-surface-variant);
+  }
+}
+
 /* Multiple persons in a authorship row */
 .flex-column {
   flex-direction: column;

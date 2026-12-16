@@ -398,10 +398,59 @@
             </div>
           </div>
         }
-        <div class="row padding">
-          <div class="label-container">Functional status</div>
-          <div class="composition-container">{{ status.statuses.join(', ') }}</div>
-        </div>
+        <!-- Each status opens on its type and structural variant (#1424) -->
+        @for (detail of status.statuses; track detail.dbId) {
+          <details class="functional-status-detail">
+            <summary class="row padding">
+              <span class="label-container">Functional status</span>
+              <span class="composition-container status-name">{{ detail.name }}</span>
+            </summary>
+            @if (detail.type; as type) {
+              <div class="row padding">
+                <div class="label-container">Status type</div>
+                <div class="composition-container">
+                  {{ type.name }}
+                  @if (type.synonyms.length > 0) {
+                    <span class="synonyms">(also {{ type.synonyms.join(', ') }})</span>
+                  }
+                </div>
+              </div>
+              @if (type.definition) {
+                <div class="row padding">
+                  <div class="label-container">Type definition</div>
+                  <div class="composition-container">{{ type.definition }}</div>
+                </div>
+              }
+            }
+            @if (detail.variant; as variant) {
+              <div class="row padding">
+                <div class="label-container">Structural variant</div>
+                <div class="composition-container">
+                  {{ variant.name }}
+                  @if (variant.id) {
+                    @if (variant.url) {
+                      <a class="ontology-id" [href]="variant.url" target="_blank" rel="noopener">{{ variant.id }}</a>
+                    } @else {
+                      <span class="ontology-id">{{ variant.id }}</span>
+                    }
+                  }
+                </div>
+              </div>
+              @if (variant.definition) {
+                <div class="row padding">
+                  <div class="label-container">Definition</div>
+                  <div class="composition-container">{{ variant.definition }}</div>
+                </div>
+              }
+              @if (variant.synonyms.length > 0) {
+                <div class="row padding">
+                  <div class="label-container">Synonyms</div>
+                  <div class="composition-container">{{ variant.synonyms.join(', ') }}</div>
+                </div>
+              }
+            }
+          </details>
+        }
       </div>
     }
   </div>

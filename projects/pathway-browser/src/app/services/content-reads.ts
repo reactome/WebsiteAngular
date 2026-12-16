@@ -6,7 +6,7 @@
  * species rule for an entity's pathways.
  */
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { catchError, map, Observable, of, throwError } from 'rxjs';
+import { catchError, forkJoin, map, Observable, of, switchMap, throwError } from 'rxjs';
 import { CONTENT_SERVICE } from '../../environments/environment';
 import type { DatabaseObject } from '../model/graph/database-object.model';
 import type { Pathway } from '../model/graph/event/pathway.model';
@@ -16,7 +16,9 @@ import { flattenJsog, type JsogObject } from '../utils/JSOGDeserializer';
 import { isReferenceEntityStId } from './utils';
 import type { PlainGraphObject } from '../model/graph/plain.model';
 import {
+  functionalStatusDetail,
   functionalStatusRow,
+  type FunctionalStatusDetail,
   type FunctionalStatusRow,
 } from '../details/tabs/description-tab/functional-status';
 
@@ -133,17 +135,35 @@ export function customInteractorsByAcc(
 
 /**
  * A disease event's functional status, with its entity and status terms
- * (#1397); null for an id that names anything else.
+ * (#1397); null for an id that names anything else. Each status is read for
+ * its type and structural variant, which the entity's answer names only
+ * (#1424); one that cannot be read keeps its name.
  */
 export function functionalStatus(
   http: HttpClient,
   dbId: number
 ): Observable<FunctionalStatusRow | null> {
-  return http
-    .get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${dbId}`)
-    .pipe(
-      map((answer) =>
-        answer.schemaClass === 'EntityFunctionalStatus' ? functionalStatusRow(answer) : null
-      )
-    );
+  return http.get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${dbId}`).pipe(
+    switchMap((answer) => {
+      if (answer.schemaClass !== 'EntityFunctionalStatus') return of(null);
+      const row = functionalStatusRow(answer);
+      if (row.statuses.length === 0) return of(row);
+      return forkJoin(row.statuses.map((status) => statusDetail(http, status))).pipe(
+        map((statuses) => ({ ...row, statuses }))
+      );
+    })
+  );
+}
+
+/** One functional status, read in full; as named when its answer is not one. */
+function statusDetail(
+  http: HttpClient,
+  named: FunctionalStatusDetail
+): Observable<FunctionalStatusDetail> {
+  return http.get<PlainGraphObject>(`${CONTENT_SERVICE}/data/query/${named.dbId}`).pipe(
+    map((answer) =>
+      answer.schemaClass === 'FunctionalStatus' ? functionalStatusDetail(answer) : named
+    ),
+    catchError(() => of(named))
+  );
 }

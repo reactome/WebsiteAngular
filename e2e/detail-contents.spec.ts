@@ -405,6 +405,28 @@ test.describe('Disease reaction page', () => {
     );
     await expect(section).toContainText('loss of function via point mutation');
   });
+
+  // Each status opens on its type and structural variant, a Sequence Ontology
+  // term with its definition, synonyms and id (#1424).
+  test('opens a functional status on its type and structural variant', async ({ page }) => {
+    // NICD1 PEST domain mutants translocate from cytosol to nucleus
+    await page.goto('/content/detail/R-HSA-2769015');
+    const status = page
+      .locator('.functional-status-detail')
+      .filter({ hasText: 'gain of function via frameshift truncation' });
+    await expect(status.locator('summary')).toBeVisible({ timeout: BOOT });
+    // Shut until opened: the section shows each status's name alone.
+    await expect(status.getByText('Structural variant')).toBeHidden();
+    await status.locator('summary').click();
+    await expect(status).toContainText('gain of function');
+    await expect(status).toContainText('frameshift truncation');
+    await expect(status).toContainText('reading frame to be shortened');
+    await expect(status).toContainText('frameshft truncation');
+    await expect(status.getByRole('link', { name: 'SO:0001910' })).toHaveAttribute(
+      'href',
+      'https://www.sequenceontology.org/browser/current_release/term/SO:0001910/'
+    );
+  });
 });
 
 // One page, one renderer. The thumbnail used to come from the content service's
