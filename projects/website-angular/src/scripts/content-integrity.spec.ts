@@ -84,12 +84,23 @@ describe('authored content', () => {
     expect(staleUpcoming).toEqual([]);
   });
 
-  // #1433: the Cytomics guide sent readers to "the Structure tab", which the
-  // Pathway Browser no longer has: structures are in the Details tab.
-  it('sends no reader to a Structure tab', () => {
-    const found = files
-      .filter((file) => /\bthe structures? tab\b/i.test(fs.readFileSync(file, 'utf8')))
-      .map((file) => path.relative(CONTENT, file));
+  // #1433: the guide sent readers to tabs the Pathway Browser no longer has.
+  // Its details panel's tabs are Details, Molecules, Results, Expression,
+  // Info and Download; the old browser's Description, Structures, Analysis
+  // and Downloads tabs are gone (structures are in the Details tab). Saying
+  // there is no Structure tab is allowed.
+  it("names only the Pathway Browser's own tabs", () => {
+    const oldTab = /\b(?:description|downloads|structures?|['‘]analysis['’]) tab\b/gi;
+    const found = files.flatMap((file) =>
+      [...fs.readFileSync(file, 'utf8').matchAll(oldTab)]
+        .filter(
+          (m) =>
+            !/no separate $/i.test(
+              fs.readFileSync(file, 'utf8').slice(Math.max(0, m.index - 12), m.index)
+            )
+        )
+        .map((m) => `${path.relative(CONTENT, file)}: ${m[0]}`)
+    );
     expect(found).toEqual([]);
   });
 
