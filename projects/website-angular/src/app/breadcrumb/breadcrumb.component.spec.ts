@@ -133,6 +133,16 @@ describe('BreadcrumbComponent', () => {
     ]);
   });
 
+  it("links an FAQ question's crumb to the question, not to an address without its category", () => {
+    navOptions.set({ documentation: { label: 'Docs', link: '/documentation' } as NavOption });
+    segments.next(url('documentation/faq/analysis/215-pathway-analysis-api'));
+    TestBed.tick();
+    expect(component.breadcrumbs.at(-1)).toEqual({
+      label: 'Pathway Analysis API',
+      link: '/documentation/faq/analysis/215-pathway-analysis-api',
+    });
+  });
+
   it('keeps a segment that is only a number', () => {
     navOptions.set({ about: { label: 'About', link: '/about' } as NavOption });
     segments.next(url('dataSchema/Pathway/instance/109581'));

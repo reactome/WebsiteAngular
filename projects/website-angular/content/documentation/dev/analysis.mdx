@@ -31,7 +31,7 @@ The Analysis Web-Service is token based, so for every analysis request a TOKEN i
 
 As mentioned afore, Reactome provides an overrepresentation analysis, an expression data analysis and a species comparison tool. For overrepresentation and expression analysis, the service can automatically detect which one to perform depending on the format of the submitted data (see [Table 1](<#AnalysisFormat>)). If the data contains expression values in a tab-separated-values (TSV) format, then the expression analysis will be executed, otherwise the overrepresentation analysis is the executed one.
 
-Table 1: Analysis input data formats  
+<span id="AnalysisFormat"></span>Table 1: Analysis input data formats  
 ![analysis format](/uploads/documentation/dev/analysis/analysis_format.png)
 
 Data must be submitted in a format that includes a first row of column headers. The header for column 1 must start with the # symbol. Column 1 must contain protein, compound or other suitable identifiers, such as OMIM IDs. Identifiers can only be placed in column 1. A one-column file is sufficient for pathway over-representation analysis. For expression analysis, columns 2 and onwards must contain numeric values, with no alphabetical characters. Decimals must use the full stop (period) symbol, not commas. Columns must be tab-delimited (this format is an option when saving from most spreadsheet programs such as Excel).
@@ -112,7 +112,7 @@ The command changes to indicate that the data is now taken from the file (but pl
 
 Both of the previous commands will produce the result shown in [Figure 1](<#AnalysisResult>)
 
-Figure 1: Analysis result example
+<span id="AnalysisResult"></span>Figure 1: Analysis result example
 
 ![analysis result example 01](/uploads/documentation/dev/analysis/analysis_result_example_01.png)
 
@@ -125,7 +125,7 @@ Other important fields in the result are **pathwaysFound** , **identifiersNotFou
 
 As illustrated in [Figure 2](<#AnalysisTokenMethods>), the analysis service provides a thorough collection of token-based methods that can be used to access the results of a previously performed analysis.
 
-Figure 2: All the token-based methods provided by the analysis service
+<span id="AnalysisTokenMethods"></span>Figure 2: All the token-based methods provided by the analysis service
 
 ![token methods](/uploads/documentation/dev/analysis/token_methods.png)
 
@@ -172,13 +172,13 @@ HTML: Base example
 
 As you can see in the [Figure 3](<#HTMLExample01Figure>), the resulting page is quite a simple one, but enough for our **get started** purposes.
 
-Figure 3: Example HTML
+<span id="HTMLExample01Figure"></span>Figure 3: Example HTML
 
 ![example 01](/uploads/documentation/dev/analysis/example_01.png)
 
 The next step is to write the code that connects to the analysis service and presents the data back to the client. Please note that we will use the **/identifiers/url/projection** method in order to request the analysis of a list of identifiers kept at an address of your own (`https://example.org/my-identifiers.txt` below).
 
-HTML: Example with JavaScript code included
+<span id="HTMLExample02"></span>HTML: Example with JavaScript code included
     
     
     <html>
@@ -240,7 +240,7 @@ In the example, a table is created with the retrieved set of pathways ([Figure 4
     
     https://reactome.org/PathwayBrowser/#/DTAB=AN&ANALYSIS=**{TOKEN}**
 
-Figure 4: Example HTML with results already loaded
+<span id="HTMLExample02Figure"></span>Figure 4: Example HTML with results already loaded
 
 ![example 02](/uploads/documentation/dev/analysis/example_02.png)
 

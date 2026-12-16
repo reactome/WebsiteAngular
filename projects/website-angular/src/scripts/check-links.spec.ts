@@ -4,9 +4,11 @@ import {
   brokenLinks,
   nonImages,
   internalPath,
+  linksInCode,
   linksInContent,
   linksInTemplate,
   resolves,
+  routePaths,
   routePatterns,
 } from './check-links';
 
@@ -100,6 +102,46 @@ describe('finding links', () => {
   });
 });
 
+describe('links a page builds in code', () => {
+  // As the Partners page's data was before #1412: no check read it.
+  it('reads the links given in data, with constants of the file put in', () => {
+    const ts = [
+      "const BASE = 'https://files.example.org/tools';",
+      'const FI = `${BASE}/fi`;',
+      "export const CARDS = [{ name: 'Open Targets', url: 'http://www.targetvalidation.org/target/X' },",
+      "  { label: 'Search', link: '/content/query' }, { href: \"/about\" },",
+      '  { url: `${FI}/a.zip` }, { url: `${environment.host}/x` }];',
+    ].join('\n');
+    expect(linksInCode('p.ts', ts).map((l) => [l.url, l.line])).toEqual([
+      ['http://www.targetvalidation.org/target/X', 3],
+      ['/content/query', 4],
+      ['/about', 4],
+      ['https://files.example.org/tools/fi/a.zip', 5],
+    ]);
+  });
+
+  it('gives the external-link report the Partners page and the Download page', async () => {
+    const { allLinks } = await import('./check-links');
+    const files = new Set(allLinks().map((l) => l.file));
+    expect(files).toContain('projects/website-angular/src/app/community/partners/partners.ts');
+    expect(files).toContain('projects/website-angular/src/app/download-data/download-data.data.ts');
+  });
+});
+
+describe('links to a section of the same page', () => {
+  it('must name an id the page renders', async () => {
+    // As the Analysis Service developer page was (#1422): "Figure 1" linked a
+    // section that no longer had its id.
+    const { brokenLinks } = await import('./check-links');
+    const file = 'projects/website-angular/content/documentation/dev/analysis.mdx';
+    const broken = brokenLinks([
+      { file, line: 1, url: '#AnalysisResult' },
+      { file, line: 2, url: '#NoSuchFigure' },
+    ]);
+    expect(broken.map((b) => b.url)).toEqual(['#NoSuchFigure']);
+  });
+});
+
 describe('image sources', () => {
   it('flags an image whose source is a web page', () => {
     // As imported: the preprint's page, beside the figure that belongs there.
@@ -119,6 +161,15 @@ describe('the site as it stands', () => {
 
   it('parses the real router', () => {
     expect(routePatterns().length).toBeGreaterThan(20);
+  });
+
+  it('lists the pages that take no parameter, for the release crawl', () => {
+    const paths = routePaths();
+    expect(paths).toContain('/community/partners');
+    expect(paths).toContain('/download-data');
+    expect(paths.some((p) => p.includes(':') || p.includes('['))).toBe(false);
+    // A redirect is not a page.
+    expect(paths).not.toContain('/userguide');
   });
 
   it('does not count a redirect as a destination', () => {
@@ -155,5 +206,39 @@ describe('links into the analysis service', () => {
       return match !== null && match[1] !== '';
     });
     expect(methods.map((link) => `${link.file}:${link.line} ${link.url}`)).toEqual([]);
+  });
+});
+
+// A pathway's database id is not stable: the V99 news linked its new pathways
+// as `/PathwayBrowser/#9987681`, which opened nothing on a site still serving
+// the release before (#1385). A link names the pathway by its stable id.
+describe('links into the Pathway Browser', () => {
+  it('name a stable id, never a database id', async () => {
+    const { allLinks } = await import('./check-links');
+    const byDbId = allLinks().filter((link) =>
+      /^(?:https?:\/\/(?:www\.)?reactome\.org)?\/PathwayBrowser\/(?:#\/?)?\d+\b/i.test(link.url)
+    );
+    expect(byDbId.map((link) => `${link.file}:${link.line} ${link.url}`)).toEqual([]);
+  });
+});
+
+// An email link is not resolved by any check of pages. The imported content
+// carried the old site's spambot placeholder in place of its addresses (#107),
+// and one news item's link ended in the sentence's full stop.
+describe('email links', () => {
+  it('name one well-formed address', async () => {
+    const { allLinks } = await import('./check-links');
+    const malformed = allLinks().filter((link) => {
+      const mail = /^mailto:([^?]*)/i.exec(link.url);
+      if (!mail) return false;
+      let address = mail[1] ?? '';
+      try {
+        address = decodeURIComponent(address);
+      } catch {
+        // A malformed escape is not a well-formed address.
+      }
+      return !/^[^@\s,;]+@[^@\s,;]+\.[a-z]{2,}$/i.test(address);
+    });
+    expect(malformed.map((link) => `${link.file}:${link.line} ${link.url}`)).toEqual([]);
   });
 });

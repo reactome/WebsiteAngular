@@ -17,12 +17,19 @@ import { relocate, STILL_ON_PRODUCTION } from '../utils/rewriteContentUrls';
  * Links are read from the HTML that marked makes of each file -- what the site
  * renders -- not from the raw text, so every markdown spelling counts: a regex
  * over the text missed `<https://…>` autolinks, and four of them were broken.
- * A fragment in a link to another content page must name an id that page
- * renders. Same-page `#fragment` links are not checked.
+ * A fragment in a link to another content page, or a same-page `#fragment`
+ * link in a content page, must name an id that page renders.
  *
- * Not checked, and not claimed: links built from bound values in templates,
- * same-page fragments, fragments on pages other than content pages, and
- * external sites.
+ * Links a page builds from its own data in code (the Partners page's cards,
+ * the Download page's tools) are read too: a string given as a `link`, `href`,
+ * `url` or `routerLink` in the site's TypeScript, with a constant of the same
+ * file put in where it is used (#1412: three dead partner links were in data
+ * no check read).
+ *
+ * Not checked, and not claimed: links built from bound values in templates or
+ * from values only known at run time (the release crawl reads those off the
+ * rendered pages: e2e/support/navigation-crawl.ts), fragments on pages other
+ * than content pages, and external sites.
  *
  *     npm run check:links
  */
@@ -33,11 +40,12 @@ const CONTENT = path.join(SITE, 'content');
 
 /**
  * Served beside the site rather than by its router: the pathway browser, the
- * backend services the site proxies, and the chatbot. A link under one of these
- * is not checked further.
+ * backend services the site proxies, the chatbot, and the embeddable diagram's
+ * bundle (spec 009). A link under one of these is not checked further.
  */
 const SERVED_ELSEWHERE = [
   '/PathwayBrowser/',
+  '/embed/diagram/v1/',
   '/ContentService/',
   '/AnalysisService/',
   '/RenderService/',
@@ -82,23 +90,29 @@ export function contentUrls(contentRoot = CONTENT): Set<string> {
   );
 }
 
+const ROUTES = path.join(SITE, 'src/app/app.routes.ts');
+
 /** Router paths from app.routes.ts, as patterns: `:param` matches one segment. Redirects are left out. */
-export function routePatterns(routesFile = path.join(SITE, 'src/app/app.routes.ts')): RegExp[] {
+export function routePatterns(routesFile = ROUTES): RegExp[] {
+  return routes(routesFile).map((p) => {
+    const pattern = p
+      .split('/')
+      .map((seg) => (seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('/');
+    return new RegExp(`^/${pattern}$`);
+  });
+}
+
+/** Router paths from app.routes.ts, as written. Redirects are left out. */
+function routes(routesFile: string): string[] {
   const source = fs.readFileSync(routesFile, 'utf8');
   // A route that only redirects is not a destination: content linking to an
   // old address it rescues is still a link to an old address.
-  const parts = source.split(/(?=\bpath:\s*')/);
-  return parts
+  return source
+    .split(/(?=\bpath:\s*')/)
     .filter((part) => !/\bredirectTo\b/.test(part.split(/\n\s*\{/)[0]))
     .map((part) => part.match(/^path:\s*'([^']*)'/)?.[1])
-    .filter((p): p is string => p !== undefined && p !== '**')
-    .map((p) => {
-      const pattern = p
-        .split('/')
-        .map((seg) => (seg.startsWith(':') ? '[^/]+' : seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-        .join('/');
-      return new RegExp(`^/${pattern}$`);
-    });
+    .filter((p): p is string => p !== undefined && p !== '**');
 }
 
 /** Files the site serves as they are: public/ at the root, and the two assets folders. */
@@ -276,6 +290,37 @@ export function linksInTemplate(file: string, text: string): Link[] {
   return found;
 }
 
+/** The properties a link is given in the site's code. */
+const LINK_KEYS = /\b(?:link|href|url|routerLink)\s*:\s*(?:'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`)/g;
+
+/**
+ * Links written into the site's TypeScript: a string given as a `link`,
+ * `href`, `url` or `routerLink`. A template string is read where each of its
+ * `${NAME}`s is a string constant declared in the same file; one built from
+ * anything else (a value known only at run time) is not.
+ */
+export function linksInCode(file: string, text: string): Link[] {
+  const constants = new Map<string, string>();
+  const expand = (template: string) =>
+    template.replace(
+      /\$\{\s*([A-Za-z_$][\w$]*)\s*\}/g,
+      (all, name: string) => constants.get(name) ?? all
+    );
+  // In the order they are declared, so one may be made of those before it.
+  for (const m of text.matchAll(
+    /\bconst\s+([A-Za-z_$][\w$]*)\s*=\s*(?:'([^'\n]*)'|"([^"\n]*)"|`([^`]*)`)/g
+  )) {
+    const value = m[2] ?? m[3] ?? expand(m[4] ?? '');
+    if (!value.includes('${')) constants.set(m[1], value);
+  }
+  const found: Link[] = [];
+  for (const m of text.matchAll(LINK_KEYS)) {
+    const url = m[1] ?? m[2] ?? expand(m[3] ?? '');
+    if (url && !url.includes('${')) found.push({ file, line: lineOf(text, m.index), url });
+  }
+  return found;
+}
+
 function linksInNav(file: string, text: string): Link[] {
   const found: Link[] = [];
   for (const m of text.matchAll(/"link"\s*:\s*"([^"]+)"/g)) {
@@ -296,7 +341,21 @@ export function allLinks(): Link[] {
     ...[path.join(SITE, 'src/config/nav-options.json')].flatMap((f) =>
       linksInNav(rel(f), fs.readFileSync(f, 'utf8'))
     ),
+    ...[path.join(SITE, 'src/app'), path.join(SITE, 'src/config')]
+      .flatMap((dir) => walk(dir, (n) => n.endsWith('.ts') && !n.endsWith('.spec.ts')))
+      .flatMap((f) => linksInCode(rel(f), fs.readFileSync(f, 'utf8'))),
   ];
+}
+
+/**
+ * The paths of the site's own pages that take no parameter and are not only
+ * redirects, as the router has them: the pages a crawl can open without
+ * knowing an identifier.
+ */
+export function routePaths(routesFile = ROUTES): string[] {
+  return routes(routesFile)
+    .filter((p) => !p.split('/').some((segment) => segment.startsWith(':')))
+    .map((p) => `/${p}`);
 }
 
 /** Ids a content page renders, through the same steps the page takes. */
@@ -306,7 +365,11 @@ function idsOn(urlPath: string): Set<string> | null {
   const file = [`${rel}.mdx`, `${rel}.md`, `${rel}/index.mdx`, `${rel}/index.md`]
     .map((f) => path.join(CONTENT, f))
     .find((f) => fs.existsSync(f));
-  if (!file) return null;
+  return file ? idsInFile(file) : null;
+}
+
+/** Ids the content file `file` renders. */
+function idsInFile(file: string): Set<string> {
   if (!idsByPage.has(file)) {
     const html = renderContentBody(renderedHtml(fs.readFileSync(file, 'utf8')));
     // As the browser reads them: an id written `Developer&#39;s_Zone` is
@@ -316,13 +379,30 @@ function idsOn(urlPath: string): Set<string> | null {
       new Set([...html.matchAll(/\b(?:id|name)="([^"]+)"/g)].map((m) => unescapeAttr(m[1])))
     );
   }
-  return idsByPage.get(file) ?? null;
+  return idsByPage.get(file) ?? new Set();
+}
+
+/** A fragment as the id it names: decoded where it can be. */
+function fragmentId(fragment: string): string {
+  try {
+    return decodeURIComponent(fragment);
+  } catch {
+    // A malformed escape cannot match any id; check it as written.
+    return fragment;
+  }
 }
 
 export function brokenLinks(links = allLinks()): (Link & { path: string })[] {
   const pages = contentUrls();
   const routes = routePatterns();
   return links.flatMap((link) => {
+    // A section of the same content page (#89, #1422's page): the link does
+    // nothing, or opened in a new tab lands at the top of the page.
+    if (/^#./.test(link.url) && /\.mdx?$/.test(link.file)) {
+      const fragment = link.url.slice(1);
+      const ids = idsInFile(path.join(ROOT, link.file));
+      return ids.has(fragmentId(fragment)) ? [] : [{ ...link, path: link.url }];
+    }
     const target = internalPath(link.url);
     if (target === null) return [];
     if (!resolves(target, pages, routes)) return [{ ...link, path: target }];
@@ -334,13 +414,7 @@ export function brokenLinks(links = allLinks()): (Link & { path: string })[] {
     // logo page) owns its own ids.
     const rendersContent = pages.has(target) && !routes.some((route) => route.test(target));
     const ids = fragment && rendersContent ? idsOn(target) : null;
-    let wanted = fragment;
-    try {
-      wanted = decodeURIComponent(fragment);
-    } catch {
-      // A malformed escape cannot match any id; check it as written.
-    }
-    if (ids && !ids.has(wanted)) {
+    if (ids && !ids.has(fragmentId(fragment))) {
       return [{ ...link, path: `${target}#${fragment}` }];
     }
     return [];

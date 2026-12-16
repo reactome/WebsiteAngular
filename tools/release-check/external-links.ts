@@ -16,7 +16,11 @@
 //
 // Politely: one request at a time, a pause between two to the same host, HEAD
 // first and GET only where HEAD is not answered (without reading the body), a
-// timeout, and a User-Agent that says what it is and names no one. The public
+// timeout, and a User-Agent that says what it is and names no one. A page that
+// answers as HTML is asked once more, for the first 32 KB of its text: a page
+// can answer 200 and still say it is not there (#1410: a private citation
+// collection answered every reader "You cannot view or change the references
+// of this document" with a 200). The public
 // site itself (reactome.org, www.reactome.org) and the site under test are
 // never asked: their links are listed as the site's own.
 //
@@ -30,7 +34,7 @@ export interface Found {
 }
 
 /** What became of one link. */
-export type Outcome = 'ok' | 'moved' | 'broken' | 'blocked';
+export type Outcome = 'ok' | 'moved' | 'suspect' | 'broken' | 'blocked';
 
 export interface Checked extends Found {
   outcome: Outcome;
@@ -325,6 +329,70 @@ export function movedTo(from: string, to: string): boolean {
   return host(a) !== host(b) || path(a) !== path(b);
 }
 
+/** A sign-in page's path: where a site sends a reader the page is not public to. */
+const SIGN_IN = /(^|\/)(log-?in|sign-?in|sign_in|auth|sso)(\/|$)/i;
+
+/**
+ * What is wrong with where a redirect ended, if it ended on a site's home page
+ * from a deeper page (the page linked is gone, and the site sends everyone
+ * home), or on a sign-in page (the page is not public); else undefined.
+ */
+function suspectLanding(from: string, to: string): string | undefined {
+  const a = new URL(from);
+  const b = new URL(to);
+  const home = (url: URL) => url.pathname.replace(/\/+$/, '') === '';
+  if (home(b) && !home(a)) return `sent to the home page, ${b.origin}/, not the page linked`;
+  if (SIGN_IN.test(b.pathname) || /^(accounts|login|signin|auth|sso)\./i.test(b.hostname)) {
+    return `sent to a sign-in page, ${to}`;
+  }
+  return undefined;
+}
+
+/** What an error page's title or first heading says, and a working page's does not. */
+const ERROR_WORDS = [
+  /\b404\b/,
+  /\bnot found\b/i,
+  /\bcannot (?:view|access|be found)\b/i,
+  /\bcan['’]t be found\b/i,
+  /\baccess denied\b/i,
+  /\bno longer (?:available|exists)\b/i,
+  /\b(?:does not|doesn['’]t) exist\b/i,
+  /\bpage (?:is )?unavailable\b/i,
+  /^(?:sign|log) ?in\b/i,
+  /^error\b/i,
+];
+
+/** The words of a page's title or first heading that read as an error or a refusal; else undefined. */
+function errorPageWords(html: string): string | undefined {
+  const words = (pattern: RegExp) =>
+    (pattern.exec(html)?.[1] ?? '')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  return [words(/<title[^>]*>([\s\S]*?)<\/title>/i), words(/<h1[^>]*>([\s\S]*?)<\/h1>/i)].find(
+    (text) => text !== '' && ERROR_WORDS.some((pattern) => pattern.test(text))
+  );
+}
+
+/** At most `limit` bytes of a response's body, as text; the rest is never read. */
+async function bodyStart(response: Response, limit = 32 * 1024): Promise<string> {
+  const reader = response.body?.getReader();
+  if (!reader) return '';
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    while (size < limit) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      size += value.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, limit));
+}
+
 /** Statuses by which a site turns an automated visitor away; 999 is LinkedIn's. */
 const REFUSALS = [401, 403, 429, 999];
 
@@ -408,12 +476,43 @@ export async function check(found: Found, asker: Asker): Promise<Checked> {
       await response.body?.cancel().catch(() => {});
       const location = response.headers.get('location');
       if (response.status < 300 || response.status >= 400 || !location) {
-        return { status: response.status, url: url.href, stopped: '' };
+        const html = /^text\/html\b/i.test(response.headers.get('content-type') ?? '');
+        return { status: response.status, url: url.href, stopped: '', html };
       }
       const next = new URL(location, url);
-      if (refused(next)) return { status: response.status, url: next.href, stopped: 'refused' };
-      if (hop + 1 >= HOPS) return { status: response.status, url: next.href, stopped: 'loop' };
+      if (refused(next)) {
+        return { status: response.status, url: next.href, stopped: 'refused', html: false };
+      }
+      if (hop + 1 >= HOPS) {
+        return { status: response.status, url: next.href, stopped: 'loop', html: false };
+      }
       url = next;
+    }
+  };
+  // Why a link that answered is still probably not the page meant: where it
+  // was sent, or what the page says of itself.
+  const suspicion = async (url: string, html: boolean): Promise<string | undefined> => {
+    if (url !== found.url) {
+      const landing = suspectLanding(found.url, url);
+      if (landing) return landing;
+    }
+    if (!html) return undefined;
+    try {
+      const response = await asker.fetch(url, {
+        method: 'GET',
+        redirect: 'manual',
+        headers: { 'user-agent': asker.userAgent, accept: 'text/html' },
+        signal: deadline,
+      });
+      if (response.status < 200 || response.status >= 300) {
+        await response.body?.cancel().catch(() => {});
+        return undefined;
+      }
+      const words = errorPageWords(await bodyStart(response));
+      return words === undefined ? undefined : `answered, but the page says "${words}"`;
+    } catch {
+      // The link answered; a page that will not give its text again is not a suspect for that.
+      return undefined;
     }
   };
   // Never the first address either, whatever the caller gathered.
@@ -451,6 +550,18 @@ export async function check(found: Found, asker: Asker): Promise<Checked> {
       };
     }
     const outcome = outcomeOf(answer.status);
+    if (outcome === 'ok') {
+      const suspect = await suspicion(answer.url, answer.html);
+      if (suspect) {
+        return {
+          ...found,
+          outcome: 'suspect',
+          status: answer.status,
+          ...(finalUrl ? { finalUrl } : {}),
+          detail: suspect,
+        };
+      }
+    }
     const resolver = RESOLVERS.includes(new URL(found.url).hostname.toLowerCase());
     if (outcome === 'ok' && finalUrl && !resolver && movedTo(found.url, finalUrl)) {
       return {
@@ -547,6 +658,7 @@ export function report(
       checked: results.length,
       ok: count('ok'),
       moved: count('moved'),
+      suspect: count('suspect'),
       broken: count('broken'),
       blocked: count('blocked'),
       own: own.length,
@@ -608,7 +720,8 @@ export function markdown(r: Report): string {
     '# External links',
     '',
     `Checked ${r.generated} for ${r.site}: ${c.checked} outside links; ` +
-      `${c.ok} ok, ${c.broken} broken, ${c.moved} moved, ${c.blocked} refused the check; ` +
+      `${c.ok} ok, ${c.broken} broken, ${c.suspect} suspect, ${c.moved} moved, ` +
+      `${c.blocked} refused the check; ` +
       `${c.own} to the site itself or a local address, not asked; ` +
       `${c.people} to a person's page (ORCID, profiles), neither asked nor listed.`,
     '',
@@ -619,6 +732,12 @@ export function markdown(r: Report): string {
       'Broken',
       r.results.filter((x) => x.outcome === 'broken'),
       'An error status, no answer in time, or no connection.'
+    ),
+    ...section(
+      'Suspect',
+      r.results.filter((x) => x.outcome === 'suspect'),
+      'Answered, but probably not the page meant: sent to a home page or a sign-in page, or a ' +
+        'page whose title or heading says it is not there or cannot be viewed.'
     ),
     ...movedSummary(r.results.filter((x) => x.outcome === 'moved')),
     ...section(
