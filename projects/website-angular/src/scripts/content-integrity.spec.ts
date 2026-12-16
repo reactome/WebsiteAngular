@@ -40,6 +40,17 @@ describe('authored content', () => {
     expect(untitled).toEqual([]);
   });
 
+  // A citation manager's shared-collection link opens only for whoever holds
+  // the collection, so every reader met a dead end (#1410: the Cytomics guide's
+  // references). Cite the paper itself: PubMed or its DOI.
+  it('links no private citation-manager collection', () => {
+    const privateCollection = /paperpile\.com\/c\//;
+    const found = files
+      .filter((file) => privateCollection.test(fs.readFileSync(file, 'utf8')))
+      .map((file) => path.relative(CONTENT, file));
+    expect(found).toEqual([]);
+  });
+
   // Each listing -- news, spotlights -- shows every article once.
   for (const listing of ['about/news', 'content/reactome-research-spotlight']) {
     it(`lists each article in ${listing} once`, () => {
