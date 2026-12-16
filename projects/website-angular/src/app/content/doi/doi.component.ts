@@ -9,6 +9,13 @@ import { ContentDataService } from '../../../services/content-data.service';
 import { StateMessageComponent } from '../../shared/state-message/state-message.component';
 import { classifyFailure, type FailureClass } from '../../../utils/failure';
 
+/**
+ * What each release status is called on the page. Not "NEW" and "UPDATED"
+ * alone: a reader took "UPDATED" to mean the DOI had changed, when it is the
+ * pathway that was new or updated in this release (curators, #1428).
+ */
+const STATUS_LABEL = { NEW: 'New Pathway', UPDATED: 'Updated Pathway' } as const;
+
 type SortKey = 'displayName' | 'doi' | 'releaseDate' | 'species';
 type SortDir = 'asc' | 'desc';
 
@@ -36,6 +43,7 @@ export class DoiComponent implements OnInit, OnDestroy {
 
   searchQuery = '';
   statusFilter: '' | 'NEW' | 'UPDATED' = '';
+  protected readonly STATUS_LABEL = STATUS_LABEL;
   sortKey: SortKey = 'displayName';
   sortDir: SortDir = 'asc';
   currentPage = 1;

@@ -24,14 +24,15 @@
     </div>
 
     @if (!loading && !failure) {
-      <div class="status-filters">
+      <div class="status-filters" role="group" aria-labelledby="release-status-label">
+        <span class="status-label" id="release-status-label">Release status</span>
         <button
           type="button"
           class="status-chip new"
           [class.active]="statusFilter === 'NEW'"
           (click)="setStatusFilter('NEW')"
         >
-          NEW <span class="chip-count">{{ newCount }}</span>
+          {{ STATUS_LABEL.NEW }} <span class="chip-count">{{ newCount }}</span>
         </button>
         <button
           type="button"
@@ -39,14 +40,14 @@
           [class.active]="statusFilter === 'UPDATED'"
           (click)="setStatusFilter('UPDATED')"
         >
-          UPDATED <span class="chip-count">{{ updatedCount }}</span>
+          {{ STATUS_LABEL.UPDATED }} <span class="chip-count">{{ updatedCount }}</span>
         </button>
       </div>
 
       <div class="results-info">
         {{ resultCount }} pathway{{ resultCount !== 1 ? 's' : '' }}
         @if (statusFilter) {
-          <span> with status "{{ statusFilter }}"</span>
+          <span> marked "{{ STATUS_LABEL[statusFilter] }}"</span>
         }
         @if (searchQuery) {
           <span> matching "{{ searchQuery }}"</span>
@@ -77,7 +78,7 @@
             <thead>
               <tr>
                 <th class="col-topic sortable" (click)="toggleSort('displayName')">
-                  Topic
+                  Pathway
                   <span aria-hidden="true" class="material-symbols-rounded sort-icon">{{
                     sortIcon('displayName')
                   }}</span>
@@ -104,10 +105,10 @@
                     <div class="topic-info">
                       <span class="pathway-name">{{ pathway.displayName }}</span>
                       @if (pathway.releaseStatus === 'NEW') {
-                        <span class="status-badge new">NEW</span>
+                        <span class="status-badge new">{{ STATUS_LABEL.NEW }}</span>
                       }
                       @if (pathway.releaseStatus === 'UPDATED') {
-                        <span class="status-badge updated">UPDATED</span>
+                        <span class="status-badge updated">{{ STATUS_LABEL.UPDATED }}</span>
                       }
                       <span class="species-name">{{ pathway.species }}</span>
                     </div>
