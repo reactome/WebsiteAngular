@@ -1,0 +1,752 @@
+{
+  "dbId" : 140534,
+  "stId" : "R-HSA-140534",
+  "speciesName" : "Homo sapiens",
+  "nodes" : [ {
+    "dbId" : 2671787,
+    "stId" : "R-HER-2671787",
+    "displayName" : "ORF71 [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 2671781,
+    "identifier" : "F5HEZ4",
+    "standardIdentifier" : "uniprot:F5HEZ4",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "ORF71" ],
+    "parents" : [ 2671796 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 140935,
+    "stId" : "R-HSA-140935",
+    "displayName" : "TRAF2:TRADD:RIPK1 [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 140977 ],
+    "children" : [ 168651, 66376, 66370 ]
+  }, {
+    "dbId" : 2671790,
+    "stId" : "R-MCV-2671790",
+    "displayName" : "MC159 [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 2671795,
+    "identifier" : "Q98325",
+    "standardIdentifier" : "uniprot:Q98325",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "MC159L", "H-H2.2" ],
+    "parents" : [ 2671796 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 3465532,
+    "stId" : "R-HSA-3465532",
+    "displayName" : "TRADD:TRAF2:RIP1:FADD:procaspase-8:FLIP(L) [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 250 ],
+    "parents" : [ ],
+    "children" : [ 3371356, 57031, 140977 ]
+  }, {
+    "dbId" : 3465404,
+    "stId" : "R-HSA-3465404",
+    "displayName" : "CASP8(1-374) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q14790",
+    "standardIdentifier" : "uniprot:Q14790",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "CASP8", "MCH5" ],
+    "parents" : [ 3465431 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 5637468,
+    "stId" : "R-HSA-5637468",
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:CASP8(1-479) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 484 ],
+    "parents" : [ ],
+    "children" : [ 5637464, 57031 ]
+  }, {
+    "dbId" : 5637469,
+    "stId" : "R-HSA-5637469",
+    "displayName" : "TNFSF10:TNFRSF10A,B Trimer [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 5637464 ],
+    "children" : [ 5637465 ]
+  }, {
+    "dbId" : 66186,
+    "stId" : "R-HSA-66186",
+    "displayName" : "TNFSF10 [extracellular region]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "P50591",
+    "standardIdentifier" : "uniprot:P50591",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TNFSF10", "APO2L", "TRAIL" ],
+    "parents" : [ 5637465 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 5637464,
+    "stId" : "R-HSA-5637464",
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 3371390, 5637468, 2671816, 2671814 ],
+    "children" : [ 54639, 5637469 ]
+  }, {
+    "dbId" : 5637465,
+    "stId" : "R-HSA-5637465",
+    "displayName" : "TNFSF10:TNFRSF10A,B [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 5637469 ],
+    "children" : [ 66186, 5634815 ]
+  }, {
+    "dbId" : 166163,
+    "stId" : "R-HSA-166163",
+    "displayName" : "TRAM:TLR4:LY96:LPS:CD14 [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 166172 ],
+    "children" : [ 2201336, 2201299 ]
+  }, {
+    "dbId" : 166166,
+    "stId" : "R-HSA-166166",
+    "displayName" : "MyD88-independent TLR4 cascade ",
+    "schemaClass" : "Pathway",
+    "speciesId" : 48887,
+    "diagramIds" : [ 569 ]
+  }, {
+    "dbId" : 76564,
+    "stId" : "R-HSA-76564",
+    "displayName" : "FASL:FAS Receptor monomer [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 76195 ],
+    "children" : [ 66248, 66212 ]
+  }, {
+    "dbId" : 166170,
+    "stId" : "R-HSA-166170",
+    "displayName" : "TICAM1 [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q8IUC6",
+    "standardIdentifier" : "uniprot:Q8IUC6",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TICAM1", "PRVTIRB", "TRIF" ],
+    "parents" : [ 166172 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2671796,
+    "stId" : "R-NUL-2671796",
+    "displayName" : "viral c-FLIP homologue [cytosol]",
+    "schemaClass" : "DefinedSet",
+    "speciesId" : 2671781,
+    "diagramIds" : [ 483 ],
+    "parents" : [ ],
+    "children" : [ 2671790, 2671787 ]
+  }, {
+    "dbId" : 73887,
+    "stId" : "R-HSA-73887",
+    "displayName" : "Death Receptor Signaling",
+    "schemaClass" : "Pathway",
+    "speciesId" : 48887,
+    "diagramIds" : [ 476 ]
+  }, {
+    "dbId" : 166172,
+    "stId" : "R-HSA-166172",
+    "displayName" : "TICAM1:TRAM:TLR4:LY96:LPS:CD14 [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 2562577, 2562542 ],
+    "children" : [ 166170, 166163 ]
+  }, {
+    "dbId" : 9818805,
+    "stId" : "R-HSA-9818805",
+    "displayName" : "K63polyUb-CFLAR(1-480) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "diagramIds" : [ 573 ],
+    "identifier" : "O15519-1",
+    "standardIdentifier" : "uniprot:O15519-1",
+    "referenceType" : "ReferenceIsoform",
+    "geneNames" : [ "CFLAR", "CASH", "CASP8AP1", "CLARP", "MRIT" ],
+    "parents" : [ ],
+    "children" : [ ]
+  }, {
+    "dbId" : 76195,
+    "stId" : "R-HSA-76195",
+    "displayName" : "FASL:FAS Receptor Trimer [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 43124 ],
+    "children" : [ 76564 ]
+  }, {
+    "dbId" : 5633393,
+    "stId" : "R-HSA-5633393",
+    "displayName" : "TNFRSF10A [plasma membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "O00220",
+    "standardIdentifier" : "uniprot:O00220",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TNFRSF10A", "APO2", "DR4", "TRAILR1" ],
+    "parents" : [ 5634815 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 66212,
+    "stId" : "R-HSA-66212",
+    "displayName" : "FASLG(1-281) [extracellular region]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "P48023",
+    "standardIdentifier" : "uniprot:P48023",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "FASLG", "APT1LG1", "CD95L", "FASL", "TNFSF6" ],
+    "parents" : [ 76564 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 5634815,
+    "stId" : "R-HSA-5634815",
+    "displayName" : "TNFRSF10A,TNFRSF10B [plasma membrane]",
+    "schemaClass" : "DefinedSet",
+    "speciesId" : 48887,
+    "parents" : [ 5637465 ],
+    "children" : [ 5633393, 65505 ]
+  }, {
+    "dbId" : 139950,
+    "stId" : "R-HSA-139950",
+    "displayName" : "Caspase-8 dimer [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 2562550 ],
+    "children" : [ 76158, 75975 ]
+  }, {
+    "dbId" : 3465499,
+    "stId" : "R-HSA-3465499",
+    "displayName" : "FASL:FAS Receptor Trimer:FADD:pro-Caspase-8:FLIP(L) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 254 ],
+    "parents" : [ ],
+    "children" : [ 3371356, 57031, 43124 ]
+  }, {
+    "dbId" : 140976,
+    "stId" : "R-HSA-140976",
+    "displayName" : "TRADD:TRAF2:RIP1:FADD:CASP8(1-479) [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 229 ],
+    "parents" : [ ],
+    "children" : [ 57031, 140977 ]
+  }, {
+    "dbId" : 140977,
+    "stId" : "R-HSA-140977",
+    "displayName" : "TRADD:TRAF2:RIPK1:FADD [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 572 ],
+    "parents" : [ 3465532, 140976, 2671812, 2671814 ],
+    "children" : [ 54639, 140935 ]
+  }, {
+    "dbId" : 2562577,
+    "stId" : "R-HSA-2562577",
+    "displayName" : "activated TLR4:TRIF:RIP1:FADD [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 559 ],
+    "parents" : [ ],
+    "children" : [ 54639, 166172, 168651 ]
+  }, {
+    "dbId" : 3465357,
+    "stId" : "R-HSA-3465357",
+    "displayName" : "FLIP(S) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "diagramIds" : [ 227 ],
+    "identifier" : "O15519-2",
+    "standardIdentifier" : "uniprot:O15519-2",
+    "referenceType" : "ReferenceIsoform",
+    "geneNames" : [ "CFLAR", "CASH", "CASP8AP1", "CLARP", "MRIT" ],
+    "parents" : [ ],
+    "children" : [ ]
+  }, {
+    "dbId" : 3465483,
+    "stId" : "R-HSA-3465483",
+    "displayName" : "CFLAR(377-480) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "diagramIds" : [ 302 ],
+    "identifier" : "O15519-1",
+    "standardIdentifier" : "uniprot:O15519-1",
+    "referenceType" : "ReferenceIsoform",
+    "geneNames" : [ "CFLAR", "CASH", "CASP8AP1", "CLARP", "MRIT" ],
+    "parents" : [ ],
+    "children" : [ ]
+  }, {
+    "dbId" : 66370,
+    "stId" : "R-HSA-66370",
+    "displayName" : "TRAF2 [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q12933",
+    "standardIdentifier" : "uniprot:Q12933",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TRAF2", "TRAP3" ],
+    "parents" : [ 140935 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 75975,
+    "stId" : "R-HSA-75975",
+    "displayName" : "CASP8(217-374) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q14790",
+    "standardIdentifier" : "uniprot:Q14790",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "CASP8", "MCH5" ],
+    "parents" : [ 139950 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 3371381,
+    "stId" : "R-HSA-3371381",
+    "displayName" : "DISC:procaspase-8:FLIP(L) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 301 ],
+    "parents" : [ ],
+    "children" : [ 3371356, 3465443 ]
+  }, {
+    "dbId" : 57031,
+    "stId" : "R-HSA-57031",
+    "displayName" : "CASP8(1-479) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "diagramIds" : [ 223 ],
+    "identifier" : "Q14790",
+    "standardIdentifier" : "uniprot:Q14790",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "CASP8", "MCH5" ],
+    "parents" : [ 3371390, 3465499, 3465532, 75114, 5637468, 140976, 3465443, 2562542, 2671817 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 66376,
+    "stId" : "R-HSA-66376",
+    "displayName" : "TRADD [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q15628",
+    "standardIdentifier" : "uniprot:Q15628",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TRADD" ],
+    "parents" : [ 140935 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 168651,
+    "stId" : "R-HSA-168651",
+    "displayName" : "RIPK1 [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q13546",
+    "standardIdentifier" : "uniprot:Q13546",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "RIPK1", "RIP", "RIP1" ],
+    "parents" : [ 2562542, 2562577, 140935 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 66248,
+    "stId" : "R-HSA-66248",
+    "displayName" : "FAS [plasma membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "P25445",
+    "standardIdentifier" : "uniprot:P25445",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "FAS", "APT1", "FAS1", "TNFRSF6" ],
+    "parents" : [ 76564 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2562542,
+    "stId" : "R-HSA-2562542",
+    "displayName" : "activated TLR4:TRIF:RIP1:FADD:pro-caspase-8 [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 558 ],
+    "parents" : [ ],
+    "children" : [ 54639, 166172, 168651, 57031 ]
+  }, {
+    "dbId" : 3371390,
+    "stId" : "R-HSA-3371390",
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:CASP8(1-479):CFLAR [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 252 ],
+    "parents" : [ ],
+    "children" : [ 3371356, 5637464, 57031 ]
+  }, {
+    "dbId" : 2562550,
+    "stId" : "R-HSA-2562550",
+    "displayName" : "active caspase-8  [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 202 ],
+    "parents" : [ ],
+    "children" : [ 139950 ]
+  }, {
+    "dbId" : 3465443,
+    "stId" : "R-HSA-3465443",
+    "displayName" : "DISC:procaspase-8 [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 3371381 ],
+    "children" : [ 2671814, 57031 ]
+  }, {
+    "dbId" : 2201336,
+    "stId" : "R-HSA-2201336",
+    "displayName" : "MyrG-p-S16-TICAM2 [endosome membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q86XR7",
+    "standardIdentifier" : "uniprot:Q86XR7",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TICAM2", "TIRAP3", "TIRP", "TRAM" ],
+    "parents" : [ 166163 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2671816,
+    "stId" : "R-HSA-2671816",
+    "displayName" : "TNFSF10:TNFRSF10A,B:FADD:2xCASP8(1-479) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 234 ],
+    "parents" : [ 2671813 ],
+    "children" : [ 5637464, 2671817 ]
+  }, {
+    "dbId" : 2671817,
+    "stId" : "R-HSA-2671817",
+    "displayName" : "procaspase-8 dimer [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 2671812, 2671811, 2671816 ],
+    "children" : [ 57031 ]
+  }, {
+    "dbId" : 65505,
+    "stId" : "R-HSA-65505",
+    "displayName" : "TNFRSF10B [plasma membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "O14763",
+    "standardIdentifier" : "uniprot:O14763",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TNFRSF10B", "DR5", "KILLER", "TRAILR2", "TRICK2", "ZTNFR9", "UNQ160/PRO186" ],
+    "parents" : [ 5634815 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 3465431,
+    "stId" : "R-HSA-3465431",
+    "displayName" : "DISC:p43/p41CASP8:p43 FLIP(L) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 303 ],
+    "parents" : [ ],
+    "children" : [ 2671814, 3465404, 3465408 ]
+  }, {
+    "dbId" : 2201285,
+    "stId" : "R-HSA-2201285",
+    "displayName" : "TLR4 [endosome membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "O00206",
+    "standardIdentifier" : "uniprot:O00206",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "TLR4" ],
+    "parents" : [ 2201291 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2201284,
+    "stId" : "R-HSA-2201284",
+    "displayName" : "GPIN-CD14(20-345) [endosome membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "P08571",
+    "standardIdentifier" : "uniprot:P08571",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "CD14" ],
+    "parents" : [ 2201299 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2201291,
+    "stId" : "R-HSA-2201291",
+    "displayName" : "TLR4:LY96 [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 2201299 ],
+    "children" : [ 2201307, 2201285 ]
+  }, {
+    "dbId" : 75114,
+    "stId" : "R-HSA-75114",
+    "displayName" : "FASL:FAS trimer:FADD:CASP8(1-479) [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 224 ],
+    "parents" : [ ],
+    "children" : [ 57031, 43124 ]
+  }, {
+    "dbId" : 2671811,
+    "stId" : "R-HSA-2671811",
+    "displayName" : "FASL:FAS receptor trimer:FADD:procaspase-8-dimer  [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 225 ],
+    "parents" : [ 2671813 ],
+    "children" : [ 43124, 2671817 ]
+  }, {
+    "dbId" : 2671812,
+    "stId" : "R-HSA-2671812",
+    "displayName" : "TRAF2:TRADD:RIP1:FADD:2xCASP8(1-479) [cytosol]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "diagramIds" : [ 230 ],
+    "parents" : [ 2671813 ],
+    "children" : [ 140977, 2671817 ]
+  }, {
+    "dbId" : 2671813,
+    "stId" : "R-HSA-2671813",
+    "displayName" : "DISC:procaspase-8-dimer [plasma membrane]",
+    "schemaClass" : "DefinedSet",
+    "speciesId" : 48887,
+    "diagramIds" : [ 206 ],
+    "parents" : [ ],
+    "children" : [ 2671812, 2671811, 2671816 ]
+  }, {
+    "dbId" : 2671814,
+    "stId" : "R-HSA-2671814",
+    "displayName" : "DISC [plasma membrane]",
+    "schemaClass" : "DefinedSet",
+    "speciesId" : 48887,
+    "diagramIds" : [ 205 ],
+    "parents" : [ 3465431, 3465443 ],
+    "children" : [ 5637464, 43124, 140977 ]
+  }, {
+    "dbId" : 54639,
+    "stId" : "R-HSA-54639",
+    "displayName" : "FADD [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q13158",
+    "standardIdentifier" : "uniprot:Q13158",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "FADD", "MORT1", "GIG3" ],
+    "parents" : [ 5637464, 43124, 140977, 2562577, 2562542 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 3371356,
+    "stId" : "R-HSA-3371356",
+    "displayName" : "CFLAR(1-480) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "diagramIds" : [ 249 ],
+    "identifier" : "O15519-1",
+    "standardIdentifier" : "uniprot:O15519-1",
+    "referenceType" : "ReferenceIsoform",
+    "geneNames" : [ "CFLAR", "CASH", "CASP8AP1", "CLARP", "MRIT" ],
+    "parents" : [ 3371390, 3465499, 3465532, 3371381 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2201299,
+    "stId" : "R-HSA-2201299",
+    "displayName" : "TLR4:LY96:LPS:CD14 [endosome membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 166163 ],
+    "children" : [ 2201311, 2201291, 2201284 ]
+  }, {
+    "dbId" : 75893,
+    "stId" : "R-HSA-75893",
+    "displayName" : "TNF signaling",
+    "schemaClass" : "Pathway",
+    "speciesId" : 48887,
+    "diagramIds" : [ 574 ]
+  }, {
+    "dbId" : 43124,
+    "stId" : "R-HSA-43124",
+    "displayName" : "FASL:FAS Receptor Trimer:FADD [plasma membrane]",
+    "schemaClass" : "Complex",
+    "speciesId" : 48887,
+    "parents" : [ 3465499, 75114, 2671811, 2671814 ],
+    "children" : [ 54639, 76195 ]
+  }, {
+    "dbId" : 3465408,
+    "stId" : "R-HSA-3465408",
+    "displayName" : "CFLAR(1-376) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "O15519-1",
+    "standardIdentifier" : "uniprot:O15519-1",
+    "referenceType" : "ReferenceIsoform",
+    "geneNames" : [ "CFLAR", "CASH", "CASP8AP1", "CLARP", "MRIT" ],
+    "parents" : [ 3465431 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2201307,
+    "stId" : "R-HSA-2201307",
+    "displayName" : "LY96 [endosome membrane]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q9Y6Y9",
+    "standardIdentifier" : "uniprot:Q9Y6Y9",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "LY96", "ESOP1", "MD2" ],
+    "parents" : [ 2201291 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 2201311,
+    "stId" : "R-ALL-2201311",
+    "displayName" : "LPS [endosome lumen]",
+    "schemaClass" : "SimpleEntity",
+    "speciesId" : 0,
+    "identifier" : "16412",
+    "standardIdentifier" : "chebi:16412",
+    "referenceType" : "ReferenceMolecule",
+    "parents" : [ 2201299 ],
+    "children" : [ ]
+  }, {
+    "dbId" : 76158,
+    "stId" : "R-HSA-76158",
+    "displayName" : "CASP8(385-479) [cytosol]",
+    "schemaClass" : "EntityWithAccessionedSequence",
+    "speciesId" : 48887,
+    "identifier" : "Q14790",
+    "standardIdentifier" : "uniprot:Q14790",
+    "referenceType" : "ReferenceGeneProduct",
+    "geneNames" : [ "CASP8", "MCH5" ],
+    "parents" : [ 139950 ],
+    "children" : [ ]
+  } ],
+  "edges" : [ {
+    "dbId" : 139952,
+    "stId" : "R-HSA-139952",
+    "displayName" : "Caspase-8 processing in the DISC",
+    "schemaClass" : "BlackBoxEvent",
+    "speciesId" : 0,
+    "preceding" : [ 73945, 141156, 141159 ],
+    "inputs" : [ 2671813 ],
+    "outputs" : [ 2671814, 2562550 ],
+    "catalysts" : [ 2562550 ],
+    "efs" : [ ],
+    "inhibitors" : [ 2671796 ],
+    "diagramIds" : [ 204 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 2562564,
+    "stId" : "R-HSA-2562564",
+    "displayName" : "Caspase-8 processing within TLR4 complex",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "inputs" : [ 2562542 ],
+    "outputs" : [ 2562577, 2562550 ],
+    "catalysts" : [ 2562542 ],
+    "efs" : [ ],
+    "diagramIds" : [ 557 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 3371360,
+    "stId" : "R-HSA-3371360",
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in TNF signaling",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 3465448 ],
+    "inputs" : [ 3371356, 57031, 140977 ],
+    "outputs" : [ 3465532 ],
+    "efs" : [ ],
+    "inhibitors" : [ 9818805 ],
+    "diagramIds" : [ 248 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 141159,
+    "stId" : "R-HSA-141159",
+    "displayName" : "TNF-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 139952 ],
+    "inputs" : [ 57031, 140976 ],
+    "outputs" : [ 2671812 ],
+    "efs" : [ ],
+    "inhibitors" : [ 3465357 ],
+    "diagramIds" : [ 228 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 141156,
+    "stId" : "R-HSA-141156",
+    "displayName" : "TRAIL-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 139952 ],
+    "inputs" : [ 5637468, 57031 ],
+    "outputs" : [ 2671816 ],
+    "efs" : [ ],
+    "inhibitors" : [ 3465357 ],
+    "diagramIds" : [ 232 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 3465459,
+    "stId" : "R-HSA-3465459",
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in FasL/CD95 signaling",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 3465448 ],
+    "inputs" : [ 3371356, 75114 ],
+    "outputs" : [ 3465499 ],
+    "efs" : [ ],
+    "diagramIds" : [ 253 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 73945,
+    "stId" : "R-HSA-73945",
+    "displayName" : "FAS-mediated dimerization of procaspase-8",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 139952 ],
+    "inputs" : [ 75114, 57031 ],
+    "outputs" : [ 2671811 ],
+    "efs" : [ ],
+    "inhibitors" : [ 3465357 ],
+    "diagramIds" : [ 222 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 3371359,
+    "stId" : "R-HSA-3371359",
+    "displayName" : "FLIP(L) and procaspase-8 form heterodimer in TRAIL signaling",
+    "schemaClass" : "Reaction",
+    "speciesId" : 0,
+    "following" : [ 3465448 ],
+    "inputs" : [ 3371356, 5637468 ],
+    "outputs" : [ 3371390 ],
+    "efs" : [ ],
+    "diagramIds" : [ 251 ],
+    "entityFunctionalStatus" : [ ]
+  }, {
+    "dbId" : 3465448,
+    "stId" : "R-HSA-3465448",
+    "displayName" : "Caspase-8 and FLIP(L) processing at DISC",
+    "schemaClass" : "BlackBoxEvent",
+    "speciesId" : 0,
+    "preceding" : [ 3371359, 3465459, 3371360 ],
+    "inputs" : [ 3371381 ],
+    "outputs" : [ 3465483, 3465431 ],
+    "catalysts" : [ 2562550 ],
+    "efs" : [ ],
+    "diagramIds" : [ 300 ],
+    "entityFunctionalStatus" : [ ]
+  } ],
+  "subpathways" : [ {
+    "dbId" : 69416,
+    "stId" : "R-HSA-69416",
+    "displayName" : "Dimerization of procaspase-8",
+    "events" : [ 141159, 141156, 73945 ]
+  }, {
+    "dbId" : 3371378,
+    "stId" : "R-HSA-3371378",
+    "displayName" : "Regulation by c-FLIP",
+    "events" : [ 3371360, 3465459, 3371359, 3465448 ]
+  } ]
+}

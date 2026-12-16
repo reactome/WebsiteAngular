@@ -479,7 +479,15 @@ export class EntityPopupComponent {
       this.tab() === 'molecules'
         ? (this.annotated.value() ?? this.molecules.value())
         : this.active().value();
-    return (base ?? []).filter((g) => g.rows.length > 0);
+    // The pathway on screen is not one to go to: choosing it did nothing
+    // (#1435). Left out, as the Details tab's Other Pathways leaves it out,
+    // so an entity in no other pathway says so.
+    const current = this.state.pathwayId();
+    return (base ?? [])
+      .map((g) =>
+        this.tab() === 'pathways' ? { ...g, rows: g.rows.filter((r) => r.stId !== current) } : g
+      )
+      .filter((g) => g.rows.length > 0);
   });
   /**
    * Some molecules' details could not be loaded: their rows are still listed,

@@ -225,6 +225,55 @@ test.describe('Diagram entity popup', () => {
     expect(new URL(page.url()).searchParams.get('select')).toBe(SUBPATHWAY);
   });
 
+  // #1435, at the address it was reported at: a complex in Caspase activation
+  // via Death Receptors in the presence of ligand, already selected.
+  const CASPASE_ACTIVATION = 'R-HSA-140534';
+  const TLR4_COMPLEX = 'R-HSA-2562542';
+  const REPORTED = `/PathwayBrowser/${CASPASE_ACTIVATION}?select=${TLR4_COMPLEX}&path=R-HSA-5357801,R-HSA-109581,R-HSA-5357769&tab=details`;
+
+  test("choosing a complex's component opens that component's details", async ({ page }) => {
+    const RIPK1 = 'R-HSA-168651';
+    await page.goto(REPORTED);
+    await rightClickNode(page, TLR4_COMPLEX);
+    await expect(page.locator('.entity-popup')).toBeVisible({ timeout: 20_000 });
+
+    await page
+      .locator('.entity-popup__content li button', { hasText: 'RIPK1' })
+      .click({ timeout: 20_000 });
+
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('select'), { timeout: BOOT })
+      .toBe(RIPK1);
+    await expect(page.locator('#overview-container')).toContainText(RIPK1, { timeout: BOOT });
+  });
+
+  test('choosing a pathway goes to it, and the pathway on screen is not offered', async ({
+    page,
+  }) => {
+    // The complex is in two pathways: TRIF-mediated programmed cell death, and
+    // the one on screen. Choosing the one on screen did nothing at all.
+    const TRIF_DEATH = 'R-HSA-2562578';
+    await page.goto(REPORTED);
+    await rightClickNode(page, TLR4_COMPLEX);
+    await expect(page.locator('.entity-popup')).toBeVisible({ timeout: 20_000 });
+
+    await page.locator('.entity-popup__tabs button', { hasText: 'Pathways' }).click();
+    const rows = page.locator('.entity-popup__content li');
+    await expect(rows).toHaveCount(1, { timeout: 20_000 });
+    await expect(rows.first()).toContainText('TRIF-mediated programmed cell death');
+
+    await rows.first().locator('button').click();
+
+    // Drawn in its parent's diagram, so the parent opens with it selected.
+    await expect
+      .poll(() => new URL(page.url()).searchParams.get('select'), { timeout: BOOT })
+      .toBe(TRIF_DEATH);
+    expect(new URL(page.url()).pathname).not.toBe(`/PathwayBrowser/${CASPASE_ACTIVATION}`);
+    await expect(page.locator('#overview-container')).toContainText(TRIF_DEATH, {
+      timeout: BOOT,
+    });
+  });
+
   test('right-clicking the entity already selected leaves later selections working', async ({
     page,
   }) => {
