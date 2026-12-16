@@ -43,8 +43,8 @@ describe('addAnchorIds', () => {
   });
 
   it('gives every heading an id, so another page can link to its section', () => {
-    // Release notes link /documentation#Reactome_Training_Materials, and the
-    // documentation page itself never links to that heading.
+    // Release notes link a section of /documentation by its heading's id, and
+    // the documentation page itself never links to that heading.
     const out = addAnchorIds('<h3>Reactome Training Materials</h3><p>x</p>');
     expect(out).toContain('<h3 id="Reactome_Training_Materials">');
   });

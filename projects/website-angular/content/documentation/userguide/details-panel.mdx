@@ -76,40 +76,37 @@ _Sample image of details panel for LHX1 Protein:  R-HSA-9761188, found in the Ne
 
 ## The Molecules Tab
 
-This tab details all the molecules involved in the pathway displayed in the panel above. When a pathway name is highlighted in the hierarchy, the total number of molecules in that pathway is shown in a bubble on the molecules tab.
+This tab lists the molecules involved in the pathway displayed in the diagram, or in the item selected in the diagram or hierarchy. A line at the top names whose molecules are listed. When an item inside the pathway is selected, a link beside it switches to all the molecules of the pathway, with the item's molecules highlighted.
 
 Molecules are grouped into the subtypes:
 
-- Protein
-- Chemical Compound
-- Sequences (for DNA/RNA)
-- Other
+- Proteins
+- Chemical Compounds
+- DNA/RNA
+- Drugs
+- Others
 
-If an item is selected in the diagram, the corresponding molecules are highlighted in the details panel, and the bubble next to the ‘Molecules’ tab enumerates the fraction of the total pathway molecules that are represented in that item.
+The list at the right of the tab shows each group with the number of molecules in it; click a group's name to go to it. Each molecule shows its identifier, a button that shows it in the diagram and a link to its record.
 
-![The Molecules Tab](/uploads/documentation/userguide/details-panel/details-panel-04-the-molecules-tab.png)
+![The Molecules tab for the Glycolysis pathway (R-HSA-70171): the molecules of Glycolysis, a link to show all molecules in Glucose metabolism, the Download 111 molecules button, and the Chemical Compounds group, with a list of the groups at the right](/uploads/documentation/userguide/details-panel/details-panel-04-the-molecules-tab-for-glycolysis.png)
 
-The Download button to the right of the pathway name and species buttons allows details of the molecules to be downloaded in several formats. Click on the buttons to select the fields you want included in the output file, and the format of the file. Click Download to save the file.
+The Download button at the top of the tab opens a dialog listing the molecules. Tick the columns you want included (molecule type, identifier and name), filter or sort the list by molecule type, and click Download to save the list as a tab-separated (TSV) file.
 
-## The Structures Tab
+![The Download molecules dialog, with the Molecule Type, Identifier and Molecule Name columns ticked and the Download button above them](/uploads/documentation/userguide/details-panel/details-panel-05-download-molecules-dialog.png)
 
-The content displayed in this tab depends on the type of object or event selected in the pathway diagram. For Reactions it will display equivalent reaction diagrams from the [Rhea](https://www.rhea-db.org/) database if available:
+## Structures
 
-![The Structures Tab](/uploads/documentation/userguide/details-panel/details-panel-05-the-structures-tab.png)
+There is no separate Structures tab: structures are shown in the Details tab of the selected item, in its External Reference section.
 
-The panel has a link top-left to details in the Rhea database.
+For proteins, the Structure row shows a 3D viewer. The list above it selects which structure is shown: experimental structures from [PDB](https://www.ebi.ac.uk/pdbe/), and the [AlphaFold](https://alphafold.ebi.ac.uk/) model where there is one.
 
-The molecular structures are linked to the [ChEBI](http://www.ebi.ac.uk/chebi/) database:
+![The External Reference section of the Details tab for GCK (R-HSA-450094), with the PDB structure 4DCH selected and shown in the 3D viewer](/uploads/documentation/userguide/details-panel/details-panel-06-protein-structure-for-gck.png)
 
-![The Structures Tab](/uploads/documentation/userguide/details-panel/details-panel-06-the-structures-tab.png)
+For simple molecules, the Structure row shows the chemical structure from the [ChEBI](https://www.ebi.ac.uk/chebi/) database:
 
-For Proteins or pathway objects that represent sets or complexes, corresponding structure information from [PDBe](http://www.ebi.ac.uk/pdbe/) is represented if available:
+![The External Reference section of the Details tab for ATP (R-ALL-113592), with the chemical structure of ATP(4-) from ChEBI](/uploads/documentation/userguide/details-panel/details-panel-07-chemical-structure-for-atp.png)
 
-![The Structures Tab](/uploads/documentation/userguide/details-panel/details-panel-07-the-structures-tab.png)
-
-For simple molecules, the structures tab represents information from the ChEBI  database:
-
-![The Structures Tab](/uploads/documentation/userguide/details-panel/details-panel-08-the-structures-tab.png)
+For reactions that are also described in the [Rhea](https://www.rhea-db.org/) database, the Details tab has a Biochemical Reaction section showing Rhea's diagram of the reaction, with a link to its record in Rhea.
 
 ## The Expression Tab
 

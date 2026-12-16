@@ -298,7 +298,9 @@ export const routes: Routes = [
     path: 'community/training',
     pathMatch: 'full',
     redirectTo: () =>
-      inject(Router).createUrlTree(['/documentation'], { fragment: 'Reactome_Training_Materials' }),
+      inject(Router).createUrlTree(['/documentation'], {
+        fragment: 'Introduction_to_the_Reactome_Pathway_Knowledgebase',
+      }),
   },
 
   // The not-found page, as the content pages show it for an address they do
