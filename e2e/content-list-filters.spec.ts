@@ -68,3 +68,26 @@ test('/community/icon-lib searches again for a term typed after clearing it', as
   await box.fill('zzqqxyz');
   await expect(icons).toHaveCount(0, { timeout: 10_000 });
 });
+
+// Curators (#1428): "UPDATED" alone read as "the DOI was updated". The filters
+// say what is new or updated, the pathway, under "Release status", and the
+// first column is the pathway.
+test('the DOI listing names its release statuses as the pathway being new or updated', async ({
+  page,
+}) => {
+  await page.goto('/content/doi');
+  await expect(page.locator('tbody tr').first()).toBeVisible({ timeout: LOAD });
+  const filters = page.getByRole('group', { name: 'Release status' });
+  await expect(filters.getByRole('button', { name: /^New Pathway/ })).toBeVisible();
+  await expect(filters.getByRole('button', { name: /^Updated Pathway/ })).toBeVisible();
+  await expect(page.locator('thead th').first()).toHaveText(/^\s*Pathway/);
+  await expect(page.locator('.status-badge').filter({ hasText: /^(NEW|UPDATED)$/ })).toHaveCount(0);
+});
+
+// Curators: the contents page's first column lists top-level pathways.
+test('the table of contents calls its first column "Top Level Pathway"', async ({ page }) => {
+  await page.goto('/content/toc');
+  await expect(page.locator('thead th.col-topic')).toHaveText(/^\s*Top Level Pathway/, {
+    timeout: LOAD,
+  });
+});
