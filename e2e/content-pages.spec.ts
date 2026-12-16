@@ -214,11 +214,14 @@ test.describe('Release-stamped figures', () => {
 
 test.describe('Links from news', () => {
   // Twenty-two release notes send readers to the documentation page's training
-  // section. The heading had no id -- only headings the same page links to got
-  // one -- so they landed at the top of a long page.
+  // material. The heading had no id -- only headings the same page links to got
+  // one -- so they landed at the top of a long page. The old slides are gone
+  // (#1408), so the notes now point at the introductory video playlist.
   test('the training section can be linked to from another page', async ({ page }) => {
-    await page.goto('/documentation#Reactome_Training_Materials');
-    await expect(page.locator('h2#Reactome_Training_Materials')).toBeInViewport({ timeout: LOAD });
+    await page.goto('/documentation#Introduction_to_the_Reactome_Pathway_Knowledgebase');
+    await expect(
+      page.locator('h2#Introduction_to_the_Reactome_Pathway_Knowledgebase')
+    ).toBeInViewport({ timeout: LOAD });
   });
 
   // reactome.org/gsa was ReactomeGSA's separate landing page; its wizard is

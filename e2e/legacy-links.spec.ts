@@ -172,9 +172,14 @@ test.describe('Old addresses with a new home', () => {
 
   test('the old training page lands on the training materials', async ({ page }) => {
     await page.goto('/community/training');
-    await expect(page).toHaveURL(/\/documentation#Reactome_Training_Materials$/, {
-      timeout: 60_000,
-    });
-    await expect(page.locator('#Reactome_Training_Materials')).toBeInViewport({ timeout: 60_000 });
+    await expect(page).toHaveURL(
+      /\/documentation#Introduction_to_the_Reactome_Pathway_Knowledgebase$/,
+      {
+        timeout: 60_000,
+      }
+    );
+    await expect(
+      page.locator('#Introduction_to_the_Reactome_Pathway_Knowledgebase')
+    ).toBeInViewport({ timeout: 60_000 });
   });
 });
