@@ -6,7 +6,11 @@
 // person is asked to approve (dev) or rolls the release back (production).
 //
 //     SITE_ADDRESS=<origin address> node tools/release-check/smoke.ts \
-//       --base https://<site> --release 99 [--target dev]
+//       --base https://<site> --release 99 [--target dev|production|release-server]
+//
+// `--target` is production unless given; `release-server` is the release
+// server's own site, checked in full before anything moves (the release checks
+// pipeline, T057, passes it).
 //
 // On dev (`--target dev`), one more: the four calls ReactomeGSA makes to dev's
 // name to deliver beta's results, sent as its workers send them, with a Python
@@ -26,7 +30,10 @@
 //
 // React-to-Me, the chat, is checked on every target: its guest app's page (or
 // the human check's, where a reader without its cookie is sent), and its
-// status, which must name the release's embeddings, holding documents.
+// status, which must name the release's embeddings, holding documents. Its
+// checks gate the run only with `--target release-server`; elsewhere a problem
+// is printed as a WARN line and fails nothing, so neither stops dev's run nor
+// rolls production back.
 //
 // An answer that is the edge's page rather than the site's (edge-block.ts)
 // fails its check saying so, rather than whatever the check expected. Exits 1
@@ -95,8 +102,8 @@ const base = (() => {
 })();
 const release = option('release');
 const target = ARGS.includes('--target') ? option('target') : 'production';
-if (target !== 'dev' && target !== 'production')
-  usage(`--target ${target} is neither dev nor production`);
+if (target !== 'dev' && target !== 'production' && target !== 'release-server')
+  usage(`--target ${target} is not dev, production or release-server`);
 if (!/^[1-9][0-9]{0,3}$/.test(release)) usage(`--release ${release} is not a release number`);
 const address = process.env['SITE_ADDRESS'] || undefined;
 if (address !== undefined && !isIP(address))
@@ -403,6 +410,12 @@ async function chatEmbeddings(): Promise<void> {
     throw new Failed(`the chat's userguide bundle reports "${guide['error']}"`);
 }
 
+const CHAT_CHECK = 'React-to-Me, the chat';
+const CHAT_EMBEDDINGS_CHECK = 'React-to-Me’s embeddings';
+/** The checks that, but on the release server's site, only warn. */
+const WARN_ONLY: ReadonlySet<string> =
+  target === 'release-server' ? new Set() : new Set([CHAT_CHECK, CHAT_EMBEDDINGS_CHECK]);
+
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 
 const CHECKS: [string, () => Promise<void>][] = [
@@ -473,17 +486,19 @@ const CHECKS: [string, () => Promise<void>][] = [
     },
   ],
   // Every target runs the chat: production's, the release server's and dev's
-  // nginx each route /chat/ to it (dev's is the host's, shared with beta). The
-  // chat's own switch to a release's embeddings (reactome_chatbot spec 016)
-  // must come before the site's on each server, or this fails.
-  ['React-to-Me, the chat', chatPage],
-  ['React-to-Me’s embeddings', chatEmbeddings],
+  // nginx each route /chat/ to it (dev's is the host's, shared with beta). Only
+  // the release server's site gates on it (WARN_ONLY): the chat's switch to a
+  // release's embeddings is its own (reactome_chatbot spec 016), on its own
+  // timing, and must not stop dev's run or roll production back.
+  [CHAT_CHECK, chatPage],
+  [CHAT_EMBEDDINGS_CHECK, chatEmbeddings],
   ...(target === 'dev'
     ? [['ReactomeGSA’s calls, as its workers send them', gsaCalls] satisfies [string, unknown]]
     : []),
 ];
 
 const failed: string[] = [];
+const warned: string[] = [];
 const where = address ? ` at ${address}` : '';
 console.log(`smoke: release ${release} on ${base.origin}${where}`);
 // Set when the site could not be reached at all: the rest would each wait as long.
@@ -499,8 +514,13 @@ for (const [name, check] of CHECKS) {
     await check();
     console.log(`  ok    ${name} (${Math.round(performance.now() - started)} ms)`);
   } catch (error) {
-    failed.push(name);
-    console.log(`  FAIL  ${name}: ${reason(error)}`);
+    if (WARN_ONLY.has(name)) {
+      warned.push(name);
+      console.log(`  WARN  ${name}: ${reason(error)}`);
+    } else {
+      failed.push(name);
+      console.log(`  FAIL  ${name}: ${reason(error)}`);
+    }
     // Only a connection that could not be made, or an answer that never came: a
     // certificate refused, say, is that check's failure, and the rest are tried.
     if (
@@ -517,4 +537,8 @@ if (failed.length) {
   console.error(`smoke: ${failed.length} failed: ${failed.join('; ')}`);
   process.exit(1);
 }
-console.log(`smoke: all ${CHECKS.length} passed`);
+console.log(
+  warned.length
+    ? `smoke: ${CHECKS.length - warned.length} passed, ${warned.length} only warned: ${warned.join('; ')}`
+    : `smoke: all ${CHECKS.length} passed`
+);

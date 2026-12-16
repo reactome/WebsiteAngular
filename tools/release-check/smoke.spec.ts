@@ -249,6 +249,10 @@ function smoke(
   );
 }
 
+/** The run on the release server's own site, where the chat's checks gate. */
+const onReleaseServer = (changes: Partial<Site>) =>
+  smoke(changes, undefined, undefined, ['--target', 'release-server']);
+
 /** The names of the checks the run failed, from its last line. */
 const failedIn = (stderr: string) =>
   /smoke: \d+ failed: (.*)$/m.exec(stderr)?.[1]?.split('; ') ?? [];
@@ -352,8 +356,8 @@ describe('the smoke tests', () => {
     );
   });
 
-  it('fail when the chat serves another release’s embeddings', async () => {
-    const { status, stdout, stderr } = await smoke({
+  it('on the release server, fail when the chat serves another release’s embeddings', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({
       chatStatus: chatStatus({ release: 98, documents: 123456 }),
     });
     expect(status).toBe(1);
@@ -361,8 +365,8 @@ describe('the smoke tests', () => {
     expect(stdout).toMatch(/the chat serves release 98's embeddings, not 99/);
   });
 
-  it('fail when the chat’s embeddings hold no documents', async () => {
-    const { status, stdout, stderr } = await smoke({
+  it('on the release server, fail when the chat’s embeddings hold no documents', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({
       chatStatus: chatStatus({ release: 99, documents: 0 }),
     });
     expect(status).toBe(1);
@@ -370,26 +374,26 @@ describe('the smoke tests', () => {
     expect(stdout).toMatch(/the chat's reactome embeddings hold no documents/);
   });
 
-  it('fail when the chat’s status answers 503, saying why', async () => {
-    const missing = await smoke({
+  it('on the release server, fail when the chat’s status answers 503, saying why', async () => {
+    const missing = await onReleaseServer({
       chatStatus: chatStatus({ release: 99, error: 'missing' }, 503),
     });
     expect(missing.status).toBe(1);
     expect(failedIn(missing.stderr)).toEqual(['React-to-Me’s embeddings']);
     expect(missing.stdout).toMatch(/the chat's status answered 503: reactome bundle missing/);
     // As the chat answers with no bundle installed at all.
-    const none = await smoke({
+    const none = await onReleaseServer({
       chatStatus: { status: 503, body: JSON.stringify({ embeddings: {} }) },
     });
     expect(none.stdout).toMatch(/the chat's status answered 503: no reactome bundle/);
   });
 
-  it('fail when the User Guide’s bundle cannot be read, whatever its release', async () => {
-    const older = await smoke({
+  it('on the release server, fail when the User Guide’s bundle cannot be read, whatever its release', async () => {
+    const older = await onReleaseServer({
       chatStatus: chatStatus({ release: 99, documents: 1 }, 200, { release: 90 }),
     });
     expect(older.status, older.stdout).toBe(0);
-    const { status, stdout, stderr } = await smoke({
+    const { status, stdout, stderr } = await onReleaseServer({
       chatStatus: chatStatus({ release: 99, documents: 1 }, 200, {
         documents: undefined,
         error: 'unreadable',
@@ -400,27 +404,57 @@ describe('the smoke tests', () => {
     expect(stdout).toMatch(/the chat's userguide bundle reports "unreadable"/);
   });
 
-  it('fail when the chat has no status address, as an image older than it', async () => {
-    const missing = await smoke({ chatStatus: { status: 404, body: 'Not Found' } });
+  it('on the release server, fail when the chat has no status address, as an image older than it', async () => {
+    const missing = await onReleaseServer({ chatStatus: { status: 404, body: 'Not Found' } });
     expect(missing.status).toBe(1);
     expect(failedIn(missing.stderr)).toEqual(['React-to-Me’s embeddings']);
     expect(missing.stdout).toMatch(
       /\/chat\/guest\/api\/status answered 404: a chat image without its status address/
     );
     // What such an image answers in fact: its own page, for any address it lacks.
-    const page = await smoke({
+    const page = await onReleaseServer({
       chatStatus: { status: 200, body: '<!DOCTYPE html><title>React-to-Me</title>' },
     });
     expect(failedIn(page.stderr)).toEqual(['React-to-Me’s embeddings']);
     expect(page.stdout).toMatch(/answered 200 without JSON: a chat image without its status/);
   });
 
-  it('fail when /chat/ is not sent to the chat, and the site’s own page answers', async () => {
-    const { status, stdout, stderr } = await smoke({ chatRouted: false });
+  it('on the release server, fail when /chat/ is not sent to the chat, and the site’s own page answers', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({ chatRouted: false });
     expect(status).toBe(1);
     expect(failedIn(stderr)).toEqual(['React-to-Me, the chat', 'React-to-Me’s embeddings']);
     expect(stdout).toMatch(/\/chat\/guest\/ is the site's page, not the chat's/);
   });
+
+  it('on the release server, pass a chat serving the release', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({});
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 12 passed/);
+  });
+
+  for (const target of ['production', 'dev']) {
+    it(`on ${target}, only warn of the chat, failing nothing`, async () => {
+      const { status, stdout, stderr } = await smoke(
+        { chatStatus: chatStatus({ release: 98, documents: 123456 }) },
+        undefined,
+        undefined,
+        ['--target', target]
+      );
+      expect(status, stdout + stderr).toBe(0);
+      expect(stdout).toMatch(
+        /\n {2}WARN {2}React-to-Me’s embeddings: the chat serves release 98's embeddings, not 99\n/
+      );
+      expect(stdout).toMatch(/smoke: \d+ passed, 1 only warned: React-to-Me’s embeddings$/m);
+      // And without a target, as production.
+      if (target === 'production') {
+        const plain = await smoke({ chatRouted: false });
+        expect(plain.status, plain.stdout).toBe(0);
+        expect(plain.stdout).toMatch(
+          /WARN {2}React-to-Me, the chat: \/chat\/guest\/ is the site's page/
+        );
+      }
+    });
+  }
 
   it('skip the certificate check with SITE_ADDRESS only', async () => {
     const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
