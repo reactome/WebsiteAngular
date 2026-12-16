@@ -34,83 +34,67 @@
     @if (!loading && !failure) {
       <div class="summary">
         <span class="summary-count">{{ entries.length }}</span> pathways seeking reviewers across
-        <span class="summary-count">{{ topics.length }}</span> topics
+        <span class="summary-count">{{ topicCount }}</span> topics
       </div>
 
-      @for (topic of topics; track topic) {
-        <section class="topic-section">
-          <h2 class="topic-title">
-            {{ topic }}
-            <span class="count">{{ entriesForTopic(topic).length }}</span>
-          </h2>
-          <div class="table-wrapper">
-            <table>
-              <thead>
-                <tr>
-                  <th class="col-pathway">Pathway</th>
-                  <th class="col-curator">Curator</th>
-                  <th class="col-links">Documents</th>
-                  <th class="col-contact">Contact</th>
-                </tr>
-              </thead>
-              <tbody>
-                @for (entry of entriesForTopic(topic); track entry.number) {
-                  <tr>
-                    <td class="pathway-name">
-                      @if (entry.pathwayUrl) {
-                        <a
-                          [href]="entry.pathwayUrl"
-                          target="_blank"
-                          rel="noopener"
-                          title="View in Reactome Curator Pathway Browser"
-                        >
-                          {{ entry.pathway }}
-                          <span aria-hidden="true" class="material-symbols-rounded external-icon">open_in_new</span>
-                        </a>
-                      } @else {
-                        {{ entry.pathway }}
-                      }
-                      @if (entry.docName) {
-                        <span class="doc-subtitle">{{ entry.docName }}</span>
-                      }
-                    </td>
-                    <td>{{ entry.curator }}</td>
-                    <td class="doc-links">
-                      @if (entry.docUrl) {
-                        <a
-                          class="doc-badge"
-                          [href]="entry.docUrl"
-                          target="_blank"
-                          rel="noopener"
-                          title="View Word document"
-                        >
-                          <span aria-hidden="true" class="material-symbols-rounded">description</span>
-                          DOC
-                        </a>
-                      }
-                      @if (entry.pdfUrl) {
-                        <a class="doc-badge pdf" [href]="entry.pdfUrl" target="_blank" rel="noopener" title="View PDF">
-                          <span aria-hidden="true" class="material-symbols-rounded">picture_as_pdf</span>
-                          PDF
-                        </a>
-                      }
-                    </td>
-                    <td>
-                      <a
-                        class="contact-link"
-                        href="mailto:{{ entry.contact }}?subject=Reviewing: {{ entry.pathway }}"
-                        [attr.aria-label]="'Email ' + entry.contact"
-                      >
-                        <span aria-hidden="true" class="material-symbols-rounded">mail</span>
-                      </a>
-                    </td>
-                  </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        </section>
-      }
+      <!-- Every column of the curators' sheet, in its order, as the old site
+           showed the sheet itself (#1416). -->
+      <div class="table-wrapper" tabindex="0" role="region" aria-label="Pathways seeking reviewers">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col" class="col-row">Row</th>
+              <th scope="col" class="col-id">Project ID</th>
+              <th scope="col" class="col-doc">Word document</th>
+              <th scope="col" class="col-doc">PDF document</th>
+              <th scope="col" class="col-pathway">Pathway</th>
+              <th scope="col" class="col-curator">Curator</th>
+              <th scope="col" class="col-topic">Topic</th>
+              <th scope="col" class="col-contact">Contact Reactome about this pathway</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of entries; track $index) {
+              <tr>
+                <td class="number">{{ entry.row }}</td>
+                <td class="number">{{ entry.projectId }}</td>
+                <td>
+                  @if (entry.word; as word) {
+                    <a class="doc-link" [href]="word.href" target="_blank" rel="noopener">
+                      <span aria-hidden="true" class="material-symbols-rounded">description</span>
+                      {{ word.text }}
+                    </a>
+                  }
+                </td>
+                <td>
+                  @if (entry.pdf; as pdf) {
+                    <a class="doc-link pdf" [href]="pdf.href" target="_blank" rel="noopener">
+                      <span aria-hidden="true" class="material-symbols-rounded">picture_as_pdf</span>
+                      {{ pdf.text }}
+                    </a>
+                  }
+                </td>
+                <td class="pathway-name">
+                  @if (entry.pathwayUrl) {
+                    <a [href]="entry.pathwayUrl" target="_blank" rel="noopener">{{ entry.pathway }}</a>
+                  } @else {
+                    {{ entry.pathway }}
+                  }
+                </td>
+                <td>{{ entry.curator }}</td>
+                <td>{{ entry.topic }}</td>
+                <td>
+                  @if (entry.contact; as contact) {
+                    <a [href]="contact.href">{{ contact.text }}</a>
+                  } @else {
+                    <a [href]="fallbackContact(entry)">help&#64;reactome.org</a>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
     }
   </article>
 </app-page-layout>

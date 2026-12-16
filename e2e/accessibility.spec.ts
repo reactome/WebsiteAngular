@@ -102,7 +102,7 @@ test('faint words over the page picture are readable', async ({ page }) => {
   // Drawn from published Google Sheets, read live, as the accessibility check's pages are.
   await page.goto('/community/collaboration');
   await expect(page.locator('app-collaboration .summary')).toBeVisible({ timeout: LOAD });
-  for (const part of ['.summary', 'thead th', '.doc-subtitle', '.doc-badge.pdf']) {
+  for (const part of ['.summary', 'thead th', 'td.pathway-name a', '.doc-link.pdf']) {
     expect.soft(await contrast(page.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
   }
   await page.goto('/about/release-calendar');
