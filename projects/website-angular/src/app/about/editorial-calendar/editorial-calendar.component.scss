@@ -136,15 +136,6 @@ tbody {
   min-width: 200px;
 }
 
-.tbd {
-  font-size: var(--text-caption, 0.75rem);
-  font-weight: 500;
-  color: var(--primary);
-  // Told apart by its italic; at 0.35 it was 1.8:1 (spec 038, T013).
-  opacity: 0.88;
-  font-style: italic;
-}
-
 @media (max-width: 768px) {
   .page-header h1 {
     font-size: var(--text-title, 1.75rem);

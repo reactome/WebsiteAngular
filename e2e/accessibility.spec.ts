@@ -113,7 +113,8 @@ test('faint words over the page picture are readable', async ({ page }) => {
   await expect(page.locator('app-editorial-calendar .table-wrapper').first()).toBeVisible({
     timeout: LOAD,
   });
-  for (const part of ['thead th', '.tbd']) {
+  // The page no longer writes a TBD label of its own: blank cells stay blank (#1420).
+  for (const part of ['thead th', 'td.pathway-name']) {
     expect.soft(await contrast(page.locator(part).first()), part).toBeGreaterThanOrEqual(4.5);
   }
 });
