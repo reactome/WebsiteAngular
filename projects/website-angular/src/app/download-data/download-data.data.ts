@@ -88,7 +88,6 @@ export const TOC_ITEMS: TocItem[] = [
   { id: 'ontology', label: 'Ontology' },
   { id: 'ppi', label: 'Protein-Protein Interactions' },
   { id: 'functional-interactions', label: 'Functional Interactions' },
-  { id: 'curator-tool', label: 'Curator Tool' },
   { id: 'textbook', label: 'Textbook' },
 ];
 
@@ -456,26 +455,6 @@ export const FUNCTIONAL_INTERACTIONS: ToolDownload[] = [
     description: 'Functional interaction network (2020 version).',
   },
 ];
-
-// ── Curator Tool ────────────────────────────────────────────────────────────
-
-export const CURATOR_TOOL = {
-  label: 'Curator Tool',
-  version: 'v4.0.4, build 119',
-  date: 'November 2025',
-  description: 'Desktop application for internal Reactome pathway annotation.',
-  // Installers, not a bare jar: what the current site actually distributes.
-  installers: [
-    {
-      label: 'Windows / Linux',
-      url: `${TOOLS_BASE}/curatorTool/InstData/win_linux/install.zip`,
-    },
-    {
-      label: 'macOS',
-      url: `${TOOLS_BASE}/curatorTool/InstData/mac/install.zip`,
-    },
-  ],
-};
 
 // ── Textbook ────────────────────────────────────────────────────────────────
 

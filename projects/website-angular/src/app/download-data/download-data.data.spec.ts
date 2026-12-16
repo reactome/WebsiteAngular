@@ -1,23 +1,46 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import {
-  CURATOR_TOOL,
   DIAGRAM_DOWNLOADS,
   FUNCTIONAL_INTERACTIONS,
+  TOC_ITEMS,
   inRelease,
 } from './download-data.data';
 
 /**
- * The tools (the functional-interaction networks and the Curator Tool) are
+ * The Curator Tool is Reactome's own annotation software, for its curators
+ * only, and is no longer offered to the public (issue #1405): neither the page
+ * nor its table of contents names it, and no link reaches its installers.
+ */
+describe('Download Data without the Curator Tool', () => {
+  const template = readFileSync(
+    'projects/website-angular/src/app/download-data/download-data.component.html',
+    'utf8'
+  );
+  const data = readFileSync(
+    'projects/website-angular/src/app/download-data/download-data.data.ts',
+    'utf8'
+  );
+
+  it('has no Curator Tool section or contents entry', () => {
+    expect(TOC_ITEMS.map((item) => item.id)).not.toContain('curator-tool');
+    expect(template).not.toMatch(/curator.?tool/i);
+  });
+
+  it('links no Curator Tool installer', () => {
+    expect(data).not.toMatch(/curatorTool/i);
+  });
+});
+
+/**
+ * The functional-interaction networks are
  * fetched from the download site's tools/ folder, as the release files are from
  * its release folders. A link to reactome.org/download/tools is the old web
  * server's copy: it reaches the same files only where that host forwards
  * /download/, and from beta or a release server it goes to production.
  */
 describe('Download Data tools', () => {
-  const links = [
-    ...FUNCTIONAL_INTERACTIONS.map((fi) => fi.url),
-    ...CURATOR_TOOL.installers.map((installer) => installer.url),
-  ];
+  const links = [...FUNCTIONAL_INTERACTIONS.map((fi) => fi.url)];
 
   it('are fetched from the download site', () => {
     for (const url of links) {
