@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { PageHeaderComponent } from '../../reactome-components/page-header/page-header.component';
 import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
@@ -10,7 +11,7 @@ import { CURRENT_CSV, PIPELINE_CSV, parseSheetCsv, type SheetTable } from './edi
 
 @Component({
   selector: 'app-editorial-calendar',
-  imports: [PageHeaderComponent, PageLayoutComponent, StateMessageComponent],
+  imports: [PageHeaderComponent, PageLayoutComponent, StateMessageComponent, NgTemplateOutlet],
   templateUrl: './editorial-calendar.component.html',
   styleUrl: './editorial-calendar.component.scss',
 })
