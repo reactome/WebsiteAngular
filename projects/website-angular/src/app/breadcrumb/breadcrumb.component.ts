@@ -149,13 +149,6 @@ export class BreadcrumbComponent implements OnInit {
             // The leaf keeps the id; the page itself says what went wrong.
             error: () => undefined,
           });
-        } else if (path_segments.includes('faq') && path_segments.length > 2) {
-          //In in an FAQ page, but not the main FAQ page
-          //Remove all segements after 'faq' and before the last segment (which is the question)
-          const faqIndex = path_segments.indexOf('faq');
-          const modifiedSegments = [...path_segments];
-          modifiedSegments.splice(faqIndex + 1, modifiedSegments.length - faqIndex - 2);
-          this.updateBreadcrumbs(modifiedSegments);
         } else {
           this.updateBreadcrumbs(path_segments);
         }
@@ -173,9 +166,18 @@ export class BreadcrumbComponent implements OnInit {
     let currentPath = '';
     let currentNavLevel: Record<string, NavLink> = this.navOptions();
     const schemaPath = this.isSchemaPath(segments);
+    const faq = segments.indexOf('faq');
 
-    for (const segment of segments) {
+    for (const [index, segment] of segments.entries()) {
       currentPath += '/' + segment;
+
+      // An FAQ question's categories are no pages of their own: no crumb, but
+      // kept in currentPath, so the question's crumb links the question. They
+      // were cut from the segments, and the crumb linked an address with no
+      // page (#31; found again by the release crawl's check of page links).
+      if (faq >= 0 && index > faq && index < segments.length - 1) {
+        continue;
+      }
 
       // Legacy schema instance URLs (/dataSchema/:className/instance/:dbId)
       // carry a literal "instance" segment that isn't routable on its own, so

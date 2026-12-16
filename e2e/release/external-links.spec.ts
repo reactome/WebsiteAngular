@@ -1,7 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '../support/release-guard';
-import { navigationLinks, renderedOutsideLinks } from '../support/navigation-crawl';
+import { crawl, releasePages } from '../support/navigation-crawl';
 import { allLinks } from '../../projects/website-angular/src/scripts/check-links';
 import parseFrontmatter from '../../projects/website-angular/src/utils/parseFrontmatter';
 import {
@@ -52,14 +52,17 @@ test('the external-link report', async ({ page, request, baseURL }, testInfo) =>
   test.setTimeout(120 * 60 * 1000);
   const site = baseURL ?? '';
 
-  // What the pages draw, as well as what is written: a page that builds its
-  // links from its own data (Partners, Download) has none in the files read
-  // above. Every page the navigation reaches, read once rendered.
+  // What the pages draw, as well as what is written: a link a page builds at
+  // run time is in no file. Every page the release crawl opens (the
+  // navigation's, the router's and the content's), read once rendered.
   await page.goto('/');
   await expect(page.locator('app-navigation-bar')).toBeVisible({ timeout: 60_000 });
-  const pages = await navigationLinks(page);
-  expect(pages.length, 'pages found in the navigation').toBeGreaterThan(50);
-  const rendered = await renderedOutsideLinks(page, pages);
+  const pages = await releasePages(page);
+  expect(pages.length, 'pages to open').toBeGreaterThan(90);
+  const origin = new URL(site).origin;
+  const rendered = (await crawl(page, pages, { links: true })).links.filter(
+    (link) => new URL(link.url).origin !== origin
+  );
 
   const written = [
     ...allLinks().map((link) => ({ url: link.url, where: `${link.file}:${link.line}` })),
@@ -111,7 +114,8 @@ test('the external-link report', async ({ page, request, baseURL }, testInfo) =>
   await testInfo.attach('external-links.md', { body: text, contentType: 'text/markdown' });
   await testInfo.attach('external-links.json', { body: json, contentType: 'application/json' });
   console.log(
-    `External links: ${r.counts.ok} ok, ${r.counts.broken} broken, ${r.counts.moved} moved, ` +
+    `External links: ${r.counts.ok} ok, ${r.counts.broken} broken, ${r.counts.suspect} suspect, ` +
+      `${r.counts.moved} moved, ` +
       `${r.counts.blocked} refused the check; report in ${dir}/`
   );
 });
