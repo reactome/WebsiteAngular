@@ -986,7 +986,7 @@ export class DescriptionTabComponent implements OnDestroy {
 
     effect(() => {
       const ids = this.elements.map((e) => e.key);
-      this.observer = observeSections(ids, this.selectedKey, this.manualSelection, false);
+      this.observer = observeSections(ids, this.selectedKey, () => this.manualSelection, false);
     });
   }
 

@@ -1,5 +1,6 @@
 import { renderServiceAvailable, serves } from './fixtures/serves';
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
 import { test, expect } from './support/backend';
 
 // Contents of the panels curators read, rather than the presence of the panels.
@@ -310,7 +311,139 @@ test.describe('Molecules tab', () => {
       'the whole pathway never shown unshaded on the way'
     ).toEqual([]);
   });
+
+  test('choosing a molecule type marks that type, with its molecules in view', async ({ page }) => {
+    // #1432: the list of types beside the molecules scrolled to the one chosen,
+    // then marked another. Its section watcher was told "not chosen by hand" as
+    // a copy that never changed, and took the topmost of only the sections that
+    // had just come into view: choosing DNA/RNA marked Proteins, below it.
+    await page.goto(CELL_CYCLE_CHECKPOINTS);
+    const tab = page.locator('cr-molecule-tab');
+    const types = tab.locator('.toc-item');
+    await expect(types.first()).toBeVisible({ timeout: BOOT });
+    const names = (await types.allInnerTexts()).map((text) => text.replace(/\s*\d+\s*$/, ''));
+    expect(names.length, 'types to choose from').toBeGreaterThan(2);
+
+    // Last to first and back: on the way back each type is chosen with the one
+    // below it coming into view.
+    for (const name of [...names].reverse().concat(names)) {
+      await types.filter({ hasText: name }).click();
+      await scrollSettles(page);
+      await expect(tab.locator('.toc-item.selected'), `${name} is marked`).toHaveText(
+        new RegExp(`^\\s*${escapeRegExp(name)}\\s*\\d+\\s*$`)
+      );
+      // Its molecules are what the tab shows: its heading is in view.
+      const heading = tab.locator('cr-molecule-group .list', { hasText: name });
+      expect(await shownInTab(page, heading), `${name}'s molecules are in view`).toBe(true);
+    }
+  });
+
+  for (const { height, why } of [
+    { height: 1000, why: 'a tall window' },
+    { height: 600, why: 'a short window, where the dialog is shorter than the list' },
+  ]) {
+    test(`the download window scrolls to its last molecule, in ${why}`, async ({ page }) => {
+      // #1432: the window's list was cut to the rows in view twice -- by the
+      // table, which scrolls virtually by itself, and by a library from before
+      // it could -- so every scroll left fewer, then none: the list ended in
+      // blank space. And it was as tall as the browser window, not the dialog,
+      // so in a short one its end lay below the dialog's.
+      await page.setViewportSize({ width: 1400, height });
+      await page.goto(CELL_CYCLE_CHECKPOINTS);
+      const opener = page.locator('cr-molecule-tab .download-button');
+      await expect(opener).toBeVisible({ timeout: BOOT });
+      await opener.click();
+      const dialog = page.locator('mat-dialog-container');
+      const list = dialog.locator('cdk-virtual-scroll-viewport');
+      await expect(list.locator('tr.mat-mdc-row').first()).toBeVisible();
+      // One scroll bar, the list's: the dialog's content holds the whole list
+      // box, so the list's end is not below the content's, out of reach of a
+      // reader dragging the list's own scroll bar.
+      const content = dialog.locator('mat-dialog-content');
+      expect(
+        await content.evaluate((box) => box.scrollHeight - box.clientHeight),
+        "the dialog's content does not scroll as well"
+      ).toBeLessThanOrEqual(1);
+
+      // The last molecule the download writes, which the list ends with too:
+      // both are the groups' molecules, type by type (the list sorted by type).
+      const saved = page.waitForEvent('download');
+      await dialog.getByRole('button', { name: 'Download', exact: true }).click();
+      const tsv = readFileSync(await (await saved).path(), 'utf8')
+        .trim()
+        .split('\n');
+      const last = tsv[tsv.length - 1]?.split('\t') ?? [];
+      expect(last, 'a type, an identifier and a name').toHaveLength(3);
+
+      // Scrolled as a reader does, with the wheel, until it goes no further.
+      await list.hover();
+      let before = -1;
+      for (let top = await scrollTop(list); top !== before; top = await scrollTop(list)) {
+        before = top;
+        await page.mouse.wheel(0, 2000);
+        await page.waitForTimeout(300);
+      }
+      const row = list.locator('tr.mat-mdc-row', { hasText: last[1] ?? '' });
+      await expect(row, 'the last molecule is in the list').toBeVisible();
+      const box = await row.boundingBox();
+      for (const [what, frame] of [
+        ['the list', list],
+        ["the dialog's content", content],
+        ['the dialog', dialog],
+      ] as const) {
+        const area = await frame.boundingBox();
+        expect(box && area, what).toBeTruthy();
+        if (!box || !area) continue;
+        expect(box.y, `the last molecule's top is inside ${what}`).toBeGreaterThanOrEqual(
+          area.y - 1
+        );
+        expect(
+          box.y + box.height,
+          `the last molecule's bottom is inside ${what}`
+        ).toBeLessThanOrEqual(area.y + area.height + 1);
+      }
+    });
+  }
 });
+
+/** The pathway and the view of #1432: 279 molecules of three types. */
+const CELL_CYCLE_CHECKPOINTS = '/PathwayBrowser/R-HSA-69620?path=R-HSA-1640170&tab=molecule';
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+async function scrollTop(scroller: Locator): Promise<number> {
+  return scroller.evaluate((element) => element.scrollTop);
+}
+
+/** The molecule tab's scrolling box: the body of the tab it is in. */
+const TAB_BODY = '.mat-mdc-tab-body-content';
+
+/** Waits until a smooth scroll of the molecule tab has come to rest. */
+async function scrollSettles(page: Page) {
+  const body = page.locator(TAB_BODY, { has: page.locator('cr-molecule-tab') });
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const top = await scrollTop(body);
+        const still = top === last;
+        last = top;
+        return still;
+      },
+      { intervals: [300], timeout: 10_000 }
+    )
+    .toBe(true);
+}
+
+/** Whether an element lies inside the molecule tab's visible box. */
+async function shownInTab(page: Page, element: Locator) {
+  const box = await page.locator(TAB_BODY, { has: page.locator('cr-molecule-tab') }).boundingBox();
+  const own = await element.boundingBox();
+  if (!box || !own) return false;
+  return own.y >= box.y - 1 && own.y + own.height <= box.y + box.height + 1;
+}
 
 test.describe('Protein page', () => {
   test.describe.configure({ timeout: 2 * 60 * 1000 });
