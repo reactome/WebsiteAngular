@@ -8,7 +8,7 @@
  * grouped by their curator's name (#1416).
  */
 
-export interface SheetLink {
+interface SheetLink {
   text: string;
   href: string;
 }
@@ -27,7 +27,7 @@ export interface ReviewPathway {
   contact: SheetLink | undefined;
 }
 
-interface Cell {
+interface SheetCell {
   text: string;
   links: SheetLink[];
 }
@@ -66,7 +66,7 @@ function unwrap(href: string): string {
   return redirect?.[1] ? decodeURIComponent(redirect[1]) : raw;
 }
 
-function cells(rowHtml: string): Cell[] {
+function cells(rowHtml: string): SheetCell[] {
   return [...rowHtml.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map((match) => {
     const html = match[1] ?? '';
     const links = [...html.matchAll(/<a\b[^>]*\bhref="([^"]*)"[^>]*>([\s\S]*?)<\/a>/g)].map(
@@ -97,7 +97,7 @@ export function parseReviewSheet(html: string): ReviewPathway[] {
   if (!headerRow) throw new Error('The sheet has no header row naming Pathway and Topic');
 
   const index = new Map<Column, number>();
-  const at = (row: Cell[], column: Column): Cell | undefined => {
+  const at = (row: SheetCell[], column: Column): SheetCell | undefined => {
     if (!index.has(column)) {
       index.set(
         column,

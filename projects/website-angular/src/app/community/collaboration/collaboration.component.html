@@ -87,7 +87,7 @@
                   @if (entry.contact; as contact) {
                     <a [href]="contact.href">{{ contact.text }}</a>
                   } @else {
-                    <a href="mailto:help@reactome.org?subject=Reviewing: {{ entry.pathway }}">help&#64;reactome.org</a>
+                    <a [href]="fallbackContact(entry)">help&#64;reactome.org</a>
                   }
                 </td>
               </tr>

@@ -57,6 +57,11 @@ export class CollaborationComponent implements OnInit {
     });
   }
 
+  /** For a row with no contact of its own; the subject encoded, so an & or # in a name survives. */
+  fallbackContact(entry: ReviewPathway): string {
+    return `mailto:help@reactome.org?subject=${encodeURIComponent(`Reviewing: ${entry.pathway}`)}`;
+  }
+
   /** The topics, as the sheet writes them. */
   get topicCount(): number {
     return new Set(this.entries.map((e) => e.topic.trim().toLowerCase())).size;
