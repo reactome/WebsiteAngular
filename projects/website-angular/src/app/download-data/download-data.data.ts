@@ -83,6 +83,7 @@ export const TOC_ITEMS: TocItem[] = [
   { id: 'pathway-info', label: 'Pathway Information' },
   { id: 'diagrams', label: 'Pathway Diagrams & Figures' },
   { id: 'gene-ontology', label: 'Gene Ontology' },
+  { id: 'gocam', label: 'GO-CAM Models' },
   { id: 'systems-biology', label: 'Systems Biology' },
   { id: 'gene-set', label: 'Gene Set' },
   { id: 'ontology', label: 'Ontology' },
@@ -327,6 +328,29 @@ export const GENE_ONTOLOGY_DOWNLOADS: DownloadItem[] = [
     label: 'Reactions to GO Terms',
     file: 'Reactions2GoTerms_human.txt',
     description: 'Mapping of Reactome reactions to Gene Ontology terms.',
+  },
+];
+
+// ── GO-CAM Models ───────────────────────────────────────────────────────────
+
+/** The Gene Ontology's own description of GO-CAM models. */
+export const GOCAM_DOCUMENTATION = 'https://geneontology.org/docs/gocam-overview/';
+
+/**
+ * The release's GO-CAM models (spec 039), as one archive of the models
+ * curators have approved: those of pathways under an approved top-level
+ * pathway, which is Metabolism for now (the Pathway Browser keeps the same
+ * list, in its Download tab's gocam.ts). The release also publishes an archive
+ * of every model, approved or not, which is deliberately linked nowhere.
+ * Release 99 is the first with the approved archive.
+ */
+export const GOCAM_DOWNLOADS: DownloadItem[] = [
+  {
+    label: 'GO-CAM Models (Metabolism)',
+    file: 'gocam-metabolism.zip',
+    description:
+      "One GO-CAM model per human pathway under Metabolism, named {stId}.ttl (RDF Turtle). A single pathway's model can also be downloaded from the Pathway Browser.",
+    since: 99,
   },
 ];
 
