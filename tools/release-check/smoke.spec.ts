@@ -38,7 +38,19 @@ interface Site {
    * stand-in download site (this server at 127.0.0.1), or any other origin.
    */
   downloadRedirect: string | null;
+  /** The chat's status, as its answer's code and body. */
+  chatStatus: { status: number; body: string };
+  /** /chat/ sent to the chat; when not, the site's shell answers it, as for any unrouted address. */
+  chatRouted: boolean;
 }
+
+/** The chat's status as reactome_chatbot writes it. */
+const chatStatus = (reactome: Record<string, unknown>, status = 200, guide: object = {}) => ({
+  status,
+  body: JSON.stringify({
+    embeddings: { reactome, userguide: { release: 95, documents: 789, ...guide } },
+  }),
+});
 const RIGHT: Site = {
   contentRelease: '99',
   analysisRelease: '99',
@@ -51,6 +63,8 @@ const RIGHT: Site = {
   slow: false,
   gsaBlocked: false,
   downloadRedirect: null,
+  chatStatus: chatStatus({ release: 99, documents: 123456 }),
+  chatRouted: true,
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
@@ -123,6 +137,21 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     return send(200, '{"stored":true}', 'application/json');
   if (path === '/ContentService/data/query/R-HSA-109581')
     return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
+  // The chat sends a reader without the human check's cookie to the check's
+  // page, by the public name, as its server does.
+  if (!site.chatRouted && path.startsWith('/chat/'))
+    return send(200, '<html><app-root></app-root></html>', 'text/html');
+  if (path === '/chat/guest/') {
+    res.writeHead(307, { Location: `https://${NAME}/chat/guest/verify_captcha_page` });
+    res.end();
+    return;
+  }
+  if (path === '/chat/guest/verify_captcha_page')
+    return send(200, '<html><div class="cf-turnstile"></div></html>', 'text/html; charset=utf-8');
+  if (path === '/chat/guest/api/status') {
+    const { status, body } = site.chatStatus;
+    return send(status, body, body.startsWith('{') ? 'application/json' : 'text/html');
+  }
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   const routes: Record<string, string> = {
@@ -220,6 +249,10 @@ function smoke(
   );
 }
 
+/** The run on the release server's own site, where the chat's checks gate. */
+const onReleaseServer = (changes: Partial<Site>) =>
+  smoke(changes, undefined, undefined, ['--target', 'release-server']);
+
 /** The names of the checks the run failed, from its last line. */
 const failedIn = (stderr: string) =>
   /smoke: \d+ failed: (.*)$/m.exec(stderr)?.[1]?.split('; ') ?? [];
@@ -228,7 +261,7 @@ describe('the smoke tests', () => {
   it('pass against a site serving the release, asked under its own name', async () => {
     const { status, stdout, stderr } = await smoke();
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 10 passed/);
+    expect(stdout).toMatch(/smoke: all 12 passed/);
     expect(asked.filter((line) => line.startsWith('POST'))).toHaveLength(3);
     expect(asked).toContain(
       'POST /AnalysisService/identifiers/projection?pageSize=1&page=1&interactors=true'
@@ -311,6 +344,118 @@ describe('the smoke tests', () => {
     expect(failedIn(stderr)).toEqual(['analysis, with interactors']);
   });
 
+  it('check the chat’s page, following its human check’s redirect within the chat', async () => {
+    const { status, stdout, stderr } = await smoke();
+    expect(status, stdout + stderr).toBe(0);
+    expect(asked).toEqual(
+      expect.arrayContaining([
+        'GET /chat/guest/',
+        'GET /chat/guest/verify_captcha_page',
+        'GET /chat/guest/api/status',
+      ])
+    );
+  });
+
+  it('on the release server, fail when the chat serves another release’s embeddings', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({
+      chatStatus: chatStatus({ release: 98, documents: 123456 }),
+    });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(stdout).toMatch(/the chat serves release 98's embeddings, not 99/);
+  });
+
+  it('on the release server, fail when the chat’s embeddings hold no documents', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({
+      chatStatus: chatStatus({ release: 99, documents: 0 }),
+    });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(stdout).toMatch(/the chat's reactome embeddings hold no documents/);
+  });
+
+  it('on the release server, fail when the chat’s status answers 503, saying why', async () => {
+    const missing = await onReleaseServer({
+      chatStatus: chatStatus({ release: 99, error: 'missing' }, 503),
+    });
+    expect(missing.status).toBe(1);
+    expect(failedIn(missing.stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(missing.stdout).toMatch(/the chat's status answered 503: reactome bundle missing/);
+    // As the chat answers with no bundle installed at all.
+    const none = await onReleaseServer({
+      chatStatus: { status: 503, body: JSON.stringify({ embeddings: {} }) },
+    });
+    expect(none.stdout).toMatch(/the chat's status answered 503: no reactome bundle/);
+  });
+
+  it('on the release server, fail when the User Guide’s bundle cannot be read, whatever its release', async () => {
+    const older = await onReleaseServer({
+      chatStatus: chatStatus({ release: 99, documents: 1 }, 200, { release: 90 }),
+    });
+    expect(older.status, older.stdout).toBe(0);
+    const { status, stdout, stderr } = await onReleaseServer({
+      chatStatus: chatStatus({ release: 99, documents: 1 }, 200, {
+        documents: undefined,
+        error: 'unreadable',
+      }),
+    });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(stdout).toMatch(/the chat's userguide bundle reports "unreadable"/);
+  });
+
+  it('on the release server, fail when the chat has no status address, as an image older than it', async () => {
+    const missing = await onReleaseServer({ chatStatus: { status: 404, body: 'Not Found' } });
+    expect(missing.status).toBe(1);
+    expect(failedIn(missing.stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(missing.stdout).toMatch(
+      /\/chat\/guest\/api\/status answered 404: a chat image without its status address/
+    );
+    // What such an image answers in fact: its own page, for any address it lacks.
+    const page = await onReleaseServer({
+      chatStatus: { status: 200, body: '<!DOCTYPE html><title>React-to-Me</title>' },
+    });
+    expect(failedIn(page.stderr)).toEqual(['React-to-Me’s embeddings']);
+    expect(page.stdout).toMatch(/answered 200 without JSON: a chat image without its status/);
+  });
+
+  it('on the release server, fail when /chat/ is not sent to the chat, and the site’s own page answers', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({ chatRouted: false });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['React-to-Me, the chat', 'React-to-Me’s embeddings']);
+    expect(stdout).toMatch(/\/chat\/guest\/ is the site's page, not the chat's/);
+  });
+
+  it('on the release server, pass a chat serving the release', async () => {
+    const { status, stdout, stderr } = await onReleaseServer({});
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 12 passed/);
+  });
+
+  for (const target of ['production', 'dev']) {
+    it(`on ${target}, only warn of the chat, failing nothing`, async () => {
+      const { status, stdout, stderr } = await smoke(
+        { chatStatus: chatStatus({ release: 98, documents: 123456 }) },
+        undefined,
+        undefined,
+        ['--target', target]
+      );
+      expect(status, stdout + stderr).toBe(0);
+      expect(stdout).toMatch(
+        /\n {2}WARN {2}React-to-Me’s embeddings: the chat serves release 98's embeddings, not 99\n/
+      );
+      expect(stdout).toMatch(/smoke: \d+ passed, 1 only warned: React-to-Me’s embeddings$/m);
+      // And without a target, as production.
+      if (target === 'production') {
+        const plain = await smoke({ chatRouted: false });
+        expect(plain.status, plain.stdout).toBe(0);
+        expect(plain.stdout).toMatch(
+          /WARN {2}React-to-Me, the chat: \/chat\/guest\/ is the site's page/
+        );
+      }
+    });
+  }
+
   it('skip the certificate check with SITE_ADDRESS only', async () => {
     const mapped = await smoke({}, { SITE_ADDRESS: '127.0.0.1' }, `https://${NAME}:${tlsPort}`);
     expect(mapped.status, mapped.stdout).toBe(0);
@@ -348,9 +493,9 @@ describe('the smoke tests', () => {
       `http://${NAME}:${dead}`
     );
     expect(status).toBe(1);
-    expect(failedIn(stderr)).toHaveLength(10);
+    expect(failedIn(stderr)).toHaveLength(12);
     expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
-    expect(stdout.match(/not tried/g)).toHaveLength(9);
+    expect(stdout.match(/not tried/g)).toHaveLength(11);
   });
 
   it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
@@ -372,7 +517,7 @@ describe('the smoke tests', () => {
   it('on dev, send ReactomeGSA’s four calls as its workers do, and pass', async () => {
     const { status, stdout, stderr } = await smoke({}, undefined, undefined, ['--target', 'dev']);
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 11 passed/);
+    expect(stdout).toMatch(/smoke: all 13 passed/);
     // Each of the four, not only the first, with a Python client's user agent.
     expect(gsaAgents.filter((line) => /python-requests\/\S+$/.test(line))).toEqual([
       'POST /AnalysisService/identifiers/projection python-requests/2.32.3',
@@ -404,7 +549,7 @@ describe('the smoke tests', () => {
       'production',
     ]);
     expect(status, stdout).toBe(0);
-    expect(stdout).toMatch(/smoke: all 10 passed/);
+    expect(stdout).toMatch(/smoke: all 12 passed/);
     expect(asked.some((line) => /mapping|import|download\/x/.test(line))).toBe(false);
   });
 

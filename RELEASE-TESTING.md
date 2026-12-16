@@ -28,7 +28,10 @@ list, or an item here whose row is not marked **human**, fails the build.
    link works, the version, news and statistics name the release being served,
    and the analysis service reads the release the content service does. The
    smoke tests run before them, and check, among others, that the content
-   service serves the new release and that `/download/current/` is its folder.
+   service serves the new release, that `/download/current/` is its folder,
+   and that React-to-Me serves the release's embeddings (on dev and
+   production a chat problem is a `WARN` line in the smoke tests' log, and
+   fails nothing).
    How: open the release's run in the release pipeline's job on the release
    server's Jenkins. The release checks' report is among the run's archived
    files: `release-run/dev/suite/playwright-report/index.html` for dev, and
@@ -38,8 +41,9 @@ list, or an item here whose row is not marked **human**, fails the build.
    `Checking N pathways linked from` this release's announcement (if that check
    was skipped, or names an older announcement, the new pathways were not
    opened); the smoke tests' log in each checks stage ends
-   `smoke: all N passed`. A red dev checks stage stops the run before the
-   approval; a red production checks stage asks the approvers to keep the
+   `smoke: all N passed` (or `smoke: N passed, M only warned: …`: a warning
+   is React-to-Me's, to pass on to the chat's maintainers). A red dev checks
+   stage stops the run before the approval; a red production checks stage asks the approvers to keep the
    release or roll it back. The failed check is named in the report; ask a
    developer if the reason is not clear.
    When the pipeline cannot run, the same checks by hand, from a machine that
@@ -129,10 +133,17 @@ list, or an item here whose row is not marked **human**, fails the build.
     then the answer; a second question in the same visit is not challenged
     again. Check this over `https://`: over plain `http://` every question is
     challenged, which looks like a fault and is not.
-14. **[The editorial calendar shows](#check-editorial-calendar).** How:
+14. **[React-to-Me answers from the new release](#check-chat-answer).** How:
+    open React-to-Me as a guest (`/chat/guest/`), pass the human check, and ask
+    one question about something new in this release: a pathway the release's
+    announcement names as new, say. Right: the answer draws on it, describing
+    the new content and citing it among its sources. The smoke tests check that
+    the chat is up and serves the release's embeddings; only a person can judge
+    whether an answer uses them.
+15. **[The editorial calendar shows](#check-editorial-calendar).** How:
     `/about/editorial-calendar`. Right: it lists the pathways in curation and in
     the pipeline, not "Unable to load editorial data".
-15. **[ORCID claiming](#check-orcid).** Only where ORCID is switched on: the
+16. **[ORCID claiming](#check-orcid).** Only where ORCID is switched on: the
     test site, against ORCID's sandbox; production once it has ORCID's
     production credentials (#114). How: on the Person page of an ORCID account
     you control, sign in with ORCID, Claim all, then claim again; remove
@@ -140,13 +151,13 @@ list, or an item here whose row is not marked **human**, fails the build.
     Right: the works reach the ORCID record, the second claim adds no
     duplicates, removing takes away only Reactome's works, and after signing
     out the page offers sign-in again.
-16. **[A partner's page still shows its diagram](#check-partner-page).** Only
+17. **[A partner's page still shows its diagram](#check-partner-page).** Only
     at the move of the public site to this one. How: open an AllianceGenome gene
     page that lists pathways. Right: the Reactome diagram draws there.
 
 ### For whoever deploys
 
-17. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
+18. **[The content API's edge cache is refreshed](#check-edge-cache).** How:
     once the content service reports the new release (restart it on the new
     graph first), purge the edge cache by the prefixes `/ContentService/` and
     `/RenderService/` (a pathway's link card), then
@@ -156,16 +167,16 @@ list, or an item here whose row is not marked **human**, fails the build.
     before, the edge refills with the previous release's cards. Right: it
     runs, and names no answer as not cacheable. Until the purge, readers get the
     previous release's answers.
-18. **[The expression data is the experiments' current tables](#check-expression-current).**
+19. **[The expression data is the experiments' current tables](#check-expression-current).**
     Only when Expression Atlas has updated an experiment the Expression tab
     uses. How: `node tools/content-node/snapshot-expression.ts --out <folder>`,
     then restart the content service and purge `/ContentService/expression/*`
     at the edge. Right: it writes the tables; it refuses one that does not match
     its source.
-19. **[The Expression tab's values match the published tables](#check-expression-values).**
+20. **[The Expression tab's values match the published tables](#check-expression-values).**
     How: `node tools/content-node/snapshot-expression.ts --compare https://<site> --id <pathway>`.
     Right: 20 of 20 cells match, and it exits with no error.
-20. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
+21. **[With no keys, the search page's answer route refuses](#check-answer-no-keys).**
     Only on a deployment that offers React-to-Me answers on the search page but
     has not been given their keys. How: ask a question. Right: the route
     answers `503` and no answer panel appears; it never answers without the
@@ -209,7 +220,7 @@ What the curators need to be **told** rather than tested lives next door in
 pass, and what is waiting on a decision of theirs. What a person checks before
 every release is the list at the top of this page.
 
-**Where it stands: 134 automated, 20 that need a person, 1 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
+**Where it stands: 135 automated, 21 that need a person, 1 still to write, 0 not built.** The third number is the one to drive down; the second is the honest
 floor -- each of those says why a machine cannot judge it; the fourth is a
 decision for the curators, not work for us.
 
@@ -293,6 +304,13 @@ offer it.
 | <a id="check-answer-no-keys"></a>With no keys configured, the route refuses rather than answering | **human** — expect `503` and no panel. Answering ungated must never be the silent outcome                                                                                                                                                                                                                                                                                                                                                                                                     |
 | "Continue in React-to-Me" opens the chat on this answer, in a new tab                             | **auto** — `search-answer.spec.ts` checks the handoff request and the new tab's address; `chat-handoff.spec.ts` for the tab, the retry and each failure                                                                                                                                                                                                                                                                                                                                       |
 | An analysis summary can be continued in the chat                                                  | **auto** — `analysis-results.spec.ts`; the handoff names the analysis exactly as the summary request did. `chat-handoff-proxy.spec.mjs` for the server side, including that only a guest-chat path is ever returned                                                                                                                                                                                                                                                                           |
+
+## React-to-Me, the chat
+
+| Item                                                                                            | Status                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| <a id="check-chat-embeddings"></a>React-to-Me is up and answers from the release's embeddings   | **auto** — `tools/release-check/smoke.ts`, the smoke tests, on every server: `/chat/guest/` answers the chat's own page (the human check's, for a reader without its cookie), and `/chat/guest/api/status` names the `reactome` embeddings at the release being checked, holding documents, and the User Guide's, if installed, readable (they may be an older release's). Only the release server's own site gates on these (`--target release-server`, the full checks before anything moves): there a chat still on the previous release's embeddings fails, as does one whose image has no status yet. On dev and production a problem is printed as a `WARN` line and fails nothing, neither stopping dev's run nor rolling production back, since the chat's switch to a release's embeddings is its own step (reactome_chatbot spec 016), on its own timing |
+| <a id="check-chat-answer"></a>React-to-Me answers a question about something new in the release | **human** — an answer is a model's, behind a human check no test can pass, and whether it uses the new content is a judgement. The status shows the embeddings are the release's, not that answers draw on them                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ## Pathway Browser: the Expression tab
 
