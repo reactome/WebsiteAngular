@@ -3,204 +3,269 @@ title: Diseases
 category: "documentation"
 ---
 
-##  Diseases 
+## Diseases
 
-Reactome can annotate and display pathways associated with disease. Reactome disease annotations include cancer, metabolic and immune disease as well as infectious diseases, among others. Where possible, Reactome disease pathways also include the interaction of relevant therapeutic drugs. (Disease pathways are contained in a separate top-level Chapter in the hierarchy, and are designated with a red “+” symbol to the left of the pathway name.)
+Reactome annotates and displays pathways associated with disease. Reactome disease annotations include cancer, metabolic and immune diseases as well as infectious diseases, among others. Where possible, Reactome disease pathways also include the interaction of relevant therapeutic drugs.
 
-Pathway Diagrams:
+This page describes how disease pathways, reactions and molecules appear in the Pathway Browser. See [The Pathway Browser](/documentation/userguide/pathway-browser) and the [Details Panel](/documentation/userguide/details-panel) for the parts of the browser that are the same for every pathway.
 
-Disease events or processes are shown in the context of the normal pathway diagram to provide context to the disease event. 
+## Disease pathways in the Event Hierarchy
 
-Disease events have red connecting lines; abnormal molecules involved in these processes are outlined in red.
+Disease pathways are gathered in their own top-level pathway, **Disease**, in the Event Hierarchy panel. Its sub-pathways group the diseases by the processes they affect, for example Diseases of signal transduction, Diseases of metabolism and Infectious disease.
 
-For infection processes, events involved in the life cycle of the infecting agent and host interactions with the infecting agent have red connecting lines. Molecules derived from the infecting agent are outlined in red, while those derived from the host are outlined as normal in black.
+Every disease pathway and reaction carries a red **D** tag at the right of its name in the hierarchy. Moving the mouse over the tag spells it out as DISEASE. A reaction in which a molecule fails to work, such as a defective enzyme that no longer converts its substrate, has a reaction icon crossed in red; hovering over the icon names it, for example "Failed Transition reaction".
 
-Disease events may be loss-of-function or gain-of-function compared to the normal process. 
+![The Event Hierarchy with the Disease top-level pathway (R-HSA-1643685) open: each of its sub-pathways has a red D tag at the right, and the mouse over one tag spells out DISEASE](/uploads/documentation/userguide/diseases/diseases-01-disease-in-the-event-hierarchy.png)
 
-For loss-of-function events (where a protein has lost all or most of its functional activity) the disease reaction is automatically overlaid on top of the corresponding normal reaction. The loss-of-function disease entity is outlined with a dashed red line, and products that are no longer made are greyed out with a superimposed red cross. These loss-of-function events represent “stop points” in the pathway.
+_The Disease top-level pathway (R-HSA-1643685) in the Event Hierarchy, with its D tags._
 
-![](/uploads/documentation/userguide/diseases/ECIWCGjnQT7a_dYG8865g-SPo_xa6Qw2f7OHcqQ_1q39n5A3hLbnaDpTPK0WfuhUflahdbU5tCZEXOWMc1DhaMYU1V_ey36YSYqFSkZo3g_YBXshR6A1GQ9KB6TBm09iuA_of-v530yXfeyWWcTj9A)
+## Disease pathway diagrams
 
-For gain-of-function events (where a protein has acquired a novel function not performed by the wild-type protein), disease events are represented alongside the normal events. 
+A disease pathway is drawn on the diagram of the corresponding normal pathway, so that the disease process is seen in its context. When a disease pathway is opened, the diagram shows the disease version of the pathway:
 
-![Screen Shot 2017-07-19 at 4.08.24 PM.png](/uploads/documentation/userguide/diseases/x0_f13MZ2lzcr_e0_yBTW3ZsmGkr9-lb7Ae155D2SNXFLnY1i_BPuBXlj1G7qG6_a3EsnembSAlW2Do8CY_iqvOn94prdLyR6FISvqJahqBd6iHZK0xMXOJLVMH4DjElwj6-qNuF-cgZWuLHQ0EO1Q)
+- Disease reactions have red connecting lines; normal reactions keep their usual dark lines.
+- Disease entities, such as mutant proteins and the complexes and sets that contain them, are outlined in red and named in red. Small molecules keep their usual outline.
+- Where a disease entity takes the place of a normal one, only the disease entity is drawn. To see both, compare the disease pathway with the normal one (see below).
 
-When a gain-of-function mutant performs a normal function (either a higher rate or efficiency, or after being activated in an novel manner, for instance), these disease events are overlaid on the corresponding normal event in the pathway diagram.
+The diagram legend, opened with the LEGEND tab at the right of the diagram, shows a wild-type (dark) and a disease-associated (red) reaction line.
 
-![Screen Shot 2017-07-20 at 10.25.00 AM.png](/uploads/documentation/userguide/diseases/TrGR3G_GHlIya3fYLCxDRVvLnAa8dv_FQtQ8Mj9GknggE4jtSpMImhC6vlnGM-uzvpC3OFuwNqCz9bBaw2VaXjfK1RQArVi2omJ7_Ig9jGAs2jINBnF2kyiRkAQh_aW3TtA14L4XezAgEBPxztn21A)
+Disease events may be loss-of-function or gain-of-function compared with the normal process.
 
-Infectious disease events (which don’t occur in the absence of the infectious agent and therefore have no normal counterpart) have their own diagrams.
+### Loss-of-function events
 
-![](/uploads/documentation/userguide/diseases/w6D9a8jgIPKbGQa9gVx_rOwzIqM84CMQj-wBXPTFpGmC0lRfRkGRDkouvkOYpHGUj8TXCjj6l4GzWGTW__e2RO7cDrQsV7cxy6-7IqoWK04DadxKL2svzpvzk-CEF1O2cvYJ8aLIoYLkUGrJOn6AqQ)
+In a loss-of-function event, a protein has lost all or most of its functional activity. The disease reaction is drawn over the corresponding normal reaction. The defective molecule is outlined with a dashed red line, and products that are no longer made are crossed out in red. These loss-of-function events represent "stop points" in the pathway. Most metabolic diseases are of this kind: an enzyme that has lost its activity towards a substrate stops the pathway at that step.
 
-Drug annotations:
+![The diagram of MPS IX - Natowicz syndrome (R-HSA-2206280), zoomed in on the lysosomal hydrolysis of hyaluronan: the HYAL1 mutants set is outlined with a dashed red line, the reaction it should catalyse has red lines, and its product is crossed out in red](/uploads/documentation/userguide/diseases/diseases-02-loss-of-function-in-mps-ix.png)
 
-Where applicable, the effect of drugs on disease pathways is annotated.
+_MPS IX - Natowicz syndrome (R-HSA-2206280): the HYAL1 mutants have lost their activity, so the product of the reaction is crossed out._
 
-![Screen Shot 2017-07-20 at 11.55.30 AM.png](/uploads/documentation/userguide/diseases/9uTs4SmYtvoR-HeWGOJhRlsvOtW9TGhFYuDkz279gaLNBThtluib39Fp9TLUZ9YXbYoC37el44M4fDpKmAdVvZhiLAkfu7iL12NEOAGLtZ9UXQT_XsZGEX3mAcujV0V_PzLgiz5acHH_OUQE1swoRw)
+### Gain-of-function events
 
-Details panel:
+In a gain-of-function event, a mutant protein performs a normal function more strongly or in a new way, for instance at a higher rate, or after being activated in a novel manner. These disease events are drawn in place of the corresponding normal events, with red lines and red-outlined entities, while the rest of the normal pathway is drawn as usual.
 
-The details panel for a disease pathway/event has a number of extra panels in addition to those displayed in a normal pathway/event.
+![The diagram of Constitutive Signaling by AKT1 E17K in Cancer (R-HSA-5674400), zoomed in on AKT1 E17K binding PIP2 at the plasma membrane: AKT1 E17K and the complexes it forms are outlined in red and joined by red reaction lines, beside normal reactions drawn in dark lines](/uploads/documentation/userguide/diseases/diseases-03-gain-of-function-akt1-e17k.png)
 
-Disease tag: 
+_Constitutive Signaling by AKT1 E17K in Cancer (R-HSA-5674400): the AKT1 E17K mutant binds PIP2 at the plasma membrane, a gain-of-function event._
 
-Disease events and entities are tagged with a disease term, taken from the [Disease Ontology](<https://disease-ontology.org/>) and displayed in the “Disease” panel. 
+Where a mutant protein acquires a function not performed by the wild-type protein, the new events are drawn alongside the normal events in the same diagram (see the CFTR example below).
 
-Individual proteins are labeled with all the relevant disease terms, while sets of disease entities are tagged with the most specific term that represents all of the set members. 
+### Infectious diseases
 
-![Screen Shot 2017-07-19 at 4.26.47 PM.png](/uploads/documentation/userguide/diseases/YqHl3yPS8L6zpSZ3eqAeAxIHg_qwLJaQsyiiCdD6cQogRZtHGM8L9qXyMuUPfrlhWWedgJY5SnRyyvKsnMMql54jR1dCUUzm0psh2axQUYpDuhCEs7V31XH74JyhVmfRqN-hnY8CIaiLH-Klac3AQQ)
+Infectious disease events do not occur in the absence of the infectious agent and so have no normal counterpart: they have diagrams of their own, with no normal pathway to compare. Events in the life cycle of the infecting agent, and the host's interactions with it, have red connecting lines. Entities derived from the infecting agent are outlined in red, while those of the host are drawn as normal.
 
-Where possible, disease proteins are linked to [OMIM](<https://www.omim.org/>) (Online Inheritance in Man),
+![The diagram of Influenza Infection (R-HSA-168255), zoomed in on the glycosylation and folding of the viral HA protein: the viral HA and its product are outlined in red, the host chaperones CALR and CANX, which regulate the reaction, are drawn as normal, and the reaction lines are red](/uploads/documentation/userguide/diseases/diseases-04-influenza-infection.png)
 
-![Screen Shot 2017-07-20 at 10.17.08 AM.png](/uploads/documentation/userguide/diseases/4WHSE0z8bLefDjATxs27SafbW0ygEgtAdp0U2RTt9dp1m6LeTgYGE6JyrpFNfoxqX6T3jdrwjoI_NI250mCB7tXW-Cfd1yti7fTMlKA0ZL4T_N4RPR4_retmkMi69GuOx-yEUPp0GFos0cDTORA4Cg)
+_Influenza Infection (R-HSA-168255): the viral HA protein (outlined in red) is folded with the help of the host's chaperones CALR and CANX._
 
-and cancer variants are linked to [COSMIC](<https://cancer.sanger.ac.uk/cosmic>) (Catalogue of Somatic Mutations in Cancer).
+## Comparing a disease pathway with its normal pathway
 
-![Screen Shot 2017-07-19 at 4.28.09 PM.png](/uploads/documentation/userguide/diseases/0suvelWQ7ww5WCwEcEWhDIOzf4AjoLwZO9aEtWTMYAg-sJFNKLsfXSwLhf-UcmH0pIBCORh_Y0AS1OWV9Uc7U1wzCehwEBWFUQFl8NiHsoSCRvhauVqXwITajHCvORjRaHYgboktrXsXWYrgH_WEfQ)
+A disease pathway that is drawn over a normal pathway has a **Compare with normal** button at the top left of the diagram. Clicking it slides in a handle that divides the diagram: the normal pathway is shown to the left of the handle and the disease pathway to the right, where the parts of the pathway that the disease leaves unchanged are greyed out. Drag the handle left or right to see where the disease process departs from the normal one. The button then reads **Close comparison**; clicking it again slides back to the disease diagram alone.
 
-Functional status:
+![The diagram of MPS IX - Natowicz syndrome (R-HSA-2206280) with Compare with normal clicked: a vertical handle, dragged onto the hydrolysis of hyaluronan, divides the diagram; to its left, the normal reaction with dark lines turns (HA)50 into (HA)2; to its right, the disease pathway's HYAL1 mutants, with unchanged molecules greyed out; the button now reads Close comparison](/uploads/documentation/userguide/diseases/diseases-05-compare-with-normal-mps-ix.png)
 
-As described above, disease events are tagged as either gain- or loss-of-function, and this is displayed in the “Functional Status” panel.
+_Comparing MPS IX - Natowicz syndrome (R-HSA-2206280) with the normal pathway: normal on the left of the handle, disease on the right._
 
-![Screen Shot 2017-07-19 at 4.29.28 PM.png](/uploads/documentation/userguide/diseases/Z6AJ_-hYyxzGEnCgqn34Ec1xiNV5GEmYXy_ki91BEa7_MyU5bsQP_--0fhJJfIv3SbQJAw5QFvVXqzOdUKBm5GUor7WO9Me8ySFYtZ3QOTUi_0uFDiSPz5r8M6zGM2q085s_I3mx8woHCmGc0HSJpA)
+Infectious disease pathways, and pathways with no disease, have no Compare with normal button.
 
-Normal Pathway/Reaction:
+## Drugs
 
-Where applicable, the corresponding normal pathway or reaction is identified in the details panel of the disease event. 
+Where applicable, the effect of drugs on disease pathways is annotated. Drugs are drawn in the diagram in dark red, marked with the prescription symbol (℞) and with the drug's name in italics; the legend shows the shape used for each kind of drug (molecule, protein, RNA, complex or set). Reactions show the drug binding its target and, where it applies, the target's function being restored or blocked.
 
-![Screen Shot 2017-07-19 at 4.34.53 PM.png](/uploads/documentation/userguide/diseases/jEdbE7DGDAR4PuvM4Oa6-r-ECAO1osZpnrK6PyWr22gPjihMnFC8AZhYw4Qb0JsN5cTKpbfk94JfZdSw0D_5pnj_2rXuGZKu69RQYIthP0QbSZjN0bqU1Aq5Y72tIQHYh3UfO2ioPUZOGRoo3L_Tsw)
+When a drug is selected in the diagram, its Details tab shows its record in the [IUPHAR/BPS Guide to Pharmacology](https://www.guidetopharmacology.org/) as its External Reference, with its chemical structure from [ChEBI](https://www.ebi.ac.uk/chebi/) where there is one, and its cross-references below.
 
-Disease entities:
+![The External Reference section of the Details tab for the drug ivacaftor (R-ALL-5678956): its Guide to Pharmacology record, and its chemical structure from ChEBI](/uploads/documentation/userguide/diseases/diseases-06-ivacaftor-external-reference.png)
 
-Disease entities are annotated in molecular detail. Changes to protein sequence that arise as a result of variation in DNA sequence in disease are displayed in the details panel when a disease entity is highlighted in the diagram. Missense, nonsense, frameshift, deletion and fusion mutations are all annotated. See “More info”, below, for details of these annotations. 
+_The External Reference of ivacaftor (R-ALL-5678956)._
 
-Primary references describing the identification of the mutants proteins are annotated, but this information is not currently displayed on the website. Note also that on the website, these genetic modifications are displayed in the same panel as post-translational modifications such as phosphorylations, and are therefore (mis)labeled as ‘Post-translational modifications’.
+## The Details tab for disease events and molecules
 
-Missense mutation:
+The Details tab of a disease pathway, reaction or molecule has the same sections as for a normal one (see the [Details Panel](/documentation/userguide/details-panel)), and several more that are about the disease.
 
-![Screen Shot 2017-07-20 at 10.54.40 AM.png](/uploads/documentation/userguide/diseases/lvDCMvglV_YrIfaxpn6zvzPTGtUhWQChGUWM72fyYeiXFa3_guPyyegpB81zIjF-LMvlBj-tbU23rg3fm7_NYKVevs5RwStYMRk1Pz67jfZIv79Ld0qM-LFTMaH3fSusQqYWxoag7_OwJHN_O0nW5w)
+### Disease
 
-Deletion mutation:
+Disease events and molecules are tagged with disease terms from the [Disease Ontology](https://disease-ontology.org/), shown in the **Disease** row of the Overview section. Each term links to its page in the EBI's [Ontology Lookup Service](https://www.ebi.ac.uk/ols4/). A protein variant or event associated with several diseases lists each of them.
 
-![Screen Shot 2017-07-20 at 10.55.35 AM.png](/uploads/documentation/userguide/diseases/6vuG52aeNoW4uMtvxeGq1SIW8MpPY1med1xVbYhgiK145vo-DhlyipCJxtJW-U3CgoLC7qfdna69vJxQjCed1vq2Oy2EFpeHx18JiXC4R0NBbkO4V6FeuiATdH0k4DHGGh6XQWOHTVSHfxURdfnm2A)
+![The Overview section of the Details tab for the reaction AKT1 E17K mutant binds PIP2 (R-HSA-2219536), with its Disease row listing Ovarian Cancer, Cancer, Breast Cancer and Large Intestine Cancer, each with its Disease Ontology identifier](/uploads/documentation/userguide/diseases/diseases-07-disease-row-akt1-e17k-binds-pip2.png)
 
-Drugs:
+_The Disease row for AKT1 E17K mutant binds PIP2 (R-HSA-2219536)._
 
-Drugs are cross-referenced to [ChEBI](<https://www.ebi.ac.uk/chebi/>) and to [IUPHAR](<http://www.iuphar.org/>) where possible and applicable, and this information is displayed in the details panel when a drug is highlighted in the diagram.
+### Cross References
 
-Get started:
+Where possible, disease proteins are linked to [OMIM](https://www.omim.org/) (Online Mendelian Inheritance in Man), and cancer variants to [COSMIC](https://cancer.sanger.ac.uk/cosmic) (Catalogue of Somatic Mutations in Cancer). These links are listed in the Cross References section of the variant's Details tab, with the disease's identifier in [Mondo](https://mondo.monarchinitiative.org/).
 
-**Example 1 - drug-target interaction in disease** :
+![The Cross References section of the Details tab for GFPT1 D348Y (R-HSA-4341671), with its Mondo identifier and two OMIM identifiers](/uploads/documentation/userguide/diseases/diseases-08-omim-cross-references-gfpt1-d348y.png)
 
-The cystic fibrosis transmembrane conductance regulator (CFTR) is a low conductance chloride-selective channel that mediates the transport of chloride ions in human airway epithelial cells. Chloride ions plays a key role in maintaining homeostasis of epithelial secretions in the lungs. Defects in CFTR can cause cystic fibrosis (CF), resulting in an ionic imbalance that impairs clearance of secretions, not only in the lung, but also in the pancreas, gastrointestinal tract and liver. More than 1500 mutations in the CFTR gene have been identified. 
+_OMIM cross-references for GFPT1 D348Y (R-HSA-4341671)._
 
-Gain-of-function events involving CFTR F508del:
+![The Cross References section of the Details tab for AKT1 E17K (R-HSA-2219526), with its COSMIC identifiers](/uploads/documentation/userguide/diseases/diseases-09-cosmic-cross-references-akt1-e17k.png)
 
-Deletion of phenylalanine 508 in CFTR is the most prevalent mutation causing cystic fibrosis. F508 deletion causes destabilization and subsequent targeting for co-translational degradation by the ER-associated degradation machinery (ERAD). F508del is ubiquitinated by ERAD-associated E3 ligases including RNF5 and RNF185, targeting it for VCP-mediated retrotranslocation and 26S proteasomal degradation. These events are novel for the mutant protein and are represented in the disease diagram “ABC transporter disorders”.
+_COSMIC cross-references for AKT1 E17K (R-HSA-2219526)._
 
-![Screen Shot 2017-07-20 at 4.30.29 PM.png](/uploads/documentation/userguide/diseases/1G_7ddhZUkBnzlCLLM3cQLPKuR_4tZYNFPFU04Bn4PzqDUF7X2leVCGeIq7fZ_8YP4QGrqThj6eXY1CLdQQJP9luVqJqKHlPZbYn7ym5tErLgvT4hosOjgRp6DetCbrQWIQdP-q2vArOwbezfPcqFA)
+### Functional status
 
-Loss-of-function events for CFTR mutants:
+As described above, disease events are either gain-of-function or loss-of-function. The **Functional status** section of a disease reaction names its disease entity, the molecule whose change causes the disease, and its functional status, for example "gain of function via non conservative missense variant". Click the status to show its type (gain or loss of function) and the structural variant that causes it, with the variant's Sequence Ontology identifier, definition and synonyms.
 
-Some loss-of-function CFTR mutants are properly transported to the plasma membrane but are unable to transport chloride ions to the extracellular space. These are represented as a loss-of-function event in an overlay of the corresponding WT reaction, and displayed in the “ABC transporter disorders” disease diagram.
+![The Functional status section of the Details tab for the reaction AKT1 E17K mutant binds PIP2 (R-HSA-2219536): its disease entity, AKT1 E17K, and its functional status, gain of function via non conservative missense variant, opened to show its status type, gain of function, and its structural variant, non conservative missense variant (SO:0001586), with its definition and synonyms](/uploads/documentation/userguide/diseases/diseases-10-functional-status-akt1-e17k-binds-pip2.png)
 
-![Screen Shot 2017-07-20 at 4.39.41 PM.png](/uploads/documentation/userguide/diseases/XtdPcxApQv0zSOsQPf0rbheZLavc6YVWxz92oEE-p6PF8NP45ae3r66cl_WztdGgifKPQINZNWVKytylN2bFeC-yBk8zjdU7fASwaS2zzyTFpvn_fEeWL1ioKRWgl4kJPCnzdeIxYs_cCE9tCGXzlA)
+_The Functional status of AKT1 E17K mutant binds PIP2 (R-HSA-2219536)._
 
-Drug interactions in Cystic Fibrosis:
+### Normal reaction or pathway, and disease variants
 
-CF patients with a particular mutation, G551D, have shown lung function improvements when given the drug Ivacaftor. Reactions showing ivacaftor binding the mutant protein (top right, above) and the following reaction (centre) showing channel functionality restored are displayed in the disease diagram.
+Where applicable, the Details tab of a disease reaction names its **Normal reaction**, and that of a disease pathway its **Normal pathway**.
 
-**Example 2 - diseases caused by accumulation of substrate over time** :
+![The Normal reaction section of the Details tab for AKT1 E17K mutant phosphorylates BAD (R-HSA-2399941), naming the normal reaction AKT phosphorylates BAD](/uploads/documentation/userguide/diseases/diseases-11-normal-reaction-akt1-e17k-phosphorylates-bad.png)
 
-Special case in Reactome where the reaction describing a particular substrate's metabolism occurs in normal physiology but over time, accumulation of the substrate leads to toxic consequences which can lead to disease. Examples are neurodegenerative diseases such as Alzheimer's and Parkinson's diseases, chronic obstructive pulmonary disease and retinal macular degeneration.
+_The Normal reaction of AKT1 E17K mutant phosphorylates BAD (R-HSA-2399941)._
 
-The bisretinoid A2E (di-retinoid-pyridinium-ethanolamine) is a major component of lipofuscin, a yellow-brown pigment grain composed mainly of lipids but also sugars and certain metals whose accumulation is associated with degenerative diseases. In the eye, A2E is the end-product of the condensation of 2 molecules of all-trans-retinal and phosphatidylethanolamine in photoreceptor outer disc membranes. Once formed, A2E is phagocytosed, together with outer segments, to retinal pigment epithelial (RPE) cells where it accumulates. There is no evidence as yet to indicate that A2E can be catabolised. 
+The other way round, the Details tab of a normal reaction or pathway lists its **Disease variants**: the disease events annotated against it.
 
-The relationship between lipofuscin accumulation and retinal degeneration is illustrated by Stargardt disease type 1. Because the reactions can be considered "normal" (they occur as part of the normal metabolism of retinoids) as well as disease-causing, they appear in the normal pathway diagram (Visual phototransduction) and coloured red. 
+![The Disease variants section of the Details tab for the normal reaction AKT phosphorylates BAD (R-HSA-198347), listing AKT1 E17K mutant phosphorylates BAD](/uploads/documentation/userguide/diseases/diseases-12-disease-variants-akt-phosphorylates-bad.png)
 
-![Screen Shot 2017-07-21 at 10.02.59 AM.png](/uploads/documentation/userguide/diseases/3iicpYVHwl6-h11WHNquSh9f6NEyoOvQSgdL1_aY5t6psjzW2zSlkOTmgQG4Sha3CwcTA1OOq1tDs9yz5hxRu-yIlnUyBmaurzVrtpkzSQD9yMTUGcEBOlt5mcjST8EiV-NDqpaADt1FmW8n0bC5dw)
+_The Disease variants of AKT phosphorylates BAD (R-HSA-198347)._
 
-To display in the disease view of the diagram, these reactions are added as components of the disease pathway "Diseases associated with visual transduction". These reactions will now display in both normal and disease diagrams.
+### Disease variants of proteins
 
-![Screen Shot 2017-07-21 at 10.04.48 AM.png](/uploads/documentation/userguide/diseases/1hqo-MMWOSN8SqRE5Xo5mOGlNkKAWxebRQgRbktjaQzajGaPxgQecETS_tf4kjoKk0Bu7RjUM7_rlwVJAD0f5Y_UXJXsqkW-60fDZDKyoX0jyk49_3uk_EuVwoaeoJrQnOhpN1K62V6EE6_NpRATjg)
+Disease proteins are annotated in molecular detail. The changes to a protein's sequence that arise from variation in its DNA sequence in disease are shown in the **Modifications** section of the protein's Details tab: the type of change, its name, its terms in the [PSI-MOD](https://www.ebi.ac.uk/ols4/ontologies/mod) ontology and its position. Missense, nonsense, frameshift, deletion, insertion and fusion mutations are all annotated; see [More info](#More_info:_annotating_changes_to_protein_sequence), below, for details and an example of each.
 
-### **Getting Started**
+![The Modifications section of the Details tab for HHAT G287V (R-HSA-5483226): type Replaced Residue, name glycine 287 replaced with L-valine, its PSI-MOD terms and position 287](/uploads/documentation/userguide/diseases/diseases-13-missense-hhat-g287v.png)
 
-### **Exercises:**
+_The Modifications of HHAT G287V (R-HSA-5483226), a missense mutation._
 
-  1. Search for the pathway FGFR1 mutant receptor activation and open it. What disease(s) is/are associated with this pathway? (_Hint: look at the Details tab in the Details panel_). 
-  2. Search for the reaction Defective MMADHC does not bind MMACHC:B12r. What type of defect has caused this loss of function? (_Hint: look at the Functional Status category for the reaction_).
-  3. How many mutations of MMADHC are represented?
+The primary references describing the identification of the mutant proteins are annotated, but are not currently displayed on the website.
 
-More info:
+The **Other Forms** section of a protein lists the other forms of the same protein in Reactome, each disease variant marked DISEASE. Where a protein has both disease and reference forms, a Disease status filter at the left lists all of them, only the disease variants or only the reference forms.
 
-**Annotating genetic alteration of protein sequence for disease pathways:**
+![The Other Forms section of the Details tab for CHST14 K69* (R-HSA-3636891): a Disease status filter with All, Disease variants and Reference, and the list of other CHST14 forms, the disease variants marked DISEASE](/uploads/documentation/userguide/diseases/diseases-14-other-forms-chst14-k69.png)
 
-The following image shows the portion of the Reactome data model describing the relationship between possible modifications to protein sequence. The subclass “GeneticallyModifiedResidue” is used for the annotation of disease entities, while “TranslationalModification” is used to annotate the consequence of processes such as phosphorylation, acylation, cross-linking and other similar non-genetic events. TranslationalModifications will not be described further here.
+_The Other Forms of CHST14 K69* (R-HSA-3636891)._
 
-![Screen Shot 2017-07-21 at 10.42.28 AM.png](/uploads/documentation/userguide/diseases/jG-CrhgbwJZrzulDipna6TqymnFCZc-3f3CCxIiX33RWB5SOc1bPs6n-ApaqJTkehDUlkptUVV0fpc_S6ifXxa4I3H9b7Yt7u0AXDegbjgn-ZTt6XJoFbCjB1Q94g3__fvWWTLhH0RectEhzPit9fw)
+## Analysis results on disease pathways
 
-The ReplacedResidue class is used for amino-acid substitutions. This class is also used for “simple” nonsense mutations that change a coding amino acid for a stop codon.
+The results of an [analysis](/documentation/userguide/analysis) are overlaid on disease pathways as on any other pathway, and disease pathways are listed in the Results tab with the rest. To leave them out, open the Filters menu in the Results tab and untick **Diseases**: the disease pathways are removed from the list of results. This does not alter the statistics of the other pathways.
 
-The FragmentModification class describes more extensive changes to the coding sequence through insertions and deletions in the gene, and includes three subclasses:
+![The Pathway Browser showing an analysis overlaid on Defective CFTR causes cystic fibrosis (R-HSA-5678895), with the Results tab open below and its Filters menu open, Diseases ticked](/uploads/documentation/userguide/diseases/diseases-15-analysis-on-defective-cftr.png)
 
-  * FragmentDeletionModification is used for in-frame deletions of amino-acids
-  * FragmentInsertionModification is used for in-frame insertions of amino-acids, including genomic events that result in fusion proteins
-  * FragmentReplacedModification is used for frameshifts.
+_An analysis overlaid on Defective CFTR causes cystic fibrosis (R-HSA-5678895), with the Diseases filter in the Results tab._
 
-Examples of each annotation type are further described below.
+## Getting started
 
-**Simple missense mutation: HHAT G287V**
+### Example 1: drug-target interaction in disease
 
-Hedgehog (Hh) is a secreted morphogen that regulates a number of developmental processes in vertebrates, including limb development and neural tube patterning, among others. Maturation of Hh ligand includes a number of proteolytic processing and lipid modification steps. These modifications are required for normal transit of the ligand to the surface of the secreting cell and mutations that affect these processes are associated with decreased Hh ligand secretion, abrogated Hh signaling and disease. 
+The cystic fibrosis transmembrane conductance regulator (CFTR) is a low conductance chloride-selective channel that mediates the transport of chloride ions in human airway epithelial cells. Chloride ions play a key role in maintaining homeostasis of epithelial secretions in the lungs. Defects in CFTR can cause cystic fibrosis (CF), resulting in an ionic imbalance that impairs clearance of secretions, not only in the lung, but also in the pancreas, gastrointestinal tract and liver. More than 1500 mutations in the CFTR gene have been identified. These events are in the disease pathway Defective CFTR causes cystic fibrosis (R-HSA-5678895), under ABC transporter disorders.
 
-HHAT is an O-acyltransferase that palmitoylates the N-terminal fragment of Hh. A G287V loss-of-function mutation in HHAT was identified in a rare case of Syndromic 46 XY Disorder of Sex Development, which results in testis dysgenesis. This mutant is not able to palmitoylate the Hh ligand. Details of the amino-acid substitution are displayed in the details panel when the entity is highlighted in the diagram:
+**Gain-of-function events involving CFTR F508del:**
 
-![Screen Shot 2017-07-21 at 2.26.44 PM.png](/uploads/documentation/userguide/diseases/-c7-uFziAnI43NgAjmA-Kp3BiYPF8qiBnUKKIrGTybCdp2nwdhEjlnNfV6uWNyleXAw0n1Z-Y1MjgM0_wI9oOQHn8ZuvM5dhUgfgw4wa02IXu_j6yJghQ3Gs7oXhsD4OEU4a0EjlPE5_PAjeL1p7lA)
+Deletion of phenylalanine 508 in CFTR is the most prevalent mutation causing cystic fibrosis. F508 deletion causes destabilization and subsequent targeting for co-translational degradation by the ER-associated degradation machinery (ERAD). F508del is ubiquitinated by ERAD-associated E3 ligases including RNF5 and RNF185, targeting it for VCP-mediated retrotranslocation and 26S proteasomal degradation. These events are novel for the mutant protein, and are drawn alongside the normal events of the diagram. The diagram also shows CFTR F508del binding drugs known as CFTR correctors.
 
-**Simple nonsense mutation:**
+![The diagram of Defective CFTR causes cystic fibrosis (R-HSA-5678895), zoomed in on CFTR F508del: CFTR F508del binds the ERAD complex and is ubiquitinated, CFTR F508del and the complexes it forms are outlined in red, and each reaction is drawn with red lines; at the right, CFTR F508del binds the CFTR correctors, a drug marked with the prescription symbol](/uploads/documentation/userguide/diseases/diseases-16-cftr-f508del-degradation.png)
 
-The disorder “Ehlers-Danlos syndrome, musculocontractural type 1” (EDSMC1) is caused by loss-of-function mutations in the carbohydrate sulfotransferase 14 (CHST14) gene. A nonsense mutation causing this disorder is a 205A-T transversion in the CHST14 gene, resulting in a lys69-to-ter (K69*) substitution. This is represented in the details panel as “L-lysine 69 replaced with unknown”.
+_CFTR F508del is bound by the ERAD complex and ubiquitinated, in Defective CFTR causes cystic fibrosis (R-HSA-5678895)._
 
-![Screen Shot 2017-07-21 at 2.33.20 PM.png](/uploads/documentation/userguide/diseases/NTzHie9iEHLQztIdfC0fVFgwXeDJ42qYbZNxfmxayTuBL8VFGrxGPnCyJ2zZf2CI-lALxV-JoccfXMQ49LZ39JSkQz0rREajieGXF7d6OJ47y8lOrpzx7mnvgcyy93ocGjm9NPjJvTAR2ufmT3wpJg)
+**Loss-of-function events for CFTR mutants, and the drug ivacaftor:**
 
-**FragmentDeletionModification:**
+Some loss-of-function CFTR mutants are properly transported to the plasma membrane but are unable to transport chloride ions to the extracellular space. These are represented as a loss-of-function event drawn over the corresponding normal reaction: the CFTR mutants are outlined with a dashed red line, and the products of the normal reaction (chloride in the extracellular region, and the ADP and phosphate from the ATP it uses) are crossed out.
 
-This class is used for in-frame deletions of amino-acids leading to internally truncated proteins. These variants are named “core protein name” [first amino acid of deletion_last amino acid of deletion]del, as shown below for PIK3R1 Y463_L466del, which has a deletion of residues Y463 to L466, inclusive:
+CF patients with a particular mutation, G551D, have shown lung function improvements when given the drug ivacaftor. The reaction showing ivacaftor binding the mutant protein, and the following reaction showing the channel's function restored, are drawn in the same diagram.
 
-![Screen Shot 2017-07-21 at 2.40.02 PM.png](/uploads/documentation/userguide/diseases/bpm3TU53KCjGSZ1V7nlukxUQ4gGQjbw2CgjWhlMI1preT6XpsbE1lOf8JDdcjxMITyqlpYUObJduzp-pB94ehjI8dDiGAlgYEJf4mpOTp4nit5meGKQNXliJkNVrIHz5PRa8RuYpT2wVjsMDCFU9Yw)
+![The diagram of Defective CFTR causes cystic fibrosis (R-HSA-5678895), zoomed in on the plasma membrane: the CFTR mutants, outlined with a dashed red line, fail to transport chloride, and the chloride, ADP and phosphate they would produce are crossed out; ivacaftor, a drug marked with the prescription symbol, binds CFTR G551D, and Ivacaftor:CFTR G551D transports chloride](/uploads/documentation/userguide/diseases/diseases-17-cftr-mutants-and-ivacaftor.png)
 
-**FragmentInsertionModification**
+_CFTR mutants that fail to transport chloride, and ivacaftor binding CFTR G551D, in Defective CFTR causes cystic fibrosis (R-HSA-5678895)._
 
-This class is used for in-frame insertions of amino-acids and for fusion proteins.
+### Example 2: diseases caused by the accumulation of a substrate over time
+
+In some cases the reaction describing a substrate's metabolism occurs in normal physiology, but over time the accumulation of the substrate has toxic consequences that can lead to disease. Examples are neurodegenerative diseases such as Alzheimer's and Parkinson's diseases, chronic obstructive pulmonary disease and retinal macular degeneration.
+
+The bisretinoid A2E (di-retinoid-pyridinium-ethanolamine) is a major component of lipofuscin, a yellow-brown pigment grain composed mainly of lipids but also sugars and certain metals, whose accumulation is associated with degenerative diseases. In the eye, A2E is the end-product of the condensation of 2 molecules of all-trans-retinal and phosphatidylethanolamine in photoreceptor outer disc membranes. Once formed, A2E is phagocytosed, together with outer segments, to retinal pigment epithelial (RPE) cells where it accumulates. There is no evidence as yet to indicate that A2E can be catabolised.
+
+The relationship between lipofuscin accumulation and retinal degeneration is illustrated by Stargardt disease type 1. The reactions that form A2E are in the disease pathway Biosynthesis of A2E, implicated in retinal degradation (R-HSA-2466712), under Diseases associated with visual transduction. They are drawn in red on the layout of the normal pathway, Visual phototransduction (R-HSA-2187338); the normal pathway's own diagram does not show them.
+
+![The diagram of Biosynthesis of A2E, implicated in retinal degradation (R-HSA-2466712), drawn on the layout of Visual phototransduction and zoomed in on the reactions that form NRPE, A2PE and A2E, drawn with red lines, and A2E taken up into the phagolysosome](/uploads/documentation/userguide/diseases/diseases-18-biosynthesis-of-a2e.png)
+
+_The reactions forming A2E, in Biosynthesis of A2E, implicated in retinal degradation (R-HSA-2466712)._
+
+## Exercises
+
+1. Search for the pathway FGFR1 mutant receptor activation and open it. What disease(s) is/are associated with this pathway? (_Hint: look at the Disease row of the Overview section in the Details tab._)
+2. Search for the reaction Defective MMADHC does not bind MMACHC:B12r. What type of defect has caused this loss of function? (_Hint: look at the Functional status section of the reaction's Details tab._)
+3. How many mutations of MMADHC are represented? (_Hint: select MMADHC mutants in the diagram and look at its Members._)
+
+## More info: annotating changes to protein sequence
+
+Reactome describes a modification of a protein's sequence with a class of the Reactome data model. The classes for genetic changes, used for disease proteins, are subclasses of GeneticallyModifiedResidue. The classes for translational modifications, such as phosphorylation, acylation, cross-linking and other similar non-genetic events, are subclasses of TranslationalModification and are not described further here.
+
+- AbstractModifiedResidue
+  - GeneticallyModifiedResidue
+    - FragmentModification
+      - FragmentDeletionModification
+      - FragmentInsertionModification
+      - FragmentReplacedModification
+    - ReplacedResidue
+      - NonsenseMutation
+  - TranscriptionalModification
+  - TranslationalModification
+
+The ReplacedResidue class is used for amino-acid substitutions. Its subclass NonsenseMutation is used for nonsense mutations, which change a coding amino acid for a stop codon.
+
+The FragmentModification class describes more extensive changes to the coding sequence through insertions and deletions in the gene, and has three subclasses:
+
+- FragmentDeletionModification is used for in-frame deletions of amino acids.
+- FragmentInsertionModification is used for in-frame insertions of amino acids, including genomic events that result in fusion proteins.
+- FragmentReplacedModification is used for frameshifts.
+
+The Type row of the Modifications section names the class of each modification. Examples of each are described below.
+
+### Simple missense mutation: HHAT G287V
+
+Hedgehog (Hh) is a secreted morphogen that regulates a number of developmental processes in vertebrates, including limb development and neural tube patterning, among others. Maturation of Hh ligand includes a number of proteolytic processing and lipid modification steps. These modifications are required for normal transit of the ligand to the surface of the secreting cell, and mutations that affect these processes are associated with decreased Hh ligand secretion, abrogated Hh signaling and disease.
+
+HHAT is an O-acyltransferase that palmitoylates the N-terminal fragment of Hh. A G287V loss-of-function mutation in HHAT was identified in a rare case of Syndromic 46 XY Disorder of Sex Development, which results in testis dysgenesis. This mutant is not able to palmitoylate the Hh ligand. The amino-acid substitution is shown in the Modifications section when HHAT G287V (R-HSA-5483226) is selected in the diagram, as a Replaced Residue: "glycine 287 replaced with L-valine" (see [Disease variants of proteins](#Disease_variants_of_proteins), above).
+
+### Simple nonsense mutation: CHST14 K69\*
+
+The disorder "Ehlers-Danlos syndrome, musculocontractural type 1" (EDSMC1) is caused by loss-of-function mutations in the carbohydrate sulfotransferase 14 (CHST14) gene. A nonsense mutation causing this disorder is a 205A-T transversion in the CHST14 gene, resulting in a lys69-to-ter (K69\*) substitution. This is shown in the Modifications section as a Nonsense Mutation, "Nonsense mutation at L-lysine 69".
+
+![The Modifications section of the Details tab for CHST14 K69* (R-HSA-3636891): type Nonsense Mutation, name Nonsense mutation at L-lysine 69, its PSI-MOD term and position 69](/uploads/documentation/userguide/diseases/diseases-19-nonsense-chst14-k69.png)
+
+_The Modifications of CHST14 K69\* (R-HSA-3636891), a nonsense mutation._
+
+### FragmentDeletionModification
+
+This class is used for in-frame deletions of amino acids leading to internally truncated proteins. These variants are named "core protein name" [first amino acid of deletion]\_[last amino acid of deletion]del, as shown below for PIK3R1 Y463_L466del, which has a deletion of residues Y463 to L466, inclusive:
+
+![The Modifications section of the Details tab for PIK3R1 Y463_L466del (R-HSA-2399546): type Fragment Deletion Modification, name Deletion of residues 463 to 466](/uploads/documentation/userguide/diseases/diseases-20-deletion-pik3r1-y463-l466del.png)
+
+_The Modifications of PIK3R1 Y463_L466del (R-HSA-2399546), an in-frame deletion._
+
+### FragmentInsertionModification
+
+This class is used for in-frame insertions of amino acids and for fusion proteins.
 
 **In-frame insertions:**
 
-These variants are named “core protein name” [aa prior to insertion_aa following insertion]ins[inserted aa’s]. The amino-acid string of the inserted residues is added manually to the mutant protein name, as shown below for EGFR V738_K739insKIPVAI. This represents a variant where the amino acids 739-744 (KIPVAI) from EGFR are inserted at aa 739 of EGFR, and is thus a duplication of these residues: 
+The inserted residues are recorded with where they come from and where they are inserted. EGFR K739_I744dup is a variant in which amino acids 739-744 (KIPVAI) of EGFR are inserted again after residue 744, a duplication of these residues; its modification is "Insertion of residues 739 to 744 at 745 from UniProt:P00533 EGFR":
 
-![Screen Shot 2017-07-21 at 2.57.20 PM.png](/uploads/documentation/userguide/diseases/HzXhutKYw3XLYgK4OzNmEZjyPW1P5HVleNoqHlOykRn9k0gBnoNHkRd_8QnFU5bgk0PPDD3_yOz7EFHXzuBSyFqWMBoy6RRbMm9aM0X9FaK3VNKxZySgAyJnAwjI_8DZWerLBZeS0jjYNcXfk5b2AA)
+![The Modifications section of the Details tab for EGFR K739_I744dup (R-HSA-1996325): type Fragment Insertion Modification, name Insertion of residues 739 to 744 at 745 from UniProt:P00533 EGFR](/uploads/documentation/userguide/diseases/diseases-21-insertion-egfr-k739-i744dup.png)
+
+_The Modifications of EGFR K739_I744dup (R-HSA-1996325), an in-frame insertion._
 
 **Fusion proteins:**
 
-The FragmentInsertionModification class is also used to annotate proteins that arise as the result of genomic changes that bring two genes together to result in a fusion protein, as in the ZMYM2-FGFR1 fusion described below. This fusion puts the ZMYM2 dimerization region (1-914) together with the kinase domain of the FGFR1 receptor (residues 429-822) and results in constitutive activation of the kinase domain by virtue of ligand-independent dimerization (for reference, the full length aa sequence of these two proteins are 1-1377 and 1-822 for ZMYM2 and FGFR1, respectively).
+The FragmentInsertionModification class is also used to annotate proteins that arise as the result of genomic changes that bring two genes together to result in a fusion protein, as in the ZMYM2-FGFR1 fusion described below. This fusion puts the ZMYM2 dimerization region (1-913) together with the kinase domain of the FGFR1 receptor (residues 429-822) and results in constitutive activation of the kinase domain by virtue of ligand-independent dimerization (for reference, the full length amino-acid sequences of these two proteins are 1-1377 and 1-822 for ZMYM2 and FGFR1, respectively).
 
-By convention, the N-terminal most partner of the fusion is set as the reference protein for the variant protein while the C-terminal fusion partner sequence is captured in the FragmentInsertionModification record, as in the example below for the ZMYM2-FGFR1 fusion:
+By convention, the N-terminal partner of the fusion is set as the reference protein for the variant protein, while the C-terminal fusion partner's sequence is captured in the FragmentInsertionModification record, as in the example below for the ZMYM2-FGFR1 fusion:
 
-![Screen Shot 2017-07-21 at 3.04.28 PM.png](/uploads/documentation/userguide/diseases/vSmj8cdDGv5McQY6zk-bhWOFjglRTdM1G5-01pgWtuSTpE2Uu7zs6q90a2Q7ulYws4RiPMKOOlypNVTkwI-0Cm-2E_9xn5Cdhp2IysaxWXzRZyZMW86Tc5WNFPuyGckbmriaSn8_-otpT9kvbuh_1w)
+![The Modifications section of the Details tab for ZMYM2(1-913)-FGFR1(429-822) fusion (R-HSA-1604544): type Fragment Insertion Modification, name Insertion of residues 429 to 822 at 914 from UniProt:P11362 FGFR1, position 914](/uploads/documentation/userguide/diseases/diseases-22-fusion-zmym2-fgfr1.png)
 
-Post-translational modifications to either partner in the fusion protein are numbered according to each respective WT reference gene product and do not reflect the aa position in the fusion. For instance, if in the context of the fusion protein, the FGFR1 partner is phosphorylated at (WT FGFR1 position) Y766, the fusion EWAS would be ZMYM2-pY766-FGFR1, despite the fact that in linear sequence the phosphorylation occurs at residue 1250 of the fusion (913+(766-429)). 
+_The Modifications of the ZMYM2(1-913)-FGFR1(429-822) fusion (R-HSA-1604544)._
 
-**FragmentReplacedModification**
+Post-translational modifications to either partner in the fusion protein are numbered according to each respective wild-type reference gene product and do not reflect the amino-acid position in the fusion. For instance, if in the context of the fusion protein the FGFR1 partner is phosphorylated at (wild-type FGFR1 position) Y766, the fusion protein would be named ZMYM2-pY766-FGFR1, despite the fact that in linear sequence the phosphorylation occurs at residue 1250 of the fusion (913+(766-429)).
 
-This class is used to annotate frameshift mutations that alter the amino-acid sequence of the protein as in the case of EXT1, described below.
+### FragmentReplacedModification
 
-The disorder “Hereditary multiple exostoses 1” (EXT1) is caused by loss-of-function mutations in Exostosin 1 (EXT1). One such mutation is a 1-bp deletion at nucleotide 1469 in the EXT1 gene, resulting in a frameshift mutation with a premature stop codon nine amino acids downstream. Variants of this type are named “core protein name” [aa prior to insertion_fs*(number of aa to the first stop codon)]. The novel amino acids that occur as a result of the frameshift are identified in the mutant protein record, as shown below for EXT1 L490Rfs*9:
+This class is used to annotate frameshift mutations that alter the amino-acid sequence of the protein, as in the case of EXT1 described below.
 
-![Screen Shot 2017-07-21 at 3.23.53 PM.png](/uploads/documentation/userguide/diseases/Jadn77kIybJhazFC-460IJkD71ALsqLWn9Ca7o3ihEybJBH1Cgw-Rojh9FMjarx-Pc5UXwIx3UH8FmF95lm_tivcaA74O4JUJ5PeopDdU0wmU70sKr1EA3f3kKrsZObwEM6v8Ugqo1hsUSqKz5FuZA)
+The disorder "Hereditary multiple exostoses 1" (EXT1) is caused by loss-of-function mutations in Exostosin 1 (EXT1). One such mutation is a 1-bp deletion at nucleotide 1469 in the EXT1 gene, resulting in a frameshift with a premature stop codon nine amino acids downstream. Variants of this type are named "core protein name" [amino acid prior to the frameshift]fs\*[number of amino acids to the first stop codon]. The novel amino acids that occur as a result of the frameshift are recorded in the modification, as shown below for EXT1 L490Rfs\*9:
 
-For cancer-related processes, it is useful to view the altered disease events alongside their normal counterparts in the same diagram. The user can then see where normal processes diverge into ones that are implicated in cancer.
+![The Modifications section of the Details tab for EXT1 L490Rfs*9 (R-HSA-3730975): type Fragment Replaced Modification, name Replacement of residues 490 to 497 by RSLSPSQC](/uploads/documentation/userguide/diseases/diseases-23-frameshift-ext1-l490rfs9.png)
 
-For metabolic processes, proteins that have lost all or most of their functional activity towards a substrate causes the majority of defects. The diagram displays these disease reactions as 'stop points' in the pathway. Defective enzyme catalysts are outlined by a red dashed line; products that are no longer made are shown greyed-out with a superimposed red cross.
-
-![](/uploads/documentation/userguide/diseases/SW9rceePmuPkuHNCR734-ekj8YIj8fEAoKRzlXXWA428BPXEdnVh9uQi37CJSG4DCNgp3PuBvs6wzOb-8mfhpLlKLevwseeBznoBOedAoHAOscBEUy0y41bdu_c-l2C_QKTaagDoe1tHNshWcAxm0g)
+_The Modifications of EXT1 L490Rfs\*9 (R-HSA-3730975), a frameshift._
