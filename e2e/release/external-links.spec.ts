@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from '../support/release-guard';
+import { navigationLinks, renderedOutsideLinks } from '../support/navigation-crawl';
 import { allLinks } from '../../projects/website-angular/src/scripts/check-links';
 import parseFrontmatter from '../../projects/website-angular/src/utils/parseFrontmatter';
 import {
@@ -46,14 +47,24 @@ function frontMatterLinks(dir: string): { url: string; where: string }[] {
   });
 }
 
-test('the external-link report', async ({ request, baseURL }, testInfo) => {
+test('the external-link report', async ({ page, request, baseURL }, testInfo) => {
   // About a thousand links, one at a time: a slow outside site costs its timeout.
   test.setTimeout(120 * 60 * 1000);
   const site = baseURL ?? '';
 
+  // What the pages draw, as well as what is written: a page that builds its
+  // links from its own data (Partners, Download) has none in the files read
+  // above. Every page the navigation reaches, read once rendered.
+  await page.goto('/');
+  await expect(page.locator('app-navigation-bar')).toBeVisible({ timeout: 60_000 });
+  const pages = await navigationLinks(page);
+  expect(pages.length, 'pages found in the navigation').toBeGreaterThan(50);
+  const rendered = await renderedOutsideLinks(page, pages);
+
   const written = [
     ...allLinks().map((link) => ({ url: link.url, where: `${link.file}:${link.line}` })),
     ...frontMatterLinks(CONTENT),
+    ...rendered,
   ];
 
   // The database templates, each with an identifier the release really has.
