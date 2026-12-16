@@ -10,7 +10,7 @@ Each task is one pull request with an adversarial review, each check seen failin
 
 ## Phase 2: Foundational
 
-- [ ] T002 [US1] `projects/pathway-browser/src/app/details/tabs/download-tab/gocam.ts` and `gocam.spec.ts`: the approved top-level pathways (now `['R-HSA-1430728']`, with why the list exists), `isApproved(ancestors)` (any path starting at an approved top-level pathway; human only), and the model's address under the site's download base. Seen failing: a pathway with only an unapproved top-level ancestor; one with two paths, one approved; an inferred (non-human) pathway.
+- [x] T002 [US1] `projects/pathway-browser/src/app/details/tabs/download-tab/gocam.ts` and `gocam.spec.ts`: the approved top-level pathways (now `['R-HSA-1430728']`, with why the list exists), `isApproved(ancestors)` (any path starting at an approved top-level pathway; human only), and the model's address under the site's download base. Seen failing: a pathway with only an unapproved top-level ancestor; one with two paths, one approved; an inferred (non-human) pathway. (#1449)
 
 ## Phase 3: User Story 3 - the release step publishes the files (P1)
 
@@ -18,11 +18,11 @@ Each task is one pull request with an adversarial review, each check seen failin
 
 ## Phase 4: User Story 1 - the Pathway Browser's GO-CAM option (P1)
 
-- [ ] T004 [US1] `download-tab.component.ts`/`.html`: a "GO-CAM" pathway item (Turtle) shown only when `isApproved` and a HEAD for the model answers 200 (research R3); hidden on any other answer or failure; never delays the other items. `download-tab-formats.spec.ts` updated. e2e in `e2e/downloads.spec.ts` with recordings: Glycolysis (R-HSA-70171) offers it and its link is `/download/current/gocam/R-HSA-70171.ttl`; Apoptosis (R-HSA-109581) does not; an approved pathway whose HEAD answers 403 does not. Each seen failing.
+- [x] T004 [US1] `download-tab.component.ts`/`.html`: a "GO-CAM" pathway item (Turtle) shown only when `isApproved` and a HEAD for the model answers 200 (research R3); hidden on any other answer or failure; never delays the other items. `download-tab-formats.spec.ts` updated. e2e in `e2e/downloads.spec.ts` with recordings: Glycolysis (R-HSA-70171) offers it and its link is `/download/current/gocam/R-HSA-70171.ttl`; Apoptosis (R-HSA-109581) does not; an approved pathway whose HEAD answers 403 does not. Each seen failing. (#1449)
 
 ## Phase 5: User Story 2 - the Download Data page (P2)
 
-- [ ] T005 [US2] `projects/website-angular/src/app/download-data/download-data.data.ts` and the page: a GO-CAM section with one sentence on what a GO-CAM model is, a link to the Gene Ontology's GO-CAM documentation, and the current release's `gocam-metabolism.zip`; `gocam.zip` linked nowhere (a test refuses it). Link checks pass on the new links (FR-011).
+- [x] T005 [US2] `projects/website-angular/src/app/download-data/download-data.data.ts` and the page: a GO-CAM section with one sentence on what a GO-CAM model is, a link to the Gene Ontology's GO-CAM documentation, and the current release's `gocam-metabolism.zip`; `gocam.zip` linked nowhere (a test refuses it). Link checks pass on the new links (FR-011). (#1449)
 
 ## Phase 6: User Story 4 - the release checks (P3)
 
