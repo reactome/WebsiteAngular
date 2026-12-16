@@ -69,3 +69,52 @@ export async function brokenLinks(page: Page, hrefs: readonly string[]): Promise
   }
   return broken;
 }
+
+/**
+ * The links to other sites each page renders, with the page they are on.
+ *
+ * The external-link report read links from the content files, the templates
+ * and the menu file, so a link a page builds from its own data -- the Partners
+ * page's cards, the download page's tools -- was never asked (#1412: three
+ * dead partner links reached the release unreported). Reading the rendered
+ * page covers whatever a page draws, however it is written.
+ */
+export async function renderedOutsideLinks(
+  page: Page,
+  hrefs: readonly string[]
+): Promise<{ url: string; where: string }[]> {
+  const found: { url: string; where: string }[] = [];
+  // The menu and the footer are on every page: their links are read from the
+  // first page only, or each would be reported as found on every page.
+  let chrome = true;
+  for (const href of hrefs) {
+    await page.goto(href, { waitUntil: 'domcontentloaded' });
+    await page
+      .waitForFunction(
+        (enough) =>
+          !!document.querySelector('.not-found') ||
+          document.body.innerText.replace(/\s+/g, ' ').trim().length >= enough,
+        ENOUGH,
+        { timeout: 15_000 }
+      )
+      .catch(() => undefined);
+    // Cards and lists can fill in after the first text, from a request.
+    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => undefined);
+    const urls = await page.evaluate(
+      (withChrome) => [
+        ...new Set(
+          [...document.querySelectorAll('a[href]')]
+            .filter(
+              (anchor) => withChrome || !anchor.closest('app-navigation-bar, app-copyright-footer')
+            )
+            .map((anchor) => (anchor as HTMLAnchorElement).href)
+            .filter((url) => /^https?:\/\//i.test(url) && new URL(url).origin !== location.origin)
+        ),
+      ],
+      chrome
+    );
+    chrome = false;
+    for (const url of urls) found.push({ url, where: `rendered on ${href}` });
+  }
+  return found;
+}

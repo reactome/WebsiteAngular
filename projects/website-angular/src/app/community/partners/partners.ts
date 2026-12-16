@@ -1,7 +1,11 @@
 interface Partner {
   name: string;
   description: string;
-  url: string;
+  /**
+   * An example page of the partner's showing Reactome's data; none when the
+   * partner's site is gone, and the card is then not a link.
+   */
+  url?: string;
   logosrc: string;
   /** The logo file's own width and height, so its box is known before it loads. */
   logoSize: [number, number];
@@ -13,7 +17,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'Open Targets',
     description:
       'Open Targets is a public-private initiative to generate evidence on the validity of therapeutic targets based on genome-scale experiments and analysis.',
-    url: 'http://www.targetvalidation.org/target/ENSG00000157764',
+    url: 'https://platform.opentargets.org/target/ENSG00000157764',
     logosrc: '/assets/partners/openTargets_logo.png',
     logoSize: [300, 111],
     avalible_services: [true, true, true],
@@ -22,7 +26,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'The Human Protein Atlas',
     description:
       'Contains information for a large majority of all human protein-coding genes regarding the expression and localization of the corresponding proteins based on both RNA and protein data.',
-    url: 'http://www.proteinatlas.org/ENSG00000132155-RAF1/cell',
+    url: 'https://www.proteinatlas.org/ENSG00000132155-RAF1/subcellular',
     logosrc: '/assets/partners/The_Human_Protein_Atlas.png',
     logoSize: [632, 80],
     avalible_services: [true, true, true],
@@ -31,7 +35,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'Ensembl',
     description:
       'Ensembl is a genome browser for vertebrate genomes that supports research in comparative genomics, evolution, sequence variation and transcriptional regulation.',
-    url: 'http://www.ensembl.org/Homo_sapiens/Gene/Pathway?db=core;g=ENSG00000139618;r=13:32315474-32400266',
+    url: 'https://www.ensembl.org/',
     logosrc: '/assets/partners/ensembl.png',
     logoSize: [215, 203],
     avalible_services: [true, true, true],
@@ -49,7 +53,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'UniProt',
     description:
       'UniProt has developed the Alzheimer’s disease portal to help researchers explore and access current AD genomic-based data from the UniProtKB database.',
-    url: 'http://disease.uniprot.org/disease/Alzheimer%20disease/protein/O00116/pathway',
+    url: 'https://disease.uniprot.org/disease/Alzheimer%20disease/protein/O00116/pathway',
     logosrc: '/assets/partners/UniProt.png',
     logoSize: [320, 146],
     avalible_services: [false, true, false],
@@ -58,7 +62,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'ChEBI',
     description:
       'Chemical Entities of Biological Interest (ChEBI) is a freely available dictionary of molecular entities focused on ‘small’ chemical compounds.',
-    url: 'http://www.ebi.ac.uk/chebi/pathway.do?chebiId=CHEBI:11230',
+    url: 'https://www.ebi.ac.uk/chebi/CHEBI:11230',
     logosrc: '/assets/partners/ChEBI_logo.png',
     logoSize: [200, 200],
     avalible_services: [true, true, true],
@@ -76,7 +80,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'PRIDE',
     description:
       'PRoteomics IDEntifications (PRIDE) database is a centralized, standards compliant, public data repository for proteomics data, including protein and peptide identifications, post-translational modifications and supporting spectral evidence.',
-    url: 'http://www.ebi.ac.uk/pride/archive/projects/PXD000764',
+    url: 'https://www.ebi.ac.uk/pride/archive/projects/PXD000764',
     logosrc: '/assets/partners/pride_logo.png',
     logoSize: [400, 235],
     avalible_services: [true, true, true],
@@ -85,7 +89,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'Tabloid Proteome',
     description:
       'Tabloid Proteome is a database of protein association network generated using publicly available mass spectrometry based experiments in PRIDE.',
-    url: 'http://iomics.ugent.be/tabloidproteome',
+    url: 'https://iomics.ugent.be/tabloidproteome/',
     logosrc: '/assets/partners/COPaKB_logo.png',
     logoSize: [334, 84],
     avalible_services: [true, true, true],
@@ -94,7 +98,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'iLINCS',
     description:
       'Integrative LINCS is an integrative web platform for analysis of LINCS data and signatures.',
-    url: 'http://www.ilincs.org/ilincs/signature/GDS_5917',
+    url: 'https://www.ilincs.org/ilincs/signature/GDS_5917',
     logosrc: '/assets/partners/DCIC_500x375_cropped.png',
     logoSize: [377, 222],
     avalible_services: [true, true, true],
@@ -103,7 +107,6 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'Target-Pathogen',
     description:
       'Target-Pathogen database is a bioinformatic approach to prioritize and identify candidates drug targets for pathogens.',
-    url: 'http://target.sbg.qb.fcen.uba.ar/patho/protein/56425909be737e6c7a9fd658#patho_host_row',
     logosrc: '/assets/partners/targetpathogen.png',
     logoSize: [862, 330],
     avalible_services: [true, true, true],
@@ -157,7 +160,7 @@ export const REACTOME_PARTNERS: Partner[] = [
     name: 'Metabolon',
     description:
       "Metabolon is the global leader in metabolomics, with a mission to deliver biochemical data and insights that expand and accelerate the impact of life sciences research and complement other 'omics' technologies.",
-    url: 'https://www.metaboloninc.com/?_gl=1*1t2z8z5*_up*MQ..&gclid=CjwKCAjwgfm3BhBeEiwAFfxrG58Pi9_EZsxjBNvohRyhhSPk92NOF6gn7jlemMhXt9eObGNogRYDrRoCbbQQAvD_BwE',
+    url: 'https://www.metaboloninc.com/',
     logosrc: '/assets/partners/Metabolon-FullC-Logo-Sm2x.png',
     logoSize: [3201, 597],
     avalible_services: [true, true, true],

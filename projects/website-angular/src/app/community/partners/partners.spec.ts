@@ -16,3 +16,20 @@ describe('partner logos', () => {
     }
   );
 });
+
+// Whether each address still answers is for the release's external-link report,
+// which reads the rendered page (#1412). These are the rules the data itself
+// can be held to: a secure address, and none carrying an advertising click's
+// tracking parameters, as Metabolon's did.
+describe('partner addresses', () => {
+  const linked = REACTOME_PARTNERS.filter((p) => p.url !== undefined);
+
+  it('are secure', () => {
+    expect(linked.filter((p) => !p.url?.startsWith('https://')).map((p) => p.name)).toEqual([]);
+  });
+
+  it('carry no tracking parameters', () => {
+    const tracking = /[?&](gclid|_gl|utm_[a-z]+|fbclid)=/;
+    expect(linked.filter((p) => tracking.test(p.url ?? '')).map((p) => p.name)).toEqual([]);
+  });
+});
