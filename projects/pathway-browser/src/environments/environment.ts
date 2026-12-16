@@ -133,15 +133,13 @@ export const CONTENT_DETAIL = `${host}/content/detail`;
 // path and concatenates it onto the current route.
 export const CONTENT_DETAIL_PATH = '/content/detail';
 
-// Person and schema links are built from the hosting shell's base URL so they
-// keep working wherever the widget is deployed. document.baseURI resolves the
+// Person links are built from the hosting shell's base URL so they keep
+// working wherever the widget is deployed. document.baseURI resolves the
 // page's <base href> against the current origin, which yields "/" under
 // `ng serve` and "/curatorgraph/" on the deployed curator site -- hardcoding the
 // segment appended a second copy of it in local dev.
 const schemaHost: string =
   typeof document !== 'undefined' ? document.baseURI.replace(/\/+$/, '') : host;
-export const CONTENT_SCHEMA = IS_CURATOR
-  ? `${host}${profile.schemaPath}`
-  : `${schemaHost}${profile.schemaPath}`;
+export const PERSON_BASE = IS_CURATOR ? host : schemaHost;
 
 export const CONTENT_QUERY = `${host}/content/query`;

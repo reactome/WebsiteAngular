@@ -133,3 +133,12 @@
   border-radius: 50px;
   background-color: var(--primary-container);
 }
+
+// The download dialog's content: a column the list shrinks to fit, which does
+// not scroll itself, so the list's own scroll reaches its last row
+// (molecule-download-table.component.scss, #1432).
+.download-content {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
