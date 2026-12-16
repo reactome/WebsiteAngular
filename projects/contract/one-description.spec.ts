@@ -197,6 +197,7 @@ const READER_ALIASES = [
   'Molecule',
   'TreeMolecule',
   'PlainEntityFunctionalStatus',
+  'PlainFunctionalStatus',
   'PlainEvent',
   'PlainGraphObject',
   'PlainPathway',
