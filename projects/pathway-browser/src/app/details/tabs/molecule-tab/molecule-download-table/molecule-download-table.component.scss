@@ -60,13 +60,22 @@ td {
   line-height: 0;
 }
 
-// This is a virtual scroller, so its height decides how many rows exist in the
-// DOM at all -- not just how many are on screen. The height used to come from
-// the bottom panel (calc(100cqh - 170px)), which is only tall enough when the
-// user has dragged that panel up; at the panel's default height it resolved to
-// about 17px and rendered three rows, which is what "the download table is
-// empty" was. The floor keeps the table usable at any panel height, and the tab
-// scrolls to reach it.
+// The list fills what the dialog has room for, and no more: a virtual scroller
+// needs a height of its own, and one set from the bottom panel's (100cqh) meant
+// nothing in a dialog, which is outside the panel. It fell back to the window's,
+// so on a short screen the list ran past the dialog's content box, which
+// scrolled as well, and its last rows could not be reached in one or seen in
+// the other (#1432). Now the content box is a column that does not scroll
+// (molecule-tab.component.scss), and the list takes its preferred height,
+// shrinking to fit the box.
+:host {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 cdk-virtual-scroll-viewport {
-  height: clamp(15rem, calc(100cqh - 170px), 30rem);
+  height: 30rem;
+  flex: 0 1 auto;
+  min-height: 0;
 }
