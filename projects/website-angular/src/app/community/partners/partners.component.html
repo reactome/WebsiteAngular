@@ -18,7 +18,16 @@
     </app-page-header>
     <div class="partners-grid">
       @for (partner of partners; track partner.name) {
-        <a [href]="partner.url" target="_blank" class="partner-card">
+        <!-- No address, no link: an <a> without href is plain text to every
+             reader and assistive technology. The "Visit" line is not a second
+             link inside the card's link, which HTML does not allow. -->
+        <a
+          class="partner-card"
+          [class.no-link]="!partner.url"
+          [attr.href]="partner.url ?? null"
+          [attr.target]="partner.url ? '_blank' : null"
+          [attr.rel]="partner.url ? 'noopener' : null"
+        >
           <img
             [ngSrc]="partner.logosrc"
             [width]="partner.logoSize[0]"
@@ -27,7 +36,9 @@
           />
           <h2>{{ partner.name }}</h2>
           <p>{{ partner.description }}</p>
-          <a [href]="partner.url" target="_blank">Visit Partner Site</a>
+          @if (partner.url) {
+            <span class="visit">Visit Partner Site</span>
+          }
         </a>
       }
     </div>

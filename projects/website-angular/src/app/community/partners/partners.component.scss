@@ -44,7 +44,17 @@
     box-shadow: 0 2px 4px rgba(255, 255, 255, 0.25);
   }
 
-  &:hover {
+  .visit {
+    margin-top: 8px;
+    color: var(--primary);
+    text-decoration: underline;
+  }
+
+  &.no-link {
+    cursor: default;
+  }
+
+  &:not(.no-link):hover {
     background-color: #f0f0f0;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
     border-color: var(--primary);
