@@ -92,7 +92,7 @@ There are two ways to submit your sample of identifiers for analysis. The first 
 
 In the following examples we use [curl](<https://curl.se/docs/tutorial.html>) to query the analysis service from the command line. They show how to send some gene names (PIK3C2A, PTEN and UNC5B) to be analysed and also how to provide the location of your data via the **url** interface.
 
-The simplest approach is to send your gene names via POST to the **<https://reactome.org/AnalysisService/identifiers/projection>** method.
+The simplest approach is to send your gene names via POST to the `https://reactome.org/AnalysisService/identifiers/projection` method.
     
     
     curl -H "Content-Type: text/plain" -d "$(printf '**#Genes** \n**PIK3C2A** \n**PTEN** \n**UNC5B** ')" -X POST --url https://reactome.org/AnalysisService/identifiers/projection/\?pageSize\=1\&page\=1
@@ -118,7 +118,7 @@ Figure 1: Analysis result example
 
 Let’s focus on the retrieved **pathways** list. It only contains one pathway because in the command we have specified **\?pageSize\=1\ &page\=1** and that forces the analysis to provide **ONLY** the most significant pathway for the submitted data. If you want the first 10 results, the way of doing it would be **\?pageSize\=10\ &page\=1**. To see the results from 11 to 20 use **\?pageSize\=10\ &page\=2**. The reason for this **paging** mechanism is to avoid overloading the client with the full set of results. Here we are querying from the command line and probably the memory usage isn’t an issue, but please consider web-clients. **Important note:** If **pageSize** and **page** are not specified, then the whole set of results is retrieved to the client.
 
-Other important fields in the result are **pathwaysFound** , **identifiersNotFound** , **summary.token** and **summary.type**. The first two are self-descriptive, so let’s focus on the **summary**. As already mentioned, the **summary.token** can be used to retrieve the results of a previously performed analysis without the need to submit the sample again. For example, the results of the previous analysis can be easily accessed by simply calling the **https://reactome.org/AnalysisService/token** method and providing the token.
+Other important fields in the result are **pathwaysFound** , **identifiersNotFound** , **summary.token** and **summary.type**. The first two are self-descriptive, so let’s focus on the **summary**. As already mentioned, the **summary.token** can be used to retrieve the results of a previously performed analysis without the need to submit the sample again. For example, the results of the previous analysis can be easily accessed by simply calling the `https://reactome.org/AnalysisService/token` method and providing the token.
     
     
     curl https://reactome.org/AnalysisService/token/**MjAxNTEwMjAwNjU0MDBfMzMw** \?pageSize\=1\&page\=1
@@ -140,11 +140,11 @@ Let’s suppose that you have some data to be analysed on your server and you wa
     
     curl -H "Content-Type: text/plain" -d "https://example.org/my-identifiers.txt" -X POST --url https://reactome.org/AnalysisService/identifiers/url/projection/\?pageSize\=1\&page\=1
 
-Just **POST** ing the **URL** , where the data is, to the **https://reactome.org/AnalysisService/identifiers/url/projection/** method is enough to perform the analysis. The rest of the parameters work exactly as explained above. It is also important to take into account that **URL** s sent to this method can either be **HTTP** or **HTTPS** , if your service uses [secure HTTP](<http://en.wikipedia.org/wiki/HTTPS>), we can deal with it ;).
+Just **POST** ing the **URL** , where the data is, to the `https://reactome.org/AnalysisService/identifiers/url/projection/` method is enough to perform the analysis. The rest of the parameters work exactly as explained above. It is also important to take into account that **URL** s sent to this method can either be **HTTP** or **HTTPS** , if your service uses [secure HTTP](<https://en.wikipedia.org/wiki/HTTPS>), we can deal with it ;).
 
 #### [I have a JavaScript client. How do I query your service?](<#how-do-i-query>)
 
-First we will create a simple HTML page with one button and a place holder to show a table with the results of the query. Please note we have included the [jQuery library](<http://jquery.com/>).
+First we will create a simple HTML page with one button and a place holder to show a table with the results of the query. Please note we have included the [jQuery library](<https://jquery.com/>).
 
 HTML: Base example
     
@@ -231,7 +231,7 @@ HTML: Example with JavaScript code included
     
     
 
-Quickly analysing the main parts of the [JavaScript code](<#HTMLExample02>) body, we see two main methods: [**$( document ).ready**](<http://learn.jquery.com/using-jquery-core/document-ready/>) and [**jQuery.ajax**](<http://api.jquery.com/jquery.ajax/>). The first one ensures the content of the associated callback function will be executed when all the HTML is fully loaded in the [DOM](<http://www.w3.org/TR/WD-DOM/introduction.html>). The second is responsible for performing the analysis request against Reactome’s analysis service.
+Quickly analysing the main parts of the [JavaScript code](<#HTMLExample02>) body, we see two main methods: [**$( document ).ready**](<https://learn.jquery.com/using-jquery-core/document-ready/>) and [**jQuery.ajax**](<https://api.jquery.com/jquery.ajax/>). The first one ensures the content of the associated callback function will be executed when all the HTML is fully loaded in the [DOM](<https://www.w3.org/TR/WD-DOM/introduction.html>). The second is responsible for performing the analysis request against Reactome’s analysis service.
 
 Focusing on the **.success** function in the ajax query, we see how the results for a “success” connection with a “success” response are handled (please note that a success connection differs from a success response, since there can be different reasons why a success connection can end up retrieving an error, i.e. data content is not in the right format). The results can be accessed within the **data** object passed to the **.success(function(data, textStatus){…})** method following the format shown in [Figure 1](<#AnalysisResult>).
 
@@ -244,7 +244,7 @@ Figure 4: Example HTML with results already loaded
 
 ![example 02](/uploads/documentation/dev/analysis/example_02.png)
 
-But this example doesn’t look pretty! Yes, we know but we are explaining how to access Reactome data. Please have a look to the [CSS](<http://www.w3schools.com/css/>) documentation and start learning how to apply the styles to make the look fit with your expectations.
+But this example doesn’t look pretty! Yes, we know but we are explaining how to access Reactome data. Please have a look to the [CSS](<https://www.w3schools.com/css/>) documentation and start learning how to apply the styles to make the look fit with your expectations.
 
 ### [__Resources](<#Resources>)
 

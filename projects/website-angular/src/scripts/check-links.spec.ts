@@ -141,3 +141,19 @@ describe('the site as it stands', () => {
     expect(unexplained.map((b) => `${b.file}:${b.line} ${b.url}`)).toEqual([]);
   });
 });
+
+// The analysis service's methods take submitted data or a token; opened in a
+// browser they answer an error page. Three of them were links on the
+// developer page (#1422). Its documentation is the one page to link to.
+describe('links into the analysis service', () => {
+  it('lead only to its documentation, never to a method', async () => {
+    const { allLinks } = await import('./check-links');
+    const methods = allLinks().filter((link) => {
+      const match = /^(?:https?:\/\/(?:www\.)?reactome\.org)?\/AnalysisService\/?([^#?]*)/i.exec(
+        link.url
+      );
+      return match !== null && match[1] !== '';
+    });
+    expect(methods.map((link) => `${link.file}:${link.line} ${link.url}`)).toEqual([]);
+  });
+});
