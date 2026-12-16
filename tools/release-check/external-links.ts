@@ -481,21 +481,19 @@ export async function check(found: Found, asker: Asker): Promise<Checked> {
       }
       const next = new URL(location, url);
       if (refused(next)) {
-        return { status: response.status, url: next.href, stopped: 'refused', html: false };
+        return { status: response.status, url: next.href, stopped: 'refused' };
       }
       if (hop + 1 >= HOPS) {
-        return { status: response.status, url: next.href, stopped: 'loop', html: false };
+        return { status: response.status, url: next.href, stopped: 'loop' };
       }
       url = next;
     }
   };
   // Why a link that answered is still probably not the page meant: where it
   // was sent, or what the page says of itself.
-  const suspicion = async (url: string, html: boolean): Promise<string | undefined> => {
-    if (url !== found.url) {
-      const landing = suspectLanding(found.url, url);
-      if (landing) return landing;
-    }
+  const suspicion = async (url: string, html = false): Promise<string | undefined> => {
+    const landing = suspectLanding(found.url, url);
+    if (landing) return landing;
     if (!html) return undefined;
     try {
       const response = await asker.fetch(url, {

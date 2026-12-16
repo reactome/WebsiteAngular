@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allLinks,
   allNonImages,
   brokenLinks,
   nonImages,
@@ -11,6 +12,10 @@ import {
   routePaths,
   routePatterns,
 } from './check-links';
+
+/** The site's links, read once for the tests over the site as it stands. */
+let siteLinks: ReturnType<typeof allLinks> | undefined;
+const theSitesLinks = () => (siteLinks ??= allLinks());
 
 const pages = new Set(['/about/what-is-reactome', '/documentation/userguide']);
 const routes = [/^\/content\/detail\/[^/]+$/];
@@ -121,8 +126,7 @@ describe('links a page builds in code', () => {
   });
 
   it('gives the external-link report the Partners page and the Download page', async () => {
-    const { allLinks } = await import('./check-links');
-    const files = new Set(allLinks().map((l) => l.file));
+    const files = new Set(theSitesLinks().map((l) => l.file));
     expect(files).toContain('projects/website-angular/src/app/community/partners/partners.ts');
     expect(files).toContain('projects/website-angular/src/app/download-data/download-data.data.ts');
   });
@@ -132,7 +136,6 @@ describe('links to a section of the same page', () => {
   it('must name an id the page renders', async () => {
     // As the Analysis Service developer page was (#1422): "Figure 1" linked a
     // section that no longer had its id.
-    const { brokenLinks } = await import('./check-links');
     const file = 'projects/website-angular/content/documentation/dev/analysis.mdx';
     const broken = brokenLinks([
       { file, line: 1, url: '#AnalysisResult' },
@@ -198,8 +201,7 @@ describe('the site as it stands', () => {
 // developer page (#1422). Its documentation is the one page to link to.
 describe('links into the analysis service', () => {
   it('lead only to its documentation, never to a method', async () => {
-    const { allLinks } = await import('./check-links');
-    const methods = allLinks().filter((link) => {
+    const methods = theSitesLinks().filter((link) => {
       const match = /^(?:https?:\/\/(?:www\.)?reactome\.org)?\/AnalysisService\/?([^#?]*)/i.exec(
         link.url
       );
@@ -214,8 +216,7 @@ describe('links into the analysis service', () => {
 // the release before (#1385). A link names the pathway by its stable id.
 describe('links into the Pathway Browser', () => {
   it('name a stable id, never a database id', async () => {
-    const { allLinks } = await import('./check-links');
-    const byDbId = allLinks().filter((link) =>
+    const byDbId = theSitesLinks().filter((link) =>
       /^(?:https?:\/\/(?:www\.)?reactome\.org)?\/PathwayBrowser\/(?:#\/?)?\d+\b/i.test(link.url)
     );
     expect(byDbId.map((link) => `${link.file}:${link.line} ${link.url}`)).toEqual([]);
@@ -227,8 +228,7 @@ describe('links into the Pathway Browser', () => {
 // and one news item's link ended in the sentence's full stop.
 describe('email links', () => {
   it('name one well-formed address', async () => {
-    const { allLinks } = await import('./check-links');
-    const malformed = allLinks().filter((link) => {
+    const malformed = theSitesLinks().filter((link) => {
       const mail = /^mailto:([^?]*)/i.exec(link.url);
       if (!mail) return false;
       let address = mail[1] ?? '';
