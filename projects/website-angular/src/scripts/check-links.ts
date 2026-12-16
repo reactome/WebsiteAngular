@@ -52,15 +52,7 @@ const CONTENT_COLLECTIONS = ['/about/news/', '/content/reactome-research-spotlig
  * Links that are known to be broken and are waiting on something named here.
  * Keep each with its reason; an entry with no reason is a broken link hidden.
  */
-const TRAINING_UPLOAD =
-  'training material too large for the repository; to be published to the download bucket';
-export const KNOWN_BROKEN: Record<string, string> = {
-  '/docs/training/Reactome_Website.pdf': TRAINING_UPLOAD,
-  '/docs/training/Pathways_&_Networks_Overview.pdf': TRAINING_UPLOAD,
-  '/docs/training/ReactomeFIVizapp.pdf': TRAINING_UPLOAD,
-  '/docs/training/ReactomeFIVizapp_Lab_Questions.pdf': TRAINING_UPLOAD,
-  '/docs/training/ReactomeFIVizapp_Lab_Answers.pdf': TRAINING_UPLOAD,
-};
+export const KNOWN_BROKEN: Record<string, string> = {};
 
 export interface Link {
   file: string;
