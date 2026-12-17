@@ -30,7 +30,7 @@ describe('Download tab description', () => {
   const offered = [...pictures, ...pathwayFormats];
 
   it('reads the formats from both files', () => {
-    expect(pathwayFormats).toEqual(['SBML', 'SBGN', 'BioPAX', 'PDF', 'Newt']);
+    expect(pathwayFormats).toEqual(['SBML', 'SBGN', 'BioPAX', 'PDF', 'Newt', 'GO-CAM']);
     expect(named.length).toBeGreaterThan(3);
   });
 

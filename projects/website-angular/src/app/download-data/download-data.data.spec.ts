@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import {
   DIAGRAM_DOWNLOADS,
   FUNCTIONAL_INTERACTIONS,
+  GOCAM_DOCUMENTATION,
+  GOCAM_DOWNLOADS,
   TOC_ITEMS,
   inRelease,
 } from './download-data.data';
@@ -108,5 +111,49 @@ describe('inRelease', () => {
 
   it('offers a bound file for no release it cannot read', () => {
     expect(inRelease({ since: 99 }, 'curator')).toBe(false);
+  });
+});
+
+/**
+ * GO-CAM models (spec 039): the archive of the approved models, from the
+ * first release that publishes it, beside a sentence on what a model is and
+ * the Gene Ontology's own description. The release's archive of every model,
+ * approved or not, is linked nowhere on the site.
+ */
+describe('Download Data GO-CAM models', () => {
+  const template = readFileSync(
+    'projects/website-angular/src/app/download-data/download-data.component.html',
+    'utf8'
+  );
+  const files = (release: string) =>
+    GOCAM_DOWNLOADS.filter((item) => inRelease(item, release)).map((item) => item.file);
+
+  it('offer the approved archive from release 99, and nothing before it', () => {
+    expect(files('99')).toEqual(['gocam-metabolism.zip']);
+    expect(files('100')).toEqual(['gocam-metabolism.zip']);
+    expect(files('98')).toEqual([]);
+    expect(files('')).toEqual([]);
+  });
+
+  it("have a section in the contents, linking the Gene Ontology's description", () => {
+    expect(TOC_ITEMS.map((item) => item.id)).toContain('gocam');
+    expect(template).toContain('<section id="gocam"');
+    expect(template).toContain('[href]="gocamDocumentation"');
+    expect(GOCAM_DOCUMENTATION).toBe('https://geneontology.org/docs/gocam-overview/');
+  });
+
+  it('link the archive of every model nowhere', () => {
+    const roots = [
+      'projects/website-angular/src',
+      'projects/website-angular/content',
+      'projects/pathway-browser/src',
+    ];
+    const linking = roots.flatMap((root) =>
+      readdirSync(root, { recursive: true, encoding: 'utf8' })
+        .filter((file) => /\.(ts|html|md|mdx|json)$/.test(file) && !file.endsWith('.spec.ts'))
+        .map((file) => join(root, file))
+        .filter((file) => /(^|[^-\w])gocam\.zip/.test(readFileSync(file, 'utf8')))
+    );
+    expect(linking).toEqual([]);
   });
 });
