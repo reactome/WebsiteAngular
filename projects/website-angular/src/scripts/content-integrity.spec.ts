@@ -84,6 +84,26 @@ describe('authored content', () => {
     expect(staleUpcoming).toEqual([]);
   });
 
+  // #1433: the guide sent readers to tabs the Pathway Browser no longer has.
+  // Its details panel's tabs are Details, Molecules, Results, Expression,
+  // Info and Download; the old browser's Description, Structures, Analysis
+  // and Downloads tabs are gone (structures are in the Details tab). Saying
+  // there is no Structure tab is allowed.
+  it("names only the Pathway Browser's own tabs", () => {
+    const oldTab = /\b(?:description|downloads|structures?|['‘]analysis['’]) tab\b/gi;
+    const found = files.flatMap((file) =>
+      [...fs.readFileSync(file, 'utf8').matchAll(oldTab)]
+        .filter(
+          (m) =>
+            !/no separate $/i.test(
+              fs.readFileSync(file, 'utf8').slice(Math.max(0, m.index - 12), m.index)
+            )
+        )
+        .map((m) => `${path.relative(CONTENT, file)}: ${m[0]}`)
+    );
+    expect(found).toEqual([]);
+  });
+
   // Each listing -- news, spotlights -- shows every article once.
   for (const listing of ['about/news', 'content/reactome-research-spotlight']) {
     it(`lists each article in ${listing} once`, () => {
