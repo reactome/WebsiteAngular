@@ -42,7 +42,7 @@ export function tokenName(token: string) {
  * digits, which every token analysis-core makes is; SimpleDateFormat's lenient
  * reading of anything else is not followed.
  */
-export function shouldBeAlive(name: string) {
+function shouldBeAlive(name: string) {
   if (!name.includes('_')) return false;
   const date = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(name.split('_')[0] ?? '');
   if (!date) return false;
