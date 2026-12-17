@@ -12,10 +12,14 @@
 // server's own site, checked in full before anything moves (the release checks
 // pipeline, T057, passes it).
 //
-// On dev (`--target dev`), one more: the four calls ReactomeGSA makes to dev's
-// name to deliver beta's results, sent as its workers send them, with a Python
-// client's user agent, which the name's automation rule must let through
-// (deploy/nginx/common/gsa-automation-exemption.conf, specs/035 T014).
+// On every target, the four calls ReactomeGSA makes to deliver a result, sent
+// as its workers send them, with a Python client's user agent, which a site's
+// automation rule must let through (deploy/nginx/common/gsa-automation-exemption.conf,
+// specs/035 T014), and the delivered result then read back as the site reads
+// it. ReactomeGSA delivers to the site it is asked for: beta's results through
+// dev's name, the release server's to that site (#1462), production's to
+// production. They gate dev's run and the release server's; on production a
+// problem is a WARN line, never a rollback.
 //
 // With SITE_ADDRESS, every request for the site's name goes to that address,
 // as curl's --resolve does, keeping the name: its virtual host, its own links
@@ -292,9 +296,10 @@ async function analyse(example: string, interactors = false): Promise<void> {
 const GSA_AGENT = 'python-requests/2.32.3';
 
 /**
- * ReactomeGSA's four calls to dev's name (deploy/nginx/dev.conf), each as its
- * workers make it: identifiers mapped and analysed, the result downloaded, and
- * a result imported, which is how a finished analysis is delivered.
+ * ReactomeGSA's four calls (on dev, to dev's name: deploy/nginx/dev.conf), each
+ * as its workers make it: identifiers mapped and analysed, the result
+ * downloaded, and a result imported, which is how a finished analysis is
+ * delivered; then the delivered result opened as the site opens one.
  */
 async function gsaCalls(): Promise<void> {
   const headers = { 'User-Agent': GSA_AGENT };
@@ -328,8 +333,23 @@ async function gsaCalls(): Promise<void> {
     body: form,
     headers: { ...headers, 'Content-Type': `multipart/form-data; boundary=${boundary}` },
   });
-  if (!(isRecord(imported) && typeof imported['token'] === 'string'))
-    throw new Failed('the imported result gave no token');
+  const delivered = isRecord(imported) ? imported['token'] : undefined;
+  if (typeof delivered !== 'string') throw new Failed('the imported result gave no token');
+  await openAsTheSite(delivered);
+}
+
+/**
+ * A delivered result, opened as the site opens one: the site's request, not
+ * ReactomeGSA's, so with no user agent of its own and not one of the paths the
+ * automation rule exempts. A delivery the site cannot open is the failure
+ * readers see ("not available on this server", #1462).
+ */
+async function openAsTheSite(token: string): Promise<void> {
+  const opened = await json(
+    `/AnalysisService/token/${encodeURIComponent(token)}?pageSize=1&page=1`
+  );
+  const summary = isRecord(opened) ? opened['summary'] : undefined;
+  if (!isRecord(summary)) throw new Failed('the imported result cannot be read back');
 }
 
 /** React-to-Me's guest app, which needs no account. */
@@ -412,9 +432,16 @@ async function chatEmbeddings(): Promise<void> {
 
 const CHAT_CHECK = 'React-to-Me, the chat';
 const CHAT_EMBEDDINGS_CHECK = 'React-to-Me’s embeddings';
-/** The checks that, but on the release server's site, only warn. */
-const WARN_ONLY: ReadonlySet<string> =
-  target === 'release-server' ? new Set() : new Set([CHAT_CHECK, CHAT_EMBEDDINGS_CHECK]);
+const GSA_CHECK = 'ReactomeGSA’s calls, as its workers send them';
+/**
+ * The checks that only warn: the chat's, but on the release server's site;
+ * ReactomeGSA's delivery on production, where a failed smoke test rolls the
+ * release back and a third party's delivery is not worth that.
+ */
+const WARN_ONLY: ReadonlySet<string> = new Set([
+  ...(target === 'release-server' ? [] : [CHAT_CHECK, CHAT_EMBEDDINGS_CHECK]),
+  ...(target === 'production' ? [GSA_CHECK] : []),
+]);
 
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
 
@@ -492,9 +519,7 @@ const CHECKS: [string, () => Promise<void>][] = [
   // timing, and must not stop dev's run or roll production back.
   [CHAT_CHECK, chatPage],
   [CHAT_EMBEDDINGS_CHECK, chatEmbeddings],
-  ...(target === 'dev'
-    ? [['ReactomeGSA’s calls, as its workers send them', gsaCalls] satisfies [string, unknown]]
-    : []),
+  [GSA_CHECK, gsaCalls],
 ];
 
 const failed: string[] = [];
