@@ -66,6 +66,24 @@ export const settings = {
   psicquicCacheBytes: (): number => positiveInteger('PSICQUIC_CACHE_BYTES', 2 * 1024 ** 3),
   /** The longest one fetch from a third-party PSICQUIC server may take. */
   psicquicTimeoutMs: (): number => positiveInteger('PSICQUIC_TIMEOUT_MS', 30_000),
+  /**
+   * The largest answer a registry PSICQUIC service may give for one
+   * accession: 16 MiB. The largest measured is BioGRID's for P04637,
+   * 6.8 MB (6,121 lines); BioGRID's line counts for the most studied
+   * proteins asked (P0DTC2 6,340, Q13618 4,888) put none much past 7 MB.
+   */
+  psicquicMaxBytes: (): number => positiveInteger('PSICQUIC_MAX_BYTES', 16 * 1024 ** 2),
+  /**
+   * The largest answer a custom PSICQUIC service may give for one
+   * accession, as a registry service's (16 MiB): anyone can register a
+   * service, and its answer is read, clustered and scored for each
+   * accession asked (UPLOAD_MAX_BYTES, 50 MB, took 10 s and 0.6 GB).
+   */
+  customPsicquicMaxBytes: (): number =>
+    positiveInteger('CUSTOM_PSICQUIC_MAX_BYTES', 16 * 1024 ** 2),
+  /** Reads of custom PSICQUIC tokens under way at once from one client: past it, the 429. */
+  customPsicquicReadsAtOncePerClient: (): number =>
+    positiveInteger('CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT', 2),
   /** Fetches at once to any one third-party server. */
   psicquicPerServer: (): number => positiveInteger('PSICQUIC_PER_SERVER', 4),
   /** Fetches that may wait for one server; past it a fetch fails as a timed-out one does. */

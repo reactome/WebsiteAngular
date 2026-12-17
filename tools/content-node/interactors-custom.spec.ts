@@ -18,11 +18,16 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SERVICE_APART, workersNow } from './custom-interactors-worker.ts';
 import { parseUpload } from './custom-interactors-parse.ts';
 import { storeUpload } from './custom-interactors-store.ts';
 import { forgetIndex } from './psicquic-cache.ts';
 import { ontologyTerms } from './psicquic-score.ts';
-import { interactorsCustomEndpoints, sharedReads } from './interactors-custom-endpoints.ts';
+import {
+  forgetUploadRate,
+  interactorsCustomEndpoints,
+  sharedReads,
+} from './interactors-custom-endpoints.ts';
 import { app } from './server.ts';
 import {
   AddressRefusal,
@@ -81,8 +86,34 @@ const mitab = (acc: string) =>
   gunzipSync(readFileSync(new URL(`mitab/mint-${acc}.tsv.gz`, RECORDED))).toString('utf8');
 const MINT = new Set(['P04637', 'Q14204', 'Q13409']);
 
+/**
+ * A large answer, made once: BioGRID's P04637 lines, each with a
+ * publication of its own so none clusters with another, to 6 MB, which
+ * takes over a second to read, cluster and score.
+ */
+const large = (() => {
+  let made: Buffer | undefined;
+  return () => {
+    if (made) return made;
+    const lines = gunzipSync(readFileSync(new URL('mitab/biogrid-P04637.tsv.gz', RECORDED)))
+      .toString('utf8')
+      .split('\n')
+      .filter(Boolean);
+    const out: string[] = [];
+    for (let i = 0, size = 0; size < 6_000_000; i += 1) {
+      const line = (lines[i % lines.length] ?? '').replace(/pubmed:(\d+)/, `pubmed:$1${i}`);
+      out.push(line);
+      size += line.length + 1;
+    }
+    made = Buffer.from(`${out.join('\n')}\n`);
+    return made;
+  };
+})();
+
 /** What the stub was asked, as raw paths. */
 const asked: string[] = [];
+/** The bytes the endless service wrote before its reader stopped it. */
+let flooded = 0;
 /** The slow service's fetches in flight, and the most at once. */
 let inFlight = 0;
 let mostInFlight = 0;
@@ -101,6 +132,26 @@ beforeAll(async () => {
     const acc = decodeURIComponent(encoded.replace(/\+/g, ' '));
     let status = 200;
     let body = '';
+    if (name === 'flood') {
+      // MITAB with no end, written as fast as it is read: what was written is counted.
+      const lines = Buffer.from(`${mitab('Q13409').split('\n')[0] ?? ''}\n`.repeat(64));
+      const more = () => {
+        while (!response.destroyed) {
+          flooded += lines.length;
+          if (!response.write(lines)) {
+            response.once('drain', more);
+            return;
+          }
+        }
+      };
+      response.on('error', () => undefined);
+      more();
+      return;
+    }
+    if (name === 'large') {
+      response.end(large());
+      return;
+    }
     if (name === 'slowmint') {
       // MINT's answers, each 200 ms late, so reads overlap.
       setTimeout(() => response.end(MINT.has(acc) ? mitab(acc) : ''), 200);
@@ -197,14 +248,25 @@ let slowToStop = false;
 /** What the service fetched through user-address-fetch, and with what bounds. */
 const fetched: { address: string; options: FetchOptions }[] = [];
 
-/** fetchUserAddress without its address check, failing as it fails: for the stub on loopback. */
+/**
+ * fetchUserAddress without its address check, failing as it fails: for the
+ * stub on loopback. Like it, it stops reading past `maxBytes`, `too large`.
+ */
 function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> {
   fetched.push({ address, options });
   return new Promise<Buffer>((resolve, reject) => {
     httpGet(address, { signal: options.signal }, (response) => {
       const status = response.statusCode ?? 0;
       const chunks: Buffer[] = [];
-      response.on('data', (chunk: Buffer) => chunks.push(chunk));
+      let size = 0;
+      response.on('data', (chunk: Buffer) => {
+        size += chunk.length;
+        if (size > options.maxBytes) {
+          response.destroy();
+          reject(new AddressRefusal(431, 'too large', `more than ${options.maxBytes} bytes`));
+        }
+        chunks.push(chunk);
+      });
       response.on('end', () => {
         if (status >= 400)
           reject(
@@ -241,6 +303,7 @@ let cacheFolder = '';
 beforeEach(() => {
   asked.length = 0;
   fetched.length = 0;
+  flooded = 0;
   vi.mocked(fetchUserAddress).mockImplementation(loopbackFetch);
   store = mkdtempSync(path.join(tmpdir(), 'custom-endpoints-store-'));
   cpSync(CONVERTED, store, { recursive: true });
@@ -267,8 +330,18 @@ afterEach(() => {
 });
 
 /** A token read as Java's recordings and probe made it: to Java's own host, so an error's url is Java's too. */
-function ask(token: string, body?: string, contentType = 'text/plain;charset=UTF-8') {
-  return new Promise<{ status: number; type: string; body: string }>((resolve, reject) => {
+function ask(
+  token: string,
+  body?: string,
+  contentType = 'text/plain;charset=UTF-8',
+  client?: string
+) {
+  return new Promise<{
+    status: number;
+    type: string;
+    body: string;
+    retryAfter: string | undefined;
+  }>((resolve, reject) => {
     const sent = httpRequest(
       {
         host: '127.0.0.1',
@@ -278,6 +351,7 @@ function ask(token: string, body?: string, contentType = 'text/plain;charset=UTF
         headers: {
           host: '127.0.0.1:8080',
           ...(body === undefined ? {} : { 'content-type': contentType }),
+          ...(client === undefined ? {} : { 'x-real-ip': client }),
         },
       },
       (response) => {
@@ -288,6 +362,7 @@ function ask(token: string, body?: string, contentType = 'text/plain;charset=UTF
             status: response.statusCode ?? 0,
             type: String(response.headers['content-type']),
             body: Buffer.concat(chunks).toString('utf8'),
+            retryAfter: response.headers['retry-after'],
           })
         );
       }
@@ -371,7 +446,7 @@ describe("Java's own answers to a token read, byte for byte (TokenAnswerProbe)",
   it('asks a custom service through user-address-fetch, within its bounds', async () => {
     await ask('PSI-101', 'P04637');
     expect(fetched.map((f) => [f.address, f.options.maxBytes])).toEqual([
-      [`${stubBase}/mint/P04637`, 52_428_800],
+      [`${stubBase}/mint/P04637`, 16_777_216],
     ]);
     const [first] = fetched;
     const options: FetchOptions = first?.options ?? { timeoutMs: 0, maxBytes: 0 };
@@ -469,6 +544,8 @@ describe("the bounds on a custom service's fetches", () => {
     inFlight = 0;
     mostInFlight = 0;
     slowToStop = false;
+    // Every read here is from one client: more at once than it may have, as many clients' would be.
+    process.env['CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT'] = '100';
     for (const token of ['PSI-401', 'PSI-402', 'PSI-403']) slow(token);
     writeFileSync(
       path.join(store, 'PSI-404.json'),
@@ -565,6 +642,7 @@ describe("the bounds on a custom service's fetches", () => {
     delete process.env['PSICQUIC_PER_SERVER'];
     delete process.env['PSICQUIC_QUEUE'];
     delete process.env['CUSTOM_PSICQUIC_REQUEST_MS'];
+    delete process.env['CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT'];
   });
 
   it("takes its places in the service's lane, PSICQUIC_PER_SERVER at once for every read", async () => {
@@ -926,5 +1004,97 @@ describe('the refusals', () => {
     writeFileSync(path.join(store, 'x.json'), '{}');
     for (const token of ['x', 'PSI-1x'])
       expect((await ask(token, 'P04637')).status, token).toBe(404);
+  });
+});
+
+describe("the bounds on a custom service's answers (the review of 17 Dec 2026)", () => {
+  const registered = (token: string, url: string) =>
+    writeFileSync(
+      path.join(store, `${token}.json`),
+      JSON.stringify({ format: 1, kind: 'psicquic', summary: { token, name: 'placeholder' }, url })
+    );
+  const apart = SERVICE_APART.bytes;
+  // The file's reads before these pass TOKEN_READ_RATE_PER_MINUTE: counted afresh.
+  beforeEach(forgetUploadRate);
+  afterEach(() => {
+    SERVICE_APART.bytes = apart;
+    delete process.env['CUSTOM_PSICQUIC_MAX_BYTES'];
+    delete process.env['CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT'];
+  });
+
+  it('refuses an answer past CUSTOM_PSICQUIC_MAX_BYTES as too large, reading no further', async () => {
+    process.env['CUSTOM_PSICQUIC_MAX_BYTES'] = '1000000';
+    registered('PSI-701', `${stubBase}/flood/`);
+    const answer = await ask('PSI-701', 'P04637');
+    expect(answer.body).toBe(
+      error(502, 'BAD_GATEWAY', 'PSI-701', 'Error querying your PSICQUIC Resource: too large')
+    );
+    expect(fetched.map((f) => f.options.maxBytes)).toEqual([1_000_000]);
+    // The cap, and what the connection's buffers held: far short of UPLOAD_MAX_BYTES's 50 MB.
+    expect(flooded).toBeGreaterThan(1_000_000);
+    expect(flooded).toBeLessThan(16 * 1024 ** 2);
+  });
+
+  it("reads a large answer on a worker: the service's thread goes on meanwhile", async () => {
+    registered('PSI-702', `${stubBase}/large/`);
+    let longest = 0;
+    let last = performance.now();
+    const tick = setInterval(() => {
+      const now = performance.now();
+      longest = Math.max(longest, now - last);
+      last = now;
+    }, 5);
+    let apartAnswer;
+    let running = 0;
+    const watch = setInterval(() => (running = Math.max(running, workersNow().servicesRunning)), 5);
+    try {
+      apartAnswer = await ask('PSI-702', 'P04637');
+    } finally {
+      clearInterval(tick);
+      clearInterval(watch);
+    }
+    expect(apartAnswer.status).toBe(200);
+    expect(apartAnswer.body).toContain('"acc":"P04637"');
+    // Over a second of work on this thread would hold every timer that long.
+    expect(longest).toBeLessThan(400);
+    expect(running).toBe(1);
+    expect(workersNow().servicesRunning).toBe(0);
+    // The same answer as read on this thread.
+    SERVICE_APART.bytes = Number.POSITIVE_INFINITY;
+    expect(await ask('PSI-702', 'P04637')).toEqual(apartAnswer);
+  });
+
+  it("gives Java's answers, and its failures on the data, from a worker too", async () => {
+    SERVICE_APART.bytes = 0;
+    for (const java of javaAnswers.filter((a) => a.token.startsWith('PSI-'))) {
+      const answer = await ask(java.token, java.body);
+      expect({ status: answer.status, body: answer.body }, java.what).toEqual(nodeAnswer(java));
+    }
+    expect(workersNow().servicesRunning).toBe(0);
+  });
+
+  it('lets one client have CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT reads under way, then the 429', async () => {
+    process.env['CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT'] = '1';
+    registered('PSI-703', `${stubBase}/slowmint/`);
+    // Two from one client (an IPv6 /64), one from another, at once.
+    const answers = await Promise.all([
+      ask('PSI-703', 'P04637', undefined, '2001:db8:1:2::1'),
+      ask('PSI-703', 'Q14204', undefined, '2001:db8:1:2::2'),
+      ask('PSI-703', 'Q13409', undefined, '192.0.2.1'),
+    ]);
+    expect(answers.map((a) => a.status).sort()).toEqual([200, 200, 429]);
+    const refused = answers.find((a) => a.status === 429);
+    expect(refused?.body).toBe(
+      error(
+        429,
+        'TOO_MANY_REQUESTS',
+        'PSI-703',
+        'More than 1 custom PSICQUIC reads at once from one client; try again when one has ended'
+      )
+    );
+    expect(refused?.retryAfter).toBe('5');
+    expect(answers[2].status).toBe(200);
+    // Once its read has ended, the client may read again.
+    expect((await ask('PSI-703', 'Q14204', undefined, '2001:db8:1:2::2')).status).toBe(200);
   });
 });

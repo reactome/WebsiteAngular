@@ -137,7 +137,12 @@ const UNDICI_REFUSES: [string, string][] = [
 const told = (error: unknown) =>
   error instanceof PsicquicFailure ? [error.message, error.status] : [String(error)];
 
-const SETTINGS = ['PSICQUIC_TIMEOUT_MS', 'PSICQUIC_PER_SERVER', 'PSICQUIC_QUEUE'];
+const SETTINGS = [
+  'PSICQUIC_TIMEOUT_MS',
+  'PSICQUIC_PER_SERVER',
+  'PSICQUIC_QUEUE',
+  'PSICQUIC_MAX_BYTES',
+];
 beforeEach(() => {
   for (const name of SETTINGS) delete process.env[name];
 });
@@ -225,6 +230,79 @@ describe('fetchInteractions', () => {
       const error = await failure(fetchInteractions(`http://127.0.0.1:${String(port)}/`, 'A1'));
       server.close();
       expect(told(error)).toEqual([NOT_RESPONDING, 502]);
+    }
+  });
+
+  it('reads an answer up to PSICQUIC_MAX_BYTES, and fails one past it as the server’s 502', async () => {
+    const body = `${LINE}\n`.repeat(20);
+    // Written in pieces, so the answer is chunked, with no length: counted while reading.
+    const server = createServer((_request, response) => {
+      for (let at = 0; at < body.length; at += 100) response.write(body.slice(at, at + 100));
+      response.end();
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}/`;
+    try {
+      process.env['PSICQUIC_MAX_BYTES'] = String(body.length);
+      expect(await fetchInteractions(base, 'A1')).toHaveLength(20);
+      process.env['PSICQUIC_MAX_BYTES'] = String(body.length - 1);
+      expect(told(await failure(fetchInteractions(base, 'A1')))).toEqual([NOT_RESPONDING, 502]);
+    } finally {
+      server.close();
+    }
+  });
+
+  it('fails a declared length past PSICQUIC_MAX_BYTES before reading, as the server’s 502', async () => {
+    process.env['PSICQUIC_MAX_BYTES'] = '1000';
+    process.env['PSICQUIC_TIMEOUT_MS'] = '3000';
+    // Declares more than it sends, and holds the connection open: only the declared length refuses it.
+    const sockets: Socket[] = [];
+    const server = createTcpServer((socket) => {
+      sockets.push(socket);
+      socket.on('error', () => undefined);
+      socket.once('data', () => socket.write('HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\nx'));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const started = Date.now();
+      expect(
+        told(await failure(fetchInteractions(`http://127.0.0.1:${String(port)}/`, 'A1')))
+      ).toEqual([NOT_RESPONDING, 502]);
+      expect(Date.now() - started).toBeLessThan(2_000);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    }
+  });
+
+  it('stops reading an endless answer at PSICQUIC_MAX_BYTES, where Java reads on', async () => {
+    process.env['PSICQUIC_MAX_BYTES'] = '100000';
+    process.env['PSICQUIC_TIMEOUT_MS'] = '5000';
+    let written = 0;
+    const sockets: Socket[] = [];
+    // HTTP/1.0 framing: the body ends when the connection closes, which this one never does.
+    const server = createTcpServer((socket) => {
+      sockets.push(socket);
+      socket.on('error', () => undefined);
+      socket.once('data', () => {
+        socket.write('HTTP/1.0 200 OK\r\ncontent-type: text/plain\r\n\r\n');
+        const flood = setInterval(() => {
+          written += 4_096;
+          socket.write('x'.repeat(4_096));
+        }, 1);
+        socket.on('close', () => clearInterval(flood));
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    try {
+      const error = await failure(fetchInteractions(`http://127.0.0.1:${String(port)}/`, 'A1'));
+      expect(told(error)).toEqual([NOT_RESPONDING, 502]);
+      expect(written).toBeLessThan(5_000_000);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      server.close();
     }
   });
 

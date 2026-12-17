@@ -13,11 +13,19 @@
  *   multipart type's, read as the Java service's multipart resolver reads
  *   it (multipart.ts), which for 50 MB of crafted parts takes seconds; the
  *   service's thread only hands the body over.
+ * - **A custom PSICQUIC service's answers** read, clustered and scored,
+ *   one accession at a time, on one worker for the whole read
+ *   (ServiceReader): anyone can register a service, and 50 MB of its MITAB
+ *   took 10 s and 0.6 GB of heap (the review of 17 Dec 2026). Each answer
+ *   is bounded by CUSTOM_PSICQUIC_MAX_BYTES; a read's first SERVICE_APART
+ *   bytes are read on the service's thread, in some 25 ms, since a worker
+ *   takes some 350 ms to start.
  *
  * On a worker it stops nothing else, and it is bounded:
- * - its heap (workerLimits.heapMb, readHeapMb): past it the worker alone
- *   ends, and an upload is the 413 (nothing is kept; Java keeps it, slowly
- *   -- declared), a token read the 503;
+ * - its heap (workerLimits.heapMb, readHeapMb, serviceHeapMb): past it the
+ *   worker alone ends, and an upload is the 413 (nothing is kept; Java
+ *   keeps it, slowly -- declared), a token read the 503, a service's
+ *   answer the 413 (the endpoint's `too large`);
  * - its time (workerLimits.ms): past it the worker is stopped, and an upload
  *   is the 413 too -- the time is the upload's own, set by what it holds,
  *   so sending it again would take as long, which a 503's "try again" would
@@ -29,8 +37,9 @@
  * - an upload's room in the store: the worker asks this thread for room as
  *   its file grows (reserveRoom's grow, after the client's quota), so the
  *   store's count stays on one thread.
- * At most `workers` uploads and `readers` token reads run at once; the next
- * waits for one, and past `waiting` waiting it is the 503. A worker leaves
+ * At most `workers` uploads, `readers` token reads and `services` reads of
+ * a custom service run at once; the next waits for one, and past `waiting`
+ * waiting it is the 503. A worker leaves
  * its file aside (`.tmp`) until this thread, the worker ended or answered,
  * removes it: a worker stopped after its file was linked into place (the
  * file aside and the token's file one file) has kept the upload, and is
@@ -40,7 +49,10 @@
  * stored copy or parses (custom-interactors-parse) and writes one, and
  * sends back only what the answer writes: the summary and the warnings; or
  * readToken and pairsAnswer (custom-interactors-pairs), and sends back the
- * answer. The store's and the parser's refusals come back as themselves.
+ * answer; or, for each answer it is sent, serviceDetails, and sends back
+ * the details. The store's, the
+ * parser's and the MITAB reader's refusals, and Java's exceptions on a
+ * service's data, come back as themselves.
  */
 import { randomUUID } from 'node:crypto';
 import { lstat, rm } from 'node:fs/promises';
@@ -58,7 +70,10 @@ import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
 import { javaUtf8 } from './java-text.ts';
 import { StoreRefusal, readToken, reserveRoom, storeUpload } from './custom-interactors-store.ts';
 import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
-import { JavaAnswerFailure } from './psicquic-answer.ts';
+import { type AnswerInteraction, JavaAnswerFailure, detailsOf } from './psicquic-answer.ts';
+import { JavaNumberFormat, clientFor } from './psicquic-clients.ts';
+import { clusterInteractions } from './psicquic-cluster.ts';
+import { MitabError, readMitab } from './psicquic-mitab.ts';
 import { ontologyTerms } from './psicquic-score.ts';
 import { settings } from './settings.ts';
 import { acceptedUpload } from './tika-sniff.ts';
@@ -72,8 +87,12 @@ import { acceptedUpload } from './tika-sniff.ts';
  * to 32 MiB, kept so a deployment may raise it: 2.85 million of the
  * shortest pairs, a 254 MiB file) parsed and stored in 1,153 to 1,280 MB;
  * a token's file near the store's bound (492 MB) read in 1,537 to 1,792 MB
- * (a seventh more). What each holds besides its heap, and so the service's
- * mem_limit, deploy/content-node/compose.spec.ts checks.
+ * (a seventh more); a custom PSICQUIC service's answer at
+ * CUSTOM_PSICQUIC_MAX_BYTES (16 MiB of BioGRID's P04637 lines, each with a
+ * publication of its own) read, clustered and scored in 5 s at 192 MB,
+ * 384 MB leaving room (128 MB is too little).
+ * What each holds besides its heap, and so the service's mem_limit,
+ * deploy/content-node/compose.spec.ts checks.
  * `afterLinkMs` and `afterAnswerMs` are the spec's alone: a pause after an
  * upload's file is put in place, and a worker kept alive after it has
  * answered. Smaller in the spec.
@@ -82,8 +101,10 @@ export const workerLimits = {
   heapMb: 1664,
   readHeapMb: 2048,
   ms: 120_000,
+  serviceHeapMb: 384,
   workers: 2,
   readers: 1,
+  services: 2,
   waiting: 20,
   afterLinkMs: 0,
   afterAnswerMs: 0,
@@ -91,6 +112,16 @@ export const workerLimits = {
 
 /** A token's file this large or larger is read on a worker. Smaller in the spec. */
 export const TOKEN_APART = { bytes: 16 * 1024 * 1024 };
+
+/**
+ * The bytes of a custom PSICQUIC service's answers one read may have read
+ * on the service's thread, before the rest go to a worker: 64 KiB, some
+ * 25 ms. Set in the spec.
+ */
+export const SERVICE_APART = { bytes: 64 * 1024 };
+
+/** InteractorConstant.GENERIC_CLIENT_FACTORY: no client has the name, so the generic one. */
+const GENERIC = 'GENERIC';
 
 /** What an upload's answer writes: its summary and warnings. */
 export interface UploadKept {
@@ -152,12 +183,26 @@ interface ReadJob {
   afterAnswerMs: number;
 }
 
-type Job = UploadJob | ReadJob;
+/** A read of a custom PSICQUIC service: its answers are sent one by one (ServiceAsk). */
+interface ServiceJob {
+  kind: 'custom-psicquic-answers';
+}
+
+/** One accession's answer, as fetched, to be read, clustered and scored. */
+interface ServiceAsk {
+  accession: string;
+  content: Uint8Array;
+}
+
+type Job = UploadJob | ReadJob | ServiceJob;
 
 /** What the worker sends back at the end: the upload kept, the answer read, or why not. */
 type Outcome =
   | { kept: UploadKept; written: number }
   | { answer: string | null }
+  | { details: AnswerInteraction[] }
+  | { mitab: { kind: 'blank' | 'line'; message: string; javaMessage: string } }
+  | { numberFormat: string }
   | { upload: { exception: string; javaMessage: string | null; messages: string[] | null } }
   | { store: { status: 409 | 413 | 429 | 503; message: string } }
   | { javaAnswer: { message: string; nullPointer: boolean } }
@@ -184,7 +229,9 @@ const isRecord = (data: unknown): data is Record<string, unknown> =>
 
 const isJob = (data: unknown): data is Job =>
   isRecord(data) &&
-  (data['kind'] === 'custom-interactors-upload' || data['kind'] === 'custom-interactors-read');
+  (data['kind'] === 'custom-interactors-upload' ||
+    data['kind'] === 'custom-interactors-read' ||
+    data['kind'] === 'custom-psicquic-answers');
 
 /** A failure as the worker sends it back. */
 function outcomeOf(failure: unknown): Outcome {
@@ -201,6 +248,11 @@ function outcomeOf(failure: unknown): Outcome {
   if (failure instanceof JavaAnswerFailure)
     return { javaAnswer: { message: failure.message, nullPointer: failure.nullPointer } };
   if (failure instanceof FormRefusal) return { formRefused: failure.refused };
+  if (failure instanceof MitabError)
+    return {
+      mitab: { kind: failure.kind, message: failure.message, javaMessage: failure.javaMessage },
+    };
+  if (failure instanceof JavaNumberFormat) return { numberFormat: failure.message };
   return { failed: failure instanceof Error ? failure.message : String(failure) };
 }
 
@@ -246,7 +298,7 @@ function formText(form: FormUpload): TextUpload {
 }
 
 /** On the worker: the job, then its outcome. `port` its parent, asked for room as the file grows. */
-async function work(job: Job, port: MessagePort): Promise<Outcome> {
+async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcome> {
   if (job.kind === 'custom-interactors-read') {
     const stored = await readToken(job.token);
     if (stored === null) return { answer: null };
@@ -304,12 +356,25 @@ async function work(job: Job, port: MessagePort): Promise<Outcome> {
 if (!isMainThread && parentPort && isJob(workerData)) {
   const port = parentPort;
   const job = workerData;
-  const answer = (outcome: Outcome) => {
-    port.postMessage(outcome);
-    // The spec's worker that answers and does not end.
-    if (job.afterAnswerMs > 0) setTimeout(() => undefined, job.afterAnswerMs);
-  };
-  work(job, port).then(answer, (failure: unknown) => answer(outcomeOf(failure)));
+  if (job.kind === 'custom-psicquic-answers')
+    // Each answer as it comes, until the parent stops the worker.
+    port.on('message', (ask: ServiceAsk) => {
+      let outcome: Outcome;
+      try {
+        outcome = { details: serviceDetails(ask.accession, ask.content) };
+      } catch (failure) {
+        outcome = outcomeOf(failure);
+      }
+      port.postMessage(outcome);
+    });
+  else {
+    const answer = (outcome: Outcome) => {
+      port.postMessage(outcome);
+      // The spec's worker that answers and does not end.
+      if (job.afterAnswerMs > 0) setTimeout(() => undefined, job.afterAnswerMs);
+    };
+    work(job, port).then(answer, (failure: unknown) => answer(outcomeOf(failure)));
+  }
 }
 
 /** The visitor has gone: nobody is waiting for the answer. */
@@ -368,6 +433,10 @@ class Lane {
   }
 }
 
+const services = new Lane(
+  "Too many custom PSICQUIC services' answers are being read; try again shortly",
+  () => workerLimits.services
+);
 const uploads = new Lane(
   'Too many uploads are being read; try again shortly',
   () => workerLimits.workers
@@ -386,6 +455,8 @@ export const workersNow = () => ({
   uploadsRunning: uploads.running,
   readsWaiting: reads.waiting,
   readsRunning: reads.running,
+  servicesWaiting: services.waiting,
+  servicesRunning: services.running,
   alive,
 });
 
@@ -507,6 +578,11 @@ function thrown(outcome: Outcome | Error): Error {
   if ('javaAnswer' in outcome)
     return new JavaAnswerFailure(outcome.javaAnswer.message, outcome.javaAnswer.nullPointer);
   if ('formRefused' in outcome) return new FormRefusal(outcome.formRefused);
+  if ('mitab' in outcome) {
+    const { kind, message, javaMessage } = outcome.mitab;
+    return new MitabError(kind, message, javaMessage);
+  }
+  if ('numberFormat' in outcome) return new JavaNumberFormat(outcome.numberFormat);
   if ('failed' in outcome)
     return new Error(`a custom interactors worker failed: ${outcome.failed}`);
   return new Error('a custom interactors worker answered another job');
@@ -663,5 +739,138 @@ export async function readTokenApart(
     return ended.outcome.answer;
   } finally {
     leave();
+  }
+}
+
+/**
+ * A custom PSICQUIC service's answer for one accession, as
+ * InteractionClusterImpl.getInteractionFromCustomPsicquic makes it: read as
+ * psimitab reads it, clustered and scored with the generic client, as a
+ * registry resource's details are. Java's exceptions on the data thrown as
+ * the reader and the answer throw them: MitabError, JavaNumberFormat,
+ * JavaAnswerFailure.
+ */
+function serviceDetails(accession: string, content: Uint8Array): AnswerInteraction[] {
+  const text = Buffer.from(content.buffer, content.byteOffset, content.length).toString('utf8');
+  const { databases } = clientFor(GENERIC);
+  return detailsOf(
+    accession,
+    GENERIC,
+    clusterInteractions(readMitab(text), databases),
+    ontologyTerms()
+  );
+}
+
+/** A worker reading a custom service's answers for one read, while its place is held. */
+interface ServiceWorker {
+  /** One accession's details, or the failure: as serviceDetails, or the worker's end. */
+  ask(accession: string, content: Buffer): Promise<AnswerInteraction[]>;
+  /** Stops the worker and gives up its place: nothing more is asked. */
+  close(): void;
+}
+
+/**
+ * A worker for one read's answers, once a place among `services` is had
+ * (VisitorGone, or the 503 past those waiting). Each answer is bounded by
+ * the worker's time (workerLimits.ms) and the read by its heap
+ * (serviceHeapMb): past either, or once `gone` aborts (VisitorGone), the
+ * worker is stopped, and the answer asked and every later one fail.
+ */
+async function serviceWorker(gone: AbortSignal): Promise<ServiceWorker> {
+  const leave = await services.enter(gone);
+  const worker = new Worker(new URL(import.meta.url), {
+    workerData: { kind: 'custom-psicquic-answers' } satisfies ServiceJob,
+    resourceLimits: { maxOldGenerationSizeMb: workerLimits.serviceHeapMb },
+  });
+  alive += 1;
+  const tooLarge = (what: string) =>
+    new StoreRefusal(413, `The answer is too large to read: it took more than ${what}`);
+  /** Why the worker answers no more, once it does not. */
+  let ended: Error | undefined;
+  let waiting: { answered: (outcome: Outcome) => void; failed: (why: Error) => void } | undefined;
+  let timer: NodeJS.Timeout | undefined;
+  const end = (why: Error) => {
+    if (ended) return;
+    ended = why;
+    clearTimeout(timer);
+    gone.removeEventListener('abort', left);
+    void worker.terminate();
+    leave();
+    waiting?.failed(why);
+    waiting = undefined;
+  };
+  const left = () => end(new VisitorGone());
+  gone.addEventListener('abort', left, { once: true });
+  if (gone.aborted) left();
+  worker.on('message', (outcome: Outcome) => {
+    clearTimeout(timer);
+    waiting?.answered(outcome);
+    waiting = undefined;
+  });
+  worker.once('error', (failure: Error & { code?: string }) =>
+    end(
+      failure.code === 'ERR_WORKER_OUT_OF_MEMORY'
+        ? tooLarge(`${String(workerLimits.serviceHeapMb)} MB`)
+        : failure
+    )
+  );
+  worker.once('exit', () => {
+    alive -= 1;
+    end(new Error('a custom PSICQUIC worker ended with no answer'));
+  });
+  return {
+    ask: (accession, content) =>
+      new Promise<AnswerInteraction[]>((resolve, reject) => {
+        if (ended) {
+          reject(ended);
+          return;
+        }
+        waiting = {
+          answered: (outcome) =>
+            'details' in outcome ? resolve(outcome.details) : reject(thrown(outcome)),
+          failed: reject,
+        };
+        timer = setTimeout(() => end(tooLarge(seconds())), workerLimits.ms);
+        const bytes = handedOver(content);
+        worker.postMessage(
+          { accession, content: bytes } satisfies ServiceAsk,
+          bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []
+        );
+      }),
+    close: () => end(new VisitorGone()),
+  };
+}
+
+/**
+ * One read's custom PSICQUIC answers, each read, clustered and scored
+ * (serviceDetails): the read's first SERVICE_APART bytes on this thread,
+ * the rest, from the answer that would pass them, on one worker for the
+ * whole read (serviceWorker), an answer's bytes handed over to it, not
+ * copied, and not to be used here again. Its failures are thrown as
+ * serviceDetails throws them, or as serviceWorker's. `close` once the read
+ * has ended.
+ */
+export class ServiceReader {
+  readonly #gone: AbortSignal;
+  #here = 0;
+  #worker: Promise<ServiceWorker> | undefined;
+  constructor(gone: AbortSignal) {
+    this.#gone = gone;
+  }
+
+  async details(accession: string, content: Buffer): Promise<AnswerInteraction[]> {
+    if (!this.#worker && this.#here + content.length <= SERVICE_APART.bytes) {
+      this.#here += content.length;
+      return serviceDetails(accession, content);
+    }
+    this.#worker ??= serviceWorker(this.#gone);
+    return (await this.#worker).ask(accession, content);
+  }
+
+  close(): void {
+    void this.#worker?.then(
+      (worker) => worker.close(),
+      () => undefined
+    );
   }
 }

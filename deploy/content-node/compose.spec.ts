@@ -68,9 +68,10 @@ describe('content-node in compose: the folders it writes', () => {
  * to 800 more (2,461 MB at a 1,664 MB heap: 50 MB of one pair repeated,
  * the largest content with a file under the day's quota); a token read the
  * file's bytes as read, up to the store's 500 MB bound, before they are
- * text.
+ * text; a custom PSICQUIC service's reader the answer's bytes handed to it,
+ * up to CUSTOM_PSICQUIC_MAX_BYTES (16 MiB), and its text, with room.
  */
-const BESIDES = { upload: 800, read: 500 };
+const BESIDES = { upload: 800, read: 500, service: 100 };
 
 /**
  * The room the service's own thread has above every worker at its worst,
@@ -89,7 +90,8 @@ describe('content-node in compose: its memory', () => {
     const mib = Number(limit?.[1]) * (limit?.[2] === 'g' ? 1024 : 1);
     const workers =
       workerLimits.workers * (workerLimits.heapMb + BESIDES.upload) +
-      workerLimits.readers * (workerLimits.readHeapMb + BESIDES.read);
+      workerLimits.readers * (workerLimits.readHeapMb + BESIDES.read) +
+      workerLimits.services * (workerLimits.serviceHeapMb + BESIDES.service);
     expect(mib - workers).toBeGreaterThanOrEqual(MAIN_HEADROOM);
   });
 });

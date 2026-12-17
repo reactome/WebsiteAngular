@@ -10,6 +10,10 @@
  *   fails with Java's message: "PSICQUIC resource is not responding". Whether that
  *   leaves one accession out (a POST for details) or fails the request (the
  *   rest) is the caller's, as it is Java's.
+ * - **An answer is read no further than `PSICQUIC_MAX_BYTES`**, where Java
+ *   reads any size: a declared length past it is refused before reading,
+ *   and the bytes are counted while reading. Past it, the server's failure,
+ *   as an answer cut short is.
  * - **At most `PSICQUIC_PER_SERVER` fetches at once to one server**, the rest
  *   waiting in arrival order, at most `PSICQUIC_QUEUE` of them; one past that
  *   fails at once, as a timed-out one does. Java's thread pool is per request,
@@ -141,6 +145,35 @@ export function serviceAddress(resource: string): string | null {
 }
 
 /**
+ * An answer's text as Response.text() decodes it, read no further than
+ * PSICQUIC_MAX_BYTES: past it (declared, or counted while reading), the
+ * server's failure, the 502.
+ */
+async function boundedText(response: Response): Promise<string> {
+  const max = settings.psicquicMaxBytes();
+  const tooLarge = () => new PsicquicFailure(NOT_RESPONDING, 502);
+  if (Number(response.headers.get('content-length')) > max) {
+    await response.body?.cancel();
+    throw tooLarge();
+  }
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = response.body?.getReader();
+  for (;;) {
+    const read = await reader?.read();
+    if (!read || read.done) break;
+    size += read.value.length;
+    if (size > max) {
+      // Nothing more is read.
+      await reader?.cancel();
+      throw tooLarge();
+    }
+    chunks.push(read.value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
+/**
  * The MITAB a resource serves for one accession, read as psimitab reads it.
  * Throws a PsicquicFailure with Java's message for any failure, and its
  * status (the module's comment).
@@ -156,13 +189,16 @@ export async function fetchInteractions(restUrl: string, acc: string): Promise<M
   const leave = await enterLane(origin, deadline);
   let text: string;
   try {
+    // The global fetch, following redirects without user-address-fetch's
+    // checks: the address is the registry's, which is trusted, not a
+    // visitor's. Left so on purpose (the review of 17 Dec 2026).
     const response = await fetch(url, { signal: deadline });
     // HttpURLConnection's stream refuses 400 and above.
     if (response.status >= 400) {
       await response.body?.cancel();
       throw new PsicquicFailure(NOT_RESPONDING, 502);
     }
-    text = await response.text();
+    text = await boundedText(response);
   } catch (caught) {
     if (caught instanceof PsicquicFailure) throw caught;
     if (deadline.aborted) throw new PsicquicFailure(NOT_RESPONDING, 504, { cause: caught });
