@@ -354,6 +354,17 @@ export const GOCAM_DOWNLOADS: DownloadItem[] = [
   },
 ];
 
+/**
+ * The page's contents for a release: the GO-CAM section only where the
+ * release publishes something in it (from 99), so a release before it shows
+ * no empty section.
+ */
+export function contentsFor(release: string): TocItem[] {
+  return TOC_ITEMS.filter(
+    (item) => item.id !== 'gocam' || GOCAM_DOWNLOADS.some((file) => inRelease(file, release))
+  );
+}
+
 // ── Systems Biology Downloads ───────────────────────────────────────────────
 
 export const SYSTEMS_BIOLOGY_DOWNLOADS: DownloadItem[] = [

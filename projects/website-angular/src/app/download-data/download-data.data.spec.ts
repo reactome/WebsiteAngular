@@ -7,6 +7,7 @@ import {
   GOCAM_DOCUMENTATION,
   GOCAM_DOWNLOADS,
   TOC_ITEMS,
+  contentsFor,
   inRelease,
 } from './download-data.data';
 
@@ -140,6 +141,14 @@ describe('Download Data GO-CAM models', () => {
     expect(template).toContain('<section id="gocam"');
     expect(template).toContain('[href]="gocamDocumentation"');
     expect(GOCAM_DOCUMENTATION).toBe('https://geneontology.org/docs/gocam-overview/');
+  });
+
+  it('have no section, nor contents entry, for a release before 99', () => {
+    const ids = (release: string) => contentsFor(release).map((item) => item.id);
+    expect(ids('98')).not.toContain('gocam');
+    expect(ids('99')).toContain('gocam');
+    expect(ids('98')).toEqual(TOC_ITEMS.map((item) => item.id).filter((id) => id !== 'gocam'));
+    expect(template).toMatch(/@if \(gocamDownloads\(\)\.length\) \{\s*<section id="gocam"/);
   });
 
   it('link the archive of every model nowhere', () => {
