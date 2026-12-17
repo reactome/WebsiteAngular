@@ -184,7 +184,8 @@ export class SearchComponent {
       // One found in the current pathway is shown in this diagram, even where
       // it is drawn only inside a sub-pathway's box: opening the one pathway
       // that draws it on its own left the diagram the list was searching
-      // (#1445). Its pathways are still listed, to open by choice.
+      // (#1445). Where it is in several, they are listed, to open by choice;
+      // a sub-pathway's box opens with a double-click.
       const pathways = this.selectedResultPathwaysStable();
       const only = pathways.length === 1 ? pathways[0] : undefined;
       if (only && untracked(this.currentScopeName) === 'global')
