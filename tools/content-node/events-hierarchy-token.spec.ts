@@ -60,22 +60,27 @@ const figure = (n: number) => ({
   combined: counts(n + 1),
   importable: counts(n),
 });
+/** Whether the static figures fail, as a query of node's own would. */
+const figures = vi.hoisted(() => ({ fail: false }));
 vi.mock('./analysis-sizes.ts', () => ({
   analysisSizes: async () =>
     new Map(
       Object.keys(PATHWAYS).map((stId) => [stId, { totalEntity: 1, totalEntityAndInteractors: 2 }])
     ),
-  analysisFigures: async () => ({
-    pathways: new Map(Object.keys(PATHWAYS).map((stId, i) => [stId, figure(i + 2)])),
-    species: {
-      resources: new Map([
-        ['UNIPROT', counts(100)],
-        ['CHEBI', counts(50)],
-      ]),
-      combined: counts(200),
-      importable: counts(150),
-    },
-  }),
+  analysisFigures: async () => {
+    if (figures.fail) throw new Error('the graph failed');
+    return {
+      pathways: new Map(Object.keys(PATHWAYS).map((stId, i) => [stId, figure(i + 2)])),
+      species: {
+        resources: new Map([
+          ['UNIPROT', counts(100)],
+          ['CHEBI', counts(50)],
+        ]),
+        combined: counts(200),
+        importable: counts(150),
+      },
+    };
+  },
 }));
 
 /** The AnalysisService's /token answers, by resource and importableOnly. */
@@ -88,6 +93,7 @@ const realFetch = globalThis.fetch;
 beforeEach(() => {
   status = 200;
   throws = undefined;
+  figures.fail = false;
   asked.length = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
@@ -512,6 +518,20 @@ describe('the token', () => {
       ['The AnalysisService cannot be reached'],
       HEADER,
     ]);
+    // Its body timing out, after the status: its error's, then its answer's.
+    const timesOut = (code: number) => {
+      const late = new DOMException('The operation timed out.', 'TimeoutError');
+      return Object.assign(new Response(null, { status: code }), {
+        json: () => Promise.reject(late),
+      });
+    };
+    for (const code of [404, 200]) {
+      vi.mocked(globalThis.fetch).mockImplementationOnce(async () => timesOut(code));
+      expect([code, await messages(await get(`token=${TOKEN}`))]).toEqual([
+        code,
+        [504, 504, 'GATEWAY_TIMEOUT', ['The AnalysisService did not answer in time'], HEADER],
+      ]);
+    }
     // An answer that is not a stored result.
     throws = undefined;
     status = 200;
@@ -523,5 +543,13 @@ describe('the token', () => {
       ["The AnalysisService's answer cannot be read"],
       HEADER,
     ]);
+  });
+
+  it("stays node's own 500 for a failure of its own, the token read", async () => {
+    stored = { interactors: false, byQuery: {} };
+    figures.fail = true;
+    const response = await get(`token=${TOKEN}`);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain('AnalysisService');
   });
 });

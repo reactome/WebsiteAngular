@@ -1400,7 +1400,13 @@ async function storedPathwaysOnce(
     throw analysisServiceUnreachable(caught);
   }
   if (answer.status === 404 || answer.status === 410) {
-    const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
+    // A body that is not its envelope is not its answer about the token; one
+    // that times out is its failure.
+    const body = (await answer.json().catch((caught: unknown) => {
+      if (caught instanceof Error && caught.name === 'TimeoutError')
+        throw analysisServiceUnreachable(caught);
+      return {};
+    })) as { code?: unknown };
     if (body.code === 404 || body.code === 410) throw new StoredResultFailure(body.code);
   }
   if (!answer.ok)

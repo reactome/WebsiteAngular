@@ -4996,6 +4996,12 @@
           },
           "500": {
             "description": "Could not deserialize diagram file."
+          },
+          "502": {
+            "description": "The analysis result could not be read: the AnalysisService's failure.",
+            "content": {
+              "application/json": {}
+            }
           }
         }
       }
@@ -5134,23 +5140,8 @@
               "application/pdf": {}
             }
           },
-          "400": {
-            "description": "The identifier is not an event, or a parameter cannot be read, or the analysis token cannot be decoded.",
-            "content": {
-              "application/json": {}
-            }
-          },
           "404": {
-            "description": "Stable Identifier does not match with any of the available diagrams, or the AnalysisService does not know the analysis token.",
-            "content": {
-              "application/json": {}
-            }
-          },
-          "410": {
-            "description": "The analysis result for the token is no longer held: run the analysis again.",
-            "content": {
-              "application/json": {}
-            }
+            "description": "Stable Identifier does not match with any of the available diagrams."
           },
           "500": {
             "description": "Could not deserialize diagram file."
@@ -5797,6 +5788,12 @@
           },
           "410": {
             "description": "The analysis result for the token is no longer held: run the analysis again.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "The analysis result could not be read: the AnalysisService's failure.",
             "content": {
               "application/json": {}
             }

@@ -92,13 +92,16 @@ export function analysisServiceUnreachable(caught: unknown) {
 }
 
 /**
- * Whether a token the figures' renderer could not draw with is one that
+ * Whether a token the figures' renderer could not colour with is one that
  * cannot be read (research D24: the render page names why, not which): Java
  * cannot decode it (400), or the AnalysisService does not know it (404) or no
- * longer holds it (410), as its envelope says. Null for a token it holds, and
- * when the AnalysisService cannot say: the failure was then not the token's.
+ * longer holds it (410), as its own envelope says. Null for a token it holds,
+ * and when the AnalysisService cannot say within `timeoutMs`.
  */
-export async function tokenRefusal(token: string): Promise<TokenRefusal | null> {
+export async function tokenRefusal(
+  token: string,
+  timeoutMs = 10_000
+): Promise<TokenRefusal | null> {
   let name: TokenName;
   try {
     name = tokenName(token);
@@ -108,10 +111,12 @@ export async function tokenRefusal(token: string): Promise<TokenRefusal | null> 
   const unaskable = noTokenPath(name);
   if (unaskable) return unaskable;
   try {
-    // Its smallest answer about a stored result: the resources it found.
+    // The smallest body it answers about a stored result, the resources it
+    // found -- though it loads the whole result to write it. Asked only after
+    // a figure has failed.
     const answer = await fetch(
       `${settings.analysisService()}/AnalysisService/token/${encodeURIComponent(name.canonical)}/resources`,
-      { signal: AbortSignal.timeout(10_000) }
+      { signal: AbortSignal.timeout(timeoutMs) }
     );
     const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
     if (

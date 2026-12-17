@@ -119,7 +119,6 @@ describe('the API description', { timeout: 60_000 }, () => {
     for (const path of [
       '/data/eventsHierarchy/{id}',
       '/exporter/diagram/{identifier}.{ext}',
-      '/exporter/document/event/{identifier}.pdf',
       '/exporter/voronoi/{id}',
     ]) {
       const each = responses(path);
@@ -130,6 +129,10 @@ describe('the API description', { timeout: 60_000 }, () => {
       expect(each['404']?.description).toContain('does not know the analysis token');
       expect(each['410']?.description).toContain('no longer held');
     }
+    // The event PDF's are pdf-export's own (404, 410), unchanged.
+    expect(responses('/exporter/document/event/{identifier}.pdf')['410']).toBeUndefined();
+    for (const path of ['/exporter/diagram/{identifier}.{ext}', '/exporter/voronoi/{id}'])
+      expect(responses(path)['502']?.description).toContain('AnalysisService');
     // Java's own 404, named first.
     expect(responses('/data/eventsHierarchy/{id}')['404']?.description).toMatch(
       /^Species does not match/

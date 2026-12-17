@@ -1,12 +1,15 @@
 // @vitest-environment node
 //
 // A figure drawn with an analysis token whose result cannot be read
-// (/exporter/diagram/, /exporter/voronoi/): the render service fails it,
-// naming why but not which (research D24), and node answers the status that
-// says what is wrong with the token -- 400, 404 or 410 -- where Java answered
-// 500 (decided 17 Dec 2026; the declared differences). A stand-in graph, a
-// stand-in render service that fails every figure, and a stand-in
+// (/exporter/diagram/, /exporter/voronoi/): the render page fails it, naming
+// why but not which (research D24), and node answers the status that says
+// what is wrong with the token -- 400, 404 or 410, or 502 for an
+// AnalysisService that could not answer -- where Java answered 500 (decided
+// 17 Dec 2026; the declared differences). The render service's other
+// refusals and failures stay the 500, whatever the token. A stand-in graph, a
+// stand-in render service that fails every figure as told, and a stand-in
 // AnalysisService that knows the tokens below.
+import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,12 +33,15 @@ const base64 = (name: string) => Buffer.from(name).toString('base64');
 const HELD = base64('20261216000000_1');
 const GONE = base64('20261216000000_2');
 const UNKNOWN = base64('20200101000000_3');
+/** One whose 404 is not the AnalysisService's envelope: not its answer about the token. */
+const BARE = base64('20261216000000_4');
 const GONE_REASON =
   'the analysis result is gone: a release removed it, or it was never on this server';
 const UNREAD_REASON = 'the analysis result could not be read';
 
-/** Why the render service fails the next figure. */
+/** Why, and with what status, the render service fails the next figure. */
 let renderReason = GONE_REASON;
+let renderStatus = 500;
 /** What the stand-in AnalysisService was asked for. */
 const analysisAsked: (string | undefined)[] = [];
 let renderer: Server;
@@ -48,7 +54,7 @@ const listen = async (one: Server) => {
 };
 beforeAll(async () => {
   renderer = createServer((_request, response) => {
-    response.writeHead(500, { 'Content-Type': 'application/json' });
+    response.writeHead(renderStatus, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ error: renderReason }));
   });
   analysis = createServer((request, response) => {
@@ -62,6 +68,8 @@ beforeAll(async () => {
       return answer(200, []);
     if (url === `/AnalysisService/token/${encodeURIComponent(GONE)}/resources`)
       return answer(410, { code: 410, reason: 'Gone', messages: [] });
+    if (url === `/AnalysisService/token/${encodeURIComponent(BARE)}/resources`)
+      return answer(404, { status: 404, error: 'Not Found' });
     return answer(404, { code: 404, reason: 'Not Found', messages: [] });
   });
   process.env['RENDER_SERVICE_URL'] = await listen(renderer);
@@ -78,7 +86,44 @@ afterAll(async () => {
 });
 beforeEach(() => {
   renderReason = GONE_REASON;
+  renderStatus = 500;
   analysisAsked.length = 0;
+});
+
+describe("the render page's reasons", () => {
+  it('are the ones node reads', async () => {
+    const { ANALYSIS_REASONS } = await import('./exporters-endpoints.ts');
+    const page = readFileSync(
+      new URL('../../projects/pathway-browser/src/app/render/render.component.ts', import.meta.url),
+      'utf8'
+    );
+    expect([GONE_REASON, UNREAD_REASON]).toEqual([ANALYSIS_REASONS.gone, ANALYSIS_REASONS.unread]);
+    for (const reason of [GONE_REASON, UNREAD_REASON]) expect(page).toContain(`'${reason}'`);
+  });
+});
+
+describe("tokenRefusal, the AnalysisService's answer about a token", () => {
+  it('waits only so long for an AnalysisService that never answers, and says nothing', async () => {
+    const { tokenRefusal } = await import('./analysis-token.ts');
+    const hung = createServer(() => undefined);
+    const was = process.env['ANALYSIS_SERVICE'];
+    process.env['ANALYSIS_SERVICE'] = await listen(hung);
+    let timer: NodeJS.Timeout | undefined;
+    try {
+      // Raced with a deadline of its own, so a check that never gives up fails
+      // here rather than holding the run.
+      const late = new Promise<'still waiting'>((resolve) => {
+        timer = setTimeout(() => resolve('still waiting'), 3_000);
+      });
+      expect(await Promise.race([tokenRefusal(GONE, 200), late])).toBeNull();
+    } finally {
+      clearTimeout(timer);
+      process.env['ANALYSIS_SERVICE'] = was;
+      // Its waiting request ended, whatever the check did with it.
+      hung.closeAllConnections();
+      await new Promise<void>((resolve) => hung.close(() => resolve()));
+    }
+  });
 });
 
 /** Status, code, reason and messages: Java's error envelope. */
@@ -122,13 +167,10 @@ for (const figure of ['diagram/R-HSA-109606.png', 'voronoi/9606.png'])
       expect(analysisAsked).toEqual([]);
     });
 
-    it("stays the 500 when the token is held, when there is none or an empty one, and when the AnalysisService can't say", async () => {
+    it('is the 502 for a result that could not be read, the token held or the AnalysisService unable to say', async () => {
       renderReason = UNREAD_REASON;
-      const failed = [500, 500, 'INTERNAL_SERVER_ERROR', [UNREAD_REASON]];
+      const failed = [502, 502, 'BAD_GATEWAY', [UNREAD_REASON]];
       expect(await envelope(`${figure}?token=${encodeURIComponent(HELD)}`)).toEqual(failed);
-      expect(await envelope(figure)).toEqual(failed);
-      // An empty one, which is not drawn with.
-      expect(await envelope(`${figure}?token=`)).toEqual(failed);
       const was = process.env['ANALYSIS_SERVICE'];
       process.env['ANALYSIS_SERVICE'] = 'http://127.0.0.1:9';
       try {
@@ -136,5 +178,34 @@ for (const figure of ['diagram/R-HSA-109606.png', 'voronoi/9606.png'])
       } finally {
         process.env['ANALYSIS_SERVICE'] = was;
       }
+    });
+
+    it('stays the 500 for a result gone that the AnalysisService does not confirm, and with no token or an empty one', async () => {
+      const failed = [500, 500, 'INTERNAL_SERVER_ERROR', [GONE_REASON]];
+      expect(await envelope(`${figure}?token=${encodeURIComponent(HELD)}`)).toEqual(failed);
+      // A 404 that is not the AnalysisService's envelope.
+      expect(await envelope(`${figure}?token=${encodeURIComponent(BARE)}`)).toEqual(failed);
+      renderReason = UNREAD_REASON;
+      const unread = [500, 500, 'INTERNAL_SERVER_ERROR', [UNREAD_REASON]];
+      expect(await envelope(figure)).toEqual(unread);
+      expect(await envelope(`${figure}?token=`)).toEqual(unread);
+    });
+
+    it("keeps the render service's own refusals and failures the 500 naming them, a bad token or not", async () => {
+      for (const [status, reason] of [
+        [404, 'no such pathway: R-HSA-109606'],
+        [400, 'unknown parameter "x"'],
+        [400, '"scale" must be a number between 0.25 and 2'],
+        [500, 'nothing drawn for R-HSA-109606 within 60s'],
+      ] as const) {
+        renderStatus = status;
+        renderReason = reason;
+        for (const token of [encodeURIComponent(GONE), '%25'])
+          expect([status, await envelope(`${figure}?token=${token}`)]).toEqual([
+            status,
+            [500, 500, 'INTERNAL_SERVER_ERROR', [reason]],
+          ]);
+      }
+      expect(analysisAsked).toEqual([]);
     });
   });

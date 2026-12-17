@@ -268,6 +268,12 @@ const tokenRefused = (badRequest: string, notFound: string): Record<string, Sche
   },
 });
 
+/** A figure whose analysis result the AnalysisService could not give, its token held. */
+const FIGURE_ANALYSIS_FAILED: Schema = {
+  description: "The analysis result could not be read: the AnalysisService's failure.",
+  content: { 'application/json': {} },
+};
+
 /**
  * The statuses node answers besides those Java documents, by route: where
  * it answers otherwise than Java (documentation/declared-differences.md).
@@ -288,18 +294,20 @@ const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
       content: { 'application/json': {} },
     },
   },
-  'GET /ContentService/exporter/diagram/{identifier}.{ext}': tokenRefused(
-    'The identifier is not an event, or a parameter cannot be read',
-    'Stable Identifier does not match with any of the available diagrams'
-  ),
-  'GET /ContentService/exporter/document/event/{identifier}.pdf': tokenRefused(
-    'The identifier is not an event, or a parameter cannot be read',
-    'Stable Identifier does not match with any of the available diagrams'
-  ),
-  'GET /ContentService/exporter/voronoi/{id}': tokenRefused(
-    'The species is unknown, or a parameter cannot be read',
-    'The address names no file extension'
-  ),
+  'GET /ContentService/exporter/diagram/{identifier}.{ext}': {
+    ...tokenRefused(
+      'The identifier is not an event, or a parameter cannot be read',
+      'Stable Identifier does not match with any of the available diagrams'
+    ),
+    '502': FIGURE_ANALYSIS_FAILED,
+  },
+  'GET /ContentService/exporter/voronoi/{id}': {
+    ...tokenRefused(
+      'The species is unknown, or a parameter cannot be read',
+      'The address names no file extension'
+    ),
+    '502': FIGURE_ANALYSIS_FAILED,
+  },
   'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': PSICQUIC_FAILED,
   'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': PSICQUIC_FAILED,
   'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': PSICQUIC_FAILED,

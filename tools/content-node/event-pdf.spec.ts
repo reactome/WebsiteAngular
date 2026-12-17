@@ -269,39 +269,6 @@ describe('the service’s refusals, in Java’s envelope', () => {
       expect(answer.headers?.['Retry-After']).toBe(retry);
     });
 
-  // Its other failures with a token that cannot be read: the token's status,
-  // as for figures, where Java answered 500 (decided 17 Dec 2026, declared).
-  it('answers a failure of its own with a token that cannot be read with the token’s status', async () => {
-    withService();
-    const was = process.env['ANALYSIS_SERVICE'];
-    // The same stand-in is the AnalysisService, which no longer holds this token.
-    process.env['ANALYSIS_SERVICE'] = serviceUrl;
-    behave = (req, res) => {
-      if (!String(req.url).startsWith('/AnalysisService/'))
-        return refuse(500, 'whatever')(req, res);
-      res.writeHead(410, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ code: 410, reason: 'Gone', messages: [] }));
-    };
-    const failed = ['The PDF of R-HSA-1 cannot be made'];
-    try {
-      expect(envelope(await answers('R-HSA-1.pdf?token=MjAyNjExMDcxNjE3MzZfNA%3D%3D'))).toEqual([
-        410,
-        'GONE',
-        failed,
-      ]);
-      expect(asked.at(-1)).toBe('/AnalysisService/token/MjAyNjExMDcxNjE3MzZfNA%3D%3D/resources');
-      asked = [];
-      expect(envelope(await answers('R-HSA-1.pdf?token=%25'))).toEqual([
-        400,
-        'BAD_REQUEST',
-        failed,
-      ]);
-      expect(asked).toEqual(['/event/R-HSA-1.pdf?depth=1&token=%25']);
-    } finally {
-      process.env['ANALYSIS_SERVICE'] = was;
-    }
-  });
-
   it('a 404 that is no answer of the service’s is the service out of step, not an unknown token', async () => {
     withService();
     behave = (_req, res) => {

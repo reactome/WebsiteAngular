@@ -16,6 +16,7 @@ import {
   deepShare,
   javaError,
   notFound,
+  SERVICE_FAILED,
   springNotFound,
   unexpected,
   unexpectedFailure,
@@ -323,13 +324,30 @@ function refusalReason(body: unknown): RenderRefusal['error'] | null {
 }
 
 /**
+ * The render page's reasons for a figure it could not colour with its
+ * analysis (render.component.ts, analysisFailure), which the render service
+ * answers as its 500: the AnalysisService answered 404 or 410 for the token
+ * (GONE), or failed to answer (UNREAD). export-token.spec.ts holds them to
+ * the page's text.
+ */
+export const ANALYSIS_REASONS = {
+  gone: 'the analysis result is gone: a release removed it, or it was never on this server',
+  unread: 'the analysis result could not be read',
+} as const;
+
+/**
  * Ask the render service for a figure and pass its bytes on, under Java's
  * `type`. Its 503 -- a full queue -- is passed on with its Retry-After; any
  * other failure is a 500 naming it, and a render service that cannot be
- * reached is a 503. A figure asked with an analysis `token` that failed
- * because of the token -- one Java cannot decode, or that the AnalysisService
- * does not know or no longer holds -- is the 400, 404 or 410 (tokenRefusal),
- * still naming why, where Java answered 500 (decided 17 Dec 2026, declared).
+ * reached is a 503.
+ *
+ * A figure the render page could not colour with its analysis `token` (its
+ * 500 with one of ANALYSIS_REASONS) is answered for what is wrong, where Java
+ * answered 500 (decided 17 Dec 2026, declared): a token Java cannot decode,
+ * or that the AnalysisService does not know or no longer holds, the 400, 404
+ * or 410 (tokenRefusal); a token it holds but could not be read, the
+ * AnalysisService's failure, a 502. The render service's own refusals and
+ * failures stay the 500 naming them, whatever the token.
  */
 async function renderFigure(
   request: Request,
@@ -366,10 +384,17 @@ async function renderFigure(
       .then(refusalReason)
       .catch(() => `the figure service answered ${response.status}`);
     // An empty token is not drawn with (diagramExportRequest), so never the reason.
-    const refused = token ? await tokenRefusal(token) : null;
-    return refused
-      ? javaError(request, refused, TOKEN_REFUSED[refused], reason)
-      : javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
+    const analysis =
+      token &&
+      response.status === 500 &&
+      (reason === ANALYSIS_REASONS.gone || reason === ANALYSIS_REASONS.unread);
+    if (analysis) {
+      const refused = await tokenRefusal(token);
+      if (refused) return javaError(request, refused, TOKEN_REFUSED[refused], reason);
+      if (reason === ANALYSIS_REASONS.unread)
+        return javaError(request, 502, SERVICE_FAILED[502], reason);
+    }
+    return javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
   }
   return {
     status: 200,
@@ -829,8 +854,7 @@ function pdfRefusal(text: string): string | null {
  * the controller logs and returns -- this answers what failed (the declared
  * differences, Pathway PDFs): an analysis token the AnalysisService does not
  * know (404) or no longer holds (410), and the service unable to make the PDF
- * (503, or 500 -- or, asked with a token that cannot be read, the 400, 404 or
- * 410 tokenRefusal finds). A blank level, on which Java fails the same way, is its
+ * (503, or 500). A blank level, on which Java fails the same way, is its
  * default. The analysis options the website does not send (the profiles, the
  * resource, the expression column, importable only) are converted as Java
  * converts them, so a value Java refuses is refused, and are otherwise not
@@ -913,25 +937,16 @@ export async function eventPdfAnswer(
       // The event was found above, so the service's no-event or not-an-event
       // is it out of step -- another release's graph -- not an answer about
       // the id: unavailable for now, as its own 503 is.
-      if (status === 503 || reason === 'no-event' || reason === 'not-an-event')
-        return {
-          ...javaError(
-            request,
-            503,
-            'SERVICE_UNAVAILABLE',
-            'The PDF cannot be made just now; try again shortly'
-          ),
-          headers: { 'Retry-After': '30' },
-        };
-      // Any other failure with a token may be the token's, as for figures.
-      const refused = typeof token === 'string' && token ? await tokenRefusal(token) : null;
-      return refused
-        ? javaError(
-            request,
-            refused,
-            TOKEN_REFUSED[refused],
-            `The PDF of ${event.stId} cannot be made`
-          )
+      return status === 503 || reason === 'no-event' || reason === 'not-an-event'
+        ? {
+            ...javaError(
+              request,
+              503,
+              'SERVICE_UNAVAILABLE',
+              'The PDF cannot be made just now; try again shortly'
+            ),
+            headers: { 'Retry-After': '30' },
+          }
         : javaError(
             request,
             500,
