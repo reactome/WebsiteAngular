@@ -38,7 +38,7 @@ _Sample image shows overview of the pathway browser. White boxes show labels for
 
 The pathway browser is divided into 3 main sections. These are: the **Event Hierarchy Panel**, on the left, the **Details Panel**, bottom right, the Pathway Viewport, center. These panels can be resized by dragging the sliding bars.
 
-- **Event Hierarchy Panel** – Shows the hierarchical organisation of Reactome pathways and pathway events or steps, known as reactions. When the Pathway Browser is opened, only the top level of the hierarchy is shown, as an alphabetical list of Reactome’s main topics (superpathways). Most topics are split into sub-pathways, which may be further divided into sub-sub-pathways. Most topics in Reactome are organised in this hierarchical manner. Sub-pathways can be revealed by clicking on the + icon to the left of the pathway name, and hidden by clicking on the - icon.
+- **Event Hierarchy Panel** – Shows the hierarchical organisation of Reactome pathways and pathway events or steps, known as reactions. When the Pathway Browser is opened, only the top level of the hierarchy is shown, as an alphabetical list of Reactome’s main topics (superpathways). Most topics are split into sub-pathways, which may be further divided into sub-sub-pathways. Most topics in Reactome are organised in this hierarchical manner. Sub-pathways can be revealed by clicking on the arrow to the left of the pathway name, and hidden by clicking on it again.
 - **Pathway Viewport**  - Displays Pathway Diagrams when they are selected in the Event Hierarchy or in search results.
 - **Details Panel** - Contains details of objects when they are selected in the Pathway Diagram. The content depends on the type of object, i.e. pathway, reaction, complex, set, protein or small molecule.
 
@@ -48,7 +48,7 @@ The pathway browser is divided into 3 main sections. These are: the **Event Hier
 
 **Species** – Use the Species drop-down to select a species and view the predicted pathway. Reactome is a database of curated human biological pathways. These human pathways are used to computationally infer equivalent pathways in model organisms (described in detail [here](https://reactome.org/documentation/inferred-events)). Note that infectious disease pathways that show the interaction of pathogens with human proteins are included in Homo sapiens.
 
-**Analyze Data** – Opens the Analysis Tools, where analysis can be performed.
+**Analyze** – Opens the Analysis Tools, where analysis can be performed.
 
 ![Sample image shows R-HSA-168898, “Toll-like Receptor Cascades”. White boxes show labels for navigating the pathway browser.](/uploads/documentation/userguide/pathway-browser/pathway-browser-03-r-hsa-168898-toll-like-receptor.jpg)
 
@@ -104,24 +104,24 @@ Cellular compartments are represented as orange boxes with a double boundary. A 
 
 _Sample image shows R-HSA-71288 “Creatine metabolism” pathway. The cell is represented as the large orange box, with a double boundary, and an organelle, mitochondrial matrix._
 
-Molecules, represented in diagrams as blue/green boxes, are placed in the physiologically-correct cellular compartment, or lie on the boundary of a compartment to indicate that they are in the corresponding membrane, e.g. a plasma membrane protein will be placed on the boundary of the cytosol.
+Molecules, represented in diagrams as boxes and ovals, are placed in the physiologically-correct cellular compartment, or lie on the boundary of a compartment to indicate that they are in the corresponding membrane, e.g. a plasma membrane protein will be placed on the boundary of the cytosol.
 
 Reactions typically include:
 
 - Input and output molecules, and when relevant a catalyst
 - Inputs, outputs and catalyst are represented as boxes or ovals
 - Charcoal boxes with rounded corners are proteins
-- Green boxes with square corners are proteins that have no UniProt accession (or did not at the time the reaction was created).
-- Blue boxes with brackets  are small molecules or sets of small molecules
-- Blue boxes with a double boundary are sets, i.e. proteins or small molecules that are functionally equivalent.
-- Blue boxes with cut corners are complexes, i.e. proteins and/or other molecules that are bound in a multimolecular entity.
+- Dark blue boxes with a rounded top are genome-encoded entities, proteins that have no UniProt accession (or did not at the time the reaction was created).
+- White ovals are small molecules.
+- Blue boxes with curly brackets at their ends are sets, i.e. proteins or small molecules that are functionally equivalent.
+- Dark blue boxes with cut corners and a double boundary are complexes, i.e. proteins and/or other molecules that are bound in a multimolecular entity.
 - Teal ovals with a white border are sub-pathways.
 - Reaction input and output molecules are joined by lines to a central ‘reaction node’. Clicking this node selects the reaction.
 - The outputs of a reaction have an arrowhead on the line connecting them to the reaction node.
 - Reaction inputs/output molecules are often connected by arrows to preceding or subsequent reactions (i.e. the preceding/subsequent steps in the pathway).
 - Catalysts are connected to the reaction node by a line ending in a green circle.
 - Numbered boxes on the line between an input/output and the reaction node indicates the stoichiometry, i.e.,  number of molecules of this type in the reaction (when n >1).
-- Molecules that regulate a reaction are connected to the reaction node by a line ending in a red open triangle for positive regulation or a red ‘T’-shaped head for negative regulation.
+- Molecules that regulate a reaction are connected to the reaction node by a line ending in a green open triangle for positive regulation or a red ‘T’-shaped head for negative regulation.
 - A white box labelled P on the boundary of an object indicates a phosphorylation event.
 - Proteins or small molecules that are also part of a displayed set may be connected to the set object by a line of short dashes.
 - Sets with overlapping content may be connected by a line of long dashes.

@@ -16,7 +16,7 @@ See our Youtube Video that introduces our [Analysis Tools](https://youtu.be/rxE
 
 ## Qualitative Pathway Enrichment
 
-Click on the ‘Browse Pathways’ button on the Homepage. In the next page, click the ‘Analysis’ button on the top right:
+Click on the ‘Browse Pathways’ button on the Homepage. In the next page, click the ‘Analyze’ button at the top:
 
 ![Qualitative Pathway Enrichment](/uploads/documentation/userguide/analysis/analysis-01-qualitative-pathway-enrichment.png)
 
@@ -66,9 +66,9 @@ If you submit a single column of protein or small molecule identifiers they are 
 
 _Sample image shows overview of the results. FDR colouring is represented on the pathway overview diagram._
 
-Analysis results are shown in the Results tab, within the Details Panel. All Reactome pathways are shown, in blocks of 20 pathways, ranked by the p-value obtained from over-representation analysis. If multiple pathways have the same p-value, they are ranked by the number of identifiers in the query that match the pathway. The number of molecules matched/total number of molecules and FDR values are added to the right side of pathway names in the Hierarchy Panel. The names of reactions that match at least one identifier in the query, representing positive pathway topology analysis hits, are boxed in orange.
+Analysis results are shown in the Results tab, within the Details Panel. All Reactome pathways are shown, in blocks of 20 pathways, ranked by the p-value obtained from over-representation analysis. If multiple pathways have the same p-value, they are ranked by the number of identifiers in the query that match the pathway. The number of reactions matched/total number of reactions is added to the right side of pathway names in the Hierarchy Panel. The names of reactions that match at least one identifier in the query, representing positive pathway topology analysis hits, are highlighted.
 
-In the Results tab, clicking on the name of a pathway will select it in the Hierarchy, which if necessary will expand hidden hierarchical levels to show the pathway, while the name becomes highlighted in dark blue.
+In the Results tab, clicking on a pathway's row will select it in the Hierarchy, which if necessary will expand hidden hierarchical levels to show the pathway, while the name becomes highlighted in dark blue.
 
 By default, molecules of all types (protein, small molecules, genes, transcripts) are used for over-representation analysis, but it is possible to restrict the analysis results to a specific subtype. Click on the filter icon next to “Pathway” in your list of results. Then, click “Resources” to filter by resource.  Selecting one of the subsets will display results that consider only the selected molecular subtype.
 
@@ -78,9 +78,9 @@ _Sample image shows filtering results based on resources by clicking on the filt
 
 The columns in analysis details represent:
 
-1. Pathway name: Click the name to open the pathway.
-2. Matches: this expands to show the number of Entities found and Interactors, if the option to ‘Include Interactors’ was selected.
-3. Entities found: the number of curated molecules of the type selected with Results Type that are common between the submitted data set and the pathway named in column 1. Click on this number to display the matched submitted identifiers and their mapping to Reactome molecules. If ‘Include Interactors’ was selected, the interactors are also included here.
+1. Pathway name: Click the row to select the pathway; double-click it to open the pathway.
+2. Matches: click the arrow to display the matched submitted identifiers and their mapping to Reactome molecules.
+3. Entities found: the number of curated molecules of the type selected with Results Type that are common between the submitted data set and the pathway named in column 1. If ‘Include Interactors’ was selected, the interactors are also included here, shown as curated + interactors.
 4. Entities total: The total number of curated molecules of the type selected with Results Type within the pathway named in column 1. If ‘Include Interactors’ was selected, the interactors are also included here.
 
 ![Sample image shows entities found and interactors found in the results panel.](/uploads/documentation/userguide/analysis/analysis-08-entities-found-and-interactors-found-in.png)
@@ -98,7 +98,7 @@ Note that the downloaded .CSV results show additional columns, namely:
 10. Entities ratio: Put simply, the proportion of Reactome pathway molecules represented by this pathway. Calculated as the ratio of entities from this pathway that are molecules of the type selected with Results Type Vs. all entities of the type selected with Results Type.
 11. Reactions ratio: Put simply, the proportion of Reactome reactions represented by this pathway. Calculated as the ratio of reactions from this pathway that contain molecules of the type selected with Results Type Vs. all Reactome reactions that contain molecules of the type selected with Results Type.
 
-When an analysis has run, the Pathway Browser will display the Pathway Overview. All pathways that contain identifiers from your submitted list are highlighted, using a coloured scale to indicate the corrected probability (FDR). The colour scheme can be changed by clicking on the colour scale bar and selecting one of the options.  Selecting coverage in the Overexpression panel will alter the Pathway Overview display to show additional event crosslinks corresponding to areas that are heavily covered vs regions that have lower coverage (as shown in the pValue view), and making it easier to visualize the pathways enriched within your dataset.
+When an analysis has run, the Pathway Browser will display the Pathway Overview. All pathways that contain identifiers from your submitted list are highlighted, using a coloured scale to indicate the corrected probability (FDR). The colour scheme can be changed by clicking on the colour scale bar and selecting one of the options.
 
 ![Sample image shows overview of the pathway browser with the scale bar switched to green.](/uploads/documentation/userguide/analysis/analysis-09-overview-of-the-pathway-browser-with.png)
 
@@ -116,7 +116,7 @@ In Pathway Diagrams, entities are re-coloured (blue in the default colour scheme
 
 _Sample image shows Signaling by Insulin Receptor (R-HSA-74752) with blue bars indicating FDR._
 
-At the bottom of the Analysis results details is a button indicating the number of submitted identifiers that were not successfully matched to molecules in Reactome. Click the button to produce a list.
+At the bottom of the Analysis results details is an ‘Identifiers not found’ panel giving the number of submitted identifiers that were not successfully matched to molecules in Reactome. Click it to produce a list.
 
 ![Results for Identifier lists without associated numeric values](/uploads/documentation/userguide/analysis/analysis-12-results-for-identifier-lists-without-associated.png)
 
@@ -146,7 +146,7 @@ _Sample image shows analysis window showing results and experiment selection._
 
 The results may take a few seconds to appear.
 
-The results panel is very similar to the results of a simple one-column list of identifiers, with extra columns in the Analysis details following column 7.  These extra columns represent the submitted expression values.
+The results panel is very similar to the results of a simple one-column list of identifiers, with extra columns in the Analysis details following column 6 (Entities FDR).  These extra columns represent the submitted expression values.
 
 ![Sample image shows results following analysis, with Ribosome-associated quality control (R-HSA-9948299) pathway selected.](/uploads/documentation/userguide/analysis/analysis-15-results-following-analysis-with-ribosome-associated.png)
 
@@ -182,17 +182,17 @@ The quantitative pathway enrichment tool, also called ReactomeGSA, is a pathway 
 
 ## Species Pathway Enrichment
 
-The manually-curated human pathways in Reactome are used to predict equivalent pathways in 18 other species. This automated, computational process is based on orthology. A full description of the inference process can be found on the Home page under Docs, [Computationally Inferred Events](/documentation/inferred-events).
+The manually-curated human pathways in Reactome are used to predict equivalent pathways in 14 other species. This automated, computational process is based on orthology. A full description of the inference process can be found on the Home page under Docs, [Computationally Inferred Events](/documentation/inferred-events).
 
 The Species Pathway Enrichment tool allows you to compare human pathways with computationally-predicted pathways in model organisms, highlighting the elements of the pathway that are common to both species and those that may be absent in the model organism.
 
-Species Pathway Enrichment is launched using the Analysis button in the Pathway Browser header bar. In the Species Pathway Enrichment section, select one of the species in the dropdown list. Click the Go button:
+Species Pathway Enrichment is launched using the Analyze button in the Pathway Browser header bar. In the Species Pathway Enrichment section, click one of the species. Click the Next button:
 
 ![Sample image shows Species Pathway Enrichment module.](/uploads/documentation/userguide/analysis/analysis-17-species-pathway-enrichment-module.png)
 
 _Sample image shows Species Pathway Enrichment module._
 
-The results are ready to view when analysis results appear (or are updated if already present).
+When the analysis has finished, click the See results button to view the results.
 
 ![Sample image shows analysis results overview, comparing Homo sapiens with Canis familiaris](/uploads/documentation/userguide/analysis/analysis-18-analysis-results-overview-comparing-homo-sapiens.png)
 
@@ -210,9 +210,9 @@ The colour of reaction objects indicates the result of the comparison:
 - No overlay indicates that inference was not possible. This is always the case for small molecules, DNA and other objects that have no UniProt entry (or did not at the time the pathway was constructed).
 - Objects with bands of colour, in this particular example the “NAALADases” icon is partially teal and partially gray, represent complexes or sets containing more than one molecule. The bands of colour reflect the inference success for the molecules within the complex/set.
 
-To view species comparison results for a complex or set hover your mouse over the object and a small blue triangle will appear on its right side. Select this to open the Contextual information Panel.
+To view species comparison results for a complex or set, right-click the object to open a popup.
 
-This reveals a table representing all the proteins involved in the complex/set. Each square in the grid represents one component of the complex/set, coloured as described above.
+Its Molecules tab lists all the proteins involved in the complex/set, each marked to show whether it was found in the comparison species.
 
 ![Sample image shows Details tab for NAALADases members, part of the R-HSA-8963693 “Aspartate and asparagine metabolism” pathway.](/uploads/documentation/userguide/analysis/analysis-20-details-tab-for-naaladases-members-part.png)
 
@@ -220,9 +220,9 @@ _Sample image shows Details tab for NAALADases members, part of the R-HSA-896369
 
 ## Tissue Pathway Enrichment
 
-Traditionally, reactions in Reactome represent events that occur within a single generic human cell. It would, however, be useful to classify reactions into different human tissue types, as to provide an evolving picture of the reactions and pathways in different cell- and tissue-specific environments. We have imported protein expression in different cell/tissue types from the [Human Protein Atlas](https://www.proteinatlas.org/) (HPA), overlaid these proteins on Reactome data, and extracted the subset of reactions for that particular cell type. The HPA data reflecting the expression of the protein-coding genes in 44 different human tissues can be visualized through the Analysis tools.
+Traditionally, reactions in Reactome represent events that occur within a single generic human cell. It would, however, be useful to classify reactions into different human tissue types, as to provide an evolving picture of the reactions and pathways in different cell- and tissue-specific environments. We have imported protein expression in different cell/tissue types from the [Human Protein Atlas](https://www.proteinatlas.org/) (HPA), overlaid these proteins on Reactome data, and extracted the subset of reactions for that particular cell type. The HPA data reflecting the expression of the protein-coding genes in 40 different human tissues can be visualized through the Analysis tools.
 
-Tissue Pathway Enrichment is launched using the Analyze button in the Pathway Browser header bar. In the Tissue Pathway Enrichment section select the 'Available Tissues' in the left panel and hit the arrow buttons to add tissue expression data to the analysis tool. Once you have selected all the appropriate tissues, click the “Next” button to start the analysis.
+Tissue Pathway Enrichment is launched using the Analyze button in the Pathway Browser header bar. In the Tissue Pathway Enrichment section click (or drag) tissues in the 'Available tissues' list on the left to add them to 'Selected tissues'; the arrow buttons between the lists add or remove them all. Once you have selected all the appropriate tissues, click the “Next” button to start the analysis.
 
 ![Sample image shows Tissue Pathway Enrichment module, with Cerebral Cortex and Telencephalic Ventricle selected as tissues.](/uploads/documentation/userguide/analysis/analysis-21-tissue-pathway-enrichment-module-with-cerebral.png)
 
@@ -232,7 +232,7 @@ _Sample image shows Tissue Pathway Enrichment module, with Cerebral Cortex and T
 
 _Sample image shows Tissue Pathway Enrichment results, displaying the pathway topology for Cerebral Cortex._
 
-The Experiment Browser toolbar at the top of the diagram allow you to view the different selected tissues.
+The sample controls in the bar at the top, beside the Analyze button, allow you to view the different selected tissues.
 
 ![Image shows Experiment Browser toolbar.](/uploads/documentation/userguide/analysis/analysis-23-experiment-browser-toolbar.png)
 
@@ -248,7 +248,7 @@ Clicking on a pathway name launches the Pathway Browser and displays the relevan
 
 _Sample image shows Tissue Pathway Enrichment results, displaying diagram view ‘R-HSA-163841’ pathway for the Cerebral Cortex tissue._
 
-The Experiment Browser toolbar (top of the diagram) is used to step through the columns of your data, e.g. time-points or disease progression. Move between them by clicking the arrow buttons. The header of the data column (if present) is displayed between the arrows. The Pathway Diagram will re-colour to reflect the new values.
+The sample controls (in the bar at the top, beside the Analyze button) are used to step through the columns of your data, e.g. time-points or disease progression. Move between them by clicking the previous and next buttons, or play through them all. The header of the data column (if present) is displayed beside the buttons. The Pathway Diagram will re-colour to reflect the new values.
 
 ![Sample image shows Tissue Pathway Enrichment results, displaying diagram view ‘R-HSA-163841’ pathway for the Telencephalic Ventricle tissue.](/uploads/documentation/userguide/analysis/analysis-26-tissue-pathway-enrichment-results-displaying-diagram.png)
 
@@ -258,6 +258,6 @@ Objects in the Pathway Diagram are re-coloured. The scale (on the right side) au
 
 Objects that were not represented in the input data are represented in gray.
 
-Objects with bands of colour represent complexes or sets containing more than one molecule. When zoomed out, the colour of the band reflects the average of the values submitted, for molecules represented in the dataset. The size of the band reflects the proportion of molecules that had submitted values. Clicking on the illustration icon (photo-like icon in the top right of the Pathway Browser) displays the relevant Pathway Illustration (see example below).
+Objects with bands of colour represent complexes or sets containing more than one molecule. When zoomed out, the colour of the band reflects the average of the values submitted, for molecules represented in the dataset. The size of the band reflects the proportion of molecules that had submitted values. Where a pathway has an illustration, it is shown beside the Overview in the Details tab; click it to enlarge it (see example below).
 
 ![Tissue Pathway Enrichment](/uploads/documentation/userguide/analysis/analysis-27-tissue-pathway-enrichment.png)
