@@ -1336,9 +1336,9 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
       return node?.is('.PhysicalEntity') ? node : undefined;
     };
     // The right-click menu, and a finger's long press, as on the diagram beneath.
-    const popup = (node: cytoscape.NodeSingular | undefined, e: cytoscape.EventObject) => {
+    const popup = (node: cytoscape.NodeSingular, e: cytoscape.EventObject) => {
       const pointer = e.originalEvent as MouseEvent | undefined;
-      if (node && pointer) this.openPopup(cy, node, pointer.clientX, pointer.clientY);
+      if (pointer) this.openPopup(cy, node, pointer.clientX, pointer.clientY);
     };
     const pressed = (node: cytoscape.NodeSingular | undefined, e: cytoscape.EventObject) => {
       if (!node || !isTouch(e)) return;
