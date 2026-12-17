@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   allData,
   drawnInteractors,
+  graphInside,
   graphLeaves,
   interactorAccessions,
   listData,
@@ -52,6 +53,17 @@ describe("reading a diagram element's data", () => {
     expect(selectedStId(cy.collection())).toBeNull();
     // Passed on as it is, as before: the selection is then cleared.
     expect(selectedStId(cy.$id('d'))).toBe('');
+  });
+
+  it('reads every entity inside: the leaves, then the complexes and sets between', () => {
+    const leaves = [{ stId: 'R-HSA-1' }, null];
+    const inner = [{ stId: 'R-HSA-2' }, 'R-HSA-3'];
+    expect(graphInside(node({ graph: { leaves, inner } }))).toEqual([
+      { stId: 'R-HSA-1' },
+      { stId: 'R-HSA-2' },
+    ]);
+    expect(graphInside(node({ graph: { inner } }))).toEqual([{ stId: 'R-HSA-2' }]);
+    expect(graphInside(node({ graph: { stId: 'R-HSA-4' } }))).toEqual([]);
   });
 
   it("reads an entity's leaves where it has a list of them", () => {

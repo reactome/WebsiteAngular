@@ -21,6 +21,7 @@ import { CONTENT_SERVICE, environment } from '../../environments/environment';
 import { SchemaClasses } from '../constants/constants';
 import { GeneralService } from './general.service';
 import { uniqueEdgeId } from './edge-id';
+import { entitiesInside } from '../diagram/selection';
 import { reportUnlessNone } from '../../../../website-angular/src/utils/failure';
 type NodeDefinition = Types.NodeDefinition;
 type ReactionDefinition = Types.ReactionDefinition;
@@ -378,19 +379,13 @@ export class DiagramService {
     const idToGraphNodes = new Map([...mappingList]);
     const idToGraphEdges = new Map(graph.edges.map((edge) => [edge.dbId, edge]));
 
-    const getLeaves = (node: Graph.Node, leaves: Set<Graph.Node>) => {
-      if (node.children && node.children.length > 0)
-        node.children.forEach((child) =>
-          getLeaves(lookUp(dbIdToGraphNode, child, 'the graph node'), leaves)
-        );
-      else leaves.add(node);
-    };
-
     idToGraphNodes.forEach((node) => {
       if (node.children?.length) {
-        const leaves = new Set<Graph.Node>();
-        getLeaves(node, leaves);
-        node.leaves = [...leaves];
+        const { leaves, inner } = entitiesInside(node, (dbId) =>
+          lookUp(dbIdToGraphNode, dbId, 'the graph node')
+        );
+        node.leaves = leaves;
+        node.inner = inner;
       }
     });
 
