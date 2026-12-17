@@ -184,15 +184,14 @@ test.describe('a disease pathway, and its comparison with the normal one', () =>
 
   // Each Compare says, on hover, what it does (#1459): the toolbar's tick, that
   // this is a disease variant, and what clicking it opens; the diagram's
-  // button, what it will show; a normal pathway's, why it is disabled.
+  // button, what it will show; a normal pathway's, what it offers, and why it
+  // is disabled where there is nothing to offer, to the keyboard as well.
   test('each Compare says on hover what it does', async ({ page }) => {
     // The one showing: the last fades out as the next appears.
     const tooltip = page.locator('.mat-mdc-tooltip.mat-mdc-tooltip-show');
+    const toolbarCompare = page.locator('.top-left').getByRole('button', { name: /Compare/ });
     await open(page, DISEASE);
-    await page
-      .locator('.top-left')
-      .getByRole('button', { name: /Compare/ })
-      .hover();
+    await toolbarCompare.hover();
     await expect(tooltip).toContainText(/disease variant of .+ open the normal pathway/);
     await compareButton(page).hover();
     await expect(tooltip).toContainText('Show the normal pathway beside the disease pathway');
@@ -202,9 +201,25 @@ test.describe('a disease pathway, and its comparison with the normal one', () =>
     await compareButton(page).hover();
     await expect(tooltip).toContainText('Show the disease pathway alone');
 
+    // The tick opens the normal pathway, whose Compare offers its variants.
+    await toolbarCompare.click();
+    await expect(page).not.toHaveURL(new RegExp(DISEASE));
+    await expect(toolbarCompare).toBeEnabled({ timeout: LOAD });
+    await toolbarCompare.hover();
+    await expect(tooltip).toContainText('Open a disease variant of this pathway');
+    await toolbarCompare.click();
+    await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await page.keyboard.press('Escape');
+
+    // Nothing to compare: disabled, and it still says why, on hover, and as
+    // the button's description, which a keyboard or screen reader reaches: it
+    // stays focusable (disabledInteractive).
     await open(page, NORMAL);
-    await page.locator('.top-left .compare-tip').hover();
-    await expect(tooltip).toContainText('no disease variant');
+    await expect(toolbarCompare).toHaveAttribute('aria-disabled', 'true');
+    await expect(toolbarCompare).not.toHaveAttribute('tabindex', '-1');
+    await toolbarCompare.hover();
+    await expect(tooltip).toContainText('No disease variant of this pathway has a diagram');
+    await expect(toolbarCompare).toHaveAccessibleDescription(/No disease variant of this pathway/);
   });
 
   test('a pathway switched to mid-comparison opens uncompared', async ({ page }) => {

@@ -496,7 +496,10 @@ export class InteractorService {
       const acc = textData(entity, 'acc');
       if (
         acc !== undefined &&
-        (schemaClass === 'EntityWithAccessionedSequence' || schemaClass === 'SimpleEntity')
+        (schemaClass === 'EntityWithAccessionedSequence' ||
+          schemaClass === 'SimpleEntity' ||
+          // A polymer or homomer complex, by its one molecule's accession (#1458).
+          entity.data('accFromUnit') === true)
       ) {
         result.push(acc);
       }
