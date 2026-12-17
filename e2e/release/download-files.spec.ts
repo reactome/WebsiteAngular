@@ -83,6 +83,27 @@ test.describe('Download catalogue', () => {
     }
   );
 
+  // A pathway's GO-CAM model (spec 039): the Pathway Browser's Download tab links
+  // /download/current/gocam/<stId>.ttl for a pathway in an approved branch. The
+  // tab offers it only when that address answers, so a missing folder hides the
+  // option rather than failing anything; this says the release published it, and
+  // that what is there is the pathway's model as Turtle: the model names itself
+  // an ontology under the pathway's id, as the release step writes it.
+  test("a pathway's GO-CAM model is published, as Turtle", async ({ request }) => {
+    const served = await servedRelease(request);
+    test.skip(Number(served) < 99, `release ${served} has no GO-CAM models: they start at 99`);
+    const stId = 'R-HSA-70171'; // Glycolysis, under Metabolism, the approved branch
+    const path = `/download/current/gocam/${stId}.ttl`;
+    const answer = await request.get(path);
+    expect(answer.status(), path).toBe(200);
+    expect(answer.headers()['content-type'], path).toContain('text/turtle');
+    expect(await answer.text(), `${path} is the model of ${stId}`).toMatch(
+      new RegExp(
+        `<http://model\\.geneontology\\.org/${stId}>\\s+a\\s+<http://www\\.w3\\.org/2002/07/owl#Ontology>`
+      )
+    );
+  });
+
   test('every file it offers is really there', async ({ page, request }) => {
     // The files are external; if the bucket cannot be reached at all, that says
     // nothing about this build.
