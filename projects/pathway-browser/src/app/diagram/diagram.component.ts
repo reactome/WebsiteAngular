@@ -1368,9 +1368,12 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     const includeContainers = typeof tokens === 'string' && isReferenceEntityStId(tokens);
     const selected = this.getElements([tokens], cy, includeContainers);
     if (selected.empty() && typeof tokens === 'string') {
+      // Read untracked: the selecting effect calls this, and must not run
+      // again for the next pathway on the diagram still drawn.
+      const diagram = untracked(this.pathwayId);
       // The diagram's own pathway, a search result too, is the whole diagram.
-      if (cy === this.cy && tokens === this.pathwayId()) this.fitScreen();
-      else if (cy === this.cy) this.selectWhereDrawn(tokens);
+      if (cy === this.cy && tokens === diagram) this.fitScreen();
+      else if (cy === this.cy && diagram) this.selectWhereDrawn(diagram, tokens);
       return selected;
     }
     return this.selectElements(selected, cy);
@@ -1383,9 +1386,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
    * service; they are selected and shown, in every layer. Until then, and if
    * none is found, the view stays as it was.
    */
-  private selectWhereDrawn(token: string) {
-    const diagram = this.pathwayId();
-    if (!diagram) return;
+  private selectWhereDrawn(diagram: string, token: string) {
     this.whereDrawn = this.data
       .getDiagramFlagging(diagram, token)
       .pipe(
@@ -1393,7 +1394,9 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         takeUntilDestroyed(this.destroyRef)
       )
       .subscribe(({ matches }) => {
-        if (this.state.select() !== token || matches.length === 0) return;
+        // An answer for a selection or a diagram since left is dropped.
+        const left = this.state.select() !== token || this.pathwayId() !== diagram;
+        if (left || matches.length === 0) return;
         this.avoidSideEffect(() =>
           this.cys.forEach((cy) => this.selectElements(this.getElements(matches, cy), cy))
         );
