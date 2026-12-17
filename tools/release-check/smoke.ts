@@ -335,13 +335,21 @@ async function gsaCalls(): Promise<void> {
   });
   const delivered = isRecord(imported) ? imported['token'] : undefined;
   if (typeof delivered !== 'string') throw new Failed('the imported result gave no token');
-  // Read back as the site reads a result: a delivery the site cannot open is
-  // the failure readers see ("not available on this server", #1462).
+  await openAsTheSite(delivered);
+}
+
+/**
+ * A delivered result, opened as the site opens one: the site's request, not
+ * ReactomeGSA's, so with no user agent of its own and not one of the paths the
+ * automation rule exempts. A delivery the site cannot open is the failure
+ * readers see ("not available on this server", #1462).
+ */
+async function openAsTheSite(token: string): Promise<void> {
   const opened = await json(
-    `/AnalysisService/token/${encodeURIComponent(delivered)}?pageSize=1&page=1`
+    `/AnalysisService/token/${encodeURIComponent(token)}?pageSize=1&page=1`
   );
-  const openedSummary = isRecord(opened) ? opened['summary'] : undefined;
-  if (!isRecord(openedSummary)) throw new Failed('the imported result cannot be read back');
+  const summary = isRecord(opened) ? opened['summary'] : undefined;
+  if (!isRecord(summary)) throw new Failed('the imported result cannot be read back');
 }
 
 /** React-to-Me's guest app, which needs no account. */
