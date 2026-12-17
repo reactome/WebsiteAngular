@@ -21,13 +21,13 @@ import {
   PathwayBrowserNode,
   eventProjection,
   inDepthAttributes,
-  javaUrlDecode,
   locationsInPathwayBrowser,
   locationsQuery,
   parseHierarchy,
   pathwayBrowserJson,
 } from './pathways-events-endpoints.ts';
 import { databaseObjectTsv, needsIncoming } from './data-query-endpoints.ts';
+import { javaUrlDecode } from './java-text.ts';
 import { deepShare } from './answers.ts';
 import { participantJson, participantsFrom, physicalEntityJson } from './entities-endpoints.ts';
 import {

@@ -16,20 +16,22 @@ import {
   notFound,
   only,
   RawJson,
+  SERVICE_FAILED,
   unexpectedFailure,
 } from './answers.ts';
 import { analysisFigures, analysisSizes } from './analysis-sizes.ts';
 import type { AnalysisFigures } from './analysis-sizes.ts';
 import { settings } from './settings.ts';
 import type { EventsHierarchyNode } from '../../projects/contract/events-hierarchy.ts';
+import { asciiDigits, javaNumeric, javaTrim, javaUrlDecode, tomcatHeader } from './java-text.ts';
 import {
-  asciiDigits,
-  javaBase64Decode,
-  javaNumeric,
-  javaTrim,
-  javaUtf8,
-  tomcatHeader,
-} from './java-text.ts';
+  AnalysisServiceFailure,
+  TOKEN_REFUSED,
+  analysisServiceUnreachable,
+  noTokenPath,
+  tokenName,
+} from './analysis-token.ts';
+import type { TokenName } from './analysis-token.ts';
 import type { JsonWritten } from './answers.ts';
 import type { PathwayBrowserNode as LocationNode } from '../../projects/contract/locations.ts';
 import {
@@ -139,76 +141,6 @@ export function eventProjection(node: Props) {
     inferred: node['isInferred'] ?? false,
     inDisease: node['isInDisease'] ?? false,
   };
-}
-
-/**
- * java.net.URLDecoder.decode(s, "UTF-8"), which content-service applies to
- * /pathways/top's species on top of the servlet's own decoding: '+' is a
- * space, runs of %XX are bytes decoded as UTF-8 (javaUtf8), and a '%' with
- * fewer than two characters after it, or two that Integer.parseInt(…, 16)
- * refuses, throws Java's own message -- which Java answers as a 500.
- * parseInt takes a sign, so '%-1' is the "negative value" error and '%+F' is
- * 0x0F, as in Java; its digits are Character.digit's.
- */
-export function javaUrlDecode(text: string) {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    if (c === '+') {
-      out += ' ';
-      i += 1;
-    } else if (c === '%') {
-      const bytes: number[] = [];
-      while (i + 2 < text.length && text[i] === '%') {
-        bytes.push(javaHexByte(text.slice(i + 1, i + 3)));
-        i += 3;
-      }
-      if (i < text.length && text[i] === '%') {
-        throw new Error('URLDecoder: Incomplete trailing escape (%) pattern');
-      }
-      out += javaUtf8(Uint8Array.from(bytes));
-    } else {
-      out += c;
-      i += 1;
-    }
-  }
-  return out;
-}
-
-/** Integer.parseInt(two, 16) as URLDecoder uses it, with its messages. */
-function javaHexByte(two: string) {
-  const digit = (ch: string) => {
-    if (/^[0-9a-fA-F]$/.test(ch)) return parseInt(ch, 16);
-    const code = ch.charCodeAt(0);
-    // Fullwidth A-F and a-f, which Character.digit accepts.
-    if (code >= 0xff21 && code <= 0xff26) return code - 0xff21 + 10;
-    if (code >= 0xff41 && code <= 0xff46) return code - 0xff41 + 10;
-    if (javaNumeric(ch)) return Number(asciiDigits(ch));
-    return -1;
-  };
-  const refuse = (index: number) =>
-    new Error(
-      `URLDecoder: Illegal hex characters in escape (%) pattern - Error at index ${index} in: "${two}"`
-    );
-  let sign = 1;
-  let start = 0;
-  if (two[0] === '-' || two[0] === '+') {
-    sign = two[0] === '-' ? -1 : 1;
-    start = 1;
-  }
-  let value = 0;
-  for (let k = start; k < two.length; k += 1) {
-    // k is below the length.
-    const d = digit(two[k] as string);
-    if (d < 0) throw refuse(k);
-    value = value * 16 + d;
-  }
-  value *= sign;
-  if (value < 0) {
-    throw new Error('URLDecoder: Illegal hex characters in escape (%) pattern - negative value');
-  }
-  return value;
 }
 
 /**
@@ -1391,43 +1323,6 @@ function cachedHasHierarchy(dbId: number) {
   return known;
 }
 
-/**
- * analysis-core's Tokenizer.getName: the token URL-decoded until it no longer
- * changes, then Base64-decoded -- each step's failure Java's own message,
- * which the content service answers as a 500. The decoded token is what the
- * AnalysisService is asked with; the name is the result file's.
- */
-function tokenName(token: string) {
-  let aux = javaUrlDecode(token);
-  while (aux !== token) {
-    token = aux;
-    aux = javaUrlDecode(token);
-  }
-  const bytes = javaBase64Decode(aux);
-  // The AnalysisService is asked with the bytes' canonical spelling: Java's
-  // decoder ignores unused trailing bits, so `M/` opens what `Mw` opens.
-  return {
-    canonical: Buffer.from(bytes).toString('base64'),
-    name: new TextDecoder().decode(bytes),
-  };
-}
-
-/**
- * Tokenizer.shouldBeAlive, for a token the AnalysisService cannot be asked
- * about (its decoded form holds a '/'): whether its name starts with a date,
- * yyyyMMddHHmmss before an underscore, at most seven days ago. Read as fourteen
- * digits, which every token analysis-core makes is; SimpleDateFormat's lenient
- * reading of anything else is not followed.
- */
-function shouldBeAlive(name: string) {
-  if (!name.includes('_')) return false;
-  const date = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(name.split('_')[0] ?? '');
-  if (!date) return false;
-  const [, y, mo, d, h, mi, se] = date.map(Number) as number[];
-  const when = new Date(y as number, (mo as number) - 1, d, h, mi, se);
-  return Math.floor((Date.now() - when.getTime()) / 86_400_000) <= 7;
-}
-
 /** A pathway of the AnalysisService's /token answer, as it writes one. */
 interface StoredPathway {
   stId: string;
@@ -1436,7 +1331,14 @@ interface StoredPathway {
   reactions?: Record<string, unknown>;
 }
 
-class StoredResultFailure extends Error {}
+/** analysis-core's "Not Found" (404) or "Gone" (410) for a token, its message as Java's. */
+class StoredResultFailure extends Error {
+  readonly status: 404 | 410;
+  constructor(status: 404 | 410) {
+    super(status === 410 ? 'Gone' : 'Not Found');
+    this.status = status;
+  }
+}
 
 /**
  * The stored result's pathways, as the AnalysisService's /token gives them
@@ -1455,11 +1357,7 @@ type StoredResult = { interactors: boolean; pathways: Map<string, StoredPathway>
  * per token, resource and importableOnly: the Reacfoam asks again on each
  * switch of resource or interactors, and a large result is megabytes.
  */
-function storedPathways(
-  token: { canonical: string; name: string },
-  resource: string,
-  importableOnly: boolean
-) {
+function storedPathways(token: TokenName, resource: string, importableOnly: boolean) {
   const key = `${token.canonical} ${resource} ${String(importableOnly)}`;
   let found = storedResults.get(key);
   if (!found) {
@@ -1481,30 +1379,48 @@ function storedPathways(
  * the AnalysisService's own answer says which.
  */
 async function storedPathwaysOnce(
-  token: { canonical: string; name: string },
+  token: TokenName,
   resource: string,
   importableOnly: boolean
 ): Promise<StoredResult> {
-  // A name whose canonical spelling holds a '/' has no token path: Tokenizer's
-  // own rule decides. analysis-core never makes one.
-  if (token.canonical.includes('/'))
-    throw new StoredResultFailure(shouldBeAlive(token.name) ? 'Gone' : 'Not Found');
+  // An empty name, or one whose canonical spelling holds a '/', has no token
+  // path: Tokenizer's own rule decides. analysis-core never makes one.
+  const unaskable = noTokenPath(token);
+  if (unaskable) throw new StoredResultFailure(unaskable);
   const url =
     `${settings.analysisService()}/AnalysisService/token/${encodeURIComponent(token.canonical)}` +
     `?resource=${encodeURIComponent(resource)}&importableOnly=${String(importableOnly)}` +
     '&includeDisease=true';
-  const answer = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  // Its own failure -- timed out, not reached, any status but its answer
+  // about the token, an answer that cannot be read -- is a third party's.
+  let answer: Response;
+  try {
+    answer = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  } catch (caught) {
+    throw analysisServiceUnreachable(caught);
+  }
   if (answer.status === 404 || answer.status === 410) {
-    const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
-    if (body.code === 404) throw new StoredResultFailure('Not Found');
-    if (body.code === 410) throw new StoredResultFailure('Gone');
+    // A body that is not its envelope is not its answer about the token; one
+    // that times out is its failure.
+    const body = (await answer.json().catch((caught: unknown) => {
+      if (caught instanceof Error && caught.name === 'TimeoutError')
+        throw analysisServiceUnreachable(caught);
+      return {};
+    })) as { code?: unknown };
+    if (body.code === 404 || body.code === 410) throw new StoredResultFailure(body.code);
   }
   if (!answer.ok)
-    throw new Error(`the AnalysisService answered ${answer.status} for a stored result`);
-  const result = (await answer.json()) as {
-    summary: { interactors: boolean };
-    pathways: StoredPathway[];
-  };
+    throw new AnalysisServiceFailure(`The AnalysisService answered ${answer.status}`, 502);
+  let result: { summary?: { interactors?: unknown }; pathways?: StoredPathway[] };
+  try {
+    result = (await answer.json()) as typeof result;
+  } catch (caught) {
+    if (caught instanceof Error && caught.name === 'TimeoutError')
+      throw analysisServiceUnreachable(caught);
+    throw new AnalysisServiceFailure("The AnalysisService's answer cannot be read", 502);
+  }
+  if (typeof result.summary?.interactors !== 'boolean' || !Array.isArray(result.pathways))
+    throw new AnalysisServiceFailure("The AnalysisService's answer cannot be read", 502);
   return {
     interactors: result.summary.interactors,
     pathways: new Map(result.pathways.map((pathway) => [pathway.stId, pathway])),
@@ -1609,7 +1525,7 @@ type Overlay = { llp: boolean; entities?: RawJson; reactions?: RawJson };
  * resources' curated found.
  */
 async function overlays(
-  token: { canonical: string; name: string },
+  token: TokenName,
   figures: AnalysisFigures,
   {
     resource,
@@ -1981,17 +1897,19 @@ async function eventsHierarchy(request: Request) {
   if (tokens.length === 0)
     return { status: 200, serialised: built.json, type: 'application/json', headers };
 
-  // URLDecoder's and Base64's failures, then the stored result's "Not Found"
-  // and "Gone": Java's 500, naming them.
-  const refused = (message: string) => ({
-    ...javaError(request, 500, 'INTERNAL_SERVER_ERROR', message),
+  // URLDecoder's and Base64's failures (400), then the stored result's "Not
+  // Found" (404) and "Gone" (410), named as Java names them -- where Java
+  // answers 500 for each (decided 17 Dec 2026, declared) -- and the
+  // AnalysisService's own failure, a 502 or 504.
+  const refused = (status: number, reason: string, message: string) => ({
+    ...javaError(request, status, reason, message),
     headers,
   });
   let token;
   try {
     token = tokenName(tokens.join(','));
   } catch (error) {
-    return refused((error as Error).message);
+    return refused(400, TOKEN_REFUSED[400], (error as Error).message);
   }
   let overlay;
   try {
@@ -2001,7 +1919,10 @@ async function eventsHierarchy(request: Request) {
       importableOnly: importableOnly.value ?? false,
     });
   } catch (error) {
-    if (error instanceof StoredResultFailure) return refused(error.message);
+    if (error instanceof StoredResultFailure)
+      return refused(error.status, TOKEN_REFUSED[error.status], error.message);
+    if (error instanceof AnalysisServiceFailure)
+      return refused(error.status, SERVICE_FAILED[error.status], error.message);
     throw error;
   }
   return {
