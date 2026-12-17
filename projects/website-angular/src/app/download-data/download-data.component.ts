@@ -1,13 +1,22 @@
 import { PageHeaderComponent } from '../reactome-components/page-header/page-header.component';
 import { RouterLink } from '@angular/router';
-import { computed, Component, OnInit, inject, signal, PLATFORM_ID, OnDestroy } from '@angular/core';
+import {
+  computed,
+  Component,
+  OnInit,
+  inject,
+  signal,
+  PLATFORM_ID,
+  OnDestroy,
+  effect,
+} from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
 import { PageLayoutComponent } from '../page-layout/page-layout.component';
 import { StatsService } from '../../services/stats.service';
 import { APP_CONFIG } from '../../config/config';
 import { IS_CURATOR } from 'projects/pathway-browser/src/environments/environment';
 import {
-  TOC_ITEMS,
+  contentsFor,
   SERVICE_CARDS,
   GRAPH_DB_DOWNLOADS,
   MYSQL_DOWNLOADS,
@@ -63,7 +72,7 @@ export class DownloadDataComponent implements OnInit, OnDestroy {
   readonly baseUrl = APP_CONFIG.downloadUrl;
 
   // Data
-  readonly tocItems = TOC_ITEMS;
+  readonly tocItems = computed(() => contentsFor(this.version()));
   readonly serviceCards = SERVICE_CARDS;
   readonly graphDbDownloads = GRAPH_DB_DOWNLOADS;
   readonly mysqlDownloads = MYSQL_DOWNLOADS;
@@ -154,14 +163,29 @@ export class DownloadDataComponent implements OnInit, OnDestroy {
       { rootMargin: '-80px 0px -60% 0px', threshold: 0 }
     );
     this.observer = observer;
+    this.sectionObserver.set(observer);
+  }
 
-    // Defer to allow template to render
-    setTimeout(() => {
-      for (const item of this.tocItems) {
-        const el = document.getElementById(item.id);
-        if (el) observer.observe(el);
-      }
-    }, 100);
+  private readonly sectionObserver = signal<IntersectionObserver | undefined>(undefined);
+
+  /**
+   * Watches each section in the contents, again whenever the contents change:
+   * the GO-CAM section appears only once the release is known, which can be
+   * after the page first draws. Observing a section twice is harmless.
+   */
+  constructor() {
+    effect(() => {
+      const observer = this.sectionObserver();
+      const ids = this.tocItems().map((item) => item.id);
+      if (!observer) return;
+      // Defer to allow the template to render
+      setTimeout(() => {
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          if (el) observer.observe(el);
+        }
+      }, 100);
+    });
   }
 
   ngOnDestroy(): void {
