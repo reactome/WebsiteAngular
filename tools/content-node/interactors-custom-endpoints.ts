@@ -86,8 +86,9 @@
  *   the service's address followed by the accession as URLEncoder encodes it
  *   (no `interactor/`), fetched by user-address-fetch (the bounds node adds
  *   to an address a visitor gave), read, clustered and scored with the
- *   generic client, as a registry resource's details are (on a worker past
- *   the read's first few, custom-interactors-worker); the first failure
+ *   generic client, as a registry resource's details are, and written as
+ *   the answer's entities, all on one worker for the read
+ *   (custom-interactors-worker); the first failure
  *   fails the answer, "Error querying your PSICQUIC Resource: " followed by
  *   Java's exception. A complete answer is kept by the PSICQUIC cache, keyed
  *   by the service's address.
@@ -138,10 +139,13 @@
  *   registration's never) is read on a worker, one at a time, past its
  *   heap or time the 503;
  * - a custom service's answer is read no further than
- *   CUSTOM_PSICQUIC_MAX_BYTES (`too large`, the 502); a read's answers past
- *   its first SERVICE_APART bytes are read, clustered and scored on one
- *   worker for the read, past its heap or time `too large` (502), past those
- *   waiting for one `too busy` (503);
+ *   CUSTOM_PSICQUIC_MAX_BYTES (`too large`, the 502), and a read's answer
+ *   no larger than CUSTOM_PSICQUIC_READ_MAX_BYTES (the same); every answer
+ *   is read, clustered, scored and written on one worker for the read, past
+ *   its heap or time `too large` (502), past those waiting for one, or past
+ *   the bytes of answers fetched or waiting (answersHeld), `too busy` (503),
+ *   and its wait and time within the read's CUSTOM_PSICQUIC_REQUEST_MS
+ *   (`timed out`, 504);
  * - CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT reads of custom PSICQUIC
  *   tokens under way at once from one client (as uploads are counted), then
  *   the 429 with Retry-After. Accessions are not counted: Java takes any
@@ -165,7 +169,7 @@ import {
   plainTextProblem,
   unreadableCharset,
 } from './body.ts';
-import { CUSTOM, pairsAnswer } from './custom-interactors-pairs.ts';
+import { pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal } from './custom-interactors-parse.ts';
 import {
   StoreRefusal,
@@ -184,12 +188,13 @@ import {
   handedOver,
   readTokenApart,
   ServiceReader,
+  ServiceTimedOut,
   storeUploadApart,
   workerLimits,
 } from './custom-interactors-worker.ts';
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
 import { hashSetOf, javaUtf8 } from './java-text.ts';
-import { type AnswerInteraction, JavaAnswerFailure, detailsJson } from './psicquic-answer.ts';
+import { JavaAnswerFailure, entitiesJson } from './psicquic-answer.ts';
 import { type Made, cacheKey, cachedAnswer } from './psicquic-cache.ts';
 import { JavaNumberFormat } from './psicquic-clients.ts';
 import { PsicquicFailure, enterLane, javaUrlEncode } from './psicquic-fetch.ts';
@@ -327,16 +332,17 @@ async function customMitab(address: string, bounds: Bounds): Promise<Buffer> {
 }
 
 /**
- * A custom service's answer for one accession read, clustered and scored
- * (ServiceReader: on the read's worker past its first few), or the failure
- * Java's would be: MITAB psimitab cannot read and Java's exceptions on the
- * data the service's (502); node's own bounds on the worker told as a
- * fetch's are, `too large` (502) past its heap or time, `too busy` (503)
- * past those waiting for one, and the visitor gone.
+ * A custom service's answer for one accession read, clustered, scored and
+ * written on the read's worker (ServiceReader): its entity's JSON, or the
+ * failure Java's would be. MITAB psimitab cannot read and Java's exceptions
+ * on the data are the service's (502); node's own bounds on the worker are
+ * told as a fetch's are: `too large` (502) past its heap or time, `too
+ * busy` (503) past those waiting for one, `timed out` (504) past the read's
+ * end, and the visitor gone.
  */
-async function customDetails(reader: ServiceReader, accession: string, content: Buffer) {
+async function customEntity(reader: ServiceReader, accession: string, content: Buffer) {
   try {
-    return await reader.details(accession, content);
+    return await reader.entity(accession, content);
   } catch (caught) {
     if (caught instanceof MitabError) {
       if (caught.kind === 'blank') throw new MalformedAnswer(caught.message);
@@ -347,29 +353,74 @@ async function customDetails(reader: ServiceReader, accession: string, content: 
     }
     if (caught instanceof VisitorGone)
       throw new CustomPsicquicFailure(REFUSAL_REASONS.cancelled, null);
+    if (caught instanceof ServiceTimedOut)
+      throw new CustomPsicquicFailure(REFUSAL_REASONS['timed out'], 504);
     if (caught instanceof StoreRefusal)
       throw caught.status === 413
         ? new CustomPsicquicFailure(REFUSAL_REASONS['too large'], 502, { cause: caught })
         : new CustomPsicquicFailure(TOO_BUSY, 503, { cause: caught });
-    if (caught instanceof JavaNumberFormat || caught instanceof JavaAnswerFailure)
-      throw malformed(caught);
+    if (caught instanceof JavaNumberFormat) throw malformed(caught);
     throw caught;
   }
 }
 
 /**
+ * The bytes custom PSICQUIC answers may hold on this thread at once, as a
+ * number of the largest (CUSTOM_PSICQUIC_MAX_BYTES each): each counted at
+ * the largest from before its fetch until its read's worker has answered
+ * for it, so that fetches under way to many services, and answers waiting
+ * for a worker, stay within 128 MiB. Past it, `too busy` (503). Smaller in
+ * the spec.
+ */
+export const answersHeld = { largest: 8 };
+const held = { bytes: 0 };
+
+/** Room for one answer, and what gives it back; none left, `too busy`. */
+function holdAnswer(): () => void {
+  const largest = settings.customPsicquicMaxBytes();
+  if (held.bytes + largest > answersHeld.largest * largest)
+    throw new CustomPsicquicFailure(TOO_BUSY, 503);
+  held.bytes += largest;
+  return () => {
+    held.bytes -= largest;
+  };
+}
+
+/** The bytes custom PSICQUIC answers hold now: for the spec, which shows each is let go. */
+export const answersHeldNow = () => held.bytes;
+
+/**
  * InteractionClusterImpl.getInteractionFromCustomPsicquic: each accession in
- * turn, its details as a registry resource's, with the generic client.
+ * turn, its details as a registry resource's, with the generic client,
+ * written as the answer's entities (ids counted across them) on the read's
+ * worker, which is asked for as the read begins. Past
+ * CUSTOM_PSICQUIC_READ_MAX_BYTES of entities, `too large` (502). Java's
+ * writer's failure, met only once every accession has been read, is the
+ * service's MalformedAnswer.
  */
 async function customPsicquic(url: string, accessions: string[], bounds: Bounds) {
-  const answered: [string, AnswerInteraction[]][] = [];
-  const reader = new ServiceReader(bounds.gone);
+  const written: string[] = [];
+  let size = 0;
+  const reader = new ServiceReader(bounds.gone, bounds.ends);
   try {
     for (const accession of accessions) {
-      const content = await customMitab(`${url}${javaUrlEncode(accession)}`, bounds);
-      answered.push([accession, await customDetails(reader, accession, content)]);
+      const release = holdAnswer();
+      try {
+        const content = await customMitab(`${url}${javaUrlEncode(accession)}`, bounds);
+        const entity = await customEntity(reader, accession, content);
+        if (entity === '') continue;
+        size += entity.length;
+        if (size > settings.customPsicquicReadMaxBytes())
+          throw new CustomPsicquicFailure(REFUSAL_REASONS['too large'], 502);
+        written.push(entity);
+      } finally {
+        release();
+      }
     }
-    return answered;
+    onServiceData(() => {
+      reader.written();
+    });
+    return entitiesJson('', written);
   } finally {
     reader.close();
   }
@@ -479,11 +530,10 @@ async function tokenAnswer(
       gone,
       async (stop) => {
         const bounds = { gone: stop, ends: Date.now() + settings.customPsicquicRequestMs() };
-        const entities = await customPsicquic(stored.url, accessions, bounds);
-        return { body: onServiceData(() => detailsJson('', entities, CUSTOM)), complete: true };
+        return { body: await customPsicquic(stored.url, accessions, bounds), complete: true };
       }
     );
-    return detailsJson(token, []).slice(0, -1) + body.slice(NO_RESOURCE.length);
+    return entitiesJson(token, []).slice(0, -1) + body.slice(NO_RESOURCE.length);
   } finally {
     leave();
   }

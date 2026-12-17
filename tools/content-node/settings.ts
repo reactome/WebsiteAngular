@@ -81,6 +81,14 @@ export const settings = {
    */
   customPsicquicMaxBytes: (): number =>
     positiveInteger('CUSTOM_PSICQUIC_MAX_BYTES', 16 * 1024 ** 2),
+  /**
+   * The largest answer one read of a custom PSICQUIC token may write, its
+   * accessions' entities together: 32 MiB. The largest entity of a real
+   * answer measured is 89 KB (BioGRID's P04637), so this is some 370 of the
+   * largest; 25 crafted accessions made 151 MB, 6.4 s to write.
+   */
+  customPsicquicReadMaxBytes: (): number =>
+    positiveInteger('CUSTOM_PSICQUIC_READ_MAX_BYTES', 32 * 1024 ** 2),
   /** Reads of custom PSICQUIC tokens under way at once from one client: past it, the 429. */
   customPsicquicReadsAtOncePerClient: (): number =>
     positiveInteger('CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT', 2),

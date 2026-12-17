@@ -79,7 +79,12 @@ const BESIDES = { upload: 800, read: 500, service: 100 };
  * uploads' bodies waiting for a worker. T023's third review measured its
  * peak, four 50 MB forms waiting at once, at 0.94 to 1.03 GiB resident
  * (the measuring client's own copy of the form among it): half a GiB more
- * for what it holds besides.
+ * for what it holds besides. Custom PSICQUIC reads add at most 128 MiB of
+ * answers fetched or waiting for a worker (answersHeld, 8 of 16 MiB) and,
+ * for each of the two reads with a worker, its entities up to
+ * CUSTOM_PSICQUIC_READ_MAX_BYTES (32 MiB) and the answer joined from them,
+ * as UTF-16 at worst (128 MiB each): some 400 MiB, inside that half GiB
+ * with the uploads' peak below 1.1 GiB.
  */
 const MAIN_HEADROOM = 1536;
 

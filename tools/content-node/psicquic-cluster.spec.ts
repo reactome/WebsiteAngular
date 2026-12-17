@@ -137,4 +137,62 @@ describe('clusterInteractions, as micluster 1.7.14 clusters for the Java service
       ['omega', ['O1']],
     ]);
   });
+
+  describe('in time that grows with the answer, not its square (the review of 17 Dec 2026)', () => {
+    /** A BioGRID-like line between `a` and `b`, with these publications. */
+    const line = (a: string, b: string, publications: string) =>
+      [
+        `uniprotkb:${a}`,
+        `uniprotkb:${b}`,
+        '-',
+        '-',
+        '-',
+        '-',
+        'psi-mi:"MI:0018"(two hybrid)',
+        '-',
+        publications,
+        'taxid:9606',
+        'taxid:9606',
+        'psi-mi:"MI:0915"(physical association)',
+        'psi-mi:"MI:0469"(IntAct)',
+        `intact:EBI-${a}${b}`,
+        'intact-miscore:0.5',
+      ].join('\t');
+    const timed = (text: string) => {
+      const lines = readMitab(text);
+      const started = performance.now();
+      const clusters = clusterInteractions(lines, DATABASES['biogrid']);
+      return { clusters, ms: performance.now() - started };
+    };
+
+    it('keeps each of a line’s 30,000 publications once, in order, without a scan for each', () => {
+      const publications = Array.from({ length: 30_000 }, (_, i) => `pubmed:${String(i % 29_999)}`);
+      const { clusters, ms } = timed(`${line('P04637', 'Q00001', publications.join('|'))}\n`);
+      expect(clusters[0]?.publications.map((p) => p.identifier)).toEqual(
+        publications.slice(0, 29_999).map((p) => p.slice('pubmed:'.length))
+      );
+      expect(ms).toBeLessThan(500);
+    });
+
+    it('clusters 20,000 lines of one pair without a scan for each', () => {
+      const pair = Array.from({ length: 20_000 }, (_, i) =>
+        line('P04637', 'Q00001', `pubmed:${String(i)}`)
+      );
+      const { clusters, ms } = timed(`${pair.join('\n')}\n`);
+      expect(clusters).toHaveLength(1);
+      expect(clusters[0]?.distinctPublications.size).toBe(20_000);
+      // 0.6 s; 17 s when each publication was looked for in every one before it.
+      expect(ms).toBeLessThan(4_000);
+    });
+
+    it('clusters lines of 60,000 partners without a scan for each', () => {
+      const partners = Array.from({ length: 60_000 }, (_, i) =>
+        line('P04637', `Q${String(i).padStart(5, '0')}`, `pubmed:${String(i)}`)
+      );
+      const { clusters, ms } = timed(`${partners.join('\n')}\n`);
+      expect(clusters).toHaveLength(60_000);
+      // Each line's partner was looked for among all of P04637's clusters before.
+      expect(ms).toBeLessThan(5_000);
+    });
+  });
 });
