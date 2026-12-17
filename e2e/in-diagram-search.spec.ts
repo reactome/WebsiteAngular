@@ -138,3 +138,75 @@ test.describe('A diagram search result with no box of its own', () => {
     expect(settled?.zoom).toBeLessThanOrEqual(1.5 + 1e-6);
   });
 });
+
+/** What the diagram has selected, whether all of it is on screen, and the zoom. */
+function diagramView(page: import('@playwright/test').Page) {
+  return page.evaluate(() => {
+    const cy = (document.querySelector('#cytoscape') as CytoscapeHost | null)?._cyreg?.cy;
+    if (!cy) return null;
+    const selected = cy.$(':selected');
+    const box = selected.boundingBox({});
+    const extent = cy.extent();
+    return {
+      selected: [...new Set(selected.map((element) => element.data('graph.stId') as string))]
+        .filter(Boolean)
+        .sort(),
+      zoom: cy.zoom(),
+      onScreen:
+        selected.nonempty() &&
+        box.x1 >= extent.x1 &&
+        box.x2 <= extent.x2 &&
+        box.y1 >= extent.y1 &&
+        box.y2 <= extent.y2,
+    };
+  });
+}
+
+// The curators' report (#1445): search ATG12 in Macroautophagy, choose one
+// result, then another -- the second must come into view, wherever it is and
+// whatever it is, without leaving the diagram the list searched.
+test.describe('Choosing one diagram search result after another (#1445)', () => {
+  test.describe.configure({ timeout: 3 * 60 * 1000 });
+
+  test('brings each into view in turn', async ({ page }) => {
+    const MACROAUTOPHAGY = 'R-HSA-1632852';
+    await page.goto(`/PathwayBrowser/${MACROAUTOPHAGY}`);
+    await page.waitForSelector('#cytoscape canvas', { timeout: 90_000 });
+    await page.locator('cr-search input').first().fill('ATG12');
+    await page.locator('cr-search .search-icon').first().click();
+    const rows = page.locator('cr-search .result-row');
+    await expect(rows.first()).toBeVisible({ timeout: 60_000 });
+
+    // Each result by its name in the list, and what stands for it in the
+    // diagram (release 98): far apart, a reaction, one drawn only inside the
+    // "Selective autophagy" box, and the protein's many boxes.
+    const steps = [
+      { name: 'ATG12:ATG7 dimer', shows: ['R-HSA-9020617'] },
+      { name: 'ATG12:ATG5:ATG16L2', shows: ['R-HSA-9936621'] },
+      { name: 'ATG12:ATG7 dimer', shows: ['R-HSA-9020617'] },
+      { name: 'ATG10 transfers ATG12 from ATG10 to ATG5', shows: ['R-HSA-5683588'] },
+      { name: 'ATG5:ATG12', shows: ['R-HSA-9663891'] },
+      { name: 'ATG12', shows: ['R-HSA-9020617', 'R-HSA-9936621'] },
+    ];
+    let previous: string[] = [];
+    for (const step of steps) {
+      // Clicking the chosen row again would unselect it: choose another first.
+      const row = rows.filter({ has: page.getByText(step.name, { exact: true }) }).first();
+      await row.click();
+      await expect
+        .poll(async () => (await diagramView(page))?.selected, { timeout: 30_000 })
+        .toEqual(expect.arrayContaining(step.shows));
+      // Once the move has settled.
+      await page.waitForTimeout(1500);
+      const view = await diagramView(page);
+      expect(view?.onScreen, `${step.name} is on screen after ${previous.join(', ')}`).toBe(true);
+      expect(view?.zoom, `${step.name} is shown no nearer than 1.5`).toBeLessThanOrEqual(
+        1.5 + 1e-6
+      );
+      expect(new URL(page.url()).pathname, 'still the diagram searched').toBe(
+        `/PathwayBrowser/${MACROAUTOPHAGY}`
+      );
+      previous = step.shows;
+    }
+  });
+});

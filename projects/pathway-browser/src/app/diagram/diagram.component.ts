@@ -1368,7 +1368,9 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     const includeContainers = typeof tokens === 'string' && isReferenceEntityStId(tokens);
     const selected = this.getElements([tokens], cy, includeContainers);
     if (selected.empty() && typeof tokens === 'string') {
-      if (cy === this.cy) this.selectWhereDrawn(tokens);
+      // The diagram's own pathway, a search result too, is the whole diagram.
+      if (cy === this.cy && tokens === this.pathwayId()) this.fitScreen();
+      else if (cy === this.cy) this.selectWhereDrawn(tokens);
       return selected;
     }
     return this.selectElements(selected, cy);
