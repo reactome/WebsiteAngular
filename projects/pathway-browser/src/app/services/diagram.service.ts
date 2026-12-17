@@ -11,6 +11,7 @@ import {
   Rectangle,
 } from '../model/diagram.model';
 import type * as Graph from '../model/graph.model';
+import { graphNodeByDiagramId, unitAccession } from './graph-node-by-diagram-id';
 import { Style, Types } from 'ngx-reactome-cytoscape-style';
 import legend from '../../assets/json/legend.json';
 import { absoluteToRelative, equal, isFinitePoint, RelativePosition } from './edge-geometry';
@@ -364,19 +365,7 @@ export class DiagramService {
     const dbIdToGraphNode = new Map<number, Graph.Node>(
       graph.nodes.map((node) => [node.dbId, node])
     );
-    // A node not drawn in this diagram has no diagramIds.
-    const mappingList = graph.nodes.flatMap((node): [number, Graph.Node][] => {
-      const ids = node.diagramIds ?? [];
-      const [onlyChild] = node.children ?? [];
-      if (node.children?.length === 1 && onlyChild !== undefined && ids.length !== 1) {
-        // Consider homomer complex like their constituents for interactors
-        const child = dbIdToGraphNode.get(onlyChild);
-        return child ? ids.map((id) => [id, child]) : [];
-      }
-      return ids.map((id) => [id, node]);
-    });
-
-    const idToGraphNodes = new Map([...mappingList]);
+    const idToGraphNodes = graphNodeByDiagramId(graph.nodes);
     const idToGraphEdges = new Map(graph.edges.map((edge) => [edge.dbId, edge]));
 
     idToGraphNodes.forEach((node) => {
@@ -573,7 +562,9 @@ export class DiagramService {
           item.id,
           '. Potential reason could be a wrong normal pathway for a disease'
         );
-      const preferredId = unitId || graphData?.identifier;
+      // A polymer's or a homomer's own molecule, for its interactors (#1458).
+      const unitAcc = unitAccession(graphData, dbIdToGraphNode);
+      const preferredId = unitId || unitAcc || graphData?.identifier;
       // Optional, not asserted. The line above says this node may have no graph
       // entry, and asserting it here threw for the whole build rather than for
       // the one node -- so any diagram with a single unmatched node drew nothing
@@ -600,6 +591,9 @@ export class DiagramService {
             width: width,
             graph: graphData,
             acc: preferredId,
+            // Its accession is its one molecule's, asked for its interactors as
+            // a protein's is (InteractorService.getIdentifiersFromGraph).
+            accFromUnit: unitAcc !== undefined || unitId !== undefined,
             html,
             chebiStructure,
             isFadeOut,
