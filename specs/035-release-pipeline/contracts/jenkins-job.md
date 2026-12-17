@@ -131,7 +131,7 @@ Parameter: `RELEASE`. Stages, in order:
 2. **What the site serves**: the commit, the images' digests and labels, the local images'
    IDs and the release, read from the release server's site (research R23); refused unless
    the site reports `RELEASE`.
-3. **Smoke**: `release-checks.sh smoke` against the release server's own site, its name at
+3. **Smoke**: `release-checks.sh smoke` (`TARGET=release-server`) against the release server's own site, its name at
    the loopback address, with host networking, `SITE_TRUST=public`.
 4. **Suite**: `release-checks.sh suite`, every release check but the external-link report.
 5. **External links**: that report alone, under `catchError` (unstable at worst).
@@ -150,7 +150,7 @@ A failed smoke, suite or build-output check fails the run, the record saying so.
    unattended (production needs no release tag yet, research R24).
 3. **First pause**: `input`, the approvers' user IDs only, `PAUSE_HOURS` (24); reminds the
    approver of the release tag.
-4. **dev**: `switch`; `release-checks.sh smoke` (`SITE_TRUST=cloudflare-origin`); the middle
+4. **dev**: `switch`; `release-checks.sh smoke` (`TARGET=dev`, `SITE_TRUST=cloudflare-origin`); the middle
    set (`release-checks.sh middle`) and its record. A failure ends the run.
 5. **Second pause**: as the first, naming dev's results.
 6. **Release tag**: `check-release-tag.sh`, as today.

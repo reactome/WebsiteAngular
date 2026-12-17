@@ -241,6 +241,10 @@ function problems(text: string, contract: string): string[] {
       if (!/credentialsId: 'release-dev-site'/.test(stage.body))
         out.push("dev checks are not of dev's site");
       if (/release-production/.test(stage.body)) out.push('dev checks name production');
+      // smoke.ts's checks differ by server (ReactomeGSA's calls are dev's alone),
+      // and release-checks.sh has no default for which.
+      if (!/'TARGET="dev" WORK="[^"]*" deploy\/release\/release-checks\.sh smoke /.test(stage.body))
+        out.push("dev's smoke tests are not run as dev's (TARGET)");
       if (sends.length) out.push('dev checks send a step to a server');
       // The gate: smoke and the suite outside any catchError; the external-link
       // report alone inside one that marks the run unstable, never failed.
@@ -572,6 +576,19 @@ describe('the check itself', () => {
     expect(problems(extra, contract).some((p) => p.startsWith('parameters '))).toBe(true);
   });
 
+  it("refuses dev's smoke tests run without naming dev", () => {
+    const smoke = 'deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"';
+    for (const target of ['', 'TARGET="production" ']) {
+      const planted = swap(
+        `sh 'TARGET="dev" WORK="$WORKSPACE/release-run/dev" ${smoke}'`,
+        `sh '${target}WORK="$WORKSPACE/release-run/dev" ${smoke}'`
+      );
+      expect(problems(planted, contract), target).toContain(
+        "dev's smoke tests are not run as dev's (TARGET)"
+      );
+    }
+  });
+
   it('refuses the external-link report in the gating invocation, or the suite caught', () => {
     const external =
       '          catchError(buildResult: \'UNSTABLE\', stageResult: \'UNSTABLE\', catchInterruptions: false) {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"\'\n          }\n';
@@ -590,12 +607,12 @@ describe('the check itself', () => {
       problems(interrupted, contract).some((p) => p.startsWith('a catchError that is not unstable'))
     ).toBe(true);
     const warned = swap(
-      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n',
-      '          warnError(\'smoke\') {\n            sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n          }\n'
+      '          sh \'TARGET="dev" WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n',
+      '          warnError(\'smoke\') {\n            sh \'TARGET="dev" WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n          }\n'
     );
     expect(problems(warned, contract)).toContain('a failure let through: warnError');
     const smoke =
-      '          sh \'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n';
+      '          sh \'TARGET="dev" WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"\'\n';
     for (const [form, wrapped] of [
       ['try', `          script { try {\n  ${smoke}          } catch (e) {} }\n`],
       ['unstable', `${smoke}          script { unstable('x') }\n`],
