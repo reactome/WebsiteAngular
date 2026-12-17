@@ -9,6 +9,7 @@ import {
   linkedSignal,
   output,
   signal,
+  untracked,
   viewChild,
   WritableSignal,
 } from '@angular/core';
@@ -179,9 +180,15 @@ export class SearchComponent {
       inactive.active = false;
     });
     effect(() => {
+      // A result found in all pathways, drawn in one pathway alone, opens it.
+      // One found in the current pathway is shown in this diagram, even where
+      // it is drawn only inside a sub-pathway's box: opening the one pathway
+      // that draws it on its own left the diagram the list was searching
+      // (#1445). Its pathways are still listed, to open by choice.
       const pathways = this.selectedResultPathwaysStable();
       const only = pathways.length === 1 ? pathways[0] : undefined;
-      if (only) this.selectAndSetPathway(only.stId);
+      if (only && untracked(this.currentScopeName) === 'global')
+        this.selectAndSetPathway(only.stId);
     });
 
     effect(() => {

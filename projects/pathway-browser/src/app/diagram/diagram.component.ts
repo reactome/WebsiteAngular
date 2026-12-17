@@ -77,7 +77,9 @@ import { FlagBannerComponent } from './flag-banner/flag-banner.component';
 import { FitButtonComponent } from './fit-button/fit-button.component';
 import { TouchHintComponent } from './touch-hint/touch-hint.component';
 import { nodeExpression } from './node-expression';
+import { containersByEntity, selectionView } from './selection';
 import {
+  graphInside,
   graphLeaves,
   interactorAccessions,
   isGraphNode,
@@ -692,7 +694,8 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
   cys: cytoscape.Core[] = [];
   reactomeStyles: Style[] = [];
 
-  leafIdToParentIds = new Map<string, string[]>();
+  /** The boxes each entity drawn inside others is in, by its id: see containersByEntity. */
+  containers = new Map<string, string[]>();
 
   readonly hovering = signal(false);
   selecting = false; // Avoid zooming in diagram when selection came from in diagram
@@ -1045,20 +1048,12 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         }
         style.bindToCytoscape(cy);
 
-        this.leafIdToParentIds.clear();
-        cy.nodes().forEach((node) => {
-          const stId = textData(node, 'graph.stId');
-          graphLeaves(node)?.forEach((leaf) => {
-            let parents = this.leafIdToParentIds.get(leaf.stId);
-            if (!parents) {
-              parents = [];
-              this.leafIdToParentIds.set(leaf.stId, parents);
-            }
-            if (leaf.standardIdentifier && !this.leafIdToParentIds.has(leaf.standardIdentifier))
-              this.leafIdToParentIds.set(leaf.standardIdentifier, parents);
-            if (stId !== undefined) parents.push(stId);
-          });
-        });
+        this.containers = containersByEntity(
+          cy.nodes().map((node) => ({
+            stId: textData(node, 'graph.stId'),
+            inside: graphInside(node),
+          }))
+        );
 
         cy.on('zoom', () => this.controlZoom.set(this.zoomToControlTransform(cy.zoom())));
 
@@ -1314,7 +1309,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         if (token.startsWith('R-')) {
           let tokenElements = cy.collection(`[graph.stId="${token}"]`);
           // Load children
-          const parents = this.leafIdToParentIds.get(token);
+          const parents = this.containers.get(token);
           if ((includeContainers || tokenElements.length === 0) && parents)
             parents.forEach(
               (parent) => (tokenElements = tokenElements.or(`[graph.stId="${parent}"]`))
@@ -1334,7 +1329,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         } else if (token.includes(':') && !token.startsWith('class')) {
           // ReferenceEntity stId
           elements = elements.or(`[graph.standardIdentifier="${token}"]`);
-          const parents = this.leafIdToParentIds.get(token);
+          const parents = this.containers.get(token);
           if ((includeContainers || elements.length === 0) && parents)
             parents.forEach((parent) => (elements = elements.or(`[graph.stId="${parent}"]`)));
         } else {
@@ -1364,21 +1359,69 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
     return elements;
   }
 
+  /** The lookup for a selection with no box of its own: see selectWhereDrawn. */
+  private whereDrawn?: Subscription;
+
   select(tokens: string | number, cy: cytoscape.Core): cytoscape.CollectionArgument {
     cy.elements(':selected').unselect();
+    if (cy === this.cy) this.whereDrawn?.unsubscribe();
     const includeContainers = typeof tokens === 'string' && isReferenceEntityStId(tokens);
-    let selected = this.getElements([tokens], cy, includeContainers);
+    const selected = this.getElements([tokens], cy, includeContainers);
+    if (selected.empty() && typeof tokens === 'string') {
+      // The diagram's own pathway, a search result too, is the whole diagram.
+      if (cy === this.cy && tokens === this.pathwayId()) this.fitScreen();
+      else if (cy === this.cy) this.selectWhereDrawn(tokens);
+      return selected;
+    }
+    return this.selectElements(selected, cy);
+  }
+
+  /**
+   * A selection with no box in this diagram, not even one it is inside: an
+   * entity drawn only within a sub-pathway's box (#1445). The diagram's flag
+   * search names the boxes it is in, as the old diagram asked the same
+   * service; they are selected and shown, in every layer. Until then, and if
+   * none is found, the view stays as it was.
+   */
+  private selectWhereDrawn(token: string) {
+    const diagram = this.pathwayId();
+    if (!diagram) return;
+    this.whereDrawn = this.data
+      .getDiagramFlagging(diagram, token)
+      .pipe(
+        catchError(() => of({ matches: [], interactsWith: [] })),
+        takeUntilDestroyed(this.destroyRef)
+      )
+      .subscribe(({ matches }) => {
+        if (this.state.select() !== token || matches.length === 0) return;
+        this.avoidSideEffect(() =>
+          this.cys.forEach((cy) => this.selectElements(this.getElements(matches, cy), cy))
+        );
+      });
+  }
+
+  /** Selects `elements` and, in the main layer, brings them into view (see selectionView). */
+  private selectElements(
+    elements: cytoscape.CollectionArgument,
+    cy: cytoscape.Core
+  ): cytoscape.CollectionArgument {
+    let selected = elements;
     selected.select();
     if ('connectedNodes' in selected) {
       selected = selected.add(selected.connectedNodes());
     }
 
-    if (cy === this.cy) {
+    if (cy === this.cy && selected.nonempty()) {
       let running = true;
 
       cy.animate(
         {
-          fit: { eles: selected, padding: 100 },
+          ...selectionView(
+            selected.boundingBox({}),
+            { width: cy.width(), height: cy.height() },
+            FIT_PADDING,
+            { current: cy.zoom(), min: cy.minZoom(), max: cy.maxZoom() }
+          ),
           duration: 1000,
           easing: 'ease-in-out',
         },

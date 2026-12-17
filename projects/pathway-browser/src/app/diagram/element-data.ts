@@ -91,6 +91,18 @@ export function graphLeaves(element: WithData): Graph.Node[] | undefined {
   return Array.isArray(leaves) ? leaves.filter(isGraphNode) : undefined;
 }
 
+/**
+ * Every entity drawn inside the element: its leaves and the complexes and sets
+ * between (`graph.inner`), each where it is a list; none for anything else.
+ */
+export function graphInside(element: WithData): Graph.Node[] {
+  const inner = element.data('graph.inner');
+  return [
+    ...(graphLeaves(element) ?? []),
+    ...(Array.isArray(inner) ? inner.filter(isGraphNode) : []),
+  ];
+}
+
 /** The style bound to a diagram: the library keeps it as the graph's `reactome` data. */
 export function styleOf(cy: Core): Style | undefined {
   const style: unknown = cy.data('reactome');

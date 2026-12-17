@@ -31,7 +31,10 @@ export interface Node extends Entity {
   children?: number[];
   schemaClass: string;
   referenceType?: string;
+  /** The diagram service's: the entities inside, with nothing inside them. */
   leaves?: Node[];
+  /** The diagram service's: the complexes and sets between this and its leaves. */
+  inner?: Node[];
   standardIdentifier?: string;
   chebiIdentifier?: string;
 }
