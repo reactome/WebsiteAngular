@@ -109,6 +109,36 @@ describe('the API description', { timeout: 60_000 }, () => {
     ]);
   });
 
+  it('adds the statuses node answers where Java answers 500: an analysis token that cannot be read', () => {
+    const { paths } = generate();
+    const responses = (path: string) =>
+      paths[`/ContentService${path}`]?.['get']?.['responses'] as Record<
+        string,
+        { description: string }
+      >;
+    for (const path of [
+      '/data/eventsHierarchy/{id}',
+      '/exporter/diagram/{identifier}.{ext}',
+      '/exporter/document/event/{identifier}.pdf',
+      '/exporter/voronoi/{id}',
+    ]) {
+      const each = responses(path);
+      expect([path, each['400']?.description]).toEqual([
+        path,
+        expect.stringContaining('the analysis token cannot be decoded'),
+      ]);
+      expect(each['404']?.description).toContain('does not know the analysis token');
+      expect(each['410']?.description).toContain('no longer held');
+    }
+    // Java's own 404, named first.
+    expect(responses('/data/eventsHierarchy/{id}')['404']?.description).toMatch(
+      /^Species does not match/
+    );
+    expect(Object.keys(responses('/data/eventsHierarchy/{id}'))).toEqual(
+      expect.arrayContaining(['502', '504'])
+    );
+  });
+
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {
     expect(readFileSync(DESCRIPTION, 'utf8')).toBe(written());
   });

@@ -248,10 +248,58 @@ const PSICQUIC_FAILED: Record<string, Schema> = {
 };
 
 /**
+ * An analysis token that cannot be read, where Java answers 500 (decided
+ * 17 Dec 2026): one that cannot be decoded (400), one the AnalysisService
+ * does not know (404), one it no longer holds (410). Each route's own 400
+ * and 404, named first.
+ */
+const tokenRefused = (badRequest: string, notFound: string): Record<string, Schema> => ({
+  '400': {
+    description: `${badRequest}, or the analysis token cannot be decoded.`,
+    content: { 'application/json': {} },
+  },
+  '404': {
+    description: `${notFound}, or the AnalysisService does not know the analysis token.`,
+    content: { 'application/json': {} },
+  },
+  '410': {
+    description: 'The analysis result for the token is no longer held: run the analysis again.',
+    content: { 'application/json': {} },
+  },
+});
+
+/**
  * The statuses node answers besides those Java documents, by route: where
  * it answers otherwise than Java (documentation/declared-differences.md).
  */
 const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
+  'GET /ContentService/data/eventsHierarchy/{id}': {
+    ...tokenRefused(
+      'A Boolean parameter cannot be read',
+      'Species does not match with any in current data'
+    ),
+    '502': {
+      description:
+        'The AnalysisService failed: unreachable, an error, or an answer that cannot be read.',
+      content: { 'application/json': {} },
+    },
+    '504': {
+      description: 'The AnalysisService timed out.',
+      content: { 'application/json': {} },
+    },
+  },
+  'GET /ContentService/exporter/diagram/{identifier}.{ext}': tokenRefused(
+    'The identifier is not an event, or a parameter cannot be read',
+    'Stable Identifier does not match with any of the available diagrams'
+  ),
+  'GET /ContentService/exporter/document/event/{identifier}.pdf': tokenRefused(
+    'The identifier is not an event, or a parameter cannot be read',
+    'Stable Identifier does not match with any of the available diagrams'
+  ),
+  'GET /ContentService/exporter/voronoi/{id}': tokenRefused(
+    'The species is unknown, or a parameter cannot be read',
+    'The address names no file extension'
+  ),
   'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': PSICQUIC_FAILED,
   'GET /ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': PSICQUIC_FAILED,
   'POST /ContentService/interactors/psicquic/molecules/{resource}/summary': PSICQUIC_FAILED,

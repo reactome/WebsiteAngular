@@ -3,13 +3,21 @@
  * whether a result of that name should still be held. Shared by the families
  * that read a token -- the events hierarchy's overlay, the figures drawn with
  * one.
+ *
+ * A token that cannot be read is answered with what is wrong with it, where
+ * Java answered 500 for each (decided 17 Dec 2026; the declared differences,
+ * "An analysis token that cannot be read"): one Java cannot decode is a 400,
+ * one the AnalysisService does not know a 404, one it no longer holds a 410.
+ * The AnalysisService's own failure is a third party's: 504 when it timed
+ * out, 502 for any other.
  */
 import { javaBase64Decode, javaUrlDecode } from './java-text.ts';
+import { settings } from './settings.ts';
 
 /**
  * analysis-core's Tokenizer.getName: the token URL-decoded until it no longer
  * changes, then Base64-decoded -- each step's failure Java's own message,
- * which the content service answers as a 500. The decoded token is what the
+ * which the content service answers as a 400. The decoded token is what the
  * AnalysisService is asked with; the name is the result file's.
  */
 export function tokenName(token: string) {
@@ -41,4 +49,78 @@ export function shouldBeAlive(name: string) {
   const [, y, mo, d, h, mi, se] = date.map(Number) as number[];
   const when = new Date(y as number, (mo as number) - 1, d, h, mi, se);
   return Math.floor((Date.now() - when.getTime()) / 86_400_000) <= 7;
+}
+
+/** A token's name, as tokenName gives it. */
+export type TokenName = ReturnType<typeof tokenName>;
+
+/** The statuses a token that cannot be read is answered with. */
+export type TokenRefusal = 400 | 404 | 410;
+
+/** Spring's HttpStatus names for them, as Java writes them elsewhere. */
+export const TOKEN_REFUSED = {
+  400: 'BAD_REQUEST',
+  404: 'NOT_FOUND',
+  410: 'GONE',
+} as const;
+
+/**
+ * analysis-core's own answer for a token that has no token path -- an empty
+ * one, or one whose canonical spelling holds a '/', which analysis-core never
+ * makes: "Gone" (410) when it should still be alive, else "Not Found" (404).
+ * Null for a token the AnalysisService can be asked about.
+ */
+export function noTokenPath(token: TokenName): 404 | 410 | null {
+  if (token.canonical !== '' && !token.canonical.includes('/')) return null;
+  return shouldBeAlive(token.name) ? 410 : 404;
+}
+
+/** The AnalysisService failing, as node answers it: 504 when it timed out, 502 for any other. */
+export class AnalysisServiceFailure extends Error {
+  readonly status: 502 | 504;
+  constructor(message: string, status: 502 | 504) {
+    super(message);
+    this.status = status;
+  }
+}
+
+/** A fetch of the AnalysisService that threw: timed out (504), or not answered (502). */
+export function analysisServiceUnreachable(caught: unknown) {
+  return caught instanceof Error && caught.name === 'TimeoutError'
+    ? new AnalysisServiceFailure('The AnalysisService did not answer in time', 504)
+    : new AnalysisServiceFailure('The AnalysisService cannot be reached', 502);
+}
+
+/**
+ * Whether a token the figures' renderer could not draw with is one that
+ * cannot be read (research D24: the render page names why, not which): Java
+ * cannot decode it (400), or the AnalysisService does not know it (404) or no
+ * longer holds it (410), as its envelope says. Null for a token it holds, and
+ * when the AnalysisService cannot say: the failure was then not the token's.
+ */
+export async function tokenRefusal(token: string): Promise<TokenRefusal | null> {
+  let name: TokenName;
+  try {
+    name = tokenName(token);
+  } catch {
+    return 400;
+  }
+  const unaskable = noTokenPath(name);
+  if (unaskable) return unaskable;
+  try {
+    // Its smallest answer about a stored result: the resources it found.
+    const answer = await fetch(
+      `${settings.analysisService()}/AnalysisService/token/${encodeURIComponent(name.canonical)}/resources`,
+      { signal: AbortSignal.timeout(10_000) }
+    );
+    const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
+    if (
+      (answer.status === 404 || answer.status === 410) &&
+      (body.code === 404 || body.code === 410)
+    )
+      return body.code;
+  } catch {
+    // Not answered: nothing to say about the token.
+  }
+  return null;
 }

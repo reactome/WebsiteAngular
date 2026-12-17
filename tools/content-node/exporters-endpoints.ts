@@ -28,6 +28,7 @@ import {
   springIntegerWithDefault,
 } from './spring.ts';
 import { javaTrim, present } from './java-text.ts';
+import { TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
 import type { Failure } from './answers.ts';
 import {
   findById,
@@ -325,9 +326,17 @@ function refusalReason(body: unknown): RenderRefusal['error'] | null {
  * Ask the render service for a figure and pass its bytes on, under Java's
  * `type`. Its 503 -- a full queue -- is passed on with its Retry-After; any
  * other failure is a 500 naming it, and a render service that cannot be
- * reached is a 503.
+ * reached is a 503. A figure asked with an analysis `token` that failed
+ * because of the token -- one Java cannot decode, or that the AnalysisService
+ * does not know or no longer holds -- is the 400, 404 or 410 (tokenRefusal),
+ * still naming why, where Java answered 500 (decided 17 Dec 2026, declared).
  */
-async function renderFigure(request: Request, url: string | URL, type: string) {
+async function renderFigure(
+  request: Request,
+  url: string | URL,
+  type: string,
+  token?: string | null
+) {
   let response: Response;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
@@ -356,7 +365,11 @@ async function renderFigure(request: Request, url: string | URL, type: string) {
       .json()
       .then(refusalReason)
       .catch(() => `the figure service answered ${response.status}`);
-    return javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
+    // An empty token is not drawn with (diagramExportRequest), so never the reason.
+    const refused = token ? await tokenRefusal(token) : null;
+    return refused
+      ? javaError(request, refused, TOKEN_REFUSED[refused], reason)
+      : javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
   }
   return {
     status: 200,
@@ -816,7 +829,8 @@ function pdfRefusal(text: string): string | null {
  * the controller logs and returns -- this answers what failed (the declared
  * differences, Pathway PDFs): an analysis token the AnalysisService does not
  * know (404) or no longer holds (410), and the service unable to make the PDF
- * (503, or 500). A blank level, on which Java fails the same way, is its
+ * (503, or 500 -- or, asked with a token that cannot be read, the 400, 404 or
+ * 410 tokenRefusal finds). A blank level, on which Java fails the same way, is its
  * default. The analysis options the website does not send (the profiles, the
  * resource, the expression column, importable only) are converted as Java
  * converts them, so a value Java refuses is refused, and are otherwise not
@@ -899,16 +913,25 @@ export async function eventPdfAnswer(
       // The event was found above, so the service's no-event or not-an-event
       // is it out of step -- another release's graph -- not an answer about
       // the id: unavailable for now, as its own 503 is.
-      return status === 503 || reason === 'no-event' || reason === 'not-an-event'
-        ? {
-            ...javaError(
-              request,
-              503,
-              'SERVICE_UNAVAILABLE',
-              'The PDF cannot be made just now; try again shortly'
-            ),
-            headers: { 'Retry-After': '30' },
-          }
+      if (status === 503 || reason === 'no-event' || reason === 'not-an-event')
+        return {
+          ...javaError(
+            request,
+            503,
+            'SERVICE_UNAVAILABLE',
+            'The PDF cannot be made just now; try again shortly'
+          ),
+          headers: { 'Retry-After': '30' },
+        };
+      // Any other failure with a token may be the token's, as for figures.
+      const refused = typeof token === 'string' && token ? await tokenRefusal(token) : null;
+      return refused
+        ? javaError(
+            request,
+            refused,
+            TOKEN_REFUSED[refused],
+            `The PDF of ${event.stId} cannot be made`
+          )
         : javaError(
             request,
             500,
@@ -1131,7 +1154,7 @@ export const exportersEndpoints: Endpoint[] = [
         // Asked only when there is a selection to leave out.
         illustrated: selects && (await hasIllustration(result.diagramStId)),
       });
-      return renderFigure(request, figure, javaImageType(ext));
+      return renderFigure(request, figure, javaImageType(ext), asked.values.token);
     },
   },
   {
@@ -1214,7 +1237,8 @@ export const exportersEndpoints: Endpoint[] = [
       return renderFigure(
         request,
         overviewExportRequest(taxId, { ext, token: asked.values.token }),
-        javaImageType(ext)
+        javaImageType(ext),
+        asked.values.token
       );
     },
   },

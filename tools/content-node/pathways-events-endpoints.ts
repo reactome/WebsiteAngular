@@ -16,6 +16,7 @@ import {
   notFound,
   only,
   RawJson,
+  SERVICE_FAILED,
   unexpectedFailure,
 } from './answers.ts';
 import { analysisFigures, analysisSizes } from './analysis-sizes.ts';
@@ -23,7 +24,14 @@ import type { AnalysisFigures } from './analysis-sizes.ts';
 import { settings } from './settings.ts';
 import type { EventsHierarchyNode } from '../../projects/contract/events-hierarchy.ts';
 import { asciiDigits, javaNumeric, javaTrim, javaUrlDecode, tomcatHeader } from './java-text.ts';
-import { shouldBeAlive, tokenName } from './analysis-token.ts';
+import {
+  AnalysisServiceFailure,
+  TOKEN_REFUSED,
+  analysisServiceUnreachable,
+  noTokenPath,
+  tokenName,
+} from './analysis-token.ts';
+import type { TokenName } from './analysis-token.ts';
 import type { JsonWritten } from './answers.ts';
 import type { PathwayBrowserNode as LocationNode } from '../../projects/contract/locations.ts';
 import {
@@ -1323,7 +1331,14 @@ interface StoredPathway {
   reactions?: Record<string, unknown>;
 }
 
-class StoredResultFailure extends Error {}
+/** analysis-core's "Not Found" (404) or "Gone" (410) for a token, its message as Java's. */
+class StoredResultFailure extends Error {
+  readonly status: 404 | 410;
+  constructor(status: 404 | 410) {
+    super(status === 410 ? 'Gone' : 'Not Found');
+    this.status = status;
+  }
+}
 
 /**
  * The stored result's pathways, as the AnalysisService's /token gives them
@@ -1342,11 +1357,7 @@ type StoredResult = { interactors: boolean; pathways: Map<string, StoredPathway>
  * per token, resource and importableOnly: the Reacfoam asks again on each
  * switch of resource or interactors, and a large result is megabytes.
  */
-function storedPathways(
-  token: { canonical: string; name: string },
-  resource: string,
-  importableOnly: boolean
-) {
+function storedPathways(token: TokenName, resource: string, importableOnly: boolean) {
   const key = `${token.canonical} ${resource} ${String(importableOnly)}`;
   let found = storedResults.get(key);
   if (!found) {
@@ -1368,30 +1379,42 @@ function storedPathways(
  * the AnalysisService's own answer says which.
  */
 async function storedPathwaysOnce(
-  token: { canonical: string; name: string },
+  token: TokenName,
   resource: string,
   importableOnly: boolean
 ): Promise<StoredResult> {
-  // A name whose canonical spelling holds a '/' has no token path: Tokenizer's
-  // own rule decides. analysis-core never makes one.
-  if (token.canonical.includes('/'))
-    throw new StoredResultFailure(shouldBeAlive(token.name) ? 'Gone' : 'Not Found');
+  // An empty name, or one whose canonical spelling holds a '/', has no token
+  // path: Tokenizer's own rule decides. analysis-core never makes one.
+  const unaskable = noTokenPath(token);
+  if (unaskable) throw new StoredResultFailure(unaskable);
   const url =
     `${settings.analysisService()}/AnalysisService/token/${encodeURIComponent(token.canonical)}` +
     `?resource=${encodeURIComponent(resource)}&importableOnly=${String(importableOnly)}` +
     '&includeDisease=true';
-  const answer = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  // Its own failure -- timed out, not reached, any status but its answer
+  // about the token, an answer that cannot be read -- is a third party's.
+  let answer: Response;
+  try {
+    answer = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  } catch (caught) {
+    throw analysisServiceUnreachable(caught);
+  }
   if (answer.status === 404 || answer.status === 410) {
     const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
-    if (body.code === 404) throw new StoredResultFailure('Not Found');
-    if (body.code === 410) throw new StoredResultFailure('Gone');
+    if (body.code === 404 || body.code === 410) throw new StoredResultFailure(body.code);
   }
   if (!answer.ok)
-    throw new Error(`the AnalysisService answered ${answer.status} for a stored result`);
-  const result = (await answer.json()) as {
-    summary: { interactors: boolean };
-    pathways: StoredPathway[];
-  };
+    throw new AnalysisServiceFailure(`The AnalysisService answered ${answer.status}`, 502);
+  let result: { summary?: { interactors?: unknown }; pathways?: StoredPathway[] };
+  try {
+    result = (await answer.json()) as typeof result;
+  } catch (caught) {
+    if (caught instanceof Error && caught.name === 'TimeoutError')
+      throw analysisServiceUnreachable(caught);
+    throw new AnalysisServiceFailure("The AnalysisService's answer cannot be read", 502);
+  }
+  if (typeof result.summary?.interactors !== 'boolean' || !Array.isArray(result.pathways))
+    throw new AnalysisServiceFailure("The AnalysisService's answer cannot be read", 502);
   return {
     interactors: result.summary.interactors,
     pathways: new Map(result.pathways.map((pathway) => [pathway.stId, pathway])),
@@ -1496,7 +1519,7 @@ type Overlay = { llp: boolean; entities?: RawJson; reactions?: RawJson };
  * resources' curated found.
  */
 async function overlays(
-  token: { canonical: string; name: string },
+  token: TokenName,
   figures: AnalysisFigures,
   {
     resource,
@@ -1868,17 +1891,19 @@ async function eventsHierarchy(request: Request) {
   if (tokens.length === 0)
     return { status: 200, serialised: built.json, type: 'application/json', headers };
 
-  // URLDecoder's and Base64's failures, then the stored result's "Not Found"
-  // and "Gone": Java's 500, naming them.
-  const refused = (message: string) => ({
-    ...javaError(request, 500, 'INTERNAL_SERVER_ERROR', message),
+  // URLDecoder's and Base64's failures (400), then the stored result's "Not
+  // Found" (404) and "Gone" (410), named as Java names them -- where Java
+  // answers 500 for each (decided 17 Dec 2026, declared) -- and the
+  // AnalysisService's own failure, a 502 or 504.
+  const refused = (status: number, reason: string, message: string) => ({
+    ...javaError(request, status, reason, message),
     headers,
   });
   let token;
   try {
     token = tokenName(tokens.join(','));
   } catch (error) {
-    return refused((error as Error).message);
+    return refused(400, TOKEN_REFUSED[400], (error as Error).message);
   }
   let overlay;
   try {
@@ -1888,7 +1913,10 @@ async function eventsHierarchy(request: Request) {
       importableOnly: importableOnly.value ?? false,
     });
   } catch (error) {
-    if (error instanceof StoredResultFailure) return refused(error.message);
+    if (error instanceof StoredResultFailure)
+      return refused(error.status, TOKEN_REFUSED[error.status], error.message);
+    if (error instanceof AnalysisServiceFailure)
+      return refused(error.status, SERVICE_FAILED[error.status], error.message);
     throw error;
   }
   return {

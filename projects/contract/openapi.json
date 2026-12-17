@@ -1507,8 +1507,14 @@
               }
             }
           },
+          "400": {
+            "description": "A Boolean parameter cannot be read, or the analysis token cannot be decoded.",
+            "content": {
+              "application/json": {}
+            }
+          },
           "404": {
-            "description": "Species does not match with any in current data",
+            "description": "Species does not match with any in current data, or the AnalysisService does not know the analysis token.",
             "content": {
               "application/json": {}
             }
@@ -1519,8 +1525,26 @@
               "application/json": {}
             }
           },
+          "410": {
+            "description": "The analysis result for the token is no longer held: run the analysis again.",
+            "content": {
+              "application/json": {}
+            }
+          },
           "500": {
             "description": "Internal Server Error",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "502": {
+            "description": "The AnalysisService failed: unreachable, an error, or an answer that cannot be read.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "504": {
+            "description": "The AnalysisService timed out.",
             "content": {
               "application/json": {}
             }
@@ -4952,8 +4976,23 @@
               "image/svg+xml": {}
             }
           },
+          "400": {
+            "description": "The identifier is not an event, or a parameter cannot be read, or the analysis token cannot be decoded.",
+            "content": {
+              "application/json": {}
+            }
+          },
           "404": {
-            "description": "Stable Identifier does not match with any of the available diagrams."
+            "description": "Stable Identifier does not match with any of the available diagrams, or the AnalysisService does not know the analysis token.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "410": {
+            "description": "The analysis result for the token is no longer held: run the analysis again.",
+            "content": {
+              "application/json": {}
+            }
           },
           "500": {
             "description": "Could not deserialize diagram file."
@@ -5095,8 +5134,23 @@
               "application/pdf": {}
             }
           },
+          "400": {
+            "description": "The identifier is not an event, or a parameter cannot be read, or the analysis token cannot be decoded.",
+            "content": {
+              "application/json": {}
+            }
+          },
           "404": {
-            "description": "Stable Identifier does not match with any of the available diagrams."
+            "description": "Stable Identifier does not match with any of the available diagrams, or the AnalysisService does not know the analysis token.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "410": {
+            "description": "The analysis result for the token is no longer held: run the analysis again.",
+            "content": {
+              "application/json": {}
+            }
           },
           "500": {
             "description": "Could not deserialize diagram file."
@@ -5728,6 +5782,24 @@
         "responses": {
           "200": {
             "description": "Not yet described by the contract."
+          },
+          "400": {
+            "description": "The species is unknown, or a parameter cannot be read, or the analysis token cannot be decoded.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "404": {
+            "description": "The address names no file extension, or the AnalysisService does not know the analysis token.",
+            "content": {
+              "application/json": {}
+            }
+          },
+          "410": {
+            "description": "The analysis result for the token is no longer held: run the analysis again.",
+            "content": {
+              "application/json": {}
+            }
           }
         }
       }
