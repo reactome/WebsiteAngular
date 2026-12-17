@@ -60,36 +60,46 @@ const figure = (n: number) => ({
   combined: counts(n + 1),
   importable: counts(n),
 });
+/** Whether the static figures fail, as a query of node's own would. */
+const figures = vi.hoisted(() => ({ fail: false }));
 vi.mock('./analysis-sizes.ts', () => ({
   analysisSizes: async () =>
     new Map(
       Object.keys(PATHWAYS).map((stId) => [stId, { totalEntity: 1, totalEntityAndInteractors: 2 }])
     ),
-  analysisFigures: async () => ({
-    pathways: new Map(Object.keys(PATHWAYS).map((stId, i) => [stId, figure(i + 2)])),
-    species: {
-      resources: new Map([
-        ['UNIPROT', counts(100)],
-        ['CHEBI', counts(50)],
-      ]),
-      combined: counts(200),
-      importable: counts(150),
-    },
-  }),
+  analysisFigures: async () => {
+    if (figures.fail) throw new Error('the graph failed');
+    return {
+      pathways: new Map(Object.keys(PATHWAYS).map((stId, i) => [stId, figure(i + 2)])),
+      species: {
+        resources: new Map([
+          ['UNIPROT', counts(100)],
+          ['CHEBI', counts(50)],
+        ]),
+        combined: counts(200),
+        importable: counts(150),
+      },
+    };
+  },
 }));
 
 /** The AnalysisService's /token answers, by resource and importableOnly. */
 let stored: { interactors: boolean; byQuery: Record<string, Record<string, unknown>[]> };
 let status = 200;
+/** What the stand-in's fetch throws instead of answering, if anything. */
+let throws: Error | undefined;
 const asked: string[] = [];
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   status = 200;
+  throws = undefined;
+  figures.fail = false;
   asked.length = 0;
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const url = String(input);
     if (!url.includes('/AnalysisService/token/')) return realFetch(input, init);
     asked.push(url);
+    if (throws) throw throws;
     const query = new URL(url).searchParams;
     const key = `${query.get('resource') ?? ''} ${query.get('importableOnly') ?? ''}`;
     // The AnalysisService's own envelope, which says which.
@@ -391,44 +401,155 @@ describe('the analysis overlay, importableOnly, the other interactors', () => {
 });
 
 describe('the token', () => {
-  const messages = async (response: Response) => [
-    response.status,
-    ((await response.json()) as { messages: string[] }).messages,
-    response.headers.get('content-disposition'),
-  ];
+  const messages = async (response: Response) => {
+    const body = (await response.json()) as { code: number; reason: string; messages: string[] };
+    return [
+      response.status,
+      body.code,
+      body.reason,
+      body.messages,
+      response.headers.get('content-disposition'),
+    ];
+  };
   const HEADER = 'inline; swaggerDownload="attachment"; filename="1111.json"';
 
-  it("is Java's 500 with its decoders' messages, the header already set", async () => {
+  // Java answers 500 for each of these; node the status that says what is
+  // wrong (decided 17 Dec 2026; the declared differences).
+  it("is a 400 with its decoders' messages, the header already set", async () => {
     expect(await messages(await get('token=%20'))).toEqual([
-      500,
+      400,
+      400,
+      'BAD_REQUEST',
       ['Input byte[] should at least have 2 bytes for base64 bytes'],
       HEADER,
     ]);
     expect(await messages(await get('token=%25'))).toEqual([
-      500,
+      400,
+      400,
+      'BAD_REQUEST',
       ['URLDecoder: Incomplete trailing escape (%) pattern'],
       HEADER,
     ]);
     expect(await messages(await get('token=MjAyNjExMTEwMDAwMDBfOTk5%3D%3D'))).toEqual([
-      500,
+      400,
+      400,
+      'BAD_REQUEST',
       ['Input byte array has wrong 4-byte ending unit'],
       HEADER,
     ]);
     expect(asked).toEqual([]);
   });
 
-  it('is "Not Found" or "Gone" as the AnalysisService says', async () => {
+  it('is the 404 "Not Found" or the 410 "Gone" as the AnalysisService says', async () => {
     stored = { interactors: false, byQuery: {} };
     status = 404;
-    expect(await messages(await get(`token=${TOKEN}`))).toEqual([500, ['Not Found'], HEADER]);
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      404,
+      404,
+      'NOT_FOUND',
+      ['Not Found'],
+      HEADER,
+    ]);
     status = 410;
-    expect(await messages(await get(`token=${TOKEN}`))).toEqual([500, ['Gone'], HEADER]);
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      410,
+      410,
+      'GONE',
+      ['Gone'],
+      HEADER,
+    ]);
     // Decoded until it no longer changes -- an encoded token encoded again
     // -- then asked by its decoded form.
     status = 404;
     expect(
       await messages(await get(`token=${encodeURIComponent(encodeURIComponent(TOKEN))}`))
-    ).toEqual([500, ['Not Found'], HEADER]);
+    ).toEqual([404, 404, 'NOT_FOUND', ['Not Found'], HEADER]);
     expect(asked.at(-1)).toContain(`/AnalysisService/token/${encodeURIComponent(CANONICAL)}?`);
+  });
+
+  it('is "Not Found" without asking, for one with no token path', async () => {
+    // Empty, which the AnalysisService has no route for; and one whose
+    // canonical spelling holds a '/', of no date.
+    for (const token of ['', encodeURIComponent('a/b=')])
+      expect(await messages(await get(`token=${token}`))).toEqual([
+        404,
+        404,
+        'NOT_FOUND',
+        ['Not Found'],
+        HEADER,
+      ]);
+    expect(asked).toEqual([]);
+  });
+
+  it("is the AnalysisService's own failure as a third party's: 502, or 504 when it timed out", async () => {
+    status = 503;
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      502,
+      502,
+      'BAD_GATEWAY',
+      ['The AnalysisService answered 503'],
+      HEADER,
+    ]);
+    // A 404 that is not its answer about a token: not the token's.
+    status = 404;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(async () =>
+      Response.json({ status: 404, error: 'Not Found' }, { status: 404 })
+    );
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      502,
+      502,
+      'BAD_GATEWAY',
+      ['The AnalysisService answered 404'],
+      HEADER,
+    ]);
+    throws = new DOMException('The operation timed out.', 'TimeoutError');
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      504,
+      504,
+      'GATEWAY_TIMEOUT',
+      ['The AnalysisService did not answer in time'],
+      HEADER,
+    ]);
+    throws = new TypeError('fetch failed');
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      502,
+      502,
+      'BAD_GATEWAY',
+      ['The AnalysisService cannot be reached'],
+      HEADER,
+    ]);
+    // Its body timing out, after the status: its error's, then its answer's.
+    const timesOut = (code: number) => {
+      const late = new DOMException('The operation timed out.', 'TimeoutError');
+      return Object.assign(new Response(null, { status: code }), {
+        json: () => Promise.reject(late),
+      });
+    };
+    for (const code of [404, 200]) {
+      vi.mocked(globalThis.fetch).mockImplementationOnce(async () => timesOut(code));
+      expect([code, await messages(await get(`token=${TOKEN}`))]).toEqual([
+        code,
+        [504, 504, 'GATEWAY_TIMEOUT', ['The AnalysisService did not answer in time'], HEADER],
+      ]);
+    }
+    // An answer that is not a stored result.
+    throws = undefined;
+    status = 200;
+    vi.mocked(globalThis.fetch).mockImplementationOnce(async () => new Response('<html>'));
+    expect(await messages(await get(`token=${TOKEN}`))).toEqual([
+      502,
+      502,
+      'BAD_GATEWAY',
+      ["The AnalysisService's answer cannot be read"],
+      HEADER,
+    ]);
+  });
+
+  it("stays node's own 500 for a failure of its own, the token read", async () => {
+    stored = { interactors: false, byQuery: {} };
+    figures.fail = true;
+    const response = await get(`token=${TOKEN}`);
+    expect(response.status).toBe(500);
+    expect(await response.text()).not.toContain('AnalysisService');
   });
 });

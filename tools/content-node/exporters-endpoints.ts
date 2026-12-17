@@ -16,6 +16,7 @@ import {
   deepShare,
   javaError,
   notFound,
+  SERVICE_FAILED,
   springNotFound,
   unexpected,
   unexpectedFailure,
@@ -28,6 +29,7 @@ import {
   springIntegerWithDefault,
 } from './spring.ts';
 import { javaTrim, present } from './java-text.ts';
+import { TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
 import type { Failure } from './answers.ts';
 import {
   findById,
@@ -322,12 +324,37 @@ function refusalReason(body: unknown): RenderRefusal['error'] | null {
 }
 
 /**
+ * The render page's reasons for a figure it could not colour with its
+ * analysis (render.component.ts, analysisFailure), which the render service
+ * answers as its 500: the AnalysisService answered 404 or 410 for the token
+ * (GONE), or failed to answer (UNREAD). export-token.spec.ts holds them to
+ * the page's text.
+ */
+export const ANALYSIS_REASONS = {
+  gone: 'the analysis result is gone: a release removed it, or it was never on this server',
+  unread: 'the analysis result could not be read',
+} as const;
+
+/**
  * Ask the render service for a figure and pass its bytes on, under Java's
  * `type`. Its 503 -- a full queue -- is passed on with its Retry-After; any
  * other failure is a 500 naming it, and a render service that cannot be
  * reached is a 503.
+ *
+ * A figure the render page could not colour with its analysis `token` (its
+ * 500 with one of ANALYSIS_REASONS) is answered for what is wrong, where Java
+ * answered 500 (decided 17 Dec 2026, declared): a token Java cannot decode,
+ * or that the AnalysisService does not know or no longer holds, the 400, 404
+ * or 410 (tokenRefusal); a token it holds but could not be read, the
+ * AnalysisService's failure, a 502. The render service's own refusals and
+ * failures stay the 500 naming them, whatever the token.
  */
-async function renderFigure(request: Request, url: string | URL, type: string) {
+async function renderFigure(
+  request: Request,
+  url: string | URL,
+  type: string,
+  token?: string | null
+) {
   let response: Response;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
@@ -356,6 +383,17 @@ async function renderFigure(request: Request, url: string | URL, type: string) {
       .json()
       .then(refusalReason)
       .catch(() => `the figure service answered ${response.status}`);
+    // An empty token is not drawn with (diagramExportRequest), so never the reason.
+    const analysis =
+      token &&
+      response.status === 500 &&
+      (reason === ANALYSIS_REASONS.gone || reason === ANALYSIS_REASONS.unread);
+    if (analysis) {
+      const refused = await tokenRefusal(token);
+      if (refused) return javaError(request, refused, TOKEN_REFUSED[refused], reason);
+      if (reason === ANALYSIS_REASONS.unread)
+        return javaError(request, 502, SERVICE_FAILED[502], reason);
+    }
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
   }
   return {
@@ -1131,7 +1169,7 @@ export const exportersEndpoints: Endpoint[] = [
         // Asked only when there is a selection to leave out.
         illustrated: selects && (await hasIllustration(result.diagramStId)),
       });
-      return renderFigure(request, figure, javaImageType(ext));
+      return renderFigure(request, figure, javaImageType(ext), asked.values.token);
     },
   },
   {
@@ -1214,7 +1252,8 @@ export const exportersEndpoints: Endpoint[] = [
       return renderFigure(
         request,
         overviewExportRequest(taxId, { ext, token: asked.values.token }),
-        javaImageType(ext)
+        javaImageType(ext),
+        asked.values.token
       );
     },
   },

@@ -236,6 +236,28 @@ describe('the exemption for ReactomeGSA', () => {
   });
 });
 
+// The release server's site blocks automation too, and a release-site analysis
+// asks ReactomeGSA to deliver there: without the exemption its worker's four
+// calls met the site's own 403 (#1462), whatever the edge allowed.
+describe('release.conf: ReactomeGSA’s four calls are let through', () => {
+  const release = read('deploy/nginx/release.conf');
+  const at = (line: string) => release.indexOf(line);
+
+  it('includes the exemption after the blanket rule and MCP’s, which it reads', () => {
+    const blanket = at('include /etc/nginx/common/block-all-automation.conf;');
+    const mcp = at('include /etc/nginx/common/mcp-automation-exemption.conf;');
+    const gsa = at('include /etc/nginx/common/gsa-automation-exemption.conf;');
+    expect(blanket).toBeGreaterThan(-1);
+    expect(mcp).toBeGreaterThan(blanket);
+    expect(gsa).toBeGreaterThan(mcp);
+  });
+
+  it('refuses automation by the variable that honours the exemption, and no other', () => {
+    expect(release).toContain('if ($blocked_automation_candidate) { return 403; }');
+    expect(release).not.toContain('$blocked_automation_enforced');
+  });
+});
+
 describe('dev.conf: ReactomeGSA’s four calls skip dev’s nginx', () => {
   const dev = read('deploy/nginx/dev.conf');
   // dev's name's TLS server: the front door.

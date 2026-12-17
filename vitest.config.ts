@@ -42,6 +42,9 @@ export default defineConfig({
       SOLR_USER: '',
       SOLR_PASSWORD: '',
       SOLR_CONCURRENCY: '',
+      // Nor the host's own analysis gateway, the default: a spec that asks the
+      // AnalysisService stands one in.
+      ANALYSIS_SERVICE: 'http://127.0.0.1:9',
     },
   },
 });
