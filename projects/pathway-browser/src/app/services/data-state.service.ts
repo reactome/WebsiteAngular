@@ -9,6 +9,9 @@ import { enhancedData, type EnhancedOptions } from './content-reads';
 import { DatabaseObject } from '../model/graph/database-object.model';
 import { Pathway } from '../model/graph/event/pathway.model';
 import type { Event } from '../model/graph/event/event.model';
+
+/** The open object's lineages: see `fetchAncestors`. */
+type Ancestry = { best: Event[]; lineages: string[][] };
 import { SelectableObject } from './event.service';
 import { isPathway, isReferenceEntityStId } from './utils';
 import { SpeciesService } from './species.service';
@@ -59,7 +62,7 @@ export class DataStateService {
       : undefined;
     if (currentPathway) {
       // Ancestors are supplementary, so on the same error fall back to none.
-      currentPathway.ancestors = (this._ancestors.hasValue() && this._ancestors.value()) || [];
+      currentPathway.ancestors = (this._ancestors.hasValue() && this._ancestors.value().best) || [];
     }
     return currentPathway;
   });
@@ -70,6 +73,15 @@ export class DataStateService {
   });
 
   public ancestorsLoading = this._ancestors.isLoading;
+
+  /**
+   * Every way the open pathway is reached, each a path of stable ids from its
+   * top-level pathway down; `ancestors` above is only the one on screen.
+   * Undefined until they have loaded, and when they could not be.
+   */
+  readonly ancestorLineages = computed(() =>
+    this._ancestors.hasValue() ? this._ancestors.value().lineages : undefined
+  );
 
   /** There is no such pathway: asking again will not help. */
   readonly pathwayNotFound = computed(
@@ -253,8 +265,11 @@ export class DataStateService {
    * The open object's lineage, from it up to its top-level pathway. Written
    * from the object itself, which can be a reaction (the browser opened at
    * one), so each step is an event; reversed here, top-level pathway first.
+   * `best` is the lineage that fits the path the reader came by; `lineages`
+   * holds every one by stable id, which is what says whether any of them
+   * starts at a given top-level pathway (spec 039).
    */
-  fetchAncestors(stId: string | undefined, path: string[]): Observable<Event[]> {
+  fetchAncestors(stId: string | undefined, path: string[]): Observable<Ancestry> {
     const url = `${CONTENT_SERVICE}/data/event/${stId}/ancestors`;
     if (stId === undefined) return of();
     return this.http
@@ -265,8 +280,13 @@ export class DataStateService {
         },
       })
       .pipe(
-        map((lineages) => this.findBestAncestors(lineages, path).reverse()),
-        map(flattenJsog),
+        // Resolved as a whole: a later lineage may refer to an event an
+        // earlier one wrote out.
+        map((answer) => flattenJsog(answer)),
+        map((lineages) => ({
+          lineages: lineages.map((lineage) => lineage.map((event) => event.stId).reverse()),
+          best: [...this.findBestAncestors(lineages, path)].reverse(),
+        })),
         // An event that hangs off no top-level pathway - a freshly cloned
         // curation pathway, say - makes the backend answer 404 rather than an
         // empty list. That is not an error for the caller: it has no ancestors.
@@ -274,7 +294,7 @@ export class DataStateService {
         // parent's diagram cannot find it (see `loadFailed`).
         catchError((error: unknown) =>
           error instanceof HttpErrorResponse && error.status === 404
-            ? of<Event[]>([])
+            ? of<Ancestry>({ best: [], lineages: [] })
             : throwError(() => error)
         )
       );

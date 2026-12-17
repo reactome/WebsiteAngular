@@ -15,6 +15,7 @@ import { AnalysisService } from '../../../services/analysis.service';
 import {
   ANALYSIS_SERVICE,
   CONTENT_SERVICE,
+  DOWNLOAD,
   RENDER_SERVICE,
 } from '../../../../environments/environment';
 import { MatTooltip } from '@angular/material/tooltip';
@@ -35,6 +36,10 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import { analysisReportUrl } from './analysis-report-url';
 import { pathwayCsvUrl } from './pathway-csv-url';
+import { gocamModelUrl, isApproved } from './gocam';
+import { HttpClient } from '@angular/common/http';
+import { rxResource } from '@angular/core/rxjs-interop';
+import { catchError, map, of } from 'rxjs';
 
 /**
  * An analysis token in its raw form.
@@ -60,6 +65,7 @@ type PathwayItem = {
   icon?: Icon;
   /** Shown only once this is true; without it, always. */
   ready?: Signal<boolean>;
+  tooltip?: Signal<string>;
 };
 
 type AnaLysisItem = {
@@ -99,6 +105,7 @@ export class DownloadTabComponent {
   private dataState: DataStateService = inject(DataStateService);
   public analysis: AnalysisService = inject(AnalysisService);
   private download: DownloadService = inject(DownloadService);
+  private http = inject(HttpClient);
 
   /**
    * Why the last figure did not download, if it did not.
@@ -218,6 +225,43 @@ export class DownloadTabComponent {
     });
   }
 
+  /**
+   * The pathway whose GO-CAM model is offered (spec 039): a sub-pathway
+   * selected in the diagram, or else the diagram's own. Most models are of
+   * pathways with no diagram of their own (1,214 of release 99's 1,739), which
+   * are only ever seen selected in their parent's.
+   */
+  private readonly gocamPathway = computed(() => {
+    const selected = this.selectedElement();
+    return selected && isPathway(selected) ? selected : this.dataState.currentPathway();
+  });
+
+  /**
+   * Its model's address, if its branch is approved. The ancestry is the
+   * diagram's, which a sub-pathway drawn in it shares.
+   */
+  private readonly gocamCandidate = computed(() => {
+    const id = this.gocamPathway()?.stId;
+    const lineages = this.dataState.ancestorLineages();
+    if (!id || !this.pathwayId() || !lineages || !isApproved(lineages)) return undefined;
+    return gocamModelUrl(DOWNLOAD, id);
+  });
+
+  /**
+   * The model's address once a HEAD for it has answered 200. The release
+   * publishes no model for some pathways, so any other answer, or none, leaves
+   * the option out rather than offering a broken link. It is asked beside the
+   * other formats, which never wait for it.
+   */
+  private readonly gocamModel = rxResource({
+    params: () => this.gocamCandidate(),
+    stream: ({ params: url }) =>
+      this.http.head(url, { observe: 'response' }).pipe(
+        map((response) => (response.status === 200 ? url : undefined)),
+        catchError(() => of(undefined))
+      ),
+  });
+
   pathwayItems: PathwayItem[] = [
     {
       name: 'SBML',
@@ -250,6 +294,18 @@ export class DownloadTabComponent {
       name: 'Newt',
       url: this.newtUrl,
       icon: { id: 'newt', svg: true },
+    },
+    {
+      // Last, as it arrives last: nothing the reader may be about to click moves.
+      name: 'GO-CAM',
+      url: computed(() => this.gocamCandidate() ?? ''),
+      // It can be a sub-pathway's, where the heading names the diagram's.
+      tooltip: computed(() => `The GO-CAM model of "${this.gocamPathway()?.displayName}" (Turtle)`),
+      // Compared with the address asked for now, so an answer for the pathway
+      // open before never stands for this one.
+      ready: computed(
+        () => this.gocamModel.hasValue() && this.gocamModel.value() === this.gocamCandidate()
+      ),
     },
   ];
 

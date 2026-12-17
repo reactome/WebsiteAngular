@@ -18,6 +18,8 @@ import {
   PATHWAY_DOWNLOADS,
   DIAGRAM_DOWNLOADS,
   GENE_ONTOLOGY_DOWNLOADS,
+  GOCAM_DOCUMENTATION,
+  GOCAM_DOWNLOADS,
   SYSTEMS_BIOLOGY_DOWNLOADS,
   GENE_SET_DOWNLOADS,
   ONTOLOGY_DOWNLOADS,
@@ -76,6 +78,10 @@ export class DownloadDataComponent implements OnInit, OnDestroy {
     DIAGRAM_DOWNLOADS.filter((item) => inRelease(item, this.version()))
   );
   readonly geneOntologyDownloads = GENE_ONTOLOGY_DOWNLOADS;
+  readonly gocamDocumentation = GOCAM_DOCUMENTATION;
+  readonly gocamDownloads = computed(() =>
+    GOCAM_DOWNLOADS.filter((item) => inRelease(item, this.version()))
+  );
   readonly systemsBiologyDownloads = SYSTEMS_BIOLOGY_DOWNLOADS;
   readonly geneSetDownloads = GENE_SET_DOWNLOADS;
   readonly ontologyDownloads = ONTOLOGY_DOWNLOADS;
