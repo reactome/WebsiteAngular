@@ -36,7 +36,7 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import { analysisReportUrl } from './analysis-report-url';
 import { pathwayCsvUrl } from './pathway-csv-url';
-import { gocamModelUrl, isApproved } from './gocam';
+import { gocamModelUrl, isApproved, lineagesToJudge } from './gocam';
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { catchError, map, of } from 'rxjs';
@@ -237,13 +237,30 @@ export class DownloadTabComponent {
   });
 
   /**
-   * Its model's address, if its branch is approved. The ancestry is the
-   * diagram's, which a sub-pathway drawn in it shares.
+   * The offered pathway's own ancestry, when it is not the diagram's own: a
+   * box in the diagram may be another branch's (an interacting pathway), and
+   * `?select=` may name any pathway (lineagesToJudge).
    */
+  private readonly gocamOwnLineages = rxResource({
+    params: () => {
+      const id = this.gocamPathway()?.stId;
+      return id && id !== this.dataState.currentPathway()?.stId ? id : undefined;
+    },
+    stream: ({ params: stId }) =>
+      this.dataState.fetchAncestors(stId, []).pipe(map(({ lineages }) => ({ stId, lineages }))),
+  });
+
+  /** Its model's address, if its own branch is approved (spec 039). */
   private readonly gocamCandidate = computed(() => {
     const id = this.gocamPathway()?.stId;
-    const lineages = this.dataState.ancestorLineages();
-    if (!id || !this.pathwayId() || !lineages || !isApproved(lineages)) return undefined;
+    const diagramId = this.dataState.currentPathway()?.stId;
+    if (!id || !diagramId || !this.pathwayId()) return undefined;
+    const lineages = lineagesToJudge(
+      id,
+      { stId: diagramId, lineages: this.dataState.ancestorLineages() },
+      this.gocamOwnLineages.hasValue() ? this.gocamOwnLineages.value() : undefined
+    );
+    if (!lineages || !isApproved(lineages)) return undefined;
     return gocamModelUrl(DOWNLOAD, id);
   });
 
