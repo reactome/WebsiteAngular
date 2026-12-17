@@ -183,6 +183,16 @@ describe('release-checks.sh', () => {
     expect(existsSync(join(work, 'tree/playwright-report'))).toBe(false);
   });
 
+  // TARGET is the smoke tests' alone: the Jenkinsfile runs the suite and the
+  // external-link report without one, and they must still run.
+  it('runs the suite and the external-link report with no TARGET', () => {
+    for (const mode of ['suite', 'external-links']) {
+      const { code, runs: asked } = run([mode, '99', commit], { TARGET: '' });
+      expect(code, mode).toBe(0);
+      expect(asked, mode).toHaveLength(1);
+    }
+  });
+
   it('runs the external-link report alone', () => {
     const { runs: asked, work } = run(['external-links', '99', commit]);
     const specs = (asked[0] ?? []).filter((arg) => arg.startsWith('e2e/release/'));
