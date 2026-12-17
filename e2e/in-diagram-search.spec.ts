@@ -70,3 +70,71 @@ test.describe('In-diagram search', () => {
     await expect(page).toHaveURL(/select=/, { timeout: 30_000 });
   });
 });
+
+interface CytoscapeHost extends HTMLElement {
+  _cyreg?: { cy?: import('cytoscape').Core };
+}
+
+/** The stable ids of what the diagram has selected, once it has selected something. */
+async function selectedInDiagram(page: import('@playwright/test').Page) {
+  await page.waitForSelector('#cytoscape canvas', { timeout: 90_000 });
+  const read = () =>
+    page.evaluate(() => {
+      const cy = (document.querySelector('#cytoscape') as CytoscapeHost | null)?._cyreg?.cy;
+      return (cy?.$(':selected').map((element) => element.data('graph.stId') as string) ?? [])
+        .filter(Boolean)
+        .sort();
+    });
+  await expect.poll(async () => (await read()).length, { timeout: 60_000 }).toBeGreaterThan(0);
+  return read();
+}
+
+// What a search result selects is put in the address, and the diagram selects
+// it from there; these start from the address. Each names an entity with no
+// box of its own in the diagram, which selected nothing (#1445, #1450).
+test.describe('A diagram search result with no box of its own', () => {
+  test.describe.configure({ timeout: 3 * 60 * 1000 });
+
+  test('a complex inside a set selects the set it is drawn in (#1450)', async ({ page }) => {
+    // "procaspase-8 dimer" is inside the complexes of the set
+    // "DISC:procaspase-8-dimer", which is the box (release 98).
+    await page.goto('/PathwayBrowser/R-HSA-140534?select=R-HSA-2671817');
+    expect(await selectedInDiagram(page)).toContain('R-HSA-2671813');
+  });
+
+  test("an entity drawn only in a sub-pathway selects the sub-pathway's box (#1445)", async ({
+    page,
+  }) => {
+    // "ATG5:ATG12" is drawn in Macroautophagy only inside the box of
+    // "Selective autophagy", as the curators' example had it selected.
+    await page.goto('/PathwayBrowser/R-HSA-1632852?select=R-HSA-5205638');
+    expect(await selectedInDiagram(page)).toEqual(['R-HSA-9663891']);
+  });
+
+  test('a small selection is shown with what is around it (#1445)', async ({ page }) => {
+    // One box, "ATG12:ATG7 dimer": fitted to the view, it filled it at 3.5 or more.
+    await page.goto('/PathwayBrowser/R-HSA-1632852?select=R-HSA-9020617');
+    await selectedInDiagram(page);
+    const view = () =>
+      page.evaluate(() => {
+        const cy = (document.querySelector('#cytoscape') as CytoscapeHost | null)?._cyreg?.cy;
+        if (!cy) return null;
+        const box = cy.$(':selected').boundingBox({});
+        const extent = cy.extent();
+        return {
+          zoom: cy.zoom(),
+          inView:
+            box.x1 >= extent.x1 &&
+            box.x2 <= extent.x2 &&
+            box.y1 >= extent.y1 &&
+            box.y2 <= extent.y2,
+        };
+      });
+    // Once the animation has settled: in view, and no nearer than 1.5.
+    await expect.poll(async () => (await view())?.inView, { timeout: 30_000 }).toBe(true);
+    await page.waitForTimeout(1500);
+    const settled = await view();
+    expect(settled?.inView).toBe(true);
+    expect(settled?.zoom).toBeLessThanOrEqual(1.5 + 1e-6);
+  });
+});
