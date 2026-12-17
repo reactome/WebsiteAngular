@@ -34,7 +34,17 @@
   @if (comparing()) {
     <!-- Named for what it will do, so the name a voice user reads is the one
          the button says. -->
-    <button type="button" class="compare-toggle" [class.active]="compareMode()" (click)="toggleCompare()">
+    <button
+      type="button"
+      class="compare-toggle"
+      [class.active]="compareMode()"
+      (click)="toggleCompare()"
+      [matTooltip]="
+        compareMode()
+          ? 'Show the disease pathway alone.'
+          : 'Show the normal pathway beside the disease pathway: drag the handle to move the line between them.'
+      "
+    >
       <mat-icon fontSet="symbols">compare</mat-icon>
       {{ compareMode() ? 'Close comparison' : 'Compare with normal' }}
     </button>

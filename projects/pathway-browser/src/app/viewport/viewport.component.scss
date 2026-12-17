@@ -117,6 +117,12 @@
     > .logo {
       height: 40px;
     }
+
+    // Holds the Compare button's tooltip, which a disabled button cannot
+    // show (#1459); laid out as the button alone was.
+    > .compare-tip {
+      display: flex;
+    }
   }
 
   .title {

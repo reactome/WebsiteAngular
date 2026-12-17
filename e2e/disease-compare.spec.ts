@@ -182,6 +182,31 @@ test.describe('a disease pathway, and its comparison with the normal one', () =>
     await expect(compareButton(page)).toHaveCount(0);
   });
 
+  // Each Compare says, on hover, what it does (#1459): the toolbar's tick, that
+  // this is a disease variant, and what clicking it opens; the diagram's
+  // button, what it will show; a normal pathway's, why it is disabled.
+  test('each Compare says on hover what it does', async ({ page }) => {
+    // The one showing: the last fades out as the next appears.
+    const tooltip = page.locator('.mat-mdc-tooltip.mat-mdc-tooltip-show');
+    await open(page, DISEASE);
+    await page
+      .locator('.top-left')
+      .getByRole('button', { name: /Compare/ })
+      .hover();
+    await expect(tooltip).toContainText(/disease variant of .+ open the normal pathway/);
+    await compareButton(page).hover();
+    await expect(tooltip).toContainText('Show the normal pathway beside the disease pathway');
+    await compareButton(page).click();
+    await expect(compareButton(page)).toHaveText(/Close comparison/);
+    await page.mouse.move(0, 0);
+    await compareButton(page).hover();
+    await expect(tooltip).toContainText('Show the disease pathway alone');
+
+    await open(page, NORMAL);
+    await page.locator('.top-left .compare-tip').hover();
+    await expect(tooltip).toContainText('no disease variant');
+  });
+
   test('a pathway switched to mid-comparison opens uncompared', async ({ page }) => {
     // In the embed, where a page changes the pathway in place, as the Pathway
     // Browser does on a double-click: the comparison started on one disease

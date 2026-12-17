@@ -351,21 +351,42 @@
                    root, which drops the /PathwayBrowser prefix and lands the
                    user on the website app instead of the diagram. -->
               @if (normalPathway(); as normal) {
-                <button type="button" mat-stroked-button (click)="compareWith(normal.stId)">
+                <!-- What it does, on hover (#1459): the tick says this is the
+                     comparison, which is not plain from the button alone. -->
+                <button
+                  type="button"
+                  mat-stroked-button
+                  (click)="compareWith(normal.stId)"
+                  [matTooltip]="
+                    'This is a disease variant of ' +
+                    normal.displayName +
+                    '. Click to open the normal pathway; Compare with normal, on the diagram, shows the two side by side.'
+                  "
+                >
                   <mat-icon>compare</mat-icon>
                   <span>Compare</span>
                   <mat-icon iconPositionEnd>check</mat-icon>
                 </button>
               } @else {
-                <button
-                  type="button"
-                  mat-stroked-button
-                  [disabled]="diseasePathways().length === 0"
-                  [matMenuTriggerFor]="compare"
+                <!-- A disabled button shows no tooltip of its own: the span holds it. -->
+                <span
+                  class="compare-tip"
+                  [matTooltip]="
+                    diseasePathways().length === 0
+                      ? 'This pathway has no disease variant to compare it with.'
+                      : 'Open a disease variant of this pathway, drawn over it so the two can be compared.'
+                  "
                 >
-                  <mat-icon>compare</mat-icon>
-                  Compare
-                </button>
+                  <button
+                    type="button"
+                    mat-stroked-button
+                    [disabled]="diseasePathways().length === 0"
+                    [matMenuTriggerFor]="compare"
+                  >
+                    <mat-icon>compare</mat-icon>
+                    Compare
+                  </button>
+                </span>
                 <mat-menu #compare="matMenu">
                   @for (comparablePathway of diseasePathways(); track comparablePathway.stId) {
                     <button type="button" mat-menu-item (click)="compareWith(comparablePathway.stId)">
