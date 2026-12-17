@@ -450,7 +450,7 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
 - [`release-checks.sh`](release-checks.sh), the checks stage after a switch, one mode a
   line, each from a tree of the commit in Playwright's image (at the version the commit's
   release-verification workflow names), the site asked for by its name at its origin's
-  address: `smoke` (`tools/release-check/smoke.ts`), `suite` (`npm run e2e:release`, every
+  address: `smoke` (`tools/release-check/smoke.ts`, as the server its caller names in `TARGET`: `dev`, `production` or `release-server`, with no default, since the checks differ by server and ReactomeGSA's calls are dev's alone), `suite` (`npm run e2e:release`, every
   release check but the external-link report: either failing ends the run before any
   approval) and `external-links` (that report alone, which the Jenkinsfile runs under
   `catchError`, so it marks the run unstable at worst, never catching an abort). The suite's and the external-link report's Playwright reports are

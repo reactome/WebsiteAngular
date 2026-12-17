@@ -109,6 +109,7 @@ function run(args: string[], env: Record<string, string> = {}) {
       HOME: scratch,
       SITE: 'dev.example 203.0.113.7',
       WORK: join(dir, 'work'),
+      TARGET: 'dev',
       STUB_CALLS: calls,
       STUB_DIR: dir,
       ...env,
@@ -146,8 +147,21 @@ describe('release-checks.sh', () => {
       'https://dev.example',
       '--release',
       '99',
+      '--target',
+      'dev',
     ]);
     expect(args).toContain('SITE_ADDRESS=203.0.113.7');
+  });
+
+  // smoke.ts's checks differ by server (ReactomeGSA's four calls are dev's alone;
+  // only the release server's problems gate), and its own default is production:
+  // the caller names the server, and nothing is defaulted on the way (T073).
+  it('runs the smoke tests as the server its caller names', () => {
+    for (const target of ['dev', 'production', 'release-server']) {
+      const { code, runs: asked } = run(['smoke', '99', commit], { TARGET: target });
+      expect(code, target).toBe(0);
+      expect((asked[0] ?? []).slice(-2), target).toEqual(['--target', target]);
+    }
   });
 
   it('gates on every release check but the external-link report', () => {
@@ -224,6 +238,9 @@ describe('release-checks.sh', () => {
       [['suite', '99', commit], { SITE: 'dev.example 203.0.113.256' }],
       [['suite', '99', commit], { SITE: 'dev.example 2001:db8::7' }],
       [['suite', '99', commit], { SITE: 'dev.example cafe' }],
+      [['smoke', '99', commit], { TARGET: '' }],
+      [['smoke', '99', commit], { TARGET: 'staging' }],
+      [['smoke', '99', commit], { TARGET: 'dev production' }],
     ] as [string[], Record<string, string>][]) {
       const { code, runs: asked } = run(args, env);
       expect(code, `${args.join(' ')} ${JSON.stringify(env)}`).toBe(2);

@@ -15,6 +15,10 @@
 #         name, sent to the origin's address past the edge (research R9)
 #   WORK  the run's folder; the commit's tree is made in it once, and each mode's
 #         reports are left in WORK/<mode> for the job to archive
+#   TARGET for smoke, which server this is: dev, production or release-server,
+#         passed to smoke.ts as --target (its checks differ: ReactomeGSA's calls
+#         are dev's alone, and only the release server's problems gate). Named by
+#         the caller, never defaulted: a default made every run production's
 #
 # Everything runs from a tree of the commit (the checks read the release's
 # announcement and the analysis examples from it), in Playwright's own image at
@@ -37,6 +41,10 @@ commit="$3"
 [[ $commit =~ ^[0-9a-f]{40}$ ]] || usage 'the commit is not 40 lower-case hex characters'
 [ -n "${SITE:-}" ] || usage 'SITE is not set'
 [ -n "${WORK:-}" ] || usage 'WORK is not set'
+if [ "$mode" = smoke ]; then
+  [[ ${TARGET:-} =~ ^(dev|production|release-server)$ ]] ||
+    usage 'TARGET is not dev, production or release-server'
+fi
 read -r site address extra <<<"$SITE" || true
 [[ ${site:-} =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] ||
   usage 'SITE does not start with a site name'
@@ -109,7 +117,7 @@ echo "checks: $mode, release $release, https://$site at its origin"
 case "$mode" in
   smoke)
     run bash -c "$node_check"'; exec node tools/release-check/smoke.ts "$@"' \
-      checks --base "https://$site" --release "$release"
+      checks --base "https://$site" --release "$release" --target "$TARGET"
     ;;
   suite | external-links)
     # Every release check but the external-link report, or that report alone.

@@ -45,7 +45,7 @@ roll_back() {
 
 case "$mode" in
   smoke)
-    if "$here/release-checks.sh" smoke "$release" "$commit"; then
+    if TARGET=production "$here/release-checks.sh" smoke "$release" "$commit"; then
       echo "production: smoke tests passed"
       exit 0
     fi
