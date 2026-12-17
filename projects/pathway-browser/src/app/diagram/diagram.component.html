@@ -72,6 +72,7 @@
       class="drag-content"
       [class.pointer]="hovering()"
       [class.comparing]="compareShown()"
+      (contextmenu)="onContextMenu($event)"
     ></div>
   </div>
 

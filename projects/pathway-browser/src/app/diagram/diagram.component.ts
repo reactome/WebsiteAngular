@@ -78,6 +78,7 @@ import { FitButtonComponent } from './fit-button/fit-button.component';
 import { TouchHintComponent } from './touch-hint/touch-hint.component';
 import { nodeExpression } from './node-expression';
 import { containersByEntity, selectionView } from './selection';
+import { smallestHolding } from './beneath';
 import {
   graphInside,
   graphLeaves,
@@ -109,6 +110,8 @@ const IN_VIEW_MARGIN = 16;
 
 /** The boxes that stand for a pathway of their own, opened with a double-click. */
 const PATHWAY_NODES = '.SUB.Pathway, .Interacting.Pathway';
+/** What a tap selects: the kinds the style says are selected (a reaction by its node). */
+const SELECTABLE = '.PhysicalEntity, .Pathway, node.reaction';
 
 /** Whether a finger made the event, not a mouse (cytoscape listens to touches as such). */
 function isTouch(event: cytoscape.EventObject): boolean {
@@ -1275,6 +1278,7 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.syncViewports(cyCompare, compareContainer, cy, container)
       );
       cy.on('viewport', () => this.syncViewports(cy, container, cyCompare, compareContainer));
+      this.passThrough(cy, cyCompare, compareContainer);
 
       const compareStyle = new Style(compareContainer);
       this.reactomeStyleCompare = compareStyle;
@@ -1292,6 +1296,98 @@ export class DiagramComponent implements AfterViewInit, OnDestroy {
         this.setComparePosition(0);
       });
     }
+  }
+
+  /**
+   * The disease layer lets the reader reach the diagram beneath it (#1456).
+   *
+   * The layer covers the diagram and takes every pointer event, but holds only
+   * the disease's own elements: a click on a faded molecule, reaction or
+   * sub-pathway box landed on the layer's background, and selected nothing.
+   * Where the layer has nothing, what is beneath answers instead: selected as
+   * a tap on it selects, so the address, the details panel and both layers
+   * follow; its pointer cursor, its right-click menu, and a double-click into
+   * a sub-pathway. The two viewports are kept in step, so a point on the layer
+   * is the same point in the diagram beneath.
+   *
+   * The right-click menu and the double-click were on the diagram beneath
+   * alone, so the layer's own molecules and sub-pathways had neither: they
+   * have them now too.
+   */
+  private passThrough(
+    cy: cytoscape.Core,
+    cyCompare: cytoscape.Core,
+    compareContainer: HTMLElement
+  ): void {
+    // Undefined for an event on one of the layer's own elements.
+    const beneath = (e: cytoscape.EventObject): cytoscape.NodeSingular | undefined =>
+      e.target === cyCompare
+        ? smallestHolding(
+            cy
+              .nodes(SELECTABLE)
+              .toArray()
+              .filter((node) => node.visible() && node.selectable()),
+            (node) => node.boundingBox({ includeLabels: false, includeOverlays: false }),
+            e.position
+          )
+        : undefined;
+    const entityBeneath = (e: cytoscape.EventObject) => {
+      const node = beneath(e);
+      return node?.is('.PhysicalEntity') ? node : undefined;
+    };
+    // The right-click menu, and a finger's long press, as on the diagram beneath.
+    const popup = (node: cytoscape.NodeSingular, e: cytoscape.EventObject) => {
+      const pointer = e.originalEvent as MouseEvent | undefined;
+      if (pointer) this.openPopup(cy, node, pointer.clientX, pointer.clientY);
+    };
+    const pressed = (node: cytoscape.NodeSingular | undefined, e: cytoscape.EventObject) => {
+      if (!node || !isTouch(e)) return;
+      const view = compareContainer.getBoundingClientRect();
+      this.openPopup(cy, node, view.left + e.renderedPosition.x, view.top + e.renderedPosition.y);
+    };
+
+    cyCompare.on('tap', (e) => {
+      if (e.target !== cyCompare) return;
+      const node = beneath(e);
+      // Nothing beneath either: the background, which clears the selection in
+      // both, as it does on a diagram drawn once.
+      if (!node) {
+        cy.$(':selected').unselect();
+        return;
+      }
+      // A finger's second tap on a pathway box opens it, as on the diagram itself.
+      if (isTouch(e) && node.selected() && node.is(PATHWAY_NODES)) {
+        this.openPathway(node);
+        return;
+      }
+      cy.$(':selected').unmerge(node).unselect();
+      node.select();
+    });
+    // One of the layer's own, as a tap on an element selects it alone: what
+    // was selected beneath goes. Only what is drawn beneath alone, faded: the
+    // others are the layer's own elements' counterparts, which follow them.
+    cyCompare.on('tap', SELECTABLE, () => cy.$(':selected[?isFadeOut]').unselect());
+    cyCompare.on('mousemove', (e) => {
+      if (e.target === cyCompare) this.hovering.set(beneath(e) !== undefined);
+    });
+    cyCompare.on('dblclick', (e) => {
+      const node = beneath(e);
+      if (node?.is(PATHWAY_NODES)) this.openPathway(node);
+    });
+    cyCompare.on('dblclick', PATHWAY_NODES, (e: cytoscape.EventObjectNode) =>
+      this.openPathway(e.target)
+    );
+    cyCompare.on('cxttap', (e) => {
+      if (e.target !== cyCompare) return;
+      const node = entityBeneath(e);
+      if (node) popup(node, e);
+      else this.popupTarget.set(null);
+    });
+    cyCompare.on('cxttap', '.PhysicalEntity', (e: cytoscape.EventObjectNode) => popup(e.target, e));
+    cyCompare.on('taphold', (e) => pressed(entityBeneath(e), e));
+    cyCompare.on('taphold', '.PhysicalEntity', (e: cytoscape.EventObjectNode) =>
+      pressed(e.target, e)
+    );
   }
 
   readonly classRegex = /class:(\w+)([!.]drug)?/;

@@ -151,7 +151,7 @@ A failed smoke, suite or build-output check fails the run, the record saying so.
 3. **First pause**: `input`, the approvers' user IDs only, `PAUSE_HOURS` (24); reminds the
    approver of the release tag.
 4. **dev**: `switch`; `release-checks.sh smoke` (`TARGET=dev`, `SITE_TRUST=cloudflare-origin`); the middle
-   set (`release-checks.sh middle`) and its record. A failure ends the run.
+   set (`release-checks.sh middle`, with `TARGET` as for smoke) and its record. A failure ends the run.
 5. **Second pause**: as the first, naming dev's results.
 6. **Release tag**: `check-release-tag.sh`, as today.
 7. **Snapshot before**: `snapshot.sh before` (research R19).
