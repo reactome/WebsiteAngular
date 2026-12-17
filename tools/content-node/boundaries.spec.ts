@@ -26,6 +26,7 @@ const COPIED: Record<string, string> = {
  */
 const SHARED: Record<string, string[]> = {
   'java-text': [],
+  'analysis-token': ['java-text'],
   body: ['java-text'],
   spring: ['java-text', 'body'],
   answers: ['java-text', 'spring'],

@@ -22,14 +22,8 @@ import { analysisFigures, analysisSizes } from './analysis-sizes.ts';
 import type { AnalysisFigures } from './analysis-sizes.ts';
 import { settings } from './settings.ts';
 import type { EventsHierarchyNode } from '../../projects/contract/events-hierarchy.ts';
-import {
-  asciiDigits,
-  javaBase64Decode,
-  javaNumeric,
-  javaTrim,
-  javaUtf8,
-  tomcatHeader,
-} from './java-text.ts';
+import { asciiDigits, javaNumeric, javaTrim, javaUrlDecode, tomcatHeader } from './java-text.ts';
+import { shouldBeAlive, tokenName } from './analysis-token.ts';
 import type { JsonWritten } from './answers.ts';
 import type { PathwayBrowserNode as LocationNode } from '../../projects/contract/locations.ts';
 import {
@@ -139,76 +133,6 @@ export function eventProjection(node: Props) {
     inferred: node['isInferred'] ?? false,
     inDisease: node['isInDisease'] ?? false,
   };
-}
-
-/**
- * java.net.URLDecoder.decode(s, "UTF-8"), which content-service applies to
- * /pathways/top's species on top of the servlet's own decoding: '+' is a
- * space, runs of %XX are bytes decoded as UTF-8 (javaUtf8), and a '%' with
- * fewer than two characters after it, or two that Integer.parseInt(…, 16)
- * refuses, throws Java's own message -- which Java answers as a 500.
- * parseInt takes a sign, so '%-1' is the "negative value" error and '%+F' is
- * 0x0F, as in Java; its digits are Character.digit's.
- */
-export function javaUrlDecode(text: string) {
-  let out = '';
-  let i = 0;
-  while (i < text.length) {
-    const c = text[i];
-    if (c === '+') {
-      out += ' ';
-      i += 1;
-    } else if (c === '%') {
-      const bytes: number[] = [];
-      while (i + 2 < text.length && text[i] === '%') {
-        bytes.push(javaHexByte(text.slice(i + 1, i + 3)));
-        i += 3;
-      }
-      if (i < text.length && text[i] === '%') {
-        throw new Error('URLDecoder: Incomplete trailing escape (%) pattern');
-      }
-      out += javaUtf8(Uint8Array.from(bytes));
-    } else {
-      out += c;
-      i += 1;
-    }
-  }
-  return out;
-}
-
-/** Integer.parseInt(two, 16) as URLDecoder uses it, with its messages. */
-function javaHexByte(two: string) {
-  const digit = (ch: string) => {
-    if (/^[0-9a-fA-F]$/.test(ch)) return parseInt(ch, 16);
-    const code = ch.charCodeAt(0);
-    // Fullwidth A-F and a-f, which Character.digit accepts.
-    if (code >= 0xff21 && code <= 0xff26) return code - 0xff21 + 10;
-    if (code >= 0xff41 && code <= 0xff46) return code - 0xff41 + 10;
-    if (javaNumeric(ch)) return Number(asciiDigits(ch));
-    return -1;
-  };
-  const refuse = (index: number) =>
-    new Error(
-      `URLDecoder: Illegal hex characters in escape (%) pattern - Error at index ${index} in: "${two}"`
-    );
-  let sign = 1;
-  let start = 0;
-  if (two[0] === '-' || two[0] === '+') {
-    sign = two[0] === '-' ? -1 : 1;
-    start = 1;
-  }
-  let value = 0;
-  for (let k = start; k < two.length; k += 1) {
-    // k is below the length.
-    const d = digit(two[k] as string);
-    if (d < 0) throw refuse(k);
-    value = value * 16 + d;
-  }
-  value *= sign;
-  if (value < 0) {
-    throw new Error('URLDecoder: Illegal hex characters in escape (%) pattern - negative value');
-  }
-  return value;
 }
 
 /**
@@ -1389,43 +1313,6 @@ function cachedHasHierarchy(dbId: number) {
     withHierarchy.set(dbId, known);
   }
   return known;
-}
-
-/**
- * analysis-core's Tokenizer.getName: the token URL-decoded until it no longer
- * changes, then Base64-decoded -- each step's failure Java's own message,
- * which the content service answers as a 500. The decoded token is what the
- * AnalysisService is asked with; the name is the result file's.
- */
-function tokenName(token: string) {
-  let aux = javaUrlDecode(token);
-  while (aux !== token) {
-    token = aux;
-    aux = javaUrlDecode(token);
-  }
-  const bytes = javaBase64Decode(aux);
-  // The AnalysisService is asked with the bytes' canonical spelling: Java's
-  // decoder ignores unused trailing bits, so `M/` opens what `Mw` opens.
-  return {
-    canonical: Buffer.from(bytes).toString('base64'),
-    name: new TextDecoder().decode(bytes),
-  };
-}
-
-/**
- * Tokenizer.shouldBeAlive, for a token the AnalysisService cannot be asked
- * about (its decoded form holds a '/'): whether its name starts with a date,
- * yyyyMMddHHmmss before an underscore, at most seven days ago. Read as fourteen
- * digits, which every token analysis-core makes is; SimpleDateFormat's lenient
- * reading of anything else is not followed.
- */
-function shouldBeAlive(name: string) {
-  if (!name.includes('_')) return false;
-  const date = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(name.split('_')[0] ?? '');
-  if (!date) return false;
-  const [, y, mo, d, h, mi, se] = date.map(Number) as number[];
-  const when = new Date(y as number, (mo as number) - 1, d, h, mi, se);
-  return Math.floor((Date.now() - when.getTime()) / 86_400_000) <= 7;
 }
 
 /** A pathway of the AnalysisService's /token answer, as it writes one. */
