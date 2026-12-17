@@ -32,6 +32,8 @@ interface Site {
   slow: boolean;
   /** ReactomeGSA's paths refused to a Python client's user agent, as the automation rule would. */
   gsaBlocked: boolean;
+  /** A delivered result the site cannot open: its token answers 410. */
+  gsaUnreadable: boolean;
   /**
    * Where /download/ redirects, as the release server's nginx does, or null to
    * answer the files itself as production's proxy does: `local` for the
@@ -62,6 +64,7 @@ const RIGHT: Site = {
   interactors: true,
   slow: false,
   gsaBlocked: false,
+  gsaUnreadable: false,
   downloadRedirect: null,
   chatStatus: chatStatus({ release: 99, documents: 123456 }),
   chatRouted: true,
@@ -135,6 +138,11 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === '/AnalysisService/download/x/result.json')
     return send(200, '{"stored":true}', 'application/json');
+  // The delivered result, opened as the site opens one.
+  if (path.startsWith('/AnalysisService/token/y?'))
+    return site.gsaUnreadable
+      ? send(410, JSON.stringify({ code: 410, reason: 'GONE' }), 'application/json')
+      : send(200, JSON.stringify({ summary: { token: 'y' } }), 'application/json');
   if (path === '/ContentService/data/query/R-HSA-109581')
     return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
   // The chat sends a reader without the human check's cookie to the check's
@@ -261,8 +269,9 @@ describe('the smoke tests', () => {
   it('pass against a site serving the release, asked under its own name', async () => {
     const { status, stdout, stderr } = await smoke();
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 12 passed/);
-    expect(asked.filter((line) => line.startsWith('POST'))).toHaveLength(3);
+    expect(stdout).toMatch(/smoke: all 13 passed/);
+    // The three analyses, and ReactomeGSA's three posts: on every target now.
+    expect(asked.filter((line) => line.startsWith('POST'))).toHaveLength(6);
     expect(asked).toContain(
       'POST /AnalysisService/identifiers/projection?pageSize=1&page=1&interactors=true'
     );
@@ -429,7 +438,7 @@ describe('the smoke tests', () => {
   it('on the release server, pass a chat serving the release', async () => {
     const { status, stdout, stderr } = await onReleaseServer({});
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 12 passed/);
+    expect(stdout).toMatch(/smoke: all 13 passed/);
   });
 
   for (const target of ['production', 'dev']) {
@@ -493,9 +502,9 @@ describe('the smoke tests', () => {
       `http://${NAME}:${dead}`
     );
     expect(status).toBe(1);
-    expect(failedIn(stderr)).toHaveLength(12);
+    expect(failedIn(stderr)).toHaveLength(13);
     expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
-    expect(stdout.match(/not tried/g)).toHaveLength(11);
+    expect(stdout.match(/not tried/g)).toHaveLength(12);
   });
 
   it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
@@ -531,6 +540,18 @@ describe('the smoke tests', () => {
       'POST /AnalysisService/import/form',
     ])
       expect(asked).toContain(call);
+    // The delivered result, read back as the site reads it.
+    expect(asked).toContain('GET /AnalysisService/token/y?pageSize=1&page=1');
+  });
+
+  it('fail when the delivered result cannot be read back (#1462)', async () => {
+    const { status, stdout, stderr } = await smoke({ gsaUnreadable: true }, undefined, undefined, [
+      '--target',
+      'dev',
+    ]);
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['ReactomeGSA’s calls, as its workers send them']);
+    expect(stdout).toMatch(/token\/y\?pageSize=1&page=1 answered 410/);
   });
 
   it('on dev, fail when the automation rule refuses ReactomeGSA’s user agent', async () => {
@@ -543,14 +564,25 @@ describe('the smoke tests', () => {
     expect(stdout).toMatch(/identifiers\/projection\?pageSize=1&page=1 answered 403/);
   });
 
-  it('elsewhere, leave ReactomeGSA’s calls out', async () => {
+  // ReactomeGSA delivers to the site it is asked for (#1462): the release
+  // server's results there, production's to production.
+  it('on the release server, send them too, and fail when refused', async () => {
+    const { status, stderr } = await smoke({ gsaBlocked: true }, undefined, undefined, [
+      '--target',
+      'release-server',
+    ]);
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toContain('ReactomeGSA’s calls, as its workers send them');
+  });
+
+  it('on production, send them too, and only warn when refused: never a rollback', async () => {
     const { status, stdout } = await smoke({ gsaBlocked: true }, undefined, undefined, [
       '--target',
       'production',
     ]);
     expect(status, stdout).toBe(0);
-    expect(stdout).toMatch(/smoke: all 12 passed/);
-    expect(asked.some((line) => /mapping|import|download\/x/.test(line))).toBe(false);
+    expect(stdout).toMatch(/WARN {2}ReactomeGSA’s calls, as its workers send them/);
+    expect(asked).toContain('POST /AnalysisService/identifiers/projection?pageSize=1&page=1');
   });
 
   it('refuse a target that is neither dev nor production', async () => {
