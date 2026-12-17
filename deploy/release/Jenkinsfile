@@ -105,7 +105,7 @@ pipeline {
       when { environment name: 'ACTION', value: 'release' }
       steps {
         withCredentials([string(credentialsId: 'release-dev-site', variable: 'SITE')]) {
-          sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
+          sh 'TARGET="dev" WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh smoke "$RELEASE" "$COMMIT"'
           sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh suite "$RELEASE" "$COMMIT"'
           catchError(buildResult: 'UNSTABLE', stageResult: 'UNSTABLE', catchInterruptions: false) {
             sh 'WORK="$WORKSPACE/release-run/dev" deploy/release/release-checks.sh external-links "$RELEASE" "$COMMIT"'

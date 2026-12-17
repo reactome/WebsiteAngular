@@ -33,7 +33,11 @@ const stub = (name: string, body: string) => {
   );
   chmodSync(join(here, name), 0o755);
 };
-stub('release-checks.sh', '[ -z "${STUB_SMOKE_FAILS:-}" ]');
+// Which server the smoke tests are run as, beside how they were asked.
+stub(
+  'release-checks.sh',
+  `printf 'TARGET=%s\\n' "\${TARGET:-}" >>'${calls}'\n[ -z "\${STUB_SMOKE_FAILS:-}" ]`
+);
 stub('remote-step.sh', '[ -z "${STUB_ROLLBACK_FAILS:-}" ]');
 
 const COMMIT = 'c'.repeat(40);
@@ -54,13 +58,17 @@ describe('production-checks.sh smoke', () => {
   it('passes, rolling nothing back, when the smoke tests pass', () => {
     const { code, calls } = run(['smoke', '99', COMMIT]);
     expect(code).toBe(0);
-    expect(calls).toEqual([`release-checks.sh smoke 99 ${COMMIT}`]);
+    expect(calls).toEqual([`release-checks.sh smoke 99 ${COMMIT}`, 'TARGET=production']);
   });
 
   it('rolls production back at once when they fail, asking no one, and fails', () => {
     const { code, out, calls } = run(['smoke', '99', COMMIT], { STUB_SMOKE_FAILS: '1' });
     expect(code).toBe(1);
-    expect(calls).toEqual([`release-checks.sh smoke 99 ${COMMIT}`, 'remote-step.sh 99 rollback']);
+    expect(calls).toEqual([
+      `release-checks.sh smoke 99 ${COMMIT}`,
+      'TARGET=production',
+      'remote-step.sh 99 rollback',
+    ]);
     expect(out).toContain('rolled back: release 99 does not serve (its smoke tests failed)');
   });
 
