@@ -64,14 +64,31 @@ async function releaseWindow(
 }
 
 /** The rows the page shows with `status`'s filter on, as (status badge, date). */
-/** The page's words for each status (doi.component.ts). */
-const LABEL = { NEW: 'New Pathway', UPDATED: 'Updated Pathway' } as const;
+type Status = 'NEW' | 'UPDATED';
 
-async function filtered(page: Page, status: 'NEW' | 'UPDATED') {
+/**
+ * How a page words a status: its row badge, and what its results line says
+ * with the filter on. The DOI listing names the pathway's status ("New
+ * Pathway", doi.component.ts); the Table of Contents keeps the bare status.
+ */
+interface Words {
+  badge: Record<Status, string>;
+  filter: (status: Status) => string;
+}
+const DOI_WORDS: Words = {
+  badge: { NEW: 'New Pathway', UPDATED: 'Updated Pathway' },
+  filter: (status) => `marked "${DOI_WORDS.badge[status]}"`,
+};
+const TOC_WORDS: Words = {
+  badge: { NEW: 'NEW', UPDATED: 'UPDATED' },
+  filter: (status) => `with status "${status}"`,
+};
+
+async function filtered(page: Page, status: Status, words: Words) {
   const chip = page.locator(`.status-chip.${status.toLowerCase()}`);
   await chip.click();
   await expect(chip).toHaveClass(/\bactive\b/);
-  await expect(page.locator('.results-info')).toContainText(`marked "${LABEL[status]}"`);
+  await expect(page.locator('.results-info')).toContainText(words.filter(status));
   // The name, badge and date only: the other columns name people.
   return page.locator('table tbody tr:has(.col-date)').evaluateAll((rows) =>
     rows.map((row) => ({
@@ -87,9 +104,9 @@ async function chipCount(page: Page, status: 'NEW' | 'UPDATED'): Promise<number>
   return Number(text.trim());
 }
 
-for (const [name, path, source] of [
-  ['Table of Contents', '/content/toc', '/ContentService/data/content/toc'],
-  ['DOI listing', '/content/doi', '/ContentService/data/content/doi'],
+for (const [name, path, source, words] of [
+  ['Table of Contents', '/content/toc', '/ContentService/data/content/toc', TOC_WORDS],
+  ['DOI listing', '/content/doi', '/ContentService/data/content/doi', DOI_WORDS],
 ] as const) {
   test(
     `the NEW and UPDATED items in the ${name} are this release's`,
@@ -125,12 +142,12 @@ for (const [name, path, source] of [
       expect(await chipCount(page, 'UPDATED'), `${name}'s UPDATED count`).toBe(updated.length);
 
       for (const status of ['NEW', 'UPDATED'] as const) {
-        const rows = await filtered(page, status);
+        const rows = await filtered(page, status, words);
         const expected = status === 'NEW' ? fresh.length : updated.length;
         // The DOI listing shows 25 to a page.
         expect(rows.length, `${name}'s ${status} rows`).toBe(Math.min(expected, 25));
         for (const row of rows) {
-          expect(row.badges, `a row under ${status}`).toEqual([LABEL[status]]);
+          expect(row.badges, `a row under ${status}`).toEqual([words.badge[status]]);
           const shown = day(row.date);
           if (status === 'NEW') {
             expect(shown > after && shown <= until, `a NEW row dated ${shown}`).toBe(true);
