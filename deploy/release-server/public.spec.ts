@@ -55,6 +55,15 @@ const SCANNED = [
   'e2e/release/new-doi.spec.ts',
   // The release line the ToC and the DOI listing show (T025).
   'projects/website-angular/src/app/reactome-components/release-line',
+  // The other deployments' nginx, and what they include, beside release.conf
+  // and candidate.conf (review of 17 Dec 2026), and the workflows that build
+  // and publish what the servers run.
+  'deploy/nginx/dev.conf',
+  'deploy/nginx/production.conf',
+  'deploy/nginx/local.conf',
+  'deploy/nginx/common/logs.conf',
+  'deploy/nginx/common/mcp-automation-exemption.conf',
+  '.github',
 ];
 
 /**
@@ -78,6 +87,11 @@ const HOSTS = [
   '-challenge.dev.reactome.org', // _acme-challenge.dev.reactome.org, as the regex reads it
   'host.docker.internal',
   'public.ecr.aws',
+  // GitHub, and its no-reply address for a workflow's commits.
+  'github.com',
+  'users.noreply.github.com',
+  // Microsoft's public registry, Playwright's images.
+  'mcr.microsoft.com',
 ];
 const ADDRESSES = [
   /^127\.0\.0\.1$/,
@@ -86,6 +100,8 @@ const ADDRESSES = [
   // The public resolvers nginx asks for the download site's addresses.
   /^1\.1\.1\.1$/,
   /^8\.8\.8\.8$/,
+  // Docker's own resolver inside a container's network (local.conf).
+  /^127\.0\.0\.11$/,
 ];
 const PATHS = [
   '/etc/nginx/',
@@ -137,6 +153,8 @@ const EXACT_PATHS = [
   '/usr/sbin',
   '/usr/bin',
   '/usr/bin/git',
+  // A script's interpreter line.
+  '/usr/bin/env',
   // The deploy script's folder, and its sudo line (deploy/release/README.md, T010).
   '/opt/reactome-deploy-release',
   '/etc/sudoers.d/reactome-deploy-release',

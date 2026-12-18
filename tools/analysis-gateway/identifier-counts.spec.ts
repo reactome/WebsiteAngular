@@ -147,6 +147,11 @@ beforeAll(async () => {
     } else if (token === 'html') {
       res.writeHead(200, { 'Content-Type': 'text/html' });
       res.end('<html>a proxy page</html>');
+    } else if (token === 'drip') {
+      // Never silent, never done: a byte at a time.
+      res.writeHead(200);
+      const drip = setInterval(() => res.write(' '), 20);
+      res.on('close', () => clearInterval(drip));
     } else if (token === 'silent') {
       // Headers, then nothing: the service gone quiet mid-answer.
       res.writeHead(200);
@@ -189,11 +194,17 @@ beforeEach(() => {
 });
 
 describe('asking the service', () => {
-  const counts = (cacheSize = 10, timeoutMs = 2000, at = upstreamUrl, concurrent = 10) =>
-    identifierCounts({ upstream: at, timeoutMs, cacheSize, concurrent });
+  const counts = (
+    cacheSize = 10,
+    timeoutMs = 2000,
+    at = upstreamUrl,
+    concurrent = 10,
+    perClient = 10,
+    deadlineMs = 5000
+  ) => identifierCounts({ upstream: at, timeoutMs, deadlineMs, cacheSize, concurrent, perClient });
 
   it("counts the mapping's identifiers and reads the result's not found", async () => {
-    expect(await counts().get('T1', 'TOTAL')).toEqual({
+    expect(await counts().get('T1', 'TOTAL', 'a')).toEqual({
       kind: 'counts',
       counts: { found: 2, notFound: 46 },
     });
@@ -204,7 +215,7 @@ describe('asking the service', () => {
   });
 
   it('counts the pathways download for an analysis run with interactors', async () => {
-    expect(await counts().get('interactors', 'TOTAL')).toEqual({
+    expect(await counts().get('interactors', 'TOTAL', 'a')).toEqual({
       kind: 'counts',
       counts: { found: 3, notFound: 46 },
     });
@@ -216,44 +227,69 @@ describe('asking the service', () => {
 
   it('asks only so many at once, and is busy past them', async () => {
     const cache = counts(10, 300, upstreamUrl, 1);
-    const first = cache.get('silent', 'TOTAL');
-    const again = cache.get('silent', 'TOTAL');
-    expect(await cache.get('T1', 'TOTAL')).toEqual({ kind: 'failed', status: 503 });
+    const first = cache.get('silent', 'TOTAL', 'a');
+    const again = cache.get('silent', 'TOTAL', 'a');
+    expect(await cache.get('T1', 'TOTAL', 'a')).toEqual({ kind: 'failed', status: 503 });
     expect(await first).toEqual({ kind: 'failed', status: 504 });
     expect(await again).toEqual({ kind: 'failed', status: 504 });
     // Its place given back.
-    expect((await cache.get('T1', 'TOTAL')).kind).toBe('counts');
+    expect((await cache.get('T1', 'TOTAL', 'a')).kind).toBe('counts');
+  });
+
+  it('gives one client only its share of the places, and another client one still', async () => {
+    const cache = counts(10, 300, upstreamUrl, 4, 1);
+    const first = cache.get('silent', 'TOTAL', 'a');
+    expect(await cache.get('T1', 'TOTAL', 'a')).toEqual({ kind: 'failed', status: 503 });
+    // Joining a count already being asked takes no place.
+    const joined = cache.get('silent', 'TOTAL', 'a');
+    expect((await cache.get('T1', 'TOTAL', 'b')).kind).toBe('counts');
+    expect(await first).toEqual({ kind: 'failed', status: 504 });
+    expect(await joined).toEqual({ kind: 'failed', status: 504 });
+    // Its place given back.
+    expect((await cache.get('T2', 'TOTAL', 'a')).kind).toBe('counts');
+  });
+
+  it('gives up a count past its deadline, however steadily the service answers', async () => {
+    const started = Date.now();
+    expect(await counts(10, 1000, upstreamUrl, 10, 10, 200).get('drip', 'TOTAL', 'a')).toEqual({
+      kind: 'failed',
+      status: 504,
+    });
+    expect(Date.now() - started).toBeLessThan(1000);
   });
 
   it('asks once per token and resource, however many ask at once', async () => {
     const cache = counts();
     // The same token, as `%3D` and as `=`: Java reads both as one.
-    const answers = await Promise.all([cache.get('T1%3D', 'TOTAL'), cache.get('T1=', 'TOTAL')]);
-    await cache.get('T1%3D', 'TOTAL');
+    const answers = await Promise.all([
+      cache.get('T1%3D', 'TOTAL', 'a'),
+      cache.get('T1=', 'TOTAL', 'a'),
+    ]);
+    await cache.get('T1%3D', 'TOTAL', 'a');
     expect(answers[0]).toEqual(answers[1]);
     expect(asked).toHaveLength(2);
     // Another resource is another count.
-    await cache.get('T1%3D', 'UNIPROT');
+    await cache.get('T1%3D', 'UNIPROT', 'a');
     expect(asked).toHaveLength(4);
   });
 
   it('keeps only so many, dropping the least recently asked for', async () => {
     const cache = counts(2);
-    await cache.get('A', 'TOTAL');
-    await cache.get('B', 'TOTAL');
-    await cache.get('A', 'TOTAL'); // A is the newer now
-    await cache.get('C', 'TOTAL'); // so B goes
+    await cache.get('A', 'TOTAL', 'a');
+    await cache.get('B', 'TOTAL', 'a');
+    await cache.get('A', 'TOTAL', 'a'); // A is the newer now
+    await cache.get('C', 'TOTAL', 'a'); // so B goes
     expect(cache.size).toBe(2);
     asked.length = 0;
-    await cache.get('A', 'TOTAL');
+    await cache.get('A', 'TOTAL', 'a');
     expect(asked).toEqual([]);
-    await cache.get('B', 'TOTAL');
+    await cache.get('B', 'TOTAL', 'a');
     expect(asked).toHaveLength(2);
   });
 
   it("passes on the service's refusal of an unknown token, and keeps nothing", async () => {
     const cache = counts();
-    expect(await cache.get('unknown', 'TOTAL')).toEqual({
+    expect(await cache.get('unknown', 'TOTAL', 'a')).toEqual({
       kind: 'refused',
       status: 404,
       contentType: 'application/json;charset=UTF-8',
@@ -263,20 +299,23 @@ describe('asking the service', () => {
   });
 
   it('is 502 for a failed or a wrong answer, 503 for a service down or busy, 504 for one silent', async () => {
-    expect(await counts().get('failing', 'TOTAL')).toEqual({ kind: 'failed', status: 502 });
-    expect(await counts().get('html', 'TOTAL')).toEqual({ kind: 'failed', status: 502 });
-    expect(await counts().get('busy', 'TOTAL')).toEqual({ kind: 'failed', status: 503 });
-    expect(await counts(10, 2000, closedUrl).get('T1', 'TOTAL')).toEqual({
+    expect(await counts().get('failing', 'TOTAL', 'a')).toEqual({ kind: 'failed', status: 502 });
+    expect(await counts().get('html', 'TOTAL', 'a')).toEqual({ kind: 'failed', status: 502 });
+    expect(await counts().get('busy', 'TOTAL', 'a')).toEqual({ kind: 'failed', status: 503 });
+    expect(await counts(10, 2000, closedUrl).get('T1', 'TOTAL', 'a')).toEqual({
       kind: 'failed',
       status: 503,
     });
-    expect(await counts(10, 100).get('silent', 'TOTAL')).toEqual({ kind: 'failed', status: 504 });
+    expect(await counts(10, 100).get('silent', 'TOTAL', 'a')).toEqual({
+      kind: 'failed',
+      status: 504,
+    });
   });
 
   it('does not keep a failure: the next request asks again', async () => {
     const cache = counts();
-    await cache.get('failing', 'TOTAL');
-    await cache.get('failing', 'TOTAL');
+    await cache.get('failing', 'TOTAL', 'a');
+    await cache.get('failing', 'TOTAL', 'a');
     expect(asked.filter((url) => url.includes('/token/failing'))).toHaveLength(2);
   });
 });

@@ -144,7 +144,7 @@ The pull request that completes a task ticks it here, with its number.
 - [x] T024 [P] [US5] Fix `' DB_ID'` (a leading space) in `projects/pathway-browser/src/app/viewport/search/search.component.ts` (~324) to `'DB_ID'`, with a test. — #533
 - [x] T025 [US5] For every other finding in the report: fix it in the site, or add it with its reason to a list in `specs/011-api-cache-headers/research.md` R8. `citation` requests are expected on the list (never cached by design). — #533
 - [x] T026 Review, CI, merge, deploy. On beta, load a pathway page in Playwright with `beta.reactome.org` mapped to 127.0.0.1. Every `/ContentService` response it receives from node carries `x-cache-rule: standard`, apart from the listed ones. Tick T021–T026. (Waits on a rebuild of the beta site: its build is older than #532 and #533.)
-  - **Checked on beta, 24 Nov 2026** (this PR), with the site built from main at #1065: the
+  - **Checked on beta, 24 Nov 2026** (#1066), with the site built from main at #1065: the
     Pathway Browser and the detail page of R-HSA-69620 in Playwright, `beta.reactome.org`
     mapped to 127.0.0.1. Of 13 ContentService answers, all 200, 12 carry
     `x-cache-rule: standard` (database version, species, top pathways, `enhanced/v2`, `query`,
@@ -169,7 +169,7 @@ The pull request that completes a task ticks it here, with its number.
 
 - [x] T028 [P] [US4] Add a row to `RELEASE-TESTING.md`'s "Post-release" table: "Content API edge cache cleared (purge by prefix `/ContentService/`), then `node tools/content-node/warm.mjs <site>` run". State only what to do, nothing about how the release itself runs. Add a matching line to the note on browser cache headers. — #534
 - [x] T029 [P] Update `tools/content-node/CACHING.md`: status "built (spec 011)", the work queue ticked, and a pointer to contracts/cache-labels.md. — #534
-- [ ] T030 **[dashboard]** **[at the production release, not before (awright, 25 Nov 2026): nothing is cached on beta meanwhile]** People with Cloudflare dashboard access, issue #527:
+- [ ] T030 **[dashboard]** **[at the production release, not before (the maintainer, 25 Nov 2026): nothing is cached on beta meanwhile]** People with Cloudflare dashboard access, issue #527:
   - URL normalization, incoming and to origin;
   - Smart Tiered Cache;
   - then the Cache Rule on `/ContentService/*`, leaving out the four roots: eligible for cache, Edge TTL "Use cache-control header if present, bypass cache if not" (not "…use default Cloudflare caching behavior if not", which would cache Java's unlabelled answers), Browser TTL "respect origin", no status-code TTL, query string sorted;
@@ -181,7 +181,7 @@ The pull request that completes a task ticks it here, with its number.
 
 ## Phase 7: Polish
 
-- [x] T034 Bound what may be stored to answers that are finite in fact (awright, 25 Nov 2026): every `/search/` route never stored; the schema lists stored at the site's 50 a page only; an interactor's details only unpaged; the reference-sequence lists never (a page past the end is an empty 200). Measured on beta first: `rows=100000`, `offset=17`, any `pageSize` and any search were labelled cacheable. Tests in `parameters.spec.ts`, each seen failing against main's record. `CACHING.md` records the decision. (#1086)
+- [x] T034 Bound what may be stored to answers that are finite in fact (the maintainer, 25 Nov 2026): every `/search/` route never stored; the schema lists stored at the site's 50 a page only; an interactor's details only unpaged; the reference-sequence lists never (a page past the end is an empty 200). Measured on beta first: `rows=100000`, `offset=17`, any `pageSize` and any search were labelled cacheable. Tests in `parameters.spec.ts`, each seen failing against main's record. `CACHING.md` records the decision. (#1086)
 - [x] T035 Close what the review of 25 Nov found still open: an empty answer is never stored (`empty`), the events hierarchy is stored only without `resource` or with a resource name the site sends, a diagram's entities only without `pathways` (PR #1089).
 
 - [x] T032 [P] Add every new module to the dead-code and lint ratchets as they stand, without raising either count. Every new module is under both ratchets as built: dead code unchanged at 133, lint down from 1397 to 1330 (#533). — #535

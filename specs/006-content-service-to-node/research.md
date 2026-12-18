@@ -643,7 +643,7 @@ it is made, not three steps later.
      uses its own table-driven routines, whose last bit differs from Node's
      on about 3.5% of arguments. Diagonal catalyst, inhibitor and activator
      lines, and fans of nine or more regulators, can come out a bit apart
-     (0.35% of 20,000 random connector ends). Decided 5 Nov 2026 (awright),
+     (0.35% of 20,000 random connector ends). Decided 5 Nov 2026 (the maintainer),
      a declared difference (D11): the comparison takes two numbers as equal
      when they are within a billionth of Java's value's size, or within
      1e-9 of it when that value is below 1 in size (`1e-9 * max(1, |java|)`).
@@ -888,7 +888,7 @@ difference.
 
 ## D23. The contact form: Java's form, Turnstile's check, mail through SES (T085)
 
-**Decided** by awright, 6 Nov 2026, for `POST /contact`
+**Decided** by the maintainer, 6 Nov 2026, for `POST /contact`
 (ContactController): Java's parameters and refusals, and four things not
 done as Java does them -- the human check, how the mail is sent, whom the
 message is from, and the reader's copy.
@@ -917,7 +917,7 @@ hCaptcha token cannot be checked by Turnstile, so a caller still sending one
 is refused as an unverified one is. The site's own form needed no change: it
 already asks with Turnstile, and posts to the site's own route.
 
-**Different: how the mail is sent** (awright, 6 Nov 2026, replacing the
+**Different: how the mail is sent** (the maintainer, 6 Nov 2026, replacing the
 SMTP sending of #835 and #836). Java logged in to an SMTP server with a
 stored user name and password, over STARTTLS it did not require, checking
 the certificate without the host name (JavaMail 1.6's defaults). Node sends
@@ -961,7 +961,7 @@ compose runs the content service today, the instance's default hop limit
 of 1 is enough; a bridged container -- the plan once the graph is a
 container (D13) -- is one hop further and needs a hop limit of at least 2.
 
-**Different: whom the message is from, and no copy** (awright, 6 Nov 2026,
+**Different: whom the message is from, and no copy** (the maintainer, 6 Nov 2026,
 replacing #835's Java shape). Java sent the help desk's message from the
 reader's own name and address, and, when `sendEmailCopy` was `on` or
 `true`, a copy from the support address to the reader. Node sends one
@@ -974,7 +974,7 @@ own address is not. No copy goes to the reader: it would send mail to any
 address someone types, a Turnstile pass apiece. `sendEmailCopy` is still
 taken, as an optional parameter as Java declares it, and ignored.
 
-**Open, for awright to decide later:** whether the site's search-page form
+**Open, for the maintainer to decide later:** whether the site's search-page form
 (its own `/contact` route, which sends through the local mail transfer
 agent) moves onto this endpoint, so there is one mail path. Both stay for
 now.
@@ -1038,7 +1038,7 @@ without one.
 
 ## D24. ContentService's images: node answers, the render service draws (T090–T092)
 
-**Decided** by awright, 8 Nov 2026: ContentService's image URLs,
+**Decided** by the maintainer, 8 Nov 2026: ContentService's image URLs,
 `/exporter/diagram/{identifier}.{ext}` and `/exporter/reaction/{identifier}.{ext}`,
 are answered by node, which has the render service draw them. Java's
 exporter is no longer used for them, and callers never see the render
@@ -1173,7 +1173,7 @@ so a URL with it is answered and never stored; a token makes it private.
 
 ### The PowerPoints (T109)
 
-**Decided** by awright, 8 Nov 2026: node answers `/exporter/diagram/{identifier}.pptx`
+**Decided** by the maintainer, 8 Nov 2026: node answers `/exporter/diagram/{identifier}.pptx`
 and `/exporter/reaction/{identifier}.pptx` too, through the render service's
 PowerPoint export. Spring matches `.pptx` by case, so only a lower-case one is
 PptxExporterController's; `.PPTX` stays the image exporter's 500.

@@ -66,6 +66,23 @@ describe('bounds', () => {
     expect(inBounds('scale', 0)).toBe(false);
   });
 
+  it('takes maxSize as 0, none, or at least 200 pixels, never a few', () => {
+    expect([0, '0', 200, 1200, 8000].map((value) => inBounds('maxSize', value))).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+    expect([1, 0.001, 199, 8001, -1].map((value) => inBounds('maxSize', value))).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
   it('refuses anything that is not a number', () => {
     expect(inBounds('scale', 'abc')).toBe(false);
     expect(inBounds('scale', '')).toBe(false);

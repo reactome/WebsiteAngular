@@ -107,3 +107,12 @@ describe("the site's image holds every file its server loads", () => {
     expect(copied.get(SERVER)).toBe(SERVER);
   });
 });
+
+describe("the site's image's run-time packages", () => {
+  it('come from the lockfile, with no install scripts run', () => {
+    const last = DOCKERFILE.slice(DOCKERFILE.lastIndexOf('\nFROM '));
+    expect(last).toMatch(/^COPY package-lock\.json /m);
+    expect(last).toMatch(/npm ci --omit=dev --ignore-scripts /);
+    expect(last).not.toMatch(/npm install/);
+  });
+});

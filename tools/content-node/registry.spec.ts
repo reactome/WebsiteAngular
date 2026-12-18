@@ -77,7 +77,11 @@ const PAIRS = [
   '/search/icon/query before /search/icon/{identifier}',
 ];
 
-/** Pairs, any method, some path matches both of: endpointFor (the parity harness, the URIError handler) does not look at the method. */
+/**
+ * Pairs, any method, some path matches both of: endpointFor (the parity
+ * harness, diff.ts) does not look at the method. The URIError handler reads
+ * every match (endpointsFor) and picks by method itself.
+ */
 function overlappingAnyMethod(list: string[]): string[] {
   const pairs: string[] = [];
   list.forEach((a, i) =>

@@ -12,7 +12,7 @@
 
 The site reads the content API (`/ContentService/…`) in 28 source files, and each call names the type it expects the answer to have. Nothing checks those types against what the service really sends. A type that is wrong does not fail anywhere: the code that reads a missing field gets `undefined`, and the reader sees a blank where data should be. That is how a blank view shipped for an analysis type missing from a list (spec 010), and how guards that looked unnecessary on the word of a type turned out to be needed: in October's strictness work roughly a third of them were, and removing two broke the reaction page.
 
-Decided by awright, 19 Oct 2026: add the types now, rather than after the port, "it could easily help us identify unintended behaviour". The AnalysisService's types were checked this way first (#540). Its first run found a field typed as always present that one kind of answer leaves out.
+Decided by the maintainer, 19 Oct 2026: add the types now, rather than after the port, "it could easily help us identify unintended behaviour". The AnalysisService's types were checked this way first (#540). Its first run found a field typed as always present that one kind of answer leaves out.
 
 What there is to check against, measured 19 Oct 2026:
 

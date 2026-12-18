@@ -32,7 +32,7 @@
 ## Notes
 
 - The feature is itself about HTTP caching in front of an existing service, so it names things that would be implementation detail elsewhere: Cloudflare, GET/POST, the API's paths, and the node content service. That is the subject, not leakage; no language, library or code structure is named.
-- The one clarification, release-day refresh, was answered by awright on 18 Oct 2026: Cloudflare keeps answers until cleared, the cache is cleared at each release, browsers keep them briefly, and an optional warm-up refills the most-used URLs.
+- The one clarification, release-day refresh, was answered by the maintainer on 18 Oct 2026: Cloudflare keeps answers until cleared, the cache is cleared at each release, browsers keep them briefly, and an optional warm-up refills the most-used URLs.
 
 ## Success criteria, as built (19 Oct 2026)
 

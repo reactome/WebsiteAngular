@@ -16,7 +16,7 @@ open an issue on the WebsiteAngular repository — either reaches us. A screensh
 and the URL is usually enough; if a diagram is involved, the pathway's stable id
 saves us guessing.
 
-Last updated: 2026-09-25
+Last updated: 2026-12-18
 
 ## Answers to the 25 September review
 
@@ -45,7 +45,6 @@ section grows as the fixes land.
 | Tour and Layout buttons missing from the menu bar                | They had never been carried over to the new browser. Layout is in the top bar now and behaves as on reactome.org: it shows or hides the hierarchy and details panels, or expands the centre view. Tour was added too, but its video shows the old website, so it is taken off until there is a tutorial of this one (#446)                                                                                                    | Any pathway: the Layout button left of Feedback, at the top right            |
 | Content Service and Analysis Service pages full of broken links  | Opened directly, as Tools and Download opened them, these addresses showed the backend's own page, wrapped in a copy of the old reactome.org menu whose links lead nowhere here. They now show this site's API pages, under the site's header, and the links open them in the site                                                                                                                                            | Tools → Content Service, or type `/ContentService` into the address bar      |
 | The ReactomeGSA link in news (reactome.org/gsa)                  | reactome.org's /gsa is a separate ReactomeGSA page; this site has the same analysis built into the Pathway Browser. /gsa now opens it, and the news links go straight there. Its Guided tour, which could not be started and sent you to a missing page when it was, has a button, and the method's citation is shown                                                                                                         | Any V97-era news link to ReactomeGSA, or type `/gsa`                         |
-| Quantitative results not appearing                               | ReactomeGSA hands each result to a Reactome server, and beta was asking for reactome.org, whose results beta cannot open. Beta now asks ReactomeGSA to use this server (dev.reactome.org), so results are stored where beta can open them, and beta's test runs no longer touch the production server. A result that still cannot be loaded says so rather than vanishing                                                     | Run Camera on the MelanomaRNA-seq example                                    |
 
 ### Not ours
 
@@ -378,6 +377,16 @@ Not bugs, so as not to waste your time:
   beaversd and guanmingwu before anyone starts.
 
 - **ORCID "Claim Your Work" ([#114](https://github.com/reactome/WebsiteAngular/issues/114))** — built (spec 031) and live on beta against ORCID's sandbox; a curator and the maintainer walked it there on 15 Dec 2026, and it all passed. Production needs ORCID's Production Member API credentials, and ORCID asks for a demonstration of the sandbox integration first: the maintainer requested one on 15 Dec 2026. Until the credentials are in place, production keeps ORCID switched off.
+
+- **Quantitative results not appearing ([#1462](https://github.com/reactome/WebsiteAngular/issues/1462))**
+  — waiting on ReactomeGSA
+  ([gsa-backend#80](https://github.com/reactome/gsa-backend/issues/80)). ReactomeGSA
+  hands each result to a Reactome server; beta now asks it to use this server, so
+  results are stored where beta can open them, and a result that cannot be loaded
+  says so rather than vanishing. But for the release server's own name ReactomeGSA
+  still delivers to reactome.org, so a result there cannot be opened until
+  ReactomeGSA's change is released. Re-test (Camera on the MelanomaRNA-seq example)
+  once it is.
 
 ## Also waiting on you
 
