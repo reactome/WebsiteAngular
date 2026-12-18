@@ -95,13 +95,14 @@ export function analysisServiceUnreachable(caught: unknown) {
  * Whether a token the figures' renderer could not colour with is one that
  * cannot be read (research D24: the render page names why, not which): Java
  * cannot decode it (400), or the AnalysisService does not know it (404) or no
- * longer holds it (410), as its own envelope says. Null for a token it holds,
- * and when the AnalysisService cannot say within `timeoutMs`.
+ * longer holds it (410), as its own envelope says. Null for a token it holds.
+ * An AnalysisService that cannot say -- not within `timeoutMs`, not reached,
+ * or failing itself -- is that failure, a third party's (504 or 502).
  */
 export async function tokenRefusal(
   token: string,
   timeoutMs = 10_000
-): Promise<TokenRefusal | null> {
+): Promise<TokenRefusal | AnalysisServiceFailure | null> {
   let name: TokenName;
   try {
     name = tokenName(token);
@@ -110,22 +111,25 @@ export async function tokenRefusal(
   }
   const unaskable = noTokenPath(name);
   if (unaskable) return unaskable;
+  let answer: Response;
   try {
     // The smallest body it answers about a stored result, the resources it
     // found -- though it loads the whole result to write it. Asked only after
     // a figure has failed.
-    const answer = await fetch(
+    answer = await fetch(
       `${settings.analysisService()}/AnalysisService/token/${encodeURIComponent(name.canonical)}/resources`,
       { signal: AbortSignal.timeout(timeoutMs) }
     );
-    const body = (await answer.json().catch(() => ({}))) as { code?: unknown };
-    if (
-      (answer.status === 404 || answer.status === 410) &&
-      (body.code === 404 || body.code === 410)
-    )
-      return body.code;
-  } catch {
-    // Not answered: nothing to say about the token.
+  } catch (caught) {
+    return analysisServiceUnreachable(caught);
   }
+  if (answer.status >= 500) {
+    await answer.body?.cancel();
+    return new AnalysisServiceFailure(`The AnalysisService answered ${answer.status}`, 502);
+  }
+  const body: unknown = await answer.json().catch(() => ({}));
+  const code = typeof body === 'object' && body !== null && 'code' in body ? body.code : undefined;
+  if ((answer.status === 404 || answer.status === 410) && (code === 404 || code === 410))
+    return code;
   return null;
 }

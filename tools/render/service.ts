@@ -69,6 +69,7 @@ import {
   canonicalUrl,
   figureCacheControl,
   inBounds,
+  boundsRule,
   repeated,
 } from './params.ts';
 import { chromium, type Browser, type Page } from '@playwright/test';
@@ -824,11 +825,7 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
   );
   if (outOfRange.length) {
     return refuse(res, 400, {
-      error: outOfRange
-        .map(
-          (key) => `"${key}" must be a number between ${BOUNDS[key]?.[0]} and ${BOUNDS[key]?.[1]}`
-        )
-        .join('; '),
+      error: outOfRange.map(boundsRule).join('; '),
       // These used to be clamped silently, so `scale=4` returned a smaller image
       // than asked for with a 200. The ceiling is real -- a diagram's coordinate
       // space is around 6000px, so scale 4 asks for a 320-megapixel canvas, which

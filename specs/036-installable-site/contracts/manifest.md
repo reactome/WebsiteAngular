@@ -1,6 +1,8 @@
 # Contract: the app description and the page's head
 
-What browsers read. The end-to-end test (quickstart §1) holds every line here.
+What browsers read. The end-to-end test (quickstart §1) holds every line here but the
+manifest's `Content-Type`: it reads the manifest as Chromium parsed it, not the answer's
+headers.
 
 ## `GET /manifest.webmanifest`
 

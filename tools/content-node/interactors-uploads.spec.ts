@@ -134,6 +134,9 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
 
 let store = '';
 beforeEach(() => {
+  // A custom PSICQUIC service's worker is kept idle for a minute: here, a tenth of a
+  // second, so that a registration's reads leave none alive for a later case to count.
+  workerLimits.serviceIdleMs = 100;
   fetched.length = 0;
   served.clear();
   vi.mocked(fetchUserAddress).mockImplementation(loopbackFetch);

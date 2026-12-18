@@ -14,9 +14,9 @@
  *   it (multipart.ts), which for 50 MB of crafted parts takes seconds; the
  *   service's thread only hands the body over.
  * - **A custom PSICQUIC service's answers** read, clustered, scored and
- *   written as the answer's entities, one accession at a time, every one on
- *   one worker for the whole read (ServiceReader), started as the read
- *   begins: anyone can register a service, and 50 MB of its MITAB took 10 s
+ *   written as the answer's entities, one accession at a time, each on a
+ *   worker of a pool kept for them (ServiceReader), holding a place only
+ *   while it reads that answer: anyone can register a service, and 50 MB of its MITAB took 10 s
  *   and 0.6 GB of heap, one crafted 64 KiB line 0.45 s, and writing 25
  *   large accessions' answer 6.4 s (the review of 17 Dec 2026). The
  *   service's thread only hands each answer over and joins the entities.
@@ -100,7 +100,8 @@ import { acceptedUpload } from './tika-sniff.ts';
  * deploy/content-node/compose.spec.ts checks.
  * `afterLinkMs` and `afterAnswerMs` are the spec's alone: a pause after an
  * upload's file is put in place, and a worker kept alive after it has
- * answered. Smaller in the spec.
+ * answered. `serviceIdleMs` is how long a custom PSICQUIC service's worker
+ * is kept idle for the next answer. Smaller in the spec.
  */
 export const workerLimits = {
   heapMb: 1664,
@@ -113,6 +114,7 @@ export const workerLimits = {
   waiting: 20,
   afterLinkMs: 0,
   afterAnswerMs: 0,
+  serviceIdleMs: 60_000,
 };
 
 /** A token's file this large or larger is read on a worker. Smaller in the spec. */
@@ -181,19 +183,27 @@ interface ReadJob {
   afterAnswerMs: number;
 }
 
-/** A read of a custom PSICQUIC service: its answers are sent one by one (ServiceAsk). */
+/** A custom PSICQUIC service's answers, sent one by one (ServiceAsk), from any read. */
 interface ServiceJob {
   kind: 'custom-psicquic-answers';
 }
 
-/** One accession's answer, as fetched, to be read, clustered, scored and written. */
+/**
+ * One accession's answer, as fetched, to be read, clustered, scored and
+ * written, its interactors' ids from `id`: the read counts them, so the
+ * worker keeps nothing of any read between answers.
+ */
 interface ServiceAsk {
   accession: string;
   content: Uint8Array;
+  id: number;
 }
 
 const isServiceAsk = (data: unknown): data is ServiceAsk =>
-  isRecord(data) && typeof data['accession'] === 'string' && data['content'] instanceof Uint8Array;
+  isRecord(data) &&
+  typeof data['accession'] === 'string' &&
+  data['content'] instanceof Uint8Array &&
+  typeof data['id'] === 'number';
 
 type Job = UploadJob | ReadJob | ServiceJob;
 
@@ -201,7 +211,7 @@ type Job = UploadJob | ReadJob | ServiceJob;
 type Outcome =
   | { kept: UploadKept; written: number }
   | { answer: string | null }
-  | { entity: string }
+  | { entity: string; bytes: number; next: number }
   | { unwritten: { message: string; nullPointer: boolean } }
   | { mitab: { kind: 'blank' | 'line'; message: string; javaMessage: string } }
   | { numberFormat: string }
@@ -375,17 +385,12 @@ async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcom
 if (!isMainThread && parentPort && isJob(workerData)) {
   const port = parentPort;
   const job = workerData;
-  if (job.kind === 'custom-psicquic-answers') {
-    // Each answer as it comes, until the parent stops the worker; the ids
-    // are counted across the read's entities, as Java's are across its answer.
-    let id = 1;
+  if (job.kind === 'custom-psicquic-answers')
+    // Each answer as it comes, whichever read's, until the parent stops the worker.
     port.on('message', (ask: unknown) => {
-      if (!isServiceAsk(ask)) return;
-      const written = serviceEntity(ask, id);
-      id = written.next;
-      port.postMessage(written.outcome);
+      if (isServiceAsk(ask)) port.postMessage(serviceEntity(ask));
     });
-  } else {
+  else {
     const answer = (outcome: Outcome) => {
       port.postMessage(outcome);
       // The spec's worker that answers and does not end.
@@ -765,13 +770,12 @@ export async function readTokenApart(
  * InteractionClusterImpl.getInteractionFromCustomPsicquic makes it: read as
  * psimitab reads it, clustered and scored with the generic client, as a
  * registry resource's details are; then written as the answer's entity, its
- * ids from `id`. Java's exceptions on reading and scoring the data come
- * back as themselves (MitabError, JavaNumberFormat); its writer's
- * (JavaAnswerFailure) as `unwritten`, which Java meets only once every
- * accession has been read.
+ * ids from the ask's, with its size in UTF-8 and the next id. Java's
+ * exceptions on reading and scoring the data come back as themselves
+ * (MitabError, JavaNumberFormat); its writer's (JavaAnswerFailure) as
+ * `unwritten`, which Java meets only once every accession has been read.
  */
-function serviceEntity(ask: ServiceAsk, id: number): { outcome: Outcome; next: number } {
-  const { accession, content } = ask;
+function serviceEntity({ accession, content, id }: ServiceAsk): Outcome {
   let details: AnswerInteraction[];
   try {
     const text = Buffer.from(content.buffer, content.byteOffset, content.length).toString('utf8');
@@ -783,151 +787,218 @@ function serviceEntity(ask: ServiceAsk, id: number): { outcome: Outcome; next: n
       ontologyTerms()
     );
   } catch (failure) {
-    return { outcome: outcomeOf(failure), next: id };
+    return outcomeOf(failure);
   }
   try {
-    const entity = entityJson(accession, details, CUSTOM, id);
-    return { outcome: { entity: entity.json ?? '' }, next: entity.next };
+    const { json, next } = entityJson(accession, details, CUSTOM, id);
+    const entity = json ?? '';
+    return { entity, bytes: Buffer.byteLength(entity), next };
   } catch (failure) {
-    if (!(failure instanceof JavaAnswerFailure)) return { outcome: outcomeOf(failure), next: id };
-    return {
-      outcome: { unwritten: { message: failure.message, nullPointer: failure.nullPointer } },
-      next: id,
-    };
+    if (!(failure instanceof JavaAnswerFailure)) return outcomeOf(failure);
+    return { unwritten: { message: failure.message, nullPointer: failure.nullPointer } };
   }
 }
 
-/** A read's deadline passed while it waited for a worker, or while its worker read. */
+/** A read's deadline passed while it waited for a worker, or while a worker read for it. */
 export class ServiceTimedOut extends Error {
   constructor() {
     super('the read timed out');
   }
 }
 
-/** A worker reading a custom service's answers for one read, while its place is held. */
-interface ServiceWorker {
-  /** One accession's outcome, or the worker's end. */
-  ask(accession: string, content: Buffer): Promise<Outcome>;
-  /** Stops the worker and gives up its place: nothing more is asked. */
-  close(): void;
+/** A long-lived worker for custom PSICQUIC services' answers, and its answer awaited. */
+interface PooledWorker {
+  readonly worker: Worker;
+  /** Why it answers no more, once it does not. */
+  ended: Error | undefined;
+  waiting: { answered: (outcome: Outcome) => void; failed: (why: Error) => void } | undefined;
+  idle: NodeJS.Timeout | undefined;
 }
 
-/**
- * A worker for one read's answers, once a place among `services` is had
- * (VisitorGone; ServiceTimedOut past `ends`, Date.now()'s clock; the 503
- * past those waiting). Each answer is bounded by the worker's time
- * (workerLimits.ms) and the read by its heap (serviceHeapMb), past either
- * the 413; and by `ends` (ServiceTimedOut) and `gone` (VisitorGone): past
- * any, the worker is stopped and its place given up, and the answer asked
- * and every later one fail.
- */
-async function serviceWorker(gone: AbortSignal, ends: number): Promise<ServiceWorker> {
-  const deadline = AbortSignal.timeout(Math.max(1, ends - Date.now()));
-  let leave: () => void;
-  try {
-    leave = await services.enter(AbortSignal.any([gone, deadline]));
-  } catch (failure) {
-    if (failure instanceof VisitorGone && !gone.aborted) throw new ServiceTimedOut();
-    throw failure;
-  }
-  let worker: Worker;
-  try {
-    worker = new Worker(new URL(import.meta.url), {
-      workerData: { kind: 'custom-psicquic-answers' } satisfies ServiceJob,
-      resourceLimits: { maxOldGenerationSizeMb: workerLimits.serviceHeapMb },
-    });
-  } catch (failure) {
-    leave();
-    throw failure;
-  }
+/** Workers free for the next answer, most recently used last. */
+const idleServices: PooledWorker[] = [];
+/** Service workers started and not yet stopped. */
+let servicesAlive = 0;
+
+const answerTooLarge = (what: string) =>
+  new StoreRefusal(413, `The answer is too large to read: it took more than ${what}`);
+
+/** Stops a worker for good, failing the answer it reads, if any, with `why`. */
+function stopService(pooled: PooledWorker, why: Error) {
+  if (pooled.ended) return;
+  pooled.ended = why;
+  clearTimeout(pooled.idle);
+  const at = idleServices.indexOf(pooled);
+  if (at >= 0) idleServices.splice(at, 1);
+  servicesAlive -= 1;
+  void pooled.worker.terminate();
+  pooled.waiting?.failed(why);
+  pooled.waiting = undefined;
+}
+
+/** A new worker for services' answers, its heap bounded (serviceHeapMb, the 413 past it). */
+function startService(): PooledWorker {
+  const worker = new Worker(new URL(import.meta.url), {
+    workerData: { kind: 'custom-psicquic-answers' } satisfies ServiceJob,
+    resourceLimits: { maxOldGenerationSizeMb: workerLimits.serviceHeapMb },
+  });
   alive += 1;
-  const tooLarge = (what: string) =>
-    new StoreRefusal(413, `The answer is too large to read: it took more than ${what}`);
-  /** Why the worker answers no more, once it does not. */
-  let ended: Error | undefined;
-  let waiting: { answered: (outcome: Outcome) => void; failed: (why: Error) => void } | undefined;
-  let timer: NodeJS.Timeout | undefined;
-  const end = (why: Error) => {
-    if (ended) return;
-    ended = why;
-    clearTimeout(timer);
-    gone.removeEventListener('abort', left);
-    deadline.removeEventListener('abort', late);
-    void worker.terminate();
-    leave();
-    waiting?.failed(why);
-    waiting = undefined;
-  };
-  const left = () => end(new VisitorGone());
-  const late = () => end(new ServiceTimedOut());
-  gone.addEventListener('abort', left, { once: true });
-  deadline.addEventListener('abort', late, { once: true });
-  if (gone.aborted) left();
-  else if (deadline.aborted) late();
+  servicesAlive += 1;
+  const pooled: PooledWorker = { worker, ended: undefined, waiting: undefined, idle: undefined };
   worker.on('message', (message: unknown) => {
     if (!isOutcome(message)) return;
-    clearTimeout(timer);
-    waiting?.answered(message);
-    waiting = undefined;
+    pooled.waiting?.answered(message);
+    pooled.waiting = undefined;
   });
   worker.once('error', (failure: Error & { code?: string }) =>
-    end(
+    stopService(
+      pooled,
       failure.code === 'ERR_WORKER_OUT_OF_MEMORY'
-        ? tooLarge(`${String(workerLimits.serviceHeapMb)} MB`)
+        ? answerTooLarge(`${String(workerLimits.serviceHeapMb)} MB`)
         : failure
     )
   );
   worker.once('exit', () => {
     alive -= 1;
-    end(new Error('a custom PSICQUIC worker ended with no answer'));
+    stopService(pooled, new Error('a custom PSICQUIC worker ended with no answer'));
   });
-  return {
-    ask: (accession, content) =>
-      new Promise<Outcome>((resolve, reject) => {
-        if (ended) {
-          reject(ended);
-          return;
-        }
-        waiting = { answered: resolve, failed: reject };
-        timer = setTimeout(() => end(tooLarge(seconds())), workerLimits.ms);
-        const bytes = handedOver(content);
-        worker.postMessage(
-          { accession, content: bytes } satisfies ServiceAsk,
-          bytes.buffer instanceof ArrayBuffer ? [bytes.buffer] : []
-        );
-      }),
-    close: () => end(new VisitorGone()),
-  };
+  return pooled;
+}
+
+/** A worker given back, kept for the next answer until idle for serviceIdleMs. */
+function giveBack(pooled: PooledWorker) {
+  if (pooled.ended) return;
+  // An idle worker keeps no process alive (a script's, a spec's).
+  pooled.worker.unref();
+  idleServices.push(pooled);
+  pooled.idle = setTimeout(
+    () => stopService(pooled, new VisitorGone()),
+    workerLimits.serviceIdleMs
+  );
+  pooled.idle.unref();
 }
 
 /**
- * One read of a custom PSICQUIC service: its worker (serviceWorker), asked
- * for as the read begins, so that it starts while the first answer is
- * fetched, and each answer handed over to it (not copied, and not to be
- * used here again), read, clustered, scored and written there: `entity`
- * gives the accession's entity JSON ('' for none), or throws its failure as
- * the worker gives it back (thrown) or as serviceWorker's. Java's writer
- * fails only once every accession is read: its failure is kept for
- * `written`, which throws the first. `close` once the read has ended.
+ * A worker started ahead, as a read begins, while its first answer is
+ * fetched: only when none is idle and fewer than `services` are alive, so
+ * the workers never outnumber the places among them.
+ */
+function warmService() {
+  if (idleServices.length > 0 || servicesAlive >= workerLimits.services) return;
+  try {
+    giveBack(startService());
+  } catch {
+    // Started again when an answer needs it, and its failure is that answer's.
+  }
+}
+
+/**
+ * One answer read on a worker, while it holds one of `services` places
+ * (taken for the answer alone, not its read; past those waiting the 503):
+ * an idle worker, or a new one. Its time is workerLimits.ms (past it the
+ * 413); `stop` aborting stops it, `why` telling the reason. The worker is
+ * given back for the next answer unless it was stopped.
+ */
+async function askService(ask: ServiceAsk, stop: AbortSignal, why: () => Error): Promise<Outcome> {
+  let leave: () => void;
+  try {
+    leave = await services.enter(stop);
+  } catch (failure) {
+    throw failure instanceof VisitorGone ? why() : failure;
+  }
+  let pooled: PooledWorker | undefined;
+  try {
+    pooled = idleServices.pop();
+    if (pooled) {
+      clearTimeout(pooled.idle);
+      pooled.worker.ref();
+    } else pooled = startService();
+    const using = pooled;
+    return await new Promise<Outcome>((resolve, reject) => {
+      const stopped = () => stopService(using, why());
+      const timer = setTimeout(
+        () => stopService(using, answerTooLarge(seconds())),
+        workerLimits.ms
+      );
+      const settle = () => {
+        clearTimeout(timer);
+        stop.removeEventListener('abort', stopped);
+      };
+      using.waiting = {
+        answered: (outcome) => {
+          settle();
+          resolve(outcome);
+        },
+        failed: (failure) => {
+          settle();
+          reject(failure);
+        },
+      };
+      stop.addEventListener('abort', stopped, { once: true });
+      if (stop.aborted) {
+        stopped();
+        return;
+      }
+      using.worker.postMessage(
+        ask,
+        ask.content.buffer instanceof ArrayBuffer ? [ask.content.buffer] : []
+      );
+    });
+  } finally {
+    if (pooled) giveBack(pooled);
+    leave();
+  }
+}
+
+/**
+ * One read of a custom PSICQUIC service. Each answer is handed over (not
+ * copied, and not to be used here again) and read, clustered, scored and
+ * written on a worker of the pool, which holds a place among `services`
+ * for that answer alone, never for the read's fetches; a worker is started
+ * ahead as the read begins. `entity` gives the accession's entity JSON
+ * ('' for none) and its size in UTF-8, the ids counted across the read
+ * here; or throws its failure as the worker gives it back (thrown), or
+ * VisitorGone, ServiceTimedOut past `ends` (Date.now()'s clock), the 413
+ * past the worker's heap or time, the 503 past those waiting. Java's
+ * writer fails only once every accession is read: its failure is kept for
+ * `written`, which throws the first. `close`, once the read has ended,
+ * stops what it still waits for.
  */
 export class ServiceReader {
-  readonly #worker: Promise<ServiceWorker>;
+  readonly #stop: AbortSignal;
+  readonly #gone: AbortSignal;
+  readonly #closed = new AbortController();
+  #id = 1;
   #unwritten: JavaAnswerFailure | undefined;
   constructor(gone: AbortSignal, ends: number) {
-    this.#worker = serviceWorker(gone, ends);
-    // Heard by `entity` or `close`; a read that fails first must not leave it unheard.
-    void this.#worker.catch(() => undefined);
+    this.#gone = gone;
+    this.#stop = AbortSignal.any([
+      gone,
+      AbortSignal.timeout(Math.max(1, ends - Date.now())),
+      this.#closed.signal,
+    ]);
+    warmService();
   }
 
-  async entity(accession: string, content: Buffer): Promise<string> {
-    const outcome = await (await this.#worker).ask(accession, content);
-    if ('entity' in outcome) return outcome.entity;
+  async entity(accession: string, content: Buffer): Promise<{ json: string; bytes: number }> {
+    const outcome = await askService(
+      { accession, content: handedOver(content), id: this.#id },
+      this.#stop,
+      () =>
+        this.#gone.aborted || this.#closed.signal.aborted
+          ? new VisitorGone()
+          : new ServiceTimedOut()
+    );
+    if ('entity' in outcome) {
+      this.#id = outcome.next;
+      return { json: outcome.entity, bytes: outcome.bytes };
+    }
     if ('unwritten' in outcome) {
       this.#unwritten ??= new JavaAnswerFailure(
         outcome.unwritten.message,
         outcome.unwritten.nullPointer
       );
-      return '';
+      return { json: '', bytes: 0 };
     }
     throw thrown(outcome);
   }
@@ -937,9 +1008,6 @@ export class ServiceReader {
   }
 
   close(): void {
-    void this.#worker.then(
-      (worker) => worker.close(),
-      () => undefined
-    );
+    this.#closed.abort();
   }
 }

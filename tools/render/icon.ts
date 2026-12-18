@@ -14,7 +14,7 @@
  * and loads nothing, whatever the file holds.
  */
 import { createHash } from 'node:crypto';
-import type { Browser } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { DOWNLOAD_ORIGIN, localAnswer } from './local-files.ts';
 
 /**
@@ -115,14 +115,10 @@ function viewBox(attributes: string): [number, number, number, number] | undefin
     String.raw`\sviewBox\s*=\s*["']\s*(${NUMBER})[\s,]+(${NUMBER})[\s,]+(${NUMBER})[\s,]+(${NUMBER})\s*["']`,
     'i'
   ).exec(attributes);
-  if (!match) return undefined;
-  const box = [match[1], match[2], match[3], match[4]].map(Number) as [
-    number,
-    number,
-    number,
-    number,
-  ];
-  return box[2] > 0 && box[3] > 0 ? box : undefined;
+  const [x, y, width, height] = (match?.slice(1, 5) ?? []).map(Number);
+  if (x === undefined || y === undefined || width === undefined || height === undefined)
+    return undefined;
+  return width > 0 && height > 0 ? [x, y, width, height] : undefined;
 }
 
 /**
@@ -174,13 +170,25 @@ export function sized(
   });
 }
 
+/** What rasterise uses of a browser: a context it routes, opens a page in and closes. */
+export interface IconBrowser {
+  newContext(): Promise<{
+    route(
+      url: string,
+      handler: (route: { abort(): Promise<void> }) => Promise<void>
+    ): Promise<unknown>;
+    newPage(): Promise<Pick<Page, 'evaluate'>>;
+    close(): Promise<void>;
+  }>;
+}
+
 /**
  * Draws `svg` as a PNG of `size` in a context of its own, which loads nothing
  * from anywhere. A file the browser cannot draw is the release's problem, not
  * the service's: 502.
  */
 export async function rasterise(
-  browser: Browser,
+  browser: IconBrowser,
   svg: string,
   size: { width: number; height: number }
 ): Promise<Buffer> {
