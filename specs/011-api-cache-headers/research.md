@@ -66,7 +66,7 @@ The API page roots also get `no-store` (R7). The rule that decided the label goe
 
 **Alternatives considered**:
 
-- A one-day lifetime with no release step. Rejected by awright: keep until cleared, and purge at each release.
+- A one-day lifetime with no release step. Rejected by the maintainer: keep until cleared, and purge at each release.
 - `no-cache` for "not stored". Rejected because of the documentation conflict above.
 
 ## R3. The parameter record
@@ -136,7 +136,7 @@ It is checked against a snapshot of Java's published API description, taken the 
 - The species in `pathways/top/{id}` is decoded twice.
 - Padded ids can change the answer, not only repeat it: `needsIncoming` (5589) reads the raw id, so a padded id on the `enhanced` endpoints changes what it fetches.
 
-**Decided by awright, 18 Oct 2026**:
+**Decided by the maintainer, 18 Oct 2026**:
 
 - Versioned stable ids, with up to 3 version digits, are standard. So are `REACT_` ids.
 - Page sizes (`rows`, `pageSize`, `rowCount`) have no cap: any value valid to Java is standard. Search terms are already unbounded (next point), so a cap would not keep the set finite. _Superseded 25 Nov 2026 (T034): pages are stored only as the site asks for them._
@@ -223,7 +223,7 @@ The corpus is run sequentially and spaced, a few hundred requests at most per ru
 
 ## R10. Trailing slash: one URL per answer
 
-**Decision** (awright, 18 Oct 2026): a GET or HEAD for a node endpoint whose path ends in `/` is answered `301 Moved Permanently`, to the same path without the slash and with the query string kept as sent.
+**Decision** (the maintainer, 18 Oct 2026): a GET or HEAD for a node endpoint whose path ends in `/` is answered `301 Moved Permanently`, to the same path without the slash and with the query string kept as sent.
 
 - **The redirect is never stored** (`no-store`, rule `redirect`; private with a token). Standard form cannot tell whether the URL a redirect points to exists, since any id of the right shape passes, so a stored redirect would be one cache entry per id anyone asks for (review of #532). A redirect costs node no query to answer again. Nor is a URL redirected whose `Location` would be another request: one with a raw `#`, which would become a fragment, or a malformed escape, which would be re-encoded. Those are answered as before, never stored.
 - **POST is never redirected,** because some clients turn a redirected POST into a GET and lose its body. A POST is answered as today and never stored.

@@ -217,9 +217,8 @@ one more URL to cache or to bust it with. Decided by awright, 18 Oct 2026
   species, event hierarchies, diagram JSON. `download.reactome.org` is
   CloudFront, already correctly cached, and a file has no query string to bust.
   Strictly better than caching a query, for anything stable between releases.
-- **Production access logs.** This host is `dev.reactome.org`; production API
-  traffic never reaches it, so how bots actually shape their query strings is
-  unmeasured. Those logs contain client IPs — awright to pull or point at them.
+- **Production access logs.** How bots actually shape their query strings
+  against the production API is unmeasured. Those logs contain client IPs.
 - **Verify in the Cloudflare dashboard**: whether a Cache Rule already exists
   for some path pattern, whether the API paths are deliberately excluded, and
   that respect-origin-TTL is settable on Free.

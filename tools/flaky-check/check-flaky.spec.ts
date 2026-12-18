@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { summarise } from '../../scripts/check-flaky.mjs';
+import { summarise, summaryLines } from '../../scripts/check-flaky.mjs';
 
 // The shape of Playwright's JSON report, as much of it as the check reads.
 /** Title, status, and the skip's reason if it gave one. */
@@ -45,6 +45,23 @@ describe('skipped tests', () => {
     const result = summarise(report(['a', 'flaky'], ['b', 'expected']), expected);
     expect(result.flaky).toEqual(['downloads.spec.ts › a']);
     expect(result.skipped).toEqual([]);
+  });
+});
+
+describe('a shard with a failure', () => {
+  it('lists the failed tests, and never says every test passed first time', () => {
+    const found = summarise(report(['first', 'unexpected'], ['second', 'expected']), {});
+    expect(found.failed).toEqual(['downloads.spec.ts › first']);
+    const lines = summaryLines(found, {}, 2);
+    expect(lines).toContain('### 1 failed test in this shard');
+    expect(lines).toContain('- `downloads.spec.ts › first`');
+    expect(lines).not.toContain('Every test passed first time.');
+  });
+
+  it('says every test passed first time only when none failed or was retried', () => {
+    const found = summarise(report(['first', 'expected']), {});
+    expect(summaryLines(found, {}, 2)).toContain('Every test passed first time.');
+    expect(summaryLines(found, {}, 2).join('\n')).not.toMatch(/failed/);
   });
 });
 

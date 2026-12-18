@@ -506,6 +506,10 @@ const CHECKS: [string, () => Promise<void>][] = [
       const numbered = { body: await downloaded(`/download/${release}/${DOWNLOAD_FILE}`) };
       if (numbered.body.length === 0)
         throw new Failed(`/download/${release}/${DOWNLOAD_FILE} is empty`);
+      // The file itself, a pathway on its first line, not a page both paths
+      // would answer alike (the site's shell, an error page).
+      if (!/^R-[A-Z]{3}-\d+\t/.test(numbered.body.toString('utf8')))
+        throw new Failed(`/download/${release}/${DOWNLOAD_FILE} is not a list of pathways`);
       if (sha256(current.body) !== sha256(numbered.body))
         throw new Failed(
           `/download/current/${DOWNLOAD_FILE} is not release ${release}'s (${current.body.length} bytes, not ${numbered.body.length})`
