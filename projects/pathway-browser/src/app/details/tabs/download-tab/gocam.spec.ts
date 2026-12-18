@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVED_TOP_LEVEL_PATHWAYS, gocamModelUrl, isApproved } from './gocam';
+import { APPROVED_TOP_LEVEL_PATHWAYS, gocamModelUrl, isApproved, lineagesToJudge } from './gocam';
 
 const METABOLISM = 'R-HSA-1430728';
 const GLYCOLYSIS = ['R-HSA-1430728', 'R-HSA-71387', 'R-HSA-70326', 'R-HSA-70171'];
@@ -46,5 +46,37 @@ describe('GO-CAM models (spec 039)', () => {
     expect(gocamModelUrl('/download/current', 'R-HSA-70171')).toBe(
       '/download/current/gocam/R-HSA-70171.ttl'
     );
+  });
+});
+
+describe('lineagesToJudge: whose ancestry decides (review of 17 Dec 2026)', () => {
+  // PI Metabolism, under Metabolism (approved), draws "PIP3 activates AKT
+  // signaling", a pathway of Signal Transduction, as an interacting pathway.
+  const PI_METABOLISM = 'R-HSA-1483255';
+  const DIAGRAM = {
+    stId: PI_METABOLISM,
+    lineages: [['R-HSA-1430728', 'R-HSA-556833', 'R-HSA-1483257', PI_METABOLISM]],
+  };
+  const AKT = 'R-HSA-1257604';
+  const AKT_OWN = { stId: AKT, lineages: [['R-HSA-162582', 'R-HSA-9006925', AKT]] };
+
+  it("judges the diagram's own pathway by the diagram's ancestry", () => {
+    expect(lineagesToJudge(PI_METABOLISM, DIAGRAM, undefined)).toBe(DIAGRAM.lineages);
+  });
+
+  it('judges another pathway by its own ancestry, so an interacting one is not approved', () => {
+    const lineages = lineagesToJudge(AKT, DIAGRAM, AKT_OWN);
+    expect(lineages).toBe(AKT_OWN.lineages);
+    expect(isApproved(lineages ?? [])).toBe(false);
+  });
+
+  it('offers nothing while its own ancestry is unknown, or loaded for another pathway', () => {
+    expect(lineagesToJudge(AKT, DIAGRAM, undefined)).toBeUndefined();
+    expect(lineagesToJudge(AKT, DIAGRAM, { ...AKT_OWN, stId: 'R-HSA-1' })).toBeUndefined();
+  });
+
+  it('approves a sub-pathway of the approved branch by its own ancestry', () => {
+    const glycolysis = { stId: 'R-HSA-70171', lineages: [['R-HSA-1430728', 'R-HSA-70171']] };
+    expect(isApproved(lineagesToJudge('R-HSA-70171', DIAGRAM, glycolysis) ?? [])).toBe(true);
   });
 });
