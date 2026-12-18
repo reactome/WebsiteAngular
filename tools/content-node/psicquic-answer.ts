@@ -322,6 +322,48 @@ const double = (value: number) =>
   Number.isFinite(value) ? jdk11DoubleText(value) : `"${jdk11DoubleText(value)}"`;
 
 /**
+ * One entity of a details answer, its interactors' ids counted from `id`:
+ * its JSON and the next id, or no JSON for an accession with no
+ * interactions. `urls` is the resource the URLs are made for.
+ */
+export function entityJson(
+  acc: string,
+  interactions: AnswerInteraction[],
+  urls: string,
+  id: number
+): { json: string | null; next: number } {
+  if (interactions.length === 0) return { json: null, next: id };
+  let next = id;
+  const rows = interactions.map((it) => {
+    const { acc } = it.partner;
+    // Toolbox.getAccessionURL(null), after the fields before it are set.
+    if (acc === null) throw new JavaAnswerFailure('an interactor with no accession', true);
+    const fields = [`"acc":${string(acc)}`];
+    const alias = aliasWithoutSpecies(it.partner.alias);
+    if (alias) fields.push(`"alias":${string(alias)}`);
+    fields.push(`"id":${String(next++)}`);
+    if (it.evidences.length > 0) fields.push(`"evidences":${String(it.evidences.length)}`);
+    if (it.score !== null) fields.push(`"score":${double(it.score)}`);
+    const accUrl = accessionUrl(acc, urls);
+    if (accUrl) fields.push(`"accURL":${string(accUrl)}`);
+    const evidenceUrl = evidencesUrl(it.evidences, urls);
+    if (evidenceUrl) fields.push(`"evidencesURL":${string(evidenceUrl)}`);
+    return `{${fields.join(',')}}`;
+  });
+  return {
+    json: `{"acc":${string(javaTrim(acc))},"count":${String(interactions.length)},"interactors":[${rows.join(',')}]}`,
+    next,
+  };
+}
+
+/** A details answer of entities already written (entityJson), in order. */
+export function entitiesJson(resource: string, written: string[]): string {
+  return written.length === 0
+    ? `{"resource":${string(resource)}}`
+    : `{"resource":${string(resource)},"entities":[${written.join(',')}]}`;
+}
+
+/**
  * The details answer: entities in the given order, ids counted across them.
  * `urls` is the resource the URLs are made for: `resource` itself, but
  * `custom` for a token's answer, whose `resource` is the token.
@@ -334,30 +376,11 @@ export function detailsJson(
   let id = 1;
   const written: string[] = [];
   for (const [acc, interactions] of entities) {
-    if (interactions.length === 0) continue;
-    const rows = interactions.map((it) => {
-      const { acc } = it.partner;
-      // Toolbox.getAccessionURL(null), after the fields before it are set.
-      if (acc === null) throw new JavaAnswerFailure('an interactor with no accession', true);
-      const fields = [`"acc":${string(acc)}`];
-      const alias = aliasWithoutSpecies(it.partner.alias);
-      if (alias) fields.push(`"alias":${string(alias)}`);
-      fields.push(`"id":${String(id++)}`);
-      if (it.evidences.length > 0) fields.push(`"evidences":${String(it.evidences.length)}`);
-      if (it.score !== null) fields.push(`"score":${double(it.score)}`);
-      const accUrl = accessionUrl(acc, urls);
-      if (accUrl) fields.push(`"accURL":${string(accUrl)}`);
-      const evidenceUrl = evidencesUrl(it.evidences, urls);
-      if (evidenceUrl) fields.push(`"evidencesURL":${string(evidenceUrl)}`);
-      return `{${fields.join(',')}}`;
-    });
-    written.push(
-      `{"acc":${string(javaTrim(acc))},"count":${String(interactions.length)},"interactors":[${rows.join(',')}]}`
-    );
+    const entity = entityJson(acc, interactions, urls, id);
+    id = entity.next;
+    if (entity.json !== null) written.push(entity.json);
   }
-  return written.length === 0
-    ? `{"resource":${string(resource)}}`
-    : `{"resource":${string(resource)},"entities":[${written.join(',')}]}`;
+  return entitiesJson(resource, written);
 }
 
 /** The summary answer: an accession with no interactions is left out. */
