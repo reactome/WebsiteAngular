@@ -17,8 +17,6 @@
   --slot-3: #1baf7a;
   --slot-4: #4a3aa7;
   --curated: var(--slot-2);
-  // A neutral at least 3:1 against the page in both themes (non-text contrast).
-  --reference: color-mix(in srgb, var(--on-surface) 55%, var(--card));
   // What the content page's card is drawn in (page-layout), behind the columns
   // that stay still while the rest scrolls past.
   --card: white;
@@ -190,20 +188,11 @@ figcaption {
   }
 }
 
-// The species the others are inferred from, outlined as in the R chart.
-.human .bar[data-slot='0'] {
-  outline: 2px solid var(--on-surface);
-  outline-offset: 1px;
-}
-
 // The inferred-events chart from the newer statistics file: inferred (solid)
 // and curated (striped) stacked into one bar on one scale of reactions, its
-// value (the percentage of eligible reactions) after it; human's bar marked
-// at the human reactions eligible for inference.
+// value (the percentage of eligible reactions) after it.
 .split-cell {
-  --pad: 8px;
   --room: 1em;
-  position: relative;
   gap: 0;
 
   &.with-values {
@@ -251,34 +240,43 @@ figcaption {
   }
 }
 
-// Human's bar, the reference: all its reactions in one neutral colour, neither
-// legend's inferred nor curated (its own few inferred reactions came from other
-// species, which the table says), outlined as the single-series chart's is.
-.part.reference-part,
-.human .stack .part {
-  background: var(--reference);
-}
+// Human's figures, above the chart: a number over its words for each.
+.reference {
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--outline-variant);
+  border-radius: 8px;
+  color: var(--on-surface);
 
-// The legend's swatch outlined as human's bar is.
-.key.reference-part {
-  outline: 1px solid var(--on-surface);
-  outline-offset: 1px;
-}
+  .reference-title {
+    margin: 0 0 6px;
+    font-size: var(--text-small, 0.875rem);
+    font-weight: 600;
+  }
 
-.human .stack {
-  outline: 2px solid var(--on-surface);
-  outline-offset: 1px;
-}
+  dl {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 32px;
+    margin: 0;
+  }
 
-// How many human reactions were eligible for inference, on the same scale.
-.mark {
-  position: absolute;
-  top: 3px;
-  bottom: 3px;
-  left: calc(var(--pad) + (100% - 2 * var(--pad) - var(--room)) * var(--mark) - 1px);
-  width: 0;
-  border-left: 3px solid var(--on-surface);
-  box-shadow: 0 0 0 1px var(--card);
+  dl > div {
+    display: flex;
+    flex-direction: column-reverse;
+  }
+
+  dd {
+    margin: 0;
+    font-size: var(--text-subheading, 1.125rem);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  dt {
+    font-size: var(--text-small, 0.875rem);
+    color: var(--on-surface-variant);
+  }
 }
 
 .legend {
@@ -302,14 +300,6 @@ figcaption {
     width: 22px;
     height: 12px;
     border-radius: 2px;
-  }
-
-  .mark-key {
-    width: 0;
-    height: 18px;
-    margin: 0 9px;
-    border-left: 3px solid var(--on-surface);
-    border-radius: 0;
   }
 }
 
@@ -380,7 +370,6 @@ figcaption {
   }
 
   .split-cell {
-    --pad: 4px;
     gap: 0;
 
     &.with-values {
@@ -402,16 +391,6 @@ figcaption {
       display: inline;
     }
   }
-}
-
-.species-note {
-  display: block;
-  font-size: var(--text-caption, 0.75rem);
-  color: var(--on-surface-variant);
-}
-
-.species-table tr.human th i {
-  font-weight: 600;
 }
 
 .visually-hidden {

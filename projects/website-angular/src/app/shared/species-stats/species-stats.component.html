@@ -15,17 +15,36 @@
       }
     </figcaption>
 
-    @if (split(); as parts) {
+    <!-- Human, the reference, in words rather than as a row: the chart, the
+         tree and the table below then show the same things for every row. -->
+    @if (reference(); as human) {
+      <div class="reference">
+        <p class="reference-title"><i>Homo sapiens</i>, the reference</p>
+        <dl>
+          <div>
+            <dt>All human reactions</dt>
+            <dd>{{ human.reactions }}</dd>
+          </div>
+          @if (human.eligible) {
+            <div>
+              <dt>Eligible for inference</dt>
+              <dd>{{ human.eligible }}</dd>
+            </div>
+          }
+          @if (human.inferred) {
+            <div>
+              <dt>Inferred from other species</dt>
+              <dd>{{ human.inferred }}</dd>
+            </div>
+          }
+        </dl>
+      </div>
+    }
+
+    @if (split()) {
       <ul class="legend">
         <li><span class="key part curated-part"></span>Curated in this species</li>
         <li><span class="key part inferred-part"></span>Inferred from human</li>
-        <li>
-          <span class="key part reference-part"></span
-          ><span><i>Homo sapiens</i>: all its reactions (the reference)</span>
-        </li>
-        @if (parts.inferableText) {
-          <li><span class="key mark-key"></span>Human reactions eligible for inference</li>
-        }
       </ul>
     }
 
@@ -73,7 +92,7 @@
 
         @if (split(); as parts) {
           @for (item of parts.rows; track item.row.species) {
-            <div class="row" [class.human]="item.human" [style.grid-row]="$index + 2">
+            <div class="row" [style.grid-row]="$index + 2">
               <div class="name">
                 <span class="full">{{ item.row.species }}</span>
                 <span class="short">{{ item.short }}</span>
@@ -88,14 +107,7 @@
                   <span class="part curated-part"></span>
                   <span class="part inferred-part"></span>
                 </span>
-                @if (item.mark !== null) {
-                  <span class="mark" [style.--mark]="item.mark"></span>
-                }
-                @if (item.human) {
-                  @if (parts.inferableText) {
-                    <span class="value">{{ parts.inferableText }}<span class="value-unit"> eligible</span></span>
-                  }
-                } @else if (item.percentText) {
+                @if (item.percentText) {
                   <span class="value">{{ item.percentText }}<span class="value-unit"> of eligible</span></span>
                 }
               </div>
@@ -172,25 +184,15 @@
       <tbody role="rowgroup">
         @if (split(); as parts) {
           @for (item of parts.rows; track item.row.species) {
-            <tr role="row" [class.human]="item.human">
+            <tr role="row">
               <th scope="row" role="rowheader">
                 <i>{{ item.row.species }}</i>
-                @if (item.human) {
-                  <span class="species-note">{{ parts.humanNote }}</span>
-                }
               </th>
-              <td role="cell">
-                {{ item.inferredText }}
-                @if (item.human) {
-                  <span class="species-note">from other species</span>
-                }
-              </td>
+              <td role="cell">{{ item.inferredText }}</td>
               <td role="cell">{{ item.curatedText }}</td>
               @if (parts.percents) {
                 <td role="cell">
-                  @if (item.human) {
-                    Reference
-                  } @else if (item.percentText) {
+                  @if (item.percentText) {
                     {{ item.percentText }}
                   } @else {
                     <span aria-hidden="true">–</span><span class="visually-hidden">Not in the inference report</span>
@@ -236,7 +238,8 @@
         <li>
           <strong>Curated in this species:</strong> reactions that curators described from experiments in this species,
           for this species. Not counted here: reactions curated as evidence for another species' reaction (most often a
-          human one, so they appear under human), and reactions that combine molecules from more than one species.
+          human one, so they are counted among human reactions), and reactions that combine molecules from more than one
+          species.
         </li>
         @if (parts.percents) {
           <li>
@@ -249,10 +252,11 @@
         }
       </ul>
       <p>
-        <i>Homo sapiens</i> is the reference: its row shows all human reactions{{
-          parts.percents ? ' and how many of them were eligible for inference' : ''
-        }}. In its row, the first figure counts human reactions that were themselves inferred, from experiments in other
-        species.
+        <i>Homo sapiens</i> is the reference, so it is not a row of the chart or the table: its figures are above the
+        chart. They count all human reactions{{
+          parts.percents ? ', how many of them were eligible for inference,' : ''
+        }}
+        and the human reactions that were themselves inferred, from experiments in other species.
       </p>
       <p>
         Inferred and curated reactions are counted separately. A curated reaction may describe the same biology as an

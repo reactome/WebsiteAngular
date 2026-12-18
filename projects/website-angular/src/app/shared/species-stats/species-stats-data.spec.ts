@@ -278,6 +278,41 @@ describe('arrangeSpecies', () => {
     expect(arranged.tree?.segments).toContainEqual({ x1: 1, y1: 0, x2: 3, y2: 0 });
   });
 
+  // The inferred-events chart states human's figures above it (18 Dec 2026):
+  // human's tip pruned, and the branch that joined it to the mouse and rat
+  // gone with it, so no line leads to a row that is not there.
+  it('sets a species apart: out of the rows and the tree, its row returned alone', () => {
+    const human = parseNewick('(((Rattus_norvegicus,Mus_musculus),Homo_sapiens),Gallus_gallus);');
+    const rows = [
+      row('Gallus gallus'),
+      row('Mus musculus'),
+      row('Homo sapiens', 16503),
+      row('Rattus norvegicus'),
+    ];
+    const arranged = arrangeSpecies(rows, human, 'Homo sapiens');
+    expect(arranged.rows.map((r) => r.species)).toEqual([
+      'Mus musculus',
+      'Rattus norvegicus',
+      'Gallus gallus',
+    ]);
+    expect(arranged.apart).toBe(rows[2]);
+    expect(arranged.tree).toEqual({
+      depth: 2,
+      segments: [
+        { x1: 1, y1: 0, x2: 1, y2: 1 },
+        { x1: 1, y1: 0, x2: 2, y2: 0 },
+        { x1: 1, y1: 1, x2: 2, y2: 1 },
+        { x1: 0, y1: 0.5, x2: 0, y2: 2 },
+        { x1: 0, y1: 0.5, x2: 1, y2: 0.5 },
+        { x1: 0, y1: 2, x2: 2, y2: 2 },
+      ],
+    });
+    // Without one, or naming a species the file has not, every row stays.
+    expect(arrangeSpecies(rows, human).apart).toBeNull();
+    expect(arrangeSpecies(rows, human, 'Felis catus')).toMatchObject({ apart: null });
+    expect(arrangeSpecies(rows, human, 'Felis catus').rows).toHaveLength(4);
+  });
+
   it("orders the rows by the ladderized tree and draws it over them, pruning the tree's extra tips", () => {
     const arranged = arrangeSpecies([row('A'), row('D'), row('E'), row('B')], tree);
     expect(arranged.rows.map((r) => r.species)).toEqual(['E', 'D', 'B', 'A']);
@@ -304,6 +339,8 @@ describe('the bars', () => {
       (100 * 970) / 16503,
     ]);
     expect(percentOfMostReactions([row('X', 0)])).toEqual([0]);
+    // Of a most given, for rows that leave out the species with it.
+    expect(percentOfMostReactions([row('M', 10538)], 16503)).toEqual([(100 * 10538) / 16503]);
   });
 
   it('fill their panel at its largest value', () => {

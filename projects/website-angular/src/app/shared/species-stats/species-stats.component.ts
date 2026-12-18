@@ -124,7 +124,10 @@ export class SpeciesStatsComponent {
         this.statsService.getDownloadBaseUrl(),
       ]);
       const folder = `${base}/${release}/stats`;
-      const stats = await loadSpeciesStats(this.http, folder);
+      // The inferred-events chart sets human apart: its figures are stated
+      // above the chart, whose rows are then all species inferred from it.
+      const apart = params.view === 'inferred' ? REFERENCE_SPECIES : undefined;
+      const stats = await loadSpeciesStats(this.http, folder, apart);
       // The inferred-events chart's percentages of eligible reactions: asked
       // for only when the statistics file has the inferred/curated counts, and
       // in the same load, so the chart is drawn once and does not jump when it
@@ -160,10 +163,14 @@ export class SpeciesStatsComponent {
   protected readonly rows = computed(() => {
     const data = this.data();
     if (!data) return [];
-    const percents = percentOfMostReactions(data.stats.rows);
-    const largest = (measure: Measure) =>
-      Math.max(0, ...data.stats.rows.map((row) => row[measure]));
-    return data.stats.rows.map((row, index) => ({
+    const { rows, apart } = data.stats;
+    // Of the most reactions, human's among them when it is set apart.
+    const percents = percentOfMostReactions(
+      rows,
+      Math.max(apart?.reactions ?? 0, ...rows.map((row) => row.reactions))
+    );
+    const largest = (measure: Measure) => Math.max(0, ...rows.map((row) => row[measure]));
+    return rows.map((row, index) => ({
       row,
       short: shortName(row.species),
       percent: percents[index] ?? 0,
@@ -178,9 +185,9 @@ export class SpeciesStatsComponent {
 
   /**
    * The inferred-events chart from the newer statistics file: each species'
-   * reactions inferred from human and curated in it, stacked on one scale;
-   * with the inference report, the percentage of its eligible human reactions
-   * inferred, and human's bar marked at how many of its reactions could be.
+   * reactions inferred from human and curated in it, stacked on one scale
+   * (the largest of their totals); with the inference report, the percentage
+   * of its eligible human reactions inferred. Human, set apart, is not a row.
    * Null for the older file, which keeps the chart of percentages of the most
    * reactions.
    */
@@ -189,49 +196,50 @@ export class SpeciesStatsComponent {
     if (!data || this.view() !== 'inferred' || !hasBreakdown(data.stats.rows)) return null;
     const report = data.report;
     const eligible = eligibleRange(report);
-    const inferable = eligible?.most;
     const none = { inferred: 0, curated: 0 };
     const scale = Math.max(
       0,
-      inferable ?? 0,
       ...data.stats.rows.map(({ breakdown = none }) => breakdown.inferred + breakdown.curated)
     );
-    const human = data.stats.rows.find((row) => this.isHuman(row));
     return {
       percents: report !== null,
       release: data.release,
-      inferableText: inferable === undefined ? null : count.format(inferable),
       /** "11,170", or "between 9,000 and 11,170" should the species' counts differ. */
       eligibleText: !eligible
         ? null
         : eligible.fewest === eligible.most
           ? count.format(eligible.most)
           : `between ${count.format(eligible.fewest)} and ${count.format(eligible.most)}`,
-      humanNote: human
-        ? [
-            `${count.format(human.reactions)} reactions`,
-            inferable === undefined ? null : `${count.format(inferable)} eligible for inference`,
-          ]
-            .filter(Boolean)
-            .join(' · ')
-        : '',
       rows: data.stats.rows.map((row) => {
         const { inferred, curated } = row.breakdown ?? none;
         const percent = percentOfEligible(row, report);
         const total = inferred + curated;
-        const isHuman = row === human;
         return {
           row,
           short: shortName(row.species),
-          human: isHuman,
           inferredText: count.format(inferred),
           curatedText: count.format(curated),
           fraction: fractionOf(total, scale),
           inferredShare: total ? inferred / total : 0,
           percentText: percent === undefined ? null : percentText(percent),
-          mark: isHuman && inferable !== undefined ? fractionOf(inferable, scale) : null,
         };
       }),
+    };
+  });
+
+  /**
+   * Human's figures, stated above the inferred-events chart rather than drawn
+   * as a row of it: all its reactions; with the inference report, how many
+   * were eligible for inference; with the newer file, how many were
+   * themselves inferred, from other species. Null on the statistics page.
+   */
+  protected readonly reference = computed(() => {
+    const apart = this.data()?.stats.apart;
+    if (!apart) return null;
+    return {
+      reactions: count.format(apart.reactions),
+      eligible: this.split()?.eligibleText ?? null,
+      inferred: apart.breakdown ? count.format(apart.breakdown.inferred) : null,
     };
   });
 
@@ -242,16 +250,13 @@ export class SpeciesStatsComponent {
     const order = this.tree() ? ', ordered and grouped by their evolutionary tree' : '';
     const split = this.split();
     if (split) {
-      const mark = split.inferableText
-        ? `, its bar marked at the ${split.inferableText} of its reactions eligible for inference`
-        : '';
       const percents = split.percents
-        ? ' Beside each other species, the percentage of its eligible human reactions that were inferred.'
+        ? ' Beside each, the percentage of its eligible human reactions that were inferred.'
         : '';
-      return `Stacked bar chart: the reactions curated in each of ${species - 1} species other than human, followed by those inferred from human, on one scale of reactions${order}. Homo sapiens is first, as the reference, its bar all its reactions${mark}.${percents} The numbers are in the table that follows.`;
+      return `Stacked bar chart: the reactions curated in each of ${species} species other than human, followed by those inferred from human, on one scale of reactions${order}.${percents} The numbers are in the table that follows.`;
     }
     return this.view() === 'inferred'
-      ? `Bar chart: the percentage of human reactions inferred for each of ${species} species${order}. The numbers are in the table that follows.`
+      ? `Bar chart: the percentage of human reactions inferred for each of ${species} species other than human${order}. The numbers are in the table that follows.`
       : `Bar chart${this.shown().length > 1 ? 's' : ''}: ${this.shown()
           .map((panel) => panel.label.toLowerCase())
           .join(', ')
