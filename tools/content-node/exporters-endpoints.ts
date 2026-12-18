@@ -29,7 +29,7 @@ import {
   springIntegerWithDefault,
 } from './spring.ts';
 import { javaTrim, present } from './java-text.ts';
-import { TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
+import { AnalysisServiceFailure, TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
 import type { Failure } from './answers.ts';
 import {
   findById,
@@ -345,8 +345,9 @@ export const ANALYSIS_REASONS = {
  * 500 with one of ANALYSIS_REASONS) is answered for what is wrong, where Java
  * answered 500 (decided 17 Dec 2026, declared): a token Java cannot decode,
  * or that the AnalysisService does not know or no longer holds, the 400, 404
- * or 410 (tokenRefusal); a token it holds but could not be read, the
- * AnalysisService's failure, a 502. The render service's own refusals and
+ * or 410 (tokenRefusal); a token it holds but could not be read, a 502; and
+ * an AnalysisService that could not say, its failure, a 502 or a 504 (never a
+ * 500 for a third party's failure). The render service's own refusals and
  * failures stay the 500 naming them, whatever the token.
  */
 async function renderFigure(
@@ -390,6 +391,8 @@ async function renderFigure(
       (reason === ANALYSIS_REASONS.gone || reason === ANALYSIS_REASONS.unread);
     if (analysis) {
       const refused = await tokenRefusal(token);
+      if (refused instanceof AnalysisServiceFailure)
+        return javaError(request, refused.status, SERVICE_FAILED[refused.status], reason);
       if (refused) return javaError(request, refused, TOKEN_REFUSED[refused], reason);
       if (reason === ANALYSIS_REASONS.unread)
         return javaError(request, 502, SERVICE_FAILED[502], reason);

@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import express from 'express';
-import { acceptance, answer, app, javaContentType } from './server.ts';
+import { acceptance, answer, app, javaContentType, readBody } from './server.ts';
 import { endpoints } from './registry.ts';
 import { errorPage } from './spring.ts';
 import type { Endpoint, Request } from './endpoint.ts';
@@ -398,5 +398,41 @@ describe('through the service', () => {
     const answer = await ask('/data/species/main', { accept: 'text/plain' });
     expect(answer.type).toBe('application/json;charset=UTF-8');
     expect(answer.etag).toMatch(/^W\/"/);
+  });
+});
+
+describe('a POST body already read, by a POST route on the same path that Accept refused', () => {
+  it('is not read again, nor admitted twice: the next route answers with it', async () => {
+    let admitted = 0;
+    const endpoint: Endpoint = {
+      path: '/twice',
+      method: 'post',
+      handler: () => ({ status: 200, body: '' }),
+      admit: () => {
+        admitted += 1;
+        return () => undefined;
+      },
+    };
+    const twice = express();
+    // The first route refuses, as answerWith does for an Accept it does not take.
+    twice.post('/twice', readBody(endpoint), (_request, _response, next) => next());
+    twice.post('/twice', readBody(endpoint), (request, response) => {
+      response.send(`${Buffer.isBuffer(request.body) ? request.body.length : -1}`);
+    });
+    const listening = await new Promise<Server>((resolve) => {
+      const one = twice.listen(0, '127.0.0.1', () => resolve(one));
+    });
+    try {
+      const { port } = listening.address() as AddressInfo;
+      const answered = await fetch(`http://127.0.0.1:${port}/twice`, {
+        method: 'POST',
+        body: 'P04637',
+        signal: AbortSignal.timeout(3000),
+      });
+      expect([answered.status, await answered.text(), admitted]).toEqual([200, '6', 1]);
+    } finally {
+      listening.closeAllConnections();
+      await new Promise<void>((resolve) => listening.close(() => resolve()));
+    }
   });
 });

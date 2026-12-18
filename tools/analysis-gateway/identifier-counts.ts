@@ -169,9 +169,14 @@ function fetchText(
   upstream: URL,
   path: string,
   timeoutMs: number,
+  deadline: AbortSignal,
   onText: (text: string) => void
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (deadline.aborted) {
+      reject(new Failed(504, 'past the deadline'));
+      return;
+    }
     const fail = (error: Error) => reject(error);
     const call = httpRequest(
       { host: upstream.hostname, port: upstream.port, method: 'GET', path },
@@ -205,6 +210,11 @@ function fetchText(
       }
     );
     call.setTimeout(timeoutMs, () => call.destroy(new Failed(504, 'no answer in time')));
+    // A service answering a little at a time is never silent: the whole call
+    // has a deadline too.
+    const late = () => call.destroy(new Failed(504, 'past the deadline'));
+    deadline.addEventListener('abort', late, { once: true });
+    call.on('close', () => deadline.removeEventListener('abort', late));
     call.on('error', (error: NodeJS.ErrnoException) => {
       if (error instanceof Failed) fail(error);
       else if (error.code === 'ECONNREFUSED') fail(new Failed(503, 'nothing listening'));
@@ -224,7 +234,8 @@ async function foundIn(
   token: string,
   resource: string,
   interactors: boolean,
-  timeoutMs: number
+  timeoutMs: number,
+  deadline: AbortSignal
 ) {
   const counter = interactors
     ? columnCounter(['Submitted entities found', 'Submitted entities hit interactor'], ';')
@@ -235,6 +246,7 @@ async function foundIn(
       ? `/AnalysisService/download/${token}/pathways/${resource}/result.csv`
       : `/AnalysisService/download/${token}/entities/found/${resource}/mapping.csv`,
     timeoutMs,
+    deadline,
     (text) => counter.push(text)
   );
   const found = counter.end();
@@ -246,11 +258,17 @@ async function foundIn(
  * The result's identifiersNotFound, and whether it ran with interactors, from
  * its answer with no pathways in it.
  */
-async function resultOf(upstream: URL, token: string, timeoutMs: number) {
+async function resultOf(upstream: URL, token: string, timeoutMs: number, deadline: AbortSignal) {
   let text = '';
-  await fetchText(upstream, `/AnalysisService/token/${token}?pageSize=0&page=1`, timeoutMs, (t) => {
-    text += t;
-  });
+  await fetchText(
+    upstream,
+    `/AnalysisService/token/${token}?pageSize=0&page=1`,
+    timeoutMs,
+    deadline,
+    (t) => {
+      text += t;
+    }
+  );
   let answer: unknown;
   try {
     answer = JSON.parse(text);
@@ -274,10 +292,14 @@ export interface CountsSettings {
   upstream: string;
   /** Silence from the service before a call is given up: 504. */
   timeoutMs: number;
+  /** The longest a count is asked for, both calls, however steadily the service answers: 504. */
+  deadlineMs: number;
   /** Counts kept, the least recently asked for dropped first. */
   cacheSize: number;
   /** Counts being asked of the service at once; past it, 503. */
   concurrent: number;
+  /** Of those, the ones one client started; past it, 503 for that client. */
+  perClient: number;
 }
 
 /**
@@ -285,17 +307,27 @@ export interface CountsSettings {
  * by requests that arrive while it is being asked. Only counts are kept; a
  * refusal or a failure is asked again next time.
  */
-export function identifierCounts({ upstream, timeoutMs, cacheSize, concurrent }: CountsSettings) {
+export function identifierCounts({
+  upstream,
+  timeoutMs,
+  deadlineMs,
+  cacheSize,
+  concurrent,
+  perClient,
+}: CountsSettings) {
   const target = new URL(upstream);
   const kept = new Map<string, AnalysisIdentifierCounts>();
   const asking = new Map<string, Promise<Outcome>>();
+  /** The counts each client started that are still being asked. */
+  const started = new Map<string, number>();
 
   async function ask(token: string, resource: string): Promise<Outcome> {
+    const deadline = AbortSignal.timeout(deadlineMs);
     try {
       // The result first: an unknown token is refused there, and it says
       // which download holds what was found.
-      const { notFound, interactors } = await resultOf(target, token, timeoutMs);
-      const found = await foundIn(target, token, resource, interactors, timeoutMs);
+      const { notFound, interactors } = await resultOf(target, token, timeoutMs, deadline);
+      const found = await foundIn(target, token, resource, interactors, timeoutMs, deadline);
       return { kind: 'counts', counts: { found, notFound } };
     } catch (error) {
       if (error instanceof Refused) return error.outcome;
@@ -308,7 +340,8 @@ export function identifierCounts({ upstream, timeoutMs, cacheSize, concurrent }:
     get size() {
       return kept.size;
     },
-    async get(token: string, resource: string): Promise<Outcome> {
+    /** `client` is who asks (the gateway's clientOf), for its share. */
+    async get(token: string, resource: string, client: string): Promise<Outcome> {
       // The token as Java reads it: `%3D` and `=` name the same analysis.
       let key: string;
       try {
@@ -324,10 +357,19 @@ export function identifierCounts({ upstream, timeoutMs, cacheSize, concurrent }:
       }
       let pending = asking.get(key);
       // A large analysis's download takes the service a while to write: only
-      // so many at once, whoever asks.
-      if (!pending && asking.size >= concurrent) return { kind: 'failed', status: 503 };
+      // so many at once, and only a share of them started by one client, so
+      // one client asking for several large analyses cannot hold every place.
+      // Joining a count already being asked costs the service nothing.
       if (!pending) {
-        pending = ask(token, resource).finally(() => asking.delete(key));
+        const mine = started.get(client) ?? 0;
+        if (asking.size >= concurrent || mine >= perClient) return { kind: 'failed', status: 503 };
+        started.set(client, mine + 1);
+        pending = ask(token, resource).finally(() => {
+          asking.delete(key);
+          const left = (started.get(client) ?? 1) - 1;
+          if (left > 0) started.set(client, left);
+          else started.delete(client);
+        });
         asking.set(key, pending);
       }
       const outcome = await pending;

@@ -416,11 +416,14 @@ const readBodyUpTo =
  * The reader for an endpoint's POST body, at its limit: first, the
  * endpoint's `admit`, whose refusal is answered with the body unread (Node
  * discards it as it comes), and whose release is called when the response
- * closes -- answered, or the visitor gone.
+ * closes -- answered, or the visitor gone. A body already read, by an earlier
+ * POST route on the same path whose Accept refused the request, is not read
+ * again (it has ended, and would be waited for forever) nor admitted twice.
  */
-const readBody =
+export const readBody =
   (endpoint: Endpoint): BodyReader =>
   (request, response, next) => {
+    if (Buffer.isBuffer(request.body)) return next();
     const admitted = endpoint.admit?.(request);
     if (admitted !== undefined && typeof admitted !== 'function')
       return void writeResult(response, admitted);

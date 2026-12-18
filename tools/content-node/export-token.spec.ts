@@ -3,7 +3,7 @@
 // A figure drawn with an analysis token whose result cannot be read
 // (/exporter/diagram/, /exporter/voronoi/): the render page fails it, naming
 // why but not which (research D24), and node answers the status that says
-// what is wrong with the token -- 400, 404 or 410, or 502 for an
+// what is wrong with the token -- 400, 404 or 410, or 502 or 504 for an
 // AnalysisService that could not answer -- where Java answered 500 (decided
 // 17 Dec 2026; the declared differences). The render service's other
 // refusals and failures stay the 500, whatever the token. A stand-in graph, a
@@ -35,6 +35,8 @@ const GONE = base64('20261216000000_2');
 const UNKNOWN = base64('20200101000000_3');
 /** One whose 404 is not the AnalysisService's envelope: not its answer about the token. */
 const BARE = base64('20261216000000_4');
+/** One the AnalysisService fails on, its own 500. */
+const FAILING = base64('20261216000000_5');
 const GONE_REASON =
   'the analysis result is gone: a release removed it, or it was never on this server';
 const UNREAD_REASON = 'the analysis result could not be read';
@@ -70,6 +72,8 @@ beforeAll(async () => {
       return answer(410, { code: 410, reason: 'Gone', messages: [] });
     if (url === `/AnalysisService/token/${encodeURIComponent(BARE)}/resources`)
       return answer(404, { status: 404, error: 'Not Found' });
+    if (url === `/AnalysisService/token/${encodeURIComponent(FAILING)}/resources`)
+      return answer(500, { code: 500, reason: 'Internal Server Error', messages: [] });
     return answer(404, { code: 404, reason: 'Not Found', messages: [] });
   });
   process.env['RENDER_SERVICE_URL'] = await listen(renderer);
@@ -103,7 +107,7 @@ describe("the render page's reasons", () => {
 });
 
 describe("tokenRefusal, the AnalysisService's answer about a token", () => {
-  it('waits only so long for an AnalysisService that never answers, and says nothing', async () => {
+  it('waits only so long for an AnalysisService that never answers, and is its 504', async () => {
     const { tokenRefusal } = await import('./analysis-token.ts');
     const hung = createServer(() => undefined);
     const was = process.env['ANALYSIS_SERVICE'];
@@ -115,13 +119,39 @@ describe("tokenRefusal, the AnalysisService's answer about a token", () => {
       const late = new Promise<'still waiting'>((resolve) => {
         timer = setTimeout(() => resolve('still waiting'), 3_000);
       });
-      expect(await Promise.race([tokenRefusal(GONE, 200), late])).toBeNull();
+      const said = await Promise.race([tokenRefusal(GONE, 200), late]);
+      expect(typeof said === 'object' && said !== null ? said.status : said).toBe(504);
     } finally {
       clearTimeout(timer);
       process.env['ANALYSIS_SERVICE'] = was;
       // Its waiting request ended, whatever the check did with it.
       hung.closeAllConnections();
       await new Promise<void>((resolve) => hung.close(() => resolve()));
+    }
+  });
+});
+
+describe('noTokenPath, a token the AnalysisService cannot be asked about', () => {
+  it("is Gone for seven days after its name's date, then Not Found", async () => {
+    const { noTokenPath } = await import('./analysis-token.ts');
+    // A canonical spelling with a '/', which analysis-core never makes.
+    const token = { canonical: 'MjAy/NjEy', name: '20261210120000_1' };
+    vi.useFakeTimers();
+    try {
+      const daysLater = (days: number) => new Date(2026, 11, 10 + days, 12, 0, 0);
+      const said = [1, 7, 8].map((days) => {
+        vi.setSystemTime(daysLater(days));
+        return noTokenPath(token);
+      });
+      expect(said).toEqual([410, 410, 404]);
+      // Undated, or a date that is not fourteen digits: Not Found, however recent.
+      vi.setSystemTime(daysLater(1));
+      expect(noTokenPath({ canonical: 'a/b', name: 'nodate' })).toBe(404);
+      expect(noTokenPath({ canonical: 'a/b', name: '2026121012_1' })).toBe(404);
+      // A token it can be asked about is left to it.
+      expect(noTokenPath({ canonical: 'MjAy', name: '20261210120000_1' })).toBeNull();
+    } finally {
+      vi.useRealTimers();
     }
   });
 });
@@ -171,6 +201,18 @@ for (const figure of ['diagram/R-HSA-109606.png', 'voronoi/9606.png'])
       renderReason = UNREAD_REASON;
       const failed = [502, 502, 'BAD_GATEWAY', [UNREAD_REASON]];
       expect(await envelope(`${figure}?token=${encodeURIComponent(HELD)}`)).toEqual(failed);
+      const was = process.env['ANALYSIS_SERVICE'];
+      process.env['ANALYSIS_SERVICE'] = 'http://127.0.0.1:9';
+      try {
+        expect(await envelope(`${figure}?token=${encodeURIComponent(GONE)}`)).toEqual(failed);
+      } finally {
+        process.env['ANALYSIS_SERVICE'] = was;
+      }
+    });
+
+    it('is the 502 for a result gone that the AnalysisService cannot say about, never a 500', async () => {
+      const failed = [502, 502, 'BAD_GATEWAY', [GONE_REASON]];
+      expect(await envelope(`${figure}?token=${encodeURIComponent(FAILING)}`)).toEqual(failed);
       const was = process.env['ANALYSIS_SERVICE'];
       process.env['ANALYSIS_SERVICE'] = 'http://127.0.0.1:9';
       try {
