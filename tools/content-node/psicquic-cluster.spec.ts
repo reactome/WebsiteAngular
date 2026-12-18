@@ -9,7 +9,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { JavaHashMap } from './java-hashmap.ts';
-import { type Cluster, clusterInteractions, pairOf } from './psicquic-cluster.ts';
+import { type Cluster, clusterInteractions, firstShared, pairOf } from './psicquic-cluster.ts';
 import { readMitab } from './psicquic-mitab.ts';
 
 const MITAB = new URL('fixtures/interactors-java/mitab/', import.meta.url);
@@ -194,5 +194,53 @@ describe('clusterInteractions, as micluster 1.7.14 clusters for the Java service
       // Each line's partner was looked for among all of P04637's clusters before.
       expect(ms).toBeLessThan(5_000);
     });
+
+    it('clusters 20,000 lines of one key on both sides, sharing no accession, without a scan for each', () => {
+      // P04637 and p04637 are one key (case aside) but not one accession: none of
+      // these clusters' sides share one, so each line is a cluster of its own,
+      // looked for among all of the key's before it.
+      const lines = Array.from({ length: 20_000 }, (_, i) =>
+        line('P04637', 'p04637', `pubmed:${String(i)}`).replace(
+          'intact:EBI-P04637p04637',
+          `intact:EBI-${String(i)}`
+        )
+      );
+      const { clusters, ms } = timed(`${lines.join('\n')}\n`);
+      expect(clusters.length).toBeGreaterThan(1);
+      expect(ms).toBeLessThan(4_000);
+    });
+  });
+
+  it('keeps two publications with one identifier in two databases, each once', () => {
+    const line = [
+      'uniprotkb:P04637',
+      'uniprotkb:Q00001',
+      '-',
+      '-',
+      '-',
+      '-',
+      'psi-mi:"MI:0018"(two hybrid)',
+      '-',
+      'pubmed:123|doi:123|pubmed:123',
+      'taxid:9606',
+      'taxid:9606',
+      'psi-mi:"MI:0915"(physical association)',
+      'psi-mi:"MI:0469"(IntAct)',
+      'intact:EBI-1',
+      '-',
+    ].join('\t');
+    const [cluster] = clusterInteractions(readMitab(`${line}\n`), DATABASES['biogrid']);
+    expect(cluster?.publications.map((p) => `${p.database}:${p.identifier}`)).toEqual([
+      'pubmed:123',
+      'doi:123',
+    ]);
+  });
+
+  it('finds the first cluster two keys share: the least, whichever list is the shorter', () => {
+    expect(firstShared([1, 3, 5, 7, 9], [5, 9])).toBe(5);
+    expect(firstShared([2, 4, 6], [1, 2, 3, 4, 5, 6])).toBe(2);
+    expect(firstShared([4, 6, 8], [6, 7, 8, 9])).toBe(6);
+    expect(firstShared([1, 2], [3, 4])).toBe(0);
+    expect(firstShared([], [1])).toBe(0);
   });
 });
