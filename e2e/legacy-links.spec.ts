@@ -170,6 +170,17 @@ test.describe('Old addresses with a new home', () => {
     });
   }
 
+  // The old site's tag pages: /tag/release listed the release news. This site
+  // has no tag pages, so each of them, and its later pages, is the News page.
+  for (const old of ['/tag/release', '/tag/release/', '/tag/release/page/2']) {
+    test(`${old} lands on the News page`, async ({ page }) => {
+      await page.goto(old);
+      await expect(page).toHaveURL(/\/about\/news$/, { timeout: 60_000 });
+      await expect(page.locator('h1').first()).toHaveText(/news/i, { timeout: 60_000 });
+      await expect(page.locator('body')).not.toContainText("We can't find that page");
+    });
+  }
+
   test('the old training page lands on the training materials', async ({ page }) => {
     await page.goto('/community/training');
     await expect(page).toHaveURL(

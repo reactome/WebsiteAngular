@@ -294,6 +294,13 @@ export const routes: Routes = [
     ],
   },
   {
+    // The old site's tag pages, /tag/<name> (/tag/release listed the release
+    // news), and anything beneath one. This site has no tag pages; the News
+    // page is theirs. The server answers these with a 301 too.
+    path: 'tag',
+    children: [{ path: '**', redirectTo: () => inject(Router).createUrlTree(['/about/news']) }],
+  },
+  {
     // The training page is gone; its materials are a section of Documentation.
     path: 'community/training',
     pathMatch: 'full',
