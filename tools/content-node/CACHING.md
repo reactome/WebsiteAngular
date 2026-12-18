@@ -222,13 +222,12 @@ standard URL asked again is a `HIT`; with `?utm_source=x` it is `BYPASS`
 (`no-store`), and so is a search.
 
 **The second pass.** A second pass of the warm-up from the same machine came
-back mostly `MISS`, so T031's "second pass is HIT" is not met yet, and the
-cause is not established. Smart Tiered Cache was not found in the dashboard
-on the day; Cloudflare's documentation lists it (Smart Topology, now under
-Smart Shield) on every plan, so it is to be looked for again (T032). Its
-absence alone would not explain the misses: a second pass through the same
-data centre should find what the first stored. Which data centre answered
-each pass (the end of `cf-ray`) was not recorded; T032 records it. The warm-up still matters
+back mostly `MISS`, so T031's "second pass is HIT" was not met, and the cause
+was not established. Smart Tiered Cache is on (the dashboard's Tiered Cache
+page shows Smart Tiered Cache active; it came with Smart Shield). Which data
+centre answered each pass (the end of `cf-ray`) was not recorded, and the
+maintainers chose not to run the check again, the server being comfortable
+under the release's load (T036). The warm-up still matters
 on release day, for the readers nearest the machine that runs it, and as the
 check that every answer it asks for is labelled cacheable.
 
