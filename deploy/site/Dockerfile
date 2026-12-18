@@ -30,28 +30,50 @@ RUN npm run build:libs \
 
 FROM node:24-slim
 WORKDIR /site
-# serve-prod.js and the modules it loads need three packages at run time, at
-# the versions the repository's own package.json names (as the render image
-# does): the contact form sends through Amazon SES's SDK, as the image has no
-# sendmail (specs/032 T031). Not the whole dependency tree: that is Angular and
-# its build, none of which runs here.
+# serve-prod.js and the modules it loads need three packages at run time: the
+# contact form sends through Amazon SES's SDK, as the image has no sendmail
+# (specs/032 T031). Not the whole dependency tree: that is Angular and its
+# build, none of which runs here. Installed from the repository's lockfile,
+# every package at the version and integrity it records: the three, and what
+# each needs, found as Node finds a module (nested first, then each folder
+# above), copied into a lockfile of their own. And no package's install
+# scripts run.
 COPY package.json ./root-package.json
+COPY package-lock.json ./root-package-lock.json
 RUN node -e " \
+      const fs = require('node:fs'); \
       const root = require('./root-package.json'); \
+      const { packages } = require('./root-package-lock.json'); \
       const needed = ['express', 'http-proxy-middleware', '@aws-sdk/client-sesv2']; \
       const dependencies = {}; \
       for (const name of needed) { \
-        const version = (root.dependencies ?? {})[name] ?? (root.devDependencies ?? {})[name]; \
+        const version = (root.dependencies ?? {})[name]; \
         if (!version) throw new Error(name + ' is not a dependency of the root package'); \
         dependencies[name] = version; \
       } \
-      require('node:fs').writeFileSync('package.json', JSON.stringify({ \
-        name: 'reactome-site', private: true, dependencies \
-      }, null, 2)); \
+      const locked = { '': { name: 'reactome-site', dependencies } }; \
+      const visit = (from, name, optional) => { \
+        for (let base = from; ; base = base.includes('/node_modules/') ? base.slice(0, base.lastIndexOf('/node_modules/')) : '') { \
+          const at = (base ? base + '/' : '') + 'node_modules/' + name; \
+          const entry = packages[at]; \
+          if (entry) { \
+            if (locked[at]) return; \
+            const { dev, devOptional, peer, ...kept } = entry; \
+            locked[at] = kept; \
+            for (const next of Object.keys({ ...entry.dependencies, ...entry.peerDependencies })) visit(at, next, Boolean(entry.peerDependencies?.[next])); \
+            for (const next of Object.keys(entry.optionalDependencies ?? {})) visit(at, next, true); \
+            return; \
+          } \
+          if (!base) { if (optional) return; throw new Error(name + ', needed by ' + (from || 'the site') + ', is not in the lockfile'); } \
+        } \
+      }; \
+      for (const name of needed) visit('', name, false); \
+      fs.writeFileSync('package.json', JSON.stringify({ name: 'reactome-site', private: true, dependencies }, null, 2)); \
+      fs.writeFileSync('package-lock.json', JSON.stringify({ name: 'reactome-site', lockfileVersion: 3, requires: true, packages: locked }, null, 2)); \
     " \
-    && npm install --omit=dev --no-audit --no-fund \
+    && npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force \
-    && rm root-package.json
+    && rm root-package.json root-package-lock.json
 # Laid out as in the repository: serve-prod.js finds proxy.conf.js four levels
 # above itself.
 COPY proxy.conf.js ./

@@ -194,6 +194,10 @@ function problems(text: string, contract: string): string[] {
   // No mail (research R13): a run's result is on its Jenkins page.
   if (/\b(mail|emailext)\b/.test(code)) out.push('mail sent');
   if (!/archiveArtifacts/.test(code)) out.push('nothing archived');
+  // The packed release files are gigabytes, already in S3: never archived.
+  const archived = /archiveArtifacts artifacts: [^\n]*/.exec(code)?.[0] ?? '';
+  if (!/excludes: '[^']*release-run\/\*\*\/\*\.tar\.gz/.test(archived))
+    out.push('the run archives the packed release files');
 
   // The stages, in the contract's order (so far: Check, dev, dev checks, then the
   // approval's branch: the question, the release tag).
@@ -333,6 +337,16 @@ function problems(text: string, contract: string): string[] {
         out.push("dev's steps are not sent to dev");
       if (/release-production/.test(stage.body)) out.push('dev names production');
     }
+  }
+  // A person's rollback or cleanup: sent under its own server's lock, so it
+  // never runs beside a release's steps there.
+  for (const stage of topLevel(code)) {
+    const target = /^(?:rollback|cleanup)-(dev|production)$/.exec(stage.name)?.[1];
+    if (!target) continue;
+    const locked = new RegExp(
+      `lock\\(resource: 'release-${target}'\\) \\{[\\s\\S]*remote-step\\.sh`
+    );
+    if (!locked.test(stage.body)) out.push(`${stage.name} is not under ${target}'s lock`);
   }
   // A rollback is production-checks.sh's, after a failed smoke test or an
   // approver's answer, or a person's own call (ACTION=rollback-<target>): never
@@ -777,6 +791,30 @@ describe('the check itself', () => {
     expect(problems(stale, contract)).toContain(
       'stage rollback-dev archives what an earlier run left'
     );
+  });
+
+  it("refuses a rollback or a cleanup not under its own server's lock", () => {
+    for (const [action, from, to] of [
+      ['rollback-dev', 'release-dev', 'release-production'],
+      ['rollback-production', 'release-production', 'release-dev'],
+      ['cleanup-dev', 'release-dev', 'release'],
+      ['cleanup-production', 'release-production', 'release-dev'],
+    ] as const) {
+      const moved = jenkinsfile.replace(
+        new RegExp(`(stage\\('${action}'\\)[\\s\\S]*?lock\\(resource: ')${from}'`),
+        `$1${to}'`
+      );
+      expect(moved, action).not.toBe(jenkinsfile);
+      const target = action.split('-')[1];
+      expect(problems(moved, contract), action).toContain(
+        `${action} is not under ${target}'s lock`
+      );
+    }
+  });
+
+  it('refuses a run that archives the packed release files', () => {
+    const packed = swap("excludes: 'release-run/**/*.tar.gz, ", "excludes: '");
+    expect(problems(packed, contract)).toContain('the run archives the packed release files');
   });
 
   it('refuses dev without its lock, and Groovy doing the work', () => {

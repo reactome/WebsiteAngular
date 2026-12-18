@@ -304,6 +304,17 @@ EOT
     dl_expect "$path" '^x-seen' '!'
     dl_expect "$path" '^HTTP/[0-9.]+ 200' '!'
   done
+  # A newline in the path (decoded from %0d%0a): sent round as any other
+  # file, escaped, and answered with the missing file's 404, never nginx's own
+  # page; no header of it, and nginx's version nowhere.
+  for path in '/download/current/%0d%0aSet-Cookie:x=1' '/download/97/%0aold.txt'; do
+    dl_ask "$path"
+    dl_expect "newline $path" '^HTTP/[0-9.]+ 404'
+    dl_expect "newline $path" '^Not found\.$'
+    dl_expect "newline $path" '<html' '!'
+    dl_expect "newline $path" '^set-cookie' '!'
+    dl_expect "newline $path" '^server: nginx/' '!'
+  done
 
   # A line naming something other than a release, and the image's own CA
   # bundle: `current` refused, and the stand-in's certificate is not trusted.
@@ -590,6 +601,44 @@ logs_unchanged() {
   fi
 }
 
+# The ORCID sign-in's callback (spec 031 FR-007): its query holds the code
+# and state, which go in no log, the error log included. Run for real, with
+# no network, so node is not there: every request fails upstream, and past
+# the budget's burst is refused, both of which nginx logs as errors with the
+# request line. A control, another of node's routes failing the same way,
+# must be in the log, or the check would pass by seeing nothing.
+orcid_quiet() {
+  local image=$1
+  shift
+  local server got
+  server=$(docker run -d --network none "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$server" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/admin/probe 2>/dev/null && break
+    sleep 0.2
+  done
+  docker exec "$server" sh -c '
+    ask() { curl -sk -m 5 -o /dev/null --resolve reactome.org:443:127.0.0.1 "https://reactome.org$1"; }
+    ask "/orcid/status?control=logged-control"
+    for i in $(seq 30); do
+      ask "/content/orcid/callback?code=secret-code-$i&state=secret-state-$i"
+      ask "/content/orcid/callback/?code=secret-code-$i&state=secret-state-$i"
+    done'
+  sleep 0.5
+  got=$(docker logs "$server" 2>&1)
+  if ! grep -q '\[error\].*logged-control' <<<"$got"; then
+    echo "no error line for the control: the check would see nothing"
+    tail -3 <<<"$got"
+    return 1
+  fi
+  if grep -q 'secret-' <<<"$got"; then
+    echo "the callback's code or state reached a log:"
+    grep 'secret-' <<<"$got" | head -3
+    return 1
+  fi
+}
+
 # dev.reactome.org on beta's host is only a front door (dev.conf, specs/035
 # T014): every request but ReactomeGSA's four calls (which go straight to this
 # host's Tomcat) goes to dev's own nginx on its loopback port, over TLS,
@@ -692,6 +741,8 @@ python-requests/2.32.3 /analysisservice/import/form 403
 python-requests/2.32.3 /AnalysisService/Import/Form 403
 python-requests/2.32.3 /PathwayBrowser/ 403
 python-requests/2.32.3 /mcp 502
+python-requests/2.32.3 /mcp/ 502
+python-requests/2.32.3 /mcpanything 403
 Mozilla/5.0(compatible;Googlebot/2.1) / 403
 Mozilla/5.0(X11;Linux) / site
 Mozilla/5.0(X11;Linux) /AnalysisService/identifiers/ analysis
@@ -822,6 +873,13 @@ for env in dev release production candidate; do
       echo "ok   $env: the server's log files, as Apache wrote them, and their rotation"
     else
       echo "FAIL $env: the server's log files"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+    if orcid_quiet "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: the ORCID callback's code and state reach no log, its failures included"
+    else
+      echo "FAIL $env: the ORCID callback's query in a log"
       sed 's/^/     /' "$work/out"
       status=1
     fi

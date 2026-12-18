@@ -123,6 +123,27 @@ describe('the workflows as YAML', () => {
     );
     expect(unlimited).toEqual([]);
   });
+
+  // A tag can be moved by whoever holds the action's repository; a commit
+  // cannot. A job whose token can write (publish images, push, tag) runs only
+  // actions pinned by their commit, the tag beside it as a comment.
+  it('pins every action by its commit in a job whose token can write', () => {
+    const writes = (permissions: unknown) =>
+      permissions === 'write-all' ||
+      Object.values(mappingOf(permissions)).some((scope) => scope === 'write');
+    const unpinned = workflows.flatMap((name) => {
+      const read = workflow(name);
+      return Object.entries(mappingOf(read['jobs'])).flatMap(([id, node]) => {
+        const job = mappingOf(node);
+        if (!writes(job['permissions'] ?? read['permissions'])) return [];
+        return [job, ...stepsOf(job)]
+          .map((each) => textOf(each['uses']))
+          .filter((uses) => uses && !uses.startsWith('./') && !/@[0-9a-f]{40}$/.test(uses))
+          .map((uses) => `${name}: ${id}: ${uses}`);
+      });
+    });
+    expect(unpinned).toEqual([]);
+  });
 });
 
 // Tests runs on pull requests too, forks included, and workflow_run's branch
@@ -654,6 +675,13 @@ echo "docker $*" >> "$STUB_LOG"
 file() { local ref="\${1#"$REGISTRY"/}"; echo "$STUB_REGISTRY/\${ref%%:*}/\${ref#*:}"; }
 case "$3" in
   inspect)
+    # A registry still answering the old digest for a moment after a copy.
+    stale="$(file "$4").stale"
+    if [ -f "$stale" ] && [ "$(cat "$stale")" -gt 0 ]; then
+      echo $(($(cat "$stale") - 1)) > "$stale"
+      printf '{"digest":"sha256:%064d"}\\n' 0
+      exit 0
+    fi
     printf '{"digest":"%s"}\\n' "$(cat "$(file "$4")")"
     ;;
   create)
@@ -661,6 +689,7 @@ case "$3" in
     [ "$6" != "$REGISTRY/\${STUB_FAIL_ON:-}:\${6##*:}" ] || { echo "registry error" >&2; exit 1; }
     if [ "$4" = --prefer-index=false ]; then cp "$(file "$7")" "$dest"
     else echo "sha256:$(echo index | sha256sum | cut -c1-64)" > "$dest"; fi
+    [ -z "\${STUB_STALE_READS:-}" ] || echo "$STUB_STALE_READS" > "$dest.stale"
     # Another writer, between this copy and the next.
     [ -z "\${STUB_HOOK:-}" ] || bash "$STUB_HOOK" "$6"
     ;;
@@ -679,6 +708,8 @@ esac
     GIT_CONFIG_GLOBAL: '/dev/null',
     STUB_LOG: path.join(root, 'log'),
     STUB_REGISTRY: path.join(root, 'registry'),
+    // A copy read back wrong is read again; here, at once.
+    READBACK_WAIT: '0',
     ...extra,
   });
   const git = (cwd: string, ...args: string[]) =>
@@ -758,6 +789,14 @@ esac
     const refs = remoteTag();
     expect(refs).toContain(`${commits.released}\trefs/tags/Release99^{}`);
     expect(git(path.join(root, 'origin.git'), 'cat-file', '-t', 'Release99')).toBe('tag');
+  });
+
+  it('reads each copied tag back until the registry answers with it', () => {
+    const { status, output } = run({ STUB_STALE_READS: '2' });
+    expect(output).not.toMatch(/refused|not .*'s sha256/);
+    expect(status).toBe(0);
+    for (const image of IMAGES)
+      expect(held(image, 'Release99')).toBe(digest(`${image}@${commits.released}`));
   });
 
   it('refuses inputs that are not a full commit id and a release number, touching nothing', () => {
