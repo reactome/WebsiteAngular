@@ -112,7 +112,11 @@ const stubs: Record<string, string> = {
     '      none) printf \'{"results":[],"facets":[]}\' ;;',
     '      *) printf \'{"results":[{"typeName":"Protein","entries":[{"stId":"R-HSA-1"}]}]}\' ;;',
     '    esac ;;',
-    '  *) printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)" ;;',
+    // STUB_NESTED: a release inside a nested object after the top-level one, as the
+    // report's `live` once held; STUB_TOP_NULL: the top-level release null (no graph).
+    '  *) top="\\"$(cat "$scratch/answers" 2>/dev/null)\\""; [ -z "${STUB_TOP_NULL:-}" ] || top=null',
+    '     nested=\'\'; [ -z "${STUB_NESTED:-}" ] || nested=",\\"live\\":{\\"release\\":\\"$STUB_NESTED\\"}"',
+    '     printf \'{"status":"ok","release":%s%s}\' "$top" "$nested" ;;',
     'esac',
   ].join('\n'),
   // As root would: the account's ids, then the command after `--`.
@@ -179,6 +183,8 @@ const stubs: Record<string, string> = {
     // compose's own name for it); anything else is only logged.
     '  "compose -p")',
     '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
+    // A RELEASE_LIVE compose would take from its environment over the .env's.
+    '    [ -z "${RELEASE_LIVE:-}" ] || printf "%s\\n" "$RELEASE_LIVE" >> "$scratch/compose-live"',
     '    project="$3"; shift 3',
     '    case "$1" in',
     '      pull)',
@@ -1649,6 +1655,14 @@ describe('switch and rollback (T020)', () => {
     expect(live(join(checkout, '.env'))).toEqual(['RELEASE_LIVE=98:2026-09-18']);
   });
 
+  it("gives compose no RELEASE_LIVE of the caller's: compose prefers it to the .env's", () => {
+    serveOld();
+    rmSync(join(scratch, 'compose-live'), { force: true });
+    const { status, stdout } = step('switch', { RELEASE_LIVE: '1:2000-01-01' });
+    expect(status, stdout).toBe(0);
+    expect(existsSync(join(scratch, 'compose-live'))).toBe(false);
+  });
+
   it('stages a release with no day it went live: only the switch says it', () => {
     serveOld({ stage: false });
     writeFileSync(join(oldTree, '.env'), `${OLD_ENV}RELEASE_LIVE=98:2026-09-18\n`);
@@ -1690,6 +1704,23 @@ describe('switch and rollback (T020)', () => {
       `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
     );
     expect(calls.filter((call) => call.startsWith('  in '))).toContain(`  in ${checkout}`);
+  });
+
+  // content-node's report holds more than its release: only the top-level one is the
+  // release it serves. A nested one (or a top-level null, the graph down) once passed
+  // the wait for the new release as soon as content-node restarted.
+  it("reads the release content-node serves from its report's top level only", () => {
+    serveOld();
+    const nested = step('switch', { STUB_UNHEALTHY: '1', STUB_NESTED: '99' });
+    expect(nested.status, nested.stdout).toBe(1);
+    expect(nested.stdout).toContain('content-node answers 98, not 99');
+    expect(nested.stdout).toContain('the switch failed, and was rolled back');
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('previous_release=98\n');
+    serveOld();
+    const down = step('switch', { STUB_UNHEALTHY: '1', STUB_TOP_NULL: '1', STUB_NESTED: '99' });
+    expect(down.status, down.stdout).toBe(1);
+    expect(down.stdout).not.toContain('serving 99');
+    expect(readlinkSync(checkout)).toBe(oldTree);
   });
 
   it("when the graph's switch fails, goes back without asking next-release.sh to roll back again", () => {

@@ -96,8 +96,9 @@ const HEALTH_CONTENT_NODE = process.env.HEALTH_CONTENT_NODE || 'http://127.0.0.1
 
 /**
  * The day the release went live on this deployment (specs/035 T084), as
- * content-node's health report gives it (`live`, from RELEASE_LIVE, which the
- * release switch writes in the release's .env): one line in the page,
+ * content-node's health report gives it (`live`, `99:2026-12-18`, from
+ * RELEASE_LIVE, which the release switch writes in the release's .env): one
+ * line in the page,
  * `window.__RELEASE_LIVE`, which the site's release line shows in place of the
  * graph's own date when it names the release the database does
  * (utils/release-date.ts). No line when content-node says none, or cannot be
@@ -105,17 +106,20 @@ const HEALTH_CONTENT_NODE = process.env.HEALTH_CONTENT_NODE || 'http://127.0.0.1
  *
  * Asked again at most once a minute (RELEASE_LIVE_REFRESH_MS, for the tests),
  * one request at a time, given a second: a switch or a rollback recreates
- * content-node, and beta's server, which no switch restarts, sees its day too.
+ * content-node, and the page follows it. Beta's server reads beta's own
+ * content-node, whose .env no switch writes: its pages carry no line, and show
+ * the graph's date.
  */
 const LIVE_REFRESH_MS = Number(process.env.RELEASE_LIVE_REFRESH_MS ?? 60_000);
 let live = { at: -Infinity, line: '' };
 let liveAsked;
 
 function liveLine(body) {
-  const said = body?.live;
-  if (typeof said?.release !== 'string' || typeof said?.date !== 'string') return '';
-  if (!/^[1-9]\d{0,3}$/.test(said.release) || !/^\d{4}-\d{2}-\d{2}$/.test(said.date)) return '';
-  const value = JSON.stringify({ release: said.release, date: said.date });
+  const said = /^([1-9]\d{0,3}):(\d{4}-\d{2}-\d{2})$/.exec(
+    typeof body?.live === 'string' ? body.live : ''
+  );
+  if (!said) return '';
+  const value = JSON.stringify({ release: said[1], date: said[2] });
   return `<script>window.__RELEASE_LIVE=${value};</script>`;
 }
 

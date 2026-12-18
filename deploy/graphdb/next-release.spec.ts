@@ -42,7 +42,9 @@ const stubs: Record<string, string> = {
   systemctl: `case "$1 $2" in "is-active "*) case "$*" in *tomcat*) [ "\${STUB_TOMCAT_ACTIVE:-1}" = 1 ];; *) [ "\${STUB_NEO4J_ACTIVE:-1}" = 1 ] && [ ! -f "${scratch}/host-stopped" ];; esac;; "restart tomcat9") [ "\${STUB_INT_ON_TOMCAT:-0}" = 1 ] && kill -INT $PPID; [ -n "\${STUB_NEW_TOMCAT_LINE:-}" ] && echo "$STUB_NEW_TOMCAT_LINE" >> "${scratch}/tomcat/catalina.out"; [ "\${STUB_TOMCAT_FAIL:-0}" != 1 ];; "stop neo4j") [ "\${STUB_INT_ON_STOP:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_STOP_FAIL:-0}" != 1 ];; "start neo4j") [ "\${STUB_INT_ON_START:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_HOST_START_FAIL:-0}" != 1 ];; *) true;; esac`,
   curl: `url="\${@: -1}"
 case "$url" in
-  *:"\${STUB_CN_PORT:-4400}"/health) printf '{"release":"%s"}' "\${STUB_CN:-99}";;
+  *:"\${STUB_CN_PORT:-4400}"/health) cn="\\"\${STUB_CN:-99}\\""; [ "\${STUB_CN:-}" != null ] || cn=null
+    live=''; [ -z "\${STUB_CN_LIVE:-}" ] || live=",\\"live\\":{\\"release\\":\\"$STUB_CN_LIVE\\"}"
+    printf '{"release":%s%s}' "$cn" "$live";;
   *:"\${STUB_JL_PORT:-4360}"/health) printf '{"release":"%s"}' "\${STUB_JL:-99}";;
   *ContentService*) printf '%s' "\${STUB_CS:-99}";;
   *AnalysisService*) printf '%s' "\${STUB_AS:-99}";;
@@ -595,6 +597,23 @@ describe('the release switch', () => {
       expect(status).toBe(1);
       at(calls, /^systemctl start neo4j/);
     }
+  });
+
+  // Only the report's top-level release is the one content-node serves: a nested one
+  // (or a top-level null) must not pass the wait for the release.
+  it("waits for content-node's top-level release, never a nested one", () => {
+    for (const env of [
+      { STUB_CN: '98', STUB_CN_LIVE: '99' },
+      { STUB_CN: 'null', STUB_CN_LIVE: '99' },
+    ]) {
+      const { calls, stdout } = run('switch', env);
+      expect(
+        calls.some((call) => /^systemctl start neo4j/.test(call)),
+        stdout
+      ).toBe(true);
+    }
+    const { status, stdout } = run('switch', { STUB_CN: '99', STUB_CN_LIVE: '98' });
+    expect(status, stdout).toBe(0);
   });
 
   it('restarts the services on the host database it went back to, once that listens', () => {

@@ -430,20 +430,44 @@ async function chatEmbeddings(): Promise<void> {
     throw new Failed(`the chat's userguide bundle reports "${guide['error']}"`);
 }
 
+/**
+ * The day the release went live (specs/035 T084): the switch that just ran wrote it,
+ * content-node reports it, and the site's server puts it in every page as
+ * `window.__RELEASE_LIVE`. The page must name the release served; without it the
+ * site shows the day the graph was built.
+ */
+async function releaseLive(): Promise<void> {
+  const body = (await ok('/')).body.toString('utf8');
+  const said = /<script>window\.__RELEASE_LIVE=(\{[^<]*\});<\/script>/.exec(body)?.[1];
+  if (!said) throw new Failed('the home page carries no day the release went live');
+  const live: unknown = JSON.parse(said);
+  const date = isRecord(live) ? live['date'] : undefined;
+  const of = isRecord(live) ? live['release'] : undefined;
+  if (of !== release || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new Failed(
+      `the home page's day the release went live is ${said}, not release ${release}'s`
+    );
+}
+
+const LIVE_CHECK = 'the day the release went live';
 const CHAT_CHECK = 'React-to-Me, the chat';
 const CHAT_EMBEDDINGS_CHECK = 'React-to-Me’s embeddings';
 const GSA_CHECK = 'ReactomeGSA’s calls, as its workers send them';
 /**
  * The checks that only warn: the chat's, but on the release server's site;
- * ReactomeGSA's delivery on production, where a failed smoke test rolls the
- * release back and a third party's delivery is not worth that.
+ * ReactomeGSA's delivery and the day the release went live on production, where
+ * a failed smoke test rolls the release back and neither is worth that.
  */
 const WARN_ONLY: ReadonlySet<string> = new Set([
   ...(target === 'release-server' ? [] : [CHAT_CHECK, CHAT_EMBEDDINGS_CHECK]),
-  ...(target === 'production' ? [GSA_CHECK] : []),
+  ...(target === 'production' ? [GSA_CHECK, LIVE_CHECK] : []),
 ]);
 
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+
+// Not on the release server: no switch moves it, so it has no day.
+const LIVE_CHECKS: [string, () => Promise<void>][] =
+  target === 'release-server' ? [] : [[LIVE_CHECK, releaseLive]];
 
 const CHECKS: [string, () => Promise<void>][] = [
   ['home page', () => page('/')],
@@ -459,6 +483,7 @@ const CHECKS: [string, () => Promise<void>][] = [
     },
   ],
   ['detail page', () => page(`/content/detail/${PATHWAY}`)],
+  ...LIVE_CHECKS,
   [
     'content service release',
     async () => {

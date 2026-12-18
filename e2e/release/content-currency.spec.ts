@@ -17,6 +17,11 @@ import { shownReleaseDate } from '../../projects/website-angular/src/utils/relea
  * on this deployment where the page says it for the release served, else the
  * database's own date (utils/release-date.ts, specs/035 T084); the day itself,
  * wherever the reader is. Read from the page once it is open.
+ *
+ * Whether the page must carry the day is not judged here: this suite runs against
+ * the release server too, which no switch moves, and is not told which server it
+ * is. The smoke test (tools/release-check/smoke.ts, `--target`) is, and requires
+ * the day on dev and production, for the release served, after every switch.
  */
 async function writtenReleaseDate(
   request: APIRequestContext,

@@ -631,7 +631,7 @@ describe('serve-prod and the day the release went live', () => {
     const healthPort = typeof address === 'object' && address ? address.port : 9;
     const port = await freePort();
     base = `http://127.0.0.1:${port}`;
-    answer = { ok: true, release: '99', live: { release: '99', date: '2026-12-18' } };
+    answer = { ok: true, release: '99', live: '99:2026-12-18' };
     server = spawn('node', [SCRIPT], {
       env: {
         ...process.env,
@@ -657,7 +657,7 @@ describe('serve-prod and the day the release went live', () => {
   });
 
   it("puts the day in the page, before the app's scripts run", async () => {
-    answer = { ok: true, release: '99', live: { release: '99', date: '2026-12-18' } };
+    answer = { ok: true, release: '99', live: '99:2026-12-18' };
     const html = await (await fetch(base + '/about/news')).text();
     expect(html.startsWith(`<!doctype html><html><head>${LINE}<meta charset`), html).toBe(true);
     expect(html.indexOf(LINE)).toBeLessThan(html.indexOf('main-AB12CD34.js'));
@@ -667,9 +667,10 @@ describe('serve-prod and the day the release went live', () => {
     for (const live of [
       null,
       undefined,
-      { release: '99' },
-      { release: '99', date: '2026-12-18</script><script>alert(1)' },
-      { release: '99<', date: '2026-12-18' },
+      '99',
+      '99:2026-12-18</script><script>alert(1)',
+      '99<:2026-12-18',
+      { release: '99', date: '2026-12-18' },
     ]) {
       answer = { ok: true, release: '99', live };
       // Fetched twice: the first page may still carry the answer before.

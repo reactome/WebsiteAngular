@@ -27,12 +27,12 @@ export const settings = {
   /**
    * The release and the day it went live on this deployment, RELEASE_LIVE
    * (`99:2026-12-18`, written by the release switch), for the health report:
-   * null when unset or of another form.
+   * as it is, or null when unset or of another form. One string, never an
+   * object: the release scripts read the report's top-level `release`.
    */
-  releaseLive: (): { release: string; date: string } | null => {
-    const said = /^([1-9]\d{0,3}):(\d{4}-\d{2}-\d{2})$/.exec(process.env['RELEASE_LIVE'] ?? '');
-    const [, release, date] = said ?? [];
-    return release && date ? { release, date } : null;
+  releaseLive: (): string | null => {
+    const said = process.env['RELEASE_LIVE'] ?? '';
+    return /^[1-9]\d{0,3}:\d{4}-\d{2}-\d{2}$/.test(said) ? said : null;
   },
   /** The port to listen on: CONTENT_NODE_PORT, a number, or 4400. */
   port: (): number => Number(process.env['CONTENT_NODE_PORT']) || 4400,

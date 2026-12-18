@@ -40,8 +40,9 @@ export PATH="$SAFE_PATH" LC_ALL=C
 unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
 # Nor what compose reads before a project's .env, which the caller's environment would
 # otherwise override: which .env and compose files, which profiles, and the credentials
-# file content-node is given (search_settings checks the one the .env names).
-unset CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+# file content-node is given (search_settings checks the one the .env names), and the day
+# the release went live, which compose would take from here over the release's .env.
+unset RELEASE_LIVE CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -932,10 +933,18 @@ node_url() {
   printf 'http://127.0.0.1:%s' "${port:-4400}"
 }
 
+# The top-level `release` of the JSON object on standard input, or nothing: never one in
+# an object or list within it. The outer braces taken off, every inner object and list is
+# dropped, innermost first, before the key is read; a top-level null is nothing. (Greedy,
+# it once took the last "release" in content-node's report, which can be another's.)
+top_release() {
+  sed -nE -e 's/^[[:space:]]*\{(.*)\}[[:space:]]*$/\1/' -e ':a' -e 's/\{[^{}]*\}//g' -e 's/\[[^][]*\]//g' -e 'ta' \
+    -e 's/^(.*,)?"release":"?([0-9]+)"?(,.*)?$/\2/p' | head -1
+}
+
 # The release content-node answers, from the server itself, or nothing.
 answers() {
-  curl -s -m 10 "$(node_url)/health" 2>/dev/null |
-    sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 || true
+  curl -s -m 10 "$(node_url)/health" 2>/dev/null | top_release || true
 }
 
 # Whether the credentials file's text (envtext, read once by search_settings) gives key $1

@@ -112,7 +112,7 @@ describe('/health', () => {
       return ((await (await fetch(`${base}/health`)).json()) as { live: unknown }).live;
     };
     try {
-      expect(await live('99:2026-12-18')).toEqual({ release: '99', date: '2026-12-18' });
+      expect(await live('99:2026-12-18')).toBe('99:2026-12-18');
       for (const value of [
         undefined,
         '',
