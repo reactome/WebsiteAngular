@@ -334,14 +334,15 @@ test.describe('Ask AI sparkle', () => {
       .toBeLessThan(50);
   });
 
-  test('is absent on a deployment that does not offer answers', async ({ page }) => {
-    // Production, by name: a run with no override would pass whenever the
-    // sparkle is missing for any reason.
+  test('is offered on the public site, beside the search button', async ({ page }) => {
+    // Production, by name, as the public site's page names it at run time:
+    // its profile offers the answer (18 Dec 2026). A deployment whose profile
+    // offers none shows no sparkle (offersAskAi, ask-ai.spec.ts).
     await asProfile(page, 'production');
     await openHome(page);
     await box(page).fill(QUERY);
 
-    await expect(page.locator('.ask-ai-button')).toHaveCount(0);
+    await expect(page.locator('.ask-ai-button')).toBeVisible();
     await expect(page.locator('.search-button')).toBeVisible();
     // The search button is the magnifying glass, named for what it does
     // (2 Dec 2026), not the old "Go!".

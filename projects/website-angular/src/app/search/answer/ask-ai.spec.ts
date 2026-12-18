@@ -25,12 +25,12 @@ describe('the Ask AI sparkle', () => {
   });
 
   describe('where it is shown', () => {
-    it('is absent where the deployment offers no answer, as on the public site', () => {
-      expect(offersAskAi(SITE_PROFILES.production)).toBe(false);
+    it('is absent where the deployment offers no answer', () => {
       expect(offersAskAi({})).toBe(false);
     });
 
     it('is shown where the answer is offered', () => {
+      expect(offersAskAi(SITE_PROFILES.production)).toBe(true);
       expect(offersAskAi(SITE_PROFILES.beta)).toBe(true);
       expect(offersAskAi(SITE_PROFILES.development)).toBe(true);
     });

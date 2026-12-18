@@ -220,9 +220,11 @@ describe('site profiles', () => {
     const production = SITE_PROFILES.production;
     expect(production.variant).toBe('main');
     expect(production.deltaSignal).toBeUndefined();
-    expect(production.searchAnswerEndpoint).toBeUndefined();
-    expect(production.analysisSummaryEndpoint).toBeUndefined();
-    expect(production.chatHandoffEndpoint).toBeUndefined();
+    // React-to-Me's answer, the analysis summary and the chat handoff, as on
+    // beta (18 Dec 2026).
+    expect(production.searchAnswerEndpoint).toBe('/search-answer');
+    expect(production.analysisSummaryEndpoint).toBe('/analysis-summary');
+    expect(production.chatHandoffEndpoint).toBe('/chat-handoff');
   });
 
   it('offers DeltaSignal only where a DeltaSignal backend can be reached', () => {
