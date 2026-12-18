@@ -66,7 +66,11 @@ PSICQUIC_CACHE_DIR=<a folder outside the checkout, owned by CONTENT_NODE_UID>   
 ```
 
 The credentials file holds `NEO4J_URI` (the host's database, `bolt://127.0.0.1:7687`),
-`NEO4J_DATABASE`, `NEO4J_USER` and `NEO4J_PASSWORD`, read literally, as on beta.
+`NEO4J_DATABASE`, `NEO4J_USER` and `NEO4J_PASSWORD`, and Solr's core for the search,
+`SOLR_URL` (an `http(s)` URL without credentials; `SOLR_USER` and `SOLR_PASSWORD` too
+when Solr asks for them, both or neither), read literally, as on beta. Without
+`SOLR_URL` every search answers 500; the deploy script's `stage` and `switch` fail on a
+file without it (deploy/release/README.md §7).
 
 The site's settings file (`ANSWER_ENV_FILE`) holds what beta's site service reads from
 its own: the human check's keys, the identity secret (which the analysis gateway reads

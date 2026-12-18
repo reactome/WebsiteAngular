@@ -26,7 +26,7 @@ quote or `$`).
 | `HOST_GRAPH_UNIT`        | the host's graph database unit; set only until production's first switch                   |
 | `STATE_DIR`              | the server record's folder                                                                 |
 | `REPOSITORY`             | the public repository's `https://` address, from which `main` and the commit are fetched   |
-| `CONTENT_NODE_ENV_FILE`  | the graph credentials file `next-release.sh` is given                                      |
+| `CONTENT_NODE_ENV_FILE`  | content-node's credentials file, setting `SOLR_URL`; the serving `.env` must name it too   |
 | `BETA_PROJECT`           | dev only: beta's compose project, whose graph readers dev's switch restarts                |
 | `PREVIOUS_GRAPH_PROJECT` | dev's first release only: the project whose graph container served (beta's)                |
 | `DISK_MARGIN`            | the factor on the computed need, from 1 up; default 1.2                                    |

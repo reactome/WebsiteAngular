@@ -212,11 +212,23 @@ stopped. Its settings, besides `check`'s:
 CHECKOUT=<the serving checkout>
 COMPOSE_PROJECT=<its compose project>
 RELEASES_DIR=<where release-numbered folders are unpacked>
-CONTENT_NODE_ENV_FILE=<the graph credentials file>
+CONTENT_NODE_ENV_FILE=<content-node's credentials file>
 SERVICE_OWNERS=search=<user>:<group>,analysis=<user>:<group>,files=<user>:<group>
 ```
 
 `RELEASES_DIR` is root's and writable by no one else, as the state folder is.
+
+The credentials file is content-node's, and must give its search what it needs, else
+the step fails (exit 1) before it pulls anything: a non-empty `SOLR_URL`, an `http(s)`
+URL carrying no credentials, and `SOLR_USER` and `SOLR_PASSWORD` both or neither.
+Without them content-node answers its health but every search with a 500, which only
+the smoke tests after a switch would find. The file is read once (at most 1 MiB, within
+5 s; a regular file, never a FIFO or device) and parsed as content-node parses it, and
+the keys missing are named, never a value. The serving `.env` must name the same file in
+its own `CONTENT_NODE_ENV_FILE`, on one line (else exit 1): compose mounts content-node the file the
+`.env` names, for the switch's `up` and for any run after it, so a different one would
+leave the check reading another file than content-node's. `switch` checks the same,
+before anything moves; `rollback` does not, so the way back never depends on it.
 
 1. **The tree.** A worktree at the commit, made by git in the script's own repository in
    the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:
@@ -293,7 +305,9 @@ HOST_GRAPH_UNIT=<production's first move only: the host graph database's unit>
 3. The commit's `next-release.sh switch` (the graph; it restarts Tomcat and the services
    that hold the release), then `docker compose up -d` of every service but the graph (which `next-release.sh` alone starts
    and stops) through `CHECKOUT`, until
-   content-node answers the release.
+   content-node answers the release; then until a search asked of content-node itself
+   (`/ContentService/search/query`) finds entries, which needs Solr, restarted in step 2,
+   to serve the new index (at most 30 tries 10 s apart; else it rolls back).
 4. With `BETA_PROJECT`, restarts beta's content-node, java-library, render and
    pdf-export, those that run, and nothing else of beta's.
 
@@ -301,7 +315,10 @@ HOST_GRAPH_UNIT=<production's first move only: the host graph database's unit>
 is a file or folder would be replaced, and lost); `CHECKOUT`'s folder must be root's;
 `ANALYSIS_RESULTS_DIR` a real folder at least two levels down. The compose runs and
 `next-release.sh` all go through `CHECKOUT`, so they see one project folder. The switch
-checks that content-node answers the release; the pipeline's smoke tests check the rest.
+checks that content-node answers the release and that its search finds entries; the
+pipeline's smoke tests check the rest. A rollback waits only for content-node to answer:
+the release it goes back to served before, and a rollback that also waited on Solr could
+be held up by the very fault it is undoing.
 
 The record says where the switch stands (`switching`, `switched`, `rolling-back`,
 `rolled-back`) and whether the graph's switch was started. If anything fails once the
