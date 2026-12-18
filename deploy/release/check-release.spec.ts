@@ -25,9 +25,16 @@ stub(
   'docker',
   `printf 'docker %s\\n' "$*" >>"$STUB_CALLS"
 ref="\${@: -1}"; name="\${ref##*/}"; name="\${name%%:*}"
-case " \${STUB_UNPUBLISHED:-} " in *" $name "*) exit 1 ;; esac
+case " \${STUB_UNPUBLISHED:-} " in *" $name "*) echo "no such manifest" >&2; exit 1 ;; esac
+# The registry turning the caller away the first STUB_BUSY times it is asked.
+if [ -n "\${STUB_BUSY:-}" ]; then
+  n=$(cat "$STUB_CALLS.busy" 2>/dev/null || echo 0)
+  if [ "$n" -lt "$STUB_BUSY" ]; then echo $((n + 1)) >"$STUB_CALLS.busy"; echo "toomanyrequests: Rate exceeded" >&2; exit 1; fi
+fi
 exit 0`
 );
+// sleep: the waits between asking a busy registry again, recorded, not slept.
+stub('sleep', `printf 'sleep %s\\n' "$*" >>"$STUB_CALLS"`);
 // curl: the download site has the release's folder unless STUB_NO_DOWNLOAD is set.
 stub(
   'curl',
@@ -152,6 +159,26 @@ describe('check-release.sh', () => {
     const { code, err } = run(['99', onMain], { STUB_UNPUBLISHED: 'nginx-production' });
     expect(code).toBe(1);
     expect(err).toContain(`image nginx-production is not published at ${onMain}`);
+  });
+
+  // The public registry turns anonymous callers away when asked too often; that
+  // is not an image missing, and once read as one, it failed 2 of 4 real runs.
+  it('asks a busy registry again, and passes once it answers', () => {
+    const { code, out, calls: asked } = run(['99', onMain], { STUB_BUSY: '2' });
+    expect(code, out).toBe(0);
+    expect(out).toContain('the registry is busy');
+    expect(asked.split('\n').filter((line) => line.startsWith('sleep '))).toEqual([
+      'sleep 5',
+      'sleep 15',
+    ]);
+  });
+
+  it('refuses when the registry stays busy, and never waits on a missing image', () => {
+    const busy = run(['99', onMain], { STUB_BUSY: '99' });
+    expect(busy.code).toBe(1);
+    expect(busy.calls.split('\n').filter((line) => line.startsWith('sleep '))).toHaveLength(4);
+    const missing = run(['99', onMain], { STUB_UNPUBLISHED: 'nginx-production' });
+    expect(missing.calls).not.toContain('sleep ');
   });
 
   it('refuses a release the download site has not published', () => {

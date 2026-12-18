@@ -251,8 +251,8 @@ services:
       context: ./deploy/graphdb
       dockerfile: Dockerfile.readonly
       args:
-        GRAPHDB_IMAGE: public.ecr.aws/reactome/graphdb:Release98
-    image: reactome/graphdb_readonly:Release98
+        GRAPHDB_IMAGE: public.ecr.aws/reactome/graphdb:Release99
+    image: reactome/graphdb_readonly:Release99
     # Started only where COMPOSE_PROFILES names `graph` (beta's .env does). A
     # host with its own graph database -- the release server, whose release
     # pipelines use theirs (specs/032 D4) -- leaves it out; without the
@@ -293,7 +293,7 @@ services:
       #
       # The password is set when the volume is first filled. Changing it later
       # needs the volume recreated, or ALTER USER in the database.
-      - graphdb-release98:/var/lib/neo4j/data
+      - graphdb-release99:/var/lib/neo4j/data
       # The image declares both as volumes; named, so a recreate does not leave
       # another anonymous pair behind each time.
       - graphdb-logs:/logs
@@ -670,6 +670,6 @@ volumes:
   # server names log files without setting them.
   nginx-logs-unset:
   nginx-guest-ip-log-unset:
-  graphdb-release98:
+  graphdb-release99:
   graphdb-logs:
   graphdb-unused:
