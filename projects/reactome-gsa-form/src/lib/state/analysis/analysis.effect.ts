@@ -43,6 +43,15 @@ export class AnalysisEffects {
   /** A cancel -- the reader's, closing the form or restarting -- stops what is under way. */
   private readonly cancelled$ = this.actions$.pipe(ofType(analysisActions.cancel));
 
+  /**
+   * What ends a wait to submit again: a cancel, or a submission of its own --
+   * a fresh one, whose count starts again at 1, or the retry the wait itself
+   * sends, which ends it as it is sent.
+   */
+  private readonly retryOvertaken$ = this.actions$.pipe(
+    ofType(analysisActions.cancel, analysisActions.load)
+  );
+
   analysisLoad$ = createEffect(() =>
     this.actions$.pipe(
       ofType(analysisActions.load),
@@ -87,7 +96,7 @@ export class AnalysisEffects {
               attempt: attempt + 1,
             })
           ),
-          takeUntil(this.cancelled$)
+          takeUntil(this.retryOvertaken$)
         )
       )
     )

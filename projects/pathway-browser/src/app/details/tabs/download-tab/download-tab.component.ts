@@ -36,7 +36,7 @@ import { MatCheckbox } from '@angular/material/checkbox';
 import { FormsModule } from '@angular/forms';
 import { analysisReportUrl } from './analysis-report-url';
 import { pathwayCsvUrl } from './pathway-csv-url';
-import { gocamModelUrl, isApproved, lineagesToJudge } from './gocam';
+import { ancestryToFetch, gocamCandidate } from './gocam';
 import { HttpClient } from '@angular/common/http';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { catchError, map, of } from 'rxjs';
@@ -242,26 +242,25 @@ export class DownloadTabComponent {
    * `?select=` may name any pathway (lineagesToJudge).
    */
   private readonly gocamOwnLineages = rxResource({
-    params: () => {
-      const id = this.gocamPathway()?.stId;
-      return id && id !== this.dataState.currentPathway()?.stId ? id : undefined;
-    },
+    params: () =>
+      this.pathwayId()
+        ? ancestryToFetch(this.gocamPathway()?.stId, this.dataState.currentPathway()?.stId)
+        : undefined,
     stream: ({ params: stId }) =>
       this.dataState.fetchAncestors(stId, []).pipe(map(({ lineages }) => ({ stId, lineages }))),
   });
 
   /** Its model's address, if its own branch is approved (spec 039). */
   private readonly gocamCandidate = computed(() => {
-    const id = this.gocamPathway()?.stId;
-    const diagramId = this.dataState.currentPathway()?.stId;
-    if (!id || !diagramId || !this.pathwayId()) return undefined;
-    const lineages = lineagesToJudge(
-      id,
-      { stId: diagramId, lineages: this.dataState.ancestorLineages() },
+    const diagram = this.dataState.currentPathway()?.stId;
+    return gocamCandidate(
+      DOWNLOAD,
+      this.gocamPathway()?.stId,
+      diagram && this.pathwayId()
+        ? { stId: diagram, lineages: this.dataState.ancestorLineages() }
+        : undefined,
       this.gocamOwnLineages.hasValue() ? this.gocamOwnLineages.value() : undefined
     );
-    if (!lineages || !isApproved(lineages)) return undefined;
-    return gocamModelUrl(DOWNLOAD, id);
   });
 
   /**
