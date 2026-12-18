@@ -632,7 +632,8 @@ services:
       # which renews by DNS, and fatal on a host whose old web server is
       # retired (specs/032 R5). Unset, an empty folder.
       - ${CERTBOT_WEBROOT:-./deploy/nginx/no-webroot}:/var/www/certbot:ro
-      # The server's own nginx configuration (release.conf includes it). Unset,
+      # The server's own nginx configuration (release.conf and production.conf
+      # include it). Unset,
       # an empty folder, and the configuration is what the repository says.
       - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}:/etc/nginx/site-local:ro
       # The server's log files, written only when its site-local folder names

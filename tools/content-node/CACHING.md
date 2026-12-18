@@ -5,7 +5,7 @@ measurements it rests on. Written down because the reasoning is not recoverable
 from the code: several of the choices below exist because a probe came back the
 opposite of what was expected.
 
-Status: **built** (spec 011, `specs/011-api-cache-headers`), but caching nothing yet: the labels are on every answer node gives, and Cloudflare stores nothing until its Cache Rule is on (#527). Cloudflare is left as it is for now (awright, 19 Oct 2026). If the rule goes on before this site becomes production, it is limited to the beta hostname, so it cannot touch production: production's Java sends no `Cache-Control` on most of its API, but `max-age=86400` on its exporters (measured 19 Oct 2026). It is widened to the production hostname at the launch, from when the release-day purge and warm-up matter. What each answer carries, and why: [contracts/cache-labels.md](../../specs/011-api-cache-headers/contracts/cache-labels.md). The work queue is at the bottom.
+Status: **built and on** (spec 011, `specs/011-api-cache-headers`). The labels are on every answer node gives, and Cloudflare's Cache Rule has stored by them since the production release of 18 Dec 2026 (#527; [below](#on-at-the-release-18-dec-2026)). Nothing was cached on beta before it (the maintainer, 19 Oct and 25 Nov 2026). What each answer carries, and why: [contracts/cache-labels.md](../../specs/011-api-cache-headers/contracts/cache-labels.md). The work queue is at the bottom.
 
 ## The question
 
@@ -209,6 +209,29 @@ one more URL to cache or to bust it with. Decided by awright, 18 Oct 2026
   and read replicas. The constraint is horizontal read scaling, which is what
   makes the edge cache and precomputed files the high-leverage moves.
 
+### On at the release, 18 Dec 2026
+
+The Cache Rule went on at the production release, on `reactome.org` and
+`www.reactome.org`, over `/ContentService/` but for the API page's roots
+(constraint 4): Edge TTL "use cache-control header if present, bypass cache if
+not", Browser TTL "respect origin", the query string sorted, no status-code TTL.
+It replaced the rule that had cached the old exporters and citations, which no
+longer has anything of its own to do. Then the whole cache was purged and
+`warm.ts` run: 112 URLs, every one labelled cacheable. Checked after it: a
+standard URL asked again is a `HIT`; with `?utm_source=x` it is `BYPASS`
+(`no-store`), and so is a search.
+
+**The second pass.** A second pass of the warm-up from the same machine came
+back mostly `MISS`, so T031's "second pass is HIT" is not met yet, and the
+cause is not established. Smart Tiered Cache was not found in the dashboard
+on the day; Cloudflare's documentation lists it (Smart Topology, now under
+Smart Shield) on every plan, so it is to be looked for again (T032). Its
+absence alone would not explain the misses: a second pass through the same
+data centre should find what the first stored. Which data centre answered
+each pass (the end of `cf-ray`) was not recorded; T032 records it. The warm-up still matters
+on release day, for the readers nearest the machine that runs it, and as the
+check that every answer it asks for is labelled cacheable.
+
 ### Still open
 
 - **GraphQL vs the 1:1 REST port** is undecided. Everything above is the layer
@@ -233,5 +256,6 @@ one more URL to cache or to bust it with. Decided by awright, 18 Oct 2026
    (#532); the site's own requests in standard form (#533; on beta at its next
    site rebuild); release day: purge, then `warm.ts` (#534).
 4. **Cloudflare**: the rate-limiting rule first (no origin change needed), then
-   URL normalization, incoming and to origin (#527), then the Cache Rule once
-   the origin emits headers.
+   URL normalization, incoming and to origin (#527), then ~~the Cache Rule once
+   the origin emits headers~~ (on at the release of 18 Dec 2026; Smart
+   Tiered Cache and the second pass, above).
