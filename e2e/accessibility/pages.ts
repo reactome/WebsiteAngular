@@ -337,6 +337,7 @@ export const PAGES: readonly CheckedPage[] = [
  */
 export const NOT_CHECKED: Readonly<Record<string, string>> = {
   gsa: "a redirect: every address under it goes to the Pathway Browser's quantitative form",
+  tag: "a redirect: the old site's tag pages, every address under it, go to the News page",
   dataSchema: "the schema component's start, as at 'content/schema', which is checked",
   'dataSchema/:className/:dbId':
     "the schema component, as at 'dataSchema/:className'; an instance's page differs only in its data",
