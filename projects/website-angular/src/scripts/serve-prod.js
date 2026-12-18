@@ -91,12 +91,58 @@ const PROFILE_LINE = SITE_PROFILE
   ? `<script>window.__APP_ENV=${JSON.stringify(SITE_PROFILE)};</script>`
   : '';
 
-/** The page with the profile's line first in its head, before any of the app's scripts. */
-function withProfile(html) {
+/** Where content-node's health report is: the deployment's own. */
+const HEALTH_CONTENT_NODE = process.env.HEALTH_CONTENT_NODE || 'http://127.0.0.1:4400/health';
+
+/**
+ * The day the release went live on this deployment (specs/035 T084), as
+ * content-node's health report gives it (`live`, from RELEASE_LIVE, which the
+ * release switch writes in the release's .env): one line in the page,
+ * `window.__RELEASE_LIVE`, which the site's release line shows in place of the
+ * graph's own date when it names the release the database does
+ * (utils/release-date.ts). No line when content-node says none, or cannot be
+ * asked: the page shows the graph's date, as before.
+ *
+ * Asked again at most once a minute (RELEASE_LIVE_REFRESH_MS, for the tests),
+ * one request at a time, given a second: a switch or a rollback recreates
+ * content-node, and beta's server, which no switch restarts, sees its day too.
+ */
+const LIVE_REFRESH_MS = Number(process.env.RELEASE_LIVE_REFRESH_MS ?? 60_000);
+let live = { at: -Infinity, line: '' };
+let liveAsked;
+
+function liveLine(body) {
+  const said = body?.live;
+  if (typeof said?.release !== 'string' || typeof said?.date !== 'string') return '';
+  if (!/^[1-9]\d{0,3}$/.test(said.release) || !/^\d{4}-\d{2}-\d{2}$/.test(said.date)) return '';
+  const value = JSON.stringify({ release: said.release, date: said.date });
+  return `<script>window.__RELEASE_LIVE=${value};</script>`;
+}
+
+async function releaseLiveLine() {
+  if (Date.now() - live.at >= LIVE_REFRESH_MS) {
+    liveAsked ??= fetch(HEALTH_CONTENT_NODE, { signal: AbortSignal.timeout(1000) })
+      .then((response) => (response.ok ? response.json() : undefined))
+      .then(liveLine, () => '')
+      .then((line) => {
+        live = { at: Date.now(), line };
+        liveAsked = undefined;
+      });
+    await liveAsked;
+  }
+  return live.line;
+}
+
+/**
+ * The page with the profile's line and the release's day first in its head,
+ * before any of the app's scripts.
+ */
+function withProfile(html, liveLineNow) {
+  const lines = PROFILE_LINE + liveLineNow;
   const head = /<head(\s[^>]*)?>/i.exec(html) || /<!doctype html>/i.exec(html);
-  if (!head) return PROFILE_LINE + html;
+  if (!head) return lines + html;
   const at = head.index + head[0].length;
-  return html.slice(0, at) + PROFILE_LINE + html.slice(at);
+  return html.slice(0, at) + lines + html.slice(at);
 }
 
 const app = express();
@@ -257,7 +303,7 @@ async function surveyServices() {
   const targets = [
     {
       name: 'content-node',
-      url: process.env.HEALTH_CONTENT_NODE || 'http://127.0.0.1:4400/health',
+      url: HEALTH_CONTENT_NODE,
     },
     { name: 'render', url: process.env.HEALTH_RENDER || 'http://127.0.0.1:4310/health' },
     { name: 'mcp', url: process.env.HEALTH_MCP || 'http://127.0.0.1:4320/health' },
@@ -671,8 +717,11 @@ async function servePage(req, res, address = req.originalUrl) {
   } catch (error) {
     return pageMissing(error, res);
   }
-  const { tags, status } = await headOf(address, req);
-  const page = withProfile(tags === undefined ? html : withHead(html, tags));
+  const [{ tags, status }, liveLineNow] = await Promise.all([
+    headOf(address, req),
+    releaseLiveLine(),
+  ]);
+  const page = withProfile(tags === undefined ? html : withHead(html, tags), liveLineNow);
   res.status(status).type('html').send(page);
 }
 // Not a page anywhere: production answers it above, every other deployment

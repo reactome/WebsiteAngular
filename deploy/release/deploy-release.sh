@@ -591,29 +591,37 @@ read_compose_files() {
   done
 }
 
+# The release and the day it went live (`99:2026-12-18`, the day in UTC), for the
+# release's .env: set by the switch alone, so a staged tree has none (specs/035 T084).
+live=''
+
 # Writes, from the serving checkout's .env ($1), the release's ($2): the same lines but
-# IMAGE_TAG and the two files folders, which name the release's (each added if absent).
+# IMAGE_TAG and the two files folders, which name the release's (each added if absent),
+# and RELEASE_LIVE, which is $live, and left out while that is empty. compose gives it to
+# content-node, whose health report the site reads for the day its release line shows;
+# the rollback puts back the .env kept, and with it the release before's own day.
 release_env() {
   local line key done_keys=' '
   declare -A value=(
     [IMAGE_TAG]="$image_tag"
     [RELEASE_FILES_DIR]="$releases/$release/files"
     [DIAGRAM_FILES_DIR]="$releases/$release/files/diagram"
+    [RELEASE_LIVE]="$live"
   )
   rm -f -- "$2.new"
   {
     while IFS= read -r line || [ -n "$line" ]; do
-      if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR)= ]]; then
+      if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR|RELEASE_LIVE)= ]]; then
         key="${BASH_REMATCH[2]}"
         case "$done_keys" in *" $key "*) continue ;; esac
-        printf '%s=%s\n' "$key" "${value[$key]}"
+        [ -z "${value[$key]}" ] || printf '%s=%s\n' "$key" "${value[$key]}"
         done_keys+="$key "
       else
         printf '%s\n' "$line"
       fi
     done <"$1"
-    for key in IMAGE_TAG RELEASE_FILES_DIR DIAGRAM_FILES_DIR; do
-      case "$done_keys" in *" $key "*) ;; *) printf '%s=%s\n' "$key" "${value[$key]}" ;; esac
+    for key in IMAGE_TAG RELEASE_FILES_DIR DIAGRAM_FILES_DIR RELEASE_LIVE; do
+      case "$done_keys" in *" $key "*) ;; *) [ -z "${value[$key]}" ] || printf '%s=%s\n' "$key" "${value[$key]}" ;; esac
     done
   } >"$2.new" && mv -f -- "$2.new" "$2"
 }
@@ -1427,7 +1435,10 @@ step_switch() {
     say "recorded what serves: release ${record[previous_release]:-unknown}"
   fi
 
-  # The release's .env, from the serving one as it was (kept above), in its tree.
+  # The release's .env, from the serving one as it was (kept above), in its tree, with the
+  # day it goes live.
+  live="$release:$(date -u +%F)"
+  [[ $live =~ ^[1-9][0-9]{0,3}:[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail 'cannot read the day'
   release_env "$(kept_env)" "$tree/.env" || fail "cannot write the release's .env"
   # From here on what serves changes: any failure goes back by itself.
   if ! move_serving "$tree" "$project-java-library:$commit" "$project-pdf-export:$commit" "$folder/search" \

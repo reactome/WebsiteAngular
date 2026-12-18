@@ -83,6 +83,8 @@ const stubs: Record<string, string> = {
   ln: '[ -z "${STUB_LN_SAYS:-}" ] || echo "$STUB_LN_SAYS" >&2; exec /bin/ln "$@"',
   // Instant: a wait is the script's, not the test's.
   sleep: 'true',
+  // The day, UTC, as STUB_TODAY says (else the day release 99 went live).
+  date: '[ "$*" = "-u +%F" ] && printf "%s\\n" "${STUB_TODAY:-2026-12-18}"',
   // is-active: a unit started here (`units/<unit>.active`), and a host graph database
   // named neo4j when STUB_HOST_GRAPH_ACTIVE. stop and start, disable and enable, keep
   // those files; STUB_STOP_FAILS and STUB_START_FAILS name a unit that will not stop, or
@@ -1628,6 +1630,34 @@ describe('switch and rollback (T020)', () => {
     expect(record).toContain(`previous_tree=${oldTree}\n`);
     expect(record).toContain(`previous_image_tag=${'a'.repeat(40)}\n`);
     expect(readFileSync(join(state, `previous-99-${good}.env`), 'utf8')).toBe(OLD_ENV);
+  });
+
+  // The day the release went live, for the site's release line: the graph's own date
+  // is the day it was built, days before. Paired with its release, in the release's
+  // .env, which compose gives content-node; the rollback's .env is the one kept, so
+  // the release before is back with its own day.
+  it("records the day it went live in the release's .env, and the rollback puts back the day before's", () => {
+    serveOld();
+    writeFileSync(join(oldTree, '.env'), `${OLD_ENV}RELEASE_LIVE=98:2026-09-18\n`);
+    const live = (file: string) => readFileSync(file, 'utf8').match(/^RELEASE_LIVE=.*$/gm);
+    const { status, stdout } = step('switch', { STUB_TODAY: '2026-12-19' });
+    expect(status, stdout).toBe(0);
+    expect(live(join(checkout, '.env'))).toEqual(['RELEASE_LIVE=99:2026-12-19']);
+    const back = step('rollback');
+    expect(back.status, back.stdout).toBe(0);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(live(join(checkout, '.env'))).toEqual(['RELEASE_LIVE=98:2026-09-18']);
+  });
+
+  it('stages a release with no day it went live: only the switch says it', () => {
+    serveOld({ stage: false });
+    writeFileSync(join(oldTree, '.env'), `${OLD_ENV}RELEASE_LIVE=98:2026-09-18\n`);
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const staged = step('stage');
+    expect(staged.status, staged.stdout).toBe(0);
+    expect(readFileSync(join(tree, '.env'), 'utf8')).not.toContain('RELEASE_LIVE');
   });
 
   it('done again, says so and moves nothing', () => {

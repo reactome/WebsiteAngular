@@ -578,6 +578,8 @@ export function app() {
       graph: configured(),
       solr: solrConfigured(),
       release,
+      // The day that release went live here, for the site's release line.
+      live: settings.releaseLive(),
       endpoints: endpoints.map((e) => e.path),
     });
   });

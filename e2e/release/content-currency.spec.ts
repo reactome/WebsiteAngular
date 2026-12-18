@@ -1,5 +1,6 @@
 import { test, expect, servedRelease } from '../support/release-guard';
-import type { APIRequestContext } from '@playwright/test';
+import type { APIRequestContext, Page } from '@playwright/test';
+import { shownReleaseDate } from '../../projects/website-angular/src/utils/release-date';
 
 // Pages that have to say what release the site is serving. These are the rows a
 // curator checks by eye every release, and the answer comes from three different
@@ -11,16 +12,27 @@ import type { APIRequestContext } from '@playwright/test';
 // the news announcement for the current release had not been imported, and
 // `npm run import:news` brings it over verbatim from the current site.
 
-/** The database's release date, as the site's pages write it: the day itself, wherever the reader is. */
-async function writtenReleaseDate(request: APIRequestContext): Promise<string> {
+/**
+ * The release's date as the site's pages write it: the day the release went live
+ * on this deployment where the page says it for the release served, else the
+ * database's own date (utils/release-date.ts, specs/035 T084); the day itself,
+ * wherever the reader is. Read from the page once it is open.
+ */
+async function writtenReleaseDate(
+  request: APIRequestContext,
+  page: Page,
+  release: string
+): Promise<string> {
   const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
     releaseDate?: string;
   };
-  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
-  expect(date, "the database's release date").not.toBeNull();
-  return new Date(Number(date?.[1]), Number(date?.[2]) - 1, Number(date?.[3])).toLocaleDateString(
-    'en-us',
-    { year: 'numeric', month: 'long', day: 'numeric' }
+  const live = await page.evaluate(
+    () => (window as Window & { __RELEASE_LIVE?: unknown }).__RELEASE_LIVE
+  );
+  const date = shownReleaseDate(info.releaseDate, release, live);
+  expect(date, "the release's date").toBeDefined();
+  return (
+    date?.toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' }) ?? ''
   );
 }
 
@@ -41,7 +53,7 @@ test.describe('Release currency', () => {
     const header = page.locator('.stat-header');
     await expect(header).toContainText(new RegExp(`(^|\\D)${release}(\\D|$)`), { timeout: 60_000 });
     // The database's own date, not only something shaped like one.
-    await expect(header).toContainText(await writtenReleaseDate(request));
+    await expect(header).toContainText(await writtenReleaseDate(request, page, release));
   });
 
   test('the Pathway Browser names the release the database serves', async ({ page, request }) => {
@@ -74,8 +86,8 @@ test.describe('Release currency', () => {
       { tag: '@middle' },
       async ({ page, request }) => {
         const release = await servedRelease(request);
-        const written = await writtenReleaseDate(request);
         await page.goto(path);
+        const written = await writtenReleaseDate(request, page, release);
 
         const line = page.locator('app-release-line');
         await expect(line).toContainText(new RegExp(`Release ${release}(\\D|$)`), {

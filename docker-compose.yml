@@ -441,6 +441,11 @@ services:
       - PSICQUIC_CACHE=${PSICQUIC_CACHE_DIR:+/data/psicquic-cache}
       - CUSTOM_INTERACTORS=${CUSTOM_INTERACTORS_DIR:+/data/custom-interactors}
       - ORCID_CLAIM_LOG=${ORCID_CLAIMS_DIR:+/data/orcid-claims/claims.jsonl}
+      # The release and the day it went live here (`99:2026-12-18`), which the
+      # release switch writes in the release's .env (specs/035 T084). Its health
+      # report gives it to the site, whose release line shows that day rather
+      # than the graph's own date, the day the graph was built. Unset, nothing.
+      - RELEASE_LIVE=${RELEASE_LIVE:-}
     # Runs as the owner of that file, which is 0600 and should stay that way.
     # The image's own `node` user is uid 1000 and cannot read it, so the service
     # started, reported "graph credentials: MISSING", and answered 500 -- a
