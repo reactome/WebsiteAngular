@@ -83,8 +83,16 @@ for image in "${images[@]}"; do
     *) names=("$image") ;;
   esac
   for name in "${names[@]}"; do
-    docker manifest inspect "$REGISTRY/$name:$commit" >/dev/null 2>&1 ||
-      fail "image $name is not published at $commit"
+    # The public registry turns anonymous callers away when they ask too often
+    # ("toomanyrequests"): that says nothing about the image, so it is asked again,
+    # waiting longer each time, rather than reported as not published.
+    for wait in 5 15 30 60 0; do
+      answer="$(docker manifest inspect "$REGISTRY/$name:$commit" 2>&1 >/dev/null)" && break
+      case "$answer" in *toomanyrequests* | *'429 Too Many Requests'*) ;; *) wait=0 ;; esac
+      [ "$wait" -gt 0 ] || fail "image $name is not published at $commit"
+      echo "check: the registry is busy; asking about $name again in ${wait} s"
+      sleep "$wait"
+    done
     echo "check: image $name at $commit"
   done
 done

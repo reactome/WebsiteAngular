@@ -851,6 +851,35 @@ describe('the release server and the Java ContentService', () => {
 });
 
 /**
+ * The site server's /health names its build and the services behind it: for
+ * the server, which asks the site's port on loopback, not for anyone outside.
+ */
+describe("the site's health report", () => {
+  for (const name of [
+    'dev.conf',
+    'release.conf',
+    'production.conf',
+    'candidate.conf',
+    'local.conf',
+  ])
+    it(`is not served publicly by ${name}`, () => {
+      for (const url of ['/health', '/health/', '/HEALTH', '/Health/']) {
+        const location = nginxLocation(url, deployment(name));
+        expect([url, location?.target, location?.body.trim()]).toEqual([
+          url,
+          'none',
+          'return 404;',
+        ]);
+      }
+    });
+
+  it('leaves the pages beside it to the site', () => {
+    for (const url of ['/healthy', '/health/check', '/about/health'])
+      expect([url, nginxTarget(url)]).toEqual([url, 'site']);
+  });
+});
+
+/**
  * Each upstream at an address of its own. The analysis gateway was first
  * given 127.0.0.1:4320, the MCP server's: deployed, every analysis on beta
  * would have gone to MCP, and the gateway would have failed to start.

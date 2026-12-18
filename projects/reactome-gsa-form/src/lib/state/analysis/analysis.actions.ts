@@ -8,11 +8,14 @@ import { Parameter } from '../../model/parameter.model';
 export const analysisActions = createActionGroup({
   source: 'GSA Analysis',
   events: {
+    // `attempt` counts the submissions of one analysis while ReactomeGSA
+    // answers that it is busy: the first is 1, as when it is left out.
     load: props<{
       method: Method;
       datasets: Dataset[];
       parameters: Parameter[];
       reportsRequired: boolean;
+      attempt?: number;
     }>(),
     'load success': props<{ analysisId: string }>(),
     'load failure': props<{ error: unknown }>(),
@@ -21,6 +24,7 @@ export const analysisActions = createActionGroup({
       datasets: Dataset[];
       parameters: Parameter[];
       reportsRequired: boolean;
+      attempt: number;
     }>(),
 
     'get loading status': props<{ analysisId: string }>(),

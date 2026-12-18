@@ -173,6 +173,22 @@ describe('serve-prod', () => {
     expect(body.bundle === null || typeof body.bundle === 'string').toBe(true);
   });
 
+  it('names no path on the server', async () => {
+    // It used to answer the build's directory too, which on a server is a path
+    // through somebody's home directory: nothing a caller needs, and nothing to
+    // tell the world (nginx keeps the route off the public site as well).
+    const text = await (await fetch(base + '/health')).text();
+    const body: unknown = JSON.parse(text);
+    expect(isRecord(body) && Object.keys(body).sort()).toEqual([
+      'built',
+      'bundle',
+      'ok',
+      'services',
+    ]);
+    expect(text).not.toContain(dist);
+    expect(text).not.toContain(tmpdir());
+  });
+
   it('serves the build at the root', async () => {
     const response = await fetch(base + '/');
     expect(response.status).toBe(200);
@@ -1229,4 +1245,20 @@ describe.each([
       }
     }
   );
+
+  it('writes no protocol into the page but http or https', async () => {
+    // X-Forwarded-Proto is nginx's, but a request that reached the server
+    // directly may send its own: only the two protocols a page is served by
+    // are taken from it, and anything else is the request's own.
+    const { html } = await get('/download-data', {
+      host: 'other.test.example',
+      'x-forwarded-proto': 'javascript',
+    });
+    expect(canonicalOf(html)).toBe(
+      profile === 'production'
+        ? 'https://reactome.org/download-data'
+        : 'http://other.test.example/download-data'
+    );
+    expect(html).not.toContain('javascript://');
+  });
 });
