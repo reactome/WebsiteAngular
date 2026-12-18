@@ -18,7 +18,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { workerLimits, workersNow } from './custom-interactors-worker.ts';
+import { ServiceReader, workerLimits, workersNow } from './custom-interactors-worker.ts';
 import { CUSTOM } from './custom-interactors-pairs.ts';
 import { detailsJson, detailsOf } from './psicquic-answer.ts';
 import { clientFor } from './psicquic-clients.ts';
@@ -341,6 +341,8 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
 let store = '';
 let cacheFolder = '';
 beforeEach(() => {
+  // A custom PSICQUIC service's worker is kept idle for a minute; here, a tenth of a second.
+  workerLimits.serviceIdleMs = 100;
   asked.length = 0;
   fetched.length = 0;
   flooded = 0;
@@ -1053,10 +1055,13 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       path.join(store, `${token}.json`),
       JSON.stringify({ format: 1, kind: 'psicquic', summary: { token, name: 'placeholder' }, url })
     );
-  const limits = { ...workerLimits };
+  const limits = { ...workerLimits, serviceIdleMs: 100 };
   const largest = answersHeld.largest;
   // The file's reads before these pass TOKEN_READ_RATE_PER_MINUTE: counted afresh.
-  beforeEach(forgetUploadRate);
+  beforeEach(() => {
+    forgetUploadRate();
+    Object.assign(workerLimits, limits);
+  });
   afterEach(() => {
     Object.assign(workerLimits, limits);
     answersHeld.largest = largest;
@@ -1152,20 +1157,21 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     expect((await ask('PSI-706', 'Q13409')).status).toBe(200);
   });
 
-  it("stops the read's worker once the read has ended, however it ended", async () => {
-    const before = await workersBack(0, 2_000);
+  /** Until every service worker has stopped: those of the tests before, idle for serviceIdleMs. */
+  const drained = () => workersBack(0, 2_000);
+
+  it('keeps a worker idle for the next answer, then stops it, however the read ended', async () => {
+    expect(await drained()).toBe(0);
     expect((await ask('PSI-101', 'P04637')).status).toBe(200);
-    expect(await workersBack(before, 2_000)).toBe(before);
     expect((await ask('PSI-104', 'P04637')).status).toBe(502);
-    expect(await workersBack(before, 2_000)).toBe(before);
     expect(workersNow().servicesRunning).toBe(0);
     expect(answersHeldNow()).toBe(0);
+    expect(await workersBack(0, 2_000)).toBe(0);
   });
 
-  it("stops the read's worker at once when its visitor goes while it reads", async () => {
+  it('stops the worker at once when the visitor goes while it reads', async () => {
     registered('PSI-707', `${stubBase}/large/`);
-    // Those of the reads before, still ending.
-    const before = await workersBack(0, 2_000);
+    expect(await drained()).toBe(0);
     const sent = httpRequest({
       host: '127.0.0.1',
       port: servicePort,
@@ -1180,17 +1186,32 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     while (!asked.includes('/large/P04637') && Date.now() < until)
       await new Promise((resolve) => setTimeout(resolve, 10));
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(workersNow().alive).toBe(before + 1);
+    expect(workersNow().servicesRunning).toBe(1);
     sent.destroy();
-    expect(await workersBack(before, 400)).toBe(before);
+    expect(await workersBack(0, 400)).toBe(0);
+  });
+
+  it("stops a worker already reading at the read's CUSTOM_PSICQUIC_REQUEST_MS: timed out", async () => {
+    registered('PSI-708', `${stubBase}/large/`);
+    expect(await drained()).toBe(0);
+    process.env['CUSTOM_PSICQUIC_REQUEST_MS'] = '1000';
+    // 6 MB take 1.5 s or more to read: the worker is still reading at 1 s.
+    const started = Date.now();
+    expect((await ask('PSI-708', 'P04637')).body).toBe(
+      fails('PSI-708', 504, 'GATEWAY_TIMEOUT', 'timed out')
+    );
+    expect(Date.now() - started).toBeLessThan(1_400);
+    expect(await workersBack(0, 300)).toBe(0);
   });
 
   it("answers a read past the worker's time, or its heap, as too large", async () => {
+    expect(await drained()).toBe(0);
     workerLimits.ms = 1;
     expect((await ask('PSI-101', 'P04637')).body).toBe(
       fails('PSI-101', 502, 'BAD_GATEWAY', 'too large')
     );
     Object.assign(workerLimits, limits);
+    expect(await drained()).toBe(0);
     workerLimits.serviceHeapMb = 4;
     expect((await ask('PSI-101', 'P04637')).body).toBe(
       fails('PSI-101', 502, 'BAD_GATEWAY', 'too large')
@@ -1220,6 +1241,59 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       fails('PSI-101', 504, 'GATEWAY_TIMEOUT', 'timed out')
     );
     expect(workersNow().servicesWaiting).toBe(0);
+  });
+
+  it('holds a place for an answer while a worker reads it, never for a read’s fetches', async () => {
+    workerLimits.services = 1;
+    const slow = Array.from({ length: 20 }, (_, i) => `A${String(i)}`).join(',');
+    for (const token of ['PSI-709', 'PSI-710']) registered(token, `${stubBase}/slow/`);
+    // Two reads of 20 accessions answered 200 ms late each: 4 s of fetching.
+    const slowReads = [
+      ask('PSI-709', slow, undefined, '192.0.2.1'),
+      ask('PSI-710', slow, undefined, '192.0.2.2'),
+    ];
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const started = Date.now();
+    const third = await ask('PSI-101', 'P04637', undefined, '192.0.2.3');
+    expect(third.status).toBe(200);
+    // Its own fetch and read (and a worker's start), not the slow reads' 4 s.
+    expect(Date.now() - started).toBeLessThan(2_000);
+    expect((await Promise.all(slowReads)).map((a) => a.status)).toEqual([200, 200]);
+  });
+
+  it('gives up its wait for a worker when its read is closed: no waiter is left behind', async () => {
+    workerLimits.services = 1;
+    const ends = Date.now() + 60_000;
+    // One read holds the one place while its worker reads 6 MB.
+    const holding = new ServiceReader(new AbortController().signal, ends);
+    const held = holding.entity('P04637', Buffer.from(large()));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const closed = Array.from({ length: 20 }, () => {
+      const reader = new ServiceReader(new AbortController().signal, ends);
+      const waiting = reader.entity('Q13409', Buffer.from(mitab('Q13409')));
+      return { reader, waiting };
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(workersNow().servicesWaiting).toBe(20);
+    for (const { reader } of closed) reader.close();
+    const ended = await Promise.allSettled(closed.map((c) => c.waiting));
+    expect(ended.every((e) => e.status === 'rejected')).toBe(true);
+    expect(workersNow().servicesWaiting).toBe(0);
+    expect((await held).json).toContain('"acc":"P04637"');
+    holding.close();
+  });
+
+  it('counts a read’s entities in UTF-8 against CUSTOM_PSICQUIC_READ_MAX_BYTES', async () => {
+    // Q13409's entity from this service has a Georgian alias: three bytes a letter in UTF-8.
+    const whole = await ask('PSI-109', 'Q13409');
+    const entity = whole.body.slice('{"resource":"PSI-109","entities":['.length, -']}'.length);
+    expect(Buffer.byteLength(entity)).toBeGreaterThan(entity.length);
+    process.env['CUSTOM_PSICQUIC_READ_MAX_BYTES'] = String(entity.length);
+    expect((await ask('PSI-109', 'Q13409')).body).toBe(
+      fails('PSI-109', 502, 'BAD_GATEWAY', 'too large')
+    );
+    process.env['CUSTOM_PSICQUIC_READ_MAX_BYTES'] = String(Buffer.byteLength(entity));
+    expect((await ask('PSI-109', 'Q13409')).status).toBe(200);
   });
 
   it('lets one client have CUSTOM_PSICQUIC_READS_AT_ONCE_PER_CLIENT reads under way, then the 429', async () => {

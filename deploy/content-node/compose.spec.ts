@@ -80,10 +80,11 @@ const BESIDES = { upload: 800, read: 500, service: 100 };
  * peak, four 50 MB forms waiting at once, at 0.94 to 1.03 GiB resident
  * (the measuring client's own copy of the form among it): half a GiB more
  * for what it holds besides. Custom PSICQUIC reads add at most 128 MiB of
- * answers fetched or waiting for a worker (answersHeld, 8 of 16 MiB) and,
- * for each of the two reads with a worker, its entities up to
- * CUSTOM_PSICQUIC_READ_MAX_BYTES (32 MiB) and the answer joined from them,
- * as UTF-16 at worst (128 MiB each): some 400 MiB, inside that half GiB
+ * answers fetched or waiting for a worker (answersHeld, 8 of 16 MiB); a
+ * read holds a place in that budget from its first fetch to its last
+ * answer, so at most 8 reads hold entities, each up to
+ * CUSTOM_PSICQUIC_READ_MAX_BYTES (8 MiB) and the answer joined from them,
+ * as UTF-16 at worst (32 MiB each): some 400 MiB, inside that half GiB
  * with the uploads' peak below 1.1 GiB.
  */
 const MAIN_HEADROOM = 1536;
