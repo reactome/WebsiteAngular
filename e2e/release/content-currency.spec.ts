@@ -1,4 +1,5 @@
 import { test, expect, servedRelease } from '../support/release-guard';
+import type { APIRequestContext } from '@playwright/test';
 
 // Pages that have to say what release the site is serving. These are the rows a
 // curator checks by eye every release, and the answer comes from three different
@@ -9,6 +10,19 @@ import { test, expect, servedRelease } from '../support/release-guard';
 // release number typed into the markdown, which the renderer now substitutes;
 // the news announcement for the current release had not been imported, and
 // `npm run import:news` brings it over verbatim from the current site.
+
+/** The database's release date, as the site's pages write it: the day itself, wherever the reader is. */
+async function writtenReleaseDate(request: APIRequestContext): Promise<string> {
+  const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
+    releaseDate?: string;
+  };
+  const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
+  expect(date, "the database's release date").not.toBeNull();
+  return new Date(Number(date?.[1]), Number(date?.[2]) - 1, Number(date?.[3])).toLocaleDateString(
+    'en-us',
+    { year: 'numeric', month: 'long', day: 'numeric' }
+  );
+}
 
 test.describe('Release currency', () => {
   test.describe.configure({ timeout: 4 * 60 * 1000 });
@@ -26,7 +40,8 @@ test.describe('Release currency', () => {
     // stands alone, so 98 is not found inside 980 or 1998.
     const header = page.locator('.stat-header');
     await expect(header).toContainText(new RegExp(`(^|\\D)${release}(\\D|$)`), { timeout: 60_000 });
-    await expect(header).toContainText(/[A-Z][a-z]+ \d{1,2}, \d{4}/);
+    // The database's own date, not only something shaped like one.
+    await expect(header).toContainText(await writtenReleaseDate(request));
   });
 
   test('the Pathway Browser names the release the database serves', async ({ page, request }) => {
@@ -59,17 +74,7 @@ test.describe('Release currency', () => {
       { tag: '@middle' },
       async ({ page, request }) => {
         const release = await servedRelease(request);
-        const info = (await (await request.get('/ContentService/data/database/info')).json()) as {
-          releaseDate?: string;
-        };
-        const date = /^(\d{4})-(\d{2})-(\d{2})$/.exec(info.releaseDate ?? '');
-        expect(date, "the database's release date").not.toBeNull();
-        // As the page writes it: the day itself, wherever the reader is.
-        const written = new Date(
-          Number(date?.[1]),
-          Number(date?.[2]) - 1,
-          Number(date?.[3])
-        ).toLocaleDateString('en-us', { year: 'numeric', month: 'long', day: 'numeric' });
+        const written = await writtenReleaseDate(request);
         await page.goto(path);
 
         const line = page.locator('app-release-line');

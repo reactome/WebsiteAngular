@@ -362,12 +362,16 @@ async function renderFigure(
   } catch (caught) {
     const failure = caught as Failure | undefined;
     const late = failure?.name === 'TimeoutError';
-    return javaError(
-      request,
-      503,
-      'SERVICE_UNAVAILABLE',
-      late ? 'The figure took too long to draw' : 'The figure service cannot be reached'
-    );
+    return {
+      ...javaError(
+        request,
+        503,
+        'SERVICE_UNAVAILABLE',
+        late ? 'The figure took too long to draw' : 'The figure service cannot be reached'
+      ),
+      // As for a full queue: a reader may try again (the declared differences).
+      headers: { 'Retry-After': '5' },
+    };
   }
   if (response.status === 503)
     return {

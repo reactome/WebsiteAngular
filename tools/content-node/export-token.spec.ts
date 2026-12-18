@@ -55,7 +55,9 @@ const listen = async (one: Server) => {
   return `http://127.0.0.1:${(one.address() as AddressInfo).port}`;
 };
 beforeAll(async () => {
-  renderer = createServer((_request, response) => {
+  renderer = createServer((request, response) => {
+    // 0: the connection dropped, a render service gone.
+    if (renderStatus === 0) return void request.socket.destroy();
     response.writeHead(renderStatus, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ error: renderReason }));
   });
@@ -153,6 +155,19 @@ describe('noTokenPath, a token the AnalysisService cannot be asked about', () =>
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a figure service that cannot be reached', () => {
+  it('is the 503 with a Retry-After, as a full queue is', async () => {
+    renderStatus = 0;
+    const response = await fetch(`${base}/ContentService/exporter/diagram/R-HSA-109606.png`);
+    const body = (await response.json()) as { messages: string[] };
+    expect([response.status, response.headers.get('retry-after'), body.messages]).toEqual([
+      503,
+      '5',
+      ['The figure service cannot be reached'],
+    ]);
   });
 });
 
