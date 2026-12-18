@@ -12,8 +12,8 @@
  * would assert nothing about the panel without driving Cloudflare's widget.
  *
  * The panel is only offered by deployments whose profile carries
- * `searchAnswerEndpoint` -- `development` and `beta` today, not the public
- * site. `__APP_ENV` is the
+ * `searchAnswerEndpoint` -- every deployment's since 18 Dec 2026, the public
+ * site's included. `__APP_ENV` is the
  * documented runtime override for choosing a deployment without rebuilding, so
  * these tests select it rather than depending on which configuration the server
  * was built with.
@@ -479,27 +479,18 @@ test.describe('Search page React-to-Me answer', () => {
     expect(answerCalls, 'asked once before the challenge and once after').toBe(2);
   });
 
-  test('is absent entirely on a deployment that does not offer answers', async ({ page }) => {
-    // Names a profile explicitly rather than leaving it alone, because a run
-    // with no override proves nothing: it would pass whenever the panel is
-    // missing for *any* reason, including the code not being present at all.
-    // That is not hypothetical -- it is what happened here, and the reason is
-    // recorded in the file header.
-    //
-    // `production` rather than `beta`: beta now carries the endpoint, because
-    // beta is where this is reviewed. This test named beta until that changed,
-    // at which point it failed -- correctly, and it is why the assertion has to
-    // name a deployment that genuinely does not offer answers. Production is
-    // that deployment, and it is the one where a panel appearing by accident
-    // would matter most.
+  test('is offered on the public site', async ({ page }) => {
+    // Names production explicitly, as its page does at run time: a run with no
+    // override would pass on the development build whatever production's
+    // profile said. Production offers the answer since 18 Dec 2026; a
+    // deployment whose profile offers none shows nothing (ask-ai.spec.ts).
     await page.addInitScript(() => {
       (window as Window & { __APP_ENV?: string }).__APP_ENV = 'production';
     });
     await stubAnswer(page, ANSWERED);
     await openSearch(page);
 
-    await expect(askButton(page)).toHaveCount(0);
-    await expect(panel(page)).toHaveCount(0);
+    await expect(askButton(page)).toBeVisible();
   });
 });
 

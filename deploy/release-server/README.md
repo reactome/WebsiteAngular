@@ -316,8 +316,9 @@ RENDER_FILES_DIR=<the folder holding the release folders>
 
 Unchanged: `REGISTRY`, the override, the credentials file and its owner
 (`CONTENT_NODE_ENV_FILE`, `CONTENT_NODE_UID`, `CONTENT_NODE_GID`), the site's settings file
-(`ANSWER_ENV_FILE`, with the contact form's keys; the production profile offers no search
-answer, summary or chat handoff), `CALLER_TOKEN_KEY_FILE`, `LETSENCRYPT_DIR`,
+(`ANSWER_ENV_FILE`, with the contact form's keys; the production profile offers the search
+answer, summary and chat handoff, so the file names production's own chat in
+`ANSWER_UPSTREAM`, `SUMMARY_UPSTREAM` and `HANDOFF_UPSTREAM`: unset, they name beta's), `CALLER_TOKEN_KEY_FILE`, `LETSENCRYPT_DIR`,
 `CERTBOT_WEBROOT`, and the render settings.
 
 **The site-local folder** (`NGINX_SITE_LOCAL`) holds one file on production, and no

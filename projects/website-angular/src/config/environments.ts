@@ -185,13 +185,18 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
     //
     // As the build-time row was, each on purpose:
     // - the public Google property, and only here (environments.spec.ts);
-    // - no React-to-Me answer, analysis summary or chat handoff: those are
-    //   reviewed on beta first, and absent means off;
+    // - the React-to-Me answer, analysis summary and chat handoff, as on beta
+    //   (18 Dec 2026). The server's settings file must name its own chat
+    //   (ANSWER_UPSTREAM, SUMMARY_UPSTREAM, HANDOFF_UPSTREAM: unset, they name
+    //   beta's; deploy/release-server/README.md);
     // - no DeltaSignal: a per-deployment research feature, off unless a
     //   deployment asks for it;
     // - ReactomeGSA delivers to production's Analysis Service, the one this
     //   site reads.
     variant: 'main',
+    searchAnswerEndpoint: '/search-answer',
+    analysisSummaryEndpoint: '/analysis-summary',
+    chatHandoffEndpoint: '/chat-handoff',
     host: 'origin',
     originFallback: 'https://reactome.org',
     s3: S3,

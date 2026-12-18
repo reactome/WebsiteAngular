@@ -37,8 +37,8 @@ let service: SummaryService;
 beforeEach(() => {
   TestBed.configureTestingModule({});
   service = TestBed.inject(SummaryService);
-  // The production profile has no endpoint, so the service would refuse to ask
-  // at all. This is the deployment setting, not a behaviour under test.
+  // The endpoint is the deployment's setting, not a behaviour under test: named
+  // here so the test does not depend on the profile the run happens to pick.
   Object.defineProperty(service, 'endpoint', { value: '/analysis-summary', writable: true });
 });
 
