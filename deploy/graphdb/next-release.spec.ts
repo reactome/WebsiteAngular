@@ -42,21 +42,21 @@ const stubs: Record<string, string> = {
   systemctl: `case "$1 $2" in "is-active "*) case "$*" in *tomcat*) [ "\${STUB_TOMCAT_ACTIVE:-1}" = 1 ];; *) [ "\${STUB_NEO4J_ACTIVE:-1}" = 1 ] && [ ! -f "${scratch}/host-stopped" ];; esac;; "restart tomcat9") [ "\${STUB_INT_ON_TOMCAT:-0}" = 1 ] && kill -INT $PPID; [ -n "\${STUB_NEW_TOMCAT_LINE:-}" ] && echo "$STUB_NEW_TOMCAT_LINE" >> "${scratch}/tomcat/catalina.out"; [ "\${STUB_TOMCAT_FAIL:-0}" != 1 ];; "stop neo4j") [ "\${STUB_INT_ON_STOP:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_STOP_FAIL:-0}" != 1 ];; "start neo4j") [ "\${STUB_INT_ON_START:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_HOST_START_FAIL:-0}" != 1 ];; *) true;; esac`,
   curl: `url="\${@: -1}"
 case "$url" in
-  *:"\${STUB_CN_PORT:-4400}"/health) printf '{"release":"%s"}' "\${STUB_CN:-98}";;
-  *:"\${STUB_JL_PORT:-4360}"/health) printf '{"release":"%s"}' "\${STUB_JL:-98}";;
-  *ContentService*) printf '%s' "\${STUB_CS:-98}";;
-  *AnalysisService*) printf '%s' "\${STUB_AS:-98}";;
+  *:"\${STUB_CN_PORT:-4400}"/health) printf '{"release":"%s"}' "\${STUB_CN:-99}";;
+  *:"\${STUB_JL_PORT:-4360}"/health) printf '{"release":"%s"}' "\${STUB_JL:-99}";;
+  *ContentService*) printf '%s' "\${STUB_CS:-99}";;
+  *AnalysisService*) printf '%s' "\${STUB_AS:-99}";;
 esac`,
   // What compose is given besides its arguments: the project and the credentials file.
   // A service compose stops stays stopped (in stopped/) until compose starts it again.
   // Another project's graph container (STUB_OTHER names the project): running until the
-  // script stops it (other-stopped), unless STUB_OTHER_RUNNING=0; on release 97.
+  // script stops it (other-stopped), unless STUB_OTHER_RUNNING=0; on release 98.
   docker: `if [ -n "\${STUB_OTHER:-}" ]; then case " $* " in *" \${STUB_OTHER}-graphdb-1 "*)
   running=true; { [ -f "${scratch}/other-stopped" ] || [ "\${STUB_OTHER_RUNNING:-1}" != 1 ]; } && running=false
   if [ -f "${scratch}/other-stopping" ] && [ "$1" = inspect ]; then n=$(cat "${scratch}/other-stopping"); if [ "$n" -gt 0 ]; then echo $((n - 1)) > "${scratch}/other-stopping"; else running=false; fi; fi
   [ -f "${scratch}/other-removed" ] && [ "$1" = inspect ] && exit 1
   case "$1" in
-    inspect) case "$*" in *Config.Image*State.Running*) echo "reactome/graphdb_readonly:Release97 $running";; *State.Running*) echo "$running";; *Config.Image*) echo reactome/graphdb_readonly:Release97;; *State.Status*) echo status;; *Mounts*) echo "\${STUB_OTHER}_graphdb-release97";; esac; exit 0;;
+    inspect) case "$*" in *Config.Image*State.Running*) echo "reactome/graphdb_readonly:Release98 $running";; *State.Running*) echo "$running";; *Config.Image*) echo reactome/graphdb_readonly:Release98;; *State.Status*) echo status;; *Mounts*) echo "\${STUB_OTHER}_graphdb-release98";; esac; exit 0;;
     stop) [ "\${STUB_OTHER_STOP_FAIL:-0}" = 1 ] && exit 1
       # Interrupted while the graph shuts down: it still runs for two more looks.
       if [ "\${STUB_OTHER_STOP_INT:-0}" = 1 ]; then echo 2 > "${scratch}/other-stopping"; kill -INT $PPID; exit 130; fi
@@ -71,14 +71,14 @@ if [ "$1" = compose ]; then case "$*" in *" stop "*) for s in \${@: -1}; do touc
 # A service STUB_ABSENT names has no container; the graph's running state is the graph's.
 if [ "$1" = inspect ]; then for absent in \${STUB_ABSENT:-}; do case "$*" in *"-$absent-1"*) exit 1;; esac; done; for stopped in \${STUB_STOPPED:-} $(ls "${scratch}/stopped" 2>/dev/null); do case "$*" in *State.Running*"-$stopped-1"*) echo false; exit 0;; esac; done; case "$*" in *State.Running*-graphdb-1*) ;; *nginx-1*) ;; *Config.Image*) ;; *State.Running*) echo true; exit 0;; esac; fi
 case "$1" in
-  inspect) case "$*" in *nginx-1*) echo "\${STUB_NGINX_RUNNING:-true}";; *Mounts*) echo "\${STUB_MOUNTS:-websiteangular_graphdb-release98}";; *Config.Image*State.Running*) if [ -f "${scratch}/replaced" ]; then echo "reactome/graphdb_readonly:Release98 false"; else echo "\${STUB_SERVING:-local-test/graphdb:Release97-community} \${STUB_GRAPH_RUNNING:-true}"; fi;; *State.Running*) if [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ]; then echo false; else echo "\${STUB_GRAPH_RUNNING:-true}"; fi;; *Health.Status*) echo "\${STUB_HEALTH:-healthy}";; *Config.Image*graphdb-1*) echo "\${STUB_SERVING:-local-test/graphdb:Release97-community}";; *Config.Image*) echo service-image;; *) echo "image running";; esac;;
+  inspect) case "$*" in *nginx-1*) echo "\${STUB_NGINX_RUNNING:-true}";; *Mounts*) echo "\${STUB_MOUNTS:-websiteangular_graphdb-release99}";; *Config.Image*State.Running*) if [ -f "${scratch}/replaced" ]; then echo "reactome/graphdb_readonly:Release99 false"; else echo "\${STUB_SERVING:-local-test/graphdb:Release98-community} \${STUB_GRAPH_RUNNING:-true}"; fi;; *State.Running*) if [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ]; then echo false; else echo "\${STUB_GRAPH_RUNNING:-true}"; fi;; *Health.Status*) echo "\${STUB_HEALTH:-healthy}";; *Config.Image*graphdb-1*) echo "\${STUB_SERVING:-local-test/graphdb:Release98-community}";; *Config.Image*) echo service-image;; *) echo "image running";; esac;;
   logs) case "$*" in *--since*) [ -f "${scratch}/prevup" ] && [ "\${STUB_PREV_DIES:-0}" = 1 ] && { echo starting; exit 0; }; [ "\${STUB_HUP_ON_WAIT:-0}" = 1 ] && { kill -HUP $PPID; echo starting; exit 0; }; [ "\${STUB_GRAPH_STARTED:-1}" = 1 ] && echo "Started." || echo "starting";; *) echo "Started.";; esac;;
   run) case "$*" in *"test -f"*) [ "\${STUB_MARKER_ERROR:-0}" = 1 ] && exit 125; [ "\${STUB_FILLED:-1}" = 1 ] && echo yes || echo no;; *:/cache*) [ "\${STUB_RUN_FAIL:-0}" = 1 ] && exit 1 || true;; *) [ "\${STUB_INT_ON_FILL:-0}" = 1 ] && kill -INT $PPID; [ "\${STUB_FILL_FAIL:-0}" = 1 ] && exit 1 || true;; esac;;
   compose) [ "\${STUB_COMPOSE_FAIL:-0}" = 1 ] && exit 1; case "$*" in *"exec -T nginx nginx -t"*) [ "\${STUB_NGINX_T_FAIL:-0}" = 1 ] && { echo "nginx: [emerg] stand-in failure"; exit 1; }; true;; *"-f docker-compose.yml -f"*"up -d --no-build graphdb"*) touch "${scratch}/prevup"; [ "\${STUB_PREV_UP_FAIL:-0}" != 1 ];; *"stop graphdb"*) [ "\${STUB_GRAPH_STOP_FAIL:-0}" != 1 ];; *"up -d graphdb"*) if [ "\${STUB_UP_FAIL:-0}" = 1 ]; then [ "\${STUB_UP_REPLACES:-1}" = 1 ] && touch "${scratch}/replaced"; exit 1; fi; true;; *"restart content-node"*) [ "\${STUB_CN_RESTART_FAIL:-0}" != 1 ];; *) true;; esac;;
-  volume) case "$2" in rm) touch "${scratch}/removed";; inspect) case "$3" in *release98) [ "\${STUB_VOLUME:-0}" = 1 ] && [ ! -f "${scratch}/removed" ];; *) [ "\${STUB_PREV_VOLUME:-1}" = 1 ];; esac;; ls) [ "\${STUB_OTHER_VOLUMES:-1}" = 1 ] && { echo websiteangular_graphdb-release97-community; echo websiteangular_graphdb-release98; }; echo candidate_graphdb-release97; echo candidate_graphdb-release98;; *) true;; esac;;
+  volume) case "$2" in rm) touch "${scratch}/removed";; inspect) case "$3" in *release99) [ "\${STUB_VOLUME:-0}" = 1 ] && [ ! -f "${scratch}/removed" ];; *) [ "\${STUB_PREV_VOLUME:-1}" = 1 ];; esac;; ls) [ "\${STUB_OTHER_VOLUMES:-1}" = 1 ] && { echo websiteangular_graphdb-release98-community; echo websiteangular_graphdb-release99; }; echo candidate_graphdb-release98; echo candidate_graphdb-release99;; *) true;; esac;;
   image) [ "\${STUB_PREV_IMAGE:-1}" = 1 ];;
   ps) case "$*" in *com.docker.compose.project*) [ -n "\${STUB_GRAPH_PROJECTS:-}" ] && printf '%s\\n' $STUB_GRAPH_PROJECTS;; *com.docker.compose.service=graphdb*) [ -n "\${STUB_VOLUME_USERS:-}" ] && echo "$STUB_VOLUME_USERS";; esac; true;;
-  images) echo public.ecr.aws/reactome/graphdb:Release98; echo local-test/graphdb:Release97-community;;
+  images) echo public.ecr.aws/reactome/graphdb:Release99; echo local-test/graphdb:Release98-community;;
   *) true;;
 esac`,
 };
@@ -120,7 +120,7 @@ function run(
   rmSync(join(scratch, 'other-removed'), { force: true });
   rmSync(join(scratch, 'other-stopping'), { force: true });
   rmSync(join(scratch, 'state.taken'), { force: true });
-  rmSync(join(scratch, 'state.release97.yml'), { recursive: true, force: true });
+  rmSync(join(scratch, 'state.release98.yml'), { recursive: true, force: true });
   rmSync(join(scratch, 'removed'), { force: true });
   rmSync(join(scratch, 'elsewhere'), { force: true });
   rmSync(join(scratch, 'state.new'), { recursive: true, force: true });
@@ -177,8 +177,8 @@ describe('the release switch', () => {
     expect(status, stdout).toBe(0);
     const order = [
       /^docker compose build --pull graphdb/,
-      /^docker volume create .*websiteangular_graphdb-release98/,
-      /^docker run --rm --entrypoint sh -v websiteangular_graphdb-release98:\/var\/lib\/neo4j\/data .* -c touch/,
+      /^docker volume create .*websiteangular_graphdb-release99/,
+      /^docker run --rm --entrypoint sh -v websiteangular_graphdb-release99:\/var\/lib\/neo4j\/data .* -c touch/,
       /^systemctl stop neo4j/,
       /^systemctl disable neo4j/,
       /^docker compose up -d graphdb/,
@@ -192,7 +192,7 @@ describe('the release switch', () => {
       /^systemctl restart tomcat9/,
     ].map((pattern) => at(calls, pattern));
     expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(stdout).toMatch(/Done: release 98/);
+    expect(stdout).toMatch(/Done: release 99/);
     expect(stdout).toMatch(/Purge the edge cache by prefix \/ContentService\//);
   });
 
@@ -233,13 +233,13 @@ describe('the release switch', () => {
   it('removes the new volume when interrupted while filling it, before anything is stopped', () => {
     const { status, calls } = run('switch', { STUB_INT_ON_FILL: '1' });
     expect(status).toBe(130);
-    at(calls, /^docker volume rm websiteangular_graphdb-release98/);
+    at(calls, /^docker volume rm websiteangular_graphdb-release99/);
     expect(calls.some((call) => /^systemctl stop neo4j/.test(call))).toBe(false);
   });
 
   it('switches as usual when the release image runs but the host database also serves', () => {
     const { status, calls } = run('switch', {
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
     });
     expect(status).toBe(0);
     at(calls, /^systemctl stop neo4j/);
@@ -248,8 +248,8 @@ describe('the release switch', () => {
   it("switches as usual when the release image runs on another release's volume", () => {
     const { status, calls } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
     });
     expect(status).toBe(0);
     at(calls, /^docker compose up -d graphdb/);
@@ -258,38 +258,38 @@ describe('the release switch', () => {
   it("records the release that served, going from one release's image to the next", () => {
     const { status, state } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
     });
     expect(status).toBe(0);
-    expect(state).toBe('host_neo4j=inactive\nprevious_release=97');
+    expect(state).toBe('host_neo4j=inactive\nprevious_release=98');
   });
 
   it("goes back to the previous release's image and volume when the new one does not start", () => {
     const { status, calls, stdout } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
       STUB_UP_FAIL: '1',
     });
     expect(status).toBe(1);
     const back = at(
       calls,
-      /^docker compose -f docker-compose\.yml -f .*\.release97\.yml up -d --no-build graphdb/
+      /^docker compose -f docker-compose\.yml -f .*\.release98\.yml up -d --no-build graphdb/
     );
     expect(at(calls.slice(back), /^docker compose restart content-node$/)).toBeGreaterThan(0);
     expect(at(calls.slice(back), /^systemctl restart tomcat9/)).toBeGreaterThan(0);
-    expect(stdout).toMatch(/release 97 serves again; docker-compose\.yml still names 98/);
-    const override = readFileSync(join(scratch, 'state.release97.yml'), 'utf8');
-    expect(override).toMatch(/image: reactome\/graphdb_readonly:Release97/);
-    expect(override).toMatch(/- graphdb-release97:\/var\/lib\/neo4j\/data/);
+    expect(stdout).toMatch(/release 98 serves again; docker-compose\.yml still names 99/);
+    const override = readFileSync(join(scratch, 'state.release98.yml'), 'utf8');
+    expect(override).toMatch(/image: reactome\/graphdb_readonly:Release98/);
+    expect(override).toMatch(/- graphdb-release98:\/var\/lib\/neo4j\/data/);
   });
 
   it("says so, and changes nothing more, when the previous release's image is gone", () => {
     const { status, calls, stdout } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
       STUB_UP_FAIL: '1',
       STUB_PREV_IMAGE: '0',
     });
@@ -301,13 +301,13 @@ describe('the release switch', () => {
   it('leaves the previous release running when the failed switch never replaced it', () => {
     const { status, calls, stdout } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
       STUB_UP_FAIL: '1',
       STUB_UP_REPLACES: '0',
     });
     expect(status).toBe(1);
-    expect(stdout).toMatch(/release 97 already serves/);
+    expect(stdout).toMatch(/release 98 already serves/);
     expect(calls.some((call) => / -f docker-compose\.yml -f /.test(call))).toBe(false);
     at(calls, /^docker compose restart content-node$/);
   });
@@ -317,10 +317,10 @@ describe('the release switch', () => {
       'switch',
       {
         STUB_NEO4J_ACTIVE: '0',
-        STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-        STUB_MOUNTS: 'websiteangular_graphdb-release97',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+        STUB_MOUNTS: 'websiteangular_graphdb-release98',
       },
-      'host_neo4j=inactive\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_release=98\n'
     );
     expect(status).toBe(0);
   });
@@ -328,7 +328,7 @@ describe('the release switch', () => {
   it('never records the release being switched to as the one to go back to', () => {
     const { state } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
       STUB_GRAPH_RUNNING: 'false',
     });
     expect(state).toBe('host_neo4j=inactive');
@@ -343,7 +343,7 @@ describe('the release switch', () => {
       () =>
         writeFileSync(
           join(scratch, 'old-state'),
-          'host_neo4j=active\nrm -rf /\nprevious_release=96\n'
+          'host_neo4j=active\nrm -rf /\nprevious_release=97\n'
         )
     );
     expect(stdout).toMatch(/moved to/);
@@ -352,12 +352,12 @@ describe('the release switch', () => {
     // earlier release's image serving, the switch is refused as stale -- the record,
     // not the junk line, is what it read.
     expect(status).toBe(2);
-    expect(state).toBe('host_neo4j=active\nprevious_release=96');
+    expect(state).toBe('host_neo4j=active\nprevious_release=97');
   });
 
   it('leaves alone a record in the shared place that is a link', () => {
     const { stdout, state } = run('switch', {}, undefined, false, () => {
-      writeFileSync(join(scratch, 'elsewhere'), 'previous_release=96\n');
+      writeFileSync(join(scratch, 'elsewhere'), 'previous_release=97\n');
       symlinkSync(join(scratch, 'elsewhere'), join(scratch, 'old-state'));
     });
     expect(stdout).not.toMatch(/moved to/);
@@ -366,7 +366,7 @@ describe('the release switch', () => {
 
   it('leaves alone a record in the shared place with another link to it', () => {
     const { stdout } = run('switch', {}, undefined, false, () => {
-      writeFileSync(join(scratch, 'elsewhere'), 'previous_release=96\n');
+      writeFileSync(join(scratch, 'elsewhere'), 'previous_release=97\n');
       linkSync(join(scratch, 'elsewhere'), join(scratch, 'old-state'));
     });
     expect(stdout).not.toMatch(/moved to/);
@@ -390,7 +390,7 @@ describe('the release switch', () => {
   });
 
   it('goes back when java-library or Tomcat still answers the previous release', () => {
-    for (const env of [{ STUB_JL: '97' }, { STUB_CS: '97' }]) {
+    for (const env of [{ STUB_JL: '98' }, { STUB_CS: '98' }]) {
       const { status, calls, stdout } = run('switch', env);
       expect(status, stdout).toBe(1);
       at(calls, /^systemctl start neo4j/);
@@ -399,11 +399,11 @@ describe('the release switch', () => {
 
   it('stops and disables the host database, then starts the graph container again, when that does not come back', () => {
     const { calls, stdout } = run('switch', {
-      STUB_CN: '97',
+      STUB_CN: '98',
       STUB_HOST_START_FAIL: '1',
       STUB_PORT: '0',
     });
-    expect(stdout).toMatch(/then starting the\s+graph container again \(release 98,/);
+    expect(stdout).toMatch(/then starting the\s+graph container again \(release 99,/);
     const start = at(calls, /^systemctl start neo4j/);
     // Stopped, not only disabled, before the container starts: a host database slow
     // to start would otherwise come up beside it (T005).
@@ -416,8 +416,8 @@ describe('the release switch', () => {
   it('takes no shortcut for a release image on a volume whose name only starts the same', () => {
     const { status, calls } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
-      STUB_MOUNTS: 'websiteangular_graphdb-release98-community',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
+      STUB_MOUNTS: 'websiteangular_graphdb-release99-community',
     });
     expect(status).toBe(0);
     at(calls, /^docker compose up -d graphdb/);
@@ -473,21 +473,21 @@ describe('the release switch', () => {
   it('stops, rather than removing the volume, when it cannot look inside it', () => {
     const { status, calls, stderr } = run('switch', { STUB_VOLUME: '1', STUB_MARKER_ERROR: '1' });
     expect(status).toBe(2);
-    expect(stderr).toMatch(/could not look inside websiteangular_graphdb-release98/);
+    expect(stderr).toMatch(/could not look inside websiteangular_graphdb-release99/);
     expect(calls.some((call) => /^docker volume rm/.test(call))).toBe(false);
   });
 
   it('gives up at once when the previous release stops again while starting', () => {
     const { status, stdout, raw } = run('switch', {
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
       STUB_UP_FAIL: '1',
       STUB_PREV_DIES: '1',
       GRAPH_WAIT: '1000',
     });
     expect(status).toBe(1);
-    expect(stdout).toMatch(/release 97 did not start again/);
+    expect(stdout).toMatch(/release 98 did not start again/);
     expect(raw.split('\n').filter((line) => /^docker logs --since/.test(line)).length).toBeLessThan(
       5
     );
@@ -497,24 +497,24 @@ describe('the release switch', () => {
     // Its own state directory, where a directory stands in the override's place.
     const own = join(scratch, 'unwritable');
     rmSync(own, { recursive: true, force: true });
-    mkdirSync(join(own, 'state.release97.yml'), { recursive: true, mode: 0o700 });
+    mkdirSync(join(own, 'state.release98.yml'), { recursive: true, mode: 0o700 });
     chmodSync(own, 0o700);
     const { status, stdout } = run('switch', {
       NEXT_RELEASE_STATE: join(own, 'state'),
       STUB_NEO4J_ACTIVE: '0',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-      STUB_MOUNTS: 'websiteangular_graphdb-release97',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+      STUB_MOUNTS: 'websiteangular_graphdb-release98',
       STUB_UP_FAIL: '1',
     });
     expect(status).toBe(1);
-    expect(stdout).toMatch(/could not write .*state\.release97\.yml/);
+    expect(stdout).toMatch(/could not write .*state\.release98\.yml/);
   });
 
   it('refuses a new release while the record of what served is from an earlier switch', () => {
     const { status, stderr, calls } = run(
       'switch',
-      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release97' },
-      'host_neo4j=inactive\nprevious_release=96\n'
+      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release98' },
+      'host_neo4j=inactive\nprevious_release=97\n'
     );
     expect(status).toBe(2);
     expect(stderr).toMatch(/run cleanup first/);
@@ -530,15 +530,15 @@ describe('the release switch', () => {
   it('leaves the graph serving when interrupted after it started', () => {
     const { status, calls, stdout } = run('switch', { STUB_INT_ON_TOMCAT: '1' });
     expect(status).toBe(130);
-    expect(stdout).toMatch(/interrupted: the graph serves release 98; run switch again/);
+    expect(stdout).toMatch(/interrupted: the graph serves release 99; run switch again/);
     expect(calls.some((call) => /^systemctl start neo4j/.test(call))).toBe(false);
   });
 
   it('removes and fills again a volume an earlier run did not finish filling', () => {
     const { status, calls } = run('switch', { STUB_VOLUME: '1', STUB_FILLED: '0' });
     expect(status).toBe(0);
-    const removed = at(calls, /^docker volume rm websiteangular_graphdb-release98/);
-    const refilled = at(calls, /^docker volume create .*websiteangular_graphdb-release98/);
+    const removed = at(calls, /^docker volume rm websiteangular_graphdb-release99/);
+    const refilled = at(calls, /^docker volume create .*websiteangular_graphdb-release99/);
     expect(refilled).toBeGreaterThan(removed);
     expect(at(calls, /^docker compose up -d graphdb/)).toBeGreaterThan(refilled);
   });
@@ -551,7 +551,7 @@ describe('the release switch', () => {
     });
     expect(status).toBe(0);
     expect(calls.some((call) => /^docker volume rm/.test(call))).toBe(false);
-    at(calls, /^docker run .*websiteangular_graphdb-release98.* -c touch/);
+    at(calls, /^docker run .*websiteangular_graphdb-release99.* -c touch/);
   });
 
   it('goes back once, even when the rollback itself cannot reach the graph container', () => {
@@ -571,19 +571,19 @@ describe('the release switch', () => {
   it('removes a volume it could not fill, so a second run fills it again', () => {
     const { status, calls, stderr } = run('switch', { STUB_FILL_FAIL: '1' });
     expect(status).toBe(2);
-    expect(stderr).toMatch(/could not fill websiteangular_graphdb-release98; it is removed/);
-    at(calls, /^docker volume rm websiteangular_graphdb-release98/);
+    expect(stderr).toMatch(/could not fill websiteangular_graphdb-release99; it is removed/);
+    at(calls, /^docker volume rm websiteangular_graphdb-release99/);
     expect(calls.some((call) => /^systemctl stop neo4j/.test(call))).toBe(false);
   });
 
   it('on a second run, restarts and checks the services without touching the graph', () => {
     const { status, calls, stdout } = run(
       'switch',
-      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release98' },
+      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release99' },
       'host_neo4j=active\n'
     );
     expect(status, stdout).toBe(0);
-    expect(stdout).toMatch(/the graph already serves release 98/);
+    expect(stdout).toMatch(/the graph already serves release 99/);
     at(calls, /^docker compose restart content-node/);
     at(calls, /^systemctl restart tomcat9/);
     expect(calls.some((call) => /graphdb|neo4j/.test(call))).toBe(false);
@@ -598,7 +598,7 @@ describe('the release switch', () => {
   });
 
   it('restarts the services on the host database it went back to, once that listens', () => {
-    const { calls, stdout } = run('switch', { STUB_CN: '97' });
+    const { calls, stdout } = run('switch', { STUB_CN: '98' });
     const start = at(calls, /^systemctl start neo4j/);
     expect(at(calls.slice(start), /^docker compose restart content-node$/)).toBeGreaterThan(0);
     // Figures made from the release being left are dropped too.
@@ -606,7 +606,7 @@ describe('the release switch', () => {
       at(calls.slice(start), /^docker run .*websiteangular_render-cache:\/cache/)
     ).toBeGreaterThan(0);
     expect(stdout).toMatch(/host database listening on 7687/);
-    const deaf = run('switch', { STUB_CN: '97', STUB_PORT: '0' });
+    const deaf = run('switch', { STUB_CN: '98', STUB_PORT: '0' });
     expect(deaf.stdout).toMatch(/nothing listening on 7687/);
   });
 
@@ -619,7 +619,7 @@ describe('the release switch', () => {
   it('refuses a new release while the host database record is from an earlier switch', () => {
     const stale = run(
       'switch',
-      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release97' },
+      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release98' },
       'host_neo4j=active\n'
     );
     expect(stale.status).toBe(2);
@@ -643,7 +643,7 @@ describe('the release switch', () => {
   it("keeps the first switch's record on a second switch, so rollback still reaches the host", () => {
     const { status, state } = run(
       'switch',
-      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release98' },
+      { STUB_NEO4J_ACTIVE: '0', STUB_SERVING: 'reactome/graphdb_readonly:Release99' },
       'host_neo4j=active\n'
     );
     expect(status).toBe(0);
@@ -660,14 +660,14 @@ describe('the release switch', () => {
   });
 
   it('goes back when content-node still answers the previous release', () => {
-    const { status, calls, stdout } = run('switch', { STUB_CN: '97' });
+    const { status, calls, stdout } = run('switch', { STUB_CN: '98' });
     expect(status).toBe(1);
-    expect(stdout).toMatch(/content_node answers 97, not 98/);
+    expect(stdout).toMatch(/content_node answers 98, not 99/);
     at(calls, /^systemctl start neo4j/);
   });
 
   it('says how to go back when the host database was not what served', () => {
-    const { status, stdout } = run('switch', { STUB_NEO4J_ACTIVE: '0', STUB_CN: '97' });
+    const { status, stdout } = run('switch', { STUB_NEO4J_ACTIVE: '0', STUB_CN: '98' });
     expect(status).toBe(1);
     expect(stdout).toMatch(/check out its docker-compose\.yml and run switch again/);
   });
@@ -687,14 +687,14 @@ describe('the release switch', () => {
   });
 
   it('removes the previous releases only while the new one is served', () => {
-    const refused = run('cleanup', { STUB_CN: '97' });
+    const refused = run('cleanup', { STUB_CN: '98' });
     expect(refused.status).toBe(2);
     expect(refused.calls).toEqual([]);
     const { status, calls } = run('cleanup');
     expect(status).toBe(0);
-    expect(calls).toContain('docker volume rm websiteangular_graphdb-release97-community');
-    expect(calls).toContain('docker rmi local-test/graphdb:Release97-community');
-    expect(calls.some((call) => /release98|Release98/.test(call) && /rm/.test(call))).toBe(false);
+    expect(calls).toContain('docker volume rm websiteangular_graphdb-release98-community');
+    expect(calls).toContain('docker rmi local-test/graphdb:Release98-community');
+    expect(calls.some((call) => /release99|Release99/.test(call) && /rm/.test(call))).toBe(false);
   });
 });
 
@@ -719,11 +719,11 @@ describe('the release /download/current/ means', () => {
   const nginxCalls = (calls: string[]) => calls.filter((call) => / exec -T nginx /.test(call));
 
   it('names the new release, keeping the host, the comments and the mode, then tests and reloads nginx', () => {
-    const { folder, file } = siteLocal(`${comment}beta.reactome.org 97;\n`);
+    const { folder, file } = siteLocal(`${comment}beta.reactome.org 98;\n`);
     const before = statSync(file);
     const { status, stdout, calls } = run('switch', { NGINX_SITE_LOCAL: folder });
     expect(status, stdout).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe(`${comment}beta.reactome.org 98;\n`);
+    expect(readFileSync(file, 'utf8')).toBe(`${comment}beta.reactome.org 99;\n`);
     const after = statSync(file);
     // Replaced whole by a rename (a new file), never written in place, and nothing
     // of its own left beside it.
@@ -733,14 +733,14 @@ describe('the release /download/current/ means', () => {
     const test = at(calls, /^docker compose exec -T nginx nginx -t$/);
     expect(at(calls, /^docker compose exec -T nginx nginx -s reload$/)).toBeGreaterThan(test);
     expect(test).toBeGreaterThan(at(calls, /^systemctl restart tomcat9/));
-    expect(stdout).toMatch(/nginx reloaded: \/download\/current\/ is release 98/);
+    expect(stdout).toMatch(/nginx reloaded: \/download\/current\/ is release 99/);
     expect(stdout).toMatch(
-      /\/download\/current\/: release 98 \(beta\.reactome\.org\), as docker-compose\.yml names/
+      /\/download\/current\/: release 99 \(beta\.reactome\.org\), as docker-compose\.yml names/
     );
   });
 
   it("reads the folder from compose's .env when the environment does not name it", () => {
-    const { folder, file } = siteLocal('reactome.org 97;\n');
+    const { folder, file } = siteLocal('reactome.org 98;\n');
     const env = join(scratch, 'compose.env');
     writeFileSync(
       env,
@@ -748,34 +748,34 @@ describe('the release /download/current/ means', () => {
     );
     const { status } = run('switch', { NEXT_RELEASE_COMPOSE_ENV: env });
     expect(status).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe('reactome.org 98;\n');
+    expect(readFileSync(file, 'utf8')).toBe('reactome.org 99;\n');
   });
 
   it('writes the line but reloads nothing when nginx is not running', () => {
-    const { folder, file } = siteLocal('beta.reactome.org 97;\n');
+    const { folder, file } = siteLocal('beta.reactome.org 98;\n');
     const { status, stdout, calls } = run('switch', {
       NGINX_SITE_LOCAL: folder,
       STUB_NGINX_RUNNING: 'false',
     });
     expect(status).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 98;\n');
+    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 99;\n');
     expect(nginxCalls(calls)).toEqual([]);
     expect(stdout).toMatch(/nginx is not running/);
   });
 
   it('puts the old file back, reloads nothing and says so, without failing the switch, when nginx -t fails', () => {
-    const { folder, file } = siteLocal('beta.reactome.org 97;\n', 0o604);
+    const { folder, file } = siteLocal('beta.reactome.org 98;\n', 0o604);
     const { status, stdout, calls } = run('switch', {
       NGINX_SITE_LOCAL: folder,
       STUB_NGINX_T_FAIL: '1',
     });
     expect(status).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 97;\n');
+    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 98;\n');
     expect(statSync(file).mode & 0o777).toBe(0o604);
     expect(readdirSync(folder)).toEqual(['download-release.map']);
     expect(calls.some((call) => /nginx -s reload/.test(call))).toBe(false);
     expect(stdout).toMatch(
-      /WARNING: nginx -t failed with the new line, so .* is back to release 97/
+      /WARNING: nginx -t failed with the new line, so .* is back to release 98/
     );
     expect(stdout).toMatch(/stand-in failure/);
     // Said again after the steps printed at the end.
@@ -800,9 +800,9 @@ describe('the release /download/current/ means', () => {
   it('leaves a malformed map as it is, and says what is wrong with it', () => {
     const cases: [string, RegExp][] = [
       [`${comment}`, /holds 0 lines naming a release, not one/],
-      ['beta.reactome.org 97;\nreactome.org 97;\n', /holds 2 lines naming a release, not one/],
+      ['beta.reactome.org 98;\nreactome.org 98;\n', /holds 2 lines naming a release, not one/],
       ['beta.reactome.org current;\n', /its line is not `<host> <release>;`/],
-      ['beta.reactome.org 97\n', /its line is not `<host> <release>;`/],
+      ['beta.reactome.org 98\n', /its line is not `<host> <release>;`/],
     ];
     for (const [map, problem] of cases) {
       const { folder, file } = siteLocal(map);
@@ -819,53 +819,53 @@ describe('the release /download/current/ means', () => {
   it('leaves a map that is a link alone', () => {
     const { folder, file } = siteLocal();
     const target = join(scratch, 'linked.map');
-    writeFileSync(target, 'beta.reactome.org 97;\n');
+    writeFileSync(target, 'beta.reactome.org 98;\n');
     symlinkSync(target, file);
     const { stdout } = run('switch', { NGINX_SITE_LOCAL: folder });
-    expect(readFileSync(target, 'utf8')).toBe('beta.reactome.org 97;\n');
+    expect(readFileSync(target, 'utf8')).toBe('beta.reactome.org 98;\n');
     expect(stdout).toMatch(/left as it is: it is not a plain file/);
   });
 
   it('names the previous release again on rollback', () => {
-    const { folder, file } = siteLocal('reactome.org 98;\n');
+    const { folder, file } = siteLocal('reactome.org 99;\n');
     const { status, stdout, calls } = run(
       'rollback',
       {
         NGINX_SITE_LOCAL: folder,
         STUB_NEO4J_ACTIVE: '0',
-        STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release99',
       },
-      'host_neo4j=inactive\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_release=98\n'
     );
     expect(status, stdout).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe('reactome.org 97;\n');
+    expect(readFileSync(file, 'utf8')).toBe('reactome.org 98;\n');
     at(calls, /^docker compose exec -T nginx nginx -s reload$/);
   });
 
   it('on rollback to the host database, names the release content-node answers', () => {
-    const { folder, file } = siteLocal('beta.reactome.org 98;\n');
+    const { folder, file } = siteLocal('beta.reactome.org 99;\n');
     const { status } = run(
       'rollback',
-      { NGINX_SITE_LOCAL: folder, STUB_CN: '97' },
+      { NGINX_SITE_LOCAL: folder, STUB_CN: '98' },
       'host_neo4j=active\n'
     );
     expect(status).toBe(0);
-    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 97;\n');
+    expect(readFileSync(file, 'utf8')).toBe('beta.reactome.org 98;\n');
   });
 
   it('check says whether the map names the release docker-compose.yml does', () => {
-    const same = siteLocal('beta.reactome.org 98;\n');
+    const same = siteLocal('beta.reactome.org 99;\n');
     const matched = run('check', { NGINX_SITE_LOCAL: same.folder });
     expect(matched.status).toBe(0);
     expect(matched.stdout).toMatch(
-      /\/download\/current\/: release 98 \(beta\.reactome\.org\), as docker-compose\.yml names/
+      /\/download\/current\/: release 99 \(beta\.reactome\.org\), as docker-compose\.yml names/
     );
-    const behind = siteLocal('beta.reactome.org 97;\n');
+    const behind = siteLocal('beta.reactome.org 98;\n');
     const mismatched = run('check', { NGINX_SITE_LOCAL: behind.folder });
     expect(mismatched.stdout).toMatch(
-      /\/download\/current\/: release 97 \(beta\.reactome\.org\), NOT docker-compose\.yml's 98/
+      /\/download\/current\/: release 98 \(beta\.reactome\.org\), NOT docker-compose\.yml's 99/
     );
-    expect(readFileSync(behind.file, 'utf8')).toBe('beta.reactome.org 97;\n');
+    expect(readFileSync(behind.file, 'utf8')).toBe('beta.reactome.org 98;\n');
     expect(mismatched.calls).toEqual([]);
   });
 });
@@ -902,7 +902,7 @@ describe('the switch on another server', () => {
     expect(raw).toMatch(/^docker inspect .* candidate-graphdb-1$/m);
     at(
       calls,
-      /^docker volume create --label com\.docker\.compose\.project=candidate .* candidate_graphdb-release98$/
+      /^docker volume create --label com\.docker\.compose\.project=candidate .* candidate_graphdb-release99$/
     );
     at(calls, /^docker run .*candidate_java-library-cache:\/cache/);
     at(calls, /^docker run .*candidate_render-cache:\/cache/);
@@ -950,7 +950,7 @@ describe('the switch on another server', () => {
     expect(status, raw).toBe(0);
     expect(raw).toMatch(/^docker inspect .* candidate-graphdb-1$/m);
     expect(calls.filter((call) => /^docker volume rm /.test(call))).toEqual([
-      'docker volume rm candidate_graphdb-release97',
+      'docker volume rm candidate_graphdb-release98',
     ]);
   });
 
@@ -960,17 +960,17 @@ describe('the switch on another server', () => {
       {
         COMPOSE_PROJECT: 'candidate',
         STUB_NEO4J_ACTIVE: '0',
-        STUB_SERVING: 'reactome/graphdb_readonly:Release97',
-        STUB_MOUNTS: 'candidate_graphdb-release97',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+        STUB_MOUNTS: 'candidate_graphdb-release98',
         STUB_UP_FAIL: '1',
       },
       undefined
     );
     expect(status).toBe(1);
-    expect(raw).toMatch(/^docker volume inspect candidate_graphdb-release97$/m);
+    expect(raw).toMatch(/^docker volume inspect candidate_graphdb-release98$/m);
     at(
       calls,
-      /^docker compose -f docker-compose\.yml -f .*\.release97\.yml up -d --no-build graphdb/
+      /^docker compose -f docker-compose\.yml -f .*\.release98\.yml up -d --no-build graphdb/
     );
     expect(raw).not.toMatch(/websiteangular/);
   });
@@ -1073,14 +1073,14 @@ describe('the switch before the stack runs', () => {
     expect(status, stdout).toBe(0);
     const order = [
       /^docker compose build --pull graphdb/,
-      /^docker volume create .*websiteangular_graphdb-release98/,
-      /^docker run --rm --entrypoint sh -v websiteangular_graphdb-release98:\/var\/lib\/neo4j\/data .* -c touch/,
+      /^docker volume create .*websiteangular_graphdb-release99/,
+      /^docker run --rm --entrypoint sh -v websiteangular_graphdb-release99:\/var\/lib\/neo4j\/data .* -c touch/,
     ].map((pattern) => at(calls, pattern));
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(
       calls.filter((call) => /^systemctl |compose (up|start|restart|stop) /.test(call))
     ).toEqual([]);
-    expect(stdout).toMatch(/release 98 is ready to switch to; nothing serves it yet/);
+    expect(stdout).toMatch(/release 99 is ready to switch to; nothing serves it yet/);
   });
 
   it('builds again but does not fill again once fill has run', () => {
@@ -1137,7 +1137,7 @@ describe('the switch before the stack runs', () => {
       'switch',
       {
         STUB_NEO4J_ACTIVE: '0',
-        STUB_SERVING: 'reactome/graphdb_readonly:Release98',
+        STUB_SERVING: 'reactome/graphdb_readonly:Release99',
         STUB_STOPPED: 'java-library render',
       },
       'host_neo4j=active\n',
@@ -1145,7 +1145,7 @@ describe('the switch before the stack runs', () => {
       () =>
         writeFileSync(
           join(scratch, 'state.running'),
-          'release=98\ncontent-node\njava-library\nrender\ntomcat\n'
+          'release=99\ncontent-node\njava-library\nrender\ntomcat\n'
         )
     );
     expect(status).toBe(0);
@@ -1162,7 +1162,7 @@ describe('the switch before the stack runs', () => {
     expect(status).toBe(0);
     at(
       calls,
-      /^docker run .*websiteangular_render-cache:\/cache reactome\/graphdb_readonly:Release98/
+      /^docker run .*websiteangular_render-cache:\/cache reactome\/graphdb_readonly:Release99/
     );
     expect(calls.some((call) => /up -d render/.test(call))).toBe(false);
   });
@@ -1186,9 +1186,9 @@ describe('the switch before the stack runs', () => {
     const nothing = run(
       'rollback',
       { STUB_NEO4J_ACTIVE: '0', STUB_PREV_IMAGE: '0' },
-      'host_neo4j=inactive\nprevious_release=97\n',
+      'host_neo4j=inactive\nprevious_release=98\n',
       false,
-      () => writeFileSync(join(scratch, 'state.running'), 'release=98\ncontent-node\n')
+      () => writeFileSync(join(scratch, 'state.running'), 'release=99\ncontent-node\n')
     );
     expect(nothing.status).toBe(1);
     expect(existsSync(join(scratch, 'state.running'))).toBe(false);
@@ -1196,10 +1196,10 @@ describe('the switch before the stack runs', () => {
 
   it('check names a record a switch left', () => {
     const { stdout } = run('check', {}, undefined, false, () =>
-      writeFileSync(join(scratch, 'state.running'), 'release=98\nrender\n')
+      writeFileSync(join(scratch, 'state.running'), 'release=99\nrender\n')
     );
     expect(stdout).toMatch(
-      /a switch left a record of what ran when it began \(release=98 render \)/
+      /a switch left a record of what ran when it began \(release=99 render \)/
     );
   });
 
@@ -1209,7 +1209,7 @@ describe('the switch before the stack runs', () => {
       { STUB_STOPPED: 'java-library' },
       'host_neo4j=active\n',
       false,
-      () => writeFileSync(join(scratch, 'state.running'), 'release=97\njava-library\n')
+      () => writeFileSync(join(scratch, 'state.running'), 'release=98\njava-library\n')
     );
     expect(status).toBe(0);
     expect(calls.some((call) => /java-library/.test(call) && /restart|up -d/.test(call))).toBe(
@@ -1263,7 +1263,7 @@ describe('the graph taken from another project', () => {
     expect(status, raw).toBe(0);
     const stop = at(calls, /^docker stop --time 120 websiteangular-graphdb-1$/);
     expect(at(calls, /^docker compose up -d graphdb$/)).toBeGreaterThan(stop);
-    expect(state).toBe('host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97');
+    expect(state).toBe('host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98');
     // Nothing else of the other project's is touched.
     expect(
       calls.filter((call) => /websiteangular/.test(call) && !/^docker stop /.test(call))
@@ -1291,7 +1291,7 @@ describe('the graph taken from another project', () => {
     const start = at(calls, /^docker start websiteangular-graphdb-1$/);
     expect(start).toBeGreaterThan(at(calls, /^docker compose stop graphdb$/));
     expect(at(calls.slice(start), /^docker compose restart content-node$/)).toBeGreaterThan(0);
-    expect(stdout).toMatch(/websiteangular's graph serves again \(release 97\)/);
+    expect(stdout).toMatch(/websiteangular's graph serves again \(release 98\)/);
     expect(calls.some((call) => / -f docker-compose\.yml -f /.test(call))).toBe(false);
   });
 
@@ -1316,7 +1316,7 @@ describe('the graph taken from another project', () => {
     const { status, calls } = run(
       'rollback',
       { ...handover, STUB_OTHER_RUNNING: '0' },
-      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98\n'
     );
     expect(status).toBe(0);
     expect(at(calls, /^docker start websiteangular-graphdb-1$/)).toBeGreaterThan(
@@ -1326,13 +1326,13 @@ describe('the graph taken from another project', () => {
 
   it("removes the other project's stopped graph and its volumes at cleanup, and only once stopped", () => {
     const cleanup = { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '0' };
-    const taken = 'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n';
+    const taken = 'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98\n';
     const done = run('cleanup', cleanup, taken);
     expect(done.status, done.raw).toBe(0);
     expect(done.calls.filter((call) => /websiteangular/.test(call))).toEqual([
       'docker rm websiteangular-graphdb-1',
-      'docker volume rm websiteangular_graphdb-release97-community',
-      'docker volume rm websiteangular_graphdb-release98',
+      'docker volume rm websiteangular_graphdb-release98-community',
+      'docker volume rm websiteangular_graphdb-release99',
     ]);
     const running = run('cleanup', { ...cleanup, STUB_OTHER_RUNNING: '1' }, taken);
     expect(running.status).toBe(0);
@@ -1346,7 +1346,7 @@ describe('the graph taken from another project', () => {
     const { status, calls, stdout } = run(
       'cleanup',
       { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '0' },
-      'host_neo4j=inactive\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_release=98\n'
     );
     expect(status).toBe(0);
     expect(calls.filter((call) => /websiteangular/.test(call))).toEqual([]);
@@ -1366,7 +1366,7 @@ describe('the graph taken from another project', () => {
     const { status, calls, stdout } = run(
       'rollback',
       handover,
-      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98\n'
     );
     expect(status).toBe(0);
     expect(stdout).toMatch(/websiteangular's graph already serves/);
@@ -1377,11 +1377,11 @@ describe('the graph taken from another project', () => {
     const { status, calls, stdout } = run('switch', {
       ...handover,
       STUB_ABSENT: '',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
-      STUB_MOUNTS: 'candidate_graphdb-release98',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
+      STUB_MOUNTS: 'candidate_graphdb-release99',
     });
     expect(status).toBe(0);
-    expect(stdout).toMatch(/the graph already serves release 98/);
+    expect(stdout).toMatch(/the graph already serves release 99/);
     at(calls, /^docker stop --time 120 websiteangular-graphdb-1$/);
     expect(calls.some((call) => /^docker compose up -d graphdb$/.test(call))).toBe(false);
   });
@@ -1414,8 +1414,8 @@ describe('the graph taken from another project', () => {
     const { status, calls, stderr } = run('switch', {
       ...handover,
       STUB_ABSENT: '',
-      STUB_SERVING: 'reactome/graphdb_readonly:Release98',
-      STUB_MOUNTS: 'candidate_graphdb-release98',
+      STUB_SERVING: 'reactome/graphdb_readonly:Release99',
+      STUB_MOUNTS: 'candidate_graphdb-release99',
       STUB_OTHER_STOP_FAIL: '1',
     });
     expect(status).toBe(2);
@@ -1427,7 +1427,7 @@ describe('the graph taken from another project', () => {
     run(
       'cleanup',
       { ...handover, STUB_ABSENT: '', STUB_OTHER_RUNNING: '1' },
-      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98\n'
     );
     expect(readFileSync(join(scratch, 'state.taken'), 'utf8')).toBe(
       'previous_project=websiteangular\n'
@@ -1438,7 +1438,7 @@ describe('the graph taken from another project', () => {
     const { status, stderr } = run(
       'switch',
       { ...handover, STUB_OTHER_RUNNING: '0', STUB_GRAPH_RUNNING: 'false' },
-      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=97\n'
+      'host_neo4j=inactive\nprevious_project=websiteangular\nprevious_release=98\n'
     );
     expect(status).toBe(2);
     expect(stderr).toMatch(
@@ -1507,7 +1507,7 @@ describe('the graph taken from another project', () => {
         false,
         () => {
           fresh();
-          writeFileSync(join(folder, 'state.running'), 'release=98\ncontent-node\n');
+          writeFileSync(join(folder, 'state.running'), 'release=99\ncontent-node\n');
         }
       );
       expect(stdout).toMatch(
@@ -1538,15 +1538,15 @@ describe('the graph taken from another project', () => {
     it('takes in the single record of before, for a project that takes the graph from none', () => {
       const { status } = run('check', { ...perProject, STUB_UID: '0' }, undefined, false, () => {
         fresh();
-        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=97\n');
-        writeFileSync(join(folder, 'state.running'), 'release=98\ncontent-node\n');
+        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=98\n');
+        writeFileSync(join(folder, 'state.running'), 'release=99\ncontent-node\n');
       });
       expect(status).toBe(0);
       // check reads only; the record moves at the first step that writes.
       expect(readdirSync(folder).sort()).toEqual(['state', 'state.running']);
       const switched = run('rollback', { ...perProject }, undefined, false, () => {
         fresh();
-        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=97\n');
+        writeFileSync(join(folder, 'state'), 'host_neo4j=inactive\nprevious_release=98\n');
       });
       expect(switched.stdout).toMatch(
         /the record of what served before moved to .*websiteangular\.state/
