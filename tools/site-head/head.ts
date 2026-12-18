@@ -167,9 +167,10 @@ export const LEGACY_REDIRECTS: readonly (readonly [string, string])[] = [
   ['/dev', '/documentation/dev'],
   ['/dev/:page', '/documentation/dev/:page'],
   ['/dev/:section/:page', '/documentation/dev/:section/:page'],
-  // The two the routes compute: the query and fragment they add are not part
-  // of a canonical address.
+  // The ones the routes compute: the query and fragment two of them add are
+  // not part of a canonical address.
   ['/gsa/**', '/PathwayBrowser'],
+  ['/tag/**', '/about/news'],
   ['/community/training', '/documentation'],
 ];
 
