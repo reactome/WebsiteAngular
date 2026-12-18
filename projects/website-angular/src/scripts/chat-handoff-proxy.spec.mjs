@@ -123,6 +123,10 @@ describe('what comes back', () => {
       'https://evil.example/',
       '/chat/guest/?handoff=x',
       '//evil.example/#handoff=x',
+      // The guest chat's path on another site, and with more after the id:
+      // the check holds the whole path, from its start to its end.
+      'https://evil.example/chat/guest/#handoff=x',
+      '/chat/guest/#handoff=x/../../../elsewhere',
     ]) {
       reply = { status: 200, body: { id: 'x', path, expires_in: 900 } };
       const response = await post({ kind: 'search', answer_id: 'Ev3z3JDmIIUF4gkKTfrn9VF83H' });

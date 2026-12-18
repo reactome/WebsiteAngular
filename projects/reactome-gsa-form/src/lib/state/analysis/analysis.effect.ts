@@ -2,13 +2,13 @@ import { Actions, createEffect, ofType } from '@ngrx/effects';
 
 import {
   catchError,
-  delay,
   delayWhen,
   filter,
   map,
   mergeMap,
   of,
   switchMap,
+  takeUntil,
   tap,
   timer,
 } from 'rxjs';
@@ -18,25 +18,56 @@ import { Action } from '@ngrx/store';
 import { Injectable, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 
+/** How long the form waits to submit again after ReactomeGSA answers 503, busy. */
+export const OVERLOADED_RETRY_MS = 60_000;
+
+/**
+ * How many times one analysis is submitted while ReactomeGSA answers 503: the
+ * first submission and four more, a minute apart, so four minutes for the
+ * service to scale up, as the form tells the reader it is doing. Past that the
+ * service is more likely down than scaling, and a form left open would
+ * otherwise submit the analysis again every minute for as long as it is open.
+ */
+export const MAX_SUBMISSIONS = 5;
+
+/** What the reader is shown when ReactomeGSA is still busy after the last submission. */
+export const STILL_BUSY =
+  `ReactomeGSA is still too busy to start the analysis after ${MAX_SUBMISSIONS} attempts. ` +
+  'Please try again later.';
+
 @Injectable()
 export class AnalysisEffects {
   private actions$ = inject(Actions);
   private analysisService = inject(AnalysisService);
 
+  /** A cancel -- the reader's, closing the form or restarting -- stops what is under way. */
+  private readonly cancelled$ = this.actions$.pipe(ofType(analysisActions.cancel));
+
   analysisLoad$ = createEffect(() =>
     this.actions$.pipe(
       ofType(analysisActions.load),
-      switchMap(({ method, parameters, datasets, reportsRequired }) =>
+      switchMap(({ method, parameters, datasets, reportsRequired, attempt = 1 }) =>
         this.analysisService.submitQuery(method, parameters, datasets).pipe(
           tap(() => (this.reportsRequired = reportsRequired)),
           map((analysisId) => analysisActions.loadSuccess({ analysisId })),
-          catchError((error: unknown) =>
-            error instanceof HttpErrorResponse && error.status === 503
-              ? of(
-                  analysisActions.loadOverloaded({ method, parameters, datasets, reportsRequired })
-                )
-              : of(analysisActions.loadFailure({ error }))
-          )
+          catchError((error: unknown) => {
+            if (!(error instanceof HttpErrorResponse && error.status === 503))
+              return of(analysisActions.loadFailure({ error }));
+            return of(
+              attempt < MAX_SUBMISSIONS
+                ? analysisActions.loadOverloaded({
+                    method,
+                    parameters,
+                    datasets,
+                    reportsRequired,
+                    attempt,
+                  })
+                : analysisActions.loadFailure({ error: new Error(STILL_BUSY) })
+            );
+          }),
+          // Cancelled while the request is out, its answer starts nothing:
+          // neither the polling of a submitted analysis nor a later retry.
+          takeUntil(this.cancelled$)
         )
       )
     )
@@ -45,8 +76,20 @@ export class AnalysisEffects {
   loadOverloaded$ = createEffect(() =>
     this.actions$.pipe(
       ofType(analysisActions.loadOverloaded),
-      delay(60_000),
-      map((params) => analysisActions.load(params))
+      switchMap(({ method, parameters, datasets, reportsRequired, attempt }) =>
+        timer(OVERLOADED_RETRY_MS).pipe(
+          map(() =>
+            analysisActions.load({
+              method,
+              parameters,
+              datasets,
+              reportsRequired,
+              attempt: attempt + 1,
+            })
+          ),
+          takeUntil(this.cancelled$)
+        )
+      )
     )
   );
 
