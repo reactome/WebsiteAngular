@@ -40,7 +40,7 @@ import { getSubjectIcon, SubjectIcon } from '../../utils/subjectIcons';
 import { SiteSearchService, SitePageHit } from '../../services/site-search.service';
 import { ChallengeWidget, renderWidget } from './answer/turnstile';
 
-/** Our own route: ContentService's /contact takes only an hCaptcha token. */
+/** The site's own help-desk route (contact-route.js), which also gives the Turnstile sitekey. */
 const CONTACT_ROUTE = '/contact';
 import { SearchAnswerComponent } from './answer/search-answer.component';
 import { BestMatchComponent } from './best-match/best-match.component';

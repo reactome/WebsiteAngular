@@ -31,3 +31,28 @@ export function isApproved(lineages: readonly (readonly string[])[]): boolean {
 export function gocamModelUrl(downloadBase: string, stId: string): string {
   return `${downloadBase}/gocam/${stId}.ttl`;
 }
+
+/** A pathway's own lineages, as fetched for it: which pathway they are of. */
+export interface OwnLineages {
+  readonly stId: string;
+  readonly lineages: readonly (readonly string[])[];
+}
+
+/**
+ * The lineages to judge a pathway's model by: the diagram's for the diagram's
+ * own pathway, else the pathway's own, once they have loaded for it.
+ *
+ * Never the diagram's for another pathway: a diagram draws pathways of other
+ * branches too (an interacting pathway's box; a pathway named by `?select=`),
+ * and judged by the diagram's ancestry an approved diagram offered their
+ * unapproved models (review of 17 Dec 2026). Undefined while unknown, which
+ * offers nothing.
+ */
+export function lineagesToJudge(
+  stId: string,
+  diagram: { readonly stId: string; readonly lineages: readonly (readonly string[])[] | undefined },
+  own: OwnLineages | undefined
+): readonly (readonly string[])[] | undefined {
+  if (stId === diagram.stId) return diagram.lineages;
+  return own?.stId === stId ? own.lineages : undefined;
+}
