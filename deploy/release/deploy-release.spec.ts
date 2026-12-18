@@ -20,7 +20,7 @@ import {
 import { tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { write } from '../../tools/release-check/manifest.ts';
 
 /**
@@ -100,8 +100,19 @@ const stubs: Record<string, string> = {
     '  enable) touch "$scratch/units/$unit.enabled" ;;',
     'esac',
   ].join('\n'),
-  // content-node's health: the release the stack last came up on.
-  curl: 'printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)"',
+  // content-node's health: the release the stack last came up on. Its search: entries,
+  // unless STUB_SEARCH says it fails (curl -f's exit on a 500) or finds none.
+  curl: [
+    'case "${@: -1}" in',
+    '  */ContentService/search/*)',
+    '    case "${STUB_SEARCH:-}" in',
+    '      fails) exit 22 ;;',
+    '      none) printf \'{"results":[],"facets":[]}\' ;;',
+    '      *) printf \'{"results":[{"typeName":"Protein","entries":[{"stId":"R-HSA-1"}]}]}\' ;;',
+    '    esac ;;',
+    '  *) printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)" ;;',
+    'esac',
+  ].join('\n'),
   // As root would: the account's ids, then the command after `--`.
   setpriv: 'while [ "$1" != -- ]; do shift; done; shift; exec "$@"',
   id: 'true',
@@ -1007,6 +1018,11 @@ chmodSync(join(oldTree, 'deploy/graphdb/next-release.sh'), 0o755);
 symlinkSync(oldTree, checkout);
 const user = spawnSync('id', ['-un'], { encoding: 'utf8' }).stdout.trim();
 const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
+// The credentials file content-node reads: here only what stage and switch check of it,
+// a placeholder Solr's URL.
+const credentials = join(scratch, 'credentials');
+const CREDENTIALS = 'NEO4J_USER=neo4j\nSOLR_URL=http://127.0.0.1:8983/solr/reactome\n';
+writeFileSync(credentials, CREDENTIALS, { mode: 0o600 });
 const STAGE_SETTINGS = [
   SETTINGS_TEXT.trimEnd(),
   `CHECKOUT=${checkout}`,
@@ -3200,4 +3216,140 @@ describe('production: the release tag (T040)', () => {
     expect(status, stdout).toBe(0);
     expect(stdout).not.toContain('Release99:');
   });
+});
+
+/**
+ * content-node's search (T083): Solr's settings in the credentials file, checked at stage
+ * and at switch before anything moves, and the switch waiting for a search to find
+ * entries before it calls the release served.
+ */
+describe("content-node's search (T083)", () => {
+  // A value that must never reach the output.
+  const SECRET = 'never-printed-9f3c';
+  const withCredentials = (text: string) => writeFileSync(credentials, text, { mode: 0o600 });
+  afterEach(() => withCredentials(CREDENTIALS));
+  const searched = (calls: string[]) =>
+    calls.filter((call) => call.startsWith('curl ') && call.includes('/ContentService/search/'));
+
+  /**
+   * Stage with this credentials file, release 98 serving (whatever the tests before left
+   * serving): what it said, and whether it pulled anything.
+   */
+  function stageWith(text: string) {
+    serveOld({ stage: false });
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    withCredentials(text);
+    const result = step('stage');
+    return { ...result, pulled: result.calls.some((call) => call.startsWith('docker compose')) };
+  }
+
+  it('refuses at stage a credentials file without SOLR_URL, naming it and printing no value', () => {
+    const { status, stdout, pulled } = stageWith(`NEO4J_PASSWORD=${SECRET}\n`);
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(
+      "stage 99: failed: the credentials file (CONTENT_NODE_ENV_FILE) has no SOLR_URL: content-node's search needs it\n"
+    );
+    expect(stdout).not.toContain(SECRET);
+    expect(pulled).toBe(false);
+  });
+
+  it('refuses at stage an empty SOLR_URL, and one only a comment gives', () => {
+    for (const text of [
+      'SOLR_URL=\n',
+      'SOLR_URL=   \n',
+      '# SOLR_URL=http://127.0.0.1:8983/solr/reactome\n',
+      'SOLR_URL=http://127.0.0.1:8983/solr/reactome\nSOLR_URL=\n',
+    ]) {
+      const { status, stdout, pulled } = stageWith(text);
+      expect(status, text).toBe(1);
+      expect(stdout, text).toContain('has no SOLR_URL');
+      expect(pulled).toBe(false);
+    }
+  });
+
+  it('refuses at stage a SOLR_URL carrying credentials, or one without the other of user and password, printing no value', () => {
+    for (const [text, said] of [
+      [
+        `SOLR_URL=http://solr:${SECRET}@127.0.0.1:8983/solr/reactome\n`,
+        'SOLR_URL is not an http(s) URL without credentials',
+      ],
+      [`SOLR_URL=${SECRET}\n`, 'SOLR_URL is not an http(s) URL without credentials'],
+      [`${CREDENTIALS}SOLR_USER=${SECRET}\n`, 'has SOLR_USER but no SOLR_PASSWORD'],
+      [`${CREDENTIALS}SOLR_PASSWORD=${SECRET}\nSOLR_USER=\n`, 'has SOLR_PASSWORD but no SOLR_USER'],
+    ] as const) {
+      const { status, stdout, pulled } = stageWith(text);
+      expect(status, text).toBe(1);
+      expect(stdout, text).toContain(said);
+      expect(stdout).not.toContain(SECRET);
+      expect(pulled).toBe(false);
+    }
+  });
+
+  it('stages with SOLR_URL, alone or with both user and password, read as content-node reads them', () => {
+    for (const text of [
+      CREDENTIALS,
+      ` SOLR_URL = http://127.0.0.1:8983/solr/reactome/ \r\nSOLR_USER=solr\nSOLR_PASSWORD=${SECRET}#$x\n`,
+    ]) {
+      const { status, stdout } = stageWith(text);
+      expect(status, stdout).toBe(0);
+      expect(stdout).not.toContain(SECRET);
+    }
+  });
+
+  it('refuses at switch a credentials file without SOLR_URL, moving nothing', () => {
+    serveOld();
+    withCredentials(`NEO4J_PASSWORD=${SECRET}\nSOLR_URL=\n`);
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(
+      "switch 99: failed: the credentials file (CONTENT_NODE_ENV_FILE) has no SOLR_URL: content-node's search needs it\n"
+    );
+    expect(stdout).not.toContain(SECRET);
+    nothingMoved();
+    expect(
+      calls.filter((call) =>
+        /^(docker (compose|tag)|next-release|systemctl (?!is-active))/.test(call)
+      )
+    ).toEqual([]);
+  });
+
+  it('rolls back whatever the credentials file says: the way back never waits on search', () => {
+    serveOld();
+    expect(step('switch').status).toBe(0);
+    withCredentials('NEO4J_USER=neo4j\n');
+    const { status, stdout, calls } = step('rollback', { STUB_SEARCH: 'fails' });
+    expect(status, stdout).toBe(0);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(searched(calls)).toEqual([]);
+  });
+
+  it("switches once content-node's search finds entries, asked of content-node itself", () => {
+    serveOld();
+    const { status, stdout, calls } = step('switch');
+    expect(status, stdout).toBe(0);
+    expect(searched(calls)).toEqual([
+      'curl -sf -m 10 http://127.0.0.1:4400/ContentService/search/query?query=TP53&cluster=true',
+    ]);
+  });
+
+  for (const [how, stub] of [
+    ['answers an error', 'fails'],
+    ['finds nothing', 'none'],
+  ] as const)
+    it(`fails the switch, rolled back, when content-node's search ${how} once it answers the release`, () => {
+      serveOld();
+      const { status, stdout, calls } = step('switch', { STUB_SEARCH: stub });
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(
+        "switch 99: content-node's search finds nothing: Solr does not answer it\n"
+      );
+      expect(stdout).toContain("switch 99: the release's search does not answer: rolling back\n");
+      expect(stdout).toContain('switch 99: failed: the switch failed, and was rolled back\n');
+      // Asked again and again (the stub's sleep is instant), then given up.
+      expect(searched(calls)).toHaveLength(30);
+      expect(readlinkSync(checkout)).toBe(oldTree);
+      expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+    });
 });

@@ -799,6 +799,7 @@ step_stage() {
   for name in "$checkout" "$releases" "$envfile"; do
     [[ $name/ != */../* ]] || fail 'CHECKOUT, RELEASES_DIR and CONTENT_NODE_ENV_FILE are absolute paths'
   done
+  search_settings
   read_owners
   root_folder "$releases" RELEASES_DIR
   image_tag="$(manifest_text imageTag)"
@@ -909,12 +910,51 @@ env_value() {
   sed -nE "s/^[[:space:]]*(export[[:space:]]+)?$2=[\"']?([A-Za-z0-9._:/@-]*)[\"']?([[:space:]]+#.*)?[[:space:]]*\$/\\2/p" -- "$1" 2>/dev/null | tail -1
 }
 
-# The release content-node answers, from the server itself, or nothing.
-answers() {
+# content-node on the server itself, at the port the serving .env gives it.
+node_url() {
   local port
   port="$(env_value "$checkout/.env" CONTENT_NODE_PORT)"
-  curl -s -m 10 "http://127.0.0.1:${port:-4400}/health" 2>/dev/null |
+  printf 'http://127.0.0.1:%s' "${port:-4400}"
+}
+
+# The release content-node answers, from the server itself, or nothing.
+answers() {
+  curl -s -m 10 "$(node_url)/health" 2>/dev/null |
     sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 || true
+}
+
+# Whether the credentials file content-node reads (CONTENT_NODE_ENV_FILE) gives key $1 a
+# value, one matching the ERE $2 when given, read as content-node reads the file
+# (tools/content-node/graph.ts): KEY=value lines, the first `=` splitting them, both sides
+# trimmed, `#` lines skipped, the last line for a key winning. Says nothing of the value,
+# which is never printed. (The file is an absolute path, never read by awk as an option.)
+env_file_has() {
+  awk -v key="$1" -v form="${2:-.}" '
+    /^[[:space:]]*#/ { next }
+    { at = index($0, "="); if (at < 2) next
+      k = substr($0, 1, at - 1); v = substr($0, at + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", k); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
+      if (k == key) value = v }
+    END { exit !(value ~ form) }' "$envfile" 2>/dev/null
+}
+
+# What content-node's search needs from that file (tools/content-node/solr.ts): SOLR_URL,
+# an http(s) URL that carries no credentials, and SOLR_USER and SOLR_PASSWORD both or
+# neither. Without them content-node starts and answers, but every search is a 500, which
+# only the smoke tests after a switch would find. Root reads the file (its owner is
+# content-node's account, mode 0600: README §1); the keys missing are named, never a value.
+search_settings() {
+  [ -f "$envfile" ] && [ -r "$envfile" ] || fail 'CONTENT_NODE_ENV_FILE names no file root can read'
+  env_file_has SOLR_URL ||
+    fail "the credentials file (CONTENT_NODE_ENV_FILE) has no SOLR_URL: content-node's search needs it"
+  env_file_has SOLR_URL '^https?://[^/@[:space:]]+(/[^[:space:]]*)?$' ||
+    fail "the credentials file's SOLR_URL is not an http(s) URL without credentials (set SOLR_USER and SOLR_PASSWORD for those)"
+  if env_file_has SOLR_USER && ! env_file_has SOLR_PASSWORD; then
+    fail 'the credentials file has SOLR_USER but no SOLR_PASSWORD: content-node needs both or neither'
+  fi
+  if env_file_has SOLR_PASSWORD && ! env_file_has SOLR_USER; then
+    fail 'the credentials file has SOLR_PASSWORD but no SOLR_USER: content-node needs both or neither'
+  fi
 }
 
 # What switch and rollback need besides stage's settings.
@@ -1051,6 +1091,24 @@ up_and_answering() {
     tries=$((tries + 1))
   done
   say "content-node answers ${got:-nothing}, not $1"
+  return 1
+}
+
+# content-node's search answering, through Solr, from the server itself: a search that
+# finds entries. The switch restarts Solr, which may load its new index for a while
+# after content-node answers its health; and content-node without Solr's settings answers
+# every search with a 500 while its health is fine. Bounded as up_and_answering is.
+searching() {
+  local tries=0 found
+  while [ "$tries" -lt 30 ]; do
+    # Read whole, then looked at: grep -q in a pipe can end curl early, and pipefail
+    # would take that for a failure.
+    found="$(curl -sf -m 10 "$(node_url)/ContentService/search/query?query=TP53&cluster=true" 2>/dev/null || true)"
+    [[ $found == *'"entries":[{'* ]] && return 0
+    sleep 10
+    tries=$((tries + 1))
+  done
+  say "content-node's search finds nothing: Solr does not answer it"
   return 1
 }
 
@@ -1246,6 +1304,7 @@ step_switch() {
   read_settings
   verify_release
   switch_settings
+  search_settings
   read_files
   # Only a release staged at this commit (stage's record), from its tree.
   staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$state/stage/$release/staged" 2>/dev/null || true)"
@@ -1381,6 +1440,11 @@ step_switch() {
   say "graph release $release serves"
   if ! up_and_answering "$release" ${old_web:+nginx}; then
     say 'the stack did not come up on the release: rolling back'
+    roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
+    fail 'the switch failed, and was rolled back'
+  fi
+  if ! searching; then
+    say "the release's search does not answer: rolling back"
     roll_back || fail 'the switch failed, and so did its rollback: run rollback again, or see status'
     fail 'the switch failed, and was rolled back'
   fi
