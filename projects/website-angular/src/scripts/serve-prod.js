@@ -225,6 +225,8 @@ app.get('/health', async (_req, res) => {
   // otherwise would page somebody for the wrong thing. What is wrong is in
   // `services`, named. Not the build's directory: on a server that is a path
   // through a home directory, and the bundle already says which build this is.
+  // The report is for checks on the server itself, on loopback (the image's
+  // health check, the deploy checks): nginx answers /health with a 404 publicly.
   res.json({ ok: true, bundle, built, services });
 });
 

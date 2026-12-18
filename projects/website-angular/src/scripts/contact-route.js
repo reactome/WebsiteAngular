@@ -3,9 +3,9 @@
  *
  * One of two ways a message reaches the help desk. This route came first,
  * while ContentService's /contact was Java's and took only an hCaptcha token;
- * content-node's /contact, which replaced it, takes a Turnstile token too (as
- * `cf-turnstile-response`, among Java's form fields, answering in Java's
- * envelope). The search page's form posts here, as JSON; the ORCID "let us
+ * content-node's /contact, which replaced it, takes a Turnstile token instead
+ * of hCaptcha's (as `cf-turnstile-response`, among Java's form fields,
+ * answering in Java's envelope). The search page's form posts here, as JSON; the ORCID "let us
  * know" form reads the sitekey from GET /contact here and posts its message to
  * ContentService's /contact. Here the reader proves they are a person with
  * Cloudflare Turnstile, as for the site's other checks, and the message is
