@@ -12,7 +12,7 @@
 
 The content API (`/ContentService/…`) is read heavily, much of it by bots, and every answer costs a graph-database query. Cloudflare sits in front of the site but caches none of the API today. By default it caches only static files, and our server sends no instruction either way: it sends no `Cache-Control` header, only a weak ETag (measured on beta, 18 Oct 2026).
 
-The decision (tools/content-node/CACHING.md, awright) is that Cloudflare does all the caching, and our server only says, per answer, whether it may be stored. A request written the proper way is cacheable. Anything else is still answered, but never stored. That keeps the set of cached URLs finite, so bots can't fill the cache with random spellings: "a user doing the proper thing would get cached results (fast) and if they don't it would not break but it would be slower."
+The decision (tools/content-node/CACHING.md, the maintainer) is that Cloudflare does all the caching, and our server only says, per answer, whether it may be stored. A request written the proper way is cacheable. Anything else is still answered, but never stored. That keeps the set of cached URLs finite, so bots can't fill the cache with random spellings: "a user doing the proper thing would get cached results (fast) and if they don't it would not break but it would be slower."
 
 What is served today: the node content service answers 87 endpoints (81 GET, 6 POST), reading about 30 different query parameters among them. Java still answers what node hasn't ported, and stays as it is.
 
@@ -73,7 +73,7 @@ Some answers must never be stored by a shared cache:
 
 ### User Story 4 - Cached answers don't outlive a release (Priority: P2)
 
-Reactome publishes a new release of its data a few times a year; the data does not change in between. Cloudflare keeps a cacheable answer until it is deliberately cleared, and the cache is cleared at each release (decided by awright, 18 Oct 2026). A visitor's browser, which cannot be cleared from our side, keeps an answer only briefly. Right after the clearing, a warm-up can request the most-used URLs so they are cached before visitors ask for them. Otherwise the first days after a release send more requests to our server.
+Reactome publishes a new release of its data a few times a year; the data does not change in between. Cloudflare keeps a cacheable answer until it is deliberately cleared, and the cache is cleared at each release (decided by the maintainer, 18 Oct 2026). A visitor's browser, which cannot be cleared from our side, keeps an answer only briefly. Right after the clearing, a warm-up can request the most-used URLs so they are cached before visitors ask for them. Otherwise the first days after a release send more requests to our server.
 
 **Why this priority**: the cost of getting this wrong is stale data after a release, which is noticeable but recoverable. It doesn't block labelling, but the release-day step must exist before the Cloudflare cache rule is switched on.
 
@@ -114,7 +114,7 @@ The Reactome website is the content API's most important client. Every request i
 - **A raw `;` in the path** is already a 404 (#526), and a 404 is "do not store".
 - **Endpoints still answered by Java:** out of scope. Java sends no caching instruction, so Cloudflare doesn't store them, which is today's behaviour.
 - **HEAD requests** carry the same label as the GET they mirror.
-- **A trailing slash** (`/data/diseases/`): a GET or HEAD is redirected permanently to the URL without it, so one answer has one URL (awright, 18 Oct 2026). Java answers both forms, so this is a declared difference. A POST is not redirected.
+- **A trailing slash** (`/data/diseases/`): a GET or HEAD is redirected permanently to the URL without it, so one answer has one URL (the maintainer, 18 Oct 2026). Java answers both forms, so this is a declared difference. A POST is not redirected.
 - **Answers that depend on something besides the URL:** if any are found, they are "do not store" until shown otherwise. Examples would be a request header that changes the body, or a body that names the host it was served from (a 404 body's `url`).
 
 ## Requirements _(mandatory)_

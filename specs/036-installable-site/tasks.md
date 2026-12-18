@@ -13,13 +13,13 @@
 
 ## Phase 1: Setup
 
-- [x] T001 Measure the colours in the running app (R5): the light theme's top-bar and page-background colours, and the dark theme's top-bar colour, read with `getComputedStyle` from the header and the body on `/` in Playwright's Chromium. Record the three values in [research.md](research.md) R5. **Done (this PR)**: the bar is white in the light scheme and `#0d1617` in the dark, not Reactome's teal as the spec had assumed; the spec and the contract follow the measurement.
+- [x] T001 Measure the colours in the running app (R5): the light theme's top-bar and page-background colours, and the dark theme's top-bar colour, read with `getComputedStyle` from the header and the body on `/` in Playwright's Chromium. Record the three values in [research.md](research.md) R5. **Done (#1308)**: the bar is white in the light scheme and `#0d1617` in the dark, not Reactome's teal as the spec had assumed; the spec and the contract follow the measurement.
 
 ## Phase 2: Foundational (blocks every story)
 
-- [x] T002 [P] Write `tools/app-icons/generate.ts`. It renders `projects/website-angular/public/uploads/about/logo/Reactome_Isotype_Positive.svg` with Playwright's Chromium into `projects/website-angular/src/assets/app-icons/`: `app-icon-192.png`, `app-icon-512.png`, `app-icon-maskable-512.png` (on white, the mark within the central 80 %) and `apple-touch-icon.png` (180 px, opaque white background), per R4. Add it to `RUN_ON_LOAD` in `tools/load.spec.ts`. Run it and commit the four PNGs.
-- [x] T003 [P] Write `public/manifest.webmanifest` as [contracts/manifest.md](contracts/manifest.md) gives it, with T001's colours and T002's icons.
-- [x] T004 Add the five head tags to `src/index.html` (contracts/manifest.md, "The page's head"), with a comment that a missing file is answered with the site's page (R3), and T001's colours.
+- [x] T002 [P] Write `tools/app-icons/generate.ts`. It renders `projects/website-angular/public/uploads/about/logo/Reactome_Isotype_Positive.svg` with Playwright's Chromium into `projects/website-angular/src/assets/app-icons/`: `app-icon-192.png`, `app-icon-512.png`, `app-icon-maskable-512.png` (on white, the mark within the central 80 %) and `apple-touch-icon.png` (180 px, opaque white background), per R4. Add it to `RUN_ON_LOAD` in `tools/load.spec.ts`. Run it and commit the four PNGs. — #1308.
+- [x] T003 [P] Write `public/manifest.webmanifest` as [contracts/manifest.md](contracts/manifest.md) gives it, with T001's colours and T002's icons. — #1308.
+- [x] T004 Add the five head tags to `src/index.html` (contracts/manifest.md, "The page's head"), with a comment that a missing file is answered with the site's page (R3), and T001's colours. — #1308.
 
 **Checkpoint**: the build serves the description and the icons; nothing on any page changes.
 
@@ -29,8 +29,8 @@
 
 **Independent test**: quickstart §1 passes, and quickstart §2 is walked on iPhone and Android.
 
-- [x] T005 [P] [US1] Write `tools/app-icons/icons.spec.ts`. It parses `public/manifest.webmanifest`, and for each icon it names, plus `apple-touch-icon.png`, it reads the committed PNG's header from `projects/website-angular/src/assets/app-icons/` and checks the width and height against the declared size. It also checks that no file is listed without existing. Prove it fails: shrink an icon or rename one in the manifest.
-- [x] T006 [P] [US1] Write `e2e/installable.spec.ts` (quickstart §1).
+- [x] T005 [P] [US1] Write `tools/app-icons/icons.spec.ts`. It parses `public/manifest.webmanifest`, and for each icon it names, plus `apple-touch-icon.png`, it reads the committed PNG's header from `projects/website-angular/src/assets/app-icons/` and checks the width and height against the declared size. It also checks that no file is listed without existing. Prove it fails: shrink an icon or rename one in the manifest. — #1308.
+- [x] T006 [P] [US1] Write `e2e/installable.spec.ts` (quickstart §1). — #1308.
   - On `/`, read `Page.getAppManifest` over a DevTools session. Assert no errors and the parsed fields of contracts/manifest.md, and check that no service worker is registered.
   - Fetch every icon address in the manifest and the head's iOS icon. Assert `image/png`, and decode each image in the page to check its declared size.
   - Assert the head's `theme-color`, `apple-touch-icon` and `apple-mobile-web-app-title` tags.
@@ -59,8 +59,8 @@
 
 ## Phase 6: Polish & Cross-Cutting
 
-- [x] T010 [P] Write the user guide page `projects/website-angular/content/documentation/userguide/install-the-app.mdx`, with one short section per platform, following the spec's steps and quickstart. List it in `projects/website-angular/src/config/nav-options.json` beside the user guide's other pages (R7). Check that it renders on the site.
-- [x] T011 Record the feature in `RELEASE-TESTING.md` and `CURATOR-REPORT.md`. The manifest and icons are **auto** (naming `e2e/installable.spec.ts` and `tools/app-icons/icons.spec.ts`). Installing on each platform and the ORCID walk are walked once (T007 to T009), not before every release, because nothing about them changes between releases. So they are no **human** rows; the curator report asks for the walk on the test site. **Done (this PR).**
+- [x] T010 [P] Write the user guide page `projects/website-angular/content/documentation/userguide/install-the-app.mdx`, with one short section per platform, following the spec's steps and quickstart. List it in `projects/website-angular/src/config/nav-options.json` beside the user guide's other pages (R7). Check that it renders on the site. — #1308.
+- [x] T011 Record the feature in `RELEASE-TESTING.md` and `CURATOR-REPORT.md`. The manifest and icons are **auto** (naming `e2e/installable.spec.ts` and `tools/app-icons/icons.spec.ts`). Installing on each platform and the ORCID walk are walked once (T007 to T009), not before every release, because nothing about them changes between releases. So they are no **human** rows; the curator report asks for the walk on the test site. **Done (#1308).**
 
 ## Dependencies
 

@@ -677,10 +677,9 @@ which the stage archives, so they are on the run's page. A failed `after` leaves
 serving and the run failed; `ACTION=cleanup-production` (its cleanup already done, so said
 done) takes it again.
 
-**Permissions ([owner]).** The instance role has no EC2 permissions today. It needs
-`ec2:CreateSnapshot` on production's volumes and on snapshots, `ec2:CreateTags` on snapshots
-at creation only, `ec2:DescribeSnapshots`, and `ec2:DeleteSnapshot` on snapshots tagged
-`reactome-release-pipeline=website` only. Whether production is in the release server's
+**Permissions ([owner]).** The instance role has no EC2 permissions today. It needs only
+what snapshotting production's volumes takes, tagging each snapshot as the pipeline's when
+it is made, reading snapshots, and deleting the pipeline's own snapshots and no others. Whether production is in the release server's
 account and region is OQ15.
 
 ## R20. Every tool in a container (amendment)
@@ -791,7 +790,7 @@ the answers.
   _Answered; see R3._
 - **OQ3.** Can a security-group rule admit port 443 on dev and production from the release
   server's address only, and is SSH from the release server to both already allowed?
-  _Answered: SSH is already allowed; 443 needs the rule (T032)._
+  _Answered: one more rule was needed, and added (T032)._
 - **OQ4.** Which certificate does each origin present under its site's name: dev's, and
   production's (old stack now, new stack after the switch)? (The command is in R9.)
   _Answered: dev's origin presents an origin certificate, so its checks skip validation as

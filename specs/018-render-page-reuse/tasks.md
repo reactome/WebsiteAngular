@@ -55,7 +55,7 @@ first (constitution III). The PR that completes a task ticks it here with its nu
       Removing the exemption is part of spec 006 T092: it is done when this test
       passes with none.
     - **On T001's own sample the cap fails:** two of 99 is 2.02% (research R7). Decided
-      5 Nov 2026 (awright): the cap is not raised; the reaction layout is ported (spec 006
+      5 Nov 2026 (the maintainer): the cap is not raised; the reaction layout is ported (spec 006
       T092), whose layout does not vary, so T011 waits on T092 and is ticked with no
       reaction exempted.
     - **Passed with no reaction exempted, 6 Nov 2026 (#846):** once the reaction layout was

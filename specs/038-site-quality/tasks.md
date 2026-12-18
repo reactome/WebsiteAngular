@@ -23,7 +23,7 @@ before-and-after screenshots of the page list, at both widths, for the user.
 
 - [x] T001 [before] Measure: the axe sample, the served HTML, the robots file, the
       rendering, the Bioschemas profiles and the error states on the beta site
-      (research R1 to R9). **Done (this PR)**.
+      (research R1 to R9). **Done (#1338)**.
 - [x] T002 [before] Check what the public deployment answers for `/robots.txt`
       once release 99's build is on it (research R5): on the release server, and on
       the public server through its own origin, never through the public address

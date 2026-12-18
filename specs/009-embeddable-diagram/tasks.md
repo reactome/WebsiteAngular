@@ -292,7 +292,7 @@ description: 'Task list for the embeddable Reactome pathway diagram'
     Each seen failing on a mutant. Whether production runs the site image or another build is
     the project's owner's (T050).
 - [x] T044 A partner page running zone.js (an Angular app of its own, or anything that loads zone.js) patches the element's listeners too, so our events would trigger the partner's change detection. Suspected in review, not verified: check with a host page that loads zone.js, and if so, run the element's listeners outside the partner's zone.
-  - **Measured, 24 Nov 2026 (this PR): not so; nothing to change.** A partner page loading
+  - **Measured, 24 Nov 2026 (#1068): not so; nothing to change.** A partner page loading
     zone.js 0.15, with a zone of its own that counts the tasks it runs, and the element from
     beta (built from main at #1067), created three ways: outside the partner's zone, inside
     it, and inside it after the element's code had loaded (as an app that renders it later
@@ -306,7 +306,7 @@ description: 'Task list for the embeddable Reactome pathway diagram'
     script is kept outside the repository; no test is added, as the repository has no
     zone.js to load.
 - [x] T045 The diagram fits itself to its labels as soon as it is drawn, so one drawn before the web fonts arrive (a first visit, a slow font host) is framed differently from one drawn after -- measurably: 40,000 pixels of a 900 x 520 diagram. Cosmetic, and the site does the same. Consider fitting again once `document.fonts.ready` resolves, if the reader has not moved the view in between.
-  - **Done (this PR), by drawing after the fonts rather than fitting again.** Cytoscape
+  - **Done (#1069), by drawing after the fonts rather than fitting again.** Cytoscape
     measures a label once and keeps the size until the element's style changes, so a refit
     once the fonts arrive would frame the same fallback-font sizes. The diagram now waits for
     its label faces (Roboto 400 and 500, Roboto Mono 400 and 700, every subset the page
@@ -316,7 +316,7 @@ description: 'Task list for the embeddable Reactome pathway diagram'
     them in: on main the two zooms were 0.0906 and 0.0896; with this, the same. Unit tests
     for the wait (`diagram-fonts.spec.ts`).
 - [x] T046 On an illustrated pathway: report `entityhovered` (the illustration's regions do not go through the diagram's event stream), and make clearing the selection remove the region's outline (`EhldComponent.selectedElement` only ever applies one). Found in the Story 2 review.
-  - **Done (this PR):** `EhldComponent` emits `regionHovered` (a region's stable id on
+  - **Done (#1067):** `EhldComponent` emits `regionHovered` (a region's stable id on
     `mouseenter`, null on `mouseleave`), which the embed's illustration passes up and the
     element reports as `entityhovered`, described as a selection is. The outline is applied by
     an effect whose cleanup takes it off, so it goes when the selection moves or is cleared

@@ -99,7 +99,7 @@ RELEASE-TESTING.md                                    # post-release row: purge,
 
 **Structure decision**: new modules beside `service.mjs` in `tools/content-node`, as the `domain.mjs`, `jsoup-text.mjs` and snapshot modules already sit. `service.mjs` gains two call sites only.
 
-## Decisions (awright, 18 Oct 2026)
+## Decisions (the maintainer, 18 Oct 2026)
 
 1. **Versioned stable ids** (`R-HSA-69620.5`) are standard with a version of up to 3 digits. Old `REACT_` ids are standard too.
 2. **Trailing slash:** a GET or HEAD with one is a `301` to the URL without it (research R10). The site's two slashed URLs are changed. POST is left alone.

@@ -216,7 +216,7 @@ for (const { name: screen, use } of PHONES) {
       await expect.poll(() => selected(page)).toBe(OVERVIEW_LEAF);
       await expect(divider(page)).toHaveAttribute('aria-valuetext', 'Half height');
       // The map drawn again in the space the sheet left, the pathway on it
-      // (T046): drawn for the space it had, the map ran on under the sheet.
+      // (T048): drawn for the space it had, the map ran on under the sheet.
       const sheetTop = (await divider(page).boundingBox())?.y ?? 0;
       await expect
         .poll(async () => {
