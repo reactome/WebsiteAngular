@@ -160,9 +160,11 @@ export interface Arranged {
   readonly rows: readonly SpeciesCounts[];
   /** The tree over those rows, or null when it cannot be drawn over them. */
   readonly tree: Cladogram | null;
+  /** The species set apart from the rows and the tree, or null: none was, or the file has none. */
+  readonly apart: SpeciesCounts | null;
 }
 
-/** The species the others' reactions are inferred from: the charts' first row, and the reference. */
+/** The species the others' reactions are inferred from: the reference. */
 export const REFERENCE_SPECIES = 'Homo sapiens';
 
 /**
@@ -171,29 +173,42 @@ export const REFERENCE_SPECIES = 'Homo sapiens';
  * the file's own order and no tree. Species the tree names but the file does
  * not are pruned away, so the tree has a row for every tip. The tree is
  * ladderized, then rotated so human comes first: the reference on top.
+ *
+ * With `apart` (the inferred-events chart, which states human's figures above
+ * it), that species is taken out of the rows, and its tip out of the tree, as
+ * if the file did not name it; its row is returned on its own.
  */
-export function arrangeSpecies(rows: readonly SpeciesCounts[], tree: NewickNode | null): Arranged {
+export function arrangeSpecies(
+  all: readonly SpeciesCounts[],
+  tree: NewickNode | null,
+  apart?: string
+): Arranged {
+  const set = all.find((row) => row.species === apart) ?? null;
+  const rows = set ? all.filter((row) => row !== set) : all;
   const species = new Set(rows.map((row) => row.species));
   const pruned = tree ? pruneTo(tree, species) : null;
-  if (!pruned) return { rows, tree: null };
+  if (!pruned) return { rows, tree: null, apart: set };
   const ordered = rotateFirst(ladderize(pruned), REFERENCE_SPECIES);
   const order = tipNames(ordered);
   if (order.length !== species.size || new Set(order).size !== order.length) {
-    return { rows, tree: null };
+    return { rows, tree: null, apart: set };
   }
   const byName = new Map(rows.map((row) => [row.species, row]));
   const sorted = order.map((name) => byName.get(name)).filter((row) => row !== undefined);
-  if (sorted.length !== rows.length) return { rows, tree: null };
-  return { rows: sorted, tree: layoutCladogram(ordered, order) };
+  if (sorted.length !== rows.length) return { rows, tree: null, apart: set };
+  return { rows: sorted, tree: layoutCladogram(ordered, order), apart: set };
 }
 
 /**
- * Each species' reactions as a percentage of the most any species has -- in
- * practice human, the species the others' are inferred from. The R script's
- * `pct_rxns = 100 * REACTIONS / max(REACTIONS)`.
+ * Each species' reactions as a percentage of the most any species has (human,
+ * the species the others' are inferred from, on the statistics page). The R script's
+ * `pct_rxns = 100 * REACTIONS / max(REACTIONS)`. `most` is given when the
+ * rows leave out the species that has it.
  */
-export function percentOfMostReactions(rows: readonly SpeciesCounts[]): number[] {
-  const most = Math.max(0, ...rows.map((row) => row.reactions));
+export function percentOfMostReactions(
+  rows: readonly SpeciesCounts[],
+  most = Math.max(0, ...rows.map((row) => row.reactions))
+): number[] {
   return rows.map((row) => (most ? (100 * row.reactions) / most : 0));
 }
 
@@ -327,8 +342,8 @@ export function percentOfEligible(
 /**
  * The fewest and the most eligible human reactions across the report's
  * species: one number in release 99's report, where every line gives the
- * same, but each line's own is read, should they ever differ. Human's bar is
- * marked at the most. Undefined without a report.
+ * same, but each line's own is read, should they ever differ. Undefined
+ * without a report.
  */
 export function eligibleRange(
   report: InferenceReport | null

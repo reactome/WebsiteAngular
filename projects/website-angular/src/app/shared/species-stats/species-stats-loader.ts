@@ -75,15 +75,20 @@ async function loadTree(http: HttpClient, folder: string): Promise<NewickNode | 
 
 /**
  * A release's species statistics, ordered and with their tree, from its folder
- * on the download site (`<base>/<release>/stats`). A failure to get the
+ * on the download site (`<base>/<release>/stats`), with the species `apart`,
+ * if named, set apart from the rest (`arrangeSpecies`). A failure to get the
  * statistics themselves rejects; the tree only ever falls back.
  */
-export async function loadSpeciesStats(http: HttpClient, folder: string): Promise<Arranged> {
+export async function loadSpeciesStats(
+  http: HttpClient,
+  folder: string,
+  apart?: string
+): Promise<Arranged> {
   const [counts, tree] = await Promise.all([
     loadSpeciesCounts(http, folder),
     loadTree(http, folder),
   ]);
-  return arrangeSpecies(counts, tree);
+  return arrangeSpecies(counts, tree, apart);
 }
 
 /**

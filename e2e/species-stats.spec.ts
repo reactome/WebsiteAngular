@@ -33,7 +33,13 @@ const DRAWN = [
   ...RECORDED.filter(([species]) => species !== 'Homo sapiens'),
 ];
 
+/** The inferred-events page's rows: human is stated above the chart, not drawn in it. */
+const INFERRED = 14;
+
 const stats = (page: Page) => page.locator('app-page reactome-species-stats');
+
+/** The inferred-events page's summary of human, the reference: each figure's words and number. */
+const reference = (page: Page) => stats(page).locator('.reference');
 
 /** Nothing in the component is wider than its box: no sideways scroll inside it. */
 async function expectNothingScrolls(page: Page) {
@@ -130,9 +136,10 @@ test.describe('the statistics page', () => {
 
       test('fits the inferred-events chart with nothing scrolling sideways', async ({ page }) => {
         await page.goto('/documentation/inferred-events');
-        await expect(stats(page).locator('.species-table tbody tr')).toHaveCount(15, {
+        await expect(stats(page).locator('.species-table tbody tr')).toHaveCount(INFERRED, {
           timeout: LOAD,
         });
+        await expect(reference(page)).toBeVisible();
         await expectNoOverflow(page);
         await expectNothingScrolls(page);
       });
@@ -191,26 +198,46 @@ test.describe('the statistics page', () => {
 });
 
 test.describe('the inferred-events page', () => {
-  test('puts human first, as the reference, in the chart and the table', async ({ page }) => {
+  // Human was the first row of the chart, the tree and the table, each with
+  // figures of its own kind; it is stated above the chart now (18 Dec 2026),
+  // and every row shows the same sort of thing.
+  test('states human above the chart, and leaves it out of the chart, the tree and the table', async ({
+    page,
+  }) => {
     await page.goto('/documentation/inferred-events');
     const rows = stats(page).locator('.species-table tbody th');
-    await expect(rows).toHaveCount(15, { timeout: LOAD });
-    await expect(rows).toHaveText(DRAWN.map(([species]) => species ?? ''));
-    await expect(stats(page).locator('.chart .row').first()).toHaveClass(/human/);
+    await expect(rows).toHaveCount(INFERRED, { timeout: LOAD });
+    expect(RECORDED.filter(([species]) => species !== 'Homo sapiens')).toHaveLength(INFERRED);
+    await expect(rows).not.toContainText(['Homo sapiens']);
+    const chart = stats(page).locator('.chart');
+    await expect(chart.locator('.row')).toHaveCount(INFERRED);
+    await expect(chart.locator('.row .name .full')).toHaveText(await rows.allInnerTexts());
+    await expect(chart).not.toContainText('sapiens');
+    // The tree's tips are the rows: no line reaches below the last.
+    const bottom = await stats(page)
+      .locator('svg.tree line')
+      .evaluateAll((lines) => Math.max(...lines.map((line) => Number(line.getAttribute('y2')))));
+    expect(bottom).toBe(INFERRED - 1);
+    await expect(reference(page)).toContainText('Homo sapiens, the reference');
+    await expect(reference(page).locator('dt')).toHaveText(['All human reactions']);
+    await expect(reference(page).locator('dd')).toHaveText(['16,503']);
     // The older file has no inferred/curated counts: today's chart, and the
     // inference report is never asked for.
     await expect(stats(page).locator('.explanation')).toHaveCount(0);
   });
   test('draws each species’ reactions as a percentage of human reactions', async ({ page }) => {
     await page.goto('/documentation/inferred-events');
-    const chart = stats(page).getByRole('img', { name: /percentage of human reactions/i });
+    const chart = stats(page).getByRole('img', {
+      name: /percentage of human reactions inferred for each of 14 species other than human/i,
+    });
     await expect(chart).toBeVisible({ timeout: LOAD });
-    await expect(chart.locator('.row')).toHaveCount(15);
-    // 100 × reactions ÷ the most (human's 16,503), as the R chart's pct_rxns.
+    await expect(chart.locator('.row')).toHaveCount(INFERRED);
+    // 100 × reactions ÷ the most (human's 16,503, though human is not a row),
+    // as the R chart's pct_rxns.
     const human = Number(RECORDED.find(([species]) => species === 'Homo sapiens')?.[4]);
     const mouse = Number(RECORDED.find(([species]) => species === 'Mus musculus')?.[4]);
     const rows = stats(page).locator('.species-table tbody tr');
-    await expect(rows.filter({ hasText: 'Homo sapiens' })).toContainText('100.0%');
+    await expect(rows.filter({ hasText: 'Homo sapiens' })).toHaveCount(0);
     await expect(rows.filter({ hasText: 'Mus musculus' })).toContainText(
       `${((100 * mouse) / human).toFixed(1)}%`
     );
@@ -222,13 +249,13 @@ test.describe('the inferred-events page', () => {
   test("names the table's highest and lowest species in its sentence", async ({ page }) => {
     await page.goto('/documentation/inferred-events');
     const rows = stats(page).locator('.species-table tbody tr');
-    await expect(rows).toHaveCount(15, { timeout: LOAD });
-    // The table as shown, human left out: species and percentage.
+    await expect(rows).toHaveCount(INFERRED, { timeout: LOAD });
+    // The table as shown: species and percentage.
     const shown = (await rows.all()).map(async (row) => ({
       species: (await row.locator('th').innerText()).trim(),
       percent: (await row.locator('td').nth(1).innerText()).trim(),
     }));
-    const others = (await Promise.all(shown)).filter(({ species }) => species !== 'Homo sapiens');
+    const others = await Promise.all(shown);
     const byPercent = [...others].sort((a, b) => parseFloat(b.percent) - parseFloat(a.percent));
     const [highest] = byPercent;
     const lowest = byPercent.at(-1);
@@ -291,15 +318,23 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
       name: /stacked bar chart: the reactions curated in each of 14 species other than human, followed by those inferred from human/i,
     });
     await expect(chart).toBeVisible({ timeout: LOAD });
-    await expect(chart).toHaveAccessibleName(/marked at the 11,170 of its reactions eligible/);
-    await expect(chart.locator('.row .stack')).toHaveCount(15);
-    await expect(chart.locator('.row.human .mark')).toHaveCount(1);
+    await expect(chart).toHaveAccessibleName(
+      /Beside each, the percentage of its eligible human reactions that were inferred/
+    );
+    await expect(chart.locator('.row .stack')).toHaveCount(INFERRED);
+    await expect(chart).not.toContainText('sapiens');
     await expect(stats(page).locator('.legend li')).toHaveText([
       'Curated in this species',
       'Inferred from human',
-      'Homo sapiens: all its reactions (the reference)',
-      'Human reactions eligible for inference',
     ]);
+    // Human, above the chart: all its reactions, those eligible for inference,
+    // and those inferred, from other species.
+    await expect(reference(page).locator('dt')).toHaveText([
+      'All human reactions',
+      'Eligible for inference',
+      'Inferred from other species',
+    ]);
+    await expect(reference(page).locator('dd')).toHaveText(['16,503', '11,170', '2,477']);
 
     const table = stats(page).locator('.species-table');
     await expect(table.locator('thead th')).toHaveText([
@@ -309,15 +344,14 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
       '% of eligible human reactions inferred',
     ]);
     const rows = table.locator('tbody tr');
-    await expect(rows.first()).toContainText('Homo sapiens');
-    await expect(rows.first()).toContainText('16,503 reactions · 11,170 eligible for inference');
-    await expect(rows.first().locator('td')).toHaveText([
-      '2,477 from other species',
-      '13,710',
-      'Reference',
-    ]);
+    await expect(rows).toHaveCount(INFERRED);
+    await expect(rows.filter({ hasText: 'Homo sapiens' })).toHaveCount(0);
     // 8,939 ÷ mouse's own 11,170 eligible; a species the report does not name has none.
-    await expect(rows.nth(1).locator('td')).toHaveText(['8,939', '0', '80.0%']);
+    await expect(rows.filter({ hasText: 'Mus musculus' }).locator('td')).toHaveText([
+      '8,939',
+      '0',
+      '80.0%',
+    ]);
     await expect(rows.filter({ hasText: 'Gallus gallus' }).locator('td')).toHaveText([
       '7,201',
       '153',
@@ -326,6 +360,9 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
     await expect(stats(page).locator('.explanation li')).toHaveCount(3);
     await expect(stats(page).locator('.explanation')).toContainText(
       '11,170 in release 98, from the release'
+    );
+    await expect(stats(page).locator('.explanation')).toContainText(
+      'so it is not a row of the chart or the table: its figures are above the chart'
     );
     // The sentence above counts the same way, over the species the report names.
     await expect(page.locator('app-page reactome-species-range')).toHaveText(
@@ -341,9 +378,8 @@ test.describe('the inferred-events page, with inferred and curated counts', () =
       ['Species', 'Inferred from human', 'Curated in this species'],
       { timeout: LOAD }
     );
-    await expect(table.locator('tbody tr').first()).toContainText('16,503 reactions');
-    await expect(table.locator('tbody tr').first()).not.toContainText('eligible');
-    await expect(stats(page).locator('.chart .mark')).toHaveCount(0);
+    await expect(reference(page).locator('dd')).toHaveText(['16,503', '2,477']);
+    await expect(reference(page)).not.toContainText('eligible');
     await expect(stats(page).locator('.explanation li')).toHaveCount(2);
     await expect(stats(page).locator('.explanation')).not.toContainText('%');
     await expect(stats(page).getByRole('alert')).toHaveCount(0);

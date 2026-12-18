@@ -98,8 +98,25 @@ test.describe('Release currency', () => {
     const figure = page.getByRole('figure', { name: /human reactions inferred/i });
     const chart = figure.getByRole('img', { name: /bar chart/i });
     await expect(chart).toBeVisible({ timeout: 60_000 });
-    expect((await asked).url(), "the release's own statistics").toContain(`/${release}/stats/`);
-    await expect(chart.locator('.row'), 'a bar a species').toHaveCount(15);
+    const statsFile = await asked;
+    expect(statsFile.url(), "the release's own statistics").toContain(`/${release}/stats/`);
+    // A bar a species the file names, human aside: its figures are stated
+    // above the chart, not drawn as a row of it.
+    const file = (await (await statsFile.response())?.text()) ?? '';
+    // The species column by its heading, as the page's parser finds it.
+    const [heading = '', ...lines] = file.split(/\r?\n/);
+    const column = heading.split('\t').findIndex((name) => name.trim().toUpperCase() === 'SPECIES');
+    expect(column, 'the statistics file has a SPECIES column').toBeGreaterThanOrEqual(0);
+    const species = lines.map((line) => line.split('\t')[column]?.trim()).filter((name) => name);
+    expect(species, 'the statistics file names human').toContain('Homo sapiens');
+    await expect(chart.locator('.row'), 'a bar a species but human').toHaveCount(
+      species.length - 1
+    );
+    await expect(chart).not.toContainText('Homo sapiens');
+    const human = figure.locator('.reference');
+    await expect(human).toContainText('Homo sapiens, the reference');
+    await expect(human.locator('dt').first()).toHaveText('All human reactions');
+    await expect(human.locator('dd').first()).toHaveText(/^\d{1,3}(,\d{3})*$/);
   });
 
   test('the news page lists releases and the latest item opens', async ({ page }) => {

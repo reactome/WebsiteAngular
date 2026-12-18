@@ -172,6 +172,14 @@ sees has changed. Everything below waits for the release.
       tree is the generator's topology-only one. Unit tests for the report
       reader, the rotation and the columns; `e2e/species-stats.spec.ts` with
       fixture files. (#1400)
+- [x] T037 [US1] [after] Human out of the inferred-events chart, as the user
+      decided (18 Dec 2026): its figures (all human reactions, those eligible
+      for inference, those inferred from other species) stated above the
+      chart, and the chart, the tree (human's tip pruned) and the table a row
+      for each other species, every row showing the same things, on a scale of
+      the largest of them. The statistics page keeps human's row. Unit tests
+      for setting a species apart; `e2e/species-stats.spec.ts`, and the
+      release check counts the release file's species but human. (#1477)
 
 ## Phase 4: User Story 2 - A shared or searched-for page shows what it is (Priority: P2)
 
