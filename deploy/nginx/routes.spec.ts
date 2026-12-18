@@ -993,22 +993,62 @@ describe("the analysis gateway's identifier counts", () => {
  * The reader's address, as the services behind nginx are told it: one
  * address, the one nginx's real-IP module settled on ($remote_addr: from
  * Cloudflare's header for a request from Cloudflare, else the connection's,
- * or the front door's header on the candidate). Not
- * `$proxy_add_x_forwarded_for`, which is X-Forwarded-For as the request sent
- * it with that address appended: a list whose first entry anyone can choose,
- * where the content service's search report and Java's read one address.
+ * or the front door's header on the candidate), in every header a service
+ * reads it from. Not `$proxy_add_x_forwarded_for`, which is X-Forwarded-For
+ * as the request sent it with that address appended: a list whose first
+ * entry anyone can choose, where the content service's search report and
+ * Java's read one address. Nor CF-Connecting-IP as a request sent it, which
+ * a request reaching the origin directly chooses. Every location that
+ * proxies includes upstream-proxy.conf, which sets them, but for the few
+ * below that keep the reader from a third party or set their own.
  * deploy/nginx/test-config.sh sends a request through each image to see it.
  */
 describe("the reader's address upstream", () => {
+  /** A file's text without comments or quoted strings, whose braces are not blocks. */
+  const plain = (text: string) => text.replace(/#.*$/gm, '').replace(/"[^"\n]*"/g, '""');
   const files = readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
     .filter((file) => /\.conf$/.test(file))
-    // Comments aside: they may name what is not done.
-    .map(
-      (file) =>
-        [file, readFileSync(join(__dirname, file), 'utf8').replace(/^\s*#.*$/gm, '')] as const
-    );
+    .map((file) => [file, plain(readFileSync(join(__dirname, file), 'utf8'))] as const);
+  const ADDRESS_HEADERS = ['X-Forwarded-For', 'X-Real-IP', 'CF-Connecting-IP'];
 
-  it('reads every configuration, the site-local examples included', () => {
+  /** Each block (or file, outside any) that has a proxy_pass, by its file and target. */
+  const proxying = files.flatMap(([file, text]) => {
+    const found: { file: string; target: string; body: string }[] = [];
+    const open: number[] = [];
+    for (let at = 0; at < text.length; at++) {
+      if (text[at] === '{') open.push(at);
+      else if (text[at] === '}') {
+        const from = open.pop() ?? 0;
+        // The innermost block: anything nested was cut out as it closed.
+        const body = text.slice(from, at + 1);
+        const target = /(?:^|[\s;{])proxy_pass\s+([^;\s]+);/.exec(body)?.[1];
+        if (target !== undefined) found.push({ file, target, body });
+        text = text.slice(0, from) + ' '.repeat(at + 1 - from) + text.slice(at + 1);
+      }
+    }
+    const target = /(?:^|[\s;{])proxy_pass\s+([^;\s]+);/.exec(text)?.[1];
+    if (target !== undefined) found.push({ file, target, body: text });
+    return found;
+  });
+  const includesProxy = (body: string) =>
+    /include\s+\/etc\/nginx\/common\/(upstream|content-node)-proxy\.conf;/.test(body);
+  const sets = (body: string, header: string) =>
+    [...body.matchAll(new RegExp(`proxy_set_header\\s+${header}\\s+([^;\\s]+);`, 'gi'))].map(
+      (m) => m[1]
+    );
+  /** Where upstream-proxy.conf is not included, and what each does instead. */
+  const OWN_HEADERS: Record<string, (body: string) => boolean> = {
+    // ReactomeGSA's server, a third party: the reader's address not sent.
+    'common/routes.conf https://$gsa_upstream': (body) =>
+      ADDRESS_HEADERS.every((header) => sets(body, header).join() === '""'),
+    // The download site: no request header of the reader's at all.
+    'common/download-proxy.conf https://download_site': (body) =>
+      /proxy_pass_request_headers\s+off;/.test(body),
+    // dev's front door: the reader alone, for dev's nginx to believe.
+    'dev.conf https://candidate': (body) => sets(body, 'X-Forwarded-For').join() === '$remote_addr',
+  };
+
+  it('reads every configuration and every proxying block', () => {
     expect(files.map(([file]) => file)).toEqual(
       expect.arrayContaining([
         'production.conf',
@@ -1017,6 +1057,17 @@ describe("the reader's address upstream", () => {
         'site-local-examples/production/chat-personal.conf',
       ])
     );
+    expect(proxying.length).toBeGreaterThan(20);
+  });
+
+  it('sets the address headers wherever a location proxies', () => {
+    for (const { file, target, body } of proxying) {
+      const key = `${file} ${target}`;
+      const own = OWN_HEADERS[key];
+      expect([key, own ? own(body) : includesProxy(body)]).toEqual([key, true]);
+    }
+    const listed = new Set(proxying.map(({ file, target }) => `${file} ${target}`));
+    for (const key of Object.keys(OWN_HEADERS)) expect([key, listed.has(key)]).toEqual([key, true]);
   });
 
   it('is never passed on as a list', () => {
@@ -1025,14 +1076,20 @@ describe("the reader's address upstream", () => {
     }
   });
 
-  it('is $remote_addr wherever X-Forwarded-For is set', () => {
-    const set = files.flatMap(([file, text]) =>
-      [...text.matchAll(/^\s*proxy_set_header\s+X-Forwarded-For\s+(\S+?);/gim)].map((m) => [
-        file,
-        m[1],
-      ])
-    );
-    expect(set).toContainEqual(['common/upstream-proxy.conf', '$remote_addr']);
-    for (const [file, value] of set) expect([file, value]).toEqual([file, '$remote_addr']);
+  it('is $remote_addr, or nothing, wherever an address header is set', () => {
+    const proxy = files.find(([file]) => file === 'common/upstream-proxy.conf')?.[1] ?? '';
+    for (const header of ADDRESS_HEADERS)
+      expect([header, sets(proxy, header)]).toEqual([header, ['$remote_addr']]);
+    for (const [file, text] of files) {
+      for (const header of ADDRESS_HEADERS) {
+        for (const value of sets(text, header)) {
+          expect([file, header, ['$remote_addr', '""'].includes(value)]).toEqual([
+            file,
+            header,
+            true,
+          ]);
+        }
+      }
+    }
   });
 });

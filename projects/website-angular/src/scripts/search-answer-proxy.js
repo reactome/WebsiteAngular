@@ -254,9 +254,10 @@ function clientKey(req) {
   // nginx's X-Real-IP, and only when nginx is the one asking (loopback): it
   // overwrites the header with $remote_addr, which its real-IP module takes
   // from CF-Connecting-IP only for a request that came from Cloudflare.
-  // CF-Connecting-IP and X-Forwarded-For themselves are passed through as the
-  // caller sent them, so trusting them let a caller that reached the origin
-  // directly name a new address every time and never be limited.
+  // nginx now sets X-Forwarded-For and CF-Connecting-IP to that address too
+  // (common/upstream-proxy.conf), but this reads X-Real-IP alone and only
+  // from a trusted peer: a caller reaching this server some other way could
+  // name a new address in any of them every time and never be limited.
   //
   // nginx is loopback when both run on the host, as on beta. Where it is not
   // -- serve-prod in the compose `app` container sees it at the Docker
