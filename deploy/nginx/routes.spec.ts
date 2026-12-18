@@ -988,3 +988,51 @@ describe("the analysis gateway's identifier counts", () => {
     });
   }
 });
+
+/**
+ * The reader's address, as the services behind nginx are told it: one
+ * address, the one nginx's real-IP module settled on ($remote_addr: from
+ * Cloudflare's header for a request from Cloudflare, else the connection's,
+ * or the front door's header on the candidate). Not
+ * `$proxy_add_x_forwarded_for`, which is X-Forwarded-For as the request sent
+ * it with that address appended: a list whose first entry anyone can choose,
+ * where the content service's search report and Java's read one address.
+ * deploy/nginx/test-config.sh sends a request through each image to see it.
+ */
+describe("the reader's address upstream", () => {
+  const files = readdirSync(__dirname, { recursive: true, encoding: 'utf8' })
+    .filter((file) => /\.conf$/.test(file))
+    // Comments aside: they may name what is not done.
+    .map(
+      (file) =>
+        [file, readFileSync(join(__dirname, file), 'utf8').replace(/^\s*#.*$/gm, '')] as const
+    );
+
+  it('reads every configuration, the site-local examples included', () => {
+    expect(files.map(([file]) => file)).toEqual(
+      expect.arrayContaining([
+        'production.conf',
+        'candidate.conf',
+        'common/upstream-proxy.conf',
+        'site-local-examples/production/chat-personal.conf',
+      ])
+    );
+  });
+
+  it('is never passed on as a list', () => {
+    for (const [file, text] of files) {
+      expect([file, text.match(/\$proxy_add_x_forwarded_for/g)]).toEqual([file, null]);
+    }
+  });
+
+  it('is $remote_addr wherever X-Forwarded-For is set', () => {
+    const set = files.flatMap(([file, text]) =>
+      [...text.matchAll(/^\s*proxy_set_header\s+X-Forwarded-For\s+(\S+?);/gim)].map((m) => [
+        file,
+        m[1],
+      ])
+    );
+    expect(set).toContainEqual(['common/upstream-proxy.conf', '$remote_addr']);
+    for (const [file, value] of set) expect([file, value]).toEqual([file, '$remote_addr']);
+  });
+});
