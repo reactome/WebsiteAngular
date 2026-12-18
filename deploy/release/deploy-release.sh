@@ -38,6 +38,10 @@ readonly SAFE_PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 readonly ROOT_UID=0
 export PATH="$SAFE_PATH" LC_ALL=C
 unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
+# Nor what compose reads before a project's .env, which the caller's environment would
+# otherwise override: which .env and compose files, which profiles, and the credentials
+# file content-node is given (search_settings checks the one the .env names).
+unset CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -799,6 +803,14 @@ step_stage() {
   for name in "$checkout" "$releases" "$envfile"; do
     [[ $name/ != */../* ]] || fail 'CHECKOUT, RELEASES_DIR and CONTENT_NODE_ENV_FILE are absolute paths'
   done
+  # The serving checkout's compose settings, read for the release's own .env below and,
+  # first, for the credentials file content-node is given (search_settings). The checkout
+  # may be reached through links (it is CHECKOUT's target): its folder and its .env
+  # themselves are checked; the folders above it are the operator's (§5). Root's alone,
+  # as the checkout is (README §5): compose, run as root, does what these say (which
+  # files, which builds), so another account's word must not reach it.
+  root_folder "$checkout/." 'the checkout'
+  root_file "$checkout/.env" "the checkout's .env"
   search_settings
   read_owners
   root_folder "$releases" RELEASES_DIR
@@ -818,14 +830,9 @@ step_stage() {
   disk_check
 
   make_tree
-  # The serving checkout's compose settings and override, the release's own values in
-  # its .env: so compose in the tree pulls and builds what the switch will run.
-  # The checkout may be reached through links (it is CHECKOUT's target): its folder and
-  # these files themselves are checked; the folders above it are the operator's (§5).
-  # Root's alone, as the checkout is (README §5): compose, run as root, does what these
-  # say (which files, which builds), so another account's word must not reach it.
-  root_folder "$checkout/." 'the checkout'
-  root_file "$checkout/.env" "the checkout's .env"
+  # The serving checkout's .env (checked above) and override, the release's own values
+  # in its .env: so compose in the tree pulls and builds what the switch will run. The
+  # override is root's alone too, and not a link.
   release_env "$checkout/.env" "$tree/.env" || fail "cannot write the release's .env"
   rm -f -- "$tree/docker-compose.override.yml"
   if [ -e "$checkout/docker-compose.override.yml" ] || [ -L "$checkout/docker-compose.override.yml" ]; then
@@ -950,8 +957,11 @@ env_file_has() {
 # file (its owner is content-node's account, mode 0600: README §1) once, at most 1 MiB
 # and 5 s, so that a FIFO or a device named there cannot hold the deploy lock.
 search_settings() {
-  local envtext
-  [ "$(env_value "$checkout/.env" CONTENT_NODE_ENV_FILE)" = "$envfile" ] ||
+  local envtext lines
+  # One line for it, as COMPOSE_FILE has (read_compose_files): compose takes the last of
+  # several, in forms env_value does not read.
+  lines="$(grep -cE '^[[:space:]]*(export[[:space:]]+)?CONTENT_NODE_ENV_FILE[[:space:]]*[=:]' -- "$checkout/.env" 2>/dev/null || true)"
+  [ "$lines" = 1 ] && [ "$(env_value "$checkout/.env" CONTENT_NODE_ENV_FILE)" = "$envfile" ] ||
     fail "the serving .env does not name the settings' CONTENT_NODE_ENV_FILE: content-node would be given another credentials file than the one checked"
   [ -f "$envfile" ] && [ -r "$envfile" ] || fail 'CONTENT_NODE_ENV_FILE names no file root can read'
   envtext="$(timeout 5 head -c 1048576 -- "$envfile" 2>/dev/null)" ||

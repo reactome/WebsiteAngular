@@ -3353,6 +3353,55 @@ describe("content-node's search (T083)", () => {
     expect(Date.now() - started).toBeLessThan(4000);
   });
 
+  it("reads the serving .env for the credentials file only once it is checked root's alone", () => {
+    serveOld({ stage: false });
+    writeFileSync(
+      join(oldTree, '.env'),
+      OLD_ENV.replace(
+        /^CONTENT_NODE_ENV_FILE=.*$/m,
+        'CONTENT_NODE_ENV_FILE=/elsewhere/content-node.env'
+      )
+    );
+    chmodSync(join(oldTree, '.env'), 0o666);
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    try {
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain("the checkout's .env is not root's");
+      expect(stdout).not.toContain('CONTENT_NODE_ENV_FILE');
+    } finally {
+      chmodSync(join(oldTree, '.env'), 0o644);
+    }
+  });
+
+  it('gives up reading a credentials file that never answers, after 5 s', () => {
+    serveOld({ stage: false });
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    // head, for the script's one read of the file, hangs (a mount that stopped
+    // answering, say); every other head is head.
+    const head = join(bin, 'head');
+    writeFileSync(
+      head,
+      '#!/bin/bash\ncase "$*" in *1048576*) exec /bin/sleep 30 ;; esac\nexec env PATH=/usr/bin:/bin head "$@"\n',
+      { mode: 0o755 }
+    );
+    try {
+      const started = Date.now();
+      const { status, stdout } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(
+        'stage 99: failed: cannot read the credentials file (CONTENT_NODE_ENV_FILE)\n'
+      );
+      expect(Date.now() - started).toBeLessThan(20_000);
+    } finally {
+      rmSync(head, { force: true });
+    }
+  }, 60_000);
+
   // compose mounts content-node the credentials file the serving .env names: the one
   // checked must be that one.
   for (const [how, env] of [
@@ -3366,6 +3415,11 @@ describe("content-node's search (T083)", () => {
     [
       'names none (compose would mount its default)',
       OLD_ENV.replace(/^CONTENT_NODE_ENV_FILE=.*\n/m, ''),
+    ],
+    // compose takes the last line, in a form env_value does not read.
+    [
+      'sets it twice, in two forms',
+      `${OLD_ENV}CONTENT_NODE_ENV_FILE = /elsewhere/content-node.env\n`,
     ],
   ] as const) {
     it(`refuses at stage when the serving .env ${how}, pulling nothing`, () => {

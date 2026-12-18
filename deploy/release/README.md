@@ -225,7 +225,7 @@ Without them content-node answers its health but every search with a 500, which 
 the smoke tests after a switch would find. The file is read once (at most 1 MiB, within
 5 s; a regular file, never a FIFO or device) and parsed as content-node parses it, and
 the keys missing are named, never a value. The serving `.env` must name the same file in
-its own `CONTENT_NODE_ENV_FILE` (else exit 1): compose mounts content-node the file the
+its own `CONTENT_NODE_ENV_FILE`, on one line (else exit 1): compose mounts content-node the file the
 `.env` names, for the switch's `up` and for any run after it, so a different one would
 leave the check reading another file than content-node's. `switch` checks the same,
 before anything moves; `rollback` does not, so the way back never depends on it.
