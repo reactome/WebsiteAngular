@@ -221,14 +221,14 @@ longer has anything of its own to do. Then the whole cache was purged and
 standard URL asked again is a `HIT`; with `?utm_source=x` it is `BYPASS`
 (`no-store`), and so is a search.
 
-**No Smart Tiered Cache.** It is not available on the account's plan (research
-R9 had read it as on Free), so there is no upper tier for the data centres to
-share. A warm-up therefore fills only the data centres the warming machine's
-requests reach, and a second pass from the same machine came back mostly
-`MISS`: the warm-up does not leave every reader's data centre full, and the
-"second pass is HIT" check of T031 (SC-005 as the tasks wrote it) is not met.
-What holds is per data centre: once one has stored a standard answer, later
-requests through it are `HIT` until the next purge. The warm-up still matters
+**The second pass.** A second pass of the warm-up from the same machine came
+back mostly `MISS`, so T031's "second pass is HIT" is not met yet, and the
+cause is not established. Smart Tiered Cache was not found in the dashboard
+on the day; Cloudflare's documentation lists it (Smart Topology, now under
+Smart Shield) on every plan, so it is to be looked for again (T032). Its
+absence alone would not explain the misses: a second pass through the same
+data centre should find what the first stored. Which data centre answered
+each pass (the end of `cf-ray`) was not recorded; T032 records it. The warm-up still matters
 on release day, for the readers nearest the machine that runs it, and as the
 check that every answer it asks for is labelled cacheable.
 
@@ -257,5 +257,5 @@ check that every answer it asks for is labelled cacheable.
    site rebuild); release day: purge, then `warm.ts` (#534).
 4. **Cloudflare**: the rate-limiting rule first (no origin change needed), then
    URL normalization, incoming and to origin (#527), then ~~the Cache Rule once
-   the origin emits headers~~ (on at the release of 18 Dec 2026; no Smart
-   Tiered Cache on the account's plan, above).
+   the origin emits headers~~ (on at the release of 18 Dec 2026; Smart
+   Tiered Cache and the second pass, above).
