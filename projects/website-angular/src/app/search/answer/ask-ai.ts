@@ -59,7 +59,7 @@ export function askAiAction(text: string, origin: string): AskAiAction | null {
 
 /**
  * Whether a deployment shows the sparkle: only where it offers the answer, the
- * same switch the answer panel uses. Absent means off, as on the public site.
+ * same switch the answer panel uses. Absent means off.
  */
 export function offersAskAi(profile: Pick<SiteProfile, 'searchAnswerEndpoint'>): boolean {
   return !!profile.searchAnswerEndpoint;

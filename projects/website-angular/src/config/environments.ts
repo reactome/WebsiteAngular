@@ -186,8 +186,9 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
     // As the build-time row was, each on purpose:
     // - the public Google property, and only here (environments.spec.ts);
     // - the React-to-Me answer, analysis summary and chat handoff, as on beta
-    //   (18 Dec 2026): each route answers 503 and its panel renders nothing
-    //   where the server holds no signing key, so naming them is safe;
+    //   (18 Dec 2026). The server's settings file must name its own chat
+    //   (ANSWER_UPSTREAM, SUMMARY_UPSTREAM, HANDOFF_UPSTREAM: unset, they name
+    //   beta's; deploy/release-server/README.md);
     // - no DeltaSignal: a per-deployment research feature, off unless a
     //   deployment asks for it;
     // - ReactomeGSA delivers to production's Analysis Service, the one this

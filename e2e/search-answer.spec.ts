@@ -12,8 +12,8 @@
  * would assert nothing about the panel without driving Cloudflare's widget.
  *
  * The panel is only offered by deployments whose profile carries
- * `searchAnswerEndpoint` -- `development` and `beta` today, not the public
- * site. `__APP_ENV` is the
+ * `searchAnswerEndpoint` -- every deployment's since 18 Dec 2026, the public
+ * site's included. `__APP_ENV` is the
  * documented runtime override for choosing a deployment without rebuilding, so
  * these tests select it rather than depending on which configuration the server
  * was built with.
