@@ -379,6 +379,42 @@ EOT
   return $failed
 }
 
+# reactome.org's own locations, from the site-local examples (specs/032
+# contracts/site-local-nginx.md): the login chat's path goes to the port its
+# example names, and the rest of /chat/ still to the repository's `chatbot`
+# upstream. Run for real, with no network: a stand-in for each chat on its
+# port answers with its name and the path it was sent.
+production_site_local() {
+  local image=$1
+  shift
+  local stub server failed=0 path want got
+  printf 'server {\n  listen 127.0.0.1:%s;\n  location / { return 200 "%s $request_uri"; }\n}\n' \
+    8000 chatbot 8001 personal >"$work/stub-chats.conf"
+  stub=$(docker run -d --network none -v "$work/stub-chats.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$stub")
+  server=$(docker run -d --network "container:$stub" "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve reactome.org:443:127.0.0.1 \
+      https://reactome.org/chat/ 2>/dev/null && break
+    sleep 0.2
+  done
+  while read -r path want; do
+    got=$(docker exec "$stub" curl -sk -m 5 --resolve reactome.org:443:127.0.0.1 "https://reactome.org$path")
+    if [ "$got" != "$want" ]; then
+      echo "$path: ${got:-nothing}, not $want"
+      failed=1
+    fi
+  done <<'EOT'
+/chat/personal/ personal /chat/personal/
+/chat/personal/api/x?y=1 personal /chat/personal/api/x?y=1
+/chat/guest/ chatbot /chat/guest/
+/chat/guest/user chatbot /chat/guest/user
+/chat/personally chatbot /chat/personally
+EOT
+  return $failed
+}
+
 # A renewal's challenge, answered from the folder certbot writes to (specs/032
 # T025): compose mounts CERTBOT_WEBROOT at /var/www/certbot, where every
 # configuration routes the challenge path. Without that mount the folder in the
@@ -869,6 +905,25 @@ for env in dev release production candidate; do
     fi
   fi
   if [ "$env" = production ]; then
+    # reactome.org's own locations (production.conf's site-local/production/),
+    # with every documented example in place, as for the release host above.
+    if docker run --rm --network host "${mounts[@]}" \
+      -v "$PWD/deploy/nginx/site-local-examples:/etc/nginx/site-local:ro" \
+      --entrypoint nginx "$image" -t 2>"$work/out"; then
+      echo "ok   $env with the site-local examples"
+      if production_site_local "$image" "${mounts[@]}" \
+        -v "$PWD/deploy/nginx/site-local-examples:/etc/nginx/site-local:ro" >"$work/out" 2>&1; then
+        echo "ok   $env: /chat/personal/ goes to the example's chat, the rest of /chat/ to the chatbot"
+      else
+        echo "FAIL $env: the site-local examples' locations"
+        sed 's/^/     /' "$work/out"
+        status=1
+      fi
+    else
+      echo "FAIL $env with the site-local examples"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
     if apache_logs "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
       echo "ok   $env: the server's log files, as Apache wrote them, and their rotation"
     else

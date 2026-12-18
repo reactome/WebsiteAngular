@@ -199,8 +199,11 @@ Then: ports 80 and 443 handed over atomically, with a one-command rollback, and
 
 `release.conf` includes a folder each server mounts at `/etc/nginx/site-local`
 (`NGINX_SITE_LOCAL`): its other host names, its build service's path, and the
-release `/download/current/` means there. `dev.conf` and `production.conf` read only
-that last one, `download-release.map`, from it (below). Empty in this repository and by default;
+release `/download/current/` means there. `production.conf` includes the same folder's
+`production/*.conf` inside reactome.org's server block, after the routes, for the server's
+own locations there (its login chat's path, say; `^~` prefixes, as on the release host).
+`dev.conf` reads only `download-release.map` from it (below), and `production.conf` that
+and `production/`. Empty in this repository and by default;
 examples in [`site-local-examples/`](site-local-examples), loaded and run by
 `test-config.sh`; the contract in `specs/032-release-server/contracts/site-local-nginx.md`,
 and how a server uses it in [`deploy/release-server`](../release-server/README.md).

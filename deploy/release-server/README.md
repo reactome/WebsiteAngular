@@ -321,9 +321,8 @@ answer, summary and chat handoff, so the file names production's own chat in
 `ANSWER_UPSTREAM`, `SUMMARY_UPSTREAM` and `HANDOFF_UPSTREAM`: unset, they name beta's), `CALLER_TOKEN_KEY_FILE`, `LETSENCRYPT_DIR`,
 `CERTBOT_WEBROOT`, and the render settings.
 
-**The site-local folder** (`NGINX_SITE_LOCAL`) holds one file on production, and no
-configuration: `download-release.map`, the one line naming the release
-`/download/current/` is:
+**The site-local folder** (`NGINX_SITE_LOCAL`) holds, on production,
+`download-release.map`, the one line naming the release `/download/current/` is:
 
 ```
 reactome.org <NN>;
@@ -340,7 +339,12 @@ saying so, and the numbered
 paths still work. It moves with the graph: `next-release.sh switch` names the release it
 switched to and reloads nginx, and `rollback` the release it went back to (deploy/nginx's
 README, `/download/`), reading the folder from `.env`. `production.conf` includes nothing
-else from the folder but the log files below.
+else from the folder but the log files below and `production/*.conf`, the server's own
+locations on reactome.org: a login chat on a port of its own, say, copied from
+[`site-local-examples/production/chat-personal.conf`](../nginx/site-local-examples/production/chat-personal.conf)
+with its port filled in, takes `/chat/personal/` while the rest of `/chat/` stays with the
+guest chat. `^~` prefixes only, as on the release host
+([`contracts/site-local-nginx.md`](../../specs/032-release-server/contracts/site-local-nginx.md)).
 
 **Log files.** The old web server's logs are rotated at midnight, uploaded and analysed as
 it wrote them, so nginx writes the same files in the same formats (spec 032 T040;
