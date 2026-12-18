@@ -56,3 +56,35 @@ export function lineagesToJudge(
   if (stId === diagram.stId) return diagram.lineages;
   return own?.stId === stId ? own.lineages : undefined;
 }
+
+/**
+ * Which pathway's own ancestry to fetch, if any: the offered pathway's, when
+ * it is not the diagram's own and could ever be approved (a human pathway, as
+ * the approved list's are). None while no diagram is open or loaded: the
+ * answer could not be used then (review of 17 Dec 2026).
+ */
+export function ancestryToFetch(
+  offered: string | undefined,
+  diagram: string | undefined
+): string | undefined {
+  if (!offered || !diagram || offered === diagram || !offered.startsWith('R-HSA-'))
+    return undefined;
+  return offered;
+}
+
+/**
+ * The address of the offered pathway's model, if its own branch is approved;
+ * none while that is unknown.
+ */
+export function gocamCandidate(
+  downloadBase: string,
+  offered: string | undefined,
+  diagram:
+    | { readonly stId: string; readonly lineages: readonly (readonly string[])[] | undefined }
+    | undefined,
+  own: OwnLineages | undefined
+): string | undefined {
+  if (!offered || !diagram) return undefined;
+  const lineages = lineagesToJudge(offered, diagram, own);
+  return lineages && isApproved(lineages) ? gocamModelUrl(downloadBase, offered) : undefined;
+}

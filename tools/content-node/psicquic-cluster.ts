@@ -26,6 +26,10 @@
  *   case: two pairs that differ only in case are one pair only if they fall in
  *   one bucket. Keyed here by the exact text, so they are two; with the
  *   ontology's ids, case variants do not arise.
+ *
+ * Every "added once" and "found in both" is a lookup, not a scan of what is
+ * there (the review of 17 Dec 2026: one line of 6,000 publications took
+ * 0.45 s, a scan for each against all before it), in the order Java gives.
  */
 import { JavaHashMap } from './java-hashmap.ts';
 import type { Confidence, MitabInteraction, Xref } from './psicquic-mitab.ts';
@@ -92,11 +96,34 @@ function updateAccs(
   }
 }
 
+/**
+ * Each list's keys, made at the first `pushOnce` to it: every later addition
+ * to a list goes through pushOnce, so its keys stay its items'.
+ */
+const listKeys = new WeakMap<unknown[], Set<string>>();
+
+/** `item` pushed onto `list` unless an item of the same key is there: Java's contains, then add. */
+function pushOnce<T>(list: T[], item: T, key: (item: T) => string) {
+  let keys = listKeys.get(list);
+  if (!keys) {
+    keys = new Set(list.map(key));
+    listKeys.set(list, keys);
+  }
+  const itemKey = key(item);
+  if (keys.has(itemKey)) return;
+  keys.add(itemKey);
+  list.push(item);
+}
+
+const itself = (text: string) => text;
+const xrefKey = (x: Xref) => JSON.stringify([x.database, x.identifier]);
+const confidenceKey = (c: Confidence) => JSON.stringify([c.type, c.value]);
+
 /** Binary2Encore.updateOtherAccMap: kept once per database, in arrival order. */
 function updateOther(other: JavaHashMap<string, string[]>, source: string, acc: string) {
   const list = other.get(source);
   if (!list) other.set(source, [acc]);
-  else if (!list.includes(acc)) list.push(acc);
+  else pushOnce(list, acc, itself);
 }
 
 /** Binary2Encore.getInteractorAccs: a side's accessions and its other identifiers. */
@@ -147,18 +174,41 @@ function addToList(map: JavaHashMap<string, string[]>, key: string | null, value
   if (key === null || value === null) return;
   const list = map.get(key);
   if (!list) map.set(key, [value]);
-  else if (!list.includes(value)) list.push(value);
+  else pushOnce(list, value, itself);
 }
 
 function addPublications(target: Xref[], publications: Xref[]) {
-  for (const p of publications)
-    if (!target.some((t) => t.database === p.database && t.identifier === p.identifier))
-      target.push(p);
+  for (const p of publications) pushOnce(target, p, xrefKey);
 }
 
 function addConfidences(target: Confidence[], confidences: Confidence[]) {
-  for (const c of confidences)
-    if (!target.some((t) => t.type === c.type && t.value === c.value)) target.push(c);
+  for (const c of confidences) pushOnce(target, c, confidenceKey);
+}
+
+/** Whether ascending `ids` holds `id`: by halves. */
+function holds(ids: number[], id: number): boolean {
+  let low = 0;
+  let high = ids.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    const at = ids[middle] ?? 0;
+    if (at === id) return true;
+    if (at < id) low = middle + 1;
+    else high = middle - 1;
+  }
+  return false;
+}
+
+/**
+ * The first of `a`'s cluster ids also in `b`, or 0. A key's ids are added
+ * in the order the clusters are made, so both lists ascend, and the first
+ * of `a`'s in `b` is the least in both: found from the shorter list, each
+ * looked for in the longer by halves.
+ */
+function firstShared(a: number[], b: number[]): number {
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  for (const id of shorter) if (holds(longer, id)) return id;
+  return 0;
 }
 
 /** Binary2Encore.getEncoreInteractionForScoring: one line as a cluster of its own. */
@@ -251,7 +301,7 @@ function merge(into: Cluster, line: Cluster) {
   for (const [key, pubmeds] of line.pairs.entries()) {
     const existing = into.pairs.get(key);
     if (!existing) into.pairs.set(key, pubmeds);
-    else for (const p of pubmeds) if (!existing.includes(p)) existing.push(p);
+    else for (const p of pubmeds) pushOnce(existing, p, itself);
   }
   addConfidences(into.confidences, line.confidences);
   for (const p of line.distinctPublications.keys()) into.distinctPublications.set(p, true);
@@ -309,7 +359,7 @@ export function clusterInteractions(lines: MitabInteraction[], databases?: strin
           }
         }
     } else {
-      found = idsA.find((id) => idsB.includes(id)) ?? 0;
+      found = firstShared(idsA, idsB);
     }
     for (const acc of cluster.accsA.values())
       if (!synonymMapping.has(acc) && acc.toLowerCase() !== keyA.toLowerCase())

@@ -56,6 +56,18 @@ describe('cachedAnswer', () => {
     expect(m.calls()).toBe(4);
   });
 
+  it('keys on every accession, each apart: a set that differs at all is an answer of its own', async () => {
+    const m = maker('x');
+    await cachedAnswer(cacheKey('custom', 'https://example.org/', ['A', 'B']), m.make);
+    // Another second accession, the first alone, one more: three answers more.
+    await cachedAnswer(cacheKey('custom', 'https://example.org/', ['A', 'C']), m.make);
+    await cachedAnswer(cacheKey('custom', 'https://example.org/', ['A']), m.make);
+    await cachedAnswer(cacheKey('custom', 'https://example.org/', ['A', 'B', 'C']), m.make);
+    // Two accessions are not one written as both together.
+    await cachedAnswer(cacheKey('custom', 'https://example.org/', ['AB']), m.make);
+    expect(m.calls()).toBe(5);
+  });
+
   it('does not keep an answer from which an accession was left out', async () => {
     const m = maker('partial', false);
     await cachedAnswer(KEY, m.make);

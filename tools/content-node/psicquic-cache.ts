@@ -24,8 +24,13 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { gunzipSync, gzipSync } from 'node:zlib';
+import { promisify } from 'node:util';
+import { gunzip as gunzipCallback, gzip as gzipCallback } from 'node:zlib';
 import { settings } from './settings.ts';
+
+/** On zlib's threads, not the service's: a custom read's answer may be tens of megabytes. */
+const gzip = promisify(gzipCallback);
+const gunzip = promisify(gunzipCallback);
 
 /** What a maker returns: the answer's bytes, and whether every accession was answered. */
 export interface Made {
@@ -121,7 +126,7 @@ async function readKept(folder: string, key: string, now: number): Promise<strin
     return null;
   }
   try {
-    const body = gunzipSync(await readFile(file)).toString('utf8');
+    const body = (await gunzip(await readFile(file))).toString('utf8');
     entry.used = now;
     return body;
   } catch {
@@ -135,7 +140,7 @@ async function readKept(folder: string, key: string, now: number): Promise<strin
 
 async function keep(folder: string, key: string, body: string, now: number) {
   const cap = settings.psicquicCacheBytes();
-  const bytes = gzipSync(body);
+  const bytes = await gzip(body);
   if (bytes.length > cap / 10) return;
   const entries = await loadIndex(folder);
   const name = fileOf(key);
