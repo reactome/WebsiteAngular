@@ -59,11 +59,11 @@ export function countsRequest(
   url: string | undefined
 ): { token: string; resource: string } | undefined {
   if (method !== 'GET' && method !== 'HEAD') return undefined;
-  const match = ROUTE.exec(String(url).split('?')[0] ?? '');
-  if (!match) return undefined;
-  const resource = (match[2] ?? 'TOTAL').toUpperCase();
+  const [, token, asked] = ROUTE.exec(String(url).split('?')[0] ?? '') ?? [];
+  if (token === undefined) return undefined;
+  const resource = (asked ?? 'TOTAL').toUpperCase();
   if (!Object.hasOwn(RESOURCES, resource)) return undefined;
-  return { token: match[1] as string, resource };
+  return { token, resource };
 }
 
 /**

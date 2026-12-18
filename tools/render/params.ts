@@ -39,12 +39,28 @@ export const ACCEPTED = [
   'species',
 ];
 
-/** Bounds for the parameters that take a number, so a value can be refused too. */
+/**
+ * Bounds for the parameters that take a number, so a value can be refused too.
+ *
+ * `maxSize` is 0 (the diagram's own size) or at least 200 pixels: since it
+ * fits PNG and JPEG too (spec 038 T020), a few pixels' worth drew a whole
+ * diagram only to fail the render's own size floor, a 500 for the client's
+ * mistake. 200 is well above that floor on a large diagram.
+ */
 export const BOUNDS: Record<string, [low: number, high: number]> = {
   scale: [0.25, 2],
   delay: [50, 10_000],
-  maxSize: [0, 8000],
+  maxSize: [200, 8000],
 };
+
+/** The parameters for which 0 means "none", whatever their bounds. */
+const ZERO_IS_NONE = new Set(['maxSize']);
+
+/** What a refused value of `key` should have been, for the error body. */
+export function boundsRule(key: string) {
+  const [low, high] = BOUNDS[key] ?? [];
+  return `"${key}" must be ${ZERO_IS_NONE.has(key) ? '0 or ' : ''}a number between ${low} and ${high}`;
+}
 
 /** A request's query, as express parses it. */
 type Query = Record<string, unknown>;
@@ -74,6 +90,7 @@ export function inBounds(key: string, value: unknown) {
   // Every caller has checked `key in BOUNDS`.
   if (!bounds) throw new Error(`no bounds for ${key}`);
   const [low, high] = bounds;
+  if (ZERO_IS_NONE.has(key) && number === 0) return true;
   return Number.isFinite(number) && number >= low && number <= high;
 }
 

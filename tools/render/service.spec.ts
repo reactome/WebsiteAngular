@@ -345,6 +345,21 @@ describe('an error never gets the public label (spec 038 T020)', () => {
     }
   });
 
+  it('refuses a maxSize of a few pixels with a 400, before anything is drawn', async () => {
+    contentAnswers(404);
+    for (const format of ['png', 'jpeg']) {
+      const response = await fetch(`${base}/render/R-HSA-1.${format}?maxSize=1`);
+      expect([format, response.status, await response.json()]).toEqual([
+        format,
+        400,
+        {
+          error: '"maxSize" must be 0 or a number between 200 and 8000',
+          canonical: `/render/R-HSA-1.${format}`,
+        },
+      ]);
+    }
+  });
+
   it('marks every refusal no-store', async () => {
     contentAnswers(404);
     for (const [address, status] of [

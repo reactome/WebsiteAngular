@@ -25,7 +25,15 @@ interface Site {
   databaseName: string;
   pathwaysFound: number;
   current: string;
+  /** The release's own folder's file. */
+  numbered: string;
+  /** The download site without the release's folders: its 404 for each file. */
+  downloadMissing: boolean;
+  /** The edge refusing /download/ alone. */
+  downloadEdge: boolean;
   edge: boolean;
+  /** The home page the site's own shell; when not, another server's page. */
+  homeShell: boolean;
   pathway: string;
   interactors: boolean;
   /** The home page sent a byte at a time, slower than a request may take. */
@@ -34,6 +42,8 @@ interface Site {
   gsaBlocked: boolean;
   /** A delivered result the site cannot open: its token answers 410. */
   gsaUnreadable: boolean;
+  /** A delivered result read back with no summary. */
+  gsaNoSummary: boolean;
   /**
    * Where /download/ redirects, as the release server's nginx does, or null to
    * answer the files itself as production's proxy does: `local` for the
@@ -44,6 +54,8 @@ interface Site {
   chatStatus: { status: number; body: string };
   /** /chat/ sent to the chat; when not, the site's shell answers it, as for any unrouted address. */
   chatRouted: boolean;
+  /** Where the chat sends a reader without the human check's cookie. */
+  chatRedirect: string;
 }
 
 /** The chat's status as reactome_chatbot writes it. */
@@ -53,21 +65,30 @@ const chatStatus = (reactome: Record<string, unknown>, status = 200, guide: obje
     embeddings: { reactome, userguide: { release: 95, documents: 789, ...guide } },
   }),
 });
+/** ReactomePathways.txt's first line, as a release writes it, and an older release's. */
+const PATHWAYS_99 = 'R-HSA-109581\tApoptosis (99)\tHomo sapiens\n';
+const PATHWAYS_98 = 'R-HSA-109581\tApoptosis (98)\tHomo sapiens\n';
 const RIGHT: Site = {
   contentRelease: '99',
   analysisRelease: '99',
   databaseName: 'graph.db',
   pathwaysFound: 12,
-  current: 'release 99 pathways\n',
+  current: PATHWAYS_99,
+  numbered: PATHWAYS_99,
+  downloadMissing: false,
+  downloadEdge: false,
   edge: false,
+  homeShell: true,
   pathway: 'Apoptosis',
   interactors: true,
   slow: false,
   gsaBlocked: false,
   gsaUnreadable: false,
+  gsaNoSummary: false,
   downloadRedirect: null,
   chatStatus: chatStatus({ release: 99, documents: 123456 }),
   chatRouted: true,
+  chatRedirect: `https://${NAME}/chat/guest/verify_captcha_page`,
 };
 let site: Site = RIGHT;
 const asked: string[] = [];
@@ -85,8 +106,9 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   // The stand-in download site, asked by its address: the staged release's
   // folder, which /download/current/ names, and the release's own.
   if (req.headers.host?.split(':')[0] === '127.0.0.1') {
+    if (site.downloadMissing) return send(404, '<html>404 Not Found</html>', 'text/html');
     if (path === '/staged/ReactomePathways.txt') return send(200, site.current);
-    if (path === '/99/ReactomePathways.txt') return send(200, RIGHT.current);
+    if (path === '/99/ReactomePathways.txt') return send(200, site.numbered);
   }
   if (req.headers.host?.split(':')[0] !== NAME) return send(421, 'not this name');
   if (site.downloadRedirect !== null && path.startsWith('/download/')) {
@@ -97,7 +119,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     res.end();
     return;
   }
-  if (site.edge)
+  if (site.edge || (site.downloadEdge && path.startsWith('/download/')))
     return res
       .writeHead(403, { Server: 'cloudflare', 'Content-Type': 'text/html' })
       .end('<p>Cloudflare Ray ID: 0</p>');
@@ -142,7 +164,11 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   if (path.startsWith('/AnalysisService/token/y?'))
     return site.gsaUnreadable
       ? send(410, JSON.stringify({ code: 410, reason: 'GONE' }), 'application/json')
-      : send(200, JSON.stringify({ summary: { token: 'y' } }), 'application/json');
+      : send(
+          200,
+          JSON.stringify(site.gsaNoSummary ? { pathways: [] } : { summary: { token: 'y' } }),
+          'application/json'
+        );
   if (path === '/ContentService/data/query/R-HSA-109581')
     return send(200, JSON.stringify({ displayName: site.pathway }), 'application/json');
   // The chat sends a reader without the human check's cookie to the check's
@@ -150,7 +176,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   if (!site.chatRouted && path.startsWith('/chat/'))
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   if (path === '/chat/guest/') {
-    res.writeHead(307, { Location: `https://${NAME}/chat/guest/verify_captcha_page` });
+    res.writeHead(307, { Location: site.chatRedirect });
     res.end();
     return;
   }
@@ -160,6 +186,8 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     const { status, body } = site.chatStatus;
     return send(status, body, body.startsWith('{') ? 'application/json' : 'text/html');
   }
+  if (path === '/' && !site.homeShell)
+    return send(200, '<html>Welcome to nginx!</html>', 'text/html');
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   const routes: Record<string, string> = {
@@ -168,7 +196,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
     '/AnalysisService/database/version': site.analysisRelease,
     '/AnalysisService/database/name': site.databaseName,
     '/download/current/ReactomePathways.txt': site.current,
-    '/download/99/ReactomePathways.txt': RIGHT.current,
+    '/download/99/ReactomePathways.txt': site.numbered,
   };
   const known = routes[path];
   if (known !== undefined) return send(200, known);
@@ -285,7 +313,7 @@ describe('the smoke tests', () => {
   });
 
   it('fail when /download/current/ serves another file than the release’s folder', async () => {
-    const { status, stdout, stderr } = await smoke({ current: 'release 98 pathways\n' });
+    const { status, stdout, stderr } = await smoke({ current: PATHWAYS_98 });
     expect(status).toBe(1);
     expect(failedIn(stderr)).toEqual(['download current']);
     expect(stdout).toMatch(/\/download\/current\/ReactomePathways\.txt is not release 99's/);
@@ -297,8 +325,43 @@ describe('the smoke tests', () => {
     expect(failedIn(stderr)).toEqual([]);
     expect(status).toBe(0);
     // Followed, and the file it gives still checked against the release's.
-    const stale = await smoke({ downloadRedirect: 'local', current: 'release 98 pathways\n' }, env);
+    const stale = await smoke({ downloadRedirect: 'local', current: PATHWAYS_98 }, env);
     expect(failedIn(stale.stderr)).toEqual(['download current']);
+  });
+
+  it('fail when the download site lacks the release’s folders, its two 404s alike', async () => {
+    const env = { SITE_ADDRESS: '127.0.0.1', DOWNLOAD_SITE: `http://127.0.0.1:${port}` };
+    const { status, stdout, stderr } = await smoke(
+      { downloadRedirect: 'local', downloadMissing: true },
+      env
+    );
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['download current']);
+    expect(stdout).toMatch(/\/staged\/ReactomePathways\.txt, which answered 404/);
+  });
+
+  it('fail when the release’s file is empty, or not a list of pathways, both paths alike', async () => {
+    const empty = await smoke({ current: '', numbered: '' });
+    expect(failedIn(empty.stderr)).toEqual(['download current']);
+    expect(empty.stdout).toMatch(/\/download\/99\/ReactomePathways\.txt is empty/);
+    const page = '<html><app-root></app-root></html>';
+    const shell = await smoke({ current: page, numbered: page });
+    expect(failedIn(shell.stderr)).toEqual(['download current']);
+    expect(shell.stdout).toMatch(/ReactomePathways\.txt is not a list of pathways/);
+  });
+
+  it('say the edge blocked /download/, not what it answered', async () => {
+    const { status, stdout, stderr } = await smoke({ downloadEdge: true });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['download current']);
+    expect(stdout).toMatch(/FAIL {2}download current: This run was blocked by the site's edge/);
+  });
+
+  it('fail when the home page is not the site’s own', async () => {
+    const { status, stdout, stderr } = await smoke({ homeShell: false });
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['home page']);
+    expect(stdout).toMatch(/FAIL {2}home page: \/ is not the site's page/);
   });
 
   it('fail when /download/ redirects anywhere but the download site', async () => {
@@ -363,6 +426,15 @@ describe('the smoke tests', () => {
         'GET /chat/guest/api/status',
       ])
     );
+  });
+
+  it('on the release server, fail when the chat redirects outside the chat', async () => {
+    for (const away of [`https://${NAME}/elsewhere/`, 'https://elsewhere.example/chat/guest/']) {
+      const { status, stdout, stderr } = await onReleaseServer({ chatRedirect: away });
+      expect([away, status]).toEqual([away, 1]);
+      expect(failedIn(stderr)).toEqual(['React-to-Me, the chat']);
+      expect(stdout).toContain(`/chat/guest/ redirects to ${away}, outside the chat`);
+    }
   });
 
   it('on the release server, fail when the chat serves another release’s embeddings', async () => {
@@ -552,6 +624,16 @@ describe('the smoke tests', () => {
     expect(status).toBe(1);
     expect(failedIn(stderr)).toEqual(['ReactomeGSA’s calls, as its workers send them']);
     expect(stdout).toMatch(/token\/y\?pageSize=1&page=1 answered 410/);
+  });
+
+  it('fail when the delivered result reads back without its summary', async () => {
+    const { status, stdout, stderr } = await smoke({ gsaNoSummary: true }, undefined, undefined, [
+      '--target',
+      'dev',
+    ]);
+    expect(status).toBe(1);
+    expect(failedIn(stderr)).toEqual(['ReactomeGSA’s calls, as its workers send them']);
+    expect(stdout).toMatch(/the imported result cannot be read back/);
   });
 
   it('on dev, fail when the automation rule refuses ReactomeGSA’s user agent', async () => {
