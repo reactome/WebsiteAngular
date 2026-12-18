@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { APPROVED_TOP_LEVEL_PATHWAYS, gocamModelUrl, isApproved, lineagesToJudge } from './gocam';
+import {
+  APPROVED_TOP_LEVEL_PATHWAYS,
+  ancestryToFetch,
+  gocamCandidate,
+  gocamModelUrl,
+  isApproved,
+  lineagesToJudge,
+} from './gocam';
 
 const METABOLISM = 'R-HSA-1430728';
 const GLYCOLYSIS = ['R-HSA-1430728', 'R-HSA-71387', 'R-HSA-70326', 'R-HSA-70171'];
@@ -78,5 +85,43 @@ describe('lineagesToJudge: whose ancestry decides (review of 17 Dec 2026)', () =
   it('approves a sub-pathway of the approved branch by its own ancestry', () => {
     const glycolysis = { stId: 'R-HSA-70171', lineages: [['R-HSA-1430728', 'R-HSA-70171']] };
     expect(isApproved(lineagesToJudge('R-HSA-70171', DIAGRAM, glycolysis) ?? [])).toBe(true);
+  });
+});
+
+describe('the Download tab’s GO-CAM decisions (review of 17 Dec 2026)', () => {
+  const DIAGRAM = { stId: 'R-HSA-1483255', lineages: [['R-HSA-1430728', 'R-HSA-1483255']] };
+  const AKT = 'R-HSA-1257604';
+  const AKT_OWN = { stId: AKT, lineages: [['R-HSA-162582', 'R-HSA-9006925', AKT]] };
+  const BASE = '/download/current';
+
+  it('fetches ancestry only for another, human pathway, with a diagram open', () => {
+    expect(ancestryToFetch(AKT, DIAGRAM.stId)).toBe(AKT);
+    // The diagram's own: its ancestry is the diagram's, already loaded.
+    expect(ancestryToFetch(DIAGRAM.stId, DIAGRAM.stId)).toBeUndefined();
+    // No diagram (the overview), or not loaded yet: the answer could not be used.
+    expect(ancestryToFetch(AKT, undefined)).toBeUndefined();
+    // Never approved: the approved list is human pathways'.
+    expect(ancestryToFetch('R-MMU-1257604', DIAGRAM.stId)).toBeUndefined();
+    expect(ancestryToFetch(undefined, DIAGRAM.stId)).toBeUndefined();
+  });
+
+  it("offers an interacting pathway's model only by its own ancestry: never under an approved diagram", () => {
+    expect(gocamCandidate(BASE, AKT, DIAGRAM, undefined)).toBeUndefined();
+    expect(gocamCandidate(BASE, AKT, DIAGRAM, AKT_OWN)).toBeUndefined();
+  });
+
+  it("offers the diagram's own model, and an approved sub-pathway's by its own ancestry", () => {
+    expect(gocamCandidate(BASE, DIAGRAM.stId, DIAGRAM, undefined)).toBe(
+      `${BASE}/gocam/${DIAGRAM.stId}.ttl`
+    );
+    const sub = { stId: 'R-HSA-70171', lineages: [['R-HSA-1430728', 'R-HSA-70171']] };
+    expect(gocamCandidate(BASE, sub.stId, DIAGRAM, sub)).toBe(`${BASE}/gocam/R-HSA-70171.ttl`);
+  });
+
+  it('offers nothing without a diagram or before its ancestry loads', () => {
+    expect(gocamCandidate(BASE, DIAGRAM.stId, undefined, undefined)).toBeUndefined();
+    expect(
+      gocamCandidate(BASE, DIAGRAM.stId, { ...DIAGRAM, lineages: undefined }, undefined)
+    ).toBeUndefined();
   });
 });
