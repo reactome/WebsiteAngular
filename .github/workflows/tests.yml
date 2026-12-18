@@ -230,8 +230,7 @@ jobs:
       options: --ipc=host
     # 40, not 25: since the accessibility sweeps and the states' test joined
     # (spec 038), a shard takes 15-25 minutes on one worker, and 25 cancelled
-    # shards that were passing. The states' `test.fail` marks each wait out an
-    # assertion's timeout and leave the suite as their tasks land.
+    # shards that were passing.
     timeout-minutes: 40
     strategy:
       fail-fast: false

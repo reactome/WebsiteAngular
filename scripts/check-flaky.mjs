@@ -80,11 +80,13 @@ function* tests(node) {
 const name = (test) => `${path.basename(test.file ?? '')} › ${test.title}`;
 
 /**
- * What one report says: flaky tests, and skips split into expected and not.
+ * What one report says: failed tests, flaky tests, and skips split into
+ * expected and not.
  * @param {unknown} report Playwright's JSON report
  * @param {Record<string, string>} expected skip name -> why
  */
 export function summarise(report, expected) {
+  const failed = [];
   const flaky = [];
   const skipped = [];
   const unexpected = [];
@@ -94,6 +96,7 @@ export function summarise(report, expected) {
   // skips anyone chose -- so they are said to be what they are, not refused.
   const failedFiles = new Set(all.filter((t) => t.status === 'unexpected').map((t) => t.file));
   for (const test of all) {
+    if (test.status === 'unexpected') failed.push(name(test));
     if (test.status === 'flaky') flaky.push(name(test));
     if (test.status === 'skipped') {
       if (!test.reason && failedFiles.has(test.file)) {
@@ -105,7 +108,46 @@ export function summarise(report, expected) {
       if (!(entry.name in expected)) unexpected.push(entry);
     }
   }
-  return { flaky, skipped, unexpected };
+  return { failed, flaky, skipped, unexpected };
+}
+
+/**
+ * The job summary's lines. A red shard names its failed tests first, and is
+ * never said to have passed first time: a shard with no flaky test used to say
+ * "Every test passed first time." above a failure.
+ * @param {{ failed: string[], flaky: string[], skipped: { name: string, reason: string }[], unexpected: unknown[] }} found
+ * @param {Record<string, string>} expected skip name -> why
+ * @param {number} baseline
+ */
+export function summaryLines({ failed, flaky, skipped, unexpected }, expected, baseline) {
+  return [
+    ...(failed.length === 0
+      ? []
+      : [
+          `### ${failed.length} failed test${failed.length === 1 ? '' : 's'} in this shard`,
+          '',
+          ...failed.map((test) => `- \`${test}\``),
+          '',
+        ]),
+    flaky.length === 0
+      ? '### No flaky tests'
+      : `### ${flaky.length} flaky test${flaky.length === 1 ? '' : 's'} in this shard (per-shard baseline ${baseline})`,
+    '',
+    ...flaky.map((test) => `- \`${test}\``),
+    '',
+    flaky.length > 0
+      ? 'These passed only on retry. A retry is a fact about the application or the network, and worth reading rather than accepting.'
+      : failed.length === 0
+        ? 'Every test passed first time.'
+        : 'None passed only on retry; the tests above failed.',
+    '',
+    `### ${skipped.length} skipped in this shard${unexpected.length ? `, ${unexpected.length} not expected` : ''}`,
+    '',
+    ...skipped.map(
+      (test) =>
+        `- ${test.name in expected ? '' : '**not expected** — '}\`${test.name}\`: ${test.reason}`
+    ),
+  ];
 }
 
 function main() {
@@ -127,6 +169,7 @@ function main() {
     readFileSync(path.join(import.meta.dirname, '..', 'e2e', 'expected-skips.json'), 'utf8')
   ).skips;
 
+  const failed = [];
   const flaky = [];
   const skipped = [];
   const unexpected = [];
@@ -140,51 +183,35 @@ function main() {
       process.exit(1);
     }
     const found = summarise(report, expected);
+    failed.push(...found.failed);
     flaky.push(...found.flaky);
     skipped.push(...found.skipped);
     unexpected.push(...found.unexpected);
   }
 
-  const lines = [
-    flaky.length === 0
-      ? '### No flaky tests'
-      : `### ${flaky.length} flaky test${flaky.length === 1 ? '' : 's'} in this shard (per-shard baseline ${BASELINE})`,
-    '',
-    ...flaky.map((test) => `- \`${test}\``),
-    '',
-    flaky.length === 0
-      ? 'Every test passed first time.'
-      : 'These passed only on retry. A retry is a fact about the application or the network, and worth reading rather than accepting.',
-    '',
-    `### ${skipped.length} skipped in this shard${unexpected.length ? `, ${unexpected.length} not expected` : ''}`,
-    '',
-    ...skipped.map(
-      (test) =>
-        `- ${test.name in expected ? '' : '**not expected** — '}\`${test.name}\`: ${test.reason}`
-    ),
-  ];
+  const lines = summaryLines({ failed, flaky, skipped, unexpected }, expected, BASELINE);
 
   console.log(lines.join('\n'));
   if (process.env.GITHUB_STEP_SUMMARY) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${lines.join('\n')}\n`);
   }
 
-  let failed = false;
+  let refused = false;
   if (flaky.length > BASELINE) {
     console.error(
       `\n  Flaky tests in this shard: ${flaky.length}, per-shard baseline is ${BASELINE}.` +
         `\n  Fix the new one, or raise FLAKY_BASELINE deliberately and say why.`
     );
-    failed = true;
+    refused = true;
   }
   if (unexpected.length) {
     console.error(
       `\n  ${unexpected.length} test${unexpected.length === 1 ? '' : 's'} skipped that e2e/expected-skips.json does not list.` +
         '\n  A skip reports green while checking nothing: find why it skipped, or list it with the reason it cannot run here.'
     );
-    failed = true;
+    refused = true;
   }
-  if (failed) process.exit(1);
+  if (refused) process.exit(1);
 }
 
 if (isEntry(import.meta.url)) main();

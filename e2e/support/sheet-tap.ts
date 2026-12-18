@@ -289,7 +289,7 @@ export async function overviewLeaf(page: Page): Promise<Point> {
 
 /**
  * Where the overview is drawn, and where `stId` is drawn on it, in px from the
- * page's top: what the sheet's rise must leave in view (spec 034, T046).
+ * page's top: what the sheet's rise must leave in view (spec 034, T048).
  */
 export async function overviewPlace(
   page: Page,
