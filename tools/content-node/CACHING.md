@@ -226,8 +226,8 @@ back mostly `MISS`, so T031's "second pass is HIT" was not met, and the cause
 was not established. Smart Tiered Cache is on (the dashboard's Tiered Cache
 page shows Smart Tiered Cache active; it came with Smart Shield). Which data
 centre answered each pass (the end of `cf-ray`) was not recorded, and the
-maintainers chose not to run the check again, the server being comfortable
-under the release's load (T036). The warm-up still matters
+maintainers chose not to run the check again, the server not running
+hot (T036). The warm-up still matters
 on release day, for the readers nearest the machine that runs it, and as the
 check that every answer it asks for is labelled cacheable.
 
@@ -257,4 +257,4 @@ check that every answer it asks for is labelled cacheable.
 4. **Cloudflare**: the rate-limiting rule first (no origin change needed), then
    URL normalization, incoming and to origin (#527), then ~~the Cache Rule once
    the origin emits headers~~ (on at the release of 18 Dec 2026; Smart
-   Tiered Cache and the second pass, above).
+   Tiered Cache active; the second pass not run again, above).
