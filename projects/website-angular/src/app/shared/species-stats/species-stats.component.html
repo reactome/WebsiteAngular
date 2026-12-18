@@ -251,13 +251,15 @@
           </li>
         }
       </ul>
-      <p>
-        <i>Homo sapiens</i> is the reference, so it is not a row of the chart or the table: its figures are above the
-        chart. They count all human reactions{{
-          parts.percents ? ', how many of them were eligible for inference,' : ''
-        }}
-        and the human reactions that were themselves inferred, from experiments in other species.
-      </p>
+      @if (reference()) {
+        <p>
+          <i>Homo sapiens</i> is the reference, so it is not a row of the chart or the table: its figures are above the
+          chart. They count all human reactions{{
+            parts.percents ? ', how many of them were eligible for inference,' : ''
+          }}
+          and the human reactions that were themselves inferred, from experiments in other species.
+        </p>
+      }
       <p>
         Inferred and curated reactions are counted separately. A curated reaction may describe the same biology as an
         inferred one, but this cannot be checked automatically, so the two counts should not be added together as a

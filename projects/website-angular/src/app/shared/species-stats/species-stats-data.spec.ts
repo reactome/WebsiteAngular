@@ -234,7 +234,7 @@ describe('the percentage of eligible reactions', () => {
     expect(old && percentOfEligible(old, report)).toBeUndefined();
   });
 
-  it("ranges over the species' eligible counts: human's bar is marked at the most", () => {
+  it("ranges over the species' eligible counts", () => {
     expect(eligibleRange(report)).toEqual({ fewest: 5402, most: 11170 });
     expect(eligibleRange(parseInferenceReport(RELEASE_99))).toEqual({ fewest: 11170, most: 11170 });
     expect(eligibleRange(null)).toBeUndefined();

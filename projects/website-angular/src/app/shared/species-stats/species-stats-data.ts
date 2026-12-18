@@ -200,8 +200,8 @@ export function arrangeSpecies(
 }
 
 /**
- * Each species' reactions as a percentage of the most any species has -- in
- * practice human, the species the others' are inferred from. The R script's
+ * Each species' reactions as a percentage of the most any species has (human,
+ * the species the others' are inferred from, on the statistics page). The R script's
  * `pct_rxns = 100 * REACTIONS / max(REACTIONS)`. `most` is given when the
  * rows leave out the species that has it.
  */

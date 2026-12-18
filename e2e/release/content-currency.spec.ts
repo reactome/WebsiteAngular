@@ -98,11 +98,11 @@ test.describe('Release currency', () => {
     // A bar a species the file names, human aside: its figures are stated
     // above the chart, not drawn as a row of it.
     const file = (await (await statsFile.response())?.text()) ?? '';
-    const species = file
-      .split(/\r?\n/)
-      .slice(1)
-      .map((line) => line.split('\t')[0]?.trim())
-      .filter((name) => name);
+    // The species column by its heading, as the page's parser finds it.
+    const [heading = '', ...lines] = file.split(/\r?\n/);
+    const column = heading.split('\t').findIndex((name) => name.trim().toUpperCase() === 'SPECIES');
+    expect(column, 'the statistics file has a SPECIES column').toBeGreaterThanOrEqual(0);
+    const species = lines.map((line) => line.split('\t')[column]?.trim()).filter((name) => name);
     expect(species, 'the statistics file names human').toContain('Homo sapiens');
     await expect(chart.locator('.row'), 'a bar a species but human').toHaveCount(
       species.length - 1
