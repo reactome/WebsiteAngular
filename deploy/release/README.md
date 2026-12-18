@@ -222,9 +222,13 @@ The credentials file is content-node's, and must give its search what it needs, 
 the step fails (exit 1) before it pulls anything: a non-empty `SOLR_URL`, an `http(s)`
 URL carrying no credentials, and `SOLR_USER` and `SOLR_PASSWORD` both or neither.
 Without them content-node answers its health but every search with a 500, which only
-the smoke tests after a switch would find. The file is read as content-node reads it,
-and the keys missing are named, never a value. `switch` checks the same, before anything
-moves; `rollback` does not, so the way back never depends on it.
+the smoke tests after a switch would find. The file is read once (at most 1 MiB, within
+5 s; a regular file, never a FIFO or device) and parsed as content-node parses it, and
+the keys missing are named, never a value. The serving `.env` must name the same file in
+its own `CONTENT_NODE_ENV_FILE` (else exit 1): compose mounts content-node the file the
+`.env` names, for the switch's `up` and for any run after it, so a different one would
+leave the check reading another file than content-node's. `switch` checks the same,
+before anything moves; `rollback` does not, so the way back never depends on it.
 
 1. **The tree.** A worktree at the commit, made by git in the script's own repository in
    the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:

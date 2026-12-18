@@ -1002,7 +1002,9 @@ describe('check reads the manifest and checks its commit (T009)', () => {
 // served release 98, the operator's first checkout.
 const checkout = join(scratch, 'checkout');
 const oldTree = join(scratch, 'old-tree');
-const OLD_ENV = `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\n`;
+// It names the credentials file the settings name (CONTENT_NODE_ENV_FILE), as compose
+// mounts the one the .env names.
+const OLD_ENV = `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\nCONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}\n`;
 mkdirSync(join(oldTree, '.git/hooks'), { recursive: true });
 writeFileSync(join(oldTree, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
 writeFileSync(join(oldTree, '.env'), OLD_ENV);
@@ -1071,6 +1073,7 @@ describe('stage (T019)', () => {
         `IMAGE_TAG=${good}`,
         `RELEASE_FILES_DIR=${releases}/99/files`,
         'COMPOSE_PROFILES=graph',
+        `CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
         `DIAGRAM_FILES_DIR=${releases}/99/files/diagram`,
         '',
       ].join('\n')
@@ -2303,6 +2306,25 @@ describe("production's first move off the old stack (T044)", () => {
     expect(readFileSync(join(state, 'record'), 'utf8')).toContain('state=rolled-back\n');
   });
 
+  it("rolls itself back when content-node's search finds nothing: the old stack serves again (T083)", () => {
+    serveOldStack();
+    const { status, stdout, calls } = step('switch', { STUB_SEARCH: 'fails' });
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain("switch 99: the release's search does not answer: rolling back\n");
+    expect(stdout).toContain('the switch failed, and was rolled back');
+    // Before nginx ever takes the public ports from the old web server.
+    expect(calls.filter((call) => call.includes(' up -d') && call.endsWith(' nginx'))).toEqual([]);
+    expect(existsSync(join(scratch, 'running/candidate-nginx-1'))).toBe(false);
+    expect(unit('old-web')).toEqual({ active: true, enabled: true });
+    expect(unit('host-graph')).toEqual({ active: true, enabled: true });
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
+    expect(readlinkSync(join(serving, 'input/analysis.bin'))).toBe(
+      join(serving, 'old/analysis/analysis.bin')
+    );
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('state=rolled-back\n');
+  });
+
   it('rolls itself back when nginx cannot take the public ports: the old stack serves again', () => {
     serveOldStack();
     const { status, stdout } = step('switch', { STUB_NGINX_DOWN: '1' });
@@ -3226,8 +3248,15 @@ describe('production: the release tag (T040)', () => {
 describe("content-node's search (T083)", () => {
   // A value that must never reach the output.
   const SECRET = 'never-printed-9f3c';
-  const withCredentials = (text: string) => writeFileSync(credentials, text, { mode: 0o600 });
-  afterEach(() => withCredentials(CREDENTIALS));
+  // Removed first: what a test left there may be a FIFO, which a write would wait on.
+  const withCredentials = (text: string) => {
+    rmSync(credentials, { force: true });
+    writeFileSync(credentials, text, { mode: 0o600 });
+  };
+  afterEach(() => {
+    withCredentials(CREDENTIALS);
+    writeFileSync(join(oldTree, '.env'), OLD_ENV);
+  });
   const searched = (calls: string[]) =>
     calls.filter((call) => call.startsWith('curl ') && call.includes('/ContentService/search/'));
 
@@ -3297,6 +3326,74 @@ describe("content-node's search (T083)", () => {
       expect(stdout).not.toContain(SECRET);
     }
   });
+
+  it('stages with a byte-order mark before SOLR_URL, which content-node trims', () => {
+    const { status, stdout } = stageWith('\uFEFFSOLR_URL=http://127.0.0.1:8983/solr/reactome\n');
+    expect(status, stdout).toBe(0);
+  });
+
+  it("stages with SOLR_URL's scheme in capitals, a URL as content-node reads one", () => {
+    const { status, stdout } = stageWith('SOLR_URL=HTTP://127.0.0.1:8983/solr/reactome\n');
+    expect(status, stdout).toBe(0);
+  });
+
+  it('refuses at once a credentials file that is a FIFO, never waiting on it', () => {
+    serveOld({ stage: false });
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    rmSync(credentials, { force: true });
+    expect(spawnSync('mkfifo', [credentials]).status).toBe(0);
+    const started = Date.now();
+    const { status, stdout } = step('stage');
+    expect(status, stdout).toBe(1);
+    expect(stdout).toContain(
+      'stage 99: failed: CONTENT_NODE_ENV_FILE names no file root can read\n'
+    );
+    expect(Date.now() - started).toBeLessThan(4000);
+  });
+
+  // compose mounts content-node the credentials file the serving .env names: the one
+  // checked must be that one.
+  for (const [how, env] of [
+    [
+      'names another credentials file',
+      OLD_ENV.replace(
+        /^CONTENT_NODE_ENV_FILE=.*$/m,
+        'CONTENT_NODE_ENV_FILE=/elsewhere/content-node.env'
+      ),
+    ],
+    [
+      'names none (compose would mount its default)',
+      OLD_ENV.replace(/^CONTENT_NODE_ENV_FILE=.*\n/m, ''),
+    ],
+  ] as const) {
+    it(`refuses at stage when the serving .env ${how}, pulling nothing`, () => {
+      serveOld({ stage: false });
+      writeFileSync(join(oldTree, '.env'), env);
+      settle(STAGE_SETTINGS);
+      publish(manifest(good));
+      unstage();
+      const { status, stdout, calls } = step('stage');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(
+        "stage 99: failed: the serving .env does not name the settings' CONTENT_NODE_ENV_FILE: content-node would be given another credentials file than the one checked\n"
+      );
+      expect(stdout).not.toContain('/elsewhere');
+      expect(calls.some((call) => call.startsWith('docker compose'))).toBe(false);
+    });
+
+    it(`refuses at switch when the serving .env ${how}, moving nothing`, () => {
+      serveOld();
+      writeFileSync(join(oldTree, '.env'), env);
+      const { status, stdout } = step('switch');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(
+        "switch 99: failed: the serving .env does not name the settings' CONTENT_NODE_ENV_FILE"
+      );
+      nothingMoved();
+    });
+  }
 
   it('refuses at switch a credentials file without SOLR_URL, moving nothing', () => {
     serveOld();

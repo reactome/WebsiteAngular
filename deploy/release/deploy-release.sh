@@ -923,11 +923,11 @@ answers() {
     sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 || true
 }
 
-# Whether the credentials file content-node reads (CONTENT_NODE_ENV_FILE) gives key $1 a
-# value, one matching the ERE $2 when given, read as content-node reads the file
+# Whether the credentials file's text (envtext, read once by search_settings) gives key $1
+# a value, one matching the ERE $2 when given, read as content-node reads the file
 # (tools/content-node/graph.ts): KEY=value lines, the first `=` splitting them, both sides
-# trimmed, `#` lines skipped, the last line for a key winning. Says nothing of the value,
-# which is never printed. (The file is an absolute path, never read by awk as an option.)
+# trimmed, `#` lines skipped, the last line for a key winning. The text reaches awk on
+# its standard input, never its arguments, and nothing of the value is printed.
 env_file_has() {
   awk -v key="$1" -v form="${2:-.}" '
     /^[[:space:]]*#/ { next }
@@ -935,19 +935,33 @@ env_file_has() {
       k = substr($0, 1, at - 1); v = substr($0, at + 1)
       gsub(/^[[:space:]]+|[[:space:]]+$/, "", k); gsub(/^[[:space:]]+|[[:space:]]+$/, "", v)
       if (k == key) value = v }
-    END { exit !(value ~ form) }' "$envfile" 2>/dev/null
+    END { exit !(value ~ form) }' <<<"$envtext" 2>/dev/null
 }
 
-# What content-node's search needs from that file (tools/content-node/solr.ts): SOLR_URL,
-# an http(s) URL that carries no credentials, and SOLR_USER and SOLR_PASSWORD both or
-# neither. Without them content-node starts and answers, but every search is a 500, which
-# only the smoke tests after a switch would find. Root reads the file (its owner is
-# content-node's account, mode 0600: README §1); the keys missing are named, never a value.
+# What content-node's search needs from its credentials file (tools/content-node/solr.ts):
+# SOLR_URL, an http(s) URL that carries no credentials, and SOLR_USER and SOLR_PASSWORD
+# both or neither. Without them content-node starts and answers, but every search is a
+# 500, which only the smoke tests after a switch would find. The keys missing are named,
+# never a value.
+#
+# The file checked must be the file content-node is given: compose mounts the one the
+# serving .env names (docker-compose.yml), for the script's own `up` and for anyone's
+# after it, so that .env must name the settings' CONTENT_NODE_ENV_FILE. Root reads the
+# file (its owner is content-node's account, mode 0600: README §1) once, at most 1 MiB
+# and 5 s, so that a FIFO or a device named there cannot hold the deploy lock.
 search_settings() {
+  local envtext
+  [ "$(env_value "$checkout/.env" CONTENT_NODE_ENV_FILE)" = "$envfile" ] ||
+    fail "the serving .env does not name the settings' CONTENT_NODE_ENV_FILE: content-node would be given another credentials file than the one checked"
   [ -f "$envfile" ] && [ -r "$envfile" ] || fail 'CONTENT_NODE_ENV_FILE names no file root can read'
+  envtext="$(timeout 5 head -c 1048576 -- "$envfile" 2>/dev/null)" ||
+    fail 'cannot read the credentials file (CONTENT_NODE_ENV_FILE)'
+  # A byte-order mark, which content-node's reader trims with the first key's spaces.
+  envtext="${envtext#$'\xef\xbb\xbf'}"
   env_file_has SOLR_URL ||
     fail "the credentials file (CONTENT_NODE_ENV_FILE) has no SOLR_URL: content-node's search needs it"
-  env_file_has SOLR_URL '^https?://[^/@[:space:]]+(/[^[:space:]]*)?$' ||
+  # A scheme in any case, as a URL's is.
+  env_file_has SOLR_URL '^[Hh][Tt][Tt][Pp][Ss]?://[^/@[:space:]]+(/[^[:space:]]*)?$' ||
     fail "the credentials file's SOLR_URL is not an http(s) URL without credentials (set SOLR_USER and SOLR_PASSWORD for those)"
   if env_file_has SOLR_USER && ! env_file_has SOLR_PASSWORD; then
     fail 'the credentials file has SOLR_USER but no SOLR_PASSWORD: content-node needs both or neither'
