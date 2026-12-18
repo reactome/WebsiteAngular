@@ -10,7 +10,7 @@
 
 ## Background
 
-Decided by awright, 19 Oct 2026: "I feel like we first add in types as much as possible to the serverside node services code", before the remaining endpoints are ported (the held exporters, the events hierarchy, the endpoints Java does not publish, and ORCID last).
+Decided by the maintainer, 19 Oct 2026: "I feel like we first add in types as much as possible to the serverside node services code", before the remaining endpoints are ported (the held exporters, the events hierarchy, the endpoints Java does not publish, and ORCID last).
 
 The services that now answer most of the content API are untyped, measured 19 Oct 2026:
 

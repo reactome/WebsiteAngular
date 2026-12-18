@@ -85,6 +85,19 @@ published() {
 digest_of() {
   docker buildx imagetools inspect "$1" --format '{{json .Manifest}}' | jq -r .digest
 }
+# The digest tag $1 names once it names $2, or its last answer. The registry
+# answers with the old digest for a few seconds after a push (seen on ECR
+# Public), so one read straight after is not the answer: as publish-images.yml
+# reads a moved main tag back.
+digest_after_move() {
+  local got="" tries="${READBACK_TRIES:-12}" i
+  for ((i = 1; i <= tries; i++)); do
+    got=$(digest_of "$1")
+    if [ "$got" = "$2" ] || [ "$i" -eq "$tries" ]; then break; fi
+    sleep "${READBACK_WAIT:-10}"
+  done
+  echo "$got"
+}
 
 # Sets released to yes if image $1's `Release<NN>` already names the commit
 # tag's digest, to no if it is absent; refuses if it names anything else.
@@ -142,7 +155,7 @@ for name in "${copying[@]}"; do
   if [ "$released" = yes ]; then continue; fi
   docker buildx imagetools create --prefer-index=false \
     --tag "$REGISTRY/$name:$TAG" "$REGISTRY/$name:$COMMIT"
-  got=$(digest_of "$REGISTRY/$name:$TAG")
+  got=$(digest_after_move "$REGISTRY/$name:$TAG" "${want[$name]}")
   if [ "$got" != "${want[$name]}" ]; then
     echo "$name: $TAG names $got, not $COMMIT's ${want[$name]}" >&2
     exit 1

@@ -205,7 +205,7 @@ function holds(ids: number[], id: number): boolean {
  * of `a`'s in `b` is the least in both: found from the shorter list, each
  * looked for in the longer by halves.
  */
-function firstShared(a: number[], b: number[]): number {
+export function firstShared(a: number[], b: number[]): number {
   const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
   for (const id of shorter) if (holds(longer, id)) return id;
   return 0;
@@ -318,6 +318,7 @@ export function clusterInteractions(lines: MitabInteraction[], databases?: strin
   const clusters: Cluster[] = [];
   const interactorMapping = new Map<string, number[]>();
   const synonymMapping = new Map<string, string>();
+  const selves = selfClusters();
   for (const line of lines) {
     const cluster = fromLine(line, list);
     if (cluster.accsA.size === 0 && cluster.accsB.size === 0) continue;
@@ -349,15 +350,8 @@ export function clusterInteractions(lines: MitabInteraction[], databases?: strin
 
     let found = 0;
     if (keyA.toLowerCase() === keyB.toLowerCase()) {
-      if (interactorMapping.has(keyA))
-        for (const id of idsA) {
-          const existing = clusters[id - 1];
-          const bValues = [...(existing?.accsB.values() ?? [])];
-          if ([...(existing?.accsA.values() ?? [])].some((acc) => bValues.includes(acc))) {
-            found = id;
-            break;
-          }
-        }
+      // The first of the key's clusters whose sides share an accession.
+      if (interactorMapping.has(keyA)) found = selves.first(idsA);
     } else {
       found = firstShared(idsA, idsB);
     }
@@ -371,32 +365,80 @@ export function clusterInteractions(lines: MitabInteraction[], databases?: strin
     const existing = found > 0 ? clusters[found - 1] : undefined;
     if (existing) {
       merge(existing, cluster);
+      selves.check(existing);
       continue;
     }
     cluster.id = clusters.length + 1;
     clusters.push(cluster);
     const id = cluster.id;
+    /** The key's list, new, with this cluster. */
+    const listOf = (key: string) => {
+      const list = [id];
+      selves.joined(list, id);
+      interactorMapping.set(key, list);
+    };
+    /** This cluster added to the key's list. */
+    const addTo = (key: string, list: number[]) => {
+      list.push(id);
+      selves.joined(list, id);
+      interactorMapping.set(key, list);
+    };
     if (idsA.length === 0 && idsB.length === 0) {
-      interactorMapping.set(keyA, [id]);
-      if (keyA.toLowerCase() !== keyB.toLowerCase()) interactorMapping.set(keyB, [id]);
+      listOf(keyA);
+      if (keyA.toLowerCase() !== keyB.toLowerCase()) listOf(keyB);
     }
     if (idsA.length === 0 && idsB.length > 0) {
-      interactorMapping.set(keyA, [id]);
-      idsB.push(id);
-      interactorMapping.set(keyB, idsB);
+      listOf(keyA);
+      addTo(keyB, idsB);
     }
     if (idsA.length > 0 && idsB.length === 0) {
-      interactorMapping.set(keyB, [id]);
-      idsA.push(id);
-      interactorMapping.set(keyA, idsA);
+      listOf(keyB);
+      addTo(keyA, idsA);
     }
     if (idsA.length > 0 && idsB.length > 0) {
-      idsB.push(id);
-      interactorMapping.set(keyB, idsB);
+      addTo(keyB, idsB);
       // When both sides share one list, Java adds the id to it a second time.
-      idsA.push(id);
-      interactorMapping.set(keyA, idsA);
+      addTo(keyA, idsA);
     }
+    selves.check(cluster);
   }
   return clusters;
+}
+
+/**
+ * The clusters whose two sides share an accession, and for each key's list
+ * of cluster ids the first of them in it: what the same-key search of
+ * clusterInteractions asks, answered without a scan of the list (a crafted
+ * answer of such lines took 101 s, the review of 17 Dec 2026). A cluster's
+ * sides only grow, so once it shares an accession it always does: each is
+ * checked when it is made and after each merge into it.
+ */
+function selfClusters() {
+  const selves = new Set<number>();
+  const listsOf = new Map<number, number[][]>();
+  const firsts = new WeakMap<number[], number>();
+  const note = (list: number[], id: number) => {
+    const first = firsts.get(list);
+    // A list ascends, so the least is the first.
+    if (first === undefined || id < first) firsts.set(list, id);
+  };
+  return {
+    /** The first cluster of the list whose sides share an accession, or 0. */
+    first: (list: number[]) => firsts.get(list) ?? 0,
+    /** The cluster added to the list. */
+    joined(list: number[], id: number) {
+      const lists = listsOf.get(id);
+      if (lists) lists.push(list);
+      else listsOf.set(id, [list]);
+      if (selves.has(id)) note(list, id);
+    },
+    /** The cluster, made or merged into, checked: noted in its lists once its sides share one. */
+    check(cluster: Cluster) {
+      if (selves.has(cluster.id)) return;
+      const b = new Set(cluster.accsB.values());
+      if (![...cluster.accsA.values()].some((acc) => b.has(acc))) return;
+      selves.add(cluster.id);
+      for (const list of listsOf.get(cluster.id) ?? []) note(list, cluster.id);
+    },
+  };
 }

@@ -193,7 +193,7 @@ describe('candidate.conf', () => {
  * ReactomeGSA's four calls are the paths exempt from the rule, and only those,
  * as regular expressions that match the whole path, case and all. On beta's
  * host, dev.conf's front door (T014) still sends these four straight to the
- * analysis service (the owner's decision, 8 Dec 2026), so they keep working
+ * analysis service, by design, so they keep working
  * while dev is down; the exemption covers them where dev's nginx serves them
  * (production's routing, and production itself).
  */

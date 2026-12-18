@@ -87,7 +87,7 @@
  *   (no `interactor/`), fetched by user-address-fetch (the bounds node adds
  *   to an address a visitor gave), read, clustered and scored with the
  *   generic client, as a registry resource's details are, and written as
- *   the answer's entities, all on one worker for the read
+ *   the answer's entities, each on a worker of a pool kept for them
  *   (custom-interactors-worker); the first failure
  *   fails the answer, "Error querying your PSICQUIC Resource: " followed by
  *   Java's exception. A complete answer is kept by the PSICQUIC cache, keyed
@@ -141,8 +141,10 @@
  * - a custom service's answer is read no further than
  *   CUSTOM_PSICQUIC_MAX_BYTES (`too large`, the 502), and a read's answer
  *   no larger than CUSTOM_PSICQUIC_READ_MAX_BYTES (the same); every answer
- *   is read, clustered, scored and written on one worker for the read, past
- *   its heap or time `too large` (502), past those waiting for one, or past
+ *   is read, clustered, scored and written on a worker of the pool, which
+ *   holds one of its places for that answer alone, never for the read's
+ *   fetches; past its heap or time `too large` (502), past those waiting
+ *   for a place, or past
  *   the bytes of answers fetched or waiting (answersHeld), `too busy` (503),
  *   and its wait and time within the read's CUSTOM_PSICQUIC_REQUEST_MS
  *   (`timed out`, 504);
@@ -392,9 +394,9 @@ export const answersHeldNow = () => held.bytes;
 /**
  * InteractionClusterImpl.getInteractionFromCustomPsicquic: each accession in
  * turn, its details as a registry resource's, with the generic client,
- * written as the answer's entities (ids counted across them) on the read's
- * worker, which is asked for as the read begins. Past
- * CUSTOM_PSICQUIC_READ_MAX_BYTES of entities, `too large` (502). Java's
+ * written as the answer's entities (ids counted across them) on the pool's
+ * workers, one started ahead as the read begins. Past
+ * CUSTOM_PSICQUIC_READ_MAX_BYTES of entities in UTF-8, `too large` (502). Java's
  * writer's failure, met only once every accession has been read, is the
  * service's MalformedAnswer.
  */
@@ -408,11 +410,11 @@ async function customPsicquic(url: string, accessions: string[], bounds: Bounds)
       try {
         const content = await customMitab(`${url}${javaUrlEncode(accession)}`, bounds);
         const entity = await customEntity(reader, accession, content);
-        if (entity === '') continue;
-        size += entity.length;
+        if (entity.json === '') continue;
+        size += entity.bytes;
         if (size > settings.customPsicquicReadMaxBytes())
           throw new CustomPsicquicFailure(REFUSAL_REASONS['too large'], 502);
-        written.push(entity);
+        written.push(entity.json);
       } finally {
         release();
       }

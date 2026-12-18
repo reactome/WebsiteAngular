@@ -491,6 +491,16 @@ so whatever later replaces Jenkins runs the same scripts in the same order:
   their one step to their one server under its lock, by `RELEASE` alone, and nothing
   else (no Check: each empties the run's folder itself). The server refuses a rollback
   or cleanup of a release that is not its last switch's.
+- Once production is staged ahead, its four sources stay as they are until the release
+  run. That run's Check packs and uploads them again, as every Check does, and the same
+  sources pack to the same bytes, so production's `stage` finds each file staged with
+  its checksum and is said done. A source changed in between (an index built again, a
+  figure added) packs to another checksum, which production's `stage` refuses (exit 68,
+  "staged with other contents"), after the approval and with dev already on the new
+  files. So if a source must change after `stage-production`, a person removes
+  production's stage of that release first and `stage-production` is run again, before
+  the release run. The release run does not reuse the earlier run's manifests instead:
+  production would then be given other files than dev, the ones tested.
 
 ### Running `upload-files.sh` by hand
 
