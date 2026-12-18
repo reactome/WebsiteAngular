@@ -27,12 +27,13 @@ COPY deploy/nginx/common /etc/nginx/common
 COPY deploy/nginx/${NGINX_ENV}.conf /etc/nginx/conf.d/default.conf
 
 # The server's own configuration, which is never in this public repository
-# (release.conf includes it; specs/032 FR-004): other host names, and paths on
-# the release host such as the build service's. Created empty here so that a
+# (release.conf and production.conf include it; specs/032 FR-004): other host
+# names, and paths on the release host such as the build service's, or on
+# reactome.org such as its login chat's. Created empty here so that a
 # host with nothing mounted loads the configuration unchanged -- an include
 # glob that matches nothing is valid; a missing directory is too, but an empty
 # one makes the contract visible in the image.
-RUN mkdir -p /etc/nginx/site-local/release /etc/nginx/site-local/logs
+RUN mkdir -p /etc/nginx/site-local/release /etc/nginx/site-local/production /etc/nginx/site-local/logs
 
 # The log files a server names in its site-local logs/ (common/logs.conf,
 # specs/032 T040), in the folders compose mounts here. And the workers as uid

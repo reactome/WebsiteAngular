@@ -36,5 +36,5 @@ The API page roots (`/ContentService`, `/ContentService/`, `/AnalysisService`, `
 - **Edge TTL:** "Use cache-control header if present, bypass cache if not" -- exactly that option. The other option, "…use default Cloudflare caching behavior if not", would cache every Java answer, which carries no header, on Cloudflare's default TTLs. **Browser TTL:** respect origin.
 - **No status-code TTL.**
 - **Cache key:** sort the query string.
-- **Smart Tiered Cache:** on.
+- **Smart Tiered Cache:** on, where the plan has it. The account's does not (18 Dec 2026), so a warm-up fills only the data centres it reaches (`tools/content-node/CACHING.md`).
 - **Release day:** purge by prefix, `/ContentService/`.

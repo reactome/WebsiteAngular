@@ -2,15 +2,18 @@
 
 ## Where it is included
 
-`release.conf` (and only it) includes, from the folder mounted at `/etc/nginx/site-local`:
+From the folder mounted at `/etc/nginx/site-local`, `release.conf` includes the rows that name
+it or every configuration, and `production.conf` (and `candidate.conf`, its copy) the
+`production/` row and `logs/`:
 
-| Glob                                   | Context                                                    | For                                                     |
-| -------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------- |
-| `/etc/nginx/site-local/*.conf`         | http (top level of `release.conf`)                         | whole `server` blocks for the server's other host names |
-| `/etc/nginx/site-local/release/*.conf` | inside the release host's `server { listen 443 ssl; ... }` | `location` blocks on the release host                   |
-| `/etc/nginx/site-local/logs/*.conf`    | http, in every configuration (`common/logs.conf`)          | the server's log files (T040)                           |
+| Glob                                      | Context                                                                    | For                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `/etc/nginx/site-local/*.conf`            | http (top level of `release.conf`)                                         | whole `server` blocks for the server's other host names |
+| `/etc/nginx/site-local/release/*.conf`    | inside the release host's `server { listen 443 ssl; ... }`                 | `location` blocks on the release host                   |
+| `/etc/nginx/site-local/production/*.conf` | inside reactome.org's `server { listen 443 ssl; ... }` (`production.conf`) | `location` blocks on reactome.org                       |
+| `/etc/nginx/site-local/logs/*.conf`       | http, in every configuration (`common/logs.conf`)                          | the server's log files (T040)                           |
 
-An empty folder, or none mounted, is valid: the image creates both folders, and a glob
+An empty folder, or none mounted, is valid: the image creates the folders, and a glob
 that matches nothing loads nothing.
 
 One file there is not configuration but a value: `download-release.map`, one line,
@@ -18,7 +21,8 @@ One file there is not configuration but a value: `download-release.map`, one lin
 release. Read by `release.conf` (`release.reactome.org <release>;`, which redirects there;
 without it, `current`), and by `production.conf` and `dev.conf` (`reactome.org <release>;`
 and `beta.reactome.org <release>;`, which proxy there; without it, or with anything but a
-number, 503), which read nothing else from the folder (T037) but `logs/`.
+number, 503), which read nothing else from the folder (T037) but `logs/` and, in
+`production.conf`, `production/`.
 
 `logs/*.conf` names the server's log files, in the formats the old web server wrote
 (`combined_format`, `minimal_ip_log`, and `$apache_guest_ip_log` to choose the guest chats'
@@ -59,6 +63,12 @@ is the container's output alone, as before (T040).
    in the rotated folder, `guest_ip_log` in its own; and `logs/logrotate`, not nginx
    configuration, the stanza for the host's logrotate folder whose `postrotate` reopens
    nginx's logs and waits until no worker holds a rotated file.
+5. **The login chat's path on reactome.org** (`production/chat-personal.conf`):
+   `location ^~ /chat/personal/`, proxied to the chat's loopback port with the directives
+   the repository's `/chat/` uses (the upgrade headers, `proxy_buffering off`, an hour's
+   `proxy_read_timeout`); the rest of `/chat/` stays with the repository's `chatbot`
+   upstream. `test-config.sh` runs it on the production image: `/chat/personal/` reaches the
+   example's port, `/chat/guest/` the chatbot.
 
 Names, paths and ports in the examples are placeholders (`build.example`, `/build/`,
 `127.0.0.1:PORT`).

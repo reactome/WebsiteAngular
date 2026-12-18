@@ -169,13 +169,15 @@ The pull request that completes a task ticks it here, with its number.
 
 - [x] T028 [P] [US4] Add a row to `RELEASE-TESTING.md`'s "Post-release" table: "Content API edge cache cleared (purge by prefix `/ContentService/`), then `node tools/content-node/warm.mjs <site>` run". State only what to do, nothing about how the release itself runs. Add a matching line to the note on browser cache headers. — #534
 - [x] T029 [P] Update `tools/content-node/CACHING.md`: status "built (spec 011)", the work queue ticked, and a pointer to contracts/cache-labels.md. — #534
-- [ ] T030 **[dashboard]** **[at the production release, not before (the maintainer, 25 Nov 2026): nothing is cached on beta meanwhile]** People with Cloudflare dashboard access, issue #527:
+- [x] T030 **[dashboard]** **[at the production release, not before (the maintainer, 25 Nov 2026): nothing is cached on beta meanwhile]** People with Cloudflare dashboard access, issue #527:
   - URL normalization, incoming and to origin;
   - Smart Tiered Cache;
   - then the Cache Rule on `/ContentService/*`, leaving out the four roots: eligible for cache, Edge TTL "Use cache-control header if present, bypass cache if not" (not "…use default Cloudflare caching behavior if not", which would cache Java's unlabelled answers), Browser TTL "respect origin", no status-code TTL, query string sorted;
   - then the rate-limiting rule.
   - Checked ready on beta, 25 Nov 2026: the content service labels standard URLs `public, max-age=3600, s-maxage=31536000`, an off-standard URL (`?utm_source=x`) and every error `no-store`; Java's routes and unknown paths carry no label, so the rule passes them by. On the release day it goes on, `/ContentService/` is purged and `warm.mjs` run, as at every release after.
-- [ ] T031 **[after T030]** After T030: request a standard URL twice through the public site and expect `cf-cache-status: HIT` the second time. Request one with `?utm_source=x` twice and expect it never to be a HIT. Then run a purge and the warm-up once, and check the second pass is HIT (SC-005). Tick T027–T031.
+  - Done 18 Dec 2026, at the production release: the Cache Rule on `reactome.org` and `www.reactome.org`, `/ContentService/` but for the API page's roots, as above (Edge TTL from the header or bypass, Browser TTL respect origin, query string sorted, no status-code TTL), replacing the earlier rule for the old exporters and citations. Smart Tiered Cache is not available on the account's plan, so it is not on (`tools/content-node/CACHING.md`). URL normalization and the rate-limiting rule are not part of this record.
+- [x] T031 **[after T030]** After T030: request a standard URL twice through the public site and expect `cf-cache-status: HIT` the second time. Request one with `?utm_source=x` twice and expect it never to be a HIT. Then run a purge and the warm-up once, and check the second pass is HIT (SC-005). Tick T027–T031.
+  - Done 18 Dec 2026, but for the second pass: everything purged, then `warm.ts`, 112 URLs, all labelled cacheable; a standard URL then `HIT`, with `?utm_source=x` `BYPASS` (`no-store`), a search `BYPASS`. A second pass of the warm-up from the same machine came back mostly `MISS`, so "the second pass is HIT" is **not met** as written: without Smart Tiered Cache (not on the account's plan) a warm-up fills only the data centres its requests reach, not one shared tier (`CACHING.md`). SC-005 as spec.md words it, a repeat request for a standard URL served by Cloudflare and an off-standard one reaching the server, holds per data centre.
 
 ---
 

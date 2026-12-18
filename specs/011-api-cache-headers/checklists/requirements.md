@@ -44,6 +44,6 @@
   - The check found icon ids are zero-padded (`R-ICO-013748`), which standard form had refused; fixed in the closing PR.
 - **SC-003 (met).** Every endpoint's sample compares with Java exactly as before the labels: 75 identical, plus the declared differences, which are unchanged (#531).
 - **SC-004 (met).** 328 invalid inputs: 309 identical, and the rest the two declared differences (research R12, #530).
-- **SC-005 (waits on #527).** It needs the Cloudflare Cache Rule (T030, then T031).
+- **SC-005 (met per data centre, 18 Dec 2026).** With the Cache Rule on (T030), a standard URL asked again is a `HIT` and one with `?utm_source=x` is `BYPASS` (T031). Not met as T031 wrote it: a warm-up's second pass from one machine was mostly `MISS`, since Smart Tiered Cache is not on the account's plan and each data centre fills on its own (`tools/content-node/CACHING.md`).
 - **SC-006 (met in e2e).** 420 of 426 standard, and the six left reviewed (R14, #533). On beta only after its site build is renewed (T026).
-- **SC-007 (waits on a release).** It needs the Cache Rule and a release: purge, then `warm.mjs` (#534).
+- **SC-007 (waits on a release).** It needs the Cache Rule and a release: purge, then `warm.mjs` (#534). The rule went on at the release of 18 Dec 2026 with the whole cache purged and `warm.ts` run; the next release's purge is the first to clear stored answers of a previous release.

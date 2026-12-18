@@ -675,29 +675,32 @@ describe('the custom interactors, on beta and the release server', () => {
       ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
     });
 
-  // The release server's own locations (site-local/release/*.conf, inside its
-  // server block, after the routes) are written as ^~ prefixes, which nginx
-  // tries before any regex: one that took these paths would send them past
-  // node, and past the body check below. None of the examples may. (The
+  // A server's own locations (site-local/release/*.conf on the release host,
+  // site-local/production/*.conf on reactome.org, inside the main server
+  // block, after the routes) are written as ^~ prefixes, which nginx tries
+  // before any regex: one that took these paths would send them past node,
+  // and past the body check below. None of the examples may. (The
   // http-level site-local/*.conf holds other hosts' server blocks, which
   // this host's requests never reach.)
-  const SITE_LOCAL = join(__dirname, 'site-local-examples/release');
-  for (const name of readdirSync(SITE_LOCAL).filter((f) => f.endsWith('.conf')))
-    it(`takes none of these paths in the release server's ${name} example`, () => {
-      const own = parse(readFileSync(join(SITE_LOCAL, name), 'utf8'));
-      expect(own.length, 'no location read').toBeGreaterThan(0);
-      for (const url of [...UPLOADS, ...TOKENS]) {
-        const path = url.split('?')[0];
-        const takes = own.filter((l) =>
-          l.kind === '='
-            ? l.path === path
-            : l.kind.startsWith('~')
-              ? new RegExp(l.path, l.kind === '~*' ? 'i' : '').test(path)
-              : path.startsWith(l.path)
-        );
-        expect([url, takes.map((l) => l.path)]).toEqual([url, []]);
-      }
-    });
+  for (const host of ['release', 'production'] as const) {
+    const SITE_LOCAL = join(__dirname, 'site-local-examples', host);
+    for (const name of readdirSync(SITE_LOCAL).filter((f) => f.endsWith('.conf')))
+      it(`takes none of these paths in the ${host} server's ${name} example`, () => {
+        const own = parse(readFileSync(join(SITE_LOCAL, name), 'utf8'));
+        expect(own.length, 'no location read').toBeGreaterThan(0);
+        for (const url of [...UPLOADS, ...TOKENS]) {
+          const path = url.split('?')[0];
+          const takes = own.filter((l) =>
+            l.kind === '='
+              ? l.path === path
+              : l.kind.startsWith('~')
+                ? new RegExp(l.path, l.kind === '~*' ? 'i' : '').test(path)
+                : path.startsWith(l.path)
+          );
+          expect([url, takes.map((l) => l.path)]).toEqual([url, []]);
+        }
+      });
+  }
 
   // Wherever an upload is answered, node now or Java until the route moves
   // there: a body one byte past UPLOAD_MAX_BYTES must reach the service, so
