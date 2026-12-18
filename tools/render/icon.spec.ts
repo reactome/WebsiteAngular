@@ -4,6 +4,8 @@
 // the SVG comes from, what is kept, and what each failure answers. No browser:
 // the drawing itself is e2e/icon-png.spec.ts's, which runs one.
 import { describe, expect, it, vi } from 'vitest';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
   ICON_HEIGHT,
@@ -14,9 +16,11 @@ import {
   iconRequest,
   limiter,
   pngSize,
+  rasterise,
   releaseSvg,
   releaseVersion,
   sized,
+  type IconBrowser,
   type IconDeps,
 } from './icon.ts';
 
@@ -146,6 +150,20 @@ describe('releaseSvg, the release’s SVG of an icon', () => {
     expect(await releaseSvg('98', 'R-ICO-000001', FILES)).toBeNull();
   });
 
+  it('refuses a file in the folder too large to be an icon, with 502', async () => {
+    const files = mkdtempSync(path.join(tmpdir(), 'icon-files-'));
+    try {
+      mkdirSync(path.join(files, '99', 'icons', 'svg'), { recursive: true });
+      writeFileSync(
+        path.join(files, '99', 'icons', 'svg', 'R-ICO-000002.svg'),
+        `<svg>${' '.repeat(3 * 1024 ** 2)}</svg>`
+      );
+      expect(await statusOf(releaseSvg('99', 'R-ICO-000002', files))).toBe(502);
+    } finally {
+      rmSync(files, { recursive: true, force: true });
+    }
+  });
+
   it('asks the download site for it otherwise, and never another host', async () => {
     const fetcher = vi.fn(async () => new Response('<svg/>'));
     expect(await releaseSvg('99', 'R-ICO-000001', undefined, fetcher)).toBe('<svg/>');
@@ -196,6 +214,29 @@ describe('releaseSvg, the release’s SVG of an icon', () => {
     expect(await statusOf(releaseSvg('99', 'R-ICO-1', undefined, said))).toBe(502);
     const huge = async () => new Response(new Uint8Array(3 * 1024 ** 2));
     expect(await statusOf(releaseSvg('99', 'R-ICO-1', undefined, huge))).toBe(502);
+  });
+});
+
+describe('rasterise, the drawing', () => {
+  it('draws in a context that loads nothing, every request aborted, and closes it', async () => {
+    const routed: string[] = [];
+    let closed = false;
+    const browser: IconBrowser = {
+      newContext: async () => ({
+        route: async (url) => {
+          routed.push(String(url));
+        },
+        close: async () => {
+          closed = true;
+        },
+        // No browser here: the drawing is e2e/icon-png.spec.ts's.
+        newPage: async () => ({ evaluate: () => Promise.reject(new Error('no page here')) }),
+      }),
+    };
+    await expect(rasterise(browser, '<svg/>', { width: 1, height: 1 })).rejects.toThrow(
+      'no page here'
+    );
+    expect([routed, closed]).toEqual([['**/*'], true]);
   });
 });
 

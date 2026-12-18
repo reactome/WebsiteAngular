@@ -390,7 +390,8 @@ export function rasterSize(bytes: Buffer): [number, number] | null {
   let at = 2;
   while (at + 9 < bytes.length) {
     if (bytes[at] !== 0xff) return null;
-    const marker = bytes[at + 1] as number;
+    // `at + 9 < length`: both bytes are there.
+    const marker = bytes.readUInt8(at + 1);
     // SOF0 to SOF15, but DHT (C4), JPG (C8) and DAC (CC), which are not frames.
     if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
       return [bytes.readUInt16BE(at + 7), bytes.readUInt16BE(at + 5)];

@@ -245,7 +245,7 @@ The site's species overview is the Reacfoam map, a Voronoi treemap drawn with Fo
 
 ## R12. Analyses at once: measured, and the queue in front (19 Oct 2026)
 
-**Decision** (awright, 19 Oct 2026): the AnalysisService stays Java. A small gateway in this repository, its own container, admits a few computations at a time in front of it.
+**Decision** (the maintainer, 19 Oct 2026): the AnalysisService stays Java. A small gateway in this repository, its own container, admits a few computations at a time in front of it.
 
 - **Not in Java:** that would be a fork of the upstream service, and Java releases are hard to make. The shared parent POM pins Spring Boot 2.7 and Java 11 for every Reactome project.
 - **Not inside the node content service:** restarting that would cut off long analyses.
@@ -296,7 +296,7 @@ Directly against Tomcat, every one of the twelve took 10.5–12.6 s. Through the
 - **A slot is held until the service has finished,** even when the reader has left. A Java handler does not stop when its connection drops, so the limit counts computations, not connections.
 - **Bodies are read while waiting,** up to 256 MB held in all, so a reader who leaves after a large upload is seen leaving and their analysis is never run.
 - **Requests are classified on the path as Tomcat routes it:** decoded, `;` parameters cut, slashes merged. HEAD counts as GET. Spelled `identifiers;x/projection` or `%69dentifier/…`, a computation had run past the queue.
-- **ReactomeGSA's own requests** (the `dev.reactome.org` server block) go straight to Tomcat through `analysis_direct`. Decided with awright, 19 Oct 2026: GSA runs its own queue on its Google Cloud cluster, so its calls back into this AnalysisService already arrive paced. Putting them behind this queue as well would gain little, and its workers are not known to honour a 503's `Retry-After`.
+- **ReactomeGSA's own requests** (the `dev.reactome.org` server block) go straight to Tomcat through `analysis_direct`. Decided with the maintainer, 19 Oct 2026: GSA runs its own queue on its Google Cloud cluster, so its calls back into this AnalysisService already arrive paced. Putting them behind this queue as well would gain little, and its workers are not known to honour a 503's `Retry-After`.
 
 **Second review of #539:**
 
