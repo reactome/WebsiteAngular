@@ -43,6 +43,13 @@ tls_port() {
 # X-Forwarded-For, so from loopback that header is the client, and every
 # other header a request chose is still ignored. From any other address
 # (Cloudflare's included, here) the header is not believed.
+#
+# X-Forwarded-For and CF-Connecting-IP upstream are that one address too, on
+# every deployment: not X-Forwarded-For as a request sent it with nginx's
+# address appended, which put a list (anything a request chose first) where
+# the services behind expect an address, nor CF-Connecting-IP as a request
+# reaching the origin directly chose it. From a Cloudflare address, the reader is Cloudflare's header's,
+# whatever X-Forwarded-For says.
 client_named() {
   local env=$1 image=$2
   shift 2
@@ -59,33 +66,39 @@ client_named() {
     fwd=203.0.113.7
     want=$fwd
   fi
-  printf 'server {\n  listen 127.0.0.1:%s;\n  location / {\n    default_type text/plain;\n    return 200 "client=$http_x_reactome_client real=$http_x_real_ip";\n  }\n}\n' \
+  printf 'server {\n  listen 127.0.0.1:%s;\n  location / {\n    default_type text/plain;\n    return 200 "client=$http_x_reactome_client real=$http_x_real_ip fwd=$http_x_forwarded_for cf=$http_cf_connecting_ip";\n  }\n}\n' \
     "$port" >"$work/stub-$env.conf"
   stub=$(docker run -d --network none --cap-add NET_ADMIN -v "$work/stub-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
   containers+=("$stub")
   docker exec "$stub" ip addr add 173.245.48.1/32 dev lo
   server=$(docker run -d --network "container:$stub" "$@" "$image")
   containers+=("$server")
-  # $1: the address asked from; the answer in $answer.
+  # $1: the address asked from, $2 the X-Forwarded-For sent; the answer in $answer.
   ask_client() {
     answer=$(docker exec "$stub" curl -sk -m 5 --interface "$1" --resolve "$host:$tls:127.0.0.1" \
       -H 'X-Reactome-Client: 203.0.113.9' -H 'X-Real-IP: 203.0.113.9' \
-      -H "X-Forwarded-For: $fwd" -H 'CF-Connecting-IP: 203.0.113.9' \
+      -H "X-Forwarded-For: ${2:-$fwd}" -H 'CF-Connecting-IP: 203.0.113.9' \
       "https://$host:$tls/AnalysisService/report/T/9606/report.pdf" 2>/dev/null)
   }
   for _ in $(seq 50); do
     ask_client 127.0.0.1 && break
     sleep 0.2
   done
-  if [ "$answer" != "client=$want real=$want" ]; then
+  if [ "$answer" != "client=$want real=$want fwd=$want cf=$want" ]; then
     echo "from loopback, the analysis service was sent: ${answer:-nothing}"
     docker logs "$server" 2>&1 | tail -5
     return 1
   fi
   if [ "$env" = candidate ]; then
     ask_client 173.245.48.1
-    if [ "$answer" != 'client=173.245.48.1 real=173.245.48.1' ]; then
+    if [ "$answer" != 'client=173.245.48.1 real=173.245.48.1 fwd=173.245.48.1 cf=173.245.48.1' ]; then
       echo "from another address, the analysis service was sent: ${answer:-nothing}"
+      return 1
+    fi
+  else
+    ask_client 173.245.48.1 198.51.100.1
+    if [ "$answer" != 'client=203.0.113.9 real=203.0.113.9 fwd=203.0.113.9 cf=203.0.113.9' ]; then
+      echo "from Cloudflare, the analysis service was sent: ${answer:-nothing}"
       return 1
     fi
   fi
@@ -965,7 +978,7 @@ for env in dev release production candidate; do
     fi
   fi
   if client_named "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
-    echo "ok   $env: the analysis service is told the client's own address"
+    echo "ok   $env: the services behind are told the client's own address, alone"
   else
     echo "FAIL $env: a client chose the address it is counted by"
     sed 's/^/     /' "$work/out"

@@ -445,7 +445,8 @@ export function blankBoolean(values: string[], read: { value?: unknown }) {
 /**
  * SearchController.getReportInformation: the visitor's agent, address --
  * X-Forwarded-For as nginx sends it to Tomcat and here alike, else the
- * connection's -- and the release, for the report service.
+ * connection's -- and the release, for the report service. Read whole, as
+ * Java reads it: nginx sends one address (common/upstream-proxy.conf).
  */
 export async function reportInformation(request: Request) {
   const forwarded = request.get?.('x-forwarded-for');
