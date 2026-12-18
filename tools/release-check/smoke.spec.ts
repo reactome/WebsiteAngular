@@ -58,6 +58,8 @@ interface Site {
   chatRedirect: string;
   /** The day-it-went-live line the home page carries (specs/035 T084), or none. */
   releaseLive: string;
+  /** How many home pages are sent without that line first, as while content-node restarts. */
+  releaseLiveAfter: number;
 }
 
 /** The chat's status as reactome_chatbot writes it. */
@@ -92,7 +94,10 @@ const RIGHT: Site = {
   chatRouted: true,
   chatRedirect: `https://${NAME}/chat/guest/verify_captcha_page`,
   releaseLive: '<script>window.__RELEASE_LIVE={"release":"99","date":"2026-12-18"};</script>',
+  releaseLiveAfter: 0,
 };
+/** Home pages sent in this run. */
+let homePages = 0;
 let site: Site = RIGHT;
 const asked: string[] = [];
 /** The user agent each of ReactomeGSA's calls came with. */
@@ -194,7 +199,7 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   if (path === '/')
     return send(
       200,
-      `<html><head>${site.releaseLive}</head><app-root></app-root></html>`,
+      `<html><head>${homePages++ < site.releaseLiveAfter ? '' : site.releaseLive}</head><app-root></app-root></html>`,
       'text/html'
     );
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
@@ -268,11 +273,13 @@ afterAll(async () => {
 /** The script run against the stand-in, asynchronously: the stand-in answers from this process. */
 function smoke(
   changes: Partial<Site> = {},
-  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' },
+  // The wait for the day short: a case where it never appears would wait the minute.
+  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1', SMOKE_LIVE_WAIT_MS: '600' },
   base = `http://${NAME}:${port}`,
   more: string[] = []
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   site = { ...RIGHT, ...changes };
+  homePages = 0;
   asked.length = 0;
   gsaAgents.length = 0;
   const child = spawn(
@@ -680,6 +687,18 @@ describe('the smoke tests', () => {
   // page must carry it, for the release served. Not on the release server, which no
   // switch moves; only a warning on production, where a failure rolls back.
   const LIVE_CHECK = 'the day the release went live';
+  it('on dev, wait for the day while content-node comes back, as after a switch', async () => {
+    const { status, stdout, stderr } = await smoke(
+      { releaseLiveAfter: 3 },
+      { SITE_ADDRESS: '127.0.0.1', SMOKE_LIVE_WAIT_MS: '5000' },
+      undefined,
+      ['--target', 'dev']
+    );
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 14 passed/);
+    expect(homePages).toBeGreaterThan(3);
+  });
+
   it('on dev, fail when the home page carries no day it went live, or another release’s', async () => {
     for (const releaseLive of [
       '',

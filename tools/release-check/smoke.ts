@@ -1,7 +1,8 @@
 // The smoke tests (specs/035 research R8): the first thing the pipeline asks of
 // a server it has just switched, before the release checks and the load test.
 // Each request has SMOKE_REQUEST_MS (30 s) to answer whole, the run
-// SMOKE_RUN_MS (3 min); a site that cannot be reached at all fails the first
+// SMOKE_RUN_MS (3 min), and the day the release went live SMOKE_LIVE_WAIT_MS (70 s)
+// to appear; a site that cannot be reached at all fails the first
 // check and the rest are not tried. Any failure stops the pipeline before a
 // person is asked to approve (dev) or rolls the release back (production).
 //
@@ -436,17 +437,40 @@ async function chatEmbeddings(): Promise<void> {
  * `window.__RELEASE_LIVE`. The page must name the release served; without it the
  * site shows the day the graph was built.
  */
-async function releaseLive(): Promise<void> {
+async function releaseLiveOnce(): Promise<void> {
   const body = (await ok('/')).body.toString('utf8');
   const said = /<script>window\.__RELEASE_LIVE=(\{[^<]*\});<\/script>/.exec(body)?.[1];
   if (!said) throw new Failed('the home page carries no day the release went live');
-  const live: unknown = JSON.parse(said);
+  let live: unknown;
+  try {
+    live = JSON.parse(said);
+  } catch {
+    throw new Failed(`the home page's day the release went live is not JSON: ${said}`);
+  }
   const date = isRecord(live) ? live['date'] : undefined;
   const of = isRecord(live) ? live['release'] : undefined;
   if (of !== release || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
     throw new Failed(
       `the home page's day the release went live is ${said}, not release ${release}'s`
     );
+}
+
+/**
+ * Asked again until SMOKE_LIVE_WAIT_MS (70 s) has passed: the site's server asks
+ * content-node for the day, which the switch has just recreated, and keeps a
+ * failed ask for a few seconds.
+ */
+const LIVE_WAIT_MS = milliseconds('SMOKE_LIVE_WAIT_MS', 70_000);
+async function releaseLive(): Promise<void> {
+  const until = performance.now() + LIVE_WAIT_MS;
+  for (;;) {
+    try {
+      return await releaseLiveOnce();
+    } catch (error) {
+      if (!(error instanceof Failed) || run.aborted || performance.now() >= until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, LIVE_WAIT_MS / 10)));
+    }
+  }
 }
 
 const LIVE_CHECK = 'the day the release went live';

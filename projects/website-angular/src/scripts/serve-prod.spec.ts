@@ -681,6 +681,68 @@ describe('serve-prod and the day the release went live', () => {
   });
 });
 
+// A switch recreates content-node, and a page asked before it listens must not keep
+// the page without its day for long: a failed ask is tried again within seconds, a
+// day read is kept a minute.
+describe('serve-prod and content-node not yet listening', () => {
+  let dist = '';
+  let server: ChildProcess | undefined;
+  let contentNode: Server | undefined;
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    await new Promise<void>((resolve) =>
+      contentNode ? contentNode.close(() => resolve()) : resolve()
+    );
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  it('asks again within seconds after a failed ask, not a minute later', async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-retry-'));
+    await writeFile(
+      path.join(dist, 'index.html'),
+      `<!doctype html><html><head>${INDEX_MARKER}</head><body></body></html>`,
+      'utf8'
+    );
+    const healthPort = await freePort();
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        HEALTH_CONTENT_NODE: `http://127.0.0.1:${healthPort}/health`,
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+        // The minute a day read is kept, as served.
+        RELEASE_LIVE_REFRESH_MS: '60000',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(base), 'the server came up').toBe(true);
+    // Nothing listens yet: the page has no day.
+    expect(await (await fetch(base + '/')).text()).not.toContain('__RELEASE_LIVE');
+    contentNode = createHttpServer((_request, response) => {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ ok: true, release: '99', live: '99:2026-12-18' }));
+    });
+    await new Promise<void>((resolve) =>
+      contentNode?.listen(healthPort, '127.0.0.1', () => resolve())
+    );
+    let html = '';
+    const until = Date.now() + 15_000;
+    while (Date.now() < until && !html.includes('__RELEASE_LIVE')) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      html = await (await fetch(base + '/')).text();
+    }
+    expect(html).toContain(
+      '<script>window.__RELEASE_LIVE={"release":"99","date":"2026-12-18"};</script>'
+    );
+  }, 40_000);
+});
+
 // specs/032 T006: one image for beta and the release server, the deployment
 // named when the site is served.
 describe('serve-prod as a deployment named when it is served', () => {

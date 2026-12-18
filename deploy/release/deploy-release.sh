@@ -933,18 +933,12 @@ node_url() {
   printf 'http://127.0.0.1:%s' "${port:-4400}"
 }
 
-# The top-level `release` of the JSON object on standard input, or nothing: never one in
-# an object or list within it. The outer braces taken off, every inner object and list is
-# dropped, innermost first, before the key is read; a top-level null is nothing. (Greedy,
-# it once took the last "release" in content-node's report, which can be another's.)
-top_release() {
-  sed -nE -e 's/^[[:space:]]*\{(.*)\}[[:space:]]*$/\1/' -e ':a' -e 's/\{[^{}]*\}//g' -e 's/\[[^][]*\]//g' -e 'ta' \
-    -e 's/^(.*,)?"release":"?([0-9]+)"?(,.*)?$/\2/p' | head -1
-}
-
-# The release content-node answers, from the server itself, or nothing.
+# The release content-node serves, from the server itself, or nothing: its answer to
+# the content service's version, the digits alone (the database's, through the cache
+# every other answer uses), never read out of a JSON report another key could mislead.
 answers() {
-  curl -s -m 10 "$(node_url)/health" 2>/dev/null | top_release || true
+  curl -s -m 10 "$(node_url)/ContentService/data/database/version" 2>/dev/null |
+    grep -E '^[0-9]+$' | head -1 || true
 }
 
 # Whether the credentials file's text (envtext, read once by search_settings) gives key $1

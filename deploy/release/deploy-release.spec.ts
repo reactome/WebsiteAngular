@@ -102,7 +102,10 @@ const stubs: Record<string, string> = {
     '  enable) touch "$scratch/units/$unit.enabled" ;;',
     'esac',
   ].join('\n'),
-  // content-node's health: the release the stack last came up on. Its search: entries,
+  // content-node's version: the release the stack last came up on, or Java's 500 envelope
+  // once up on 99 with STUB_VERSION_FAILS (its graph not serving). Its health report says the same release, with
+  // STUB_NESTED a nested object holding a "release" of its own after it, as the report's
+  // `live` once did: the switch reads the version, never the report. Its search: entries,
   // unless STUB_SEARCH says it fails (curl -f's exit on a 500) or finds none.
   curl: [
     'case "${@: -1}" in',
@@ -112,11 +115,11 @@ const stubs: Record<string, string> = {
     '      none) printf \'{"results":[],"facets":[]}\' ;;',
     '      *) printf \'{"results":[{"typeName":"Protein","entries":[{"stId":"R-HSA-1"}]}]}\' ;;',
     '    esac ;;',
-    // STUB_NESTED: a release inside a nested object after the top-level one, as the
-    // report's `live` once held; STUB_TOP_NULL: the top-level release null (no graph).
-    '  *) top="\\"$(cat "$scratch/answers" 2>/dev/null)\\""; [ -z "${STUB_TOP_NULL:-}" ] || top=null',
-    '     nested=\'\'; [ -z "${STUB_NESTED:-}" ] || nested=",\\"live\\":{\\"release\\":\\"$STUB_NESTED\\"}"',
-    '     printf \'{"status":"ok","release":%s%s}\' "$top" "$nested" ;;',
+    '  */ContentService/data/database/version)',
+    '    if [ -n "${STUB_VERSION_FAILS:-}" ] && [ "$(cat "$scratch/answers" 2>/dev/null)" = 99 ]; then printf \'{"code":500,"reason":"Internal Server Error"}\'',
+    '    else printf "%s" "$(cat "$scratch/answers" 2>/dev/null)"; fi ;;',
+    '  *) nested=\'\'; [ -z "${STUB_NESTED:-}" ] || nested=",\\"live\\":{\\"release\\":\\"$STUB_NESTED\\"}"',
+    '     printf \'{"status":"ok","release":"%s"%s}\' "$(cat "$scratch/answers" 2>/dev/null)" "$nested" ;;',
     'esac',
   ].join('\n'),
   // As root would: the account's ids, then the command after `--`.
@@ -1706,10 +1709,10 @@ describe('switch and rollback (T020)', () => {
     expect(calls.filter((call) => call.startsWith('  in '))).toContain(`  in ${checkout}`);
   });
 
-  // content-node's report holds more than its release: only the top-level one is the
-  // release it serves. A nested one (or a top-level null, the graph down) once passed
-  // the wait for the new release as soon as content-node restarted.
-  it("reads the release content-node serves from its report's top level only", () => {
+  // The release content-node serves is its version answer: its health report holds more
+  // than the release (a nested `release` once passed the wait for the new release as
+  // soon as content-node restarted), and says the release whatever the graph does.
+  it('reads the release content-node serves from its version answer, never its health report', () => {
     serveOld();
     const nested = step('switch', { STUB_UNHEALTHY: '1', STUB_NESTED: '99' });
     expect(nested.status, nested.stdout).toBe(1);
@@ -1717,9 +1720,10 @@ describe('switch and rollback (T020)', () => {
     expect(nested.stdout).toContain('the switch failed, and was rolled back');
     expect(readFileSync(join(state, 'record'), 'utf8')).toContain('previous_release=98\n');
     serveOld();
-    const down = step('switch', { STUB_UNHEALTHY: '1', STUB_TOP_NULL: '1', STUB_NESTED: '99' });
+    // Up on 99, its report saying so, its version not answering: not served.
+    const down = step('switch', { STUB_VERSION_FAILS: '1' });
     expect(down.status, down.stdout).toBe(1);
-    expect(down.stdout).not.toContain('serving 99');
+    expect(down.stdout).toContain('the switch failed, and was rolled back');
     expect(readlinkSync(checkout)).toBe(oldTree);
   });
 

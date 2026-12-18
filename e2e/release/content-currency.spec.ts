@@ -20,8 +20,9 @@ import { shownReleaseDate } from '../../projects/website-angular/src/utils/relea
  *
  * Whether the page must carry the day is not judged here: this suite runs against
  * the release server too, which no switch moves, and is not told which server it
- * is. The smoke test (tools/release-check/smoke.ts, `--target`) is, and requires
- * the day on dev and production, for the release served, after every switch.
+ * is. The smoke test (tools/release-check/smoke.ts, `--target`) is: after every
+ * switch it requires the day, for the release served, on dev, and only warns
+ * without it on production, where a failure would roll the release back.
  */
 async function writtenReleaseDate(
   request: APIRequestContext,

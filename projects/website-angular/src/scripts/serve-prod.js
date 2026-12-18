@@ -104,14 +104,17 @@ const HEALTH_CONTENT_NODE = process.env.HEALTH_CONTENT_NODE || 'http://127.0.0.1
  * (utils/release-date.ts). No line when content-node says none, or cannot be
  * asked: the page shows the graph's date, as before.
  *
- * Asked again at most once a minute (RELEASE_LIVE_REFRESH_MS, for the tests),
- * one request at a time, given a second: a switch or a rollback recreates
- * content-node, and the page follows it. Beta's server reads beta's own
+ * An answer is kept a minute (RELEASE_LIVE_REFRESH_MS, for the tests); a
+ * failed ask (content-node not listening, an error, a second gone by) only
+ * three seconds, so a page asked while a switch recreates content-node does not
+ * go without its day for a minute after. One request at a time: a switch or a
+ * rollback recreates content-node, and the page follows it. Beta's server reads beta's own
  * content-node, whose .env no switch writes: its pages carry no line, and show
  * the graph's date.
  */
 const LIVE_REFRESH_MS = Number(process.env.RELEASE_LIVE_REFRESH_MS ?? 60_000);
-let live = { at: -Infinity, line: '' };
+const LIVE_RETRY_MS = 3_000;
+let live = { until: -Infinity, line: '' };
 let liveAsked;
 
 function liveLine(body) {
@@ -124,12 +127,18 @@ function liveLine(body) {
 }
 
 async function releaseLiveLine() {
-  if (Date.now() - live.at >= LIVE_REFRESH_MS) {
+  if (Date.now() >= live.until) {
     liveAsked ??= fetch(HEALTH_CONTENT_NODE, { signal: AbortSignal.timeout(1000) })
-      .then((response) => (response.ok ? response.json() : undefined))
-      .then(liveLine, () => '')
-      .then((line) => {
-        live = { at: Date.now(), line };
+      .then((response) => {
+        if (!response.ok) throw new Error(`content-node's health answered ${response.status}`);
+        return response.json();
+      })
+      .then(
+        (body) => ({ until: Date.now() + LIVE_REFRESH_MS, line: liveLine(body) }),
+        () => ({ until: Date.now() + LIVE_RETRY_MS, line: '' })
+      )
+      .then((next) => {
+        live = next;
         liveAsked = undefined;
       });
     await liveAsked;
