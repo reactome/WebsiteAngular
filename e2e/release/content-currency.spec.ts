@@ -89,10 +89,12 @@ test.describe('Release currency', () => {
     // By what it shows, not its file name. The page showed the R script's PNG
     // (once a saved copy of release 95's); it now draws the release's own
     // statistics file, so a file missing from the release is the failure mode.
-    const figure = page.getByRole('img', { name: /human reactions inferred/i });
-    await expect(figure).toBeVisible({ timeout: 60_000 });
+    // The figure is named by its caption; its chart is the image inside it.
+    const figure = page.getByRole('figure', { name: /human reactions inferred/i });
+    const chart = figure.getByRole('img', { name: /bar chart/i });
+    await expect(chart).toBeVisible({ timeout: 60_000 });
     expect((await asked).url(), "the release's own statistics").toContain(`/${release}/stats/`);
-    await expect(figure.locator('.row'), 'a bar a species').toHaveCount(15);
+    await expect(chart.locator('.row'), 'a bar a species').toHaveCount(15);
   });
 
   test('the news page lists releases and the latest item opens', async ({ page }) => {
