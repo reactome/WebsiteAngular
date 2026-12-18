@@ -108,8 +108,9 @@ app.disable('x-powered-by');
 mountSearchAnswerProxy(app);
 mountAnalysisSummaryProxy(app);
 mountChatHandoffProxy(app);
-// The help-desk message from a search that found nothing: our own route, as
-// ContentService's only takes an hCaptcha token.
+// The help-desk message from a search that found nothing: our own route, from
+// before ContentService's /contact took a Turnstile token (content-node's now
+// does; the ORCID form sends there, and reads its sitekey here).
 mountContactRoute(app);
 
 /**
@@ -222,8 +223,9 @@ app.get('/health', async (_req, res) => {
   // ask "is the website up" must not be told no because a sibling it does not
   // serve is down -- the site renders without the render service, and saying
   // otherwise would page somebody for the wrong thing. What is wrong is in
-  // `services`, named.
-  res.json({ ok: true, bundle, built, dist: DIST, services });
+  // `services`, named. Not the build's directory: on a server that is a path
+  // through a home directory, and the bundle already says which build this is.
+  res.json({ ok: true, bundle, built, services });
 });
 
 /**

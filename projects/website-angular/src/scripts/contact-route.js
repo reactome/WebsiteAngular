@@ -1,10 +1,15 @@
 /**
  * The help-desk message a reader can send from a search that found nothing.
  *
- * Our own route rather than ContentService's /contact, which only accepts an
- * hCaptcha token checked with a secret held there. Here the reader proves they
- * are a person with Cloudflare Turnstile, as for the site's other checks, and
- * the message is handed on: to Amazon SES, signed by the host's or container's
+ * One of two ways a message reaches the help desk. This route came first,
+ * while ContentService's /contact was Java's and took only an hCaptcha token;
+ * content-node's /contact, which replaced it, takes a Turnstile token too (as
+ * `cf-turnstile-response`, among Java's form fields, answering in Java's
+ * envelope). The search page's form posts here, as JSON; the ORCID "let us
+ * know" form reads the sitekey from GET /contact here and posts its message to
+ * ContentService's /contact. Here the reader proves they are a person with
+ * Cloudflare Turnstile, as for the site's other checks, and the message is
+ * handed on: to Amazon SES, signed by the host's or container's
  * role, when CONTACT_SES_REGION names a region; otherwise to the local mail
  * transfer agent, sendmail. The site's image has no sendmail, so a deployment
  * served by the image sends through SES (spec 032 T031).
