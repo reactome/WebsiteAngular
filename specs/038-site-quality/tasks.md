@@ -299,7 +299,7 @@ public site; 404 for non-pages.
       fetch; both seen failing on main's files. Register rows in
       `documentation/declared-differences.md`. Before the release, because
       reactome.org's sitemap and robots rules would otherwise go at the move. (#1341)
-- [ ] T038 [US2] [after] The old site's tag pages (acceptance scenario 4), found in
+- [x] T038 [US2] [after] The old site's tag pages (acceptance scenario 4), found in
       the post-release checks: `/tag/release` listed the release news, and this site
       has no tag pages, so `/tag/<name>` and anything beneath it answered the
       not-found page. nginx answers `/tag` and everything under it with a 301 to the
@@ -307,7 +307,7 @@ public site; 404 for non-pages.
       redirects it too (`app.routes.ts`), for `ng serve` and a page loaded in the
       browser, and the head's `LEGACY_REDIRECTS` gives it the News page's canonical
       address. Tests: `routes.spec.ts` per deployment, `head.spec.ts`, and
-      `legacy-links.spec.ts` (e2e), each seen failing without the change.
+      `legacy-links.spec.ts` (e2e), each seen failing without the change. (#1482)
 
 ## Phase 5: User Story 3 - When something goes wrong (Priority: P3)
 
