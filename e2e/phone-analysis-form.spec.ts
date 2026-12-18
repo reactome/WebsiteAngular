@@ -753,8 +753,20 @@ async function tapInForm(control: Locator) {
  */
 async function tapWhereItIs(control: Locator, inForm = false) {
   await expect(control).toBeVisible();
-  // Polled: a step slides in from the side.
+  // A step slides in from the side: its finite animations finished first (a
+  // spinner's endless one is not waited for), then the control polled until it
+  // is under the finger and in the same place twice running, so the tap does
+  // not land where it was a frame ago (review of 17 Dec 2026).
+  await control.evaluate((element) =>
+    Promise.all(
+      element.ownerDocument
+        .getAnimations()
+        .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
+        .map((animation) => animation.finished.catch(() => undefined))
+    )
+  );
   let point = { x: 0, y: 0 };
+  let before = '';
   await expect
     .poll(async () => {
       if (inForm)
@@ -767,11 +779,15 @@ async function tapWhereItIs(control: Locator, inForm = false) {
         });
       const box = await boxOf(control);
       point = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      return control.evaluate(
+      const here = JSON.stringify(box);
+      const still = here === before;
+      before = here;
+      const under = await control.evaluate(
         (element, { x, y }) => element.contains(document.elementFromPoint(x, y)),
         point
       );
-    }, `${control.toString()} under the finger, nothing over it`)
+      return still && under;
+    }, `${control.toString()} under the finger, still, nothing over it`)
     .toBe(true);
   await control.page().touchscreen.tap(point.x, point.y);
 }
@@ -983,8 +999,13 @@ for (const { name: screen, use } of PHONES) {
         `Will be analysed: ${count} identifiers from your list, any non-human ones converted ` +
           "to their human equivalents, against Reactome's pathways, without interactors."
       );
-      await tapInForm(dataStep(page).getByRole('switch', { name: 'Project to Human' }));
-      await tapInForm(dataStep(page).getByRole('switch', { name: 'Include Interactors' }));
+      // Each tap seen to land before the next.
+      const project = dataStep(page).getByRole('switch', { name: 'Project to Human' });
+      await tapInForm(project);
+      await expect(project).toHaveAttribute('aria-checked', 'false');
+      const interactors = dataStep(page).getByRole('switch', { name: 'Include Interactors' });
+      await tapInForm(interactors);
+      await expect(interactors).toHaveAttribute('aria-checked', 'true');
       await expect(note).toHaveText(
         `Will be analysed: ${count} identifiers from your list, kept in their own species, ` +
           "against Reactome's pathways and IntAct interactors."

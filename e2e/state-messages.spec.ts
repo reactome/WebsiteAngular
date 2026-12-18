@@ -7,15 +7,13 @@ import { test, expect } from './support/backend';
  * contracts/messages.md.
  *
  * The same outage read "Entity not found" on a detail page, an endless spinner
- * in the Pathway Browser and "Please report to us" on the search page. A state
- * whose words are already right is an ordinary test. One whose words change is
- * marked `test.fail` until the task that changes them lands, and that task
- * removes the mark: a mark left on a state that has been fixed fails the run,
- * so none outlives its task.
+ * in the Pathway Browser and "Please report to us" on the search page. Each
+ * state whose words had to change was marked `test.fail` until its task
+ * landed; all have, so every state here is an ordinary test.
  *
- * A marked test waits for the failure to reach the page (LOAD), then gives the
+ * A test waits for the failure to reach the page (LOAD), then gives the
  * message STATE to appear: long enough for a page that answers at once, short
- * enough that today's pages fail in seconds rather than minutes.
+ * enough that a wrong page fails in seconds rather than minutes.
  */
 
 const LOAD = 90_000;

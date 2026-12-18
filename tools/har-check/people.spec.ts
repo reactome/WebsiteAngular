@@ -21,7 +21,8 @@ import {
   scrubText,
   type Json,
 } from './people.ts';
-import { recordedBodies, scrubRecordings } from './scrub-people.ts';
+import { realPeopleIn } from './check-people.ts';
+import { scrubRecordings } from './scrub-people.ts';
 
 const HAR_DIR = path.join(import.meta.dirname, '..', '..', 'e2e', 'har');
 
@@ -36,12 +37,6 @@ function at(value: Json | undefined, ...keys: (string | number)[]): Json | undef
 }
 
 const readJson = (file: string): Json | undefined => parseJson(readFileSync(file, 'utf8'));
-
-/** Every name a recorded body in `dir` gives that is not a placeholder's, by where. */
-const realPeopleIn = (dir: string): string[] =>
-  recordedBodies(dir).flatMap(({ where, url, body }) =>
-    realPeopleInBody(url, body).map((found) => `${where} ${found}`)
-  );
 
 describe('the e2e recordings', () => {
   it('name placeholder people only', () => {

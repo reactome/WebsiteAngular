@@ -14,8 +14,9 @@
 #     a failure rather than an absent service     (this machine runs a render service)
 #
 # So this reproduces CI's conditions: a dry `npm ci` with CI's own flags, the full
-# gate sequence, and an end-to-end smoke against `ng serve` with a public backend
-# and the render service pointed at a dead port.
+# gate sequence, and an end-to-end smoke against `ng serve` with the backend's
+# answers replayed from the recordings (the backend itself a dead port) and the
+# render service pointed at a dead port.
 #
 # It runs on the Node in `.nvmrc`, selecting it itself -- see
 # `scripts/select-node.sh`, and note that you do not need to `nvm use` first. The
@@ -76,6 +77,21 @@ free_ports() {
         open.forEach((server) => server.close());
       });
   ' "$1"
+}
+
+# Runs what follows `--` only when every port before it was chosen: free_ports
+# answering nothing left E2E_PORT empty, and playwright then reused whatever
+# serves on 4200 (#243), testing that rather than this tree.
+with_ports() {
+  while [ "$1" != -- ]; do
+    if ! [[ $1 =~ ^[0-9]+$ ]]; then
+      echo "no free port could be chosen for this run's servers"
+      return 1
+    fi
+    shift
+  done
+  shift
+  "$@"
 }
 
 step() {
@@ -160,7 +176,7 @@ if [ "$mode" != "fast" ]; then
   # `--no-verify` push on a branch that was in fact fine, and it could as easily
   # have waved through one that was not.
   read -r smoke_site smoke_embed smoke_host < <(free_ports 3)
-  step "diagram + download smoke" env \
+  step "diagram + download smoke" with_ports "$smoke_site" "$smoke_embed" "$smoke_host" -- env \
     E2E_PORT="$smoke_site" \
     E2E_EMBED_PORT="$smoke_embed" \
     E2E_HOST_PAGE_PORT="$smoke_host" \
@@ -234,7 +250,8 @@ if [ "$mode" != "fast" ]; then
       tail -12 "$render_cache/content-node.log" | sed 's/^/      /'
       failed+=("render, live")
     else
-      step "render, live" env \
+      step "render, live" with_ports "$render_site" "$render_port" "$content_port" "$render_embed" \
+        "$render_host" -- env \
       E2E_PORT="$render_site" \
       E2E_EMBED_PORT="$render_embed" \
       E2E_HOST_PAGE_PORT="$render_host" \

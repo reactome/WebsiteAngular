@@ -157,6 +157,9 @@
     ],
     "*.{ts,html}": [
       "eslint --no-warn-ignored"
+    ],
+    "e2e/har/**": [
+      "node tools/har-check/check-people.ts"
     ]
   }
 }

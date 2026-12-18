@@ -14,9 +14,59 @@ import { FEATURED as NEWEST_FEATURED } from './support/featured';
 const LOAD = 90_000;
 const MOLSTAR = /\/pdbe-molstar@/;
 
+/** Each page's requests in flight, and when that last changed, from when it was watched. */
+const inFlight = new WeakMap<Page, { open: Set<unknown>; changed: number }>();
+
+/** Watches `page`'s requests in flight (once), for expectNoneAsked. */
+function watchQuiet(page: Page) {
+  if (inFlight.has(page)) return;
+  const state = { open: new Set<unknown>(), changed: Date.now() };
+  inFlight.set(page, state);
+  const settle = (request: unknown) => {
+    if (state.open.delete(request)) state.changed = Date.now();
+  };
+  page.on('request', (request) => {
+    // A socket or a stream stays open by design: not a request still on its way.
+    if (['websocket', 'eventsource'].includes(request.resourceType())) return;
+    state.open.add(request);
+    state.changed = Date.now();
+  });
+  page.on('requestfinished', settle);
+  page.on('requestfailed', settle);
+}
+
+/**
+ * Until the page has had nothing in flight for a second: what it asks for once
+ * its data comes has been asked for by then. Sooner when `asked` says what the
+ * caller watches for has come. Not a fixed wait, which missed a request later
+ * than it and slowed every run.
+ */
+async function untilQuiet(page: Page, asked: () => boolean = () => false) {
+  const state = inFlight.get(page);
+  if (!state) throw new Error('the page was not watched: call watchQuiet before it loads');
+  await expect
+    .poll(
+      () =>
+        asked()
+          ? 'asked'
+          : state.open.size === 0 && Date.now() - state.changed >= 1000
+            ? 'quiet'
+            : 'busy',
+      { timeout: LOAD, intervals: [100] }
+    )
+    .not.toBe('busy');
+}
+
+/** That none of `seen` was asked for, late requests included (untilQuiet). */
+async function expectNoneAsked(page: Page, seen: readonly string[]) {
+  await untilQuiet(page, () => seen.length > 0);
+  expect(seen).toEqual([]);
+}
+
 /** Every pdbe-molstar request the page makes from now on. */
 function molstarRequests(page: Page): string[] {
   const seen: string[] = [];
+  watchQuiet(page);
   page.on('request', (request) => {
     if (MOLSTAR.test(request.url())) seen.push(request.url());
   });
@@ -58,8 +108,7 @@ test.describe('The 3D viewer, on demand (T006)', () => {
       await page.goto(url);
       await ready(page);
       // Late requests too: the viewer would be made after the page's data came.
-      await page.waitForTimeout(3000);
-      expect(seen).toEqual([]);
+      await expectNoneAsked(page, seen);
     });
   }
 
@@ -133,6 +182,7 @@ test.describe('One Roboto Mono (T007)', () => {
     page,
   }) => {
     const seen: string[] = [];
+    watchQuiet(page);
     page.on('request', (request) => {
       if (ROBOTO_MONO_TTF.test(request.url())) seen.push(request.url());
     });
@@ -158,8 +208,7 @@ test.describe('One Roboto Mono (T007)', () => {
       .toEqual({ family: '"Roboto Mono"', loaded: true });
 
     // Late requests too: a face is fetched when text first needs it.
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 });
 
@@ -175,6 +224,7 @@ const LOADER_GIF = /\/loader[^/]*\.gif(\?|$)/;
 /** Every loader.gif request the page makes from now on. */
 function loaderRequests(page: Page): string[] {
   const seen: string[] = [];
+  watchQuiet(page);
   page.on('request', (request) => {
     if (LOADER_GIF.test(request.url())) seen.push(request.url());
   });
@@ -206,8 +256,7 @@ test.describe('The loading picture (T008)', () => {
     hold.release();
     await expect(page.locator('.group-pagination').first()).toBeVisible({ timeout: LOAD });
     await expect(searching).toHaveCount(0);
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 
   test("a diagram's structures still on their way show a ring, with no loader.gif", async ({
@@ -225,8 +274,7 @@ test.describe('The loading picture (T008)', () => {
 
     hold.release();
     await expect.poll(() => loading.count(), { timeout: LOAD }).toBe(0);
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 
   // The library styles a reaction's own diagram too (its detail page and the
@@ -266,8 +314,7 @@ test.describe('The loading picture (T008)', () => {
 
     hold.release();
     await expect.poll(() => loading.count(), { timeout: LOAD }).toBe(0);
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 });
 
@@ -320,6 +367,7 @@ const LOTTIE = /dotlottie|-animation\.json/;
 /** Every request for the animation player or an animation from now on. */
 function lottieRequests(page: Page): string[] {
   const seen: string[] = [];
+  watchQuiet(page);
   page.on('request', (request) => {
     if (LOTTIE.test(request.url())) seen.push(request.url());
   });
@@ -343,8 +391,7 @@ test.describe('The animation player, on demand (T009)', () => {
     await page.goto('/PathwayBrowser/R-HSA-9679191');
     await expect(page.locator('#cytoscape canvas').first()).toBeVisible({ timeout: LOAD });
     // Late requests too: the form's tabs start after the diagram's data came.
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 
   test('opening the Qualitative tab plays its animation', async ({ page }) => {
@@ -382,8 +429,7 @@ test.describe('The animation player, on demand (T009)', () => {
     await expect(page.locator('cr-species-analysis .species-button').last()).toBeVisible({
       timeout: LOAD,
     });
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
 
     await page.getByRole('tab', { name: /Qualitative/ }).click();
     await expect
@@ -419,6 +465,7 @@ const STUB_SVG = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="10"
  */
 async function carouselPictures(page: Page) {
   const seen: { stId: string; as: string; at: number }[] = [];
+  watchQuiet(page);
   await page.route('**/ContentService/exporter/diagram/*', (route) => {
     const [, stId = '', as = ''] = CAROUSEL_PICTURE.exec(route.request().url()) ?? [];
     seen.push({ stId, as, at: Date.now() });
@@ -465,7 +512,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
         const seen = await carouselPictures(page);
         await homeWithPicture(page);
         // Late requests too: a lazy picture is asked for after the page's load.
-        await page.waitForTimeout(3_000);
+        await untilQuiet(page);
         const first = await stIdOf(page.locator('.home-carousel-slide--current'));
         expect(first).toBe(FEATURED);
         expect(seen.map(({ stId, as }) => ({ stId, as }))).toEqual([
@@ -486,7 +533,7 @@ test.describe('The home carousel, sized for the screen (T010)', () => {
       const seen = await carouselPictures(page);
       await homeWithPicture(page);
       await expect.poll(() => seen.length, { timeout: LOAD }).toBe(2);
-      await page.waitForTimeout(3_000);
+      await untilQuiet(page);
       const slides = page.locator('.home-carousel-slide');
       expect(seen.map(({ stId, as }) => ({ stId, as }))).toEqual([
         { stId: FEATURED, as: 'png?quality=3' },
@@ -566,6 +613,7 @@ const SITE_INDEX = /\/site-search-index\.json(\?|$)/;
 /** Every request for the site's search index from now on. */
 function siteIndexRequests(page: Page): string[] {
   const seen: string[] = [];
+  watchQuiet(page);
   page.on('request', (request) => {
     if (SITE_INDEX.test(request.url())) seen.push(request.url());
   });
@@ -584,16 +632,14 @@ test.describe("The site's search index, at the first search (T012)", () => {
     await expect(page.locator('app-search-bar .suggestions-list li').first()).toBeVisible({
       timeout: LOAD,
     });
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 
   test('the search page with no query fetches no site-search-index.json', async ({ page }) => {
     const seen = siteIndexRequests(page);
     await page.goto('/content/query');
     await expect(page.locator('app-search-bar textarea')).toBeVisible({ timeout: LOAD });
-    await page.waitForTimeout(3000);
-    expect(seen).toEqual([]);
+    await expectNoneAsked(page, seen);
   });
 
   test("a search in the address fetches it once, and lists the website's pages", async ({
