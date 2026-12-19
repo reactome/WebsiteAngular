@@ -220,6 +220,8 @@ describe('the head, by kind of address (contracts/head.md)', () => {
     expect(resolveLegacy('/gsa')).toBe('/PathwayBrowser');
     expect(resolveLegacy('/gsa/home')).toBe('/PathwayBrowser');
     expect(resolveLegacy('/dev/a/b')).toBe('/documentation/dev/a/b');
+    expect(resolveLegacy('/tag/release')).toBe('/about/news');
+    expect(resolveLegacy('/tag/release/page/2')).toBe('/about/news');
     expect(resolveLegacy('/about/license')).toBe('/about/license');
   });
 
@@ -900,7 +902,7 @@ describe("the head's routes, held to the site's", () => {
       '/' + r.redirect,
     ]);
     const computed = ALL_ROUTES.filter((r) => r.redirect === 'computed').map((r) => r.path);
-    expect(computed.sort()).toEqual(['/community/training', '/gsa/**']);
+    expect(computed.sort()).toEqual(['/community/training', '/gsa/**', '/tag/**']);
     expect(redirects.length).toBeGreaterThan(15);
     expect(LEGACY_REDIRECTS.filter(([from]) => !computed.includes(from))).toEqual(redirects);
   });
