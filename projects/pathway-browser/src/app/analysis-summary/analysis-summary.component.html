@@ -182,7 +182,10 @@
            than a sentence. The analysis itself is gone: results are deleted on
            a release, and re-running is what gets one back. -->
       <p class="expired">This analysis was run against an earlier release and its result has since been removed.</p>
-      <a class="rerun" href="/PathwayBrowser/#/ANALYSIS">Run the analysis again</a>
+      <!-- Opens the form in this page, where the pathway and species stay as
+           they are. It was a link to the old browser's #/ANALYSIS, which this
+           one reads as a page anchor: the browser's front page, and no form. -->
+      <button type="button" class="ask rerun" (click)="rerun()">Run the analysis again</button>
     }
 
     @if (explanation(); as why) {

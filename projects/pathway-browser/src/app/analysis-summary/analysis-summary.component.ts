@@ -26,6 +26,8 @@ import {
   continueInChat,
   describeHandoffFailure,
 } from '../../../../website-angular/src/app/search/answer/chat-handoff';
+import { AnalysisService } from '../services/analysis.service';
+import { UrlStateService } from '../services/url-state.service';
 import { clearSummaryForOtherResults } from './summary-owner';
 import { SummaryService } from './summary.service';
 import { summaryHtml } from './summary-markdown';
@@ -73,6 +75,8 @@ const HEADINGS: Record<AnalysisType, { title: string; note: string }> = {
 })
 export class AnalysisSummaryComponent {
   readonly summary = inject(SummaryService);
+  private readonly state = inject(UrlStateService);
+  private readonly analysis = inject(AnalysisService);
 
   /** @see summaryHtml -- the model writes Markdown. */
   readonly html = computed(() => summaryHtml(this.summary.text()));
@@ -112,6 +116,11 @@ export class AnalysisSummaryComponent {
     switch (this.summary.state()) {
       case 'not_found':
         return 'We have no record of this analysis.';
+      case 'unseen':
+        // This site holds the result; the summary service could not find it
+        // in the Analysis Service it reads (#1484). Not the reader's to fix,
+        // and nothing to re-run.
+        return 'Your analysis is still here, but the summary service cannot read it, so it cannot be summarised just now.';
       case 'unsupported':
         return 'We do not summarise this kind of analysis yet.';
       case 'refused':
@@ -274,6 +283,20 @@ export class AnalysisSummaryComponent {
     } finally {
       this.continuing.set(false);
     }
+  }
+
+  /**
+   * Back to the analysis form, as the results' own button goes (result-tab):
+   * in this page, so the pathway and species the reader is on stay. On the tab
+   * the result came from where its type says: a species comparison has a tab
+   * of its own, while an identifier list with or without values -- over-
+   * representation or expression, and a tissue's expression too, which its
+   * type cannot tell apart -- is submitted from the first.
+   */
+  rerun(): void {
+    this.state.analysisTab.set(
+      this.analysis.type() === 'SPECIES_COMPARISON' ? 'species' : 'qualitative'
+    );
   }
 
   close(): void {

@@ -3,6 +3,7 @@ import {
   getProfile,
   SELECTED_PROFILE_NAME,
 } from '../../../../website-angular/src/config/environments';
+import { environment } from '../../environments/environment';
 import {
   drainFrames,
   isDowngraded,
@@ -12,8 +13,8 @@ import {
   type AnalysisType,
   type Citation,
   type Disclosure,
+  type PanelState,
   type RefusalReason,
-  type SummaryState,
 } from './summary-stream';
 
 /**
@@ -41,12 +42,43 @@ const OVERALL_TIMEOUT_MS = 120_000;
  * about this moment, and remembering them would answer the next click from the
  * cache and never try again.
  */
-const CACHEABLE = new Set<SummaryState>(['summarised', 'gone', 'not_found', 'unsupported']);
+const CACHEABLE = new Set<PanelState>(['summarised', 'gone', 'not_found', 'unsupported']);
+
+/** How long this site's own Analysis Service is given to say it holds a result. */
+const HOLDS_TIMEOUT_MS = 10_000;
+
+/**
+ * What this deployment's own Analysis Service says of the result: `held` for a
+ * 200, `absent` for its own 404 or 410, and `unknown` for anything else -- a
+ * failure, a timeout, a cancel. Only `held` overrules the summary service;
+ * `unknown` leaves its word standing but is not remembered, being about this
+ * moment and not the result.
+ *
+ * `resources` is the answer the content service asks for the same question
+ * (analysis-token.ts): the smallest it writes about a stored result, though
+ * analysis-core loads the whole result to write it. Asked only after the
+ * summary service has said no, so never on a good summary.
+ */
+async function ownVerdict(
+  token: string,
+  signal: AbortSignal
+): Promise<'held' | 'absent' | 'unknown'> {
+  try {
+    const response = await fetch(`${environment.host}/AnalysisService/token/${token}/resources`, {
+      signal: AbortSignal.any([signal, AbortSignal.timeout(HOLDS_TIMEOUT_MS)]),
+    });
+    await response.body?.cancel();
+    if (response.ok) return 'held';
+    return response.status === 404 || response.status === 410 ? 'absent' : 'unknown';
+  } catch {
+    return 'unknown';
+  }
+}
 
 interface Cached {
   text: string;
   citations: Citation[];
-  state: SummaryState;
+  state: PanelState;
   analysisType: AnalysisType | null;
   applied: Disclosure | null;
 }
@@ -61,7 +93,7 @@ export class SummaryService {
   private readonly _asking = signal(false);
   private readonly _text = signal('');
   private readonly _citations = signal<Citation[]>([]);
-  private readonly _state = signal<SummaryState | null>(null);
+  private readonly _state = signal<PanelState | null>(null);
   private readonly _reason = signal<RefusalReason | null>(null);
   private readonly _analysisType = signal<AnalysisType | null>(null);
   private readonly _applied = signal<Disclosure | null>(null);
@@ -199,14 +231,26 @@ export class SummaryService {
     const timer = setTimeout(() => controller.abort(), OVERALL_TIMEOUT_MS);
 
     try {
-      await this.stream(this.endpoint, analysis, disclosure, controller.signal);
+      const absent = await this.stream(this.endpoint, analysis, disclosure, controller.signal);
+      // The summary service's Analysis Service need not be this site's, and the
+      // reader is looking at a result this site's holds. Asked before saying
+      // it has expired, which would send them to run it again for nothing; the
+      // panel goes on showing the wait meanwhile, not "removed" for seconds.
+      let verdict: 'held' | 'absent' | 'unknown' | null = null;
+      if (absent) {
+        verdict = await ownVerdict(analysis, controller.signal);
+        // Another request owns the signals now: writing or caching them here
+        // would file that result's state and text under this one's key.
+        if (this.inFlight !== controller) return;
+        this._state.set(verdict === 'held' ? 'unseen' : absent);
+      }
       const state = this._state();
       // Only outcomes that are facts about the analysis. `failed` and `refused`
       // are facts about this *attempt*: caching a rate-limited refusal means the
       // reader can never get a summary again in that session, because the next
       // click is answered from the cache without a request -- a transient
       // problem made permanent by the thing meant to make it faster.
-      if (state && CACHEABLE.has(state)) {
+      if (state && CACHEABLE.has(state) && verdict !== 'unknown') {
         this.cache.set(key, {
           text: this._text(),
           citations: this._citations(),
@@ -262,7 +306,7 @@ export class SummaryService {
     token: string,
     disclosure: Disclosure,
     signal: AbortSignal
-  ): Promise<void> {
+  ): Promise<'gone' | 'not_found' | null> {
     const response = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -280,7 +324,7 @@ export class SummaryService {
       } else {
         this._state.set('failed');
       }
-      return;
+      return null;
     }
 
     // Our own proxy's budget, which is a different thing from the service's.
@@ -293,7 +337,7 @@ export class SummaryService {
     if (response.status === 429) {
       this._state.set('refused');
       this._reason.set('rate_limited');
-      return;
+      return null;
     }
 
     // 422 is the proxy or the service rejecting the request itself -- a
@@ -301,9 +345,11 @@ export class SummaryService {
     // as a stream would hang waiting for frames that never come.
     if (!response.ok || !response.body) {
       this._state.set('failed');
-      return;
+      return null;
     }
 
+    // `gone` and `not_found` are held back for the caller to check, not set.
+    let absent: 'gone' | 'not_found' | null = null;
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -334,11 +380,16 @@ export class SummaryService {
             this._citations.update((list) => mergeCitation(list, event.citation));
             break;
           case 'done':
+            if (event.state === 'gone' || event.state === 'not_found') {
+              absent = event.state;
+              break;
+            }
             this._state.set(event.state);
             this._reason.set(event.reason);
             break;
         }
       }
     }
+    return absent;
   }
 }
