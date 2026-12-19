@@ -35,5 +35,5 @@ quote or `$`).
 
 The compose project's own `.env` keeps spec 032's keys (deploy/release-server/README.md
 §1, §9) and gains the ports (research R6); the deploy script edits only `IMAGE_TAG`,
-`DIAGRAM_FILES_DIR` and `RELEASE_FILES_DIR` in it, keeping a copy of the previous file
+`DIAGRAM_FILES_DIR`, `RELEASE_FILES_DIR` and, at the switch, `RELEASE_LIVE` (T084) in it, keeping a copy of the previous file
 with the server record.

@@ -5,6 +5,7 @@ import { toObservable } from '@angular/core/rxjs-interop';
 import { HttpClient } from '@angular/common/http';
 import { EMPTY, Observable, map, timeout, filter, firstValueFrom, take } from 'rxjs';
 import { APP_CONFIG } from '../config/config'; // NEW import
+import { releaseLiveSaid, shownReleaseDate } from '../utils/release-date';
 import { GeneralService } from 'projects/pathway-browser/src/app/services/general.service';
 import { CONTENT_SERVICE, IS_CURATOR } from 'projects/pathway-browser/src/environments/environment';
 import type { DBInfo } from '../../../contract/graph-core.ts';
@@ -131,13 +132,19 @@ export class StatsService {
     stream: () => this.http.get<DBInfo<Ref>>(`${CONTENT_SERVICE}/data/database/info`),
   });
 
+  /** What the server said of the day the release went live here, read once. */
+  private readonly releaseLive = releaseLiveSaid();
+
+  /**
+   * The day the release went live on this deployment, where the server says it
+   * for the release the database serves, else the database's date, which is the
+   * day the graph was built (utils/release-date.ts); undefined until one is
+   * known, and on the curation graph.
+   */
   readonly releaseDate = computed((): Date | undefined => {
-    if (!this.info.hasValue()) return undefined;
-    const date = this.info.value().releaseDate;
-    // A date alone ("2026-09-18") is read as midnight UTC, which is the day before
-    // west of Greenwich: read it as that day, wherever the reader is.
-    const match = date ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(date) : null;
-    return match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : undefined;
+    if (IS_CURATOR) return undefined;
+    const graphDate = this.info.hasValue() ? this.info.value().releaseDate : undefined;
+    return shownReleaseDate(graphDate, this.versionNow(), this.releaseLive);
   });
 
   /**
