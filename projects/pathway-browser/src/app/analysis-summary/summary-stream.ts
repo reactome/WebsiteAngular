@@ -40,6 +40,18 @@ export type SummaryState =
   'summarised' | 'gone' | 'not_found' | 'unsupported' | 'refused' | 'failed';
 
 /**
+ * What the panel can be showing: the stream's outcomes, and one the site works
+ * out itself and the stream never sends.
+ *
+ * `unseen` is the summary service answering `gone` or `not_found` for a result
+ * this deployment's own Analysis Service still holds (#1484). The service looks
+ * the token up in an Analysis Service of its own, which need not be this one --
+ * and that one answers 410, "gone", for any recent token it does not hold. Told
+ * as `gone`, it had readers re-running an analysis that was on screen.
+ */
+export type PanelState = SummaryState | 'unseen';
+
+/**
  * Why a summary was refused.
  *
  * `rate_limited` exists because the service used to answer `no_caller` when a
@@ -272,6 +284,6 @@ export function showsProse(text: string): boolean {
  * real, and nothing about generation stopping makes it wrong. The panel stays
  * and says it is incomplete rather than withdrawing text a reader is reading.
  */
-export function isIncomplete(state: SummaryState | null, text: string): boolean {
+export function isIncomplete(state: PanelState | null, text: string): boolean {
   return showsProse(text) && state !== null && state !== 'summarised';
 }

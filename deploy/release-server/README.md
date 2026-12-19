@@ -322,7 +322,10 @@ Unchanged: `REGISTRY`, the override, the credentials file and its owner
 (`CONTENT_NODE_ENV_FILE`, `CONTENT_NODE_UID`, `CONTENT_NODE_GID`), the site's settings file
 (`ANSWER_ENV_FILE`, with the contact form's keys; the production profile offers the search
 answer, summary and chat handoff, so the file names production's own chat in
-`ANSWER_UPSTREAM`, `SUMMARY_UPSTREAM` and `HANDOFF_UPSTREAM`: unset, they name beta's), `CALLER_TOKEN_KEY_FILE`, `LETSENCRYPT_DIR`,
+`ANSWER_UPSTREAM`, `SUMMARY_UPSTREAM` and `HANDOFF_UPSTREAM`: unset, they name beta's;
+and that chat reads results from production's own Analysis Service, its `ANALYSIS_BASE_URL`,
+which unset names beta's: a summary service reading another Analysis Service calls every recent
+result "gone", #1484), `CALLER_TOKEN_KEY_FILE`, `LETSENCRYPT_DIR`,
 `CERTBOT_WEBROOT`, and the render settings.
 
 **The site-local folder** (`NGINX_SITE_LOCAL`) holds, on production,

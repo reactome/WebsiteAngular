@@ -3,6 +3,7 @@ import {
   getProfile,
   SELECTED_PROFILE_NAME,
 } from '../../../../website-angular/src/config/environments';
+import { environment } from '../../environments/environment';
 import {
   drainFrames,
   isDowngraded,
@@ -12,8 +13,8 @@ import {
   type AnalysisType,
   type Citation,
   type Disclosure,
+  type PanelState,
   type RefusalReason,
-  type SummaryState,
 } from './summary-stream';
 
 /**
@@ -41,12 +42,39 @@ const OVERALL_TIMEOUT_MS = 120_000;
  * about this moment, and remembering them would answer the next click from the
  * cache and never try again.
  */
-const CACHEABLE = new Set<SummaryState>(['summarised', 'gone', 'not_found', 'unsupported']);
+const CACHEABLE = new Set<PanelState>(['summarised', 'gone', 'not_found', 'unsupported']);
+
+/** How long this site's own Analysis Service is given to say it holds a result. */
+const HOLDS_TIMEOUT_MS = 10_000;
+
+/**
+ * Whether this deployment's own Analysis Service holds the result: true only
+ * for a 200. Anything else -- its own 404 or 410, a failure, no answer -- is
+ * not evidence against the summary service's word, which then stands.
+ *
+ * `resources` is the smallest answer it gives about a stored result, the one
+ * the content service asks for the same question (analysis-token.ts). Asked
+ * only after the summary service has said no, so never on a good summary.
+ */
+async function holdsResult(token: string): Promise<boolean> {
+  try {
+    const response = await fetch(`${environment.host}/AnalysisService/token/${token}/resources`, {
+      signal: AbortSignal.timeout(HOLDS_TIMEOUT_MS),
+    });
+    await response.body?.cancel();
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** The summary service's outcomes that say the result itself is not there. */
+const ABSENT = new Set<PanelState>(['gone', 'not_found']);
 
 interface Cached {
   text: string;
   citations: Citation[];
-  state: SummaryState;
+  state: PanelState;
   analysisType: AnalysisType | null;
   applied: Disclosure | null;
 }
@@ -61,7 +89,7 @@ export class SummaryService {
   private readonly _asking = signal(false);
   private readonly _text = signal('');
   private readonly _citations = signal<Citation[]>([]);
-  private readonly _state = signal<SummaryState | null>(null);
+  private readonly _state = signal<PanelState | null>(null);
   private readonly _reason = signal<RefusalReason | null>(null);
   private readonly _analysisType = signal<AnalysisType | null>(null);
   private readonly _applied = signal<Disclosure | null>(null);
@@ -200,6 +228,14 @@ export class SummaryService {
 
     try {
       await this.stream(this.endpoint, analysis, disclosure, controller.signal);
+      // The summary service's Analysis Service need not be this site's, and the
+      // reader is looking at a result this site's holds. Asked before saying
+      // it has expired, which would send them to run it again for nothing.
+      const absent = this._state();
+      if (absent && ABSENT.has(absent) && (await holdsResult(analysis))) {
+        if (this.inFlight !== controller) return;
+        this._state.set('unseen');
+      }
       const state = this._state();
       // Only outcomes that are facts about the analysis. `failed` and `refused`
       // are facts about this *attempt*: caching a rate-limited refusal means the

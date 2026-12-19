@@ -555,6 +555,64 @@ test.describe('Analysis summary', () => {
   });
 });
 
+/**
+ * A summary service that cannot find the result (#1484). It looks a token up in
+ * an Analysis Service of its own, which need not be this site's; only this
+ * site's can say the result has expired, and re-running it is offered only then.
+ */
+test.describe('A summary of a result the summary service cannot find', () => {
+  test.describe.configure({ timeout: 6 * 60 * 1000 });
+
+  async function summaryEnds(page: Page, state: string, holds: number) {
+    await page.route('**/analysis-summary', (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: `event: done\ndata: {"state": "${state}"}\n\n`,
+      })
+    );
+    // This site's own Analysis Service, asked whether it holds the result.
+    await page.route('**/AnalysisService/token/*/resources', (route) =>
+      route.fulfill({ status: holds, contentType: 'application/json', body: '[]' })
+    );
+  }
+
+  test('is not called expired while this site holds it', async ({ page }) => {
+    await summaryEnds(page, 'gone', 200);
+    await runGeneList(page);
+    await openTab(page, 'Results');
+    await page.getByRole('button', { name: 'Summarise this result' }).click({ timeout: 60_000 });
+    const panel = page.locator('cr-analysis-summary');
+    await expect(panel.getByText(/summary service cannot read it/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(panel.getByText(/earlier release/)).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Run the analysis again' })).toHaveCount(0);
+  });
+
+  test('that has expired opens the analysis form where the reader is', async ({ page }) => {
+    await summaryEnds(page, 'gone', 410);
+    await runGeneList(page);
+    await openTab(page, 'Results');
+    const before = new URL(page.url());
+    await page.getByRole('button', { name: 'Summarise this result' }).click({ timeout: 60_000 });
+    // By its text: it was a link, and what it does is what is under test.
+    await page.getByText('Run the analysis again').click({ timeout: 30_000 });
+    // The form, in this page: it was a link to the old browser's address,
+    // which opened the pathway browser's front page and no form.
+    await expect(page.getByRole('button', { name: 'Analyze' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+      { timeout: READY }
+    );
+    await expect(page.getByRole('tab', { name: 'Qualitative Pathway Enrichment' })).toBeVisible();
+    const after = new URL(page.url());
+    expect(after.pathname).toBe(before.pathname);
+    expect(after.hash).toBe('');
+    expect(after.searchParams.get('analysisTab')).toBe('qualitative');
+  });
+});
+
 test.describe('Continuing a summary in the chat', () => {
   test.describe.configure({ timeout: 6 * 60 * 1000 });
 

@@ -147,3 +147,77 @@ describe('a summary that arrives', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
+
+/**
+ * A result the summary service says is gone or unknown, asked of this
+ * deployment's own Analysis Service before the reader is told so (#1484).
+ *
+ * The summary service looks a token up in an Analysis Service of its own, which
+ * need not be this deployment's: a site whose summaries are answered by another
+ * deployment's chat had every fresh result called "removed", because that
+ * service answers 410 for any recent token it does not hold.
+ */
+describe('a result the summary service cannot find', () => {
+  const ended = (state: string) => streamed(`event: done\ndata: {"state": "${state}"}\n\n`);
+  const asked = (fetcher: ReturnType<typeof vi.fn>) =>
+    fetcher.mock.calls.map(([url]) => String(url));
+
+  for (const state of ['gone', 'not_found'] as const) {
+    it(`is not called ${state} while this site still holds it`, async () => {
+      const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(ended(state))
+        .mockResolvedValueOnce(new Response('[]', { status: 200 }));
+      vi.stubGlobal('fetch', fetcher);
+      await service.summarise(TOKEN);
+      expect(asked(fetcher)[1]).toMatch(new RegExp(`/AnalysisService/token/${TOKEN}/resources$`));
+      expect(service.state()).toBe('unseen');
+      expect(service.expired()).toBe(false);
+    });
+  }
+
+  it('is not remembered when this site holds it, so a fixed service is asked again', async () => {
+    const fetcher = vi
+      .fn()
+      .mockImplementation(async (url: string) =>
+        String(url).includes('/AnalysisService/') ? new Response('[]') : ended('gone')
+      );
+    vi.stubGlobal('fetch', fetcher);
+    await service.summarise(TOKEN);
+    await service.summarise(TOKEN);
+    expect(asked(fetcher).filter((url) => url === '/analysis-summary')).toHaveLength(2);
+  });
+
+  for (const [status, state] of [
+    [410, 'gone'],
+    [404, 'not_found'],
+  ] as const) {
+    it(`stays ${state} when this site's own service answers ${status} too`, async () => {
+      const fetcher = vi
+        .fn()
+        .mockResolvedValueOnce(ended(state))
+        .mockResolvedValueOnce(new Response('{}', { status }));
+      vi.stubGlobal('fetch', fetcher);
+      await service.summarise(TOKEN);
+      expect(service.state()).toBe(state);
+    });
+  }
+
+  it("keeps the summary service's word when this site's own service cannot say", async () => {
+    const fetcher = vi
+      .fn()
+      .mockResolvedValueOnce(ended('gone'))
+      .mockRejectedValueOnce(new TypeError('network'));
+    vi.stubGlobal('fetch', fetcher);
+    await service.summarise(TOKEN);
+    expect(service.state()).toBe('gone');
+    expect(service.expired()).toBe(true);
+  });
+
+  it('is not checked for any other outcome', async () => {
+    const fetcher = vi.fn().mockResolvedValue(ended('unsupported'));
+    vi.stubGlobal('fetch', fetcher);
+    await service.summarise(TOKEN);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+});

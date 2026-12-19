@@ -26,6 +26,7 @@ import {
   continueInChat,
   describeHandoffFailure,
 } from '../../../../website-angular/src/app/search/answer/chat-handoff';
+import { UrlStateService } from '../services/url-state.service';
 import { clearSummaryForOtherResults } from './summary-owner';
 import { SummaryService } from './summary.service';
 import { summaryHtml } from './summary-markdown';
@@ -73,6 +74,7 @@ const HEADINGS: Record<AnalysisType, { title: string; note: string }> = {
 })
 export class AnalysisSummaryComponent {
   readonly summary = inject(SummaryService);
+  private readonly state = inject(UrlStateService);
 
   /** @see summaryHtml -- the model writes Markdown. */
   readonly html = computed(() => summaryHtml(this.summary.text()));
@@ -112,6 +114,11 @@ export class AnalysisSummaryComponent {
     switch (this.summary.state()) {
       case 'not_found':
         return 'We have no record of this analysis.';
+      case 'unseen':
+        // This site holds the result; the summary service could not find it
+        // in the Analysis Service it reads (#1484). Not the reader's to fix,
+        // and nothing to re-run.
+        return 'Your analysis is still here, but the summary service cannot read it, so it cannot be summarised just now.';
       case 'unsupported':
         return 'We do not summarise this kind of analysis yet.';
       case 'refused':
@@ -274,6 +281,14 @@ export class AnalysisSummaryComponent {
     } finally {
       this.continuing.set(false);
     }
+  }
+
+  /**
+   * Back to the analysis form, as the results' own button goes (result-tab):
+   * in this page, so the pathway and species the reader is on stay.
+   */
+  rerun(): void {
+    this.state.analysisTab.set('qualitative');
   }
 
   close(): void {
