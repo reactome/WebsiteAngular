@@ -604,6 +604,145 @@ describe('serve-prod and requests given up', () => {
   });
 });
 
+// The day the release went live on this deployment, which content-node's health
+// report gives (RELEASE_LIVE, written by the release switch): the page gets one
+// line with it, read by the site's release line (utils/release-date.ts).
+describe('serve-prod and the day the release went live', () => {
+  let dist = '';
+  let base = '';
+  let server: ChildProcess | undefined;
+  let contentNode: Server | undefined;
+  let answer: unknown = {};
+  const LINE = '<script>window.__RELEASE_LIVE={"release":"99","date":"2026-12-18"};</script>';
+
+  beforeAll(async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-live-'));
+    await writeFile(
+      path.join(dist, 'index.html'),
+      `<!doctype html><html><head><meta charset="utf-8">${INDEX_MARKER}</head><body><script src="main-AB12CD34.js" type="module"></script></body></html>`,
+      'utf8'
+    );
+    contentNode = createHttpServer((_request, response) => {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify(answer));
+    });
+    await new Promise<void>((resolve) => contentNode?.listen(0, '127.0.0.1', () => resolve()));
+    const address = contentNode.address();
+    const healthPort = typeof address === 'object' && address ? address.port : 9;
+    const port = await freePort();
+    base = `http://127.0.0.1:${port}`;
+    answer = { ok: true, release: '99', live: '99:2026-12-18' };
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        HEALTH_CONTENT_NODE: `http://127.0.0.1:${healthPort}/health`,
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+        RELEASE_LIVE_REFRESH_MS: '0',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(base), 'the server came up').toBe(true);
+  }, 40_000);
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    await new Promise<void>((resolve) =>
+      contentNode ? contentNode.close(() => resolve()) : resolve()
+    );
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  it("puts the day in the page, before the app's scripts run", async () => {
+    answer = { ok: true, release: '99', live: '99:2026-12-18' };
+    const html = await (await fetch(base + '/about/news')).text();
+    expect(html.startsWith(`<!doctype html><html><head>${LINE}<meta charset`), html).toBe(true);
+    expect(html.indexOf(LINE)).toBeLessThan(html.indexOf('main-AB12CD34.js'));
+  });
+
+  it('puts nothing in the page when content-node says no day, or none of the right form', async () => {
+    for (const live of [
+      null,
+      undefined,
+      '99',
+      '99:2026-12-18</script><script>alert(1)',
+      '99<:2026-12-18',
+      { release: '99', date: '2026-12-18' },
+    ]) {
+      answer = { ok: true, release: '99', live };
+      // Fetched twice: the first page may still carry the answer before.
+      await fetch(base + '/');
+      const html = await (await fetch(base + '/')).text();
+      expect([live, html.includes('__RELEASE_LIVE')]).toEqual([live, false]);
+    }
+  });
+});
+
+// A switch recreates content-node, and a page asked before it listens must not keep
+// the page without its day for long: a failed ask is tried again within seconds, a
+// day read is kept a minute.
+describe('serve-prod and content-node not yet listening', () => {
+  let dist = '';
+  let server: ChildProcess | undefined;
+  let contentNode: Server | undefined;
+
+  afterAll(async () => {
+    server?.kill('SIGTERM');
+    await new Promise<void>((resolve) =>
+      contentNode ? contentNode.close(() => resolve()) : resolve()
+    );
+    if (dist) await rm(dist, { recursive: true, force: true });
+  });
+
+  it('asks again within seconds after a failed ask, not a minute later', async () => {
+    dist = await mkdtemp(path.join(tmpdir(), 'serve-prod-retry-'));
+    await writeFile(
+      path.join(dist, 'index.html'),
+      `<!doctype html><html><head>${INDEX_MARKER}</head><body></body></html>`,
+      'utf8'
+    );
+    const healthPort = await freePort();
+    const port = await freePort();
+    const base = `http://127.0.0.1:${port}`;
+    server = spawn('node', [SCRIPT], {
+      env: {
+        ...process.env,
+        DIST_DIR: dist,
+        PORT: String(port),
+        HOST: '127.0.0.1',
+        HEALTH_CONTENT_NODE: `http://127.0.0.1:${healthPort}/health`,
+        HEALTH_RENDER: 'http://127.0.0.1:9/health',
+        HEALTH_MCP: 'http://127.0.0.1:9/health',
+        // The minute a day read is kept, as served.
+        RELEASE_LIVE_REFRESH_MS: '60000',
+      },
+      stdio: 'ignore',
+    });
+    expect(await waitForServer(base), 'the server came up').toBe(true);
+    // Nothing listens yet: the page has no day.
+    expect(await (await fetch(base + '/')).text()).not.toContain('__RELEASE_LIVE');
+    contentNode = createHttpServer((_request, response) => {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ ok: true, release: '99', live: '99:2026-12-18' }));
+    });
+    await new Promise<void>((resolve) =>
+      contentNode?.listen(healthPort, '127.0.0.1', () => resolve())
+    );
+    let html = '';
+    const until = Date.now() + 15_000;
+    while (Date.now() < until && !html.includes('__RELEASE_LIVE')) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      html = await (await fetch(base + '/')).text();
+    }
+    expect(html).toContain(
+      '<script>window.__RELEASE_LIVE={"release":"99","date":"2026-12-18"};</script>'
+    );
+  }, 40_000);
+});
+
 // specs/032 T006: one image for beta and the release server, the deployment
 // named when the site is served.
 describe('serve-prod as a deployment named when it is served', () => {

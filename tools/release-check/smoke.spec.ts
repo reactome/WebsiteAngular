@@ -56,6 +56,10 @@ interface Site {
   chatRouted: boolean;
   /** Where the chat sends a reader without the human check's cookie. */
   chatRedirect: string;
+  /** The day-it-went-live line the home page carries (specs/035 T084), or none. */
+  releaseLive: string;
+  /** How many home pages are sent without that line first, as while content-node restarts. */
+  releaseLiveAfter: number;
 }
 
 /** The chat's status as reactome_chatbot writes it. */
@@ -89,7 +93,11 @@ const RIGHT: Site = {
   chatStatus: chatStatus({ release: 99, documents: 123456 }),
   chatRouted: true,
   chatRedirect: `https://${NAME}/chat/guest/verify_captcha_page`,
+  releaseLive: '<script>window.__RELEASE_LIVE={"release":"99","date":"2026-12-18"};</script>',
+  releaseLiveAfter: 0,
 };
+/** Home pages sent in this run. */
+let homePages = 0;
 let site: Site = RIGHT;
 const asked: string[] = [];
 /** The user agent each of ReactomeGSA's calls came with. */
@@ -188,6 +196,12 @@ function answer(req: IncomingMessage, res: ServerResponse) {
   }
   if (path === '/' && !site.homeShell)
     return send(200, '<html>Welcome to nginx!</html>', 'text/html');
+  if (path === '/')
+    return send(
+      200,
+      `<html><head>${homePages++ < site.releaseLiveAfter ? '' : site.releaseLive}</head><app-root></app-root></html>`,
+      'text/html'
+    );
   if (/^\/(PathwayBrowser\/|content\/detail\/|$)/.test(path))
     return send(200, '<html><app-root></app-root></html>', 'text/html');
   const routes: Record<string, string> = {
@@ -259,11 +273,13 @@ afterAll(async () => {
 /** The script run against the stand-in, asynchronously: the stand-in answers from this process. */
 function smoke(
   changes: Partial<Site> = {},
-  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1' },
+  // The wait for the day short: a case where it never appears would wait the minute.
+  env: Record<string, string> = { SITE_ADDRESS: '127.0.0.1', SMOKE_LIVE_WAIT_MS: '600' },
   base = `http://${NAME}:${port}`,
   more: string[] = []
 ): Promise<{ status: number | null; stdout: string; stderr: string }> {
   site = { ...RIGHT, ...changes };
+  homePages = 0;
   asked.length = 0;
   gsaAgents.length = 0;
   const child = spawn(
@@ -297,7 +313,7 @@ describe('the smoke tests', () => {
   it('pass against a site serving the release, asked under its own name', async () => {
     const { status, stdout, stderr } = await smoke();
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 13 passed/);
+    expect(stdout).toMatch(/smoke: all 14 passed/);
     // The three analyses, and ReactomeGSA's three posts: on every target now.
     expect(asked.filter((line) => line.startsWith('POST'))).toHaveLength(6);
     expect(asked).toContain(
@@ -574,9 +590,9 @@ describe('the smoke tests', () => {
       `http://${NAME}:${dead}`
     );
     expect(status).toBe(1);
-    expect(failedIn(stderr)).toHaveLength(13);
+    expect(failedIn(stderr)).toHaveLength(14);
     expect(stdout).toMatch(/FAIL {2}home page: .*ECONNREFUSED/);
-    expect(stdout.match(/not tried/g)).toHaveLength(12);
+    expect(stdout.match(/not tried/g)).toHaveLength(13);
   });
 
   it('refuse a setting that is not a time, an unknown option, and an option without its value', async () => {
@@ -598,7 +614,7 @@ describe('the smoke tests', () => {
   it('on dev, send ReactomeGSA’s four calls as its workers do, and pass', async () => {
     const { status, stdout, stderr } = await smoke({}, undefined, undefined, ['--target', 'dev']);
     expect(status, stdout + stderr).toBe(0);
-    expect(stdout).toMatch(/smoke: all 13 passed/);
+    expect(stdout).toMatch(/smoke: all 14 passed/);
     // Each of the four, not only the first, with a Python client's user agent.
     expect(gsaAgents.filter((line) => /python-requests\/\S+$/.test(line))).toEqual([
       'POST /AnalysisService/identifiers/projection python-requests/2.32.3',
@@ -665,6 +681,48 @@ describe('the smoke tests', () => {
     expect(status, stdout).toBe(0);
     expect(stdout).toMatch(/WARN {2}ReactomeGSA’s calls, as its workers send them/);
     expect(asked).toContain('POST /AnalysisService/identifiers/projection?pageSize=1&page=1');
+  });
+
+  // The day the release went live (specs/035 T084): the switch just ran, so the home
+  // page must carry it, for the release served. Not on the release server, which no
+  // switch moves; only a warning on production, where a failure rolls back.
+  const LIVE_CHECK = 'the day the release went live';
+  it('on dev, wait for the day while content-node comes back, as after a switch', async () => {
+    const { status, stdout, stderr } = await smoke(
+      { releaseLiveAfter: 3 },
+      { SITE_ADDRESS: '127.0.0.1', SMOKE_LIVE_WAIT_MS: '5000' },
+      undefined,
+      ['--target', 'dev']
+    );
+    expect(status, stdout + stderr).toBe(0);
+    expect(stdout).toMatch(/smoke: all 14 passed/);
+    expect(homePages).toBeGreaterThan(3);
+  });
+
+  it('on dev, fail when the home page carries no day it went live, or another release’s', async () => {
+    for (const releaseLive of [
+      '',
+      '<script>window.__RELEASE_LIVE={"release":"98","date":"2026-09-18"};</script>',
+      '<script>window.__RELEASE_LIVE={"release":"99","date":"18 Dec"};</script>',
+    ]) {
+      const { status, stdout, stderr } = await smoke({ releaseLive }, undefined, undefined, [
+        '--target',
+        'dev',
+      ]);
+      expect([releaseLive, status], stdout).toEqual([releaseLive, 1]);
+      expect(failedIn(stderr)).toEqual([LIVE_CHECK]);
+    }
+  });
+
+  it('on production, only warn without it; on the release server, not ask', async () => {
+    const production = await smoke({ releaseLive: '' }, undefined, undefined, [
+      '--target',
+      'production',
+    ]);
+    expect(production.status, production.stdout).toBe(0);
+    expect(production.stdout).toMatch(new RegExp(`WARN {2}${LIVE_CHECK}`));
+    const server = await onReleaseServer({ releaseLive: '' });
+    expect(server.stdout).not.toContain(LIVE_CHECK);
   });
 
   it('refuse a target that is neither dev nor production', async () => {

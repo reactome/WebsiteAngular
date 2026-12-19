@@ -40,8 +40,9 @@ export PATH="$SAFE_PATH" LC_ALL=C
 unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
 # Nor what compose reads before a project's .env, which the caller's environment would
 # otherwise override: which .env and compose files, which profiles, and the credentials
-# file content-node is given (search_settings checks the one the .env names).
-unset CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+# file content-node is given (search_settings checks the one the .env names), and the day
+# the release went live, which compose would take from here over the release's .env.
+unset RELEASE_LIVE CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -591,29 +592,37 @@ read_compose_files() {
   done
 }
 
+# The release and the day it went live (`99:2026-12-18`, the day in UTC), for the
+# release's .env: set by the switch alone, so a staged tree has none (specs/035 T084).
+live=''
+
 # Writes, from the serving checkout's .env ($1), the release's ($2): the same lines but
-# IMAGE_TAG and the two files folders, which name the release's (each added if absent).
+# IMAGE_TAG and the two files folders, which name the release's (each added if absent),
+# and RELEASE_LIVE, which is $live, and left out while that is empty. compose gives it to
+# content-node, whose health report the site reads for the day its release line shows;
+# the rollback puts back the .env kept, and with it the release before's own day.
 release_env() {
   local line key done_keys=' '
   declare -A value=(
     [IMAGE_TAG]="$image_tag"
     [RELEASE_FILES_DIR]="$releases/$release/files"
     [DIAGRAM_FILES_DIR]="$releases/$release/files/diagram"
+    [RELEASE_LIVE]="$live"
   )
   rm -f -- "$2.new"
   {
     while IFS= read -r line || [ -n "$line" ]; do
-      if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR)= ]]; then
+      if [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(IMAGE_TAG|RELEASE_FILES_DIR|DIAGRAM_FILES_DIR|RELEASE_LIVE)= ]]; then
         key="${BASH_REMATCH[2]}"
         case "$done_keys" in *" $key "*) continue ;; esac
-        printf '%s=%s\n' "$key" "${value[$key]}"
+        [ -z "${value[$key]}" ] || printf '%s=%s\n' "$key" "${value[$key]}"
         done_keys+="$key "
       else
         printf '%s\n' "$line"
       fi
     done <"$1"
-    for key in IMAGE_TAG RELEASE_FILES_DIR DIAGRAM_FILES_DIR; do
-      case "$done_keys" in *" $key "*) ;; *) printf '%s=%s\n' "$key" "${value[$key]}" ;; esac
+    for key in IMAGE_TAG RELEASE_FILES_DIR DIAGRAM_FILES_DIR RELEASE_LIVE; do
+      case "$done_keys" in *" $key "*) ;; *) [ -z "${value[$key]}" ] || printf '%s=%s\n' "$key" "${value[$key]}" ;; esac
     done
   } >"$2.new" && mv -f -- "$2.new" "$2"
 }
@@ -924,10 +933,12 @@ node_url() {
   printf 'http://127.0.0.1:%s' "${port:-4400}"
 }
 
-# The release content-node answers, from the server itself, or nothing.
+# The release content-node serves, from the server itself, or nothing: its answer to
+# the content service's version, the digits alone (the database's, through the cache
+# every other answer uses), never read out of a JSON report another key could mislead.
 answers() {
-  curl -s -m 10 "$(node_url)/health" 2>/dev/null |
-    sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 || true
+  curl -s -m 10 "$(node_url)/ContentService/data/database/version" 2>/dev/null |
+    grep -E '^[0-9]+$' | head -1 || true
 }
 
 # Whether the credentials file's text (envtext, read once by search_settings) gives key $1
@@ -1427,7 +1438,10 @@ step_switch() {
     say "recorded what serves: release ${record[previous_release]:-unknown}"
   fi
 
-  # The release's .env, from the serving one as it was (kept above), in its tree.
+  # The release's .env, from the serving one as it was (kept above), in its tree, with the
+  # day it goes live.
+  live="$release:$(date -u +%F)"
+  [[ $live =~ ^[1-9][0-9]{0,3}:[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || fail 'cannot read the day'
   release_env "$(kept_env)" "$tree/.env" || fail "cannot write the release's .env"
   # From here on what serves changes: any failure goes back by itself.
   if ! move_serving "$tree" "$project-java-library:$commit" "$project-pdf-export:$commit" "$folder/search" \

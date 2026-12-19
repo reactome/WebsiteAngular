@@ -83,6 +83,8 @@ const stubs: Record<string, string> = {
   ln: '[ -z "${STUB_LN_SAYS:-}" ] || echo "$STUB_LN_SAYS" >&2; exec /bin/ln "$@"',
   // Instant: a wait is the script's, not the test's.
   sleep: 'true',
+  // The day, UTC, as STUB_TODAY says (else the day release 99 went live).
+  date: '[ "$*" = "-u +%F" ] && printf "%s\\n" "${STUB_TODAY:-2026-12-18}"',
   // is-active: a unit started here (`units/<unit>.active`), and a host graph database
   // named neo4j when STUB_HOST_GRAPH_ACTIVE. stop and start, disable and enable, keep
   // those files; STUB_STOP_FAILS and STUB_START_FAILS name a unit that will not stop, or
@@ -100,7 +102,10 @@ const stubs: Record<string, string> = {
     '  enable) touch "$scratch/units/$unit.enabled" ;;',
     'esac',
   ].join('\n'),
-  // content-node's health: the release the stack last came up on. Its search: entries,
+  // content-node's version: the release the stack last came up on, or Java's 500 envelope
+  // once up on 99 with STUB_VERSION_FAILS (its graph not serving). Its health report says the same release, with
+  // STUB_NESTED a nested object holding a "release" of its own after it, as the report's
+  // `live` once did: the switch reads the version, never the report. Its search: entries,
   // unless STUB_SEARCH says it fails (curl -f's exit on a 500) or finds none.
   curl: [
     'case "${@: -1}" in',
@@ -110,7 +115,11 @@ const stubs: Record<string, string> = {
     '      none) printf \'{"results":[],"facets":[]}\' ;;',
     '      *) printf \'{"results":[{"typeName":"Protein","entries":[{"stId":"R-HSA-1"}]}]}\' ;;',
     '    esac ;;',
-    '  *) printf \'{"status":"ok","release":"%s"}\' "$(cat "$scratch/answers" 2>/dev/null)" ;;',
+    '  */ContentService/data/database/version)',
+    '    if [ -n "${STUB_VERSION_FAILS:-}" ] && [ "$(cat "$scratch/answers" 2>/dev/null)" = 99 ]; then printf \'{"code":500,"reason":"Internal Server Error"}\'',
+    '    else printf "%s" "$(cat "$scratch/answers" 2>/dev/null)"; fi ;;',
+    '  *) nested=\'\'; [ -z "${STUB_NESTED:-}" ] || nested=",\\"live\\":{\\"release\\":\\"$STUB_NESTED\\"}"',
+    '     printf \'{"status":"ok","release":"%s"%s}\' "$(cat "$scratch/answers" 2>/dev/null)" "$nested" ;;',
     'esac',
   ].join('\n'),
   // As root would: the account's ids, then the command after `--`.
@@ -177,6 +186,8 @@ const stubs: Record<string, string> = {
     // compose's own name for it); anything else is only logged.
     '  "compose -p")',
     '    printf "%s\\n" "  in $PWD" "  files ${COMPOSE_FILE:-}" >> "$calls"',
+    // A RELEASE_LIVE compose would take from its environment over the .env's.
+    '    [ -z "${RELEASE_LIVE:-}" ] || printf "%s\\n" "$RELEASE_LIVE" >> "$scratch/compose-live"',
     '    project="$3"; shift 3',
     '    case "$1" in',
     '      pull)',
@@ -1630,6 +1641,42 @@ describe('switch and rollback (T020)', () => {
     expect(readFileSync(join(state, `previous-99-${good}.env`), 'utf8')).toBe(OLD_ENV);
   });
 
+  // The day the release went live, for the site's release line: the graph's own date
+  // is the day it was built, days before. Paired with its release, in the release's
+  // .env, which compose gives content-node; the rollback's .env is the one kept, so
+  // the release before is back with its own day.
+  it("records the day it went live in the release's .env, and the rollback puts back the day before's", () => {
+    serveOld();
+    writeFileSync(join(oldTree, '.env'), `${OLD_ENV}RELEASE_LIVE=98:2026-09-18\n`);
+    const live = (file: string) => readFileSync(file, 'utf8').match(/^RELEASE_LIVE=.*$/gm);
+    const { status, stdout } = step('switch', { STUB_TODAY: '2026-12-19' });
+    expect(status, stdout).toBe(0);
+    expect(live(join(checkout, '.env'))).toEqual(['RELEASE_LIVE=99:2026-12-19']);
+    const back = step('rollback');
+    expect(back.status, back.stdout).toBe(0);
+    expect(readlinkSync(checkout)).toBe(oldTree);
+    expect(live(join(checkout, '.env'))).toEqual(['RELEASE_LIVE=98:2026-09-18']);
+  });
+
+  it("gives compose no RELEASE_LIVE of the caller's: compose prefers it to the .env's", () => {
+    serveOld();
+    rmSync(join(scratch, 'compose-live'), { force: true });
+    const { status, stdout } = step('switch', { RELEASE_LIVE: '1:2000-01-01' });
+    expect(status, stdout).toBe(0);
+    expect(existsSync(join(scratch, 'compose-live'))).toBe(false);
+  });
+
+  it('stages a release with no day it went live: only the switch says it', () => {
+    serveOld({ stage: false });
+    writeFileSync(join(oldTree, '.env'), `${OLD_ENV}RELEASE_LIVE=98:2026-09-18\n`);
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const staged = step('stage');
+    expect(staged.status, staged.stdout).toBe(0);
+    expect(readFileSync(join(tree, '.env'), 'utf8')).not.toContain('RELEASE_LIVE');
+  });
+
   it('done again, says so and moves nothing', () => {
     serveOld();
     expect(step('switch').status).toBe(0);
@@ -1660,6 +1707,24 @@ describe('switch and rollback (T020)', () => {
       `next-release.sh rollback COMPOSE_PROJECT=candidate CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`
     );
     expect(calls.filter((call) => call.startsWith('  in '))).toContain(`  in ${checkout}`);
+  });
+
+  // The release content-node serves is its version answer: its health report holds more
+  // than the release (a nested `release` once passed the wait for the new release as
+  // soon as content-node restarted), and says the release whatever the graph does.
+  it('reads the release content-node serves from its version answer, never its health report', () => {
+    serveOld();
+    const nested = step('switch', { STUB_UNHEALTHY: '1', STUB_NESTED: '99' });
+    expect(nested.status, nested.stdout).toBe(1);
+    expect(nested.stdout).toContain('content-node answers 98, not 99');
+    expect(nested.stdout).toContain('the switch failed, and was rolled back');
+    expect(readFileSync(join(state, 'record'), 'utf8')).toContain('previous_release=98\n');
+    serveOld();
+    // Up on 99, its report saying so, its version not answering: not served.
+    const down = step('switch', { STUB_VERSION_FAILS: '1' });
+    expect(down.status, down.stdout).toBe(1);
+    expect(down.stdout).toContain('the switch failed, and was rolled back');
+    expect(readlinkSync(checkout)).toBe(oldTree);
   });
 
   it("when the graph's switch fails, goes back without asking next-release.sh to roll back again", () => {

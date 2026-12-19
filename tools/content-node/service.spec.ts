@@ -102,6 +102,33 @@ describe('/health', () => {
     expect(body.endpoints.length).toBe(endpoints.length);
   });
 
+  // The day the release went live (RELEASE_LIVE, which the release switch writes in
+  // the release's .env): the site shows it in place of the graph's own date.
+  it('says the day its release went live, when it is told one of the right form', async () => {
+    const before = process.env['RELEASE_LIVE'];
+    const live = async (value: string | undefined) => {
+      if (value === undefined) delete process.env['RELEASE_LIVE'];
+      else process.env['RELEASE_LIVE'] = value;
+      return ((await (await fetch(`${base}/health`)).json()) as { live: unknown }).live;
+    };
+    try {
+      expect(await live('99:2026-12-18')).toBe('99:2026-12-18');
+      for (const value of [
+        undefined,
+        '',
+        '99',
+        '2026-12-18',
+        '99:2026-12-1',
+        'x:2026-12-18',
+        '99:2026-12-18x',
+      ])
+        expect([value, await live(value)]).toEqual([value, null]);
+    } finally {
+      if (before === undefined) delete process.env['RELEASE_LIVE'];
+      else process.env['RELEASE_LIVE'] = before;
+    }
+  });
+
   it('says which code is running, so a stale container can be spotted', async () => {
     const body = (await (await fetch(`${base}/health`)).json()) as { build: string };
     expect(body.build).toMatch(/^[0-9a-f]{12}$/);

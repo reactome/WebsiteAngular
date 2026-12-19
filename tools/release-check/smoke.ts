@@ -1,7 +1,8 @@
 // The smoke tests (specs/035 research R8): the first thing the pipeline asks of
 // a server it has just switched, before the release checks and the load test.
 // Each request has SMOKE_REQUEST_MS (30 s) to answer whole, the run
-// SMOKE_RUN_MS (3 min); a site that cannot be reached at all fails the first
+// SMOKE_RUN_MS (3 min), and the day the release went live SMOKE_LIVE_WAIT_MS (70 s)
+// to appear; a site that cannot be reached at all fails the first
 // check and the rest are not tried. Any failure stops the pipeline before a
 // person is asked to approve (dev) or rolls the release back (production).
 //
@@ -430,20 +431,67 @@ async function chatEmbeddings(): Promise<void> {
     throw new Failed(`the chat's userguide bundle reports "${guide['error']}"`);
 }
 
+/**
+ * The day the release went live (specs/035 T084): the switch that just ran wrote it,
+ * content-node reports it, and the site's server puts it in every page as
+ * `window.__RELEASE_LIVE`. The page must name the release served; without it the
+ * site shows the day the graph was built.
+ */
+async function releaseLiveOnce(): Promise<void> {
+  const body = (await ok('/')).body.toString('utf8');
+  const said = /<script>window\.__RELEASE_LIVE=(\{[^<]*\});<\/script>/.exec(body)?.[1];
+  if (!said) throw new Failed('the home page carries no day the release went live');
+  let live: unknown;
+  try {
+    live = JSON.parse(said);
+  } catch {
+    throw new Failed(`the home page's day the release went live is not JSON: ${said}`);
+  }
+  const date = isRecord(live) ? live['date'] : undefined;
+  const of = isRecord(live) ? live['release'] : undefined;
+  if (of !== release || typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date))
+    throw new Failed(
+      `the home page's day the release went live is ${said}, not release ${release}'s`
+    );
+}
+
+/**
+ * Asked again until SMOKE_LIVE_WAIT_MS (70 s) has passed: the site's server asks
+ * content-node for the day, which the switch has just recreated, and keeps a
+ * failed ask for a few seconds.
+ */
+const LIVE_WAIT_MS = milliseconds('SMOKE_LIVE_WAIT_MS', 70_000);
+async function releaseLive(): Promise<void> {
+  const until = performance.now() + LIVE_WAIT_MS;
+  for (;;) {
+    try {
+      return await releaseLiveOnce();
+    } catch (error) {
+      if (!(error instanceof Failed) || run.aborted || performance.now() >= until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, Math.min(5_000, LIVE_WAIT_MS / 10)));
+    }
+  }
+}
+
+const LIVE_CHECK = 'the day the release went live';
 const CHAT_CHECK = 'React-to-Me, the chat';
 const CHAT_EMBEDDINGS_CHECK = 'React-to-Me’s embeddings';
 const GSA_CHECK = 'ReactomeGSA’s calls, as its workers send them';
 /**
  * The checks that only warn: the chat's, but on the release server's site;
- * ReactomeGSA's delivery on production, where a failed smoke test rolls the
- * release back and a third party's delivery is not worth that.
+ * ReactomeGSA's delivery and the day the release went live on production, where
+ * a failed smoke test rolls the release back and neither is worth that.
  */
 const WARN_ONLY: ReadonlySet<string> = new Set([
   ...(target === 'release-server' ? [] : [CHAT_CHECK, CHAT_EMBEDDINGS_CHECK]),
-  ...(target === 'production' ? [GSA_CHECK] : []),
+  ...(target === 'production' ? [GSA_CHECK, LIVE_CHECK] : []),
 ]);
 
 const sha256 = (body: Buffer) => createHash('sha256').update(body).digest('hex');
+
+// Not on the release server: no switch moves it, so it has no day.
+const LIVE_CHECKS: [string, () => Promise<void>][] =
+  target === 'release-server' ? [] : [[LIVE_CHECK, releaseLive]];
 
 const CHECKS: [string, () => Promise<void>][] = [
   ['home page', () => page('/')],
@@ -459,6 +507,7 @@ const CHECKS: [string, () => Promise<void>][] = [
     },
   ],
   ['detail page', () => page(`/content/detail/${PATHWAY}`)],
+  ...LIVE_CHECKS,
   [
     'content service release',
     async () => {

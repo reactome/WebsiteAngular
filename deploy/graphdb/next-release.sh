@@ -145,16 +145,28 @@ release="$(sed -nE 's/^ *image: reactome\/graphdb_readonly:Release([0-9]+) *$/\1
 
 dc() { (cd "$repo" && COMPOSE_PROJECT_NAME="$project" docker compose "$@"); }
 
+# The top-level `release` of the JSON object on standard input, or nothing: never one in
+# an object or list within it. The outer braces taken off, every inner object and list is
+# dropped, innermost first, before the key is read; a top-level null is nothing. For
+# java-library's health report, which has no plain answer. (Greedy, it once took the last
+# "release" in a report, which can be another key's.)
+top_release() {
+  sed -nE -e 's/^[[:space:]]*\{(.*)\}[[:space:]]*$/\1/' -e ':a' -e 's/\{[^{}]*\}//g' -e 's/\[[^][]*\]//g' -e 'ta' \
+    -e 's/^(.*,)?"release":"?([0-9]+)"?(,.*)?$/\2/p' | head -1
+}
+
 # The release a service answers, or nothing.
 answer() {
   local body
   body="$(curl -s -m 20 "$1" 2>/dev/null || true)"
   case "$2" in
-    json) printf '%s' "$body" | sed -nE 's/.*"release":"?([0-9]+)"?.*/\1/p' | head -1 ;;
+    json) printf '%s' "$body" | top_release ;;
     *) printf '%s' "$body" | grep -E '^[0-9]+$' || true ;;
   esac
 }
-content_node() { answer "http://127.0.0.1:$content_node_port/health" json; }
+# content-node's release as the content service's version answers it (plain digits),
+# not out of its health report.
+content_node() { answer "http://127.0.0.1:$content_node_port/ContentService/data/database/version" plain; }
 java_library() { answer "http://127.0.0.1:$java_library_port/health" json; }
 contentservice() { answer http://127.0.0.1:8080/ContentService/data/database/version plain; }
 analysis() { answer http://127.0.0.1:8080/AnalysisService/database/version plain; }

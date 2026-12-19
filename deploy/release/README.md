@@ -297,7 +297,10 @@ HOST_GRAPH_UNIT=<production's first move only: the host graph database's unit>
    releases folder's `current-*` links, java-library's and pdf-export's serving images)
    and keeps the serving `.env`.
 2. It writes the release's `.env` in its tree (the serving one, with `IMAGE_TAG` and the
-   files folders the release's), moves `CHECKOUT` to the tree, java-library's and
+   files folders the release's, and `RELEASE_LIVE` the release and the day, in UTC, it
+   goes live: `<NN>:<YYYY-MM-DD>`, which compose gives content-node and the site's release
+   line shows in place of the graph's own date, specs/035 T084; `stage` leaves it out, and
+   a rollback's kept `.env` brings back the day of the release before), moves `CHECKOUT` to the tree, java-library's and
    pdf-export's serving tags to the commit's builds, the search index and both analysis
    links to the release's files, and `current-search`, `current-analysis` and
    `current-files` in `RELEASES_DIR` to the release's folders (beta's `.env` names
