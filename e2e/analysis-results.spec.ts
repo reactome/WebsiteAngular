@@ -571,23 +571,36 @@ test.describe('A summary of a result the summary service cannot find', () => {
         body: `event: done\ndata: {"state": "${state}"}\n\n`,
       })
     );
-    // This site's own Analysis Service, asked whether it holds the result.
-    await page.route('**/AnalysisService/token/*/resources', (route) =>
-      route.fulfill({ status: holds, contentType: 'application/json', body: '[]' })
-    );
+    // This site's own Analysis Service, asked whether it holds the result:
+    // slow on purpose, so whatever the panel shows while it waits is seen.
+    await page.route('**/AnalysisService/token/*/resources', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await route.fulfill({ status: holds, contentType: 'application/json', body: '[]' });
+    });
   }
 
   test('is not called expired while this site holds it', async ({ page }) => {
     await summaryEnds(page, 'gone', 200);
     await runGeneList(page);
     await openTab(page, 'Results');
-    await page.getByRole('button', { name: 'Summarise this result' }).click({ timeout: 60_000 });
+    // Watched from before the click: "removed" must never be shown, not even
+    // while the check is out, rather than be gone by the time it is looked for.
+    const summarise = page.getByRole('button', { name: 'Summarise this result' });
+    await summarise.waitFor({ timeout: 60_000 });
+    await page.evaluate(() => {
+      const seen = window as { sawExpired?: boolean };
+      seen.sawExpired = false;
+      new MutationObserver(() => {
+        if (/earlier release|Run the analysis again/.test(document.body.innerText))
+          seen.sawExpired = true;
+      }).observe(document.body, { childList: true, subtree: true, characterData: true });
+    });
+    await summarise.click();
     const panel = page.locator('cr-analysis-summary');
     await expect(panel.getByText(/summary service cannot read it/)).toBeVisible({
       timeout: 30_000,
     });
-    await expect(panel.getByText(/earlier release/)).toHaveCount(0);
-    await expect(panel.getByRole('button', { name: 'Run the analysis again' })).toHaveCount(0);
+    expect(await page.evaluate(() => (window as { sawExpired?: boolean }).sawExpired)).toBe(false);
   });
 
   test('that has expired opens the analysis form where the reader is', async ({ page }) => {

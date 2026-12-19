@@ -26,6 +26,7 @@ import {
   continueInChat,
   describeHandoffFailure,
 } from '../../../../website-angular/src/app/search/answer/chat-handoff';
+import { AnalysisService } from '../services/analysis.service';
 import { UrlStateService } from '../services/url-state.service';
 import { clearSummaryForOtherResults } from './summary-owner';
 import { SummaryService } from './summary.service';
@@ -75,6 +76,7 @@ const HEADINGS: Record<AnalysisType, { title: string; note: string }> = {
 export class AnalysisSummaryComponent {
   readonly summary = inject(SummaryService);
   private readonly state = inject(UrlStateService);
+  private readonly analysis = inject(AnalysisService);
 
   /** @see summaryHtml -- the model writes Markdown. */
   readonly html = computed(() => summaryHtml(this.summary.text()));
@@ -285,10 +287,16 @@ export class AnalysisSummaryComponent {
 
   /**
    * Back to the analysis form, as the results' own button goes (result-tab):
-   * in this page, so the pathway and species the reader is on stay.
+   * in this page, so the pathway and species the reader is on stay. On the tab
+   * the result came from where its type says: a species comparison has a tab
+   * of its own, while an identifier list with or without values -- over-
+   * representation or expression, and a tissue's expression too, which its
+   * type cannot tell apart -- is submitted from the first.
    */
   rerun(): void {
-    this.state.analysisTab.set('qualitative');
+    this.state.analysisTab.set(
+      this.analysis.type() === 'SPECIES_COMPARISON' ? 'species' : 'qualitative'
+    );
   }
 
   close(): void {
