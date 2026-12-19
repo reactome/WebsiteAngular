@@ -883,6 +883,32 @@ describe("the site's health report", () => {
 });
 
 /**
+ * The old site's tag pages, `/tag/<name>` (`/tag/release` listed the release
+ * news). This site has no tag pages: every one, and anything beneath it,
+ * leads to the News page, which nginx answers with a 301 in every deployment.
+ */
+describe("the old site's tag pages", () => {
+  for (const name of [
+    'dev.conf',
+    'release.conf',
+    'production.conf',
+    'candidate.conf',
+    'local.conf',
+  ])
+    it(`lead to the News page in ${name}`, () => {
+      for (const url of ['/tag', '/tag/', '/tag/release', '/tag/release/', '/tag/a/page/2']) {
+        const location = nginxLocation(url, deployment(name));
+        expect([url, location?.body.trim()]).toEqual([url, 'return 301 /about/news;']);
+      }
+    });
+
+  it('leaves the pages beside them to the site', () => {
+    for (const url of ['/tags', '/tagged/release', '/about/tag/release'])
+      expect([url, nginxTarget(url)]).toEqual([url, 'site']);
+  });
+});
+
+/**
  * Each upstream at an address of its own. The analysis gateway was first
  * given 127.0.0.1:4320, the MCP server's: deployed, every analysis on beta
  * would have gone to MCP, and the gateway would have failed to start.
