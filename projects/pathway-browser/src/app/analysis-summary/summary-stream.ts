@@ -36,8 +36,7 @@ export { type Citation } from '../../../../website-angular/src/app/search/answer
  * thing the service said, which is why they are separate here and separate in
  * the panel.
  */
-export type SummaryState =
-  'summarised' | 'gone' | 'not_found' | 'unsupported' | 'refused' | 'failed';
+type SummaryState = 'summarised' | 'gone' | 'not_found' | 'unsupported' | 'refused' | 'failed';
 
 /**
  * What the panel can be showing: the stream's outcomes, and one the site works
