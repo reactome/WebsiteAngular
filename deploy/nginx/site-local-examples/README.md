@@ -18,3 +18,26 @@ are never deployed from here: a server copies the ones it needs into its own
 folder and fills them in. `deploy/nginx/test-config.sh` loads them all with the
 release configuration, and again with the production one, so an example that
 stops loading fails CI.
+
+## The licensed FoamTree
+
+The pathway overview is drawn with FoamTree. Everywhere, it uses the public
+build from npm, which shows FoamTree's logo. A server that holds a FoamTree
+licence can serve the licensed, unbranded build instead: every configuration
+answers `/reacfoam/foamtree-licensed.js` with the file `reacfoam/foamtree.js`
+in this folder (`common/routes.conf`), and the overview uses it when it loads.
+The licence forbids passing the build on, so it is never in this repository,
+in an image or in CI: each licensed server keeps its own copy here.
+
+To install it, from the licensed distribution's `@carrotsearch/foamtree`
+folder:
+
+1. Copy `foamtree.js` (the ES module that exports `FoamTree`, not
+   `foamtree.min.js`) to `reacfoam/foamtree.js` in this folder, readable by
+   the nginx container.
+2. Nothing to reload: nginx reads the file on each request. Open the pathway
+   overview and check the logo is gone; the overview's element says which
+   build it drew with (`data-foamtree="licensed"` on `cr-reacfoam`).
+
+Without the file, nginx answers 404 at once and the overview uses the public
+build, as before. To go back, delete the file.

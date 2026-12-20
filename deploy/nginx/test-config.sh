@@ -812,6 +812,51 @@ EOT
   return $failed
 }
 
+# The licensed FoamTree (specs/038 T039; common/routes.conf): served from the
+# server's own folder where it has the file, and nginx's own 404 at once where
+# it has not -- never the site's page, which the overview would wait on and
+# then fail to read as a module. Run for real, with no network: a stand-in
+# for the site on its port, so a request that reached the site would be seen,
+# and a stand-in module, since the licensed build is never in this repository.
+licensed_foamtree() {
+  local env=$1 image=$2
+  shift 2
+  local mounts=("$@") conf="deploy/nginx/$env.conf" host site tls stub server got url
+  host=$(awk '/server_name/ { n = $2 } /common\/routes\.conf/ { sub(/;$/, "", n); print n; exit }' "$conf")
+  site=$(awk '/^upstream site \{/ { a = 1 } a && /^[[:space:]]*server[[:space:]]/ { sub(/;.*/, ""); n = split($2, p, ":"); print p[n]; exit }' "$conf")
+  tls=$(tls_port "$conf")
+  url="https://$host:$tls/reacfoam/foamtree-licensed.js"
+  printf 'server {\n  listen 127.0.0.1:%s;\n  location / { return 200 "the site"; }\n}\n' "$site" >"$work/stub-foam-$env.conf"
+  mkdir -p "$work/foam-local/reacfoam"
+  printf 'export class FoamTree {}\n' >"$work/foam-local/reacfoam/foamtree.js"
+  stub=$(docker run -d --network none -v "$work/stub-foam-$env.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
+  containers+=("$stub")
+  # $1: the site-local folder to mount, or none.
+  ask_foam() {
+    local mount=()
+    [ -n "${1:-}" ] && mount=(-v "$1:/etc/nginx/site-local:ro")
+    server=$(docker run -d --network "container:$stub" "${mounts[@]}" "${mount[@]}" "$image")
+    containers+=("$server")
+    for _ in $(seq 50); do
+      docker exec "$stub" curl -sk -m 2 -o /dev/null --resolve "$host:$tls:127.0.0.1" "https://$host:$tls/" 2>/dev/null && break
+      sleep 0.2
+    done
+    got=$(docker exec "$stub" curl -sk -m 2 --resolve "$host:$tls:127.0.0.1" \
+      -w ' %{http_code} %{content_type} %{time_total}' "$url" | tr -d '\n')
+    docker rm -f "$server" >/dev/null
+  }
+  ask_foam ""
+  if [[ ! "$got" =~ \ 404\ text/html\ 0\.[0-4] ]] || [[ "$got" == *"the site"* ]]; then
+    echo "with no file, $url answered: ${got:-nothing} (want nginx's 404, at once)"
+    return 1
+  fi
+  ask_foam "$work/foam-local"
+  if [[ ! "$got" =~ ^export\ class\ FoamTree\ \{\}\ 200\ application/javascript ]]; then
+    echo "with the file, $url answered: ${got:-nothing}"
+    return 1
+  fi
+}
+
 status=0
 for env in dev release production candidate; do
   # Every certificate and key the configuration names, made under $work.
@@ -976,6 +1021,13 @@ for env in dev release production candidate; do
       sed 's/^/     /' "$work/out"
       status=1
     fi
+  fi
+  if licensed_foamtree "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+    echo "ok   $env: the licensed FoamTree from the server's folder, and 404 at once without it"
+  else
+    echo "FAIL $env: the licensed FoamTree's path"
+    sed 's/^/     /' "$work/out"
+    status=1
   fi
   if client_named "$env" "$image" "${mounts[@]}" >"$work/out" 2>&1; then
     echo "ok   $env: the services behind are told the client's own address, alone"

@@ -883,6 +883,33 @@ describe("the site's health report", () => {
 });
 
 /**
+ * The licensed FoamTree (specs/038 T039): served from the server's own folder
+ * in every deployment, by nginx itself, so a server without the file answers
+ * nginx's 404 rather than the site's page (test-config.sh runs both cases).
+ */
+describe('the licensed FoamTree', () => {
+  const url = '/reacfoam/foamtree-licensed.js';
+  const file = '/etc/nginx/site-local/reacfoam/foamtree.js';
+  for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
+    it(`is the server's own file in ${name}`, () => {
+      const location = nginxLocation(url, deployment(name));
+      expect([location?.kind, location?.target]).toEqual(['=', 'none']);
+      expect(location?.body).toContain(`alias ${file};`);
+    });
+
+  it('is the file the operators are told to install', () => {
+    const readme = readFileSync(join(__dirname, 'site-local-examples/README.md'), 'utf8');
+    expect(readme).toContain(file.replace('/etc/nginx/site-local/', ''));
+    expect(readme).toContain(url);
+  });
+
+  it('leaves the paths beside it to the site', () => {
+    for (const other of ['/reacfoam/', '/reacfoam/foamtree.js', '/reacfoam/foamtree-licensed.js/'])
+      expect([other, nginxTarget(other)]).toEqual([other, 'site']);
+  });
+});
+
+/**
  * The old site's tag pages, `/tag/<name>` (`/tag/release` listed the release
  * news). This site has no tag pages: every one, and anything beneath it,
  * leads to the News page, which nginx answers with a 301 in every deployment.

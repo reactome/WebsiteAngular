@@ -49,6 +49,7 @@ import { SplitGutterInteractionEvent, AngularSplitModule } from 'angular-split';
 import { EhldComponent } from '../ehld/ehld.component';
 import { ViewLegendService } from '../legend/view-legend.service';
 import { ReacfoamComponent } from '../reacfoam/reacfoam.component';
+import { FoamTreeBuildService } from '../reacfoam/foamtree-build';
 import { SpeciesComponent } from '../species/species.component';
 import { EventHierarchyComponent } from '../event-hierarchy/event-hierarchy.component';
 import { DetailsComponent } from '../details/details.component';
@@ -346,6 +347,8 @@ export class ViewportComponent {
   private readonly ehld = viewChild(EhldComponent);
   /** The overview, which the sheet's Up a level asks (spec 034, T030). */
   protected readonly reacfoam = viewChild(ReacfoamComponent);
+  /** The FoamTree the overview draws with, loaded when the overview is first shown. */
+  protected readonly foamTreeBuild = inject(FoamTreeBuildService);
   private readonly legendHolder = computed(() => this.diagram() ?? this.ehld());
 
   /**

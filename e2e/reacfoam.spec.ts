@@ -124,3 +124,53 @@ test.describe('The Voronoi map of pathways', () => {
     expect(after - before, `dark share of the strip: ${before} -> ${after}`).toBeGreaterThan(0.1);
   });
 });
+
+/**
+ * The FoamTree the map is drawn with (specs/038 T039): the licensed,
+ * unbranded build where the server serves one at this path, and the public
+ * build the site bundles, with FoamTree's logo, everywhere else. The licensed
+ * build is never in this repository: FOAMTREE_LICENSED_FILE names a local copy
+ * of its `foamtree.js`, served at the path as a licensed server's nginx would.
+ */
+const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
+type Built = {
+  ng: {
+    getComponent(el: Element | null): {
+      build(): { FoamTree: { version(): { version: string; brandingAllowed?: boolean } } };
+    };
+  };
+};
+const version = (page: Page) =>
+  page.evaluate(() =>
+    (window as unknown as Built).ng
+      .getComponent(document.querySelector('cr-reacfoam'))
+      .build()
+      .FoamTree.version()
+  );
+
+test.describe('The FoamTree build', () => {
+  test.setTimeout(4 * 60 * 1000);
+
+  test('is the public one, logo and all, where the server has no licensed build', async ({
+    page,
+  }) => {
+    await openMap(page);
+    await expect(page.locator('cr-reacfoam')).toHaveAttribute('data-foamtree', 'public');
+    expect((await version(page)).brandingAllowed).toBeFalsy();
+    await page.locator('cr-reacfoam').screenshot({ path: test.info().outputPath('public.png') });
+  });
+
+  test('is the licensed one, without the logo, where the server serves it', async ({ page }) => {
+    const file = process.env['FOAMTREE_LICENSED_FILE'];
+    test.skip(!file, 'FOAMTREE_LICENSED_FILE names a local copy of the licensed foamtree.js');
+    // By path: the development server asks for it with a query of its own.
+    await page.route(
+      (url) => url.pathname === LICENSED_FOAMTREE,
+      (route) => route.fulfill({ path: file, contentType: 'text/javascript' })
+    );
+    await openMap(page);
+    await expect(page.locator('cr-reacfoam')).toHaveAttribute('data-foamtree', 'licensed');
+    expect((await version(page)).brandingAllowed).toBe(true);
+    await page.locator('cr-reacfoam').screenshot({ path: test.info().outputPath('licensed.png') });
+  });
+});

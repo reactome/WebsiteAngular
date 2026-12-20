@@ -24,6 +24,11 @@ and `beta.reactome.org <release>;`, which proxy there; without it, or with anyth
 number, 503), which read nothing else from the folder (T037) but `logs/` and, in
 `production.conf`, `production/`.
 
+And one file is not configuration at all: `reacfoam/foamtree.js`, the licensed FoamTree
+build, which every configuration serves at `/reacfoam/foamtree-licensed.js` where a server
+has one, and answers 404 for where it has not (specs/038 T039; how to install it is in
+`deploy/nginx/site-local-examples/README.md`).
+
 `logs/*.conf` names the server's log files, in the formats the old web server wrote
 (`combined_format`, `minimal_ip_log`, and `$apache_guest_ip_log` to choose the guest chats'
 requests; all three defined in `common/logs.conf`), in the folders compose mounts at
