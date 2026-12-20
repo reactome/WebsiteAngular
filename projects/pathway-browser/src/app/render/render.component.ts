@@ -19,6 +19,7 @@ import { DataStateService } from '../services/data-state.service';
 import { EventService } from '../services/event.service';
 import { ActivatedRoute, Router } from '@angular/router';
 import { SvgExporterService } from '../reacfoam/svg-exporter.service';
+import { FoamTreeBuildService } from '../reacfoam/foamtree-build';
 import { AnalysisService, isNotFound } from '../services/analysis.service';
 import { failureMessage } from './failure-message';
 import { pathwayFailure } from './pathway-failure';
@@ -113,6 +114,8 @@ export class RenderComponent {
   private dark = inject(DarkService);
   private route = inject(ActivatedRoute);
   private speciesService = inject(SpeciesService);
+  /** The FoamTree the overview draws with, loaded when an overview is asked for. */
+  protected readonly foamTreeBuild = inject(FoamTreeBuildService);
   private router = inject(Router);
   private host: HTMLElement = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private destroyRef = inject(DestroyRef);

@@ -3,6 +3,7 @@ import {
   computed,
   effect,
   ElementRef,
+  input,
   linkedSignal,
   OnDestroy,
   signal,
@@ -11,7 +12,8 @@ import {
   viewChild,
   inject,
 } from '@angular/core';
-import { FoamTree } from '@carrotsearch/foamtree';
+import type { FoamTree } from '@carrotsearch/foamtree';
+import { type FoamTreeBuild, UNBRANDED } from './foamtree-build';
 import { PathwayGroup, ReacfoamService } from './reacfoam.service';
 import { DarkService } from '../services/dark.service';
 import { UrlStateService } from '../services/url-state.service';
@@ -49,6 +51,7 @@ export const LABEL_FONT = { family: 'Roboto', weight: '400' } as const;
   imports: [AnalysisLegendComponent, FlagBannerComponent, FitButtonComponent],
   templateUrl: './reacfoam.component.html',
   styleUrl: './reacfoam.component.scss',
+  host: { '[attr.data-foamtree]': "build().licensed ? 'licensed' : 'public'" },
 })
 export class ReacfoamComponent implements OnDestroy {
   private reacfoam = inject(ReacfoamService);
@@ -61,11 +64,16 @@ export class ReacfoamComponent implements OnDestroy {
   private svgExporter = inject(SvgExporterService);
   private dialog = inject(MatDialog);
 
+  /** The FoamTree to draw with: the licensed build where the server has one (foamtree-build.ts). */
+  readonly build = input.required<FoamTreeBuild>();
+
   readonly container = viewChild.required<ElementRef<HTMLDivElement>>('container');
 
   readonly options: Signal<FoamTree.InitialOptions<PathwayGroup>> = computed(
     () =>
       ({
+        // No FoamTree logo where the licence allows it.
+        ...(this.build().licensed ? UNBRANDED : {}),
         element: this.container().nativeElement,
         layout: 'relaxed',
         stacking: 'flattened',
@@ -167,7 +175,10 @@ export class ReacfoamComponent implements OnDestroy {
 
   /** The FoamTree made for this component, once it is made: disposed with it. */
   private made: FoamTree<PathwayGroup> | undefined;
-  readonly foamTree = computed(() => (this.made = new FoamTree<PathwayGroup>(this.options())));
+  readonly foamTree = computed(() => {
+    const Made = this.build().FoamTree;
+    return (this.made = new Made<PathwayGroup>(this.options()));
+  });
   readonly select = linkedSignal(() => this.state.select());
   readonly selectedId = computed(() => this.reacfoam.buildId(this.select(), this.state.path()));
   readonly correctedSelectedId = computed(() => {

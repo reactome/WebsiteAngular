@@ -9,5 +9,7 @@
     <cr-diagram [(pathwayId)]="pathwayId" />
   }
 } @else if (speciesReady() && labelFontReady()) {
-  <cr-reacfoam />
+  @if (foamTreeBuild.ready(); as build) {
+    <cr-reacfoam [build]="build" />
+  }
 }

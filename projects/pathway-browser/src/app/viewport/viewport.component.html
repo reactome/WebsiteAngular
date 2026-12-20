@@ -541,8 +541,8 @@
                     </div>
                   }
                 }
-              } @else {
-                <cr-reacfoam />
+              } @else if (foamTreeBuild.ready(); as build) {
+                <cr-reacfoam [build]="build" />
               }
               <!-- A result that could not be loaded (spec 038): said over the view
                    until the reader acts on it, and asked for again in place. -->

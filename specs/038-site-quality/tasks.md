@@ -352,6 +352,20 @@ public site; 404 for non-pages.
       sitemap and states as **auto** rows naming their specs; the screen-reader walk
       (quickstart §3, last item) as a once-only walk, not a per-release row. (#1393)
 - [ ] T032 [after] The screen-reader walk; anything it finds becomes a task here.
+- [x] T039 [after] The pathway overview without FoamTree's logo where the server
+      holds a FoamTree licence. The licensed, unbranded build may not be passed on, so
+      it is never in this repository, CI or an image: each licensed server keeps it in
+      its own nginx folder (`reacfoam/foamtree.js`, documented in
+      `deploy/nginx/site-local-examples/README.md`), and every deployment serves it at
+      `/reacfoam/foamtree-licensed.js`, answering nginx's 404 at once where there is
+      none (`common/routes.conf`). The overview imports that path when it is first
+      shown, waiting 4 s at most, and otherwise uses the public build it bundles (now
+      loaded only for the overview), logo and all (`reacfoam/foamtree-build.ts`); with
+      the licensed build it sets no attribution group, and `cr-reacfoam` says which
+      build it drew with (`data-foamtree`). Tests: `foamtree-build.spec.ts`,
+      `routes.spec.ts` per deployment, `test-config.sh` (404 without the file, the
+      file with it), and `reacfoam.spec.ts` (e2e; the licensed case runs where
+      `FOAMTREE_LICENSED_FILE` names a local copy), each seen failing first. (#1486)
 
 ## Dependencies
 

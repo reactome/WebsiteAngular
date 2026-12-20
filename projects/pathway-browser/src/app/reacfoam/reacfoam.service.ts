@@ -5,7 +5,7 @@ import { map, Observable } from 'rxjs';
 import { HttpClient } from '@angular/common/http';
 import { ShownSpecies } from '../model/graph/species.model';
 import { UrlStateService } from '../services/url-state.service';
-import { FoamTree } from '@carrotsearch/foamtree';
+import type { FoamTree } from '@carrotsearch/foamtree';
 import { rxResource } from '@angular/core/rxjs-interop';
 import chroma from 'chroma-js';
 import { AnalysisService } from '../services/analysis.service';

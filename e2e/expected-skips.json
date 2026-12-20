@@ -18,6 +18,7 @@
     "downloads.spec.ts › a server-rendered .jpeg contains JPEG, not PNG under another name": "needs the render service, which CI does not run (#321)",
     "downloads.spec.ts › a server-rendered .jpg contains JPEG, not PNG under another name": "needs the render service, which CI does not run (#321)",
     "downloads.spec.ts › the PNG tiers are three different sizes": "needs the render service, which CI does not run (#321)",
-    "pathway-browser.spec.ts › the Expression tab renders the Expression Atlas heatmap": "only while EBI Expression Atlas, a third-party service the widget loads live, is not answering the CI runner; it fails as usual whenever EBI answers"
+    "pathway-browser.spec.ts › the Expression tab renders the Expression Atlas heatmap": "only while EBI Expression Atlas, a third-party service the widget loads live, is not answering the CI runner; it fails as usual whenever EBI answers",
+    "reacfoam.spec.ts › is the licensed one, without the logo, where the server serves it": "the licensed FoamTree build may not be passed on, so it is never in the repository or CI; run it locally with FOAMTREE_LICENSED_FILE naming a copy"
   }
 }
