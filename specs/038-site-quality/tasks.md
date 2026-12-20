@@ -365,7 +365,7 @@ public site; 404 for non-pages.
       build it drew with (`data-foamtree`). Tests: `foamtree-build.spec.ts`,
       `routes.spec.ts` per deployment, `test-config.sh` (404 without the file, the
       file with it), and `reacfoam.spec.ts` (e2e; the licensed case runs where
-      `FOAMTREE_LICENSED_FILE` names a local copy), each seen failing first. (#PR)
+      `FOAMTREE_LICENSED_FILE` names a local copy), each seen failing first. (#1486)
 
 ## Dependencies
 
