@@ -41,3 +41,8 @@ folder:
 
 Without the file, nginx answers 404 at once and the overview uses the public
 build, as before. To go back, delete the file.
+
+Browsers and a caching proxy in front may keep the licensed file for up to an
+hour (the location sets `expires 1h`), and may briefly keep a 404 from before
+the file was installed. To see a change at once, purge
+`/reacfoam/foamtree-licensed.js` from the proxy's cache and reload.

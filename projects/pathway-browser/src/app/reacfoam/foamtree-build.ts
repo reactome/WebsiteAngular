@@ -88,11 +88,21 @@ export class FoamTreeBuildService {
   private readonly loaded = signal<FoamTreeBuild | undefined>(undefined);
   private loading: Promise<void> | undefined;
 
-  /** The build, once loaded; the first call starts loading it. */
+  /** How the build is loaded: a seam for tests. */
+  protected load: () => Promise<FoamTreeBuild> = loadFoamTree;
+
+  /**
+   * The build, once loaded; the first call starts loading it. A load that
+   * fails (the bundled chunk gone after a deploy, the connection dropped) is
+   * forgotten, so the next overview asks again rather than staying blank.
+   */
   ready(): FoamTreeBuild | undefined {
-    this.loading ??= loadFoamTree().then(
+    this.loading ??= this.load().then(
       (build) => this.loaded.set(build),
-      (error: unknown) => console.error('FoamTree could not be loaded', error)
+      (error: unknown) => {
+        this.loading = undefined;
+        console.error('FoamTree could not be loaded', error);
+      }
     );
     return this.loaded();
   }

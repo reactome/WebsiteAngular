@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  type FoamTreeBuild,
+  FoamTreeBuildService,
   type FoamTreeClass,
   LICENSED_FOAMTREE,
   LICENSED_WAIT_MS,
@@ -51,4 +53,44 @@ describe('the FoamTree build for the overview', () => {
       const build = await loadFoamTree(() => Promise.resolve(module), publicBuild);
       expect(build).toEqual({ FoamTree: bundled, licensed: false });
     });
+});
+
+describe('the FoamTree build service', () => {
+  class Loading extends FoamTreeBuildService {
+    calls = 0;
+    constructor(private readonly answers: (() => Promise<FoamTreeBuild>)[]) {
+      super();
+      this.load = () => this.answers[this.calls++]();
+    }
+  }
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  it('asks again after a load that failed, rather than staying blank', async () => {
+    const error = console.error;
+    console.error = () => undefined;
+    try {
+      const service = new Loading([
+        () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
+        () => Promise.resolve({ FoamTree: bundled, licensed: false }),
+      ]);
+      expect(service.ready()).toBeUndefined();
+      await settled();
+      expect(service.ready()).toBeUndefined();
+      await settled();
+      expect(service.ready()).toEqual({ FoamTree: bundled, licensed: false });
+      expect(service.calls).toBe(2);
+    } finally {
+      console.error = error;
+    }
+  });
+
+  it('loads once when the load succeeds', async () => {
+    const service = new Loading([() => Promise.resolve({ FoamTree: licensed, licensed: true })]);
+    service.ready();
+    await settled();
+    service.ready();
+    service.ready();
+    expect(service.ready()).toEqual({ FoamTree: licensed, licensed: true });
+    expect(service.calls).toBe(1);
+  });
 });
