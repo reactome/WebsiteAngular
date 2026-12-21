@@ -184,15 +184,28 @@ export class ReacfoamComponent implements OnDestroy {
    * change detection, so the List / Overview switch and the rest of the
    * details panel no longer changed on screen.
    */
-  private readonly sized = signal(false);
+  // Every set notifies (`equal` never true), so a size seen again after the
+  // map could not be made makes it again.
+  private readonly sized = signal(false, { equal: () => false });
 
   /** The FoamTree made for this component, once it is made: disposed with it. */
   private made: FoamTree<PathwayGroup> | undefined;
   /** The map, made once its element has a size (see `sized`); until then none. */
   readonly foamTree = computed(() => {
     if (!this.sized()) return undefined;
+    // Measured again here: the element can lose its size between the
+    // observer's report and this read (the list filling the screen). A map
+    // that cannot be made is none, never a thrown error, which every effect
+    // reading it would throw again and so stop the page's change detection.
+    const element = this.container().nativeElement;
+    if (element.clientWidth === 0 || element.clientHeight === 0) return undefined;
     const Made = this.build().FoamTree;
-    return (this.made = new Made<PathwayGroup>(this.options()));
+    try {
+      return (this.made = new Made<PathwayGroup>(this.options()));
+    } catch (error) {
+      console.error('FoamTree could not be made', error);
+      return undefined;
+    }
   });
   readonly select = linkedSignal(() => this.state.select());
   readonly selectedId = computed(() => this.reacfoam.buildId(this.select(), this.state.path()));
@@ -247,7 +260,9 @@ export class ReacfoamComponent implements OnDestroy {
   sizeObserver = new ResizeObserver(() => {
     // As FoamTree measures it.
     const element = this.container().nativeElement;
-    if (element.clientWidth > 0 && element.clientHeight > 0) this.sized.set(true);
+    const hasSize = element.clientWidth > 0 && element.clientHeight > 0;
+    // Before the map is made, each report decides afresh; once made, it stays.
+    if (!this.made) this.sized.set(hasSize);
     this.resized();
   });
 
