@@ -11,6 +11,17 @@ on:
   # The library-update workflow opens its pull request with a token that starts
   # no workflows, and dispatches this one on the branch instead.
   workflow_dispatch:
+  # The merge queue: main as it will be with the pull request (and those ahead
+  # of it) merged, tested once before it lands, so no branch has to be brought
+  # up to date and run again by hand.
+  merge_group:
+
+# A pull request's new push (or its update from main) makes its running checks
+# moot: they stop, and the new head's run takes their place. Only a pull
+# request's: main's and the merge queue's runs each test a commit that lands.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -105,8 +116,9 @@ jobs:
       # per-module baselines, so a rise could hide inside the move (spec 014):
       # each baseline's total is held to the base branch's.
       - name: Check the ratchets' totals have not risen
-        # A dispatched run (the library-update branch's) is held to main.
-        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+        # A dispatched run (the library-update branch's) and the merge queue's
+        # are held to main.
+        if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group'
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}
         run: |

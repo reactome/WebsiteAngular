@@ -144,6 +144,27 @@ describe('the workflows as YAML', () => {
     });
     expect(unpinned).toEqual([]);
   });
+
+  // main is merged through GitHub's merge queue: it tests main as it will be
+  // with the pull request merged, and lands it only if every required check
+  // passes there. A workflow that checks pull requests but not the queue
+  // leaves its required check waiting, and the queue never lands anything.
+  it('runs every pull-request workflow in the merge queue too', () => {
+    const missing = workflows.filter((name) => {
+      const on = mappingOf(workflow(name)['on']);
+      return 'pull_request' in on && !('merge_group' in on);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  // A new push to a pull request makes its running checks moot, and they stop;
+  // main's and the queue's runs each test a commit that lands, so never theirs.
+  it('cancels only the superseded Tests run of a pull request', () => {
+    expect(mappingOf(workflow('tests.yml')['concurrency'])).toEqual({
+      group: 'tests-${{ github.event.pull_request.number || github.ref }}',
+      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
+    });
+  });
 });
 
 // Tests runs on pull requests too, forks included, and workflow_run's branch
