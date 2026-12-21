@@ -344,7 +344,8 @@ SBGN converter; everything else matches Java byte for byte once order is set
 aside, which sbgn-exporter's tests check on its fixtures against Java's own
 answers. Anything that would improve the files beyond these becomes an issue
 for the team (FR-006). The website's per-event SBGN is answered by node through
-this library (sbgn-exporter T018, #862), routed on beta alone; the release's
+this library (sbgn-exporter T018, #862), routed on every deployment since
+spec 015 T068 (#1489); the release's
 bulk file has not switched (its T016, T026, T032).
 
 | What                                     | Java                                                                                                                                                                 | New                                                                                                                                   | Why                                                                                                            | Decided                   | Status                 | Source                      |
@@ -364,8 +365,7 @@ pdf-export replaces `event-pdf` for the release's book (one PDF per top-level
 pathway, as today) and the website's PDF of one event. Being built on
 pdf-export's `main`. The website's PDF, `/ContentService/exporter/document/event/{id}.pdf`,
 is answered by node through pdf-export's single-event service (`deploy/pdf-export`,
-spec 006 T100), routed on beta alone; the release and production keep `event-pdf`
-until they run the service. Source:
+spec 006 T100), routed on every deployment since spec 015 T068 (#1489). Source:
 [pdf-export spec 001](https://github.com/reactome/pdf-export/blob/main/specs/001-pathway-pdfs/spec.md),
 Assumptions ("Expected differences from `event-pdf`" and "Departures in the
 endpoint's answers") and research R2, R4.

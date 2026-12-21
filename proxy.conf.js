@@ -112,9 +112,10 @@ module.exports = {
   // T090-T092, research D24), and their PowerPoint (T109).
   '^/ContentService/exporter/(diagram|reaction)/[^/?]+/?(\\?|$)': contentNode,
   // An event's SBML (spec 015 T066), SBGN (sbgn-exporter T018), BioPAX (spec
-  // 015 T071) and PDF (spec 006 T100).
-  '^/ContentService/exporter/(event/[^/?]+\\.(sbml|sbgn|biopax)|sbml/[^/?]+\\.xml|document/event/[^/?]+\\.pdf)/?(\\?|$)':
-    contentNode,
+  // 015 T071) and PDF (spec 006 T100), and the rest of /exporter/event/,
+  // /exporter/sbml/ and /exporter/document/, which node answers with Spring's
+  // 404, as nginx has them in every deployment (routes.conf).
+  '^/ContentService/exporter/(document|event|sbml)/': contentNode,
   // An object with everything around it, for the details panel and the
   // website's detail pages; a reference entity as a summary of its entities.
   '^/ContentService/data/query/enhanced/v2/[^/?]+/?(\\?|$)': contentNode,

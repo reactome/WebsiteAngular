@@ -1189,9 +1189,8 @@ export const exportersEndpoints: Endpoint[] = [
     samplesOnly: true,
     /**
      * An event's SBML (spec 015 T065) or BioPAX Level 3 (T070), from the
-     * library service. Both are routed on beta (dev.conf; SBML by T066,
-     * BioPAX by T071), locally and under ng serve; the release and production
-     * keep Java's SBML until T068, and take BioPAX at T055 (Java has none here).
+     * library service. Routed in every deployment (routes.conf, T068),
+     * locally and under ng serve.
      */
     handler: (request) => eventExportAnswer(request),
   },
@@ -1204,8 +1203,8 @@ export const exportersEndpoints: Endpoint[] = [
     samplesOnly: true,
     /**
      * An event's PDF (spec 006 T100), from pdf-export's single-event service.
-     * Routed on beta alone (dev.conf), locally and under ng serve; the release
-     * and production keep Java's until they run the service.
+     * Routed in every deployment (routes.conf, spec 015 T068), locally and
+     * under ng serve.
      */
     handler: (request) => eventPdfAnswer(request),
   },
