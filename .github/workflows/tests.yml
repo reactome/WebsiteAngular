@@ -18,9 +18,11 @@ on:
 
 # A pull request's new push (or its update from main) makes its running checks
 # moot: they stop, and the new head's run takes their place. Only a pull
-# request's: main's and the merge queue's runs each test a commit that lands.
+# request's. Every other run (main's, the merge queue's, a dispatch) is a group
+# of its own: a shared group keeps one run waiting and cancels it when another
+# arrives, and a main commit whose run was cancelled never gets its images.
 concurrency:
-  group: tests-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.event_name == 'pull_request' && format('tests-pr-{0}', github.event.pull_request.number) || format('tests-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

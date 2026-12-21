@@ -157,13 +157,37 @@ describe('the workflows as YAML', () => {
     expect(missing).toEqual([]);
   });
 
-  // A new push to a pull request makes its running checks moot, and they stop;
-  // main's and the queue's runs each test a commit that lands, so never theirs.
-  it('cancels only the superseded Tests run of a pull request', () => {
-    expect(mappingOf(workflow('tests.yml')['concurrency'])).toEqual({
-      group: 'tests-${{ github.event.pull_request.number || github.ref }}',
-      'cancel-in-progress': "${{ github.event_name == 'pull_request' }}",
-    });
+  // A new push to a pull request makes its running checks moot, and they stop.
+  // Every other run is a group of its own: a shared group keeps only one run
+  // waiting and cancels it when the next arrives, and a main commit whose
+  // Tests run was cancelled never gets its images.
+  it('groups only pull-request Tests runs, and cancels only theirs', () => {
+    const settings = mappingOf(workflow('tests.yml')['concurrency']);
+    const group = textOf(settings['group']);
+    // The expression's two branches, read as they evaluate.
+    const pr =
+      /github\.event_name == 'pull_request' && format\('([^']*)', github\.event\.pull_request\.number\)/.exec(
+        group
+      );
+    const other = /\|\| format\('([^']*)', github\.run_id\) \}\}$/.exec(group);
+    expect(pr?.[1]).toBe('tests-pr-{0}');
+    expect(other?.[1]).toBe('tests-run-{0}');
+    expect(settings['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}");
+  });
+
+  // A step held to pull requests is skipped in the queue, and a skipped step
+  // passes: every condition naming pull_request names merge_group too.
+  it('skips nothing in the merge queue that a pull request runs', () => {
+    const conditions = workflows.flatMap((name) =>
+      Object.values(mappingOf(workflow(name)['jobs'])).flatMap((node) => {
+        const job = mappingOf(node);
+        return [job, ...stepsOf(job)]
+          .map((each) => textOf(each['if']))
+          .filter((condition) => /event_name == 'pull_request'/.test(condition))
+          .map((condition) => `${name}: ${condition}`);
+      })
+    );
+    expect(conditions.filter((each) => !/event_name == 'merge_group'/.test(each))).toEqual([]);
   });
 });
 
