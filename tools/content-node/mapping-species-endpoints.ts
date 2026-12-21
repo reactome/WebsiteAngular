@@ -623,8 +623,10 @@ export const mappingSpeciesEndpoints: Endpoint[] = [
      * Pathway Browser asks when the species is changed with an event open.
      *
      * Java's answers: an id that is neither a stable id nor a dbId is a 404
-     * naming it and the species; an id with no counterpart there is a 500 with
-     * no message -- the controller takes the first of an empty list.
+     * naming it and the species; an id with no counterpart there, or a
+     * species that is none (a taxId given for its dbId), is a 500 with no
+     * message -- the controller takes the first of an empty list. Node
+     * answers that 404 for both (decided 21 Dec 2026, declared).
      */
     handler: async (request) => {
       const species = springPathLong(pathId(rawSegment(request, 6)), 'speciesId');
@@ -634,9 +636,8 @@ export const mappingSpeciesEndpoints: Endpoint[] = [
       const refused = longPastRange([raw]);
       if (refused) return javaError(request, 500, 'INTERNAL_SERVER_ERROR', refused);
       const found = await orthologyOf(raw, species.value);
-      if (found === null)
+      if (!found)
         return notFound(request, `No orthology found for '${raw}' in species '${species.value}'`);
-      if (found === undefined) return javaError(request, 500, 'INTERNAL_SERVER_ERROR', null);
       return {
         status: 200,
         serialised: writeDomain(mapNodes([found])[0], ...writerFor(request)),

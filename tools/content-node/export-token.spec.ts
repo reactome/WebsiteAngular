@@ -56,8 +56,9 @@ const listen = async (one: Server) => {
 };
 beforeAll(async () => {
   renderer = createServer((request, response) => {
-    // 0: the connection dropped, a render service gone.
+    // 0: the connection dropped, a render service gone; -1: no answer at all.
     if (renderStatus === 0) return void request.socket.destroy();
+    if (renderStatus === -1) return;
     response.writeHead(renderStatus, { 'Content-Type': 'application/json' });
     response.end(JSON.stringify({ error: renderReason }));
   });
@@ -168,6 +169,25 @@ describe('a figure service that cannot be reached', () => {
       '5',
       ['The figure service cannot be reached'],
     ]);
+  });
+
+  it('is a 504, not a 503 to try again, when it has not answered in time', async () => {
+    renderStatus = -1;
+    // The 300 seconds content-node waits for a figure, made 50 ms.
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    const shortened = vi.spyOn(AbortSignal, 'timeout').mockImplementation(() => timeout(50));
+    try {
+      const response = await fetch(`${base}/ContentService/exporter/diagram/R-HSA-109606.png`);
+      const body = (await response.json()) as { reason: string; messages: string[] };
+      expect([
+        response.status,
+        response.headers.get('retry-after'),
+        body.reason,
+        body.messages,
+      ]).toEqual([504, null, 'GATEWAY_TIMEOUT', ['The figure took too long to draw']]);
+    } finally {
+      shortened.mockRestore();
+    }
   });
 });
 

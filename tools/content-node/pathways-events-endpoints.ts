@@ -11,7 +11,6 @@ import type { Answer, Endpoint, Request } from './endpoint.ts';
 import {
   javaError,
   javaJson,
-  neo4jFailureMessage,
   nonEmptyJson,
   notFound,
   only,
@@ -710,13 +709,12 @@ const IDENTIFIER_IS =
   'n.identifier = $identifier OR $identifier IN n.name OR $identifier IN n.geneName';
 
 /**
- * graph-core's PathwayRepository.getLowerLevelPathwaysForIdentifier and
- * ...AndSpeciesTaxId. Without a species, as written: its second arm asks
- * for `$stId`, which graph-core never binds, so Neo4j refuses the query
- * (ParameterMissing) whatever the identifier, and Java answers that as its
- * 500.
+ * graph-core's PathwayRepository.getLowerLevelPathwaysForIdentifierAndSpeciesTaxId.
+ * (Without a species, graph-core's query asks for `$stId`, which it never
+ * binds, so Neo4j refuses it whatever the identifier; the endpoint answers
+ * that request before asking.)
  *
- * In a species, graph-core's query finds its entities by scanning every
+ * graph-core's query finds its entities by scanning every
  * node (AllNodesScan) for a physical entity and walking down from each to
  * the identifier: 22-27s alone, past this service's 30s read limit as soon
  * as the database is busy. Here the walk starts from the other end. The
@@ -729,19 +727,17 @@ const IDENTIFIER_IS =
  * rows come in Java's order: measured against graph-core's query, row for
  * row, over 62 identifiers (spec 006 T106), in 3-8s.
  */
-function identifierAllFormsQuery(inSpecies: boolean) {
-  const species = inSpecies ? '-[:species]->(s:Species{taxId:$taxId})' : '';
-  const entity = inSpecies ? '$identifier' : '$stId';
-  const named = inSpecies
-    ? 'CALL { MATCH (n:ReferenceEntity) WHERE ' +
-      `${IDENTIFIER_IS} RETURN n UNION MATCH (n:DatabaseIdentifier) WHERE n.identifier = $identifier RETURN n } ` +
-      `MATCH (rd:ReferenceDatabase)<--(n)<-[:${NAMED_BY}]-(pe:PhysicalEntity) WITH DISTINCT pe ORDER BY id(pe) `
-    : `MATCH (rd:ReferenceDatabase)<--(n)<-[:${NAMED_BY}]-(pe:PhysicalEntity) WHERE ${IDENTIFIER_IS} WITH DISTINCT pe `;
+const IDENTIFIER_ALL_FORMS = (() => {
+  const species = '-[:species]->(s:Species{taxId:$taxId})';
+  const named =
+    'CALL { MATCH (n:ReferenceEntity) WHERE ' +
+    `${IDENTIFIER_IS} RETURN n UNION MATCH (n:DatabaseIdentifier) WHERE n.identifier = $identifier RETURN n } ` +
+    `MATCH (rd:ReferenceDatabase)<--(n)<-[:${NAMED_BY}]-(pe:PhysicalEntity) WITH DISTINCT pe ORDER BY id(pe) `;
   return (
     `${named}MATCH (pe)<-[:${PARTICIPANT_OF}]-(:ReactionLikeEvent)<-[:hasEvent]-(p:Pathway)${species} RETURN DISTINCT p ` +
-    `UNION MATCH (pe:PhysicalEntity{stId:${entity}})<-[:${PARTICIPANT_OF}]-(:ReactionLikeEvent)<-[:hasEvent]-(p:Pathway)${species} RETURN DISTINCT p`
+    `UNION MATCH (pe:PhysicalEntity{stId:$identifier})<-[:${PARTICIPANT_OF}]-(:ReactionLikeEvent)<-[:hasEvent]-(p:Pathway)${species} RETURN DISTINCT p`
   );
-}
+})();
 
 /**
  * graph-core's TopLevelPathwayRepository.getCuratedTopLevelPathwaysByTaxId
@@ -1830,11 +1826,15 @@ function cachedFullTree(raw: string, taxId: string | null) {
 /**
  * EventsController.getEventHierarchy (spec 006 T103, research D25): its
  * parameters read in its order, each Boolean as Spring binds one; the species
- * as SpeciesService finds it, a species without a hierarchy -- none found, or
- * no top-level pathway -- being Java's NullPointerException; the
- * pathwaysOnly tree (T103b) or the full one (T103d), with Content-Disposition
- * naming the species as given; and with a token, the analysis overlay
- * (T103c).
+ * as SpeciesService finds it; the pathwaysOnly tree (T103b) or the full one
+ * (T103d), with Content-Disposition naming the species as given; and with a
+ * token, the analysis overlay (T103c).
+ *
+ * A species without a hierarchy -- none found (a pathway's id given for one,
+ * say), no top-level pathway, or none in the full form for the name as given
+ * -- is the 404 naming it, and a number past a long the 400 with Long's
+ * message, where Java answers its NullPointerException's 500 and
+ * NumberFormatException's 500 (decided 21 Dec 2026, declared).
  */
 async function eventsHierarchy(request: Request) {
   const raw = pathId(rawSegment(request, 4));
@@ -1857,16 +1857,15 @@ async function eventsHierarchy(request: Request) {
     return javaError(request, 400, 'BAD_REQUEST', importableOnly.error);
 
   const found = await hierarchySpecies(raw);
-  if (found.failure !== undefined)
-    return javaError(request, 500, 'INTERNAL_SERVER_ERROR', found.failure);
-  if (found.ambiguous || !found.species || !(await cachedHasHierarchy(found.species.dbId)))
-    return unexpectedFailure(request);
+  if (found.failure !== undefined) return javaError(request, 400, 'BAD_REQUEST', found.failure);
+  if (found.ambiguous) return unexpectedFailure(request);
+  const none = () => notFound(request, `No event hierarchy found for given species: ${raw}`);
+  if (!found.species || !(await cachedHasHierarchy(found.species.dbId))) return none();
   const { taxId, displayName } = found.species;
   // HierarchyBuilder leaves the hierarchy of a species without a taxId empty,
   // and EventsController answers an empty pathwaysOnly tree with its 404; the
   // full form asks graph-core all the same. None in release 98.
-  if (!taxId && pathwaysOnly.value === true)
-    return notFound(request, `No event hierarchy found for given species: ${raw}`);
+  if (!taxId && pathwaysOnly.value === true) return none();
   let built;
   try {
     // The full form asks graph-core by the species as given (fullTree).
@@ -1875,7 +1874,7 @@ async function eventsHierarchy(request: Request) {
         ? await cachedPathwaysOnly(taxId as string, displayName)
         : await cachedFullTree(raw, taxId);
   } catch (error) {
-    if (error instanceof JavaNullPointer) return unexpectedFailure(request);
+    if (error instanceof JavaNullPointer) return none();
     if (error instanceof JavaStackOverflow)
       return javaError(
         request,
@@ -1885,8 +1884,7 @@ async function eventsHierarchy(request: Request) {
       );
     throw error;
   }
-  if (built.tree.length === 0)
-    return notFound(request, `No event hierarchy found for given species: ${raw}`);
+  if (built.tree.length === 0) return none();
   // Set before the token is read, so its failures carry it too.
   const headers = {
     // As Tomcat writes it: past Latin-1 a '?' (a species in Arabic-Indic digits).
@@ -2111,7 +2109,7 @@ export const pathwaysEventsEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/data/pathways/low/diagram/identifier/{id}/allForms',
-    // Seconds, even walked from the identifier (identifierAllFormsQuery).
+    // Seconds, even walked from the identifier (IDENTIFIER_ALL_FORMS).
     deep: true,
     sample: 'PTEN?species=9606',
     differs: [
@@ -2121,37 +2119,33 @@ export const pathwaysEventsEndpoints: Endpoint[] = [
      * The lower-level pathways an outside identifier's entities take part in
      * (spec 006 T106): PathwaysService.getLowerLevelPathwaysForIdentifier on
      * the identifier upper-cased, in the species SpeciesService finds
-     * (speciesFilter). Without one -- none given, or none found -- graph-core's
-     * query asks for a parameter it never binds, and Java's answer is Neo4j's
-     * refusal as its 500 (identifierAllFormsQuery): run here as Java runs it,
-     * so the message is Neo4j's own. None found is the 404 naming the
-     * identifier and the species as given.
+     * (speciesFilter). Nothing found is the 404 naming the identifier and the
+     * species as given, as is a species not found; no species given, the 400
+     * Spring words for a required parameter. Java runs graph-core's query
+     * without a species for both, which asks for a parameter it never binds,
+     * and answers Neo4j's refusal as its 500 (decided 21 Dec 2026, declared).
      */
     handler: async (request) => {
       const raw = pathId(rawSegment(request, 7));
       const given = queryValues(request, 'species');
       const species = given.length ? given.join(',') : undefined;
-      const taxId = await speciesTaxId(speciesFilter(species));
-      const identifier = raw.toUpperCase();
-      let rows: { p: GraphNode }[];
-      try {
-        rows = await read<{ p: GraphNode }>(
-          identifierAllFormsQuery(taxId !== undefined),
-          taxId === undefined ? { identifier } : { identifier, taxId },
-          { graph: true }
-        );
-      } catch (failure) {
-        const message = neo4jFailureMessage(failure, [
-          'Neo.ClientError.Statement.ParameterMissing',
-        ]);
-        if (message) return javaError(request, 500, 'INTERNAL_SERVER_ERROR', message);
-        throw failure;
-      }
-      if (!rows.length)
-        return notFound(
+      const filter = speciesFilter(species);
+      if (filter.kind === 'none')
+        return javaError(
           request,
-          `No result for ${raw} in ${species === undefined ? 'null' : species}`
+          400,
+          'BAD_REQUEST',
+          "Required request parameter 'species' for method parameter type String is not present"
         );
+      const none = () => notFound(request, `No result for ${raw} in ${species ?? ''}`);
+      const taxId = await speciesTaxId(filter);
+      if (taxId === undefined) return none();
+      const rows = await read<{ p: GraphNode }>(
+        IDENTIFIER_ALL_FORMS,
+        { identifier: raw.toUpperCase(), taxId },
+        { graph: true }
+      );
+      if (!rows.length) return none();
       return {
         status: 200,
         serialised: writeDomain(

@@ -310,11 +310,17 @@ export function httpError(status: number, message: string): Error & { status: nu
   return Object.assign(new Error(message), { status });
 }
 
-/** The status an error answers with: its own, or 500. */
-export const statusOf = (error: unknown): number =>
-  error instanceof Error && 'status' in error && typeof error.status === 'number'
-    ? error.status
-    : 500;
+/**
+ * The status an error answers with: its own; 504 for Playwright's timeout, a
+ * figure whose page did not load or draw within RENDER_TIMEOUT (a busy site
+ * or content service, or a figure too large to finish), which callers answer
+ * as a gateway timeout, never the 500 watched as a fault; or 500.
+ */
+export const statusOf = (error: unknown): number => {
+  if (!(error instanceof Error)) return 500;
+  if ('status' in error && typeof error.status === 'number') return error.status;
+  return error.name === 'TimeoutError' ? 504 : 500;
+};
 
 const messageOf = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
@@ -923,9 +929,14 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
     const status = statusOf(error);
     // A rejection is not a failure: it is the queue doing its job, and counting
     // it as a failure hides real ones in the noise of a busy period.
-    if (status === 503) res.setHeader('Retry-After', '5');
-    else stats.failed++;
-    console.error(`failed ${name}.${format}: ${messageOf(error)}`);
+    // Logged as refused, not failed: the error log is read for faults.
+    if (status === 503) {
+      res.setHeader('Retry-After', '5');
+      console.log(`refused ${name}.${format}: ${messageOf(error)}`);
+    } else {
+      stats.failed++;
+      console.error(`failed ${name}.${format}: ${messageOf(error)}`);
+    }
     return refuse(res, status, { error: publicMessage(error) });
   }
 };

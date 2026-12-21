@@ -219,18 +219,33 @@ describe('/data/eventsHierarchy/{species}?pathwaysOnly=true', () => {
     );
   });
 
-  it("is Java's generic 500 for no species, or one without a hierarchy", async () => {
-    for (const species of ['foo', 'Testusspecius', 'testus specius ', '%201111', '2222', '9'])
+  // Java's generic 500 for each (a NullPointerException), and the same 500
+  // for a pathway given where a species is expected: a 404, decided 21 Dec
+  // 2026 (declared differences, every ported endpoint).
+  it('is the 404 naming the species for no species, or one without a hierarchy', async () => {
+    for (const species of [
+      'foo',
+      'Testusspecius',
+      'testus specius ',
+      '%201111',
+      '2222',
+      '9',
+      'R-HSA-9793528',
+    ])
       expect([species, ...(await messages(await get(`${species}?pathwaysOnly=true`)))]).toEqual([
         species,
-        500,
-        ['Something unexpected happened and the error has been reported.'],
+        404,
+        [`No event hierarchy found for given species: ${decodeURIComponent(species)}`],
       ]);
+    expect(await messages(await get('R-HSA-9793528'))).toEqual([
+      404,
+      ['No event hierarchy found for given species: R-HSA-9793528'],
+    ]);
   });
 
-  it("is Long.valueOf's failure for a number past a long", async () => {
+  it("is a 400 with Long.valueOf's failure for a number past a long (Java's 500)", async () => {
     expect(await messages(await get('99999999999999999999?pathwaysOnly=true'))).toEqual([
-      500,
+      400,
       ['For input string: "99999999999999999999"'],
     ]);
   });
@@ -281,11 +296,11 @@ describe('/data/eventsHierarchy/{species}?pathwaysOnly=true', () => {
     // Kept: the release's answer for that name, not worked out again.
     expect(fullQueries - before).toBe(1);
     // Found as pathwaysOnly finds it, but no top-level pathway has this
-    // speciesName, or this taxId: no rows, Java's NullPointerException.
+    // speciesName, or this taxId: no rows, Java's NullPointerException, the 404.
     for (const species of ['T.%20specius', '500'])
       expect(await messages(await get(species))).toEqual([
-        500,
-        ['Something unexpected happened and the error has been reported.'],
+        404,
+        [`No event hierarchy found for given species: ${decodeURIComponent(species)}`],
       ]);
   });
 
@@ -300,11 +315,11 @@ describe('/data/eventsHierarchy/{species}?pathwaysOnly=true', () => {
     ])
       expect((await get(path)).status).toBe(200);
     expect(checks.get(500)).toBe(1);
-    // A species without them is Java's generic 500 every time, from one check.
+    // A species without them is the 404 every time, from one check.
     for (let ask = 0; ask < 2; ask++)
       expect(await messages(await get('2222?pathwaysOnly=true'))).toEqual([
-        500,
-        ['Something unexpected happened and the error has been reported.'],
+        404,
+        ['No event hierarchy found for given species: 2222'],
       ]);
     expect(checks.get(501)).toBe(1);
   });
