@@ -220,8 +220,10 @@ describe('nginx and the dev proxy agree', () => {
           expect(exact.has(`${path}/`)).toBe(true);
         });
     } else
+      // An anchored regex ends in `/?$`; one left open at the end, a prefix
+      // (/exporter/event/ and its neighbours), takes whatever follows.
       it(`takes a trailing slash at ${path}`, () => {
-        expect(kind.startsWith('~') && path.endsWith('/?$')).toBe(true);
+        expect(kind.startsWith('~') && (path.endsWith('/?$') || !path.endsWith('$'))).toBe(true);
       });
   }
 
@@ -239,15 +241,6 @@ describe('nginx and the dev proxy agree', () => {
  * service -- is the one thing the routing must never do.
  */
 const NOT_YET_ROUTED: Record<string, string> = {
-  // Routed on beta and the release server (dev.conf, release.conf: the
-  // owner's decision of 4 Dec 2026) until production runs the services and
-  // FR-009's open differences are settled there: see "SBML, SBGN, BioPAX and
-  // the event PDF, on beta and the release server" below.
-  '/ContentService/exporter/event/{id}': 'spec 015 T068',
-  '/ContentService/exporter/sbml/{id}': 'spec 015 T068',
-  // Routed on beta and the release server until production runs the PDF
-  // service (deploy/pdf-export).
-  '/ContentService/exporter/document/event/{id}': 'spec 006 T100',
   // Routed on beta and the release server (dev.conf, release.conf) until
   // production has its PSICQUIC cache folder: see "the PSICQUIC queries, on
   // beta and the release server" below.
@@ -440,18 +433,14 @@ describe("ORCID's routes", () => {
 });
 
 /**
- * SBML is node's on beta (spec 015 T066): dev.conf routes it before its
- * routes.conf include, so before Java's exporter location there, under the
- * exporters' budget. An event's SBGN is node's on beta the same way
- * (sbgn-exporter spec 001 T018), and its BioPAX (spec 015 T071), and its PDF
- * (spec 006 T100). The release server routes the same, and the rest of
- * /exporter/event/, /exporter/sbml/ and /exporter/document/, by the owner's
- * decision of 4 Dec 2026 (spec 033 T027r): it runs the library and PDF
- * services and has the release's diagram files. Production keeps Java's
- * until it runs them and FR-009's open differences are settled (spec 015
- * T068).
+ * An event's SBML (spec 015 T066, T068), SBGN (sbgn-exporter spec 001
+ * T018), BioPAX (spec 015 T071) and PDF (spec 006 T100) are node's in every
+ * deployment (routes.conf), under the exporters' budget, and so is the rest
+ * of /exporter/event/, /exporter/sbml/ and /exporter/document/, as the
+ * release server first had them (spec 033 T027r): node answers what is not
+ * an export there with Spring's 404, as Java did.
  */
-describe('SBML, SBGN, BioPAX and the event PDF, on beta and the release server', () => {
+describe('SBML, SBGN, BioPAX and the event PDF, in every deployment', () => {
   const EXPORTS = [
     '/ContentService/exporter/event/R-HSA-109581.sbml',
     '/ContentService/exporter/event/R-HSA-109581.4.sbml/',
@@ -466,35 +455,25 @@ describe('SBML, SBGN, BioPAX and the event PDF, on beta and the release server',
     '/ContentService/exporter/document/event/R-HSA-109581.4.pdf/',
     '/ContentService/exporter/document/event/109581.pdf?token=MjAyNjExMDcxNjE3MzZfNA%3D%3D',
   ];
-  for (const url of EXPORTS)
-    it(`sends ${url} to node on beta, under the render budget`, () => {
-      const location = nginxLocation(url, deployment('dev.conf'));
-      const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
-      expect([url, location?.target, budget]).toEqual([url, 'node', true]);
-    });
-  for (const url of EXPORTS) {
-    it(`sends ${url} to node on the release server, under the render budget`, () => {
-      const location = nginxLocation(url, deployment('release.conf'));
-      const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
-      expect([url, location?.target, budget]).toEqual([url, 'node', true]);
-    });
-    it(`leaves ${url} to Java in production.conf`, () => {
-      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
-    });
-  }
-  it('leaves what is not an event’s SBML, SBGN, BioPAX or PDF to Java on beta', () => {
-    for (const url of [
-      // No address of Java's or node's: the PDF is under /document/.
-      '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
-      '/ContentService/exporter/event/R-HSA-109581.biopax.pdf',
-      '/ContentService/exporter/document/event/R-HSA-109581.png',
-      '/ContentService/exporter/document/event/R-HSA-109581.pdf/x',
-    ])
-      expect([url, nginxTarget(url, deployment('dev.conf'))]).toEqual([url, 'tomcat']);
-  });
-  // Locally and under ng serve, as on beta: the list above keeps them out of
-  // the shared checks.
-  for (const url of EXPORTS)
+  // No address of Java's or node's: node's Spring 404, as Java's was.
+  const NEIGHBOURS = [
+    '/ContentService/exporter/event/R-HSA-109581.pdf',
+    '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
+    '/ContentService/exporter/event/R-HSA-109581.biopax.pdf',
+    '/ContentService/exporter/sbml/R-HSA-109581.sbml',
+    '/ContentService/exporter/document/event/R-HSA-109581.png',
+    '/ContentService/exporter/document/event/R-HSA-109581.pdf/x',
+    '/ContentService/exporter/document/other/R-HSA-109581.pdf',
+  ];
+  for (const name of ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'])
+    for (const url of [...EXPORTS, ...NEIGHBOURS])
+      it(`sends ${url} to node in ${name}, under the render budget`, () => {
+        const location = nginxLocation(url, deployment(name));
+        const budget = /limit_req\s+zone=render_rate/.test(location?.body ?? '');
+        expect([url, location?.target, budget]).toEqual([url, 'node', true]);
+      });
+  // Locally and under ng serve too.
+  for (const url of [...EXPORTS, ...NEIGHBOURS])
     it(`sends ${url} to node locally and through the dev proxy`, async () => {
       expect([url, nginxTarget(url, localLocations), await proxySendsToNode(url)]).toEqual([
         url,
@@ -737,11 +716,6 @@ const JAVAS = [
   '/ContentService/data/query/R-HSA-109581/more/x',
   '/ContentService/interactors/psicquic/resourcesx',
   '/ContentService/search/facet_queryx',
-  // An event's other exports, beside its SBML (spec 015 T066), SBGN and BioPAX (T071).
-  '/ContentService/exporter/event/R-HSA-109581.pdf',
-  '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
-  '/ContentService/exporter/event/R-HSA-109581.biopax.pdf',
-  '/ContentService/exporter/sbml/R-HSA-109581.sbml',
   '/ContentService/exporter/reaction/R-HSA-6805479/diagramx',
 ];
 
