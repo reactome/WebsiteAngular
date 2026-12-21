@@ -475,9 +475,9 @@ Nine ContentService operations move from Java to content-node: the four PSICQUIC
 (`/ContentService/interactors/psicquic/…`) and the five custom-interactor operations
 (the uploads under `/ContentService/interactors/upload/…` and the token reads,
 `/ContentService/interactors/token/…`). On beta they have answered from node since
-1 Dec 2026. On this server Java answers them until each part's folder is set and checked
-here **and** the repository routes them here (spec 033 T016a, T025a): until then nothing
-changes for a visitor, so the steps below can be done ahead of the route.
+1 Dec 2026, and the repository routes them to node in every deployment
+(`routes-core.conf`, spec 033 T016a, T025a): a server sets and checks each part's folder
+below before it deploys a commit with that route.
 
 Nothing about this server's store, paths or tokens goes into the repository: report only
 the counts asked for below, for spec 033's `research.md`.
@@ -577,9 +577,11 @@ content-node`. Its log says `custom interactors' store: present, <N> tokens`;
 
 ### 10.3 The route
 
-Once 10.1 (for the PSICQUIC queries) and steps 0 to 4 of 10.2 (for the custom interactors) are done and
-reported, the repository routes them here: spec 033 T016a and T025a add beta's
-locations for them (`dev.conf`) to this server's `release.conf`. Do 10.2's step 5, deploy that commit (§7), do 10.2's step 6 at once, then:
+The repository routes them to node in every deployment's shared routes
+(`routes-core.conf`, spec 033 T016a and T025a; this server had them first, in its
+`release.conf`). Once 10.1 (for the PSICQUIC queries) and steps 0 to 4 of 10.2 (for the
+custom interactors) are done and reported, do 10.2's step 5, deploy a commit with the
+route (§7), do 10.2's step 6 at once, then:
 
 - `docker compose exec nginx nginx -t`;
 - one pathway's interactors in the Pathway Browser from a PSICQUIC resource, twice: the
@@ -592,9 +594,9 @@ answers every token it had; uploads made on node in between would be missing fro
 
 ## 11. Stopping the Java ContentService
 
-Once this server runs a commit with §10.3's routes and the release server's own
-catch-all (`release.conf`: every `/ContentService/` path no shared route names goes to
-node, and an event's SBML, SBGN, BioPAX and PDF too), nothing reaches the
+Once this server runs a commit with §10.3's routes and node's catch-all
+(`routes-core.conf`, every deployment's since spec 033 T027: every `/ContentService/`
+path no route names goes to node, and an event's SBML, SBGN, BioPAX and PDF too), nothing reaches the
 ContentService webapp in Tomcat any more, and its memory can be given back. Do §10 first:
 before it, the PSICQUIC queries run without their cache and old overlay links fail.
 
@@ -606,8 +608,8 @@ before it, the PSICQUIC queries run without their cache and old overlay links fa
    An event's SBML, SBGN, BioPAX and PDF download from its page, and §3's checks.
 3. Undeploy the ContentService webapp from Tomcat only (the AnalysisService stays), and
    lower Tomcat's heap to what the AnalysisService needs (§5). Keep the webapp's file
-   for one release. Going back is redeploying it and a commit without this server's
-   catch-all: removing one route alone no longer gives it to Java here, since the
-   catch-all takes it to node.
+   for one release. Going back is redeploying it and a commit whose catch-all is
+   Java's again (the commented lines above it in `routes-core.conf`): removing one route
+   alone no longer gives it to Java, since the catch-all takes it to node.
 
-Production keeps Java's catch-all until spec 033 T027 moves it everywhere.
+Production routes the same since spec 033 T027.

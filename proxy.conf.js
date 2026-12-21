@@ -39,12 +39,10 @@ const localService = (context) => [context, { target: backend, secure, changeOri
  * disagree.
  */
 const API_PAGE = /^\/(ContentService|AnalysisService)\/?(\?.*)?$/;
-const apiPage = (context) => [
+const apiPage = (context, service = { target: backend, secure, changeOrigin: true }) => [
   context,
   {
-    target: backend,
-    secure,
-    changeOrigin: true,
+    ...service,
     bypass: (req) => (API_PAGE.test(req.url ?? '') ? '/index.html' : undefined),
   },
 ];
@@ -96,10 +94,11 @@ module.exports = {
   // against /content/doi to work around it. The join comes out once this is
   // serving everywhere, not before -- it is what keeps those links visible today.
   //
-  // Reversible by deleting these entries. The node service holds the lists in
+  // Deleting these entries no longer gives them back to Java: the general rule
+  // is node's too (spec 033 T027). The node service holds the lists in
   // memory and answers in ~4ms, the same as Java; see specs/006 D9.
   // Anchored, not prefixes: a prefix context also took /data/content/tocx
-  // and /data/content/toc/X1, which nginx leaves to Java.
+  // and /data/content/toc/X1, which nginx leaves to its catch-all.
   '^/ContentService/data/content/(toc|doi|contributors)/?(\\?|$)': contentNode,
   // The species lists, not a `/data/species` prefix: Java also serves
   // `/data/species/{taxId}` shapes that node does not, and a prefix would
@@ -257,7 +256,11 @@ module.exports = {
   // would send it to Tomcat's 404.
   '^/AnalysisService/token/[^/?]+/counts(/[^/?]+)?/?(\\?|$)': analysisGateway,
   ...Object.fromEntries([
-    apiPage('/ContentService'),
+    // Everything else under /ContentService is node's, as nginx sends it in
+    // every deployment (routes-core.conf, spec 033 T027): node answers what
+    // it ports and refuses the rest with Spring's 404, as Java did. Nothing
+    // here reaches the Java ContentService.
+    apiPage('/ContentService', contentNode),
     apiPage('/AnalysisService'),
     localService('/ExperimentDigester'),
     // The per-event BioPAX download, the legacy RESTful service in the same

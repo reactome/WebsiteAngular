@@ -118,7 +118,7 @@ The step-by-step reading, with file and line citations, is in [research-psicquic
 
 **What stands today (read in the configuration):**
 
-- Every deployment's `/ContentService/` falls through to Tomcat (`routes-core.conf`, the `location /ContentService/` catch-all), and the locations above it send node's operations to node.
+- Every deployment's `/ContentService/` falls through to Tomcat (`routes-core.conf`, the `location /ContentService/` catch-all), and the locations above it send node's operations to node. (Since T027, #1491, that catch-all is node's in every deployment, and the nine are `routes-core.conf`'s.)
 - **Release and production still send four of node's operations to Tomcat:** event SBML, SBGN and BioPAX (spec 015 T068), and the event PDF (spec 006 T100). `routes.spec.ts` lists them in `NOT_YET_ROUTED`. They wait for those servers to run the library service and pdf-export (spec 032). (Since spec 015 T068, #1489, they are node's in every deployment.)
 
 **Decision:**

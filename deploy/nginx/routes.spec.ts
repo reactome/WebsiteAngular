@@ -141,8 +141,8 @@ const nginxTarget = (url: string, within = locations) =>
 
 /**
  * A deployment's locations in nginx's order: its own before its routes.conf
- * include, then the shared ones, then its own after the include (the release
- * server's catch-all to node). local.conf's are localLocations.
+ * include, then the shared ones, then its own after the include.
+ * local.conf's are localLocations.
  */
 function deployment(name: string): Location[] {
   if (name === 'local.conf') return localLocations;
@@ -152,6 +152,8 @@ function deployment(name: string): Location[] {
   if (at === -1) throw new Error(`${name} does not include routes.conf`);
   return [...parse(text.slice(0, at)), ...locations, ...parse(text.slice(at))];
 }
+/** Every deployed server's configuration; local.conf is localLocations. */
+const DEPLOYMENTS = ['dev.conf', 'release.conf', 'production.conf', 'candidate.conf'];
 const nginxSendsToNode = (url: string) => nginxTarget(url) === 'node';
 
 // The dev proxy, read as `ng serve` reads it (see proxy-order.spec.ts).
@@ -161,13 +163,28 @@ const load = createRequire(join(root, 'package.json'))(
   loadProxyConfiguration(root: string, file: string): Promise<Record<string, { target?: string }>>;
 };
 const contentNode = process.env['CONTENT_NODE_TARGET'] || 'http://127.0.0.1:4400';
-async function proxySendsToNode(url: string): Promise<boolean> {
+/** The dev proxy's entry that takes a URL: the first that matches. */
+async function proxyContext(url: string) {
   const table = await load.loadProxyConfiguration(root, 'proxy.conf.js');
   const context = Object.keys(table).find(
     (key) => (key.startsWith('^') && new RegExp(key).test(url)) || url.startsWith(key)
   );
-  return context !== undefined && table[context]?.target === contentNode;
+  return { context, target: context === undefined ? undefined : table[context]?.target };
 }
+async function proxySendsToNode(url: string): Promise<boolean> {
+  return (await proxyContext(url)).target === contentNode;
+}
+/**
+ * That a URL no route names reaches node's catch-all, in nginx (the
+ * /ContentService/ prefix) and in the dev proxy (its general /ContentService
+ * entry), and not a named route that matches too much.
+ */
+async function caughtByNode(url: string, within = locations) {
+  const location = nginxLocation(url, within);
+  const proxy = await proxyContext(url);
+  return [location?.kind, location?.path, location?.target, proxy.context, proxy.target];
+}
+const CAUGHT = ['', '/ContentService/', 'node', '/ContentService', contentNode];
 
 const slashed = (url: string) => {
   const at = url.indexOf('?');
@@ -221,9 +238,13 @@ describe('nginx and the dev proxy agree', () => {
         });
     } else
       // An anchored regex ends in `/?$`; one left open at the end, a prefix
-      // (/exporter/event/ and its neighbours), takes whatever follows.
+      // (/exporter/event/ and its neighbours), takes whatever follows, as
+      // does a plain prefix ending in `/` (the catch-all, /ContentService/).
       it(`takes a trailing slash at ${path}`, () => {
-        expect(kind.startsWith('~') && (path.endsWith('/?$') || !path.endsWith('$'))).toBe(true);
+        expect(
+          (kind.startsWith('~') && (path.endsWith('/?$') || !path.endsWith('$'))) ||
+            (kind === '' && path.endsWith('/'))
+        ).toBe(true);
       });
   }
 
@@ -238,25 +259,10 @@ describe('nginx and the dev proxy agree', () => {
 /**
  * Every endpoint node answers, as the registry lists them (tools/content-node/registry.ts),
  * filled with sample ids. A node route answered by Java -- Tomcat or a Java
- * service -- is the one thing the routing must never do.
+ * service -- is the one thing the routing must never do. Every one is routed
+ * in every deployment: the list of those that were not yet, NOT_YET_ROUTED,
+ * emptied and went with spec 033 T027.
  */
-const NOT_YET_ROUTED: Record<string, string> = {
-  // Routed on beta and the release server (dev.conf, release.conf) until
-  // production has its PSICQUIC cache folder: see "the PSICQUIC queries, on
-  // beta and the release server" below.
-  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details': 'spec 033 T016a',
-  '/ContentService/interactors/psicquic/molecules/{resource}/details': 'spec 033 T016a',
-  '/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary': 'spec 033 T016a',
-  '/ContentService/interactors/psicquic/molecules/{resource}/summary': 'spec 033 T016a',
-  // Routed on beta and the release server (dev.conf, release.conf) until
-  // production's token store is converted and compared: see "the custom
-  // interactors, on beta and the release server" below.
-  '/ContentService/interactors/token/{token}': 'spec 033 T025a',
-  '/ContentService/interactors/upload/tuple/form': 'spec 033 T025a',
-  '/ContentService/interactors/upload/tuple/content': 'spec 033 T025a',
-  '/ContentService/interactors/upload/tuple/url': 'spec 033 T025a',
-  '/ContentService/interactors/upload/psicquic/url': 'spec 033 T025a',
-};
 // node's own list, as the service builds it -- some paths are template
 // literals, which a reading of the source text missed (four person lists,
 // the species lists, in-depth, suggest and spellcheck).
@@ -288,23 +294,17 @@ describe('where nginx sends things', () => {
     expect(nodeEndpoints.length).toBeGreaterThan(55);
   });
 
-  for (const path of nodeEndpoints.filter((p) => !(p in NOT_YET_ROUTED)))
+  for (const path of nodeEndpoints)
     it(`sends what node answers to node: ${path}`, () => {
       expect([sample(path), nginxTarget(sample(path))]).toEqual([sample(path), 'node']);
     });
 
-  for (const path of nodeEndpoints.filter((p) => !(p in NOT_YET_ROUTED)))
+  for (const path of nodeEndpoints)
     it(`sends what node answers to node locally too (local.conf): ${path}`, () => {
       expect([sample(path), nginxTarget(sample(path), localLocations)]).toEqual([
         sample(path),
         'node',
       ]);
-    });
-
-  for (const [path, why] of Object.entries(NOT_YET_ROUTED))
-    it(`still lists ${path} as unrouted (${why}) only while it is`, () => {
-      expect(nodeEndpoints).toContain(path);
-      expect(nginxTarget(sample(path))).not.toBe('node');
     });
 
   // The exporters share the render budget whichever side draws them
@@ -484,12 +484,13 @@ describe('SBML, SBGN, BioPAX and the event PDF, in every deployment', () => {
 });
 
 /**
- * The PSICQUIC queries are node's on beta (spec 033 T016) and the release
- * server (T016a): node keeps their answers a day in a cache folder production
- * does not have yet, and without it every visitor's request would go to the
- * third-party services. Locally and through the dev proxy too, as on beta.
+ * The PSICQUIC queries are node's in every deployment (spec 033 T016,
+ * T016a), each with its cache folder, where node keeps their answers a day:
+ * without it every visitor's request would go to the third-party services.
+ * Locally and through the dev proxy too. Their near misses are the
+ * catch-all's, node's too, not a named route that matches too much.
  */
-describe('the PSICQUIC queries, on beta and the release server', () => {
+describe('the PSICQUIC queries, in every deployment', () => {
   const QUERIES = [
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/details',
     '/ContentService/interactors/psicquic/molecule/MINT/P04637/summary/',
@@ -505,29 +506,29 @@ describe('the PSICQUIC queries, on beta and the release server', () => {
     '/ContentService/interactors/psicquic/molecules/IntAct/x/details',
     '/ContentService/interactors/psicquic/molecules/details',
   ];
-  for (const url of QUERIES) {
-    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
+  for (const url of QUERIES)
+    it(`sends ${url} to its own route in every deployment, locally and through the dev proxy`, async () => {
+      const named = (within: Location[]) => {
+        const location = nginxLocation(url, within);
+        return location?.kind === '~' && location.target === 'node';
+      };
       expect([
         url,
-        nginxTarget(url, deployment('dev.conf')),
-        nginxTarget(url, deployment('release.conf')),
-        nginxTarget(url, localLocations),
+        ...DEPLOYMENTS.map((name) => named(deployment(name))),
+        named(localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', 'node', true]);
+      ]).toEqual([url, ...DEPLOYMENTS.map(() => true), true, true]);
     });
-    it(`leaves ${url} to Java in production.conf`, () => {
-      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
-    });
-  }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
+    it(`leaves ${url} to node's catch-all in every deployment, locally and through the dev proxy`, async () => {
       expect([
         url,
-        nginxTarget(url, deployment('dev.conf')),
-        nginxTarget(url, deployment('release.conf')),
-        nginxTarget(url, localLocations),
-        await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
+        ...(await Promise.all(
+          [...DEPLOYMENTS.map(deployment), localLocations].map((within) =>
+            caughtByNode(url, within)
+          )
+        )),
+      ]).toEqual([url, ...[...DEPLOYMENTS, 'local'].map(() => CAUGHT)]);
     });
 });
 
@@ -599,14 +600,15 @@ function applied(file: string, within: Location[], url: string, name: string, fa
 }
 
 /**
- * The custom interactors' uploads and token reads are node's on beta (spec
- * 033 T026) and the release server (T025a): production's token store is
- * converted and compared first (T025), then the route moves there. Locally and through the dev proxy too, as on beta. An upload
- * reaches node whole wherever it is answered: request buffering on, and no
- * body cap at or below UPLOAD_MAX_BYTES, so a larger upload is node's own 413
- * (research R6), never nginx's, and never one cut off on the way.
+ * The custom interactors' uploads and token reads are node's in every
+ * deployment (spec 033 T026, T025a), each server's token store converted and
+ * checked first. Locally and through the dev proxy too. Their near misses
+ * are the catch-all's, node's too. An upload reaches node whole wherever it
+ * is answered: request buffering on, and no body cap at or below
+ * UPLOAD_MAX_BYTES, so a larger upload is node's own 413 (research R6),
+ * never nginx's, and never one cut off on the way.
  */
-describe('the custom interactors, on beta and the release server', () => {
+describe('the custom interactors, in every deployment', () => {
   const UPLOADS = [
     '/ContentService/interactors/upload/tuple/content',
     '/ContentService/interactors/upload/tuple/form/',
@@ -629,29 +631,29 @@ describe('the custom interactors, on beta and the release server', () => {
     '/ContentService/interactors/token/T1/x',
     '/ContentService/interactors/tokens/T1',
   ];
-  for (const url of [...UPLOADS, ...TOKENS]) {
-    it(`sends ${url} to node on beta and the release server, locally and through the dev proxy`, async () => {
+  for (const url of [...UPLOADS, ...TOKENS])
+    it(`sends ${url} to its own route in every deployment, locally and through the dev proxy`, async () => {
+      const named = (within: Location[]) => {
+        const location = nginxLocation(url, within);
+        return location?.kind === '~' && location.target === 'node';
+      };
       expect([
         url,
-        nginxTarget(url, deployment('dev.conf')),
-        nginxTarget(url, deployment('release.conf')),
-        nginxTarget(url, localLocations),
+        ...DEPLOYMENTS.map((name) => named(deployment(name))),
+        named(localLocations),
         await proxySendsToNode(url),
-      ]).toEqual([url, 'node', 'node', 'node', true]);
+      ]).toEqual([url, ...DEPLOYMENTS.map(() => true), true, true]);
     });
-    it(`leaves ${url} to Java in production.conf`, () => {
-      expect([url, nginxTarget(url, deployment('production.conf'))]).toEqual([url, 'tomcat']);
-    });
-  }
   for (const url of NEIGHBOURS)
-    it(`leaves ${url} to Java on beta and locally; the release server's catch-all is node's`, async () => {
+    it(`leaves ${url} to node's catch-all in every deployment, locally and through the dev proxy`, async () => {
       expect([
         url,
-        nginxTarget(url, deployment('dev.conf')),
-        nginxTarget(url, deployment('release.conf')),
-        nginxTarget(url, localLocations),
-        await proxySendsToNode(url),
-      ]).toEqual([url, 'tomcat', 'node', 'tomcat', false]);
+        ...(await Promise.all(
+          [...DEPLOYMENTS.map(deployment), localLocations].map((within) =>
+            caughtByNode(url, within)
+          )
+        )),
+      ]).toEqual([url, ...[...DEPLOYMENTS, 'local'].map(() => CAUGHT)]);
     });
 
   // A server's own locations (site-local/release/*.conf on the release host,
@@ -681,11 +683,11 @@ describe('the custom interactors, on beta and the release server', () => {
       });
   }
 
-  // Wherever an upload is answered, node now or Java until the route moves
-  // there: a body one byte past UPLOAD_MAX_BYTES must reach the service, so
-  // that the 413 is the service's own, and whole, as buffering sends it.
+  // Wherever an upload is answered: a body one byte past UPLOAD_MAX_BYTES
+  // must reach node, so that the 413 is node's own, and whole, as buffering
+  // sends it.
   const max = settings.uploadMaxBytes();
-  for (const name of ['dev.conf', 'local.conf', 'release.conf', 'production.conf'])
+  for (const name of [...DEPLOYMENTS, 'local.conf'])
     for (const url of UPLOADS)
       it(`lets an upload past UPLOAD_MAX_BYTES reach ${url} whole in ${name}`, () => {
         const size = applied(name, deployment(name), url, 'client_max_body_size', '1m');
@@ -701,11 +703,12 @@ describe('the custom interactors, on beta and the release server', () => {
 });
 
 /**
- * Java's own neighbours of node routes, which a route matching too much
- * would take: the agreement test above compares the two tables only with
- * each other.
+ * Neighbours of node's named routes, which a route matching too much would
+ * take: the agreement test above compares the two tables only with each
+ * other. Java answered them once; since spec 033 T027 node's catch-all does,
+ * with Spring's 404 where Java had no operation.
  */
-const JAVAS = [
+const NEIGHBOURS_OF_NAMED = [
   '/ContentService/data/species/9606',
   '/ContentService/data/species/mainx',
   '/ContentService/data/content/tocx',
@@ -719,15 +722,11 @@ const JAVAS = [
   '/ContentService/exporter/reaction/R-HSA-6805479/diagramx',
 ];
 
-describe("Java's neighbours of node routes", () => {
-  for (const url of JAVAS)
-    it(`leaves ${url} to Java`, async () => {
+describe('the neighbours of node routes', () => {
+  for (const url of NEIGHBOURS_OF_NAMED)
+    it(`leaves ${url} to node's catch-all`, async () => {
       for (const variant of [url, slashed(url)])
-        expect([variant, nginxTarget(variant), await proxySendsToNode(variant)]).toEqual([
-          variant,
-          'tomcat',
-          false,
-        ]);
+        expect([variant, ...(await caughtByNode(variant))]).toEqual([variant, ...CAUGHT]);
     });
 });
 
@@ -751,7 +750,7 @@ describe('a matrix parameter', () => {
           : []
       );
   };
-  for (const url of [...urls, ...JAVAS])
+  for (const url of [...urls, ...NEIGHBOURS_OF_NAMED])
     it(`on any segment of ${url} goes to node to be refused`, async () => {
       for (const variant of variants(url))
         expect([variant, nginxTarget(variant), await proxySendsToNode(variant)]).toEqual([
@@ -761,23 +760,26 @@ describe('a matrix parameter', () => {
         ]);
     });
 
-  it('reaches Java encoded, as sent, so Java cannot drop it as one', () => {
-    // A proxy_pass with a URI part sends nginx's decoded path: %3B arrives at
-    // Tomcat as ';', which it drops as a matrix parameter, and
-    // /data/query%3Bx/{id} -- no node location's -- is answered by Java as
-    // node's /data/query/{id}. Without one, Tomcat gets the path as sent;
-    // the AnalysisService's too.
+  it('reaches the service encoded, as sent, so it is never read as one', () => {
+    // A proxy_pass with a URI part sends nginx's decoded path: %3B arrived at
+    // Tomcat as ';', which it dropped as a matrix parameter, and
+    // /data/query%3Bx/{id} -- no named location's -- was answered by Java as
+    // node's /data/query/{id}. Without one, the service gets the path as
+    // sent: node's catch-all (the shared proxying every node location
+    // includes), and the AnalysisService's.
     const core = readFileSync(join(__dirname, 'common', 'routes-core.conf'), 'utf8');
-    for (const [service, upstream] of [
-      ['ContentService', 'content'],
-      ['AnalysisService', 'analysis'],
-    ]) {
-      const block = new RegExp(`^location /${service}/ \\{([^}]*)\\}`, 'm').exec(core)?.[1] ?? '';
-      expect([service, block.match(/^\s*proxy_pass\s+[^;]*;/gm)]).toEqual([
-        service,
-        [`    proxy_pass http://${upstream};`],
-      ]);
-    }
+    const proxied = readFileSync(join(__dirname, 'common', 'content-node-proxy.conf'), 'utf8');
+    const block = (service: string) =>
+      new RegExp(`^location /${service}/ \\{([^}]*)\\}`, 'm').exec(core)?.[1] ?? '';
+    const passes = (text: string) =>
+      masked(text)
+        .match(/^\s*proxy_pass\s+[^;]*;/gm)
+        ?.map((line) => line.trim());
+    expect(block('ContentService').trim()).toBe(
+      'include /etc/nginx/common/content-node-proxy.conf;'
+    );
+    expect(passes(proxied)).toEqual(['proxy_pass http://content_node;']);
+    expect(passes(block('AnalysisService'))).toEqual(['proxy_pass http://analysis;']);
   });
 
   it('is not an encoded one, nor one in the query string', async () => {
@@ -785,45 +787,70 @@ describe('a matrix parameter', () => {
       '/ContentService/data/pathway/R-HSA-109606%3Bx',
       '/ContentService/data/species/9606?a=1;b=2',
     ])
-      expect([url, nginxTarget(url), await proxySendsToNode(url)]).toEqual([url, 'tomcat', false]);
+      expect([url, ...(await caughtByNode(url))]).toEqual([url, ...CAUGHT]);
   });
 });
 
 /**
- * The release server sends nothing to the Java ContentService (spec 033 User
- * Story 3), so its Tomcat can stop the webapp: its own catch-all, a regex
- * after the shared routes, takes what routes-core.conf's prefix would have
- * sent to Tomcat. The shared routes' regexes come first, with their budgets,
- * and the exact locations still win. Production keeps Java's until T027.
+ * No deployment sends anything to the Java ContentService (spec 033 User
+ * Story 3, T027r for the release server, T027 for every deployment):
+ * routes-core.conf's /ContentService/ prefix is node's catch-all, and takes
+ * what no route names. The shared routes' regexes come first, with their
+ * budgets, and the exact locations still win.
  */
-describe('the release server and the Java ContentService', () => {
-  const release = deployment('release.conf');
-  const production = deployment('production.conf');
+describe('every deployment and the Java ContentService', () => {
   const ANY = [
     ...nodeEndpoints.map(sample),
+    ...urls,
+    ...NEIGHBOURS_OF_NAMED,
     '/ContentService/no/such/operation',
+    '/ContentService/v3/api-docs',
     '/ContentService/data/query%3Bx/R-HSA-1',
     '/ContentService/exporter/event/R-HSA-109581.sbgn.pdf',
     '/ContentService/exporter/document/event/R-HSA-109581.pdf/x',
     '/ContentService/interactors/psicquic/molecule/MINT/details',
+    '/ContentService/interactors/token/T1/x',
   ];
-  it('sends no ContentService path to Tomcat', () => {
-    const java = ANY.flatMap((url) => [url, slashed(url)]).filter(
-      (url) => nginxTarget(url, release) === 'tomcat'
-    );
+  for (const name of [...DEPLOYMENTS, 'local.conf']) {
+    it(`sends no ContentService path to Tomcat in ${name}`, () => {
+      const within = deployment(name);
+      const java = [...new Set(ANY.flatMap((url) => [url, slashed(url)]))].filter(
+        (url) => nginxTarget(url, within) !== 'node' && nginxTarget(url, within) !== 'site'
+      );
+      expect(java).toEqual([]);
+    });
+    it(`has no location in ${name} that sends a ContentService path to Tomcat`, () => {
+      // Read off the configuration, not sampled: any location whose path
+      // names the ContentService, or could take one (a prefix of it), and
+      // proxies to anything but node or the site's API page.
+      const own = deployment(name).filter(
+        (l) =>
+          (l.path.includes('ContentService') || '/ContentService/'.startsWith(l.path)) &&
+          !l.path.startsWith('@') &&
+          l.path !== '/'
+      );
+      expect(own.length).toBeGreaterThan(50);
+      expect(
+        own.filter((l) => l.target !== 'node' && l.target !== 'site').map((l) => l.path)
+      ).toEqual([]);
+    });
+    it(`keeps the shared routes first in ${name}: their exact locations, and their budgets`, () => {
+      const within = deployment(name);
+      expect(nginxTarget('/ContentService', within)).toBe('site');
+      expect(nginxLocation('/ContentService/data/species/main', within)?.kind).toBe('=');
+      if (name === 'local.conf') return; // no budget zones locally
+      const image = nginxLocation('/ContentService/exporter/diagram/R-HSA-109581.png', within);
+      expect([image?.path, /limit_req\s+zone=render_rate/.test(image?.body ?? '')]).toEqual([
+        '^/ContentService/exporter/(diagram|reaction)/[^/]+/?$',
+        true,
+      ]);
+    });
+  }
+  it('sends no ContentService path to Tomcat through the dev proxy', async () => {
+    const java: string[] = [];
+    for (const url of new Set(ANY.flatMap((u) => [u, slashed(u)])))
+      if (!(await proxySendsToNode(url))) java.push(url);
     expect(java).toEqual([]);
-  });
-  it('keeps the shared routes first: their budgets, and their exact locations', () => {
-    const image = nginxLocation('/ContentService/exporter/diagram/R-HSA-109581.png', release);
-    expect([image?.path, /limit_req\s+zone=render_rate/.test(image?.body ?? '')]).toEqual([
-      '^/ContentService/exporter/(diagram|reaction)/[^/]+/?$',
-      true,
-    ]);
-    expect(nginxTarget('/ContentService', release)).toBe('site');
-    expect(nginxLocation('/ContentService/data/species/main', release)?.kind).toBe('=');
-  });
-  it("leaves production's catch-all to Java", () => {
-    expect(nginxTarget('/ContentService/no/such/operation', production)).toBe('tomcat');
   });
 });
 
