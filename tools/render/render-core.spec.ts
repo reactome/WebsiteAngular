@@ -1,10 +1,10 @@
 import type { Page, Route } from '@playwright/test';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { verdict } from './pages.ts';
-import { fitScale, inAppAddress, rasterSize, render } from './render-core.ts';
+import { FORMATS, fitScale, inAppAddress, rasterSize, render, sizeFloor } from './render-core.ts';
 
 // A stand-in page: only what render reaches before the test stops it.
 const stand = (page: object) => page as Page;
@@ -507,5 +507,104 @@ describe('a PNG or JPEG fitted to maxSize (spec 038 T020, research R8)', () => {
     ]);
     expect(rasterSize(jpeg)).toEqual([1200, 750]);
     expect(rasterSize(Buffer.from('<svg/>'))).toBeNull();
+  });
+});
+
+describe('a small figure, judged by what was drawn rather than its size', () => {
+  // A reaction of two boxes and an arrow, as the render page drew it at scale
+  // 0.325 (quality 2): a real picture of 4105 bytes, once refused as "too small
+  // to be a real render" and answered 500.
+  const reaction = () =>
+    readFile(path.join(import.meta.dirname, 'fixtures/reaction-R-DRE-8985943-quality-2.png'));
+
+  /** A stand-in page that has drawn `state` and exports `exported` in any format. */
+  function exporting(state: object, exported: string | Buffer) {
+    return {
+      on() {},
+      off() {},
+      async goto() {},
+      async waitForSelector() {
+        return { async dispose() {} };
+      },
+      async evaluate(fn: () => unknown, arg?: unknown) {
+        // A raster, asked for by its scale and format.
+        if (Array.isArray(arg)) {
+          return `data:image/png;base64,${Buffer.from(exported).toString('base64')}`;
+        }
+        const code = String(fn);
+        if (code.includes('__renderExport.svg')) return String(exported);
+        if (code.includes('__renderNavigate')) return false;
+        return { ready: true, error: null, build: null, ...state };
+      },
+    };
+  }
+
+  const drawnReaction = { view: 'reaction', instances: 1, elements: 7, pathway: 'R-DRE-8985943' };
+
+  it('is answered when the page drew elements, however few the bytes', async () => {
+    const bytes = await reaction();
+    expect(bytes.length).toBe(4105);
+    const { bytes: answered, state } = await render(stand(exporting(drawnReaction, bytes)), {
+      base: 'http://site',
+      pathway: 'R-DRE-8985943',
+      layout: 'reaction',
+      format: 'png',
+      scale: 0.325,
+    });
+    expect(answered.equals(bytes)).toBe(true);
+    expect(state.elements).toBe(7);
+  });
+
+  it('has a floor below any real picture, in every format, once something is drawn', () => {
+    const illustration = { view: 'ehld', nodes: 120 };
+    // The smallest the reaction above comes to, at quality 1, is a 2288-byte GIF.
+    for (const format of FORMATS.filter((f) => f !== 'pptx')) {
+      expect(sizeFloor(format, drawnReaction)).toBeLessThanOrEqual(1000);
+      expect(sizeFloor(format, illustration)).toBeLessThanOrEqual(1000);
+    }
+    // A package's own boilerplate is around 4.9KB, below which it is cut off.
+    expect(sizeFloor('pptx', drawnReaction)).toBe(4000);
+    expect(sizeFloor('pptx', { ...drawnReaction, shapes: 12 })).toBe(4000);
+  });
+
+  it('still refuses a file cut off on its way out of a drawn page', async () => {
+    const cut = (await reaction()).subarray(0, 60);
+    await expect(
+      render(stand(exporting(drawnReaction, cut)), { base: 'http://site', format: 'png' })
+    ).rejects.toThrow('png came out at 60 bytes, too small to be a real render');
+  });
+
+  it('keeps the old floor where the page reports nothing drawn', () => {
+    // A site built before the counts, or a view with none of them.
+    expect(sizeFloor('png', {})).toBe(5000);
+    expect(sizeFloor('png', { view: 'reaction', elements: 0 })).toBe(5000);
+    expect(sizeFloor('svg', { view: 'diagram' })).toBe(2000);
+  });
+
+  // The blank renders the floor was set against (README, "Two traps in the
+  // genome-wide view"): both came from an overview holding all its groups.
+  const overview = { view: 'reacfoam', groups: 2400, box: [1600, 1000], species: '9606' };
+
+  it("refuses the overview's blob URL handed over as its SVG", async () => {
+    const blobUrl = 'blob:http://site/4f1c1a7e-1b2d-4c4e-9b8a-0c7d2e5f6a10';
+    const thrown: unknown = await render(stand(exporting(overview, blobUrl)), {
+      base: 'http://site',
+      format: 'svg',
+    }).catch((e: unknown) => e);
+    expect(thrown).toBeInstanceOf(Error);
+    expect((thrown as Error).message).toMatch(/^svg came out at \d+ bytes, too small/);
+    // The service's own fault, not a failure of anything it depends on: a 500.
+    expect(thrown).not.toHaveProperty('status');
+  });
+
+  it('refuses an overview exported before FoamTree laid it out, an SVG of zero width', async () => {
+    const empty =
+      '<?xml version="1.0" encoding="UTF-8"?>' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" viewBox="0 0 0 0">' +
+      '<rect width="100%" height="100%" fill="#ffffff"/></svg>';
+    await expect(
+      render(stand(exporting(overview, empty)), { base: 'http://site', format: 'svg' })
+    ).rejects.toThrow(/too small to be a real render \(expected at least 2000\)/);
+    expect(sizeFloor('png', overview)).toBe(5000);
   });
 });
