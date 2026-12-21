@@ -148,6 +148,14 @@ export function eventProjection(node: Props) {
  */
 class JavaNullPointer extends Error {}
 
+/**
+ * The one NullPointerException that means "nothing there": graph-core's event
+ * hierarchy query found no rows for the species as given (fullTree). The
+ * endpoint answers it as its 404; every other JavaNullPointer is graph data
+ * Java trips over, and stays the service's 500.
+ */
+class NoEventHierarchy extends JavaNullPointer {}
+
 /** Java's String.compareTo: by UTF-16 unit, which is also what `<` compares. */
 function javaCompare(a: string | null | undefined, b: string | null | undefined) {
   if (a === null || a === undefined) throw new JavaNullPointer('compareTo on null');
@@ -1749,8 +1757,8 @@ class JavaStackOverflow extends Error {}
  * equal ones are one -- then each node as SizedPathwayBrowserNode copies it,
  * with the sizes of a pathway the analysis hierarchy holds, 0 for any other
  * event. A number is a taxId, anything else a TopLevelPathway's speciesName,
- * as given. No rows is Java's NullPointerException; a cycle, its
- * StackOverflowError.
+ * as given. No rows is Java's NullPointerException (NoEventHierarchy, the
+ * endpoint's 404); a cycle, its StackOverflowError.
  */
 async function fullTree(
   raw: string,
@@ -1759,7 +1767,7 @@ async function fullTree(
   const rows = javaNumeric(raw)
     ? await read<EventHierarchyRow>(EVENT_HIERARCHY_BY_TAX_ID, { taxId: raw })
     : await read<EventHierarchyRow>(EVENT_HIERARCHY_BY_NAME, { speciesName: raw });
-  if (rows.length === 0) throw new JavaNullPointer('no event hierarchy');
+  if (rows.length === 0) throw new NoEventHierarchy('no event hierarchy');
   let roots: PathwayBrowserNode[] | null = null;
   for (const row of rows)
     roots = sortedAdd(roots, parseHierarchy(row.db, row.nodePairCollection, false));
@@ -1834,7 +1842,8 @@ function cachedFullTree(raw: string, taxId: string | null) {
  * say), no top-level pathway, or none in the full form for the name as given
  * -- is the 404 naming it, and a number past a long the 400 with Long's
  * message, where Java answers its NullPointerException's 500 and
- * NumberFormatException's 500 (decided 21 Dec 2026, declared).
+ * NumberFormatException's 500 (decided 21 Dec 2026, declared). A tree the
+ * graph cannot build (a name or type missing) stays Java's generic 500.
  */
 async function eventsHierarchy(request: Request) {
   const raw = pathId(rawSegment(request, 4));
@@ -1874,7 +1883,10 @@ async function eventsHierarchy(request: Request) {
         ? await cachedPathwaysOnly(taxId as string, displayName)
         : await cachedFullTree(raw, taxId);
   } catch (error) {
-    if (error instanceof JavaNullPointer) return none();
+    if (error instanceof NoEventHierarchy) return none();
+    // A name, type or flag missing from the graph: a broken release, not a
+    // species without a hierarchy, so the 500 the team watches for.
+    if (error instanceof JavaNullPointer) return unexpectedFailure(request);
     if (error instanceof JavaStackOverflow)
       return javaError(
         request,
@@ -2121,9 +2133,10 @@ export const pathwaysEventsEndpoints: Endpoint[] = [
      * the identifier upper-cased, in the species SpeciesService finds
      * (speciesFilter). Nothing found is the 404 naming the identifier and the
      * species as given, as is a species not found; no species given, the 400
-     * Spring words for a required parameter. Java runs graph-core's query
-     * without a species for both, which asks for a parameter it never binds,
-     * and answers Neo4j's refusal as its 500 (decided 21 Dec 2026, declared).
+     * Spring words for a required parameter, saying so when it is given empty.
+     * Java runs graph-core's query without a species for both, which asks for
+     * a parameter it never binds, and answers Neo4j's refusal as its 500
+     * (decided 21 Dec 2026, declared).
      */
     handler: async (request) => {
       const raw = pathId(rawSegment(request, 7));
@@ -2135,7 +2148,9 @@ export const pathwaysEventsEndpoints: Endpoint[] = [
           request,
           400,
           'BAD_REQUEST',
-          "Required request parameter 'species' for method parameter type String is not present"
+          `Required request parameter 'species' for method parameter type String is ${
+            species === undefined ? 'not present' : 'present but empty'
+          }`
         );
       const none = () => notFound(request, `No result for ${raw} in ${species ?? ''}`);
       const taxId = await speciesTaxId(filter);

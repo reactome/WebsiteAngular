@@ -293,13 +293,16 @@ describe('/low/diagram/identifier/{identifier}/allForms', () => {
   // Java runs graph-core's query, which names a parameter it never binds, and
   // answers Neo4j's refusal as its 500 for each (measured 12 Nov 2026): a 400
   // and a 404, decided 21 Dec 2026 (declared differences, every ported endpoint).
-  for (const query of ['', '?species='])
+  for (const [query, state] of [
+    ['', 'not present'],
+    ['?species=', 'present but empty'],
+  ] as const)
     it(`answers ${query || 'no species'} with the 400 that a species is required, asking nothing`, async () => {
       const before = asked.length;
       const response = await get(path(query));
       expect([response.status, await messages(response)]).toEqual([
         400,
-        ["Required request parameter 'species' for method parameter type String is not present"],
+        [`Required request parameter 'species' for method parameter type String is ${state}`],
       ]);
       expect(asked.length).toBe(before);
     });
