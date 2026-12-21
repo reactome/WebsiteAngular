@@ -105,7 +105,7 @@
     "react-dnd": "^16.0.1",
     "react-dnd-html5-backend": "^16.0.1",
     "rxjs": "~7.8.0",
-    "sbgn-exporter": "github:reactome/sbgn-exporter#2144a05f6fb60d82d4a32ce6eda6f75db3f3e77a",
+    "sbgn-exporter": "github:reactome/sbgn-exporter#fa31a1874e121a21f7f76c05420112102b0b2ba3",
     "svg-pan-zoom": "^3.6.1",
     "svgcanvas": "^2.6.0",
     "swagger-ui-dist": "^5.35.0",
