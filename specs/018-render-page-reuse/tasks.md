@@ -838,7 +838,7 @@ fresh`: 100 drawn, 0 differ. With Java's layouts the same test had found 2 diffe
       own fault, not a failure of anything it depends on. Test: the real 4,105-byte
       picture answered; a cut-off file, the blob URL and the empty SVG refused; each seen
       failing on a mutant (the old floor, the overview's groups taken as drawn, no
-      cut-off floor). (#PR)
+      cut-off floor). (#1490)
 
 ## Dependencies
 
