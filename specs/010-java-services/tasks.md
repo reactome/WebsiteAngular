@@ -190,7 +190,7 @@ Each cutover is one PR. It adds the group's patterns to node's table, one nginx 
 - [ ] T045 [US4] Decide a home or a retirement for each of the nine (FR-020), with the team, in `specs/010-java-services/webapp-inventory.md`. Partner-embedded widgets and the search no-result report service are known to be in use.
 - [ ] T046 [US4] Implement each decision from T045 as its own task (to be added here when decided)
 - [ ] T047 [US4] Write a test in `deploy/nginx/routes.spec.ts` that no location reaches Tomcat. Show it failing while any prefix still does.
-- [ ] T048 [US4] Point the `/ContentService/` and `/AnalysisService/` prefixes away from Tomcat in `deploy/nginx/common/routes-core.conf`. Keep one commented, ready-to-restore location per address for rollback (FR-013, FR-014).
+- [ ] T048 [US4] Point the `/ContentService/` and `/AnalysisService/` prefixes away from Tomcat in `deploy/nginx/common/routes-core.conf`. Keep one commented, ready-to-restore location per address for rollback (FR-013, FR-014). (`/ContentService/`'s is done by spec 033 T027, #PRNUM, its rollback commented beside it; `/AnalysisService/` remains.)
 - [ ] T049 [US4] With Tomcat stopped, run the end-to-end suite, the release checks, and a call to every published operation with a valid example. All pass (SC-004).
 - [ ] T050 [US4] Prove one-address rollback: route one address back to a restarted Tomcat, check only it moves, then restore it (SC-005)
 - [ ] T051 [EXT] [US4] Keep Tomcat installed but unrouted through one Reactome release, then switch it off at the host

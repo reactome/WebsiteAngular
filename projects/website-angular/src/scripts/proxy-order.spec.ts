@@ -24,10 +24,13 @@ const load = createRequire(path.join(root, 'package.json'))(
 const matches = (context: string, url: string) =>
   (context.startsWith('^') && new RegExp(context).test(url)) || url.startsWith(context);
 
-async function targetOf(url: string) {
+async function contextOf(url: string) {
   const table = await load.loadProxyConfiguration(root, 'proxy.conf.js');
   const context = Object.keys(table).find((key) => matches(key, url));
-  return context && table[context]?.target;
+  return { context, target: context && table[context]?.target };
+}
+async function targetOf(url: string) {
+  return (await contextOf(url)).target;
 }
 
 const contentNode = process.env['CONTENT_NODE_TARGET'] || 'http://127.0.0.1:4400';
@@ -387,6 +390,10 @@ describe('the dev server proxy', () => {
     });
   }
 
+  // What no route of node's names: Java's once, node's catch-all since spec
+  // 033 T027 (the general /ContentService entry), which answers it or
+  // refuses it with Spring's 404. A named route that took one would be
+  // matching too much.
   for (const other of [
     // Below an attribute: no mapping.
     '/ContentService/data/query/70486/displayName/x',
@@ -474,8 +481,11 @@ describe('the dev server proxy', () => {
     '/ContentService/data/schema/Pathway/minimal?page=1&offset=1',
     '/ContentService/data/schema/Pathway/count/x',
   ]) {
-    it(`leaves ${other} with Java`, async () => {
-      expect(await targetOf(other)).toBe(backend);
+    it(`leaves ${other} to node's catch-all`, async () => {
+      expect([other, await contextOf(other)]).toEqual([
+        other,
+        { context: '/ContentService', target: contentNode },
+      ]);
     });
   }
 });
