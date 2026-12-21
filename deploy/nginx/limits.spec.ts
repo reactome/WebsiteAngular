@@ -87,17 +87,14 @@ describe("a custom PSICQUIC token's read", () => {
     );
   });
 
-  for (const file of ['dev.conf', 'local.conf', 'common/routes-core.conf']) {
-    it(`${file} proxies a token read with content-node-proxy.conf's timeout alone`, () => {
-      const conf = readFileSync(join(__dirname, file), 'utf8');
-      const location = /location ~ \^\/ContentService\/interactors\/token\/[^{]*\{([^}]*)\}/.exec(
-        conf
-      );
-      // Not routed to node there yet (spec 033 T025a): nothing to hold.
-      if (!location) return;
-      const body = location[1] ?? '';
-      expect(body).toContain('include /etc/nginx/common/content-node-proxy.conf;');
-      expect(seconds(body)).toEqual([]);
-    });
-  }
+  // Every deployment's route (spec 033 T025a), and local's.
+  it("routes-core.conf proxies a token read with content-node-proxy.conf's timeout alone", () => {
+    const conf = readFileSync(join(__dirname, 'common/routes-core.conf'), 'utf8');
+    const location = /location ~ \^\/ContentService\/interactors\/token\/[^{]*\{([^}]*)\}/.exec(
+      conf
+    );
+    const body = location?.[1] ?? '';
+    expect(body).toContain('include /etc/nginx/common/content-node-proxy.conf;');
+    expect(seconds(body)).toEqual([]);
+  });
 });
