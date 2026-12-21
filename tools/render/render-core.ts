@@ -73,7 +73,10 @@ const MIN_SHAPE_BYTES = 4000;
  * render" -- a 500 for the picture asked for. What makes a figure real is what
  * was drawn, which the page has already established before anything is
  * exported: it is not ready until its elements are on a painted canvas, or the
- * illustration's nodes are in the document. The size says nothing more about it.
+ * illustration's nodes are in the document. The size says nothing more about it,
+ * and never did for a blank raster: a blank white PNG of 1600x1000 is 8.5KB,
+ * over the old floor. The page's readiness is the guard; these floors only
+ * catch a file cut short.
  */
 const CUT_OFF_BYTES: Record<Format, number> = {
   svg: 200,
@@ -81,7 +84,10 @@ const CUT_OFF_BYTES: Record<Format, number> = {
   jpeg: 100,
   pdf: 1000,
   gif: 100,
-  pptx: MIN_SHAPE_BYTES,
+  // A PowerPoint carrying a picture keeps its 10KB: the package alone is
+  // about 4.9KB, so less means a missing or empty picture. A slide of shapes
+  // has its own floor (MIN_SHAPE_BYTES, by `shapes`).
+  pptx: 10_000,
 };
 
 /**

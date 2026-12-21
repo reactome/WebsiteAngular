@@ -563,7 +563,7 @@ describe('a small figure, judged by what was drawn rather than its size', () => 
       expect(sizeFloor(format, illustration)).toBeLessThanOrEqual(1000);
     }
     // A package's own boilerplate is around 4.9KB, below which it is cut off.
-    expect(sizeFloor('pptx', drawnReaction)).toBe(4000);
+    expect(sizeFloor('pptx', drawnReaction)).toBe(10_000);
     expect(sizeFloor('pptx', { ...drawnReaction, shapes: 12 })).toBe(4000);
   });
 
