@@ -35,6 +35,6 @@ A tool that canonicalises two BioPAX files to multisets of (class, property, tar
 
 `deploy/nginx/routes.spec.ts`:
 
-- the node endpoints route to node in each table that serves them, and the dev proxy agrees (SBML: `dev.conf` and `local.conf` only, in `NOT_YET_ROUTED` for the deployed table until T068);
+- the node endpoints route to node in each table that serves them, and the dev proxy agrees (SBML: `dev.conf` and `local.conf` only, in `NOT_YET_ROUTED` for the deployed table until T068; in `routes.conf` since T068);
 - SBGN and the event PDF stay in Java, and are listed among Java's neighbours;
 - the render budget covers SBML and BioPAX wherever node serves them in a deployment: SBML in beta's `dev.conf` today (`.sbml` and the `.xml` form) and in release and production at T068; BioPAX at T071, which routes it in nginx and the dev proxy alike. Until then the deployed table's `/exporter/event/` location budgets any `.sbml` or `.biopax` request, though only `.sbml` has a Java answer behind it (R6); the configuration does that, and this spec checks that location only for png, svg and pdf, and the `/exporter/sbml/{id}.xml` form is not budgeted there. `local.conf` has no budget zone.

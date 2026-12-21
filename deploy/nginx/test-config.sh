@@ -857,6 +857,35 @@ licensed_foamtree() {
   fi
 }
 
+# nginx's own counters for the server's status collector (production.conf):
+# answered on loopback, and on loopback alone -- the site's https server, asked
+# for the same path, never gives them. Run for real, with no network.
+nginx_status() {
+  local image=$1
+  shift
+  local server got
+  if ! grep -qE '^ +listen 127\.0\.0\.1:8089;$' deploy/nginx/production.conf; then
+    echo "production.conf's status server does not listen on 127.0.0.1:8089 alone"
+    return 1
+  fi
+  server=$(docker run -d --network none "$@" "$image")
+  containers+=("$server")
+  for _ in $(seq 50); do
+    docker exec "$server" curl -s -m 2 -o /dev/null http://127.0.0.1:8089/ 2>/dev/null && break
+    sleep 0.2
+  done
+  got=$(docker exec "$server" curl -s -m 5 http://127.0.0.1:8089/nginx_status)
+  if [[ "$got" != "Active connections: "* ]] || [[ "$got" != *"Reading: "*"Writing: "*"Waiting: "* ]]; then
+    echo "127.0.0.1:8089/nginx_status answered: ${got:-nothing}"
+    return 1
+  fi
+  got=$(docker exec "$server" curl -sk -m 5 --resolve reactome.org:443:127.0.0.1 https://reactome.org/nginx_status)
+  if [[ "$got" == *"Active connections"* ]]; then
+    echo "the site's https server gave nginx's counters"
+    return 1
+  fi
+}
+
 status=0
 for env in dev release production candidate; do
   # Every certificate and key the configuration names, made under $work.
@@ -993,6 +1022,13 @@ for env in dev release production candidate; do
       echo "ok   $env: the ORCID callback's code and state reach no log, its failures included"
     else
       echo "FAIL $env: the ORCID callback's query in a log"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
+    if nginx_status "$image" "${mounts[@]}" >"$work/out" 2>&1; then
+      echo "ok   $env: nginx's counters on loopback for the status collector, and not on the site"
+    else
+      echo "FAIL $env: nginx's counters"
       sed 's/^/     /' "$work/out"
       status=1
     fi

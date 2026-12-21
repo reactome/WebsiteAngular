@@ -365,6 +365,8 @@ describe('serve-prod and the API roots', () => {
 
     const contentNodePort = await freePort();
     const node = createHttpServer((req, res) => {
+      // The ContentService's root would reach node now, were it not the page.
+      reached.push(req.url ?? '');
       res.writeHead(200, { 'Content-Type': 'text/plain' });
       res.end(`content-node ${req.url}`);
     });
@@ -399,7 +401,8 @@ describe('serve-prod and the API roots', () => {
 
   // The same routes the dev server's are checked against (proxy-order.spec.ts):
   // the person, their publications, the four lists and every other attribute
-  // go to node; nothing below an attribute does.
+  // go to node's routes, and what is below an attribute to node's catch-all
+  // (spec 033 T027).
   for (const [url, to] of [
     ['/ContentService/data/person/68285/authoredPathways', 'content-node'],
     ['/ContentService/data/person/68285/reviewedReactions?page=1', 'content-node'],
@@ -407,12 +410,12 @@ describe('serve-prod and the API roots', () => {
     ['/ContentService/data/person/68285/publications', 'content-node'],
     ['/ContentService/data/person/68285/displayName', 'content-node'],
     ['/ContentService/data/person/68285/authoredPathwaysAndMore', 'content-node'],
-    ['/ContentService/data/person/68285/displayName/x', 'backend'],
+    ['/ContentService/data/person/68285/displayName/x', 'content-node'],
     ['/ContentService/data/query/70486/displayName', 'content-node'],
     ['/ContentService/data/query/70486/more', 'content-node'],
     ['/ContentService/data/query/abridged/70486', 'content-node'],
     ['/ContentService/data/query/abridged/70486/displayName', 'content-node'],
-    ['/ContentService/data/query/abridged/70486/displayName/x', 'backend'],
+    ['/ContentService/data/query/abridged/70486/displayName/x', 'content-node'],
     ['/ContentService/data/query/70486/moreover', 'content-node'],
     ['/ContentService/data/query/R-HSA-70486', 'content-node'],
     ['/ContentService/data/query/R-HSA-70486?view=nested', 'content-node'],
@@ -450,19 +453,19 @@ describe('serve-prod and the API roots', () => {
     expect(body).toContain(INDEX_MARKER);
   });
 
-  for (const api of [
-    // Paths still answered by Java. /database/version, then
-    // /query/{id}/displayName, then /query/abridged/{id}, then
-    // /pathways/top/{species}/curated, then /detail/{id}/getSubGraph, then the
-    // PSICQUIC queries, then a custom interactors' token (spec 033 T026), were
-    // an example here until each moved to the node content service.
-    '/ContentService/v3/api-docs',
-    '/AnalysisService/v3/api-docs',
-    '/ContentService/swagger-ui/index.html',
+  // Beneath the roots is the service itself: the AnalysisService's, Java's;
+  // the ContentService's, node's, which takes what no route names (spec 033
+  // T027). /database/version, then /query/{id}/displayName, and others, were
+  // Java's examples here until each moved to the node content service, and
+  // the ContentService's last ones with the catch-all.
+  for (const [api, to] of [
+    ['/ContentService/v3/api-docs', 'content-node'],
+    ['/AnalysisService/v3/api-docs', 'backend'],
+    ['/ContentService/swagger-ui/index.html', 'content-node'],
   ]) {
     it(`still sends ${api} to the service`, async () => {
       const body = await (await fetch(base + api)).text();
-      expect(body).toBe(`backend ${api}`);
+      expect(body).toBe(`${to} ${api}`);
     });
   }
 
