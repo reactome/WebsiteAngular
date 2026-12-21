@@ -621,15 +621,16 @@ const SBGN_LAYOUTS: SbgnLayouts = {
  * named by the event's stable id. Never another implementation's: no file
  * folder set, a pathway's is a 503.
  *
- * The release's layout data failing it -- a diagram file missing or not
- * JSON, or a layout sbgn-exporter refuses (SbgnLayoutError, naming why) --
- * is an upstream failure: a 502 with the reason, logged, without the
+ * The release's layout data failing it -- a pathway's diagram file missing
+ * or not JSON, or its layout refused by sbgn-exporter (SbgnLayoutError,
+ * naming why) -- is an upstream failure: a 502 with the reason, logged, without the
  * download's name. Java answers its 500 for a missing file (a
  * NullPointerException in SbgnConverter) and would throw or write an invalid
  * file for a refused layout; the service's 500s are watched as its own
  * faults (declared differences, SBGN). Any other failure of the library is
- * such a fault: Java's unexpected 500, after the download's name was set, as
- * Java's handler answers it.
+ * such a fault, and so is a reaction's layout refused: that layout is node's
+ * own (reaction-layout), not the release's. Java's unexpected 500, after the
+ * download's name was set, as Java's handler answers it.
  */
 export async function sbgnAnswer(
   request: Request,
@@ -692,7 +693,11 @@ export async function sbgnAnswer(
       headers: download,
     };
   } catch (failure) {
-    if (failure instanceof SbgnLayoutError) return upstream(failure.message, failure.message);
+    // A pathway's layout is the release's diagram file: one the library
+    // refuses is the release's data, the 502. A reaction's is node's own
+    // (reaction-layout), so a refusal there is node's fault, the 500 below.
+    if (failure instanceof SbgnLayoutError && event.isPathway)
+      return upstream(failure.message, failure.message);
     console.error(`SBGN for ${event.stId}: ${(failure as Error).message}`);
     return { ...unexpectedFailure(request), headers: download };
   }

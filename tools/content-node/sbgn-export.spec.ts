@@ -205,6 +205,26 @@ describe('an event’s SBGN', () => {
     expect(log).toBe(`SBGN for R-HSA-1: ${reason}`);
   });
 
+  it('keeps a reaction layout the library refuses as the service’s 500: the layout is node’s', async () => {
+    // A reaction's layout is node's own reaction-layout answer, not release
+    // data: refused, it is node's fault and the team's 500s must show it.
+    const node = DIAGRAM.nodes[0];
+    const bad: SbgnLayouts = {
+      ...layouts(files),
+      reactionLayout: async () => ({
+        ...DIAGRAM,
+        stableId: 'R-HSA-5',
+        nodes: [{ ...node, connectors: [{ ...node?.connectors[0], edgeId: 9 }] }],
+      }),
+    };
+    const [a] = await quietly(() => sbgnAnswer(request('R-HSA-5.sbgn'), find, bad));
+    expect(envelope(a)).toEqual([
+      500,
+      'INTERNAL_SERVER_ERROR',
+      ['Something unexpected happened and the error has been reported.'],
+    ]);
+  });
+
   it('keeps a fault of the library itself, not a refusal, as the service’s 500', async () => {
     libraryFault.on = true;
     const [a, log] = await quietly(() => answer('R-HSA-1.sbgn')).finally(() => {
