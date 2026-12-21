@@ -308,7 +308,7 @@ describe('/low/diagram/identifier/{identifier}/allForms', () => {
     ['?species=xx', 'xx'],
     ['?species=R-HSA-9793528', 'R-HSA-9793528'],
     ['?species=9606&species=10090', '9606,10090'],
-  ])
+  ] as const)
     it(`answers a species not found, ${query}, with the 404 naming it, not the query`, async () => {
       const response = await get(path(query));
       expect([response.status, await messages(response)]).toEqual([
