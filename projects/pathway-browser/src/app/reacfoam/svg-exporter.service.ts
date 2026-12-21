@@ -68,9 +68,9 @@ export class SvgExporterService {
   async exportReacfoam(reacfoam: ReacfoamComponent, options: DownloadOptions): Promise<string> {
     const { decorationSize } = this.initExport(options);
     const foamtree = untracked(reacfoam.foamTree);
-    const geometry = foamtree.get('geometry', foamtree.get('dataObject'));
-    // None until the map has been laid out: an export then would be empty.
-    if (!geometry) throw new Error('The pathway map has not been laid out yet.');
+    // None until the map has been made and laid out: an export then would be empty.
+    const geometry = foamtree?.get('geometry', foamtree.get('dataObject'));
+    if (!foamtree || !geometry) throw new Error('The pathway map has not been laid out yet.');
 
     const width = geometry.boxWidth;
     const height = geometry.boxHeight;
