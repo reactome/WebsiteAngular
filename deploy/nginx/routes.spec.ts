@@ -2,6 +2,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import {
+  SITE_PROFILES,
+  type ProfileName,
+} from '../../projects/website-angular/src/config/environments.ts';
 
 /**
  * Where nginx sends a ContentService request, against where the dev proxy
@@ -1002,6 +1006,72 @@ describe("beta's BioPAX download (dev.conf)", () => {
       '/ReactomeRESTfulAPI/RESTfulWS/queryById/Pathway/109862',
     ])
       expect([url, route(url)]).toEqual([url, 'none']);
+  });
+});
+
+/**
+ * DeltaSignal's /api/, routed only where a site profile turns the Perturb
+ * button on (environments.ts, `deltaSignal`): beta (dev.conf) and development
+ * (local.conf and the dev proxy). Elsewhere nothing listens on its port, so a
+ * route there answered every outside caller nginx's 502; without one, /api/
+ * is any unknown path, the site's 404.
+ */
+describe("DeltaSignal's /api/, where a site profile turns it on", () => {
+  /** The site profile each nginx configuration serves. */
+  const PROFILE: Record<string, ProfileName> = {
+    'dev.conf': 'beta',
+    'local.conf': 'development',
+    'release.conf': 'release',
+    'production.conf': 'production',
+    // production's routing under dev's name (candidate.conf's header)
+    'candidate.conf': 'production',
+  };
+  const on = (file: string) => SITE_PROFILES[PROFILE[file] as ProfileName].deltaSignal === true;
+  const read = (file: string) => readFileSync(join(__dirname, file), 'utf8');
+  /** Where a configuration sends /api/pathways: its own locations, then the shared ones it includes. */
+  const apiTarget = (file: string) => {
+    const text = read(file);
+    const shared = [
+      ...(text.includes('common/routes-core.conf') || file === 'local.conf' ? parse(core) : []),
+      ...(text.includes('common/routes.conf') ? parse(deployed) : []),
+    ];
+    return nginxTarget('/api/pathways', [...parse(text), ...shared]);
+  };
+
+  it('is on for beta and development alone', () => {
+    expect(Object.keys(PROFILE).filter(on)).toEqual(['dev.conf', 'local.conf']);
+  });
+
+  it('is in no configuration every deployment shares', () => {
+    expect(nginxTarget('/api/pathways')).not.toBe('other');
+    expect(deployed).not.toMatch(/location\s+\/api\//);
+  });
+
+  for (const file of [...DEPLOYMENTS, 'local.conf'])
+    it(`is sent to DeltaSignal by ${file} exactly when its profile turns it on`, () => {
+      expect([file, apiTarget(file) === 'other']).toEqual([file, on(file)]);
+      // An upstream for it only where it is used: none left to name a port nothing listens on.
+      if (file !== 'local.conf')
+        expect([file, /^upstream deltasignal\b/m.test(read(file))]).toEqual([file, on(file)]);
+    });
+
+  it("is in beta's HTTPS server block", () => {
+    const block = read('dev.conf')
+      .split(/^server \{$/m)
+      .find(
+        (text) =>
+          text.includes('server_name beta.reactome.org;') && text.includes('listen 443 ssl;')
+      );
+    const api = parse(block ?? '').find((l) => l.path === '/api/');
+    expect([api?.target, upstreamName(api?.body ?? '')]).toEqual(['other', 'deltasignal']);
+  });
+
+  it('is sent to DeltaSignal by the dev proxy', async () => {
+    const { context, target } = await proxyContext('/api/pathways');
+    expect([context, target]).toEqual([
+      '/api',
+      process.env['DELTASIGNAL_BACKEND'] || 'http://localhost:8090',
+    ]);
   });
 });
 

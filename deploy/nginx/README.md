@@ -13,8 +13,8 @@ switched over, and record how it was planned.
 ```
 common/          routes-core.conf: the routes every environment shares
                  routes.conf: routes-core.conf plus what only a deployed
-                 environment has (rate-limited exporters, DeltaSignal, the
-                 chatbot, MCP, the render service)
+                 environment has (rate-limited exporters, the chatbot,
+                 MCP, the render service)
 local.conf       your machine          compose service names, no TLS
 dev.conf         beta.reactome.org     the development box
 release.conf     release.reactome.org  the staged release
@@ -92,16 +92,17 @@ service is not worth starting, and failing loudly is the right answer.
 
 ## Upstreams move; that is expected
 
-The shared routes name `site`, `content`, `analysis`, `content_node`,
-`deltasignal` and `chatbot`. Each environment defines them. Two changes are coming and this shape
+The shared routes name `site`, `content`, `analysis`, `content_node` and
+`chatbot`. Each environment defines them. Two changes are coming and this shape
 absorbs both: node in this repository taking over most of what Tomcat serves, and
 the site being startable locally, where they become compose service names.
 
 `/api/` is DeltaSignal's: the Angular side calls `/api/pathways`, `/api/parse` and
-`/api/solve` as bare relative paths, which `common/routes.conf` sends to the
-`deltasignal` upstream (the dev server's proxy does the same under `ng serve`).
-Beta's site profile turns the Perturb button on because of this route; only a
-deployment with this route may turn `deltaSignal` on. The DeltaSignal service is not part of
+`/api/solve` as bare relative paths, which beta's server block in `dev.conf` sends to
+the `deltasignal` upstream (`local.conf` in compose, and the dev server's proxy under
+`ng serve`). It is in no shared file: only the deployments whose site profile turns
+`deltaSignal` on route it, and elsewhere `/api/` is any unknown path, the site's 404
+(`routes.spec.ts` holds the two together). The DeltaSignal service is not part of
 this repository's compose: it runs from DeltaSignal's own repository on the same
 host, published on loopback only, at **8090**, not the 8080 DeltaSignal's own
 compose binds, because 8080 there is Tomcat. If it stops, the button's calls fail;

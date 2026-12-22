@@ -592,18 +592,22 @@ describe('publicMessage, what a failed render tells the caller', () => {
 });
 
 describe('statusOf, what a failed render answers with', () => {
-  it('answers with the status the failure was given, and 500 for any other', () => {
+  it('answers with the status the failure was given, 504 for a render out of time, and 500 for any other', () => {
     expect(
       [
         httpError(404, 'no such pathway'),
         httpError(400, 'bad layout'),
         httpError(503, 'saturated'),
+        // Playwright's: a page that did not load or draw within RENDER_TIMEOUT
+        Object.assign(new Error('page.waitForSelector: Timeout 45000ms exceeded.'), {
+          name: 'TimeoutError',
+        }),
         new Error('the browser crashed'),
         Object.assign(new Error('odd'), { status: '404' }),
         null,
         'a string thrown',
       ].map(statusOf)
-    ).toEqual([404, 400, 503, 500, 500, 500, 500]);
+    ).toEqual([404, 400, 503, 504, 500, 500, 500, 500]);
   });
 });
 
