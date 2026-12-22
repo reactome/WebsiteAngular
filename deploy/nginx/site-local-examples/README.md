@@ -39,8 +39,15 @@ folder:
    overview and check the logo is gone; the overview's element says which
    build it drew with (`data-foamtree="licensed"` on `cr-reacfoam`).
 
+The render service draws the overview's figures (its downloads, the analysis
+report's) from the same file: compose mounts this folder into it read-only and
+names `reacfoam/foamtree.js` (`RENDER_FOAMTREE`, `tools/render/README.md`). It
+looks for the file when it starts, so after installing or removing it, restart
+the render service (`docker compose up -d --force-recreate render`); its log
+then says which build the overview is drawn with.
+
 Without the file, nginx answers 404 at once and the overview uses the public
-build, as before. To go back, delete the file.
+build, as before. To go back, delete the file, and restart the render service.
 
 Browsers and a caching proxy in front may keep the licensed file for up to an
 hour (the location sets `expires 1h`), and may briefly keep a 404 from before

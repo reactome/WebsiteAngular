@@ -9,6 +9,7 @@ import type { ConsoleMessage, Page, Route } from '@playwright/test';
 import { gifFromPage, DEFAULT_DELAY, MAX_SIZE } from './gif.ts';
 import { isDownload, localAnswer } from './local-files.ts';
 import type { Outside } from './outside.ts';
+import { answerLicensed, isLicensedFoamTree } from './foamtree.ts';
 import { LOGGED } from './pages.ts';
 import { pptx } from './pptx.ts';
 import type { RenderFailure } from '../../projects/contract/render.ts';
@@ -203,6 +204,12 @@ export interface RenderOptions {
    */
   outside?: Outside;
   /**
+   * The server's licensed FoamTree build, answering the page's ask for it
+   * (foamtree.ts); an overview drawn with the public build is then refused.
+   * Unset, the ask goes to the site, whose 404 means the public build.
+   */
+  foamtree?: string;
+  /**
    * On a page that already holds the render page (pages.ts): the id it is
    * moved to the figure with, inside the app, instead of loading it again.
    */
@@ -277,6 +284,7 @@ export async function render(
     timeout = 120_000,
     files,
     outside,
+    foamtree,
     nav,
   }: RenderOptions
 ): Promise<{ bytes: Buffer; state: RenderReport; problems: string[]; movable: boolean }> {
@@ -306,6 +314,9 @@ export async function render(
   const handler = files ? (route: Route) => fromFiles(route, files) : undefined;
   if (handler) await page.route(isDownload, handler);
   if (outside) await page.route(outside.matches, outside.answer);
+  const licensed = foamtree ? (route: Route) => answerLicensed(foamtree, route) : undefined;
+  const isLicensed = isLicensedFoamTree(base);
+  if (licensed) await page.route(isLicensed, licensed);
 
   try {
     const address = renderUrl({
@@ -360,6 +371,18 @@ export async function render(
       throw new Error(
         `asked for species ${species}, the page drew ${drewSpecies ?? 'one it did not name'}`
       );
+    }
+    // Where the server has the licensed build, an overview drawn with the
+    // public one (the file unreadable, or not FoamTree) carries the logo the
+    // licence is for: refused, so it is never kept as the figure.
+    if (foamtree && state?.view === 'reacfoam') {
+      const build = await page.evaluate(
+        (selector) => document.querySelector(selector)?.getAttribute('data-foamtree') ?? null,
+        `${host} cr-reacfoam`
+      );
+      if (build !== 'licensed') {
+        throw new Error(`the overview was drawn with the ${build ?? 'unknown'} FoamTree build`);
+      }
     }
 
     let bytes: Buffer;
@@ -418,6 +441,7 @@ export async function render(
     page.off('console', onConsole);
     if (handler) await page.unroute(isDownload, handler);
     if (outside) await page.unroute(outside.matches, outside.answer);
+    if (licensed) await page.unroute(isLicensed, licensed);
   }
 }
 

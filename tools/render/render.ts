@@ -24,6 +24,7 @@
  *   --layout    reaction, to draw a reaction's own layout rather than a diagram
  *   --highlight comma-separated events to mark on the whole diagram, nothing framed
  *   --files     a folder laid out as the download site, read instead of it (local-files.ts)
+ *   --foamtree  the server's licensed FoamTree build, for the overview (foamtree.ts)
  *
  * GIF animates one frame per sample of an expression analysis, so it wants a
  * --token; without one it is a single frame. PPTX is drawn as shapes, one per
@@ -33,6 +34,7 @@ import { chromium } from '@playwright/test';
 import { writeFile } from 'node:fs/promises';
 import { FORMATS, isFormat, render } from './render-core.ts';
 import { speciesProblem } from './params.ts';
+import { licensedFile } from './foamtree.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string, fallback: string): string => {
@@ -70,6 +72,7 @@ const KNOWN = [
   'highlight',
   'species',
   'files',
+  'foamtree',
 ];
 const unknown = args.filter((arg) => arg.startsWith('--') && !KNOWN.includes(arg.slice(2)));
 if (unknown.length) {
@@ -104,6 +107,14 @@ if (!isFormat(format)) {
   process.exit(2);
 }
 
+// Asked for by name, so a file that is not there is a mistake, not a server
+// without a licence: refused, rather than an overview with the logo.
+const foamtree = flag('foamtree', '');
+if (foamtree && !licensedFile(foamtree)) {
+  console.error(`--foamtree: no file at ${foamtree}`);
+  process.exit(2);
+}
+
 const started = Date.now();
 const browser = await chromium.launch();
 // A fixed viewport so a render is reproducible. It does not set the output size
@@ -127,6 +138,7 @@ try {
     highlight: flag('highlight', ''),
     species: flag('species', ''),
     ...(flag('files', '') ? { files: flag('files', '') } : {}),
+    ...(foamtree ? { foamtree } : {}),
   });
 
   await writeFile(out, bytes);

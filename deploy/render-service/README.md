@@ -31,6 +31,15 @@ pdf-export, the site, nginx) already reach it at `127.0.0.1:${RENDER_PORT}`.
 `deploy/compose-ports.spec.ts` checks the server's configuration on both port
 sets.
 
+On a server that holds a FoamTree licence, the overview's figures are drawn
+with the licensed build in the server's nginx folder
+([`site-local-examples`](../nginx/site-local-examples/README.md#the-licensed-foamtree)):
+compose mounts that folder (`NGINX_SITE_LOCAL`) at `/site-local`, read-only, and
+sets `RENDER_FOAMTREE=/site-local/reacfoam/foamtree.js`. Nothing else to set; the
+service looks for the file when it starts, so restart it after adding or
+removing the file. Without one, the public build, as before
+(`tools/render/README.md`, "The licensed FoamTree").
+
 Two things that cost time getting this up, both worth knowing:
 
 - **The browser has to live outside either user's home.** `playwright install` puts

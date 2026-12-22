@@ -172,6 +172,110 @@ describe("the release's files", () => {
   });
 });
 
+describe('the licensed FoamTree (spec 038 T040)', () => {
+  // A stand-in for the licensed build: the real one is never in this repository.
+  const withFile = async (use: (file: string) => Promise<void>) => {
+    const root = await mkdtemp(path.join(tmpdir(), 'render-core-foamtree-'));
+    try {
+      const file = path.join(root, 'foamtree.js');
+      await writeFile(file, 'export class FoamTree {}\n');
+      await use(file);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  };
+
+  // A stand-in page that records its routes and stops at the first navigation.
+  function routed() {
+    const routes: { matcher: (url: URL) => boolean; handler: (route: Route) => Promise<void> }[] =
+      [];
+    let seen: typeof routes = [];
+    const page = {
+      on() {},
+      off() {},
+      async route(matcher: (url: URL) => boolean, handler: (route: Route) => Promise<void>) {
+        routes.push({ matcher, handler });
+      },
+      async unroute(matcher: unknown, handler: unknown) {
+        const i = routes.findIndex((r) => r.matcher === matcher && r.handler === handler);
+        if (i >= 0) routes.splice(i, 1);
+      },
+      async goto() {
+        seen = [...routes];
+        throw new Error('stop here');
+      },
+    };
+    return { page, routes, seen: () => seen };
+  }
+
+  it('is answered from the file while the page draws, and the route removed after', () =>
+    withFile(async (file) => {
+      const { page, routes, seen } = routed();
+      await render(stand(page), { base: 'http://site', foamtree: file }).catch(() => undefined);
+      const [only] = seen();
+      expect(seen()).toHaveLength(1);
+      expect(only?.matcher(new URL('http://site/reacfoam/foamtree-licensed.js'))).toBe(true);
+      expect(only?.matcher(new URL('http://site/PathwayBrowser/render'))).toBe(false);
+      const fulfilled: { status: number; body: Buffer }[] = [];
+      await only?.handler({
+        fulfill: async (answer: { status: number; body: Buffer }) => void fulfilled.push(answer),
+      } as unknown as Route);
+      expect(fulfilled).toMatchObject([{ status: 200 }]);
+      expect(String(fulfilled[0]?.body)).toBe('export class FoamTree {}\n');
+      expect(routes).toHaveLength(0);
+    }));
+
+  it('is left to the site when the server has none: its 404 is the public build', async () => {
+    const { page, seen } = routed();
+    await render(stand(page), { base: 'http://site' }).catch(() => undefined);
+    expect(seen()).toHaveLength(0);
+  });
+
+  // A page that drew the overview with the build `drew` names (null: none
+  // said), and stops when the figure is exported from it.
+  const overview = (drew: string | null) => {
+    let asked = 0;
+    return {
+      on() {},
+      off() {},
+      async route() {},
+      async unroute() {},
+      async goto() {},
+      async waitForSelector() {
+        return { async dispose() {} };
+      },
+      async evaluate(_: unknown, selector?: string) {
+        if (selector === 'cr-render cr-reacfoam') return drew;
+        if (asked++ === 0) return { ready: true, view: 'reacfoam' };
+        throw new Error('exported');
+      },
+    };
+  };
+
+  it('refuses an overview drawn with the public build where the server has the licensed one', () =>
+    withFile(async (file) => {
+      await expect(
+        render(stand(overview('public')), { base: 'http://site', foamtree: file })
+      ).rejects.toThrow('the overview was drawn with the public FoamTree build');
+      await expect(
+        render(stand(overview(null)), { base: 'http://site', foamtree: file })
+      ).rejects.toThrow('the overview was drawn with the unknown FoamTree build');
+    }));
+
+  it('goes on to export an overview drawn with the licensed build', () =>
+    withFile(async (file) => {
+      await expect(
+        render(stand(overview('licensed')), { base: 'http://site', foamtree: file })
+      ).rejects.toThrow('exported');
+    }));
+
+  it('asks nothing of a server without one: the public build is all it has', async () => {
+    await expect(render(stand(overview('public')), { base: 'http://site' })).rejects.toThrow(
+      'exported'
+    );
+  });
+});
+
 describe('a held page (spec 018)', () => {
   // A stand-in page that records how it was moved, waited on and let go of, and
   // stops the render where the page reports its state.

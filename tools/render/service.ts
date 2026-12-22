@@ -48,6 +48,9 @@
  *                       0.5; no limit, no rule (pages.ts, memoryVerdict)
  *   RENDER_OUTSIDE      `allow`: the page's requests to other hosts go to them;
  *                       unset, answered here (outside.ts, spec 018 T018)
+ *   RENDER_FOAMTREE     the server's licensed FoamTree build (foamtree.ts), read
+ *                       if it is there when the service starts; unset or not
+ *                       there, the overview is drawn with the public build
  *
  * An icon's PNG, drawn from the release's SVG (icon.ts):
  *   curl -o icon.png 'http://127.0.0.1:4310/render/icon/R-ICO-012449.png?height=512'
@@ -91,8 +94,9 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
+import { licensedFile } from './foamtree.ts';
 import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
-import type { Format } from './render-core.ts';
+import type { Format, RenderOptions } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
 
 const PORT = Number(process.env['RENDER_PORT'] || 4310);
@@ -149,6 +153,11 @@ const REUSE = process.env['RENDER_REUSE'] !== 'off';
 // The page's requests to other hosts answered here (outside.ts, spec 018 T018),
 // unless `allow`: then they go to their hosts, as a browser's do.
 const OUTSIDE = process.env['RENDER_OUTSIDE'] === 'allow' ? undefined : new Outside(BASE);
+// The server's licensed FoamTree build, when it has one (foamtree.ts). Looked
+// for once, at the start: it keys the overview's figures, so one that appears
+// later is used from the next start.
+const FOAMTREE_SETTING = process.env['RENDER_FOAMTREE'] || undefined;
+const FOAMTREE = licensedFile(FOAMTREE_SETTING);
 // Figures a held page draws before it is replaced, and the share of the
 // container's memory limit past which pages are closed after their figures
 // rather than held (spec 018 T007 and T015, research R4).
@@ -158,6 +167,14 @@ const REUSE_MEMORY = Number(process.env['RENDER_REUSE_MEMORY'] || 0.5);
 // minutes a page that never becomes ready would otherwise hold a browser for.
 const RENDER_TIMEOUT = Number(process.env['RENDER_TIMEOUT'] || 45_000);
 const MAX_QUEUE = Number(process.env['RENDER_QUEUE'] || 8);
+// What every figure is drawn with, from the settings above.
+const renderSettings = {
+  base: BASE,
+  timeout: RENDER_TIMEOUT,
+  ...(FILES ? { files: FILES } : {}),
+  ...(OUTSIDE ? { outside: OUTSIDE } : {}),
+  ...(FOAMTREE ? { foamtree: FOAMTREE } : {}),
+} satisfies RenderOptions;
 /**
  * How much cache to keep, in bytes.
  *
@@ -433,6 +450,9 @@ function cacheKey({
         // site is not served as one drawn from a release's own files, nor the
         // reverse. Only when set, as above.
         ...(FILES ? ['files'] : []),
+        // An overview drawn with the licensed FoamTree has no logo: one drawn
+        // with the public build is not served for it. Only when set, as above.
+        ...(FOAMTREE && !pathway ? ['foamtree'] : []),
       ])
     )
     .digest('hex');
@@ -618,10 +638,7 @@ async function renderCached(params: RenderParams) {
         const { page } = held;
         const started = Date.now();
         const { bytes, state, problems, movable } = await render(page, {
-          base: BASE,
-          timeout: RENDER_TIMEOUT,
-          ...(FILES ? { files: FILES } : {}),
-          ...(OUTSIDE ? { outside: OUTSIDE } : {}),
+          ...renderSettings,
           ...params,
           ...(nav === undefined ? {} : { nav }),
         });
@@ -1019,7 +1036,7 @@ export function isModule(name: string) {
   return /\.(mjs|ts)$/.test(name) && !/\.(spec\.(mjs|ts)|d\.ts)$/.test(name);
 }
 
-export { app, cacheKey };
+export { app, cacheKey, renderSettings };
 
 /**
  * Whether Node was started with this file, whatever it is called: the test
@@ -1054,6 +1071,12 @@ const server = started
       console.log(`render service on http://${HOST}:${PORT}`);
       console.log(`  rendering against ${BASE}`);
       console.log(`  cache ${CACHE} (key ${CACHE_KEY})`);
+      // Said either way, so a server whose overview figures show FoamTree's
+      // logo can tell from its log whether the file was found.
+      if (FOAMTREE) console.log(`  overview drawn with the licensed FoamTree (${FOAMTREE})`);
+      else if (FOAMTREE_SETTING)
+        console.warn(`  no file at RENDER_FOAMTREE (${FOAMTREE_SETTING}): public FoamTree`);
+      else console.log('  overview drawn with the public FoamTree');
       console.log(`  ${CONCURRENCY} concurrent, ${MAX_QUEUE} queued before 503`);
       console.log(
         MAX_CACHE
