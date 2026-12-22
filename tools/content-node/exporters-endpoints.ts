@@ -410,13 +410,14 @@ async function renderFigure(
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
   }
   // The 300 seconds cover the body too: a figure begun and not finished in
-  // them is as late as one not begun.
+  // them is as late as one not begun. One broken off partway (the render
+  // service restarted) is the render service's failure, a 502, not ours.
   let body: Buffer;
   try {
     body = Buffer.from(await response.arrayBuffer());
   } catch (caught) {
     if (isTimeoutError(caught)) return tooLong();
-    throw caught;
+    return javaError(request, 502, SERVICE_FAILED[502], 'The figure service broke off the figure');
   }
   return { status: 200, body, type };
 }
