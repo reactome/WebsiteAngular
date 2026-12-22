@@ -69,6 +69,8 @@ const failing = vi.hoisted(() => ({
   duringRm: null as (() => unknown) | null,
 }));
 const readAt = vi.hoisted(() => new Map<string, number>());
+/** The inodes opened to read without O_NOATIME: reads the kernel may count, as Java's checker would. */
+const readPlainly = vi.hoisted(() => new Set<string>());
 const inode = (stats: { dev: number | bigint; ino: number | bigint }) =>
   `${String(stats.dev)}:${String(stats.ino)}`;
 vi.mock('node:fs/promises', async (importOriginal) => {
@@ -97,6 +99,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       // A token's file is written aside, opened to be made.
       if (failing.writeFile && flags === 'wx') throw fault(failing.writeFile);
       const handle = await real.open(...args);
+      if (typeof flags === 'number' && (flags & constants.O_NOATIME) === 0)
+        readPlainly.add(inode(await handle.stat()));
       const code = failing.utimes;
       const setTimes = handle.utimes.bind(handle);
       handle.utimes = code
@@ -153,6 +157,7 @@ afterEach(() => {
   failing.writeFile = null;
   failing.duringRm = null;
   readAt.clear();
+  readPlainly.clear();
   vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
   chmodSync(scratch, 0o700);
@@ -788,6 +793,8 @@ describe('what counts as a read, for the bound', () => {
 
     await storePsicquic('', 'https://example.org/a');
     expect(lastRead(service)).toBe(LONG_AGO.getTime());
+    // Nor may the kernel count it: the file is read with O_NOATIME.
+    expect(readPlainly.has(inode(statSync(service)))).toBe(false);
     await readToken('PSI-0');
     expect(lastRead(service)).toBeGreaterThan(Date.now() - 60_000);
 
@@ -885,10 +892,12 @@ describe('the bound, as Java’s checker applies it', () => {
   });
 
   it('removes a writer’s file left for an hour, whatever the size', async () => {
-    file(`${hex(1)}.0000.tmp`, 10, 0);
     const old = new Date(NOW - 2 * 3_600_000);
+    // By when it was last changed, not read: the young one read long ago, the old one just now.
+    file(`${hex(1)}.0000.tmp`, 10, 0);
+    setRead(path.join(store, `${hex(1)}.0000.tmp`), old, new Date(NOW));
     file(`${hex(2)}.0000.tmp`, 10, 0);
-    setRead(path.join(store, `${hex(2)}.0000.tmp`), old);
+    setRead(path.join(store, `${hex(2)}.0000.tmp`), new Date(NOW), old);
     expect(await checkStore(store, NOW)).toEqual([`${hex(2)}.0000.tmp`]);
   });
 
