@@ -341,7 +341,7 @@ describe('/exporter/reaction/{identifier}.{ext}', () => {
     expect(drawn).toEqual([]);
   });
 
-  it("passes on the render service's full queue as a 503 with Retry-After, and its failure as a 500", async () => {
+  it("passes on the render service's full queue as a 503 with Retry-After, its timeout as a 504, and its failure as a 500", async () => {
     renderAnswer = {
       status: 503,
       body: '{"error":"renderer saturated"}',
@@ -353,14 +353,20 @@ describe('/exporter/reaction/{identifier}.{ext}', () => {
       '5',
       'no-store',
     ]);
-    renderAnswer = { status: 500, body: '{"error":"nothing drawn for R-HSA-6805479 within 60s"}' };
-    expect((await get(PATH('R-HSA-6805479.png'))).body).toBe(
+    renderAnswer = { status: 504, body: '{"error":"page.goto: Timeout 45000ms exceeded."}' };
+    const late = await get(PATH('R-HSA-6805479.png'));
+    expect([late.status, late.body]).toEqual([
+      504,
       javaError(
         'R-HSA-6805479.png',
-        500,
-        'INTERNAL_SERVER_ERROR',
-        'nothing drawn for R-HSA-6805479 within 60s'
-      )
+        504,
+        'GATEWAY_TIMEOUT',
+        'page.goto: Timeout 45000ms exceeded.'
+      ),
+    ]);
+    renderAnswer = { status: 500, body: '{"error":"the browser crashed"}' };
+    expect((await get(PATH('R-HSA-6805479.png'))).body).toBe(
+      javaError('R-HSA-6805479.png', 500, 'INTERNAL_SERVER_ERROR', 'the browser crashed')
     );
   });
 

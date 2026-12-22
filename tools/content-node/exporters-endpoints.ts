@@ -337,9 +337,11 @@ export const ANALYSIS_REASONS = {
 
 /**
  * Ask the render service for a figure and pass its bytes on, under Java's
- * `type`. Its 503 -- a full queue -- is passed on with its Retry-After; any
- * other failure is a 500 naming it, and a render service that cannot be
- * reached is a 503.
+ * `type`. Its 503 -- a full queue -- is passed on with its Retry-After, as is
+ * a render service that cannot be reached; its 504 -- a figure not drawn in
+ * time -- and no answer within 300 seconds are a 504 (decided 21 Dec 2026,
+ * declared: never the 500 watched as the service's fault); any other failure
+ * is a 500 naming it.
  *
  * A figure the render page could not colour with its analysis `token` (its
  * 500 with one of ANALYSIS_REASONS) is answered for what is wrong, where Java
@@ -361,14 +363,10 @@ async function renderFigure(
     response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
   } catch (caught) {
     const failure = caught as Failure | undefined;
-    const late = failure?.name === 'TimeoutError';
+    if (failure?.name === 'TimeoutError')
+      return javaError(request, 504, SERVICE_FAILED[504], 'The figure took too long to draw');
     return {
-      ...javaError(
-        request,
-        503,
-        'SERVICE_UNAVAILABLE',
-        late ? 'The figure took too long to draw' : 'The figure service cannot be reached'
-      ),
+      ...javaError(request, 503, 'SERVICE_UNAVAILABLE', 'The figure service cannot be reached'),
       // As for a full queue: a reader may try again (the declared differences).
       headers: { 'Retry-After': '5' },
     };
@@ -388,6 +386,13 @@ async function renderFigure(
       .json()
       .then(refusalReason)
       .catch(() => `the figure service answered ${response.status}`);
+    if (response.status === 504)
+      return javaError(
+        request,
+        504,
+        SERVICE_FAILED[504],
+        reason ?? 'The figure took too long to draw'
+      );
     // An empty token is not drawn with (diagramExportRequest), so never the reason.
     const analysis =
       token &&

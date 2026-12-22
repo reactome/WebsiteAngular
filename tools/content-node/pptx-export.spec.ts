@@ -53,8 +53,18 @@ vi.mock('./reaction-layout/answer.ts', () => ({
 }));
 
 const drawn: URL[] = [];
+/** The render service's failure for the next request, or none: a PowerPoint. */
+let failure: { status: number; error: string; headers?: Record<string, string> } | undefined;
 const render = createServer((request, response) => {
   drawn.push(new URL(String(request.url), 'http://render'));
+  if (failure) {
+    response.writeHead(failure.status, {
+      'Content-Type': 'application/json',
+      ...failure.headers,
+    });
+    response.end(JSON.stringify({ error: failure.error }));
+    return;
+  }
   response.writeHead(200, { 'Content-Disposition': 'attachment; filename="x.pptx"' });
   response.end('PPTX');
 });
@@ -78,6 +88,7 @@ afterAll(async () => {
 beforeEach(() => {
   drawn.length = 0;
   laidOut.length = 0;
+  failure = undefined;
 });
 
 function get(path: string) {
@@ -203,5 +214,42 @@ describe('/exporter/reaction/{identifier}.pptx', () => {
   it("is Java's generic 500 for a flag on an id that resolves to no diagram, before the id's own answer", async () => {
     const path = '/ContentService/exporter/reaction/R-HSA-0000.pptx?flg=TP53';
     expect((await get(path)).body).toBe(javaError(path, 500, 'INTERNAL_SERVER_ERROR', UNEXPECTED));
+  });
+});
+
+describe('a PowerPoint the render service could not draw', () => {
+  const PATH = '/ContentService/exporter/diagram/R-HSA-109606.pptx';
+
+  it('is a 503 with Retry-After while the renderer is saturated, never a 500', async () => {
+    failure = { status: 503, error: 'renderer saturated', headers: { 'Retry-After': '5' } };
+    const busy = await get(PATH);
+    expect([busy.status, busy.headers['retry-after'], busy.body]).toEqual([
+      503,
+      '5',
+      javaError(
+        PATH,
+        503,
+        'SERVICE_UNAVAILABLE',
+        'Too many figures are being drawn; try again shortly'
+      ),
+    ]);
+  });
+
+  it('is a 504 when the render ran out of time, naming why', async () => {
+    failure = { status: 504, error: 'page.waitForSelector: Timeout 45000ms exceeded.' };
+    const late = await get(PATH);
+    expect([late.status, late.body]).toEqual([
+      504,
+      javaError(PATH, 504, 'GATEWAY_TIMEOUT', 'page.waitForSelector: Timeout 45000ms exceeded.'),
+    ]);
+  });
+
+  it("keeps the render service's own fault as the 500 naming it", async () => {
+    failure = { status: 500, error: 'the browser crashed' };
+    const broken = await get(PATH);
+    expect([broken.status, broken.body]).toEqual([
+      500,
+      javaError(PATH, 500, 'INTERNAL_SERVER_ERROR', 'the browser crashed'),
+    ]);
   });
 });

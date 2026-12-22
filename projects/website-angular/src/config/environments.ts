@@ -219,8 +219,8 @@ export const SITE_PROFILES: Record<ProfileName, SiteProfile> = {
     analysisSummaryEndpoint: '/analysis-summary',
     chatHandoffEndpoint: '/chat-handoff',
     // Beta's nginx routes /api/ to the DeltaSignal service on this host
-    // (deploy/nginx/common/routes.conf), so the Perturb button's calls are
-    // answered here as they are under the dev server's proxy.
+    // (deploy/nginx/dev.conf), so the Perturb button's calls are answered here
+    // as they are under the dev server's proxy.
     deltaSignal: true,
     host: 'origin',
     originFallback: 'https://beta.reactome.org',

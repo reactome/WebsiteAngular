@@ -4,8 +4,8 @@
 // /data/pathways/low/diagram/identifier/{identifier}/allForms through the
 // service, with a stand-in graph (spec 006 T106): graph-core's queries as
 // written, chosen as its services choose them, their records mapped as SDN
-// maps them and written in the request's view; Neo4j's refusal of the
-// identifier query without a species as Java's 500. The objects here are
+// maps them and written in the request's view; the identifier query without
+// a species found refused before it is asked. The objects here are
 // invented; Java's answers were measured 12 Nov 2026, and /top/{species}'s
 // on 27 Nov 2026 (#953).
 import type { Server } from 'node:http';
@@ -290,17 +290,35 @@ describe('/top/{species}', () => {
 describe('/low/diagram/identifier/{identifier}/allForms', () => {
   const path = (query: string) => `low/diagram/identifier/pten/allForms${query}`;
 
-  for (const query of ['', '?species=', '?species=xx', '?species=9606&species=10090'])
-    it(`answers ${query || 'no species'} with Neo4j's refusal, as Java's 500`, async () => {
+  // Java runs graph-core's query, which names a parameter it never binds, and
+  // answers Neo4j's refusal as its 500 for each (measured 12 Nov 2026): a 400
+  // and a 404, decided 21 Dec 2026 (declared differences, every ported endpoint).
+  for (const [query, state] of [
+    ['', 'not present'],
+    ['?species=', 'present but empty'],
+  ] as const)
+    it(`answers ${query || 'no species'} with the 400 that a species is required, asking nothing`, async () => {
+      const before = asked.length;
       const response = await get(path(query));
-      expect(response.status).toBe(500);
-      expect(await messages(response)).toEqual([
-        "Expected parameter(s): stId; Error code 'Neo.ClientError.Statement.ParameterMissing'; " +
-          'nested exception is org.neo4j.driver.exceptions.ClientException: Expected parameter(s): stId',
+      expect([response.status, await messages(response)]).toEqual([
+        400,
+        [`Required request parameter 'species' for method parameter type String is ${state}`],
       ]);
-      // graph-core's query as written, which names a parameter it never binds.
-      expect(last()[0]).toMatch(/^MATCH \(rd:ReferenceDatabase\)<--\(n\)/);
-      expect(last()[1]).toEqual({ identifier: 'PTEN' });
+      expect(asked.length).toBe(before);
+    });
+
+  for (const [query, species] of [
+    ['?species=xx', 'xx'],
+    ['?species=R-HSA-9793528', 'R-HSA-9793528'],
+    ['?species=9606&species=10090', '9606,10090'],
+  ] as const)
+    it(`answers a species not found, ${query}, with the 404 naming it, not the query`, async () => {
+      const response = await get(path(query));
+      expect([response.status, await messages(response)]).toEqual([
+        404,
+        [`No result for pten in ${species}`],
+      ]);
+      expect(last()[0]).toMatch(/^MATCH \(s:Species/);
     });
 
   it('asks in the species found, the identifier upper-cased in both arms', async () => {
