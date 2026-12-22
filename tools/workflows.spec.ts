@@ -145,10 +145,12 @@ describe('the workflows as YAML', () => {
     expect(unpinned).toEqual([]);
   });
 
-  // main is merged through GitHub's merge queue: it tests main as it will be
-  // with the pull request merged, and lands it only if every required check
-  // passes there. A workflow that checks pull requests but not the queue
-  // leaves its required check waiting, and the queue never lands anything.
+  // GitHub's merge queue is off: pull requests are merged one at a time, each
+  // brought up to date by merging main into it (the constitution). The
+  // merge_group triggers stay so that the queue could be turned on: it would
+  // test main as it will be with the pull request merged, and a workflow that
+  // checks pull requests but not the queue would leave its required check
+  // waiting, and the queue would never land anything.
   it('runs every pull-request workflow in the merge queue too', () => {
     const missing = workflows.filter((name) => {
       const on = mappingOf(workflow(name)['on']);

@@ -40,9 +40,10 @@ export PATH="$SAFE_PATH" LC_ALL=C
 unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
 # Nor what compose reads before a project's .env, which the caller's environment would
 # otherwise override: which .env and compose files, which profiles, and the credentials
-# file content-node is given (search_settings checks the one the .env names), and the day
+# file content-node is given (search_settings checks the one the .env names), the two
+# interactor folders (interactor_settings), and the day
 # the release went live, which compose would take from here over the release's .env.
-unset RELEASE_LIVE CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+unset RELEASE_LIVE CONTENT_NODE_ENV_FILE PSICQUIC_CACHE_DIR CUSTOM_INTERACTORS_DIR COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -821,6 +822,7 @@ step_stage() {
   root_folder "$checkout/." 'the checkout'
   root_file "$checkout/.env" "the checkout's .env"
   search_settings
+  interactor_settings
   read_owners
   root_folder "$releases" RELEASES_DIR
   image_tag="$(manifest_text imageTag)"
@@ -990,6 +992,31 @@ search_settings() {
   if env_file_has SOLR_PASSWORD && ! env_file_has SOLR_USER; then
     fail 'the credentials file has SOLR_PASSWORD but no SOLR_USER: content-node needs both or neither'
   fi
+}
+
+# The two folders content-node's interactor operations write (spec 033,
+# contracts/settings.md), which every deployment routes to it (#1491): PSICQUIC's cache
+# and the custom interactors' token store. compose mounts each only when the serving .env
+# sets it (docker-compose.yml); unset or empty, content-node starts and answers, but every
+# PSICQUIC query goes to the third-party services uncached, and every upload and token
+# read is a 503, which nothing before a visitor would find. Each must be an absolute path
+# (compose takes a bare name for a named volume, and a relative one for a folder of the
+# checkout) to a folder that is there, written plainly: one line, unquoted or quoted, no
+# ${...} and no spaces. One line, as search_settings asks of CONTENT_NODE_ENV_FILE:
+# compose takes the last of several, in forms env_value does not read. The key is
+# named, never its value.
+interactor_settings() {
+  local key why dir lines
+  for key in PSICQUIC_CACHE_DIR CUSTOM_INTERACTORS_DIR; do
+    case "$key" in
+      PSICQUIC_CACHE_DIR) why="content-node's PSICQUIC answers would go uncached" ;;
+      CUSTOM_INTERACTORS_DIR) why='custom interactor uploads and token reads would answer 503' ;;
+    esac
+    lines="$(grep -cE "^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*[=:]" -- "$checkout/.env" 2>/dev/null || true)"
+    dir="$(env_value "$checkout/.env" "$key")"
+    [ "$lines" = 1 ] && [[ $dir == /* ]] && [ -d "$dir" ] ||
+      fail "the serving .env does not set $key, once, to a folder by its absolute path: $why"
+  done
 }
 
 # What switch and rollback need besides stage's settings.
@@ -1340,6 +1367,7 @@ step_switch() {
   verify_release
   switch_settings
   search_settings
+  interactor_settings
   read_files
   # Only a release staged at this commit (stage's record), from its tree.
   staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$state/stage/$release/staged" 2>/dev/null || true)"

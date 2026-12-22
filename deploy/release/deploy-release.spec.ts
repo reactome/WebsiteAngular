@@ -1014,8 +1014,13 @@ describe('check reads the manifest and checks its commit (T009)', () => {
 const checkout = join(scratch, 'checkout');
 const oldTree = join(scratch, 'old-tree');
 // It names the credentials file the settings name (CONTENT_NODE_ENV_FILE), as compose
-// mounts the one the .env names.
-const OLD_ENV = `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\nCONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}\n`;
+// mounts the one the .env names, and the two folders content-node's interactor
+// operations write (spec 033), which every deployment routes to it.
+const psicquicCache = join(scratch, 'psicquic-cache');
+const customInteractors = join(scratch, 'custom-interactors');
+mkdirSync(psicquicCache);
+mkdirSync(customInteractors);
+const OLD_ENV = `REGISTRY=${REGISTRY}\nIMAGE_TAG=${'a'.repeat(40)}\nRELEASE_FILES_DIR=/old/files\nCOMPOSE_PROFILES=graph\nCONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}\nPSICQUIC_CACHE_DIR=${psicquicCache}\nCUSTOM_INTERACTORS_DIR=${customInteractors}\n`;
 mkdirSync(join(oldTree, '.git/hooks'), { recursive: true });
 writeFileSync(join(oldTree, '.git/config'), '[core]\n\thooksPath = /nowhere\n');
 writeFileSync(join(oldTree, '.env'), OLD_ENV);
@@ -1085,6 +1090,8 @@ describe('stage (T019)', () => {
         `RELEASE_FILES_DIR=${releases}/99/files`,
         'COMPOSE_PROFILES=graph',
         `CONTENT_NODE_ENV_FILE=${join(scratch, 'credentials')}`,
+        `PSICQUIC_CACHE_DIR=${psicquicCache}`,
+        `CUSTOM_INTERACTORS_DIR=${customInteractors}`,
         `DIAGRAM_FILES_DIR=${releases}/99/files/diagram`,
         '',
       ].join('\n')
@@ -3568,4 +3575,76 @@ describe("content-node's search (T083)", () => {
       expect(readlinkSync(checkout)).toBe(oldTree);
       expect(readlinkSync(join(serving, 'solr-core'))).toBe(join(serving, 'old/search'));
     });
+});
+
+describe("content-node's interactor folders (review of 22 Dec, A-M1)", () => {
+  afterEach(() => writeFileSync(join(oldTree, '.env'), OLD_ENV));
+  // The serving .env with $key's lines replaced by $line (none when empty).
+  const envWith = (key: string, line: string) =>
+    OLD_ENV.replace(new RegExp(`^${key}=.*\\n`, 'm'), line ? `${line}\n` : '');
+  const NEEDS = {
+    PSICQUIC_CACHE_DIR: "content-node's PSICQUIC answers would go uncached",
+    CUSTOM_INTERACTORS_DIR: 'custom interactor uploads and token reads would answer 503',
+  } as const;
+
+  for (const [key, why] of Object.entries(NEEDS)) {
+    const refused = `the serving .env does not set ${key}, once, to a folder by its absolute path: ${why}`;
+    for (const [how, line] of [
+      ['leaves it out', ''],
+      ['sets it empty', `${key}=`],
+      ['only comments it', `# ${key}=${psicquicCache}`],
+      // compose would take a bare name for a named volume, and a relative path for a
+      // folder of the checkout.
+      ['names a volume', `${key}=psicquic-cache`],
+      ['names a relative path', `${key}=./data`],
+      ['names a folder that is not there', `${key}=${join(scratch, 'no-such-folder')}`],
+      ['names a file', `${key}=${credentials}`],
+      // A folder that is there from where the script runs, which compose would still
+      // take as one of the checkout's.
+      ['names a relative folder that is there', `${key}=deploy`],
+      // compose keeps the last line of any form, here one the check cannot read
+      // (an unset variable, so a named volume), so a key set twice is refused.
+      ['sets it twice', `${key}=${psicquicCache}\n${key}=\${UNSET_FOLDER}`],
+      ['sets it twice, the second in another form', `${key}=${psicquicCache}\n${key} = ./data`],
+    ] as const) {
+      it(`refuses at stage when the serving .env ${how} for ${key}, pulling nothing`, () => {
+        serveOld({ stage: false });
+        writeFileSync(join(oldTree, '.env'), envWith(key, line));
+        settle(STAGE_SETTINGS);
+        publish(manifest(good));
+        unstage();
+        const { status, stdout, calls } = step('stage');
+        expect(status, stdout).toBe(1);
+        expect(stdout).toContain(`stage 99: failed: ${refused}\n`);
+        expect(calls.some((call) => call.startsWith('docker compose'))).toBe(false);
+      });
+    }
+
+    it(`refuses at switch when the serving .env leaves out ${key}, moving nothing`, () => {
+      serveOld();
+      writeFileSync(join(oldTree, '.env'), envWith(key, ''));
+      const { status, stdout, calls } = step('switch');
+      expect(status, stdout).toBe(1);
+      expect(stdout).toContain(`switch 99: failed: ${refused}\n`);
+      nothingMoved();
+      expect(
+        calls.filter((call) =>
+          /^(docker (compose|tag)|next-release|systemctl (?!is-active))/.test(call)
+        )
+      ).toEqual([]);
+    });
+  }
+
+  it('stages and switches with both set to folders, each on one line', () => {
+    serveOld({ stage: false });
+    writeFileSync(join(oldTree, '.env'), OLD_ENV);
+    settle(STAGE_SETTINGS);
+    publish(manifest(good));
+    unstage();
+    const staged = step('stage');
+    expect(staged.status, staged.stdout).toBe(0);
+    settle(SWITCH_SETTINGS);
+    const { status, stdout } = step('switch');
+    expect(status, stdout).toBe(0);
+  });
 });
