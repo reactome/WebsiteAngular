@@ -230,6 +230,13 @@ its own `CONTENT_NODE_ENV_FILE`, on one line (else exit 1): compose mounts conte
 leave the check reading another file than content-node's. `switch` checks the same,
 before anything moves; `rollback` does not, so the way back never depends on it.
 
+The serving `.env` must also set `PSICQUIC_CACHE_DIR` and `CUSTOM_INTERACTORS_DIR`, each
+to an absolute path of a folder that is there (else exit 1, at `stage` and at `switch`,
+naming the key): every deployment routes the interactor operations to content-node
+(spec 033), and compose mounts its two folders only when they are set. Unset, every
+PSICQUIC query goes to the third-party services uncached, and every custom interactor
+upload and token read answers 503. `rollback` does not check them.
+
 1. **The tree.** A worktree at the commit, made by git in the script's own repository in
    the state folder (`<state folder>/trees/<commit>`), never with the checkout's `.git`:
    another account may be able to write that, and git run as root there takes its

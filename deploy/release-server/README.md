@@ -608,8 +608,10 @@ before it, the PSICQUIC queries run without their cache and old overlay links fa
    An event's SBML, SBGN, BioPAX and PDF download from its page, and §3's checks.
 3. Undeploy the ContentService webapp from Tomcat only (the AnalysisService stays), and
    lower Tomcat's heap to what the AnalysisService needs (§5). Keep the webapp's file
-   for one release. Going back is redeploying it and a commit whose catch-all is
-   Java's again (the commented lines above it in `routes-core.conf`): removing one route
-   alone no longer gives it to Java, since the catch-all takes it to node.
+   for one release. Going back is redeploying it and giving the catch-all to Java
+   again by hand, in the server's own copy of `routes-core.conf` (the commented lines
+   above it there), never in a commit: `deploy/nginx/routes.spec.ts` (T027) refuses any
+   `/ContentService/` location that goes to Tomcat, so such a commit fails CI. Removing
+   one route alone no longer gives it to Java, since the catch-all takes it to node.
 
 Production routes the same since spec 033 T027.

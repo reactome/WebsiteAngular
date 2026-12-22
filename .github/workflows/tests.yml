@@ -11,16 +11,18 @@ on:
   # The library-update workflow opens its pull request with a token that starts
   # no workflows, and dispatches this one on the branch instead.
   workflow_dispatch:
-  # The merge queue: main as it will be with the pull request (and those ahead
-  # of it) merged, tested once before it lands, so no branch has to be brought
-  # up to date and run again by hand.
+  # GitHub's merge queue, which is off: pull requests are merged one at a
+  # time, each brought up to date by merging main into it (the constitution).
+  # The trigger stays so that the queue could be turned on without its
+  # required checks waiting for a run that never starts.
   merge_group:
 
 # A pull request's new push (or its update from main) makes its running checks
 # moot: they stop, and the new head's run takes their place. Only a pull
-# request's. Every other run (main's, the merge queue's, a dispatch) is a group
-# of its own: a shared group keeps one run waiting and cancels it when another
-# arrives, and a main commit whose run was cancelled never gets its images.
+# request's. Every other run (main's, a dispatch, the merge queue's if it is
+# turned on) is a group of its own: a shared group keeps one run waiting and
+# cancels it when another arrives, and a main commit whose run was cancelled
+# never gets its images.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('tests-pr-{0}', github.event.pull_request.number) || format('tests-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -118,8 +120,8 @@ jobs:
       # per-module baselines, so a rise could hide inside the move (spec 014):
       # each baseline's total is held to the base branch's.
       - name: Check the ratchets' totals have not risen
-        # A dispatched run (the library-update branch's) and the merge queue's
-        # are held to main.
+        # A dispatched run (the library-update branch's), and the merge queue's
+        # were it turned on, are held to main.
         if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || github.event_name == 'merge_group'
         env:
           BASE_REF: ${{ github.base_ref || 'main' }}

@@ -1050,6 +1050,19 @@ for env in dev release production candidate; do
     fi
   fi
   if [ "$env" = candidate ]; then
+    # The candidate includes the server's site-local/production/*.conf, as
+    # production.conf does: with every documented example in place, so an
+    # example that loads on production but not here fails before a server
+    # copies it.
+    if docker run --rm --network host "${mounts[@]}" \
+      -v "$PWD/deploy/nginx/site-local-examples:/etc/nginx/site-local:ro" \
+      --entrypoint nginx "$image" -t 2>"$work/out"; then
+      echo "ok   $env with the site-local examples"
+    else
+      echo "FAIL $env with the site-local examples"
+      sed 's/^/     /' "$work/out"
+      status=1
+    fi
     if candidate_automation "$image" "${mounts[@]}" >"$work/out" 2>&1; then
       echo "ok   $env: automation refused, but for ReactomeGSA's four analysis calls and MCP"
     else

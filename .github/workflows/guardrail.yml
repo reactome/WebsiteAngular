@@ -7,8 +7,10 @@ on:
   # branch from the ref and checks against main: a cms/* branch is held to the
   # same rules either way, and a dispatch cannot be used to skip them.
   workflow_dispatch:
-  # The merge queue requires its checks too. There the branch is the queue's
-  # own (gh-readonly-queue/main/…), never cms/*, so the check passes: the pull
+  # GitHub's merge queue is off (one pull request at a time, brought up to
+  # date by merging main: the constitution); the trigger stays so that it
+  # could be turned on. There the branch would be the queue's own
+  # (gh-readonly-queue/main/…), never cms/*, so the check passes: the pull
   # request had to pass it on its own branch to join the queue.
   merge_group:
 

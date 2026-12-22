@@ -821,6 +821,7 @@ step_stage() {
   root_folder "$checkout/." 'the checkout'
   root_file "$checkout/.env" "the checkout's .env"
   search_settings
+  interactor_settings
   read_owners
   root_folder "$releases" RELEASES_DIR
   image_tag="$(manifest_text imageTag)"
@@ -990,6 +991,26 @@ search_settings() {
   if env_file_has SOLR_PASSWORD && ! env_file_has SOLR_USER; then
     fail 'the credentials file has SOLR_PASSWORD but no SOLR_USER: content-node needs both or neither'
   fi
+}
+
+# The two folders content-node's interactor operations write (spec 033,
+# contracts/settings.md), which every deployment routes to it (#1491): PSICQUIC's cache
+# and the custom interactors' token store. compose mounts each only when the serving .env
+# sets it (docker-compose.yml); unset or empty, content-node starts and answers, but every
+# PSICQUIC query goes to the third-party services uncached, and every upload and token
+# read is a 503, which nothing before a visitor would find. Each must be an absolute path
+# (compose takes a bare name for a named volume, and a relative one for a folder of the
+# checkout) to a folder that is there. The key is named, never its value.
+interactor_settings() {
+  local key why dir
+  for key in PSICQUIC_CACHE_DIR CUSTOM_INTERACTORS_DIR; do
+    case "$key" in
+      PSICQUIC_CACHE_DIR) why="content-node's PSICQUIC answers would go uncached" ;;
+      CUSTOM_INTERACTORS_DIR) why='custom interactor uploads and token reads would answer 503' ;;
+    esac
+    dir="$(env_value "$checkout/.env" "$key")"
+    [[ $dir == /* ]] && [ -d "$dir" ] || fail "the serving .env does not set $key to a folder: $why"
+  done
 }
 
 # What switch and rollback need besides stage's settings.
@@ -1340,6 +1361,7 @@ step_switch() {
   verify_release
   switch_settings
   search_settings
+  interactor_settings
   read_files
   # Only a release staged at this commit (stage's record), from its tree.
   staged_commit="$(sed -nE 's/^commit=([0-9a-f]{40})$/\1/p' -- "$state/stage/$release/staged" 2>/dev/null || true)"
