@@ -20,6 +20,20 @@ import {
   type SbgnLayouts,
 } from './exporters-endpoints.ts';
 import type { Answer, Request } from './endpoint.ts';
+import type * as SbgnExporter from 'sbgn-exporter';
+
+/** When on, the library fails in its own code, as a bug in it would: no refusal. */
+const libraryFault = vi.hoisted(() => ({ on: false }));
+vi.mock('sbgn-exporter', async (original) => {
+  const real = await original<typeof SbgnExporter>();
+  return {
+    ...real,
+    toSbgn: (layout: Parameters<typeof real.toSbgn>[0]) => {
+      if (libraryFault.on) throw new TypeError("Cannot read properties of undefined (reading 'x')");
+      return real.toSbgn(layout);
+    },
+  };
+});
 
 /** A small diagram, as a release's diagram file holds one. */
 const DIAGRAM = {
@@ -146,31 +160,83 @@ describe('an event’s SBGN', () => {
     ]);
   });
 
-  it('answers a missing diagram file as Java’s converter does: its 500, the download named', async () => {
-    const a = await answer('R-HSA-4.sbgn');
+  // The release's layout data failing node, where Java's converter would throw or
+  // write an invalid file: an upstream failure, so a 502 with the reason, never the
+  // 500 the team watches as the service's own fault (declared differences, SBGN).
+  const quietly = async (run: () => Promise<Answer>): Promise<[Answer, string]> => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      return [await run(), String(logged.mock.calls[0]?.[0])];
+    } finally {
+      logged.mockRestore();
+    }
+  };
+
+  it('answers a missing diagram file as a 502 naming it, and logs it', async () => {
+    const [a, log] = await quietly(() => answer('R-HSA-4.sbgn'));
+    expect(envelope(a)).toEqual([502, 'BAD_GATEWAY', ['No diagram file for R-HSA-4']]);
+    expect(a.headers).toBeUndefined();
+    expect(log).toBe('SBGN for R-HSA-4: no diagram file for R-HSA-4');
+  });
+
+  it('answers a diagram file that is not JSON as a 502, the reason logged', async () => {
+    const broken: SbgnLayouts = { ...layouts(files), diagramFile: async () => '{"nodes": [' };
+    const [a, log] = await quietly(() => sbgnAnswer(request('R-HSA-1.sbgn'), find, broken));
+    expect(envelope(a)).toEqual([502, 'BAD_GATEWAY', ['The diagram file R-HSA-1 is not JSON']]);
+    expect(log).toMatch(/^SBGN for R-HSA-1: R-HSA-1 diagram file is not JSON/);
+  });
+
+  it('answers a layout sbgn-exporter refuses as a 502 with its reason', async () => {
+    // a connector naming an edge the diagram does not have (Java's NullPointerException)
+    const node = DIAGRAM.nodes[0];
+    const refused = {
+      ...DIAGRAM,
+      nodes: [{ ...node, connectors: [{ ...node?.connectors[0], edgeId: 9 }] }],
+    };
+    const bad: SbgnLayouts = {
+      ...layouts(files),
+      diagramFile: async () => JSON.stringify(refused),
+    };
+    const [a, log] = await quietly(() => sbgnAnswer(request('R-HSA-1.sbgn'), find, bad));
+    const reason =
+      'Diagram layout, node 2 (reactomeId 20): its INPUT names edge 9, which the diagram does not have';
+    expect(envelope(a)).toEqual([502, 'BAD_GATEWAY', [reason]]);
+    expect(a.headers).toBeUndefined();
+    expect(log).toBe(`SBGN for R-HSA-1: ${reason}`);
+  });
+
+  it('keeps a reaction layout the library refuses as the service’s 500: the layout is node’s', async () => {
+    // A reaction's layout is node's own reaction-layout answer, not release
+    // data: refused, it is node's fault and the team's 500s must show it.
+    const node = DIAGRAM.nodes[0];
+    const bad: SbgnLayouts = {
+      ...layouts(files),
+      reactionLayout: async () => ({
+        ...DIAGRAM,
+        stableId: 'R-HSA-5',
+        nodes: [{ ...node, connectors: [{ ...node?.connectors[0], edgeId: 9 }] }],
+      }),
+    };
+    const [a] = await quietly(() => sbgnAnswer(request('R-HSA-5.sbgn'), find, bad));
     expect(envelope(a)).toEqual([
       500,
       'INTERNAL_SERVER_ERROR',
       ['Something unexpected happened and the error has been reported.'],
     ]);
-    expect(a.headers).toEqual({ 'Content-Disposition': 'attachment; filename="R-HSA-4.sbgn"' });
   });
 
-  it('answers a diagram file that is not JSON as a missing one: its 500, the download named', async () => {
-    // A truncated file threw out of the handler: the bare 500, without the
-    // download's name or the reason logged (review of 20 Nov).
-    const broken: SbgnLayouts = { ...layouts(files), diagramFile: async () => '{"nodes": [' };
-    const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
-    try {
-      const a = await sbgnAnswer(request('R-HSA-1.sbgn'), find, broken);
-      expect(envelope(a)[0]).toBe(500);
-      expect(a.headers).toEqual({ 'Content-Disposition': 'attachment; filename="R-HSA-1.sbgn"' });
-      expect(String(logged.mock.calls[0]?.[0])).toMatch(
-        /^SBGN for R-HSA-1: R-HSA-1 diagram file is not JSON/
-      );
-    } finally {
-      logged.mockRestore();
-    }
+  it('keeps a fault of the library itself, not a refusal, as the service’s 500', async () => {
+    libraryFault.on = true;
+    const [a, log] = await quietly(() => answer('R-HSA-1.sbgn')).finally(() => {
+      libraryFault.on = false;
+    });
+    expect(log).toMatch(/^SBGN for R-HSA-1: Cannot read properties/);
+    expect(envelope(a)).toEqual([
+      500,
+      'INTERNAL_SERVER_ERROR',
+      ['Something unexpected happened and the error has been reported.'],
+    ]);
+    expect(a.headers).toEqual({ 'Content-Disposition': 'attachment; filename="R-HSA-1.sbgn"' });
   });
 
   it('is a 503 for a pathway when no diagram folder is set, never another implementation', async () => {
