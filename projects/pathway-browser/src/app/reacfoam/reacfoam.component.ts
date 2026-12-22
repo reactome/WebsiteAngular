@@ -158,8 +158,11 @@ export class ReacfoamComponent implements OnDestroy {
             this.state.select.set(event.group.stId);
             this.state.path.set(event.group.path);
           } else {
-            const exposed = this.foamTree().get('exposure').groups.at(0);
-            const parent = this.foamTree().get('hierarchy', exposed)?.parent;
+            // Only FoamTree calls this, so it is made.
+            const foamTree = this.foamTree();
+            if (!foamTree) return;
+            const exposed = foamTree.get('exposure').groups.at(0);
+            const parent = foamTree.get('hierarchy', exposed)?.parent;
             this.state.select.set(parent?.stId || null);
             this.state.path.set(parent?.path || []);
           }
@@ -173,17 +176,42 @@ export class ReacfoamComponent implements OnDestroy {
       }) as FoamTree.InitialOptions<PathwayGroup>
   );
 
+  /**
+   * Whether the map's element has had a size. FoamTree refuses an element of
+   * none ("element has zero dimensions"), and on a phone the results' list
+   * fills the screen and leaves the overview none: an overview made then
+   * threw from every effect that reads it, and the throws stopped the page's
+   * change detection, so the List / Overview switch and the rest of the
+   * details panel no longer changed on screen.
+   */
+  // Every set notifies (`equal` never true), so a size seen again after the
+  // map could not be made makes it again.
+  private readonly sized = signal(false, { equal: () => false });
+
   /** The FoamTree made for this component, once it is made: disposed with it. */
   private made: FoamTree<PathwayGroup> | undefined;
+  /** The map, made once its element has a size (see `sized`); until then none. */
   readonly foamTree = computed(() => {
+    if (!this.sized()) return undefined;
+    // Measured again here: the element can lose its size between the
+    // observer's report and this read (the list filling the screen). A map
+    // that cannot be made is none, never a thrown error, which every effect
+    // reading it would throw again and so stop the page's change detection.
+    const element = this.container().nativeElement;
+    if (element.clientWidth === 0 || element.clientHeight === 0) return undefined;
     const Made = this.build().FoamTree;
-    return (this.made = new Made<PathwayGroup>(this.options()));
+    try {
+      return (this.made = new Made<PathwayGroup>(this.options()));
+    } catch (error) {
+      console.error('FoamTree could not be made', error);
+      return undefined;
+    }
   });
   readonly select = linkedSignal(() => this.state.select());
   readonly selectedId = computed(() => this.reacfoam.buildId(this.select(), this.state.path()));
   readonly correctedSelectedId = computed(() => {
     if (!this.state.select()) return null;
-    if (this.foamTree().get('hierarchy', this.selectedId())) return this.selectedId();
+    if (this.foamTree()?.get('hierarchy', this.selectedId())) return this.selectedId();
     const selected = this.select();
     return selected === null ? undefined : this.reacfoam.idToStId()?.get(selected);
   });
@@ -196,37 +224,47 @@ export class ReacfoamComponent implements OnDestroy {
    */
   upALevel(): void {
     const selected = this.correctedSelectedId();
-    if (!selected) return;
-    const parent = this.foamTree().get('hierarchy', selected)?.parent;
+    const foamTree = this.foamTree();
+    if (!selected || !foamTree) return;
+    const parent = foamTree.get('hierarchy', selected)?.parent;
     this.state.select.set(parent?.stId || null);
     this.state.path.set(parent?.path || []);
   }
 
   readonly relaxing = signal(false);
 
-  sizeObserver = new ResizeObserver(
-    throttle(50, () => {
-      setTimeout(() => {
-        // Avoid white flickering
-        this.foamTree().set('exposeDuration', 0); // Make removal of exposure instant
-        void this.foamTree()
-          .expose({
-            groups: undefined,
-            keepPrevious: false,
-          })
-          .then(() => {
-            this.foamTree().resize();
-            if (this.correctedSelectedId()) {
-              void this.foamTree().expose({
-                groups: this.correctedSelectedId(),
-                keepPrevious: false,
-              });
-            }
-            this.foamTree().set('exposeDuration', EXPOSE_DURATION); // Put back initial exposure time
-          });
-      });
-    })
-  );
+  private readonly resized = throttle(50, () => {
+    setTimeout(() => {
+      const foamTree = this.foamTree();
+      if (!foamTree) return;
+      // Avoid white flickering
+      foamTree.set('exposeDuration', 0); // Make removal of exposure instant
+      void foamTree
+        .expose({
+          groups: undefined,
+          keepPrevious: false,
+        })
+        .then(() => {
+          foamTree.resize();
+          if (this.correctedSelectedId()) {
+            void foamTree.expose({
+              groups: this.correctedSelectedId(),
+              keepPrevious: false,
+            });
+          }
+          foamTree.set('exposeDuration', EXPOSE_DURATION); // Put back initial exposure time
+        });
+    });
+  });
+
+  sizeObserver = new ResizeObserver(() => {
+    // As FoamTree measures it.
+    const element = this.container().nativeElement;
+    const hasSize = element.clientWidth > 0 && element.clientHeight > 0;
+    // Before the map is made, each report decides afresh; once made, it stays.
+    if (!this.made) this.sized.set(hasSize);
+    this.resized();
+  });
 
   readonly cleanFlagIdentifiers = computed(
     () => new Set(this.data.flagIdentifiers().filter((id) => id.startsWith('R-')))
@@ -248,7 +286,7 @@ export class ReacfoamComponent implements OnDestroy {
    */
   showsCurrentData(): boolean {
     if (this.reacfoam.eventsHierarchyData.isLoading()) return false;
-    const shown: unknown = untracked(this.foamTree).get('dataObject');
+    const shown: unknown = untracked(this.foamTree)?.get('dataObject');
     const groups = (shown as { groups?: unknown } | undefined)?.groups;
     return !!groups && groups === this.reacfoam.data();
   }
@@ -258,11 +296,13 @@ export class ReacfoamComponent implements OnDestroy {
 
   constructor() {
     effect(() => {
-      // Initialise
+      // Initialise, once the map is made
+      const foamTree = this.foamTree();
+      if (!foamTree) return;
       this.reacfoam.data(); // Set data whenever it is updated
       // if (!untracked(this.relaxing)) // Avoid errors happening when setting data while relaxing
       // None while the tree loads: FoamTree reads an empty list as it read none.
-      this.foamTree().set('dataObject', { groups: this.reacfoam.data() ?? [] });
+      foamTree.set('dataObject', { groups: this.reacfoam.data() ?? [] });
       untracked(() =>
         this.download.figureState(
           this,
@@ -273,7 +313,7 @@ export class ReacfoamComponent implements OnDestroy {
 
       if (untracked(this.correctedSelectedId)) {
         // Initial select
-        this.foamTree().select({
+        foamTree.select({
           groups: untracked(this.correctedSelectedId),
           keepPrevious: false,
         }); // Preselect the group before relaxation happens to have the selection indicator during relaxation
@@ -284,7 +324,7 @@ export class ReacfoamComponent implements OnDestroy {
       const data = this.reacfoam.data();
       if (data) {
         this.setFlag(data);
-        this.foamTree().redraw();
+        this.foamTree()?.redraw();
       }
     });
     // Select parent pathway of reaction if a reaction is selected
@@ -315,16 +355,20 @@ export class ReacfoamComponent implements OnDestroy {
       // Update colors upon analysis column switching
       this.analysis.sampleIndex(); // Update colors on expression column shifting
       this.analysis.palette(); // Update colors on palette shifting
-      this.foamTree().redraw();
+      this.foamTree()?.redraw();
     });
     effect(() => {
       // Upon selection (UI or URL), expos & select group
-      this.foamTree().select({ groups: this.correctedSelectedId(), keepPrevious: false });
-      void this.foamTree().expose({ groups: this.correctedSelectedId(), keepPrevious: false }); // Trigger on select update
+      const foamTree = this.foamTree();
+      if (!foamTree) return;
+      foamTree.select({ groups: this.correctedSelectedId(), keepPrevious: false });
+      void foamTree.expose({ groups: this.correctedSelectedId(), keepPrevious: false }); // Trigger on select update
     });
 
     effect(() => {
-      this.foamTree().set({
+      const foamTree = this.foamTree();
+      if (!foamTree) return;
+      foamTree.set({
         groupStrokePlainLightnessShift: this.dark.isDark() ? 70 : -70,
         groupStrokePlainSaturationShift: 0,
         groupColorDecorator: (_options, props, values) => {
@@ -437,7 +481,7 @@ export class ReacfoamComponent implements OnDestroy {
         // that affordable on a hierarchy this size.
         groupContentDecoratorTriggering: 'onSurfaceDirty',
       });
-      this.foamTree().redraw();
+      foamTree.redraw();
       this.currentSample = this.state.sample() || undefined;
     });
 
@@ -512,13 +556,13 @@ export class ReacfoamComponent implements OnDestroy {
     const foamTree = () => untracked(this.foamTree);
     return listenForTouchGestures(element, {
       pinchStart: (centre) =>
-        foamTree().trigger('transformstart', { ...at(centre, 1), touches: 2 }),
+        foamTree()?.trigger('transformstart', { ...at(centre, 1), touches: 2 }),
       pinch: (scale, centre) =>
-        foamTree().trigger('transform', { ...at(centre, scale), touches: 2 }),
-      pinchEnd: () => foamTree().trigger('transformend', { ...last, touches: 2 }),
-      dragStart: (from) => foamTree().trigger('dragstart', at(from)),
-      drag: (to) => foamTree().trigger('drag', at(to)),
-      dragEnd: () => foamTree().trigger('dragend', last),
+        foamTree()?.trigger('transform', { ...at(centre, scale), touches: 2 }),
+      pinchEnd: () => foamTree()?.trigger('transformend', { ...last, touches: 2 }),
+      dragStart: (from) => foamTree()?.trigger('dragstart', at(from)),
+      drag: (to) => foamTree()?.trigger('drag', at(to)),
+      dragEnd: () => foamTree()?.trigger('dragend', last),
     });
   }
 
@@ -527,11 +571,14 @@ export class ReacfoamComponent implements OnDestroy {
    * reset, which leaves the selection as it is.
    */
   fitScreen() {
-    this.foamTree().reset();
+    this.foamTree()?.reset();
   }
 
   exportRaster(format: DownloadFormat, params: FoamTree.ImageFormat) {
-    return this.download.export(this.foamTree().get('imageData', params), format, 'reacfoam');
+    const foamTree = this.foamTree();
+    // None until the map has a size: it is drawn before it can be saved.
+    if (!foamTree) throw new Error('The pathway map has not been drawn yet.');
+    return this.download.export(foamTree.get('imageData', params), format, 'reacfoam');
   }
 }
 

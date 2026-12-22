@@ -254,6 +254,9 @@ for (const { name, use } of PHONES) {
       await expect
         .poll(async () => (await overview(page).boundingBox())?.height ?? 0)
         .toBeGreaterThan(150);
+      // And drawn: the overview was made while the list left it no height,
+      // which FoamTree refuses, so it stayed blank.
+      await expect(overview(page).locator('.container canvas').first()).toBeVisible();
 
       await tab(page).getByRole('radio', { name: 'List' }).tap();
       await expect.poll(() => panelShare(page)).toBeGreaterThan(0.95);

@@ -7,7 +7,7 @@ import type { RenderRefusal } from '../../projects/contract/render.ts';
 import { get as httpGet, type IncomingMessage } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { toSbgn, SBGN_MEDIA_TYPE } from 'sbgn-exporter';
+import { SbgnLayoutError, toSbgn, SBGN_MEDIA_TYPE } from 'sbgn-exporter';
 import { reactionAnswer } from './reaction-layout/answer.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { read } from './graph.ts';
@@ -626,12 +626,16 @@ const SBGN_LAYOUTS: SbgnLayouts = {
  * named by the event's stable id. Never another implementation's: no file
  * folder set, a pathway's is a 503.
  *
- * A diagram file missing is Java's 500 for it: ExportManager.getDiagram
- * returns null, SbgnConverter's constructor throws a NullPointerException,
- * and GlobalExceptionHandler answers its own message for one, after the
- * download's name was set (read from Java's code, T018: provoking it live
- * would mail Java's error report). A layout the library refuses is the same
- * unexpected 500: Java's converter would throw.
+ * The release's layout data failing it -- a pathway's diagram file missing
+ * or not JSON, or its layout refused by sbgn-exporter (SbgnLayoutError,
+ * naming why) -- is an upstream failure: a 502 with the reason, logged, without the
+ * download's name. Java answers its 500 for a missing file (a
+ * NullPointerException in SbgnConverter) and would throw or write an invalid
+ * file for a refused layout; the service's 500s are watched as its own
+ * faults (declared differences, SBGN). Any other failure of the library is
+ * such a fault, and so is a reaction's layout refused: that layout is node's
+ * own (reaction-layout), not the release's. Java's unexpected 500, after the
+ * download's name was set, as Java's handler answers it.
  */
 export async function sbgnAnswer(
   request: Request,
@@ -652,25 +656,26 @@ export async function sbgnAnswer(
       `The identifier '${name.identifier}' does not correspond to a pathway or reaction`
     );
   const download = { 'Content-Disposition': `attachment; filename="${event.stId}.sbgn"` };
-  const failed = (): Answer => ({ ...unexpectedFailure(request), headers: download });
+  const upstream = (logged: string, answered: string): Answer => {
+    console.error(`SBGN for ${event.stId}: ${logged}`);
+    return javaError(request, 502, SERVICE_FAILED[502], answered);
+  };
   let layout: unknown;
   if (event.isPathway) {
     const diagramStId = await layouts.diagramOf(event.stId);
     const text = diagramStId === undefined ? null : await layouts.diagramFile(diagramStId);
     if (text === undefined)
       return javaError(request, 503, 'SERVICE_UNAVAILABLE', 'The diagram files are not configured');
-    if (text === null) {
-      console.error(`SBGN for ${event.stId}: no diagram file for ${diagramStId ?? 'it'}`);
-      return failed();
-    }
+    const file = diagramStId ?? event.stId;
+    if (text === null)
+      return upstream(`no diagram file for ${file}`, `No diagram file for ${file}`);
     try {
       layout = JSON.parse(text);
     } catch (error) {
-      // As a missing file is: the download's name and the reason logged.
-      console.error(
-        `SBGN for ${event.stId}: ${diagramStId ?? 'its'} diagram file is not JSON: ${String(error)}`
+      return upstream(
+        `${file} diagram file is not JSON: ${String(error)}`,
+        `The diagram file ${file} is not JSON`
       );
-      return failed();
     }
   } else {
     // The reaction layout's answer is written as Java's NON_EMPTY mapper
@@ -693,8 +698,13 @@ export async function sbgnAnswer(
       headers: download,
     };
   } catch (failure) {
+    // A pathway's layout is the release's diagram file: one the library
+    // refuses is the release's data, the 502. A reaction's is node's own
+    // (reaction-layout), so a refusal there is node's fault, the 500 below.
+    if (failure instanceof SbgnLayoutError && event.isPathway)
+      return upstream(failure.message, failure.message);
     console.error(`SBGN for ${event.stId}: ${(failure as Error).message}`);
-    return failed();
+    return { ...unexpectedFailure(request), headers: download };
   }
 }
 
