@@ -166,5 +166,5 @@ export function startsAnswer({
   askingFor: string | null;
 }): boolean {
   const asked = query.trim();
-  return available && requested !== null && requested.query === asked && askingFor !== asked;
+  return available && requested?.query === asked && askingFor !== asked;
 }

@@ -345,16 +345,16 @@ async function searchFor(
     };
     mapping = await facetsFor();
   }
-  if (mapping !== null && mapping.totalNumFount === 0) {
+  if (mapping?.totalNumFount === 0) {
     query.deleted = true;
     mapping = await facetsFor();
   }
-  if (mapping !== null && mapping.totalNumFount === 0) {
+  if (mapping?.totalNumFount === 0) {
     query.deleted = false;
     query.parserType = 'DISMAX';
     mapping = await facetsFor();
   }
-  if (mapping !== null && mapping.totalNumFount === 0) {
+  if (mapping?.totalNumFount === 0) {
     query.scope = 'BOTH';
     mapping = await facetsFor();
   }
