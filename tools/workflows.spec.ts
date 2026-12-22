@@ -144,6 +144,51 @@ describe('the workflows as YAML', () => {
     });
     expect(unpinned).toEqual([]);
   });
+
+  // main is merged through GitHub's merge queue: it tests main as it will be
+  // with the pull request merged, and lands it only if every required check
+  // passes there. A workflow that checks pull requests but not the queue
+  // leaves its required check waiting, and the queue never lands anything.
+  it('runs every pull-request workflow in the merge queue too', () => {
+    const missing = workflows.filter((name) => {
+      const on = mappingOf(workflow(name)['on']);
+      return 'pull_request' in on && !('merge_group' in on);
+    });
+    expect(missing).toEqual([]);
+  });
+
+  // A new push to a pull request makes its running checks moot, and they stop.
+  // Every other run is a group of its own: a shared group keeps only one run
+  // waiting and cancels it when the next arrives, and a main commit whose
+  // Tests run was cancelled never gets its images.
+  it('groups only pull-request Tests runs, and cancels only theirs', () => {
+    const settings = mappingOf(workflow('tests.yml')['concurrency']);
+    const group = textOf(settings['group']);
+    // The expression's two branches, read as they evaluate.
+    const pr =
+      /github\.event_name == 'pull_request' && format\('([^']*)', github\.event\.pull_request\.number\)/.exec(
+        group
+      );
+    const other = /\|\| format\('([^']*)', github\.run_id\) \}\}$/.exec(group);
+    expect(pr?.[1]).toBe('tests-pr-{0}');
+    expect(other?.[1]).toBe('tests-run-{0}');
+    expect(settings['cancel-in-progress']).toBe("${{ github.event_name == 'pull_request' }}");
+  });
+
+  // A step held to pull requests is skipped in the queue, and a skipped step
+  // passes: every condition naming pull_request names merge_group too.
+  it('skips nothing in the merge queue that a pull request runs', () => {
+    const conditions = workflows.flatMap((name) =>
+      Object.values(mappingOf(workflow(name)['jobs'])).flatMap((node) => {
+        const job = mappingOf(node);
+        return [job, ...stepsOf(job)]
+          .map((each) => textOf(each['if']))
+          .filter((condition) => /event_name == 'pull_request'/.test(condition))
+          .map((condition) => `${name}: ${condition}`);
+      })
+    );
+    expect(conditions.filter((each) => !/event_name == 'merge_group'/.test(each))).toEqual([]);
+  });
 });
 
 // Tests runs on pull requests too, forks included, and workflow_run's branch

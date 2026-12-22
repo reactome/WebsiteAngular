@@ -3,8 +3,8 @@
  * OpenAPI document generated from the shared contract, with each operation,
  * its parameters and its errors as Java documents them
  * (tools/contract/generate.ts). The site's API page reads it. Java's own,
- * /ContentService/v3/api-docs, is still Java's: this is at a URL of its own,
- * so nothing Java answers changes. Read once, on the first request; the file
+ * /ContentService/v3/api-docs, is no longer routed (spec 033 T027): no
+ * /ContentService/ path reaches Java. Read once, on the first request; the file
  * is in the image beside the service (deploy/content-node/Dockerfile).
  */
 import { readFileSync } from 'node:fs';

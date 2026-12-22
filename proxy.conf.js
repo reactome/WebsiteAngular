@@ -31,7 +31,7 @@ const localService = (context) => [context, { target: backend, secure, changeOri
  * Opened directly, `/ContentService/` reached Tomcat's legacy Swagger page,
  * wrapped in a copy of the old reactome.org header whose menu leads to pages
  * this site does not have. The site's own page shows the same spec (read from
- * `v3/api-docs`, which is still the service's) under the site header. Only the
+ * node's `openapi.json`) under the site header. Only the
  * roots: every path beneath them is the API itself and stays proxied.
  *
  * `bypass` is the dev server's (Vite) hook: returning a path serves the app

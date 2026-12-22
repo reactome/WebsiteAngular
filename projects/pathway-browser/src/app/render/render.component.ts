@@ -559,6 +559,7 @@ export class RenderComponent {
       // T012).
       if (!reacfoam.showsCurrentData()) return null;
       const tree = untracked(reacfoam.foamTree);
+      if (!tree) return null;
       const dataObject = tree.get('dataObject');
       const geometry = dataObject ? tree.get('geometry', dataObject) : undefined;
       const groups = dataObject?.groups ?? [];
@@ -1845,8 +1846,8 @@ export class RenderComponent {
     const reacfoam = this.reacfoam();
     if (reacfoam) {
       const tree = untracked(reacfoam.foamTree);
-      const dataObject = tree.get('dataObject');
-      const geometry = dataObject ? tree.get('geometry', dataObject) : undefined;
+      const dataObject = tree?.get('dataObject');
+      const geometry = dataObject ? tree?.get('geometry', dataObject) : undefined;
       if (geometry?.boxWidth && geometry.boxHeight) {
         return { width: geometry.boxWidth, height: geometry.boxHeight };
       }
@@ -1908,9 +1909,9 @@ export class RenderComponent {
     // its own image -- as the page's own download does (ReacfoamComponent's
     // exportRaster). Without this, a .png or .jpeg of a species overview was a
     // 500, though its .svg worked.
-    const reacfoam = this.reacfoam();
-    if (reacfoam) {
-      return untracked(reacfoam.foamTree).get('imageData', {
+    const tree = untracked(() => this.reacfoam()?.foamTree());
+    if (tree) {
+      return tree.get('imageData', {
         format: jpeg ? 'image/jpeg' : 'image/png',
         pixelRatio: scale,
         ...(jpeg ? { quality: 0.9, backgroundColor: '#ffffff' } : {}),

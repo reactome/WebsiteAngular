@@ -825,6 +825,20 @@ fresh`: 100 drawn, 0 differ. With Java's layouts the same test had found 2 diffe
     14,529 figures on held pages (76%), 4,531 replaced for memory. Not faster, because
     of this task's fault: every kind slowed through the run (reaction held 0.67 s in its
     first 2,000 figures, 4.1 s by its 16,000th). T010 runs again after this task.
+- [x] T021 Small reactions at a low quality were refused as blank: a reaction of two
+      boxes and an arrow drawn at quality 2 is a 4,105-byte PNG, under the 5,000-byte
+      floor, and was answered 500 ("too small to be a real render"). The floor was set
+      against the genome-wide view's blank exports (the README's Reacfoam notes): a
+      63-character blob URL handed over as its SVG, and an SVG of zero width. **Now** a
+      figure whose page reports drawing something (a diagram's or a reaction's
+      elements, an illustration's nodes) is real at any size, with a small floor left
+      only against a cut-off file (`sizeFloor` in `render-core.ts`). The overview keeps
+      the old floor: its groups are its data, present before it is drawn, and both blank
+      exports had them. A figure still refused as blank stays a 500: it is the service's
+      own fault, not a failure of anything it depends on. Test: the real 4,105-byte
+      picture answered; a cut-off file, the blob URL and the empty SVG refused; each seen
+      failing on a mutant (the old floor, the overview's groups taken as drawn, no
+      cut-off floor). (#1490)
 
 ## Dependencies
 
