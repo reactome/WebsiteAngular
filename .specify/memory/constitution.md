@@ -85,12 +85,21 @@ Two ratchets, two baselines: a change may lower them and must never raise them.
 ## Development Workflow
 
 - **`main` is protected.** No direct pushes. Every change is a pull request with
-  all six required checks green. Reviews are not required, so the checks are the
-  review.
-- **Squash merge**, and branches are deleted on merge. Because branch protection
-  is `strict`, a PR goes stale the moment another merges — `gh pr update-branch`
-  rather than a local rebase. Verify a commit landed by inspecting the _merge
-  commit_, never the branch: a commit pushed after auto-merge fires goes nowhere.
+  all its required checks green, and green checks are not the review: before it
+  merges, someone other than its author tries to break it, the review is
+  recorded on the pull request, and the fixes it asks for are in the commit that
+  merges, checked there (`CLAUDE.md` says how). Learned from #1491, which merged
+  green without the fixes its review had asked for and needed #1494 to put them
+  in.
+- **One of our pull requests open per repository at a time**, merged or closed
+  before another is opened or pushed; curators' content and dependency updates
+  are not held by it. Learned on 21 and 22 Dec 2026: with five open at once
+  (#1490, #1493, #1495, #1496, #1497), each merge made the others stale, and
+  bringing each up to date reran every check.
+- **Bringing a pull request up to date** is a merge of `main` into it, never a
+  rebase of commits already pushed. Verify a commit landed by inspecting the
+  _merge commit_, never the branch: a commit pushed after the merge goes
+  nowhere.
 - **Never run concurrent git operations** in this repo. A backgrounded commit
   plus a checkout in the same tree loses the commit to a lint-staged git error.
 - **Content lives in `.mdx`** under `projects/website-angular/content/`. `cms/*`
@@ -120,4 +129,4 @@ building it.
 `CLAUDE.md` carries day-to-day development guidance; where the two disagree, this
 file wins.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-10 | **Last Amended**: 2026-09-10
+**Version**: 1.1.0 | **Ratified**: 2026-09-10 | **Last Amended**: 2026-12-22

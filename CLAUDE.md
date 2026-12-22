@@ -39,7 +39,7 @@ is how a formatting failure reached CI.
   or shared helper, or more than about 150 lines outside tests) gets a
   simplify pass (`/simplify` for an agent) before its independent review, so
   the review reads the cleaner version. Content, configuration, documentation
-  and small fixes skip it. When a spec's code is finished, run one pass over
+  and small fixes skip the simplify pass, not the review. When a spec's code is finished, run one pass over
   the spec's whole diff as well: it sees what no single pull request shows,
   such as helpers copied into several files one PR at a time, or two modules
   whose rules no longer fit together.
@@ -54,6 +54,50 @@ is how a formatting failure reached CI.
   subdirectory only through whatever imports it); a new service directory joins
   its `SERVICES` list; and a script that does its work when loaded (writes files,
   starts a browser) joins `RUN_ON_LOAD`, so it is checked without being run.
+
+## Pull requests: one at a time, reviewed adversarially
+
+- **One of our pull requests open per repository at a time** (ours: a
+  person's or an agent's work on the code). Each is merged or closed before
+  another is opened or pushed. Every merge makes the other open branches stale
+  (main requires them up to date), and updating them reruns every check.
+  - **Curators' content** (`cms/*` branches, news and pages under
+    `projects/website-angular/content/`) is not held by this: it goes in as
+    it comes.
+  - **Dependabot's and the library-update workflow's** pull requests open on
+    their own. They are taken between ours, Dependabot's several combined
+    into one of our own, as #1504 did.
+- **An adversarial review before merging.** Someone other than the author (a
+  person, or an agent briefed with the code and this checklist, not with the
+  author's conclusions) tries to break the change. What was tried, what was
+  found and what was fixed are recorded on the pull request, in a comment or
+  its description. Green checks are not the review. Where they apply:
+  - Does a test fail without the change? Undo the fix, or mutate the code,
+    and watch it fail.
+  - Every caller of what changed: does each still get what it expects?
+  - Errors: a caller's wrong input is not a 500 (it is a 4xx: 400, 404, 410
+    for an expired analysis token), nor is a third party's failure (502, 503
+    or 504). A 500 is for the service's own fault, or where the answer must
+    be Java's byte for byte.
+  - A node endpoint still answers byte for byte as Java does, or the
+    difference is in `documentation/declared-differences.md`.
+  - nginx and the dev proxy still agree; `deploy/nginx/test-config.sh` passes.
+  - Nothing internal in the diff, the commits or the description: no host
+    names, server paths, credentials, incident detail or internal release
+    process.
+  - The spec's `tasks.md` is ticked with this pull request's number.
+- **Fixes the review asks for** go in before the merge, and the merged commit
+  is checked to contain them.
+
+## Periodic review
+
+After every five of our pull requests merge, or monthly if fewer, the author
+of the fifth starts one review of what merged since the last, read as a whole
+(curators' content and dependency updates are not counted). It looks for what
+no single pull request shows, as the pass over a finished spec's whole diff
+does ("Simplify, then review"), but across specs. It is written up in
+`documentation/reviews/`, dated, with what was found and the pull requests
+that fixed it.
 
 ## Adding a news story or spotlight
 
