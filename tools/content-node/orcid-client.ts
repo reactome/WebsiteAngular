@@ -13,6 +13,7 @@
  */
 import type { OrcidWork } from '../../projects/contract/orcid.ts';
 import { ORCID_ID, orcidSettings, settings } from './settings.ts';
+import { isTimeoutError } from './timeout-error.ts';
 
 /** One work as sent to ORCID (contracts/orcid-works.md, "One work"). */
 export interface Work {
@@ -82,7 +83,7 @@ async function call(url: URL, init: RequestInit): Promise<Response | Failure> {
       signal: AbortSignal.timeout(settings.orcidTimeoutMs()),
     });
   } catch (error) {
-    return { failure: (error as Error).name === 'TimeoutError' ? 'too-long' : 'unavailable' };
+    return { failure: isTimeoutError(error) ? 'too-long' : 'unavailable' };
   }
 }
 
@@ -106,9 +107,7 @@ async function json(response: Response): Promise<{ value: unknown } | Failure> {
   try {
     return { value: await response.json() };
   } catch (error) {
-    return (error as Error).name === 'TimeoutError'
-      ? { failure: 'too-long' }
-      : { value: undefined };
+    return isTimeoutError(error) ? { failure: 'too-long' } : { value: undefined };
   }
 }
 

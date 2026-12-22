@@ -79,6 +79,11 @@ export async function loadFoamTree(
   return { FoamTree: (await importPublic()).FoamTree, licensed: false };
 }
 
+/** How long after a failed load the overview first asks again; it doubles with each failure. */
+export const RETRY_MS = 2000;
+/** The longest wait between asks. */
+export const RETRY_MAX_MS = 60_000;
+
 /**
  * The FoamTree build for the overview, loaded once, when an overview first
  * asks for it, so no other page fetches either build.
@@ -86,6 +91,12 @@ export async function loadFoamTree(
 @Injectable({ providedIn: 'root' })
 export class FoamTreeBuildService {
   private readonly loaded = signal<FoamTreeBuild | undefined>(undefined);
+  /**
+   * Failed loads so far. A template that calls ready() reads it, so a failure
+   * it can retry after is a change the template is run again for: the app is
+   * zoneless, and nothing else would run it.
+   */
+  private readonly failures = signal(0);
   private loading: Promise<void> | undefined;
 
   /** How the build is loaded: a seam for tests. */
@@ -94,16 +105,27 @@ export class FoamTreeBuildService {
   /**
    * The build, once loaded; the first call starts loading it. A load that
    * fails (the bundled chunk gone after a deploy, the connection dropped) is
-   * forgotten, so the next overview asks again rather than staying blank.
+   * forgotten after a wait, RETRY_MS doubled for each failure up to
+   * RETRY_MAX_MS, and the failure count then changes, so an overview on the
+   * page asks again rather than staying blank. Not at once: a load that fails
+   * at once would otherwise be asked for again on every change detection.
    */
   ready(): FoamTreeBuild | undefined {
     this.loading ??= this.load().then(
       (build) => this.loaded.set(build),
       (error: unknown) => {
-        this.loading = undefined;
         console.error('FoamTree could not be loaded', error);
+        const failed = this.failures();
+        setTimeout(
+          () => {
+            this.loading = undefined;
+            this.failures.set(failed + 1);
+          },
+          Math.min(RETRY_MS * 2 ** failed, RETRY_MAX_MS)
+        );
       }
     );
+    this.failures();
     return this.loaded();
   }
 }

@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { computed } from '@angular/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   type FoamTreeBuild,
   FoamTreeBuildService,
   type FoamTreeClass,
   LICENSED_FOAMTREE,
   LICENSED_WAIT_MS,
+  RETRY_MAX_MS,
+  RETRY_MS,
   loadFoamTree,
 } from './foamtree-build';
 
@@ -65,23 +68,57 @@ describe('the FoamTree build service', () => {
   }
   const settled = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-  it('asks again after a load that failed, rather than staying blank', async () => {
-    const error = console.error;
-    console.error = () => undefined;
-    try {
-      const service = new Loading([
-        () => Promise.reject(new TypeError('Failed to fetch dynamically imported module')),
-        () => Promise.resolve({ FoamTree: bundled, licensed: false }),
-      ]);
-      expect(service.ready()).toBeUndefined();
-      await settled();
-      expect(service.ready()).toBeUndefined();
-      await settled();
-      expect(service.ready()).toEqual({ FoamTree: bundled, licensed: false });
+  describe('after a load that failed', () => {
+    const failing = () =>
+      Promise.reject(new TypeError('Failed to fetch dynamically imported module'));
+    const succeeding = () => Promise.resolve({ FoamTree: bundled, licensed: false });
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    // A template that calls ready() is run again only when a signal it read
+    // changes (the app is zoneless), as a computed is: the computed here
+    // stands for the overview's template.
+    it('asks again, for a template that read ready(), rather than staying blank', async () => {
+      const service = new Loading([failing, succeeding]);
+      const overview = computed(() => service.ready());
+      expect(overview()).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(RETRY_MS);
+      expect(overview()).toBeUndefined();
       expect(service.calls).toBe(2);
-    } finally {
-      console.error = error;
-    }
+      await vi.advanceTimersByTimeAsync(0);
+      expect(overview()).toEqual({ FoamTree: bundled, licensed: false });
+    });
+
+    it('does not ask again at once, however often the template runs', async () => {
+      const service = new Loading([failing, succeeding]);
+      service.ready();
+      await vi.advanceTimersByTimeAsync(RETRY_MS - 1);
+      for (let run = 0; run < 100; run++) service.ready();
+      expect(service.calls).toBe(1);
+    });
+
+    it('waits twice as long after each failure, up to a limit', async () => {
+      const service = new Loading(Array.from({ length: 12 }, () => failing));
+      const overview = computed(() => service.ready());
+      const asked: number[] = [];
+      let waited = 0;
+      overview();
+      while (service.calls < 8 && waited < 10 * RETRY_MAX_MS) {
+        const calls = service.calls;
+        await vi.advanceTimersByTimeAsync(1000);
+        waited += 1000;
+        overview();
+        if (service.calls > calls) asked.push(waited);
+      }
+      const gaps = asked.map((at, i) => at - (asked[i - 1] ?? 0));
+      expect(gaps).toEqual([2000, 4000, 8000, 16000, 32000, RETRY_MAX_MS, RETRY_MAX_MS]);
+    });
   });
 
   it('loads once when the load succeeds', async () => {

@@ -13,6 +13,7 @@
  */
 import { javaBase64Decode, javaUrlDecode } from './java-text.ts';
 import { settings } from './settings.ts';
+import { isTimeoutError } from './timeout-error.ts';
 
 /**
  * analysis-core's Tokenizer.getName: the token URL-decoded until it no longer
@@ -86,7 +87,7 @@ export class AnalysisServiceFailure extends Error {
 
 /** A fetch of the AnalysisService that threw: timed out (504), or not answered (502). */
 export function analysisServiceUnreachable(caught: unknown) {
-  return caught instanceof Error && caught.name === 'TimeoutError'
+  return isTimeoutError(caught)
     ? new AnalysisServiceFailure('The AnalysisService did not answer in time', 504)
     : new AnalysisServiceFailure('The AnalysisService cannot be reached', 502);
 }
