@@ -34,7 +34,14 @@ export function isFormat(format: string): format is Format {
  */
 const FALLBACK_MAX_SIZE = 2000;
 
-/** Anything smaller than this is not a real render; see the Reacfoam notes. */
+/**
+ * Anything smaller than this is not a real render, for a figure whose page does
+ * not say it drew anything (see the Reacfoam notes in the README): the
+ * genome-wide view handed over a 63-character blob URL as its SVG, and an SVG
+ * of zero width exported before FoamTree had laid the tree out. Both came with
+ * the overview's groups in hand, which are its data and are there before it is
+ * drawn, so a count of them settles nothing and the overview keeps this floor.
+ */
 const MIN_BYTES: Record<Format, number> = {
   svg: 2000,
   png: 5000,
@@ -56,6 +63,56 @@ const MIN_BYTES: Record<Format, number> = {
  * this is left only as a guard against a truncated zip.
  */
 const MIN_SHAPE_BYTES = 4000;
+
+/**
+ * The floor for a figure whose page says it drew something: only a guard
+ * against a file cut off on its way out of the page.
+ *
+ * A reaction of two boxes and an arrow at a low quality is a real picture of
+ * a few KB, and the floor above turned it away as "too small to be a real
+ * render" -- a 500 for the picture asked for. What makes a figure real is what
+ * was drawn, which the page has already established before anything is
+ * exported: it is not ready until its elements are on a painted canvas, or the
+ * illustration's nodes are in the document. The size says nothing more about it,
+ * and never did for a blank raster: a blank white PNG of 1600x1000 is 8.5KB,
+ * over the old floor. The page's readiness is the guard; these floors only
+ * catch a file cut short.
+ */
+const CUT_OFF_BYTES: Record<Format, number> = {
+  svg: 200,
+  png: 100,
+  jpeg: 100,
+  pdf: 1000,
+  gif: 100,
+  // A PowerPoint carrying a picture keeps its 10KB: the package alone is
+  // about 4.9KB, so less means a missing or empty picture. A slide of shapes
+  // has its own floor (MIN_SHAPE_BYTES, by `shapes`).
+  pptx: 10_000,
+};
+
+/**
+ * Whether the page reports drawing a picture: a diagram's or a reaction's
+ * elements, an illustration's nodes. Not the overview's groups, which are its
+ * data rather than anything drawn (MIN_BYTES).
+ */
+function drewSomething(report: RenderReport): boolean {
+  const count =
+    report.view === 'diagram' || report.view === 'reaction'
+      ? report.elements
+      : report.view === 'ehld'
+        ? report.nodes
+        : undefined;
+  return typeof count === 'number' && count > 0;
+}
+
+/**
+ * The fewest bytes a figure in `format` can be and be real, by what its page
+ * reported drawing and what its export added.
+ */
+export function sizeFloor(format: Format, report: RenderReport): number {
+  if (report.shapes) return MIN_SHAPE_BYTES;
+  return drewSomething(report) ? CUT_OFF_BYTES[format] : MIN_BYTES[format];
+}
 
 /**
  * The URL of the render page for a pathway. Omit the pathway for the
@@ -170,6 +227,7 @@ interface Detail {
 export type RenderReport = Detail & {
   view?: string | undefined;
   elements?: number | undefined;
+  nodes?: number | undefined;
   groups?: number | undefined;
   /** The site build the page loaded (spec 018): its main script's name. */
   build?: string | null | undefined;
@@ -338,7 +396,7 @@ export async function render(
       Object.assign(detail, slide.detail);
     }
 
-    const floor = detail.shapes ? MIN_SHAPE_BYTES : MIN_BYTES[format];
+    const floor = sizeFloor(format, { ...(state ?? {}), ...detail });
     if (bytes.length < floor) {
       throw new Error(
         `${format} came out at ${bytes.length} bytes, too small to be a real render ` +
