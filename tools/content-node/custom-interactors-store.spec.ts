@@ -52,6 +52,14 @@ import type { Ontology } from './psicquic-score.ts';
  * `utimes` fails with `utimes`; a file written (opened to be made, `wx`)
  * fails with `writeFile`. `duringRm` is called, and awaited, as `rm`
  * begins, for a spec to act while the store is about to remove a file.
+ *
+ * `readAt` holds when each file was last read, by inode, as the store sets
+ * it (an opened file's `utimes`) or a spec does (`setRead`); the store's
+ * `stat` and `lstat` report it as the access time. The kernel's own is not
+ * used: it moves whenever anything on the machine reads the file (an
+ * indexer, a virus scanner), which a mount with relatime or strictatime
+ * allows for a time set into the past, so specs that set one would fail
+ * there and not here.
  */
 const failing = vi.hoisted(() => ({
   open: null as { name: string; code: string; noAtime?: boolean } | null,
@@ -60,9 +68,25 @@ const failing = vi.hoisted(() => ({
   writeFile: null as string | null,
   duringRm: null as (() => unknown) | null,
 }));
+const readAt = vi.hoisted(() => new Map<string, number>());
+/** The inodes opened to read without O_NOATIME: reads the kernel may count, as Java's checker would. */
+const readPlainly = vi.hoisted(() => new Set<string>());
+const inode = (stats: { dev: number | bigint; ino: number | bigint }) =>
+  `${String(stats.dev)}:${String(stats.ino)}`;
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
   const fault = (code: string) => Object.assign(new Error(code), { code });
+  /** The stats with the recorded read as their access time, where there is one. */
+  const asRecorded = <
+    S extends { dev: number | bigint; ino: number | bigint; atimeMs: number | bigint },
+  >(
+    stats: S
+  ): S => {
+    const read = readAt.get(inode(stats));
+    if (read === undefined) return stats;
+    const atimeMs = typeof stats.atimeMs === 'bigint' ? BigInt(read) : read;
+    return Object.assign(stats, { atimeMs, atime: new Date(read) });
+  };
   return {
     ...real,
     open: async (...args: Parameters<typeof real.open>) => {
@@ -75,10 +99,23 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       // A token's file is written aside, opened to be made.
       if (failing.writeFile && flags === 'wx') throw fault(failing.writeFile);
       const handle = await real.open(...args);
+      if (typeof flags === 'number' && (flags & constants.O_NOATIME) === 0)
+        readPlainly.add(inode(await handle.stat()));
       const code = failing.utimes;
-      if (code) handle.utimes = () => Promise.reject(fault(code));
+      const setTimes = handle.utimes.bind(handle);
+      handle.utimes = code
+        ? () => Promise.reject(fault(code))
+        : async (atime, mtime) => {
+            await setTimes(atime, mtime);
+            readAt.set(
+              inode(await handle.stat()),
+              atime instanceof Date ? atime.getTime() : Number(atime) * 1000
+            );
+          };
       return handle;
     },
+    stat: async (...args: Parameters<typeof real.stat>) => asRecorded(await real.stat(...args)),
+    lstat: async (...args: Parameters<typeof real.lstat>) => asRecorded(await real.lstat(...args)),
     rm: async (...args: Parameters<typeof real.rm>) => {
       const [file] = args;
       await failing.duringRm?.();
@@ -105,12 +142,22 @@ beforeEach(() => {
   mkdirSync(store);
   process.env['CUSTOM_INTERACTORS'] = store;
 });
+
+/** Sets the file's last read to `when`, and its last change to `changed`. */
+function setRead(file: string, when: Date, changed = when) {
+  utimesSync(file, when, changed);
+  readAt.set(inode(statSync(file)), when.getTime());
+}
+/** When the file was last read, as the store sees it. */
+const lastRead = (file: string) => readAt.get(inode(statSync(file))) ?? statSync(file).atimeMs;
 afterEach(() => {
   failing.open = null;
   failing.rm = null;
   failing.utimes = null;
   failing.writeFile = null;
   failing.duringRm = null;
+  readAt.clear();
+  readPlainly.clear();
   vi.restoreAllMocks();
   delete process.env['CUSTOM_INTERACTORS'];
   chmodSync(scratch, 0o700);
@@ -742,15 +789,17 @@ describe('what counts as a read, for the bound', () => {
     await storeUpload('placeholder', null, TUPLE, parse);
     const service = path.join(store, 'PSI-0.json');
     const upload = path.join(store, `${uploadToken('placeholder', TUPLE)}.json`);
-    for (const file of [service, upload]) utimesSync(file, LONG_AGO, LONG_AGO);
+    for (const file of [service, upload]) setRead(file, LONG_AGO);
 
     await storePsicquic('', 'https://example.org/a');
-    expect(statSync(service).atime).toEqual(LONG_AGO);
+    expect(lastRead(service)).toBe(LONG_AGO.getTime());
+    // Nor may the kernel count it: the file is read with O_NOATIME.
+    expect(readPlainly.has(inode(statSync(service)))).toBe(false);
     await readToken('PSI-0');
-    expect(statSync(service).atimeMs).toBeGreaterThan(Date.now() - 60_000);
+    expect(lastRead(service)).toBeGreaterThan(Date.now() - 60_000);
 
     await storeUpload('placeholder', null, TUPLE, parse);
-    expect(statSync(upload).atimeMs).toBeGreaterThan(Date.now() - 60_000);
+    expect(lastRead(upload)).toBeGreaterThan(Date.now() - 60_000);
     expect(statSync(upload).mtime).toEqual(LONG_AGO);
   });
 
@@ -759,14 +808,14 @@ describe('what counts as a read, for the bound', () => {
     const service = path.join(store, 'PSI-0.json');
     // The read started a little later each round, to land within a registration's own read.
     for (let round = 0; round < 60; round += 1) {
-      utimesSync(service, LONG_AGO, LONG_AGO);
+      setRead(service, LONG_AGO);
       const later = new Promise((resolve) => setTimeout(resolve, (round % 6) / 2));
       await Promise.all([
         storePsicquic('', 'https://example.org/a'),
         later.then(() => readToken('PSI-0')),
         storePsicquic('', 'https://example.org/a'),
       ]);
-      expect(statSync(service).atimeMs).toBeGreaterThan(Date.now() - 60_000);
+      expect(lastRead(service)).toBeGreaterThan(Date.now() - 60_000);
     }
   });
 
@@ -801,13 +850,12 @@ describe('the bound, as Java’s checker applies it', () => {
   /** Past this, the checker removes: WebConfig's 2.5 GB cap less its 500 MB threshold. */
   const LIMIT = 2_684_354_560 - 524_288_000;
 
-  /** A sparse file of the size, last read `days` ago. */
+  /** A sparse file of the size, last read `days` ago and changed at NOW, so a check by change time fails. */
   function file(name: string, size: number, days: number) {
     const at = path.join(store, name);
     writeFileSync(at, '');
     truncateSync(at, size);
-    const read = new Date(NOW - days * DAY);
-    utimesSync(at, read, read);
+    setRead(at, new Date(NOW - days * DAY), new Date(NOW));
   }
   const hex = (n: number) => String(n).repeat(32).slice(0, 32);
   const left = () => readdirSync(store).sort();
@@ -844,10 +892,12 @@ describe('the bound, as Java’s checker applies it', () => {
   });
 
   it('removes a writer’s file left for an hour, whatever the size', async () => {
-    file(`${hex(1)}.0000.tmp`, 10, 0);
     const old = new Date(NOW - 2 * 3_600_000);
+    // By when it was last changed, not read: the young one read long ago, the old one just now.
+    file(`${hex(1)}.0000.tmp`, 10, 0);
+    setRead(path.join(store, `${hex(1)}.0000.tmp`), old, new Date(NOW));
     file(`${hex(2)}.0000.tmp`, 10, 0);
-    utimesSync(path.join(store, `${hex(2)}.0000.tmp`), old, old);
+    setRead(path.join(store, `${hex(2)}.0000.tmp`), new Date(NOW), old);
     expect(await checkStore(store, NOW)).toEqual([`${hex(2)}.0000.tmp`]);
   });
 
@@ -922,7 +972,7 @@ describe('the bound, as Java’s checker applies it', () => {
     file(`${hex(1)}.json`, LIMIT + 1, 30);
     // A file last read 30 days before the real now.
     const read = new Date(Date.now() - 30 * DAY);
-    utimesSync(path.join(store, `${hex(1)}.json`), read, read);
+    setRead(path.join(store, `${hex(1)}.json`), read);
     const stop = watchStore(10);
     try {
       const deadline = Date.now() + 5_000;
@@ -946,7 +996,7 @@ describe("T023's second review: room reserved in the store", () => {
     const held = path.join(store, `${'a'.repeat(32)}.json`);
     writeFileSync(held, 'x'.repeat(600));
     const minuteAgo = new Date(Date.now() - 60_000);
-    utimesSync(held, minuteAgo, minuteAgo);
+    setRead(held, minuteAgo);
     const [first, second] = await Promise.all([reserveRoom(null), reserveRoom(null)]);
     // Both look at the store at once: one removes the file and takes its room, the other finds none.
     const grown = await Promise.allSettled([first.grow(700), second.grow(700)]);
@@ -1005,7 +1055,7 @@ describe("T023's third review: room reserved in the store", () => {
     writeFileSync(aside, 'x'.repeat(400));
     execFileSync('ln', [aside, linked]);
     const twoMinutesAgo = new Date(Date.now() - 120_000);
-    utimesSync(linked, twoMinutesAgo, twoMinutesAgo);
+    setRead(linked, twoMinutesAgo);
     const other = path.join(store, `${'b'.repeat(32)}.json`);
     writeFileSync(other, 'x'.repeat(300));
     // The store's check passes meanwhile, measuring what is on disk.
@@ -1028,7 +1078,7 @@ describe("T023's third review: room reserved in the store", () => {
     const other = path.join(store, `${'b'.repeat(32)}.json`);
     writeFileSync(other, 'x'.repeat(850));
     const minuteAgo = new Date(Date.now() - 60_000);
-    utimesSync(other, minuteAgo, minuteAgo);
+    setRead(other, minuteAgo);
     process.env['CUSTOM_INTERACTORS_MAX_BYTES'] = String(850 + size + 10);
     await checkStore(store);
     const next = await reserveRoom(null);
@@ -1040,7 +1090,7 @@ describe("T023's third review: room reserved in the store", () => {
       // the least recently read, and never counted twice.
       wrote: () => {
         const twoMinutesAgo = new Date(Date.now() - 120_000);
-        utimesSync(registered, twoMinutesAgo, twoMinutesAgo);
+        setRead(registered, twoMinutesAgo);
         grown = next.grow(11);
       },
     });
