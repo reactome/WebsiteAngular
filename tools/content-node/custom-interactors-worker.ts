@@ -98,10 +98,8 @@ import { acceptedUpload } from './tika-sniff.ts';
  * 384 MB leaving room (128 MB is too little).
  * What each holds besides its heap, and so the service's mem_limit,
  * deploy/content-node/compose.spec.ts checks.
- * `afterLinkMs` and `afterAnswerMs` are the spec's alone: a pause after an
- * upload's file is put in place, and a worker kept alive after it has
- * answered. `serviceIdleMs` is how long a custom PSICQUIC service's worker
- * is kept idle for the next answer. Smaller in the spec.
+ * `serviceIdleMs` is how long a custom PSICQUIC service's worker is kept
+ * idle for the next answer. Smaller in the spec.
  */
 export const workerLimits = {
   heapMb: 1664,
@@ -112,9 +110,36 @@ export const workerLimits = {
   readers: 1,
   services: 2,
   waiting: 20,
-  afterLinkMs: 0,
-  afterAnswerMs: 0,
   serviceIdleMs: 60_000,
+};
+
+/**
+ * Where the spec may hold an upload's or a token read's worker, so that it
+ * can see what a worker under way holds, and stop it there, without
+ * counting on how long a worker takes to start or to get there:
+ * - `started`: begun, nothing read;
+ * - `writing`: an upload's file opened aside, before its first bytes;
+ * - `stored`: an upload's file put in place (or another's found there),
+ *   before it answers;
+ * - `answered`: answered, and never ending by itself, until it is stopped.
+ */
+export type HoldPoint = 'started' | 'writing' | 'stored' | 'answered';
+
+/** A worker held: let go on, or stopped as its time limit stops it. */
+export interface HeldWorker {
+  point: HoldPoint;
+  release: () => void;
+  timeUp: () => void;
+}
+
+/**
+ * The spec's alone, holding nothing by default: the points at which the
+ * workers started from now on hold (each once, `answered` until stopped),
+ * and what is told of each one held, but `answered`, which nothing awaits.
+ */
+export const workerHolds: { at: HoldPoint[]; held: (worker: HeldWorker) => void } = {
+  at: [],
+  held: () => undefined,
 };
 
 /** A token's file this large or larger is read on a worker. Smaller in the spec. */
@@ -171,8 +196,7 @@ interface UploadJob {
   kind: 'custom-interactors-upload';
   upload: TextUpload | { form: FormUpload };
   aside: string;
-  afterLinkMs: number;
-  afterAnswerMs: number;
+  hold: HoldPoint[];
 }
 
 /** A read of an upload's token, for these accessions. */
@@ -180,7 +204,7 @@ interface ReadJob {
   kind: 'custom-interactors-read';
   token: string;
   accessions: string[];
-  afterAnswerMs: number;
+  hold: HoldPoint[];
 }
 
 /** A custom PSICQUIC service's answers, sent one by one (ServiceAsk), from any read. */
@@ -230,7 +254,10 @@ type Outcome =
  * (`refused`, the store's refusal).
  */
 type Progress =
-  { ready: UploadKept } | { grow: { id: number; total: number } } | { check: { id: number } };
+  | { ready: UploadKept }
+  | { grow: { id: number; total: number } }
+  | { check: { id: number } }
+  | { held: HoldPoint };
 interface Grown {
   grown:
     { id: number; room: number } | { id: number; refused: { status: 429 | 503; message: string } };
@@ -285,7 +312,25 @@ function outcomeOf(failure: unknown): Outcome {
   return { failed: failure instanceof Error ? failure.message : String(failure) };
 }
 
-const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+/**
+ * On the worker: held at `point` until the parent lets it go on, when the
+ * spec asked for it (workerHolds), and only the first time it is there.
+ */
+function holder(hold: HoldPoint[], port: MessagePort) {
+  const holding = new Set(hold);
+  return async (point: Exclude<HoldPoint, 'answered'>) => {
+    if (!holding.delete(point)) return;
+    await new Promise<void>((resolve) => {
+      const released = (message: unknown) => {
+        if (!isRecord(message) || message['release'] !== point) return;
+        port.off('message', released);
+        resolve();
+      };
+      port.on('message', released);
+      port.postMessage({ held: point } satisfies Progress);
+    });
+  };
+}
 
 /**
  * A form's upload as the Java service takes it, in Spring's order: the body
@@ -328,6 +373,8 @@ function formText(form: FormUpload): TextUpload {
 
 /** On the worker: the job, then its outcome. `port` its parent, asked for room as the file grows. */
 async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcome> {
+  const holdAt = holder(job.hold, port);
+  await holdAt('started');
   if (job.kind === 'custom-interactors-read') {
     const stored = await readToken(job.token);
     if (stored === null) return { answer: null };
@@ -354,7 +401,7 @@ async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcom
     if ('refused' in grown) throw new StoreRefusal(grown.refused.status, grown.refused.message);
     return grown.room;
   };
-  const { aside, afterLinkMs } = job;
+  const { aside } = job;
   const { name, fileName, content } = 'form' in job.upload ? formText(job.upload.form) : job.upload;
   let written = 0;
   const stored = await storeUpload(
@@ -365,7 +412,10 @@ async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcom
     {
       aside,
       room: 0,
-      more: ask,
+      more: async (total) => {
+        await holdAt('writing');
+        return ask(total);
+      },
       check: async () => {
         await ask(null);
       },
@@ -377,8 +427,7 @@ async function work(job: UploadJob | ReadJob, port: MessagePort): Promise<Outcom
       wrote: (bytes) => (written = bytes),
     }
   );
-  // The spec's pause, once the file is in place and its own work done.
-  if (afterLinkMs > 0) await pause(afterLinkMs);
+  await holdAt('stored');
   return { kept: { summary: stored.summary, warnings: stored.warnings }, written };
 }
 
@@ -393,8 +442,8 @@ if (!isMainThread && parentPort && isJob(workerData)) {
   else {
     const answer = (outcome: Outcome) => {
       port.postMessage(outcome);
-      // The spec's worker that answers and does not end.
-      if (job.afterAnswerMs > 0) setTimeout(() => undefined, job.afterAnswerMs);
+      // The spec's worker that answers and does not end: listening, until stopped.
+      if (job.hold.includes('answered')) port.on('message', () => undefined);
     };
     work(job, port).then(answer, (failure: unknown) => answer(outcomeOf(failure)));
   }
@@ -545,6 +594,15 @@ function run(
     gone.addEventListener('abort', left, { once: true });
     worker.on('message', (message: Outcome | Progress) => {
       if (settled || stopped) return;
+      if ('held' in message) {
+        const point = message.held;
+        workerHolds.held({
+          point,
+          release: () => worker.postMessage({ release: point }),
+          timeUp: () => stop(stops.time),
+        });
+        return;
+      }
       if ('ready' in message) {
         ready = message.ready;
         return;
@@ -680,8 +738,7 @@ export async function storeUploadApart(
       kind: 'custom-interactors-upload',
       upload,
       aside,
-      afterLinkMs: workerLimits.afterLinkMs,
-      afterAnswerMs: workerLimits.afterAnswerMs,
+      hold: [...workerHolds.at],
     };
     const tooLarge = (what: string): Outcome => ({
       store: { status: 413, message: `The upload is too large to read: it took more than ${what}` },
@@ -752,7 +809,7 @@ export async function readTokenApart(
         kind: 'custom-interactors-read',
         token,
         accessions,
-        afterAnswerMs: workerLimits.afterAnswerMs,
+        hold: [...workerHolds.at],
       },
       gone,
       { heap: tooLarge(`${String(workerLimits.readHeapMb)} MB`), time: tooLarge(seconds()) },

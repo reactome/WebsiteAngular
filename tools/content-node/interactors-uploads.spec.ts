@@ -28,9 +28,11 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { consumesProblem } from './body.ts';
 import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
 import {
+  type HeldWorker,
   TOKEN_APART,
   handedOver,
   storeUploadApart,
+  workerHolds,
   workerLimits,
   workersNow,
 } from './custom-interactors-worker.ts';
@@ -132,8 +134,25 @@ function loopbackFetch(address: string, options: FetchOptions): Promise<Buffer> 
   });
 }
 
+/**
+ * The workers held at workerHolds.at, in the order they were held: a spec
+ * that needs a worker under way holds it there, rather than counting on how
+ * long it takes, which a busy machine stretches.
+ */
+const held: HeldWorker[] = [];
+/** The `n`th worker held, once it is (counting from 1). */
+async function heldWorker(n = 1): Promise<HeldWorker> {
+  await until(() => held.length >= n);
+  const worker = held[n - 1];
+  if (!worker) throw new Error(`no worker ${String(n)} held`);
+  return worker;
+}
+
 let store = '';
 beforeEach(() => {
+  held.length = 0;
+  workerHolds.at = [];
+  workerHolds.held = (worker) => held.push(worker);
   // A custom PSICQUIC service's worker is kept idle for a minute: here, a tenth of a
   // second, so that a registration's reads leave none alive for a later case to count.
   workerLimits.serviceIdleMs = 100;
@@ -150,6 +169,10 @@ beforeEach(() => {
   forgetUploadRate();
 });
 afterEach(() => {
+  // Nothing left held for a later case: a worker held after its case ended goes on at once.
+  workerHolds.at = [];
+  workerHolds.held = (worker) => worker.release();
+  for (const worker of held) worker.release();
   delete process.env['CUSTOM_INTERACTORS'];
   delete process.env['UPLOAD_RATE_PER_MINUTE'];
   delete process.env['UPLOADS_AT_ONCE_PER_CLIENT'];
@@ -724,10 +747,16 @@ describe('an upload parsed on a worker', () => {
   it('waits for a place, and is the 503 when too many wait', async () => {
     workerLimits.workers = 1;
     workerLimits.waiting = 1;
-    const answers = await Promise.all(
-      ['a', 'b', 'c'].map((name) => post(`tuple/content?name=${name}`, pairs(20_000)))
-    );
-    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 200, 503]);
+    // The first held at its start, its place taken until it is let go on.
+    workerHolds.at = ['started'];
+    const first = post('tuple/content?name=a', pairs(20_000));
+    const running = await heldWorker();
+    workerHolds.at = [];
+    const second = post('tuple/content?name=b', pairs(20_000));
+    await until(() => workersNow().uploadsWaiting === 1);
+    expect((await post('tuple/content?name=c', pairs(20_000))).status).toBe(503);
+    running.release();
+    expect([(await first).status, (await second).status]).toEqual([200, 200]);
   });
 });
 
@@ -854,16 +883,20 @@ describe("T023's review: what an upload holds, and for how long", () => {
   it('gives up its place and stops its worker when its visitor goes', async () => {
     workerLimits.workers = 1;
     const content = manyPairs(400_000);
+    // Held at its start: under way until its visitor goes, however long that takes.
+    workerHolds.at = ['started'];
     const running = begun('tuple/content?name=a', '', Buffer.byteLength(content));
     running.finish(content);
-    await until(() => workersNow().uploadsRunning === 1);
+    await heldWorker();
+    workerHolds.at = [];
+    expect(workersNow().uploadsRunning).toBe(1);
     const waiting = begun('tuple/content?name=b', '', Buffer.byteLength(content));
     waiting.finish(content);
     await until(() => workersNow().uploadsWaiting === 1);
     // The one waiting goes: its place in the queue is given up.
     waiting.abort();
     await until(() => workersNow().uploadsWaiting === 0);
-    // The one running goes: its worker is stopped long before its parse would end.
+    // The one running goes: its worker, which would never end, is stopped.
     const went = performance.now();
     running.abort();
     await until(() => workersNow().uploadsRunning === 0, 2_000);
@@ -874,11 +907,12 @@ describe("T023's review: what an upload holds, and for how long", () => {
   });
 
   it('removes the file a stopped worker left aside', async () => {
-    // A file large enough to take a while writing: stopped as soon as its file appears aside.
-    const content = manyPairs(600_000);
-    const upload = begun('tuple/content?name=a', '', Buffer.byteLength(content));
-    upload.finish(content);
-    await until(() => readdirSync(store).some((name) => name.endsWith('.tmp')), 60_000);
+    // Held once its file is open aside, and stopped there.
+    workerHolds.at = ['writing'];
+    const upload = begun('tuple/content?name=a', '', Buffer.byteLength(TUPLE));
+    upload.finish(TUPLE);
+    await heldWorker();
+    expect(readdirSync(store).filter((name) => name.endsWith('.tmp'))).toHaveLength(1);
     upload.abort();
     await until(() => workersNow().uploadsRunning === 0);
     await until(() => readdirSync(store).length === 0);
@@ -1277,23 +1311,42 @@ describe("T023's second review: the store at its cap, and what one client may ho
   });
 
   it('answers the upload kept when the time limit comes after its file was put in place', async () => {
-    workerLimits.ms = 1_500;
-    workerLimits.afterLinkMs = 5_000;
-    const answer = await post('tuple/content?name=x', TUPLE);
+    // Held once its file is in place, and its time up there.
+    workerHolds.at = ['stored'];
+    const sent = post('tuple/content?name=x', TUPLE);
+    (await heldWorker()).timeUp();
+    const answer = await sent;
     expect(answer.status).toBe(200);
     expect(JSON.parse(answer.body)).toMatchObject({ summary: { token: uploadToken('x', TUPLE) } });
     expect(readdirSync(store)).toEqual([`${uploadToken('x', TUPLE)}.json`]);
   });
 
   it('answers a stopped upload as kept only when the file in place is its own', async () => {
-    // Two of the same upload at once: one puts its file in place, the other finds it there.
-    workerLimits.ms = 1_500;
-    workerLimits.afterLinkMs = 5_000;
-    const answers = await Promise.all([
-      post('tuple/content?name=x', TUPLE),
-      post('tuple/content?name=x', TUPLE),
-    ]);
+    // Two of the same upload at once: one puts its file in place, the other
+    // finds it there; both held there, and their time up.
+    workerHolds.at = ['stored'];
+    const sent = [post('tuple/content?name=x', TUPLE), post('tuple/content?name=x', TUPLE)];
+    for (const worker of await Promise.all([heldWorker(1), heldWorker(2)])) worker.timeUp();
+    const answers = await Promise.all(sent);
     expect(answers.map((answer) => answer.status).sort()).toEqual([200, 413]);
+    expect(readdirSync(store)).toEqual([`${uploadToken('x', TUPLE)}.json`]);
+  });
+
+  it('answers an upload stopped while writing beside another’s file in place as not kept', async () => {
+    // Both held with their files open aside; one let go on to put its file in place.
+    workerHolds.at = ['writing', 'stored'];
+    const sent = [post('tuple/content?name=x', TUPLE), post('tuple/content?name=x', TUPLE)];
+    const [first, second] = await Promise.all([heldWorker(1), heldWorker(2)]);
+    expect([first.point, second.point]).toEqual(['writing', 'writing']);
+    first.release();
+    const stored = await heldWorker(3);
+    expect(stored.point).toBe('stored');
+    // Both stopped there: the one whose file is in place kept it, the other not.
+    stored.timeUp();
+    second.timeUp();
+    const answers = await Promise.all(sent);
+    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 413]);
+    await until(() => workersNow().uploadsRunning === 0);
     expect(readdirSync(store)).toEqual([`${uploadToken('x', TUPLE)}.json`]);
   });
 
@@ -1304,18 +1357,21 @@ describe("T023's second review: the store at its cap, and what one client may ho
     forgetUploadRate();
     process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size + Math.floor(size / 2));
     process.env['UPLOADS_AT_ONCE_PER_CLIENT'] = '2';
-    // Each held under way a while once its file is written.
-    workerLimits.afterLinkMs = 2_000;
-    const answers = await Promise.all(
-      ['b', 'c'].map((name) => post(`tuple/content?name=${name}`, TUPLE, from('192.0.2.32')))
-    );
-    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 429]);
+    // The first held under way once its file is written; the second sent meanwhile.
+    workerHolds.at = ['stored'];
+    const first = post('tuple/content?name=b', TUPLE, from('192.0.2.32'));
+    const underWay = await heldWorker();
+    workerHolds.at = [];
+    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.32'));
+    expect(refused.status).toBe(429);
     // Refused for what is under way, not for what was kept: a few seconds, not a day.
-    expect(answers.find((answer) => answer.status === 429)?.headers['retry-after']).toBe('5');
+    expect(refused.headers['retry-after']).toBe('5');
+    underWay.release();
+    expect((await first).status).toBe(200);
   });
 
   it('frees a worker’s place as soon as it has answered, whether or not it ends', async () => {
-    workerLimits.afterAnswerMs = 60_000;
+    workerHolds.at = ['answered'];
     workerLimits.workers = 1;
     workerLimits.waiting = 0;
     const started = performance.now();
@@ -1360,6 +1416,7 @@ describe("T023's second review: the store at its cap, and what one client may ho
     TOKEN_APART.bytes = 1;
     workerLimits.waiting = 0;
     const token = uploadToken('x', content);
+    // The first read held at its start: the second comes while it is under way.
     const read = () =>
       new Promise<number>((resolve, reject) => {
         const sent = httpRequest(
@@ -1378,7 +1435,13 @@ describe("T023's second review: the store at its cap, and what one client may ho
         sent.on('error', reject);
         sent.end('A1,B1');
       });
-    expect((await Promise.all([read(), read()])).sort()).toEqual([200, 503]);
+    workerHolds.at = ['started'];
+    const first = read();
+    const reading = await heldWorker();
+    workerHolds.at = [];
+    expect(await read()).toBe(503);
+    reading.release();
+    expect(await first).toBe(200);
   });
 });
 
@@ -1402,15 +1465,17 @@ describe("T023's third review: what is counted, and what is removed", () => {
   it('counts a file kept against the day though its client went after it was put in place', async () => {
     const size = await tupleSize();
     process.env['UPLOAD_STORED_BYTES_PER_DAY'] = String(size + Math.floor(size / 2));
-    workerLimits.afterLinkMs = 5_000;
+    // Held once its file is in place: its client goes then.
+    workerHolds.at = ['stored'];
     const going = begun('tuple/content?name=b', '', Buffer.byteLength(TUPLE), {
       'x-real-ip': '192.0.2.60',
     });
     going.finish(TUPLE);
-    await until(() => existsSync(file(uploadToken('b', TUPLE))));
+    await heldWorker();
+    workerHolds.at = [];
+    expect(existsSync(file(uploadToken('b', TUPLE)))).toBe(true);
     going.abort();
     await until(() => uploadsInFlight().uploads === 0);
-    workerLimits.afterLinkMs = 0;
     // Kept, and counted: a second file would pass the client's day.
     expect(existsSync(file(uploadToken('b', TUPLE)))).toBe(true);
     expect((await post('tuple/content?name=c', TUPLE, from('192.0.2.60'))).status).toBe(429);
@@ -1453,17 +1518,17 @@ describe("T023's third review: what is counted, and what is removed", () => {
   it('counts every client’s uploads under way against the day of all clients together', async () => {
     const size = await tupleSize();
     process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(size + Math.floor(size / 2));
-    // Each held under way a while once its file is written.
-    workerLimits.afterLinkMs = 2_000;
-    const answers = await Promise.all(
-      [
-        ['b', '192.0.2.75'],
-        ['c', '192.0.2.76'],
-      ].map(([name = '', address = '']) => post(`tuple/content?name=${name}`, TUPLE, from(address)))
-    );
-    expect(answers.map((answer) => answer.status).sort()).toEqual([200, 503]);
+    // The first held under way once its file is written; another client's sent meanwhile.
+    workerHolds.at = ['stored'];
+    const first = post('tuple/content?name=b', TUPLE, from('192.0.2.75'));
+    const underWay = await heldWorker();
+    workerHolds.at = [];
+    const refused = await post('tuple/content?name=c', TUPLE, from('192.0.2.76'));
+    expect(refused.status).toBe(503);
     // Refused for what is under way: a few seconds, not a day.
-    expect(answers.find((answer) => answer.status === 503)?.headers['retry-after']).toBe('5');
+    expect(refused.headers['retry-after']).toBe('5');
+    underWay.release();
+    expect((await first).status).toBe(200);
   });
 
   it('asks a client past its day to wait until enough of it is no longer counted', async () => {
@@ -1523,7 +1588,7 @@ describe("T023's third review: what is counted, and what is removed", () => {
   });
 
   it('stops a worker that would go on once it has answered', async () => {
-    workerLimits.afterAnswerMs = 60_000;
+    workerHolds.at = ['answered'];
     expect((await post('tuple/content?name=x', TUPLE)).status).toBe(200);
     await until(() => workersNow().alive === 0, 5_000);
   });
@@ -1605,12 +1670,15 @@ describe("T023's fourth review: a day's count, and what it never refuses", () =>
   it('counts nothing for an upload under way when the counts are forgotten (the spec’s reset)', async () => {
     const size = await tupleSize();
     process.env['UPLOAD_STORED_BYTES_PER_DAY_TOTAL'] = String(2 * size + Math.floor(size / 2));
-    workerLimits.afterLinkMs = 1_000;
-    const held = post('tuple/content?name=a', TUPLE, from('192.0.2.110'));
-    await until(() => existsSync(file(uploadToken('a', TUPLE))));
+    // Held once its file is in place, the counts forgotten then.
+    workerHolds.at = ['stored'];
+    const underWay = post('tuple/content?name=a', TUPLE, from('192.0.2.110'));
+    const worker = await heldWorker();
+    workerHolds.at = [];
+    expect(existsSync(file(uploadToken('a', TUPLE)))).toBe(true);
     forgetUploadRate();
-    expect((await held).status).toBe(200);
-    workerLimits.afterLinkMs = 0;
+    worker.release();
+    expect((await underWay).status).toBe(200);
     // Its file not counted: two more files fit the day of all clients, a third does not.
     const fits = async (names: string[]) => {
       const statuses = [];
@@ -1978,6 +2046,8 @@ describe("T024's third review: every recorded multipart case, through the servic
     return c.java.file ? 415 : 500;
   };
 
+  // Each case starts a worker of its own, one after another: a few seconds
+  // each on a busy machine, so its time is generous (it measures no time).
   it('answers each with the status Java’s verdict gives', async () => {
     const statuses: [string, number][] = [];
     for (const c of recorded.cases) {
@@ -1989,7 +2059,7 @@ describe("T024's third review: every recorded multipart case, through the servic
       statuses.push([c.label, sent.status]);
     }
     expect(statuses).toEqual(recorded.cases.map((c) => [c.label, status(c)]));
-  }, 120_000);
+  }, 600_000);
 });
 
 describe("T024's fourth review: text decoded as the JDK decodes it, and the Content-Type as sent", () => {
