@@ -12,7 +12,13 @@
 // fails as it does (its own spec holds that it does), and one case keeps the
 // real fetch, to show the service is asked through it.
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { type Server, createServer, get as httpGet, request as httpRequest } from 'node:http';
+import {
+  type ClientRequest,
+  type Server,
+  createServer,
+  get as httpGet,
+  request as httpRequest,
+} from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -312,6 +318,13 @@ const placed = (text: string) =>
  * go, as a fetch slow to give up mid-connection keeps its read in flight.
  */
 let stopsHeld: (() => void)[] | null = null;
+/**
+ * The service workers a case held and the requests it left open, ended after
+ * every case: one that failed partway must not leave a worker held (for the
+ * worker's whole time) or a read under way for the cases after it.
+ */
+const heldServices: HeldWorker[] = [];
+const openRequests: ClientRequest[] = [];
 
 /** Until `done()`: what a case waits for instead of a time, failing if it never comes. */
 async function until(done: () => boolean, what: string) {
@@ -404,6 +417,8 @@ afterEach(() => {
   // Whatever a case left waiting ends, and nothing is held from now on.
   openGate();
   for (const fail of stopsHeld?.splice(0) ?? []) fail();
+  for (const worker of heldServices.splice(0)) worker.timeUp();
+  for (const sent of openRequests.splice(0)) sent.destroy();
   workerHolds.at = [];
   workerHolds.held = () => undefined;
   delete process.env['CUSTOM_INTERACTORS'];
@@ -655,6 +670,7 @@ describe("the bounds on a custom service's fetches", () => {
       headers: { 'content-type': 'text/plain' },
     });
     sent.on('error', () => undefined);
+    openRequests.push(sent);
     sent.end(body);
     return () => sent.destroy();
   }
@@ -1232,7 +1248,10 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
   function holdServices() {
     const held: HeldWorker[] = [];
     workerHolds.at = ['started'];
-    workerHolds.held = (worker) => held.push(worker);
+    workerHolds.held = (worker) => {
+      held.push(worker);
+      heldServices.push(worker);
+    };
     return held;
   }
 
@@ -1261,6 +1280,7 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       headers: { 'content-type': 'text/plain' },
     });
     sent.on('error', () => undefined);
+    openRequests.push(sent);
     sent.end('P04637');
     // Gone once the answer is fetched and the worker has it.
     await until(() => held.length === 1, 'the worker to have the answer');
@@ -1271,10 +1291,11 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
 
   it("stops a worker already reading at the read's CUSTOM_PSICQUIC_REQUEST_MS: timed out", async () => {
     registered('PSI-708', `${stubBase}/mint/`);
-    // The worker is held with the answer, never answering: the read's deadline alone ends it.
-    // It must have the answer before the deadline: a deadline the machine's load let pass
-    // first (while the read fetched, or waited for a worker) is tried again, longer.
-    let heldInTime = false;
+    // The worker is held with the answer, never answering: the read's deadline alone ends it,
+    // so the 504 must come at the deadline, not before it and not long after. A deadline the
+    // machine's load let pass before the worker had the answer, or an answer the load made
+    // late, is tried again, longer; a deadline that is itself late is late at every length.
+    let onTime = false;
     for (const ms of [1_000, 4_000, 16_000]) {
       expect(await drained()).toBe(0);
       const held = holdServices();
@@ -1283,11 +1304,12 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       expect((await ask('PSI-708', 'P04637')).body).toBe(
         fails('PSI-708', 504, 'GATEWAY_TIMEOUT', 'timed out')
       );
-      expect(Date.now() - started).toBeGreaterThanOrEqual(ms);
-      heldInTime = held.length === 1;
-      if (heldInTime) break;
+      const took = Date.now() - started;
+      expect(took).toBeGreaterThanOrEqual(ms);
+      onTime = held.length === 1 && took < ms * 1.25 + 250;
+      if (onTime) break;
     }
-    expect(heldInTime).toBe(true);
+    expect(onTime).toBe(true);
     expect(await drained()).toBe(0);
   });
 
