@@ -7,6 +7,10 @@ on:
   # branch from the ref and checks against main: a cms/* branch is held to the
   # same rules either way, and a dispatch cannot be used to skip them.
   workflow_dispatch:
+  # The merge queue requires its checks too. There the branch is the queue's
+  # own (gh-readonly-queue/main/…), never cms/*, so the check passes: the pull
+  # request had to pass it on its own branch to join the queue.
+  merge_group:
 
 # Reads the checkout, nothing more.
 permissions:
