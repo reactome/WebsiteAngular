@@ -3588,7 +3588,7 @@ describe("content-node's interactor folders (review of 22 Dec, A-M1)", () => {
   } as const;
 
   for (const [key, why] of Object.entries(NEEDS)) {
-    const refused = `the serving .env does not set ${key} to a folder: ${why}`;
+    const refused = `the serving .env does not set ${key}, once, to a folder by its absolute path: ${why}`;
     for (const [how, line] of [
       ['leaves it out', ''],
       ['sets it empty', `${key}=`],
@@ -3599,6 +3599,13 @@ describe("content-node's interactor folders (review of 22 Dec, A-M1)", () => {
       ['names a relative path', `${key}=./data`],
       ['names a folder that is not there', `${key}=${join(scratch, 'no-such-folder')}`],
       ['names a file', `${key}=${credentials}`],
+      // A folder that is there from where the script runs, which compose would still
+      // take as one of the checkout's.
+      ['names a relative folder that is there', `${key}=deploy`],
+      // compose keeps the last line of any form, here one the check cannot read
+      // (an unset variable, so a named volume), so a key set twice is refused.
+      ['sets it twice', `${key}=${psicquicCache}\n${key}=\${UNSET_FOLDER}`],
+      ['sets it twice, the second in another form', `${key}=${psicquicCache}\n${key} = ./data`],
     ] as const) {
       it(`refuses at stage when the serving .env ${how} for ${key}, pulling nothing`, () => {
         serveOld({ stage: false });
@@ -3628,12 +3635,9 @@ describe("content-node's interactor folders (review of 22 Dec, A-M1)", () => {
     });
   }
 
-  it('stages and switches with both set to folders, the last line for a key winning', () => {
+  it('stages and switches with both set to folders, each on one line', () => {
     serveOld({ stage: false });
-    writeFileSync(
-      join(oldTree, '.env'),
-      `${envWith('PSICQUIC_CACHE_DIR', 'PSICQUIC_CACHE_DIR=')}PSICQUIC_CACHE_DIR=${psicquicCache}\n`
-    );
+    writeFileSync(join(oldTree, '.env'), OLD_ENV);
     settle(STAGE_SETTINGS);
     publish(manifest(good));
     unstage();

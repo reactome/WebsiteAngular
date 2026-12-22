@@ -40,9 +40,10 @@ export PATH="$SAFE_PATH" LC_ALL=C
 unset LANG LANGUAGE CDPATH GLOBIGNORE TMPDIR
 # Nor what compose reads before a project's .env, which the caller's environment would
 # otherwise override: which .env and compose files, which profiles, and the credentials
-# file content-node is given (search_settings checks the one the .env names), and the day
+# file content-node is given (search_settings checks the one the .env names), the two
+# interactor folders (interactor_settings), and the day
 # the release went live, which compose would take from here over the release's .env.
-unset RELEASE_LIVE CONTENT_NODE_ENV_FILE COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
+unset RELEASE_LIVE CONTENT_NODE_ENV_FILE PSICQUIC_CACHE_DIR CUSTOM_INTERACTORS_DIR COMPOSE_ENV_FILES COMPOSE_DISABLE_ENV_FILE COMPOSE_FILE COMPOSE_PATH_SEPARATOR COMPOSE_PROFILES COMPOSE_PROJECT_NAME
 shopt -u nocasematch extglob
 set -euo pipefail
 umask 077
@@ -1000,16 +1001,21 @@ search_settings() {
 # PSICQUIC query goes to the third-party services uncached, and every upload and token
 # read is a 503, which nothing before a visitor would find. Each must be an absolute path
 # (compose takes a bare name for a named volume, and a relative one for a folder of the
-# checkout) to a folder that is there. The key is named, never its value.
+# checkout) to a folder that is there, written plainly: one line, unquoted or quoted, no
+# ${...} and no spaces. One line, as search_settings asks of CONTENT_NODE_ENV_FILE:
+# compose takes the last of several, in forms env_value does not read. The key is
+# named, never its value.
 interactor_settings() {
-  local key why dir
+  local key why dir lines
   for key in PSICQUIC_CACHE_DIR CUSTOM_INTERACTORS_DIR; do
     case "$key" in
       PSICQUIC_CACHE_DIR) why="content-node's PSICQUIC answers would go uncached" ;;
       CUSTOM_INTERACTORS_DIR) why='custom interactor uploads and token reads would answer 503' ;;
     esac
+    lines="$(grep -cE "^[[:space:]]*(export[[:space:]]+)?$key[[:space:]]*[=:]" -- "$checkout/.env" 2>/dev/null || true)"
     dir="$(env_value "$checkout/.env" "$key")"
-    [[ $dir == /* ]] && [ -d "$dir" ] || fail "the serving .env does not set $key to a folder: $why"
+    [ "$lines" = 1 ] && [[ $dir == /* ]] && [ -d "$dir" ] ||
+      fail "the serving .env does not set $key, once, to a folder by its absolute path: $why"
   done
 }
 
