@@ -9,7 +9,7 @@ import type { ConsoleMessage, Page, Route } from '@playwright/test';
 import { gifFromPage, DEFAULT_DELAY, MAX_SIZE } from './gif.ts';
 import { isDownload, localAnswer } from './local-files.ts';
 import type { Outside } from './outside.ts';
-import { answerLicensed, isLicensedFoamTree } from './foamtree.ts';
+import { UNLICENSED, answerLicensed, isLicensedFoamTree } from './foamtree.ts';
 import { LOGGED } from './pages.ts';
 import { pptx } from './pptx.ts';
 import type { RenderFailure } from '../../projects/contract/render.ts';
@@ -373,15 +373,16 @@ export async function render(
       );
     }
     // Where the server has the licensed build, an overview drawn with the
-    // public one (the file unreadable, or not FoamTree) carries the logo the
-    // licence is for: refused, so it is never kept as the figure.
+    // public one (the file unreadable, or not FoamTree) carries the logo. It
+    // is still the figure, so it is answered; said as a problem, so it is not
+    // kept and its page is replaced (foamtree.ts, UNLICENSED).
     if (foamtree && state?.view === 'reacfoam') {
       const build = await page.evaluate(
         (selector) => document.querySelector(selector)?.getAttribute('data-foamtree') ?? null,
         `${host} cr-reacfoam`
       );
       if (build !== 'licensed') {
-        throw new Error(`the overview was drawn with the ${build ?? 'unknown'} FoamTree build`);
+        problems.push(`${UNLICENSED}the overview was drawn with the ${build ?? 'unknown'} build`);
       }
     }
 

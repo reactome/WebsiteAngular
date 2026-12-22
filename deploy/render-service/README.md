@@ -34,8 +34,9 @@ sets.
 On a server that holds a FoamTree licence, the overview's figures are drawn
 with the licensed build in the server's nginx folder
 ([`site-local-examples`](../nginx/site-local-examples/README.md#the-licensed-foamtree)):
-compose mounts that folder (`NGINX_SITE_LOCAL`) at `/site-local`, read-only, and
-sets `RENDER_FOAMTREE=/site-local/reacfoam/foamtree.js`. Nothing else to set; the
+compose mounts that folder's (`NGINX_SITE_LOCAL`) `reacfoam/` alone at
+`/reacfoam`, read-only, and sets `RENDER_FOAMTREE=/reacfoam/foamtree.js`. Where
+the folder has no `reacfoam/`, Docker makes it empty, which is harmless. Nothing else to set; the
 service looks for the file when it starts, so restart it after adding or
 removing the file. Without one, the public build, as before
 (`tools/render/README.md`, "The licensed FoamTree").

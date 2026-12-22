@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { verdict } from './pages.ts';
+import { UNLICENSED, drewUnlicensed } from './foamtree.ts';
 import { FORMATS, fitScale, inAppAddress, rasterSize, render, sizeFloor } from './render-core.ts';
 
 // A stand-in page: only what render reaches before the test stops it.
@@ -232,9 +233,13 @@ describe('the licensed FoamTree (spec 038 T040)', () => {
   });
 
   // A page that drew the overview with the build `drew` names (null: none
-  // said), and stops when the figure is exported from it.
+  // said): its state, then its SVG, then whether it can be moved on.
   const overview = (drew: string | null) => {
-    let asked = 0;
+    const answers: unknown[] = [
+      { ready: true, view: 'reacfoam', groups: 2400 },
+      `<svg>${' '.repeat(4_000_000)}</svg>`,
+      true,
+    ];
     return {
       on() {},
       off() {},
@@ -246,33 +251,43 @@ describe('the licensed FoamTree (spec 038 T040)', () => {
       },
       async evaluate(_: unknown, selector?: string) {
         if (selector === 'cr-render cr-reacfoam') return drew;
-        if (asked++ === 0) return { ready: true, view: 'reacfoam' };
-        throw new Error('exported');
+        return answers.shift();
       },
     };
   };
 
-  it('refuses an overview drawn with the public build where the server has the licensed one', () =>
+  it('says an overview drawn with the public build as a problem, and goes on to export it', () =>
     withFile(async (file) => {
-      await expect(
-        render(stand(overview('public')), { base: 'http://site', foamtree: file })
-      ).rejects.toThrow('the overview was drawn with the public FoamTree build');
-      await expect(
-        render(stand(overview(null)), { base: 'http://site', foamtree: file })
-      ).rejects.toThrow('the overview was drawn with the unknown FoamTree build');
+      // The figure is answered, logo and all; the problem keeps it out of the
+      // cache (service.ts, keep) and has its page replaced (pages.ts, verdict).
+      for (const [drew, said] of [
+        ['public', 'public'],
+        [null, 'unknown'],
+      ] as const) {
+        const { bytes, problems, movable } = await render(stand(overview(drew)), {
+          base: 'http://site',
+          foamtree: file,
+        });
+        expect(bytes.length).toBeGreaterThan(0);
+        expect(problems).toEqual([`${UNLICENSED}the overview was drawn with the ${said} build`]);
+        expect(drewUnlicensed(problems)).toBe(true);
+        expect(verdict({ movable, problems })).toBe('failure');
+      }
     }));
 
-  it('goes on to export an overview drawn with the licensed build', () =>
+  it('says nothing of an overview drawn with the licensed build', () =>
     withFile(async (file) => {
-      await expect(
-        render(stand(overview('licensed')), { base: 'http://site', foamtree: file })
-      ).rejects.toThrow('exported');
+      const { problems, movable } = await render(stand(overview('licensed')), {
+        base: 'http://site',
+        foamtree: file,
+      });
+      expect(problems).toEqual([]);
+      expect(verdict({ movable, problems })).toBe('hold');
     }));
 
   it('asks nothing of a server without one: the public build is all it has', async () => {
-    await expect(render(stand(overview('public')), { base: 'http://site' })).rejects.toThrow(
-      'exported'
-    );
+    const { problems } = await render(stand(overview('public')), { base: 'http://site' });
+    expect(problems).toEqual([]);
   });
 });
 

@@ -108,13 +108,16 @@ services:
       - RENDER_FILES=${RENDER_FILES_DIR:+/files}
       # The server's licensed FoamTree build, where it has one: the file its
       # nginx serves the site's overview (deploy/nginx/site-local-examples), read
-      # from the same folder, so an overview figure is drawn as readers see the
-      # overview. Not there, the public build, as before (tools/render/foamtree.ts).
-      - RENDER_FOAMTREE=/site-local/reacfoam/foamtree.js
+      # from the same folder's reacfoam/ (that alone, not the rest of the
+      # server's nginx configuration), so an overview figure is drawn as readers
+      # see the overview. Not there, the public build, as before
+      # (tools/render/foamtree.ts). A server without reacfoam/ gets it made
+      # empty by Docker, which changes nothing: nginx includes only its .conf files.
+      - RENDER_FOAMTREE=/reacfoam/foamtree.js
     volumes:
       - render-cache:/cache
       - ${RENDER_FILES_DIR:-./deploy/render-service/no-files}:/files:ro
-      - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}:/site-local:ro
+      - ${NGINX_SITE_LOCAL:-./deploy/nginx/site-local-empty}/reacfoam:/reacfoam:ro
     # No depends_on: the site it renders may be the app service or may be on the
     # host, and starting a second app container would fight the first for :4200.
     extra_hosts:

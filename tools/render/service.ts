@@ -94,7 +94,7 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
-import { licensedFile } from './foamtree.ts';
+import { UNLICENSED, drewUnlicensed, licensedFile } from './foamtree.ts';
 import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
 import type { Format, RenderOptions } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
@@ -458,6 +458,22 @@ function cacheKey({
     .digest('hex');
 }
 
+/**
+ * Keeps a drawn figure in the cache, unless it is an overview drawn with the
+ * public FoamTree where the server has the licensed one (foamtree.ts): that
+ * one is answered, a logo being no reason to fail an export, but never kept,
+ * so the next ask draws it again. Whether it was kept.
+ */
+async function keep(key: string, format: string, bytes: Buffer, problems: readonly string[]) {
+  if (drewUnlicensed(problems)) {
+    const why = problems.find((problem) => problem.startsWith(UNLICENSED));
+    console.error(`not cached: ${key}.${format} -- ${why}`);
+    return false;
+  }
+  await toCache(key, format, bytes);
+  return true;
+}
+
 async function fromCache(key: string, format: string) {
   const file = path.join(CACHE, `${key}.${format}`);
   try {
@@ -644,7 +660,7 @@ async function renderCached(params: RenderParams) {
         });
         // The build a page loaded is the one its first figure reports.
         if (nav === undefined) held.loaded = state.build ?? null;
-        await toCache(key, params.format, bytes);
+        await keep(key, params.format, bytes, problems);
         stats.rendered++;
         const drew = [
           state.view,
@@ -1036,7 +1052,7 @@ export function isModule(name: string) {
   return /\.(mjs|ts)$/.test(name) && !/\.(spec\.(mjs|ts)|d\.ts)$/.test(name);
 }
 
-export { app, cacheKey, renderSettings };
+export { app, cacheKey, keep, renderSettings };
 
 /**
  * Whether Node was started with this file, whatever it is called: the test

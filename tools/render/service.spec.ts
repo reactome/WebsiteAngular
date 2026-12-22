@@ -14,10 +14,12 @@
 import { describe, expect, it, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
+import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
+import { UNLICENSED } from './foamtree.ts';
 import {
   app,
   cacheKey,
@@ -282,18 +284,40 @@ describe('a service with the licensed FoamTree (spec 038 T040)', () => {
   });
   afterAll(() => rm(root, { recursive: true, force: true }));
 
-  /** The service as started with RENDER_FOAMTREE=`file`. */
-  async function serviceWith(file: string) {
-    const before = process.env['RENDER_FOAMTREE'];
-    process.env['RENDER_FOAMTREE'] = file;
+  /** The service as started with RENDER_FOAMTREE=`file`, and its cache in `cache`. */
+  async function serviceWith(file: string, cache = path.join(root, 'cache')) {
+    const settings = { RENDER_FOAMTREE: file, RENDER_CACHE: cache };
+    const before = Object.fromEntries(
+      Object.keys(settings).map((name) => [name, process.env[name]])
+    );
+    Object.assign(process.env, settings);
     vi.resetModules();
     try {
       return await import('./service.ts');
     } finally {
-      if (before === undefined) delete process.env['RENDER_FOAMTREE'];
-      else process.env['RENDER_FOAMTREE'] = before;
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   }
+
+  it('answers an overview drawn with the public build but never keeps it, and says why', async () => {
+    const cache = path.join(root, 'kept');
+    const { keep } = await serviceWith(path.join(root, 'foamtree.js'), cache);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const unlicensed = [`${UNLICENSED}the overview was drawn with the public build`];
+      expect(await keep('a', 'png', Buffer.from('logo'), unlicensed)).toBe(false);
+      expect(existsSync(path.join(cache, 'a.png'))).toBe(false);
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('not cached: a.png'));
+      // Any other figure, problems or none, is kept as before.
+      expect(await keep('b', 'png', Buffer.from('fine'), [])).toBe(true);
+      expect(existsSync(path.join(cache, 'b.png'))).toBe(true);
+    } finally {
+      said.mockRestore();
+    }
+  });
 
   it('draws every figure with the file', async () => {
     const file = path.join(root, 'foamtree.js');

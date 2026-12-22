@@ -20,6 +20,18 @@ import { statSync } from 'node:fs';
 /** Where the site asks for the licensed build (LICENSED_FOAMTREE in foamtree-build.ts). */
 export const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
 
+/**
+ * How a render's problems say its overview was drawn with the public build
+ * where the server has the licensed one (render-core.ts). The figure is
+ * answered, logo and all, but not kept, and its page is replaced: it is a
+ * problem in the page, not a console error (pages.ts, verdict).
+ */
+export const UNLICENSED = 'unlicensed FoamTree: ';
+
+/** Whether a render's problems say so. */
+export const drewUnlicensed = (problems: readonly string[]): boolean =>
+  problems.some((problem) => problem.startsWith(UNLICENSED));
+
 /** What of Playwright's `Route` this uses: a route is one, and a test's stand-in can be. */
 export interface FoamTreeRoute {
   fulfill(answer: { status: number; contentType: string; body: Buffer | string }): Promise<void>;

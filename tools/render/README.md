@@ -358,8 +358,12 @@ site, not through nginx, so it would never find it. With `RENDER_FOAMTREE`
 naming the file (`--foamtree` for the CLI), the service answers that one request
 from it (`tools/render/foamtree.ts`), and the overview's figures (PNG, SVG,
 PowerPoint, the analysis report's) are drawn without the logo, as readers see
-the overview on that server. Compose sets it to the file in the folder nginx
-reads, mounted read-only, so a server needs nothing more than that file.
+the overview on that server. Compose mounts the `reacfoam/` subfolder of the
+folder nginx reads (`NGINX_SITE_LOCAL`), read-only and nothing else of it, at
+`/reacfoam`, and sets `RENDER_FOAMTREE=/reacfoam/foamtree.js`, so a server needs
+nothing more than that file. On a server whose folder has no `reacfoam/`, Docker
+makes it, empty, which is harmless: nginx includes only the folder's `.conf`
+files, and an empty `reacfoam/` is a server without a licence.
 
 The file is looked for once, when the service starts, and the start's log says
 which build the overview is drawn with. Not there, the request goes to the site
@@ -370,7 +374,11 @@ from the next start. With it, an overview's cache key is not the public
 build's, so neither is served for the other; diagrams and illustrations keep
 their keys, as they draw no FoamTree. An overview the page reports drawing with
 the public build (`data-foamtree` on `cr-reacfoam`), because the file has gone
-or is not FoamTree, fails with a 500, is not kept, and its page is replaced. The file is the server's
+or is not FoamTree, is answered all the same (a logo is no reason to fail an
+export), but not kept, so the next ask draws it again; the service logs an
+error saying why, and the page is replaced. A licensed file replaced in place
+(a new FoamTree version, say) does not change the cache key: bump
+`RENDER_CACHE_KEY` to draw the overviews again with it. The file is the server's
 and may not be passed on: it is never in this repository, an image or CI, and
 the tests use a stand-in.
 

@@ -373,11 +373,12 @@ public site; 404 for non-pages.
       logo. The service answers the page's ask for `/reacfoam/foamtree-licensed.js`
       from the file `RENDER_FOAMTREE` names when it is there at the start
       (`tools/render/foamtree.ts`), and lets it go to the site otherwise, as before;
-      compose mounts the server's nginx folder read-only and names
-      `reacfoam/foamtree.js` in it, so a server needs nothing more than T039's file.
-      With the file, an overview's cache key changes, and an overview the page
-      reports drawing with the public build is refused rather than kept. Tests:
-      `foamtree.spec.ts`, `render-core.spec.ts`, `service.spec.ts` (cache key) and
+      compose mounts only the `reacfoam/` subfolder of the server's nginx folder,
+      read-only, and names `reacfoam/foamtree.js` in it, so a server needs nothing
+      more than T039's file. With the file, an overview's cache key changes, and an
+      overview the page reports drawing with the public build is answered but not
+      cached, logged, and its page replaced. Tests: `foamtree.spec.ts`,
+      `render-core.spec.ts`, `service.spec.ts` (cache key, not cached) and
       `compose.spec.ts`, each seen failing first. (#TBD)
 
 ## Dependencies
