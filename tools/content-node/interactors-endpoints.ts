@@ -44,6 +44,7 @@ import type {
   PsicquicResource,
 } from '../../projects/contract/interactors.ts';
 import { settings } from './settings.ts';
+import { isTimeoutError } from './timeout-error.ts';
 import {
   consumesProblem,
   plainIds,
@@ -344,7 +345,7 @@ export async function refreshPsicquicResources({ timeout = 60_000 } = {}) {
     if (failure instanceof ReferenceError) throw failure;
     // Java's reading has no timeout: a registry that does not answer leaves
     // it waiting, and the list it had in place. So does this, until the next.
-    if (failure.name === 'TimeoutError') {
+    if (isTimeoutError(failure)) {
       console.error('PSICQUIC resources: the registry did not answer; the last list stands');
       return;
     }

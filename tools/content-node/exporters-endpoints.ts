@@ -12,6 +12,7 @@ import { reactionAnswer } from './reaction-layout/answer.ts';
 import type { Answer, Endpoint, Request } from './endpoint.ts';
 import { read } from './graph.ts';
 import { settings } from './settings.ts';
+import { isTimeoutError } from './timeout-error.ts';
 import {
   deepShare,
   javaError,
@@ -358,13 +359,13 @@ async function renderFigure(
   type: string,
   token?: string | null
 ) {
+  const tooLong = () =>
+    javaError(request, 504, SERVICE_FAILED[504], 'The figure took too long to draw');
   let response: Response;
   try {
     response = await fetch(url, { signal: AbortSignal.timeout(300_000) });
   } catch (caught) {
-    const failure = caught as Failure | undefined;
-    if (failure?.name === 'TimeoutError')
-      return javaError(request, 504, SERVICE_FAILED[504], 'The figure took too long to draw');
+    if (isTimeoutError(caught)) return tooLong();
     return {
       ...javaError(request, 503, 'SERVICE_UNAVAILABLE', 'The figure service cannot be reached'),
       // As for a full queue: a reader may try again (the declared differences).
@@ -408,11 +409,16 @@ async function renderFigure(
     }
     return javaError(request, 500, 'INTERNAL_SERVER_ERROR', reason);
   }
-  return {
-    status: 200,
-    body: Buffer.from(await response.arrayBuffer()),
-    type,
-  };
+  // The 300 seconds cover the body too: a figure begun and not finished in
+  // them is as late as one not begun.
+  let body: Buffer;
+  try {
+    body = Buffer.from(await response.arrayBuffer());
+  } catch (caught) {
+    if (isTimeoutError(caught)) return tooLong();
+    throw caught;
+  }
+  return { status: 200, body, type };
 }
 
 /** An event an export is asked for: its stable id, and whether it is one an export is made of. */

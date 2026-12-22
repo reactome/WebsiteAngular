@@ -13,8 +13,9 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  lstatSync,
   readdirSync,
-  rmSync,
+  rmSync as removeSync,
   statSync,
   symlinkSync,
   truncateSync,
@@ -22,6 +23,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { createServer } from 'node:net';
+import type { RmOptions } from 'node:fs';
 import type * as FsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -55,7 +57,10 @@ import type { Ontology } from './psicquic-score.ts';
  *
  * `readAt` holds when each file was last read, by inode, as the store sets
  * it (an opened file's `utimes`) or a spec does (`setRead`); the store's
- * `stat` and `lstat` report it as the access time. The kernel's own is not
+ * `stat` and `lstat` report it as the access time. A file's last link
+ * removed -- by the store's `rm` or a spec's `rmSync` -- takes its record
+ * with it: the file system gives its inode to the next file made, often at
+ * once (ext4 does), which would otherwise inherit the record. The kernel's own is not
  * used: it moves whenever anything on the machine reads the file (an
  * indexer, a virus scanner), which a mount with relatime or strictatime
  * allows for a time set into the past, so specs that set one would fail
@@ -73,6 +78,43 @@ const readAt = vi.hoisted(() => new Map<string, number>());
 const readPlainly = vi.hoisted(() => new Set<string>());
 const inode = (stats: { dev: number | bigint; ino: number | bigint }) =>
   `${String(stats.dev)}:${String(stats.ino)}`;
+/**
+ * Before `target` is removed, its files' inodes, each with its links under
+ * `target` and in all; the returned call, once it is removed, forgets what
+ * was recorded of each inode whose every link went with it.
+ */
+function removing(target: string) {
+  const links = new Map<string, { under: number; all: number }>();
+  const walk = (at: string) => {
+    let stats;
+    try {
+      stats = lstatSync(at);
+    } catch {
+      return;
+    }
+    if (stats.isDirectory()) {
+      for (const name of readdirSync(at)) walk(path.join(at, name));
+      return;
+    }
+    const key = inode(stats);
+    const seen = links.get(key);
+    links.set(key, { under: (seen?.under ?? 0) + 1, all: stats.nlink });
+  };
+  walk(target);
+  return () => {
+    for (const [key, { under, all }] of links)
+      if (under >= all) {
+        readAt.delete(key);
+        readPlainly.delete(key);
+      }
+  };
+}
+/** rmSync, forgetting the records of what it removes (`removing`). */
+function rmSync(target: string, options?: RmOptions) {
+  const removed = removing(target);
+  removeSync(target, options);
+  removed();
+}
 vi.mock('node:fs/promises', async (importOriginal) => {
   const real = await importOriginal<typeof FsPromises>();
   const fault = (code: string) => Object.assign(new Error(code), { code });
@@ -120,7 +162,9 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       const [file] = args;
       await failing.duringRm?.();
       if (failing.rm && String(file).endsWith(failing.rm.name)) throw fault(failing.rm.code);
-      return real.rm(...args);
+      const removed = removing(String(file));
+      await real.rm(...args);
+      removed();
     },
   };
 });
@@ -1146,5 +1190,39 @@ describe("T023's fifth review: a writer that holds no room", () => {
     expect(await growing).toBe(700);
     await busy.release(0);
     expect(reservedNow()).toBe(0);
+  });
+});
+
+describe("this spec's record of when a file was read", () => {
+  const LONG_AGO = new Date(2020, 0, 1);
+  const removals: [string, (file: string) => unknown][] = [
+    ["the store's rm", async (file) => (await import('node:fs/promises')).rm(file)],
+    ["a spec's rmSync", (file) => rmSync(file)],
+  ];
+  for (const [how, remove] of removals)
+    it(`goes with a file removed by ${how}, not to the next file given its inode`, async () => {
+      const old = path.join(store, 'old.json');
+      writeFileSync(old, '');
+      setRead(old, LONG_AGO);
+      const was = inode(statSync(old));
+      await remove(old);
+      expect(readAt.has(was)).toBe(false);
+      const fresh = path.join(store, 'fresh.json');
+      writeFileSync(fresh, '');
+      // Where the inode is given again (at once, on ext4), the new file would
+      // otherwise have been read in 2020.
+      expect(lastRead(fresh)).toBeGreaterThan(LONG_AGO.getTime());
+    });
+
+  it('stays while another link to the file is left', async () => {
+    const file = path.join(store, 'held.json');
+    writeFileSync(file, '');
+    // Recorded only, so the kernel's own access time (now) is not the same.
+    readAt.set(inode(statSync(file)), LONG_AGO.getTime());
+    const other = path.join(store, 'other.json');
+    const { link, rm } = await import('node:fs/promises');
+    await link(file, other);
+    await rm(file);
+    expect(lastRead(other)).toBe(LONG_AGO.getTime());
   });
 });

@@ -21,6 +21,7 @@ import {
 import { analysisFigures, analysisSizes } from './analysis-sizes.ts';
 import type { AnalysisFigures } from './analysis-sizes.ts';
 import { settings } from './settings.ts';
+import { isTimeoutError } from './timeout-error.ts';
 import type { EventsHierarchyNode } from '../../projects/contract/events-hierarchy.ts';
 import { asciiDigits, javaNumeric, javaTrim, javaUrlDecode, tomcatHeader } from './java-text.ts';
 import {
@@ -1407,8 +1408,7 @@ async function storedPathwaysOnce(
     // A body that is not its envelope is not its answer about the token; one
     // that times out is its failure.
     const body = (await answer.json().catch((caught: unknown) => {
-      if (caught instanceof Error && caught.name === 'TimeoutError')
-        throw analysisServiceUnreachable(caught);
+      if (isTimeoutError(caught)) throw analysisServiceUnreachable(caught);
       return {};
     })) as { code?: unknown };
     if (body.code === 404 || body.code === 410) throw new StoredResultFailure(body.code);
@@ -1419,8 +1419,7 @@ async function storedPathwaysOnce(
   try {
     result = (await answer.json()) as typeof result;
   } catch (caught) {
-    if (caught instanceof Error && caught.name === 'TimeoutError')
-      throw analysisServiceUnreachable(caught);
+    if (isTimeoutError(caught)) throw analysisServiceUnreachable(caught);
     throw new AnalysisServiceFailure("The AnalysisService's answer cannot be read", 502);
   }
   if (typeof result.summary?.interactors !== 'boolean' || !Array.isArray(result.pathways))
