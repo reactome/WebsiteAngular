@@ -85,8 +85,12 @@ Two ratchets, two baselines: a change may lower them and must never raise them.
 ## Development Workflow
 
 - **`main` is protected.** No direct pushes. Every change is a pull request with
-  all six required checks green. Reviews are not required, so the checks are the
-  review.
+  all its required checks green, and green checks are not the review: before it
+  merges, someone other than its author tries to break it, and the review is
+  recorded on the pull request (`CLAUDE.md` says how). One pull request is open
+  per repository at a time, merged or closed before the next is pushed or
+  updated. Learned from #1491, which merged green without the fixes its review
+  had asked for, and needed #1494 to put them in.
 - **Squash merge**, and branches are deleted on merge. Because branch protection
   is `strict`, a PR goes stale the moment another merges — `gh pr update-branch`
   rather than a local rebase. Verify a commit landed by inspecting the _merge
@@ -120,4 +124,4 @@ building it.
 `CLAUDE.md` carries day-to-day development guidance; where the two disagree, this
 file wins.
 
-**Version**: 1.0.0 | **Ratified**: 2026-09-10 | **Last Amended**: 2026-09-10
+**Version**: 1.1.0 | **Ratified**: 2026-09-10 | **Last Amended**: 2026-12-22
