@@ -39,7 +39,7 @@ is how a formatting failure reached CI.
   or shared helper, or more than about 150 lines outside tests) gets a
   simplify pass (`/simplify` for an agent) before its independent review, so
   the review reads the cleaner version. Content, configuration, documentation
-  and small fixes skip it. When a spec's code is finished, run one pass over
+  and small fixes skip the simplify pass, not the review. When a spec's code is finished, run one pass over
   the spec's whole diff as well: it sees what no single pull request shows,
   such as helpers copied into several files one PR at a time, or two modules
   whose rules no longer fit together.
@@ -57,21 +57,28 @@ is how a formatting failure reached CI.
 
 ## Pull requests: one at a time, reviewed adversarially
 
-- **One open pull request per repository at a time.** Each is merged or closed
-  before the next is pushed or updated. Every merge makes the other open
-  branches stale (main requires them up to date), and updating them reruns
-  every check, so several open at once cost runs and tangle the order they
-  land in. Dependabot's pull requests are combined into one of our own.
+- **One of our pull requests open per repository at a time** (ours: a
+  person's or an agent's work on the code). Each is merged or closed before
+  another is opened or pushed. Every merge makes the other open branches stale
+  (main requires them up to date), and updating them reruns every check.
+  - **Curators' content** (`cms/*` branches, news and pages under
+    `projects/website-angular/content/`) is not held by this: it goes in as
+    it comes.
+  - **Dependabot's and the library-update workflow's** pull requests open on
+    their own. They are taken between ours, Dependabot's several combined
+    into one of our own, as #1504 did.
 - **An adversarial review before merging.** Someone other than the author (a
-  person, or an agent given the code and not the author's conclusions) tries
-  to break the change, and the review is recorded on the pull request: what
-  was tried, what was found, what was fixed. Green checks are not the review.
-  The reviewer works through, where they apply:
+  person, or an agent briefed with the code and this checklist, not with the
+  author's conclusions) tries to break the change. What was tried, what was
+  found and what was fixed are recorded on the pull request, in a comment or
+  its description. Green checks are not the review. Where they apply:
   - Does a test fail without the change? Undo the fix, or mutate the code,
     and watch it fail.
   - Every caller of what changed: does each still get what it expects?
-  - Errors: a caller's wrong input answers 400 or 404, a third party's failure
-    502, 503 or 504, never 500.
+  - Errors: a caller's wrong input is not a 500 (it is a 4xx: 400, 404, 410
+    for an expired analysis token), nor is a third party's failure (502, 503
+    or 504). A 500 is for the service's own fault, or where the answer must
+    be Java's byte for byte.
   - A node endpoint still answers byte for byte as Java does, or the
     difference is in `documentation/declared-differences.md`.
   - nginx and the dev proxy still agree; `deploy/nginx/test-config.sh` passes.
@@ -84,11 +91,13 @@ is how a formatting failure reached CI.
 
 ## Periodic review
 
-Every five merged pull requests, or monthly if fewer, one review reads what
-merged since the last, as a whole: what no single pull request shows, such as
-a helper copied into several files one at a time, or two changes whose rules
-no longer fit together. It is written up in `documentation/reviews/`, dated,
-with what was found and the pull requests that fixed it.
+After every five of our pull requests merge, or monthly if fewer, the author
+of the fifth starts one review of what merged since the last, read as a whole
+(curators' content and dependency updates are not counted). It looks for what
+no single pull request shows, as the pass over a finished spec's whole diff
+does ("Simplify, then review"), but across specs. It is written up in
+`documentation/reviews/`, dated, with what was found and the pull requests
+that fixed it.
 
 ## Adding a news story or spotlight
 
