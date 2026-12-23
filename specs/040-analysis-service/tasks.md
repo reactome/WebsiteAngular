@@ -435,13 +435,16 @@ answering 501 first.
 
 ## Phase 6: User Story 4 - The decision rule applied (P4)
 
-**Goal**: one write-up applies the rule fixed in advance (research R9): the Node service
-ships if it passes C1 and C2 by the cutoff and is at least as good as today's Java on
-C3–C6; otherwise the fixed Java ships, at today's speed.
+**Goal**: one write-up applies the rule fixed in advance (research R9), and the owner
+decides from it. A Node service not at parity (C1, C2) by the cutoff means the fixed Java
+ships, with no decision needed. Otherwise the rule recommends the Node service if it is
+at least as good as today's Java on C3–C6, and the fixed Java, at today's speed, if not;
+the owner makes the final call.
 
 **Independent test**: `decision.md` has C1 and C2 for the Node service and the fixed
 Java, C3–C6 for the Node service and today's Java against their thresholds, C7–C9 as
-information, each with its instrument, and the outcome and its date.
+information, each with its instrument, the rule's recommendation, and the owner's
+decision with its date and reasons.
 
 - [ ] T046 [US4] The benchmark: `tools/analysis-gateway/replay/bench.ts` and its spec
       (research R9, C3–C6). One benchmark measures the Node service and today's Java
@@ -475,8 +478,8 @@ information, each with its instrument, and the outcome and its date.
   - C1 and C2 for the Node service and the fixed Java (T022, T045);
   - C3–C6 for the Node service and today's Java, each the median of three runs, against
     T001's thresholds, with their instruments;
-  - the outcome the rule gives: the Node service if C1–C6 all pass, the fixed Java
-    otherwise; and the cutoff outcome;
+  - the rule's recommendation: the Node service if C1–C6 all pass, the fixed Java
+    otherwise; or, if T045 recorded "not at parity", the cutoff's automatic outcome;
   - C7–C9, as information;
   - what happens to biomodels-mapper, the data builder and the implementation not chosen
     in each outcome (research R8, R11), and whether the parked Java tasks (T016, T017,
@@ -485,12 +488,15 @@ information, each with its instrument, and the outcome and its date.
 
   Published as a private page for the owner, as well, by link.
 
-- [ ] T049 [user] [US4] The outcome the rule gives, recorded in `decision.md` with its
-      date, by 24 Feb 2027, with the owner's choices that remain: whether the
-      implementation not chosen is retired or kept as the fallback, research R8's
-      questions, and, if the fixed Java ships, whether the parked T016, T017 and T024
-      are taken up after Release100. If T045 recorded "not at parity", the record says
-      so and the fixed Java ships.
+- [ ] T049 [user] [US4] The owner's decision, recorded in `decision.md` with its date and
+      the owner's reasons, by 24 Feb 2027. The rule's recommendation (T048) is the
+      default: if the Node service passed, the Node service ships with Release100. The
+      owner makes the final call, and the reasons say why where it departs from the
+      recommendation. The record also gives whether the implementation not chosen is
+      retired or kept as the fallback, research R8's questions, and, if the fixed Java
+      ships, whether the parked T016, T017 and T024 are taken up after Release100. If
+      T045 recorded "not at parity", the record says so: the fixed Java ships
+      automatically, with no decision needed.
 - [ ] T050 [US4] Apply the decision on `v100`.
   - nginx (`deploy/nginx/common/routes-core.conf`), `proxy.conf.js` and
     `deploy/nginx/routes.spec.ts`: `/AnalysisService/` goes to the chosen service's

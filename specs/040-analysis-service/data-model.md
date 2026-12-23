@@ -112,7 +112,7 @@ dated within the last 7 days whose result is gone is 410; any other unknown toke
 - C3–C6 for the Node service and today's Java, each against its threshold (research R9),
   with each instrument;
 - C7–C9, as information;
-- the cutoff outcome, and the outcome the rule gives;
-- the owner's record of that outcome, and its date;
+- the cutoff outcome, and the rule's recommendation;
+- the owner's decision, its date and reasons;
 - what happens to biomodels-mapper, the builder and the losing implementation (research
   R8, R11).

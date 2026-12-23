@@ -399,13 +399,15 @@ the Node service drafted earlier the same day.
   would be thrown away if Node is chosen. The owner leans towards Node, for one language
   across the website, speed, maintainability and flexibility of design. So Java's
   performance work is parked (R4), and the Node service is judged against what runs now.
-- **The rule.** The Node service ships with Release100 if, by the cutoff (R10):
+- **The rule.** The rule recommends the Node service for Release100 if, by the cutoff
+  (R10):
   - it gives the same correct results as the fixed Java on every operation: C1 and C2,
     under R2's rules, against golden; and
   - it is at least as good as today's Java on memory, load time and latency, alone and
     at 4 and 8 at once: C3–C6, measured with the same benchmark, by the thresholds below.
 
-  Otherwise Release100 ships the fixed Java, at today's speed. The fixed Java needs no
+  Otherwise it recommends the fixed Java, at today's speed. The choice is the owner's in
+  the end (below, "The outcome"). The fixed Java needs no
   speed work: it is today's design with its defects fixed, so it is as fast as what runs
   now.
 
@@ -455,11 +457,18 @@ The trials already give the order of magnitude, so the thresholds need no margin
 | C5        | p50 and p95 no more than today's Java's, alone and at 4 and 8 at once, for each of computed analyses, token reads and downloads. "Given back" analyses are timed and reported, not gated |
 | C6        | Analyses completed in 60 s at 8 clients no fewer than today's Java's, and no 5xx other than the gateway's 503                                                                            |
 
-**The outcome** follows from the rule: the Node service when C1–C6 all pass, the fixed
-Java otherwise. It needs no further choice of which ships. C7–C9 inform what the owner
-still decides (T049): whether the fixed Java is kept as the fallback or retired, and
-research R8's questions. The fixed Java's speed is not measured as a criterion; if it is
-measured for information, it is not set against Node's.
+**The outcome.** The owner said on 23 Dec 2026 that the choice between Node and Java is
+theirs in the end.
+
+- **Not at parity by the cutoff** (C1 or C2 not passed by 12 Feb 2027): Release100 ships
+  the fixed Java automatically. This safety default needs no decision.
+- **At parity:** the rule gives the recommended outcome, the Node service when C3–C6 all
+  pass and the fixed Java otherwise. If Node passes, the default is that the Node service
+  ships with Release100. The owner makes the final call either way, from the write-up's
+  evidence, and records it with their reasons (T049).
+- C7–C9 inform that call, and what the owner also decides: whether the implementation not
+  chosen is kept as the fallback or retired, and research R8's questions. The fixed Java's speed is not measured as a criterion; if it is
+  measured for information, it is not set against Node's.
 
 **The write-up**, `specs/040-analysis-service/decision.md`:
 
@@ -467,8 +476,9 @@ measured for information, it is not set against Node's.
 - C3–C6 for the Node service and today's Java, each against its threshold, with the
   instrument that measured them;
 - C7–C9, as information;
-- the outcome the rule gives;
-- the evidence's lean, marked as opinion.
+- the rule's recommendation, or the cutoff's automatic outcome;
+- the evidence's lean, marked as opinion;
+- space for the owner's decision, its date and reasons.
 
 ## R10. Dates and the cutoff
 
@@ -482,7 +492,7 @@ release is about mid-March.
 | 29 Jan 2027 | The fixed Java merged. Anything not merged by then follows the rule agreed at T001 (R4)                                                                                                      |
 | 12 Feb 2027 | **Cutoff.** The Node service passes C1 and C2 (on release 99's data, and on Release100's once it exists), or Release100 ships the fixed Java. This needs no decision; it is recorded         |
 | 19 Feb 2027 | C3–C6 measured on the build that passed C1 and C2, and today's Java, alternating in the same window (today's Java may also be measured earlier, once the benchmark exists), and the write-up |
-| 24 Feb 2027 | The rule's outcome recorded and applied on `v100`, before the pipelines start                                                                                                                |
+| 24 Feb 2027 | The owner's decision recorded and applied on `v100`, before the pipelines start                                                                                                              |
 
 The dates are unchanged by the decision of 23 Dec 2026 that parked Java's performance
 work. Parking it takes two analysis-core pull requests (T016, T017) and one flat-file

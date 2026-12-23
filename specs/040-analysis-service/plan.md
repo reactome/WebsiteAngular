@@ -24,11 +24,12 @@ There are four pieces, in order.
    worker threads over shared memory, and stores results under analysis-core's token
    format (R6, R7).
 4. **The decision rule**, applied in beta's candidate slot by criteria fixed now (R9).
-   The Node service ships with Release100 if it gives the fixed Java's correct results on
-   every operation, against golden, and is at least as good as today's Java on memory,
-   load time and latency, measured with the same benchmark. Otherwise the fixed Java
-   ships, at today's speed. There is a cutoff, 12 Feb 2027: a Node service not at parity
-   by then means Release100 ships the fixed Java (R10).
+   The rule recommends the Node service for Release100 if it gives the fixed Java's
+   correct results on every operation, against golden, and is at least as good as today's
+   Java on memory, load time and latency, measured with the same benchmark; otherwise the
+   fixed Java, at today's speed. The recommendation is the default, and the owner makes
+   the final call. There is a cutoff, 12 Feb 2027: a Node service not at parity by then
+   means Release100 ships the fixed Java, with no decision needed (R10).
 
 ## Technical Context
 
@@ -213,7 +214,7 @@ not wait on analysis-core's reviews.
 | Fixed Java merged (Story 2)                          | 29 Jan 2027 | Harness passes fixed Java against golden                                                |
 | Node service, all operations (Story 3)               | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java       |
 | Node and today's Java measured, written up (Story 4) | 19 Feb 2027 | Every criterion has the Node service's value and its reference's, against its threshold |
-| The rule's outcome recorded and applied on `v100`    | 24 Feb 2027 | Before release pipelines start                                                          |
+| The owner's decision recorded and applied on `v100`  | 24 Feb 2027 | Before release pipelines start                                                          |
 | Production cutover (T050b)                           | Release100  | Rehearsed on dev, switch and rollback, first                                            |
 
 ## Complexity Tracking

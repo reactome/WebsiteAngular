@@ -82,6 +82,7 @@ times each. The fixed Java is not benchmarked: it ships at today's speed.
 - C1 and C2 in `decision.md` have the Node service's and the fixed Java's results against
   golden; C3–C6 have the Node service's and today's Java's values, each against its
   threshold (research R9), and name their instrument.
-- The outcome the rule gives is recorded with its date (T049).
-- If the Node service did not pass by 12 Feb 2027, or missed any C3–C6 threshold, that
-  is recorded and the fixed Java is applied on `v100` (T050).
+- The write-up states the rule's recommendation, and the owner's decision is recorded
+  with its date and reasons (T049).
+- If the Node service did not pass C1 and C2 by 12 Feb 2027, that is recorded and the
+  fixed Java is applied on `v100` with no decision needed (T050).
