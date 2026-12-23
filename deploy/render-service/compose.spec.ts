@@ -53,6 +53,14 @@ describe('the render service in compose', () => {
     expect(existsSync(join(__dirname, '../nginx/site-local-empty/reacfoam'))).toBe(true);
   });
 
+  it("is given the cache key a server's .env sets, and the code's own when it sets none", () => {
+    // The guide's step after replacing the licensed FoamTree (site-local
+    // examples' README): a key compose never passes would change nothing.
+    // `:-` leaves it empty when unset, and the service treats empty as unset.
+    expect(render).toMatch(/^ {6}- RENDER_CACHE_KEY=\$\{RENDER_CACHE_KEY:-\}$/m);
+    expect(service).toMatch(/process\.env\['RENDER_CACHE_KEY'\] \|\| 'v\d+'/);
+  });
+
   it('draws as many at once as a host chooses, two by default', () => {
     expect(render).toMatch(/^ {6}- RENDER_CONCURRENCY=\$\{RENDER_CONCURRENCY:-2\}$/m);
   });

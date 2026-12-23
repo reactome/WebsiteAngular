@@ -39,8 +39,30 @@ const BACKEND_IDLE_S: Record<string, number> = {
   mcp: 5,
   chatbot: 5,
 };
-/** dev's `analysis` is the gateway in front of the AnalysisService. */
-const GATEWAY_IDLE_S = 15;
+/**
+ * dev's `analysis` is the gateway in front of the AnalysisService, whose
+ * idle timeout is its own: read from its start, so a change there is seen here.
+ */
+const GATEWAY_IDLE_S = gatewayIdleSeconds();
+function gatewayIdleSeconds(): number {
+  const gateway = readFileSync(path.join(DIR, '../../tools/analysis-gateway/gateway.ts'), 'utf8');
+  const ms = /^\s*server\.keepAliveTimeout = ([\d_]+);/m.exec(gateway)?.[1];
+  if (ms === undefined) throw new Error('gateway.ts sets no server.keepAliveTimeout');
+  return Number(ms.replaceAll('_', '')) / 1000;
+}
+/**
+ * The pooled backends that name no idle timeout of their own, so any pool
+ * timeout is let go first: Tomcat (`content`, and `analysis` but on dev), the
+ * DeltaSignal server (measured past 25 s, dev.conf) and the download site. A
+ * pool with a name in none of these lists fails, so a new one is not skipped.
+ */
+const NO_IDLE_TIMEOUT = new Set([
+  'content',
+  'analysis',
+  'analysis_direct',
+  'deltasignal',
+  'download_site',
+]);
 
 interface Upstream {
   config: string;
@@ -104,10 +126,20 @@ describe("nginx's connection pools", () => {
         upstream.config === 'dev.conf' && upstream.name === 'analysis'
           ? GATEWAY_IDLE_S
           : BACKEND_IDLE_S[upstream.name];
-      if (idle === undefined) return; // a backend that names no idle timeout of its own
+      if (idle === undefined) {
+        // A backend that names no idle timeout of its own, or one this does not know.
+        expect(NO_IDLE_TIMEOUT, 'a pool this does not know: name its backend above').toContain(
+          upstream.name
+        );
+        return;
+      }
       expect(upstream.timeout ?? 60).toBeLessThan(idle);
     }
   );
+
+  it("reads the gateway's idle timeout from its code", () => {
+    expect(GATEWAY_IDLE_S).toBeGreaterThan(0);
+  });
 
   it('reads nginx times as nginx does', () => {
     expect([seconds('4s'), seconds('500ms'), seconds('1m'), seconds('10')]).toEqual([

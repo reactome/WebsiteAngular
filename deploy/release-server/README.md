@@ -55,6 +55,7 @@ RELEASE_FILES_DIR=<the staged release's folder>
 RENDER_FILES_DIR=<the folder holding the release folders>   # <it>/<release>/diagram/...
 RENDER_CONCURRENCY=2
 # RENDER_MEM_LIMIT=3g                 # raise with RENDER_CONCURRENCY, by measurement (§5)
+# RENDER_CACHE_KEY=<a key not used before>   # only after replacing the licensed FoamTree
 ANSWER_ENV_FILE=<the site's settings file, mode 0600>
 CALLER_TOKEN_KEY_FILE=<the key the site signs its calls to the chat with>
 LETSENCRYPT_DIR=/etc/letsencrypt
@@ -106,8 +107,10 @@ curl -s -o /dev/null -w '%{http_code} %{content_type}\n' \
 **The site-local folder** (`NGINX_SITE_LOCAL`): the server's own nginx configuration,
 copied from [`deploy/nginx/site-local-examples`](../nginx/site-local-examples) and filled
 in — the build service's path (`release/`), the other host names (top level), and
-`download-release.map`, one line naming the release `/download/current/` goes to. The
-contract is
+`download-release.map`, one line naming the release `/download/current/` goes to, and,
+on a server with a FoamTree licence, `reacfoam/foamtree.js`, which the render service
+reads too ([the examples' README](../nginx/site-local-examples/README.md#the-licensed-foamtree)).
+The contract is
 [`contracts/site-local-nginx.md`](../../specs/032-release-server/contracts/site-local-nginx.md).
 
 Check before starting anything:
@@ -345,8 +348,9 @@ line, or with anything but a number in it, a file under `/download/current/` ans
 saying so, and the numbered
 paths still work. It moves with the graph: `next-release.sh switch` names the release it
 switched to and reloads nginx, and `rollback` the release it went back to (deploy/nginx's
-README, `/download/`), reading the folder from `.env`. `production.conf` includes nothing
-else from the folder but the log files below and `production/*.conf`, the server's own
+README, `/download/`), reading the folder from `.env`. The render service reads the
+folder's `reacfoam/` alone, the licensed FoamTree where there is one. `production.conf`
+includes nothing else from the folder but the log files below and `production/*.conf`, the server's own
 locations on reactome.org: a login chat on a port of its own, say, copied from
 [`site-local-examples/production/chat-personal.conf`](../nginx/site-local-examples/production/chat-personal.conf)
 with its port filled in, takes `/chat/personal/` while the rest of `/chat/` stays with the

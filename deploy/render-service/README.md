@@ -38,7 +38,8 @@ compose mounts that folder's (`NGINX_SITE_LOCAL`) `reacfoam/` alone at
 `/reacfoam`, read-only, and sets `RENDER_FOAMTREE=/reacfoam/foamtree.js`. Where
 the folder has no `reacfoam/`, Docker makes it empty, which is harmless. Nothing else to set; the
 service looks for the file when it starts, so restart it after adding or
-removing the file. Without one, the public build, as before
+removing the file. The file must be readable by the image's `node` user as
+well as by nginx: one the service cannot read counts as none. Without one, the public build, as before
 (`tools/render/README.md`, "The licensed FoamTree").
 
 Two things that cost time getting this up, both worth knowing:
@@ -126,7 +127,9 @@ Three things bound the damage when it is fronted:
 
 Bump it whenever the renderer's **output** changes, not whenever the code does.
 It keys the service's disk cache and is the `ETag`, so it is what makes a figure
-drawn by an older renderer stop being served.
+drawn by an older renderer stop being served. The code's own is in
+`tools/render/service.ts`; a server overrides it in its `.env`, which compose
+passes to the container, and an override stays until it is taken out.
 
 Figures go out as `Cache-Control: private, no-cache`, so nothing reuses one
 without asking. That is not a performance decision — the expensive part is the

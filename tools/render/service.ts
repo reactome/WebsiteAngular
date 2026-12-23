@@ -1095,7 +1095,9 @@ const server = started
       // logo can tell from its log whether the file was found.
       if (FOAMTREE) console.log(`  overview drawn with the licensed FoamTree (${FOAMTREE})`);
       else if (FOAMTREE_SETTING)
-        console.warn(`  no file at RENDER_FOAMTREE (${FOAMTREE_SETTING}): public FoamTree`);
+        console.warn(
+          `  no readable file at RENDER_FOAMTREE (${FOAMTREE_SETTING}): public FoamTree`
+        );
       else console.log('  overview drawn with the public FoamTree');
       console.log(`  ${CONCURRENCY} concurrent, ${MAX_QUEUE} queued before 503`);
       console.log(

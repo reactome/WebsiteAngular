@@ -108,5 +108,8 @@ deploy/java-library/convert-tokens/target/
 
 # A licensed FoamTree build may not be passed on: one put in the default
 # site-local folder (spec 038 T040) is never committed or built into an image.
+# That folder is for trying the build locally only: a release makes a fresh
+# checkout, without it. A server keeps its copy in the folder NGINX_SITE_LOCAL
+# names (deploy/nginx/site-local-examples/README.md).
 deploy/nginx/site-local-empty/reacfoam/*
 !deploy/nginx/site-local-empty/reacfoam/.gitkeep

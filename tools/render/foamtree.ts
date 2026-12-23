@@ -15,7 +15,7 @@
  * reads, logs or keeps it.
  */
 import { readFile } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { accessSync, constants, statSync } from 'node:fs';
 
 /** Where the site asks for the licensed build (LICENSED_FOAMTREE in foamtree-build.ts). */
 export const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
@@ -62,15 +62,20 @@ export async function answerLicensed(file: string, route: FoamTreeRoute): Promis
 }
 
 /**
- * The file to answer from: `file` when it names one, and undefined when it is
- * unset or names nothing there. A server without a licence has no file, and
- * draws the public build, as its nginx answers 404; compose names the place
- * on every server, so a file that is not there is not a mistake.
+ * The file to answer from: `file` when it names one this process can read, and
+ * undefined when it is unset, names nothing there or names a file it cannot
+ * read. A server without a licence has no file, and draws the public build, as
+ * its nginx answers 404; compose names the place on every server, so a file
+ * that is not there is not a mistake. One that nginx can read and this service
+ * cannot (it runs as another user) would be answered as a 404 to every ask:
+ * so it counts as none, and the start-up log says the overview is public.
  */
 export function licensedFile(file: string | undefined): string | undefined {
   try {
-    return file && statSync(file, { throwIfNoEntry: false })?.isFile() ? file : undefined;
+    if (!file || !statSync(file, { throwIfNoEntry: false })?.isFile()) return undefined;
+    accessSync(file, constants.R_OK);
+    return file;
   } catch {
-    return undefined; // a folder on the way that cannot be read: nothing there either
+    return undefined; // the file, or a folder on the way, cannot be read: nothing to use
   }
 }

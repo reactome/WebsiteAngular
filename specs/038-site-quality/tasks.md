@@ -380,6 +380,17 @@ public site; 404 for non-pages.
       cached, logged, and its page replaced. Tests: `foamtree.spec.ts`,
       `render-core.spec.ts`, `service.spec.ts` (cache key, not cached) and
       `compose.spec.ts`, each seen failing first. (#1511)
+- [x] T041 [after] T040's file read by the render service as nginx reads it (the
+      periodic review of 23 Dec 2026, A-M1 and A-M2). The render image runs as
+      `node`, not nginx's uid 33, so a file only nginx could read was logged as
+      licensed and answered 404 to every ask: `licensedFile` now counts a file this
+      process cannot read as none, and the guides say the file is readable by both.
+      The guides' step after replacing the file, a new `RENDER_CACHE_KEY`, changed
+      nothing: compose now passes the key from the `.env` (empty, the code's own),
+      and the server settings' contract lists it. A manual check after each switch
+      on a licensed server joins `RELEASE-TESTING.md` (`check-licensed-overview`).
+      Tests: `foamtree.spec.ts` (a file of mode 000, skipped as root) and
+      `compose.spec.ts`, each seen failing first. (#1513)
 
 ## Dependencies
 

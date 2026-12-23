@@ -379,8 +379,11 @@ export), but kept by no one: not in the cache, and answered with no `ETag` and
 `Cache-Control: no-store`, so neither a browser nor the edge keeps it, and the
 next ask draws it again. The service logs an
 error saying why, and the page is replaced. A licensed file replaced in place
-(a new FoamTree version, say) does not change the cache key: bump
-`RENDER_CACHE_KEY` to draw the overviews again with it. The file is the server's
+(a new FoamTree version, say) does not change the cache key: set
+`RENDER_CACHE_KEY` in the serving `.env` (compose passes it on) to draw the
+overviews again with it, and take it out when the code's own key next changes.
+The file must be readable by the service's user (the image's `node`) as well
+as by nginx's: one it cannot read counts as none, and the start's log says so. The file is the server's
 and may not be passed on: it is never in this repository, an image or CI, and
 the tests use a stand-in.
 
