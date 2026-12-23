@@ -108,8 +108,11 @@ dated within the last 7 days whose result is gone is 410; any other unknown toke
 
 `specs/040-analysis-service/decision.md`:
 
-- C1–C9 for both services, with each instrument;
-- the cutoff outcome;
-- the owner's decision and its date;
+- C1 and C2 for the Node service and the fixed Java, against golden;
+- C3–C6 for the Node service and today's Java, each against its threshold (research R9),
+  with each instrument;
+- C7–C9, as information;
+- the cutoff outcome, and the outcome the rule gives;
+- the owner's record of that outcome, and its date;
 - what happens to biomodels-mapper, the builder and the losing implementation (research
   R8, R11).

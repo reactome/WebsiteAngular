@@ -22,12 +22,19 @@
   parallel with the tasks around it, in a different repository or files.
 - **IDs with a letter** (T005a, T050a) were added after the first review, to keep the
   other IDs, which the contracts cite, stable.
+- **Parked tasks** (T016, T017, T024) keep their IDs and text. They were parked on
+  23 Dec 2026, when the owner narrowed the Java work to its correctness fixes (research
+  R9): they are done only if the Node service misses the cutoff, and nothing else waits
+  for them.
 
 ## Phase 1: Setup
 
 - [ ] T001 [user] Agree, as a reply on this spec's pull request:
-  - research R9's criteria, instruments, runtime settings (JVM heap and collector, Node
-    workers), thresholds and default outcome;
+  - research R9's decision rule, criteria, instruments and runtime settings (JVM heap
+    and collector, Node workers);
+  - R9's thresholds for "at least as good as today's Java" (C3–C6: memory after load and
+    at peak, load time, p50 and p95 alone and at 4 and 8 at once, throughput at 8), and
+    that today's Java is measured as T005a's image at today's commits;
   - R10's dates, with the cutoff on 12 Feb 2027;
   - R4's rule for fixes not merged by 29 Jan 2027;
   - research's three open questions.
@@ -37,9 +44,9 @@
 
 - [ ] T002 [server] Measure beta's free memory and CPU with today's services running.
       Record whether the candidate slot can hold two more analysis services at 4 GiB each.
-      If not, today's Java on beta may be stopped while the candidates are measured (the
-      owner agreed, 23 Dec 2026), after it has been measured itself as the third
-      reference (T047).
+      If not, beta's own running Java may be stopped while the slot is measured (the
+      owner agreed, 23 Dec 2026); today's Java is measured in the slot as T005a's image
+      at today's commits (T047).
       Counts only, in `research.md` R11.
 - [ ] T002a **(main)** `v100`'s images: the images workflow builds and publishes images
       from `v100` by commit id, moving no `main` tag. Merging `v100` into `main` is not
@@ -153,8 +160,9 @@ shown passing.
 
 ## Phase 4: User Story 2 - A fixed Java AnalysisService (P2)
 
-**Goal**: Java with the five defects fixed, a direct tail, and no per-analysis copy. It
-is the fallback and the reference.
+**Goal**: Java with the five defects fixed and a direct tail, in today's design and at
+today's speed. It is the fallback, the correctness target the Node service must match,
+and what biomodels-mapper runs. Its performance work (T016, T017, T024) is parked.
 
 **Independent test**: the fixed Java passes the harness against golden, and runs 8 at
 once without failing (quickstart, Story 2).
@@ -191,22 +199,25 @@ built at the branch's commit.
   - Seen failing: the n = 10, k = 10, p = 0.00869 case under Colt, and the off-by-one
     (`k`).
   - The harness against golden passes.
-- [ ] T016 [US2] reactome/analysis-core: each entity's pathway and reaction rows computed
-      once at load, and the UniProt pattern compiled once. Answers are unchanged (the
-      harness against T015's build: every field equal, every number bit-equal). Time is
-      measured with T046's bench, so T046 comes first.
-- [ ] T017 [US2] reactome/analysis-core: no hierarchy copy per analysis. Per-analysis
-      counter arrays over the shared hierarchy, and the stored result built from them; the
-      pool and its producer thread removed.
+- [ ] T016 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+      reactome/analysis-core: each entity's pathway and reaction rows computed once at
+      load, and the UniProt pattern compiled once. Answers are unchanged (the harness
+      against T015's build: every field equal, every number bit-equal). Time is measured
+      with T046's bench.
+- [ ] T017 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+      reactome/analysis-core: no hierarchy copy per analysis. Per-analysis counter arrays
+      over the shared hierarchy, and the stored result built from them; the pool and its
+      producer thread removed.
   - Answers unchanged against T016's build (bit-equal).
   - Seen failing: the harness with the result built from the wrong analysis's arrays
     (two at once).
   - Measured with T046's bench: latency alone and at 8 at once, and memory, against
     T016.
-- [ ] T018 [US2] Pin the fixed Java for Release100: the analysis-core commit (and the
-      parent and graph-core commits it builds with) that T005a's image, T007's exporter,
-      the data builder and biomodels-mapper all use, recorded in `research.md` R4 and as
-      T005a's build arguments. A published release of analysis-core follows when the
+- [ ] T018 [US2] Pin the fixed Java for Release100 (after T015, without the parked T016
+      and T017): the analysis-core commit (and the parent and graph-core commits it
+      builds with) that T005a's image, T007's exporter, the data builder and
+      biomodels-mapper all use, recorded in `research.md` R4 and as T005a's build
+      arguments. A published release of analysis-core follows when the
       `-SNAPSHOT` dependencies are released; it is off the critical path, and is a
       separate pull request in reactome/analysis-core when it comes.
 - [ ] T018a [user] [US2] reactome/release-biomodels: pin the analysis-core commit (T018)
@@ -264,12 +275,15 @@ built at the branch's commit.
   merges with the service. The summary table's total is updated, and the register's spec
   passes. Seen failing: the register's spec with the summary's count off by one.
 
-- [ ] T024 [US2] reactome/analysis-core: read the flat data file (contracts/data-file.md)
-      as an alternative to Kryo, behind a setting, so that C3 compares languages rather
-      than data designs (the owner asked for it, 23 Dec 2026). The comparison uses it;
-      it ships with Release100 only if it merges by 29 Jan 2027.
+- [ ] T024 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+      reactome/analysis-core: read the flat data file (contracts/data-file.md) as an
+      alternative to Kryo, behind a setting. It was asked for earlier on 23 Dec 2026, so
+      that C3 would compare languages rather than data designs; the decision rule
+      (research R9) measures the Node service against today's Java instead, so no
+      measurement uses it.
 
-**Checkpoint**: a fixed Java exists, is measured, and can ship with Release100 on its own.
+**Checkpoint**: a fixed Java exists, passes the harness against golden, and can ship
+with Release100 on its own, at today's speed.
 
 ## Phase 5: User Story 3 - A Node AnalysisService on `v100` (P3)
 
@@ -419,15 +433,19 @@ answering 501 first.
 
 **Checkpoint**: the Node service answers all 39 operations, or the cutoff is recorded.
 
-## Phase 6: User Story 4 - The comparison and the decision (P4)
+## Phase 6: User Story 4 - The decision rule applied (P4)
 
-**Goal**: the owner decides from one write-up, measured by criteria fixed in advance.
+**Goal**: one write-up applies the rule fixed in advance (research R9): the Node service
+ships if it passes C1 and C2 by the cutoff and is at least as good as today's Java on
+C3–C6; otherwise the fixed Java ships, at today's speed.
 
-**Independent test**: `decision.md` has both values for C1–C9 with instruments, and the
-decision and its date.
+**Independent test**: `decision.md` has C1 and C2 for the Node service and the fixed
+Java, C3–C6 for the Node service and today's Java against their thresholds, C7–C9 as
+information, each with its instrument, and the outcome and its date.
 
 - [ ] T046 [US4] The benchmark: `tools/analysis-gateway/replay/bench.ts` and its spec
-      (research R9, C3–C6).
+      (research R9, C3–C6). One benchmark measures the Node service and today's Java
+      alike; it takes a target and a container, never a service's kind.
   - Latency p50 and p95 through HTTP: alone over 20 runs, and at 4 and 8 clients with 10
     each. Runs at 8 go to the service directly; the gateway admits 4.
   - Analyses made distinct with a header line naming the run (`--distinct`), after a
@@ -444,23 +462,35 @@ decision and its date.
   fewer samples than asked; memory read from the wrong container (the stub's name
   checked); a repeated input counted as computed (the stub gives the same token back).
 
-- [ ] T047 [server] [US4] Measure today's Java first (C3–C6, the same benchmark), as
-      the third reference, then both services on the candidate slot (C1–C9),
+- [ ] T047 [server] [US4] Measure C3–C6 on the candidate slot for today's Java (T005a's
+      image at today's commits) and the Node service (the build that passed T045),
       alternating, in the same window, three times each, with the same data, limits and
-      runtime settings (T001). Put the raw tables in
-      `specs/040-analysis-service/measurements/` (counts and timings only).
+      runtime settings (T001). Today's Java can be measured early, once T046 and T005a
+      exist; it is measured again in the window beside the Node service. The fixed Java
+      is not benchmarked. C7–C9 are gathered for the Node service (and the fixed Java,
+      as information). Put the raw tables in `specs/040-analysis-service/measurements/`
+      (counts and timings only). If T045 recorded "not at parity", only today's Java's
+      values are kept, for the record.
 - [ ] T048 [US4] The write-up, `specs/040-analysis-service/decision.md`:
-  - each criterion's two values with their instruments, against T001's thresholds;
-  - the default outcome those give;
-  - the cutoff outcome;
-  - what happens to biomodels-mapper, the data builder and the losing implementation in
-    each outcome (research R8, R11);
+  - C1 and C2 for the Node service and the fixed Java (T022, T045);
+  - C3–C6 for the Node service and today's Java, each the median of three runs, against
+    T001's thresholds, with their instruments;
+  - the outcome the rule gives: the Node service if C1–C6 all pass, the fixed Java
+    otherwise; and the cutoff outcome;
+  - C7–C9, as information;
+  - what happens to biomodels-mapper, the data builder and the implementation not chosen
+    in each outcome (research R8, R11), and whether the parked Java tasks (T016, T017,
+    T024) are taken up;
   - the evidence's lean, marked as opinion.
 
   Published as a private page for the owner, as well, by link.
 
-- [ ] T049 [user] [US4] The decision, recorded in `decision.md` with its date, by 24 Feb 2027. If T045 recorded "not at parity", the record says so and no decision is
-      needed.
+- [ ] T049 [user] [US4] The outcome the rule gives, recorded in `decision.md` with its
+      date, by 24 Feb 2027, with the owner's choices that remain: whether the
+      implementation not chosen is retired or kept as the fallback, research R8's
+      questions, and, if the fixed Java ships, whether the parked T016, T017 and T024
+      are taken up after Release100. If T045 recorded "not at parity", the record says
+      so and the fixed Java ships.
 - [ ] T050 [US4] Apply the decision on `v100`.
   - nginx (`deploy/nginx/common/routes-core.conf`), `proxy.conf.js` and
     `deploy/nginx/routes.spec.ts`: `/AnalysisService/` goes to the chosen service's
@@ -525,12 +555,16 @@ decision and its date.
   - T003 and T004 first; then T005, T005a, T006, T007; then T008 and T009.
   - T006 needs T005's fixture server. T007 needs analysis-core's `74e3ffe` only.
 - **Story 2.**
-  - T010–T017 in order, in analysis-core, one open at a time. Each needs T005a's image
-    for its harness evidence. T016 and T017 also need T046's bench.
-  - T018 after T017 (or after the last fix merged by 29 Jan, under T001's rule); T018a
+  - T010–T015 in order, in analysis-core, one open at a time. Each needs T005a's image
+    for its harness evidence.
+  - T018 after T015 (or after the last fix merged by 29 Jan, under T001's rule); T018a
     after T018.
   - T019 and T020 after T018; T021 after T018.
-  - T022 after T019 and T020; T023 after T008 and T022. T024 after T017.
+  - T022 after T019 and T020; T023 after T008 and T022.
+  - **Parked** (23 Dec 2026): T016, T017 and T024, only if the Node service misses the
+    cutoff (T045 or T048 records it). Nothing waits for them. If taken up: T016 after
+    T015 and T046; T017 after T016; T024 after T017. They are not on Release100's path
+    unless T049 says so.
   - The fixes' own JUnit tests do not wait for Story 1. Their harness evidence and T022
     need T003–T006.
 - **Story 3.**
@@ -539,15 +573,16 @@ decision and its date.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
     Java to compare against.
-- **Story 4.** T046 any time after T005, and before T016; T047 after T045 and T022;
-  then T048 and T049; then T050, T050a and T050b; T051 after Release100.
+- **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
+  its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
+  Release100.
 - **Polish.** T052 with T009. T053 after T050. T054 after T049.
 
 ## Parallel opportunities
 
 The repositories are separate, so one pull request can be open in each at once:
 
-- an analysis-core pull request (T010–T017);
+- an analysis-core pull request (T010–T015; T016, T017 and T024 are parked);
 - an analysis-service, biomodels-mapper or release-biomodels pull request (T018a,
   T019–T021, T028);
 - one in this repository (Story 1, then Story 3).
@@ -559,15 +594,17 @@ T003 and opened after it merges.
 
 1. **The harness first** (T003–T009, by 15 Jan 2027). It is needed by everything, and by
    #1492 now. T005a's image comes early, so each Java fix can be measured.
-2. **The fixed Java alongside** (T010–T023, merged by 29 Jan 2027). Small fixes first,
-   so a fixed Java exists even if the design pull requests are late. It is built from
-   pinned commits, so no published release is on the critical path. This is the
-   release-safe path, and could ship alone.
+2. **The fixed Java alongside** (T010–T015 and T018–T023, merged by 29 Jan 2027). Its
+   correctness fixes only: the performance work (T016, T017, T024) is parked, only if the
+   Node service misses the cutoff. It is built from pinned commits, so no published
+   release is on the critical path. This is the release-safe path, and could ship alone,
+   at today's speed.
 3. **The Node service** (T025–T045). The data file and the analysis core come first,
    then the token and download families, then the rest. The cutoff on 12 Feb 2027 is
    T045.
-4. **The comparison and the decision** (T046–T051), by 24 Feb 2027, before the
-   pipelines start; the deployment tasks (T050a, T050b) carry either outcome to
+4. **The decision rule applied** (T046–T051), by 24 Feb 2027, before the pipelines
+   start: the Node service against golden and the fixed Java (C1, C2) and against
+   today's Java (C3–C6). The deployment tasks (T050a, T050b) carry either outcome to
    production.
 5. **The MVP** is Story 1 with Story 2: Release100 ships a fixed, measured Java whatever
    happens to Story 3.

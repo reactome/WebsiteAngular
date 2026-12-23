@@ -66,18 +66,22 @@ node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b htt
   any operation without a case).
 - A report through pdf-export for a Node token is made.
 
-## Story 4: the comparison
+## Story 4: the decision rule
 
 ```bash
 node tools/analysis-gateway/replay/bench.ts --target http://127.0.0.1:<gateway> --container <name> \
   --inputs demo,microarray,tissue,species-comparison,expression --clients 1,4,8 --out out/bench-<service>
 ```
 
-Run each service in turn, alternating, in the same window, three times each.
+Run it against the Node service and against today's Java (T005a's image at today's
+commits), each behind its own gateway in the slot, alternating, in the same window, three
+times each. The fixed Java is not benchmarked: it ships at today's speed.
 
 **Expected.**
 
-- Every criterion C1–C9 in `decision.md` has two values and names its instrument.
-- The owner's decision is recorded with its date (T049).
-- If the Node service did not pass by 12 Feb 2027, that is recorded and the fixed Java
-  is applied on `v100` (T050).
+- C1 and C2 in `decision.md` have the Node service's and the fixed Java's results against
+  golden; C3–C6 have the Node service's and today's Java's values, each against its
+  threshold (research R9), and name their instrument.
+- The outcome the rule gives is recorded with its date (T049).
+- If the Node service did not pass by 12 Feb 2027, or missed any C3–C6 threshold, that
+  is recorded and the fixed Java is applied on `v100` (T050).

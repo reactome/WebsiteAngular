@@ -92,7 +92,7 @@ spec that sees it fail with the rule removed:
 - a content type changed.
 
 **The defect mutants.** The harness is also seen failing against each of research R4's
-defects, reintroduced into a build of the fixed Java (T010–T017 each record this).
+defects, reintroduced into a build of the fixed Java (T010–T015 each record this).
 
 ## How the scripts are checked
 
