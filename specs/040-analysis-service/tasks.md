@@ -59,7 +59,7 @@ another and against golden.
 **Independent test**: today's Java passes against itself, and fails against golden with
 #1492's effect counted (quickstart, Story 1).
 
-- [ ] T003 [US1] The comparison rules: `tools/analysis-gateway/replay/compare.ts` and
+- [x] T003 [US1] The comparison rules: `tools/analysis-gateway/replay/compare.ts` and
       `compare.spec.ts`, one function per rule of research R2 (exact fields, ratio bits,
       float tolerance against golden at 1e-10 with the 1e-300 floor, 0.05 crossings,
       order within tie groups, `llp` against "any route", CSV rows, `result.json.gz`
@@ -70,6 +70,7 @@ another and against golden.
   - Seen failing, each with its rule removed: a pathway dropped; a count +1; a ratio one
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
     `llp` against the rule; a CSV row missing; a status changed; a content type changed.
+    (#1516)
 - [ ] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
       `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
       entry per pathway, for all three of analysis-core's lists: per resource, combined,
@@ -212,6 +213,16 @@ built at the branch's commit.
       that builds `analysis.bin` for Release100, in place of the default branch and the
       `latest` image. Checked by a dry run that the file's checksum matches one built
       from the pinned commit by hand.
+- [x] T018b [US2] reactome/analysis-service: main made the real base — CI from pinned
+      commits (analysis-service #26) and the PDF report's response fixed
+      (analysis-service #24).
+- [ ] T018c [US2] reactome/analysis-service: what T018b left open.
+  - Batik 1.18 and FOP 2.10, which analysis-service #25 sets, move into reactome-parent
+    (reactome-parent #21).
+  - analysis-service onto the released parent, with Liberation Sans in place of the Arial
+    files; #25 closed.
+  - The report itself stays until every deployment routes reports to pdf-export (it is
+    still made in Java where nginx sends /AnalysisService/ to Tomcat).
 - [ ] T019 [US2] reactome/analysis-service: use the analysis-core commit pinned in T018
       (open question 1 decides whether analysis-service #25 is merged first). The
       controller tests pass, and the harness against golden passes on T005a's image of

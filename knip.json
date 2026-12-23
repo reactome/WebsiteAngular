@@ -21,6 +21,7 @@
     "tools/analysis-types/record.ts",
     "tools/svg-export-harness/{harness,harness.check,playwright.config}.ts",
     "tools/java-parity/parity.ts",
+    "tools/analysis-gateway/replay/compare.ts",
     "tools/library-update/check-library-update.ts",
     "tools/phone/measure-weight.ts",
     "tools/app-icons/generate.ts",

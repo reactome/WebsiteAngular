@@ -1,0 +1,1417 @@
+{
+  "summary": {
+    "token": "MjAwMDAxMDEwMDAwMDBfMA%3D%3D",
+    "projection": true,
+    "interactors": false,
+    "type": "OVERREPRESENTATION",
+    "sampleName": "",
+    "text": true,
+    "includeDisease": true
+  },
+  "expression": {
+    "columnNames": []
+  },
+  "identifiersNotFound": 0,
+  "pathwaysFound": 396,
+  "pathways": [
+    {
+      "stId": "R-HSA-3656237",
+      "dbId": 3656237,
+      "name": "Defective EXT2 causes exostoses 2",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 16,
+        "found": 12,
+        "ratio": 0.0009718172983479105,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 3,
+        "found": 3,
+        "ratio": 0.00018389113644722325
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-3656253",
+      "dbId": 3656253,
+      "name": "Defective EXT1 causes exostoses 1, TRPS2 and CHDS",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 16,
+        "found": 12,
+        "ratio": 0.0009718172983479105,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 3,
+        "found": 3,
+        "ratio": 0.00018389113644722325
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-4420332",
+      "dbId": 4420332,
+      "name": "Defective B3GALT6 causes EDSP2 and SEMDJL1",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 21,
+        "found": 12,
+        "ratio": 0.0012755102040816326,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-3560783",
+      "dbId": 3560783,
+      "name": "Defective B4GALT7 causes EDS, progeroid type",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 21,
+        "found": 12,
+        "ratio": 0.0012755102040816326,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-3560801",
+      "dbId": 3560801,
+      "name": "Defective B3GAT3 causes JDSSDHD",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 22,
+        "found": 12,
+        "ratio": 0.001336248785228377,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-2514859",
+      "dbId": 2514859,
+      "name": "Inactivation, recovery and regulation of the phototransduction cascade",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 54,
+        "found": 27,
+        "ratio": 0.0032798833819241984,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 19,
+        "found": 19,
+        "ratio": 0.0011646438641657471
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2485179",
+      "dbId": 2485179,
+      "name": "Activation of the phototransduction cascade",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 20,
+        "found": 10,
+        "ratio": 0.0012147716229348883,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 8,
+        "found": 8,
+        "ratio": 0.000490376363859262
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2514856",
+      "dbId": 2514856,
+      "name": "The phototransduction cascade",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 59,
+        "found": 28,
+        "ratio": 0.0035835762876579203,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 27,
+        "found": 27,
+        "ratio": 0.0016550202280250091
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2022928",
+      "dbId": 2022928,
+      "name": "HS-GAG biosynthesis",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 43,
+        "found": 12,
+        "ratio": 0.00261175898931001,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 14,
+        "found": 13,
+        "ratio": 0.0008581586367537085
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-1971475",
+      "dbId": 1971475,
+      "name": "Glycosaminoglycan-protein linkage region biosynthesis",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 41,
+        "found": 12,
+        "ratio": 0.002490281827016521,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 7,
+        "found": 6,
+        "ratio": 0.00042907931837685425
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2187338",
+      "dbId": 2187338,
+      "name": "Visual phototransduction",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 159,
+        "found": 76,
+        "ratio": 0.009657434402332361,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 87,
+        "found": 67,
+        "ratio": 0.005332842956969474
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2453902",
+      "dbId": 2453902,
+      "name": "The canonical retinoid cycle in rods (twilight vision)",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 43,
+        "found": 15,
+        "ratio": 0.00261175898931001,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 20,
+        "found": 14,
+        "ratio": 0.001225940909648155
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-975634",
+      "dbId": 975634,
+      "name": "Retinoid metabolism and transport",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 73,
+        "found": 34,
+        "ratio": 0.004433916423712342,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 19,
+        "ratio": 0.001716317273507417
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9709957",
+      "dbId": 9709957,
+      "name": "Sensory Perception",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 1252,
+        "found": 77,
+        "ratio": 0.076044703595724,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 138,
+        "found": 85,
+        "ratio": 0.008458992276572269
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-6806667",
+      "dbId": 6806667,
+      "name": "Metabolism of fat-soluble vitamins",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 83,
+        "found": 34,
+        "ratio": 0.005041302235179786,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 33,
+        "found": 19,
+        "ratio": 0.002022802500919456
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9694614",
+      "dbId": 9694614,
+      "name": "Attachment and Entry",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 27,
+        "found": 12,
+        "ratio": 0.0016399416909620992,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 11,
+        "found": 5,
+        "ratio": 0.0006742675003064852
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-3560782",
+      "dbId": 3560782,
+      "name": "Diseases associated with glycosaminoglycan metabolism",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 53,
+        "found": 12,
+        "ratio": 0.0032191448007774536,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 23,
+        "found": 9,
+        "ratio": 0.0014098320460953781
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-2024096",
+      "dbId": 2024096,
+      "name": "HS-GAG degradation",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 38,
+        "found": 12,
+        "ratio": 0.0023080660835762875,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 16,
+        "found": 6,
+        "ratio": 0.000980752727718524
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9820960",
+      "dbId": 9820960,
+      "name": "Respiratory syncytial virus (RSV) attachment and entry",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 37,
+        "found": 12,
+        "ratio": 0.002247327502429543,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 7,
+        "found": 1,
+        "ratio": 0.00042907931837685425
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9918485",
+      "dbId": 9918485,
+      "name": "Dengue Virus Attachment and Entry",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 50,
+        "found": 12,
+        "ratio": 0.0030369290573372208,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 10,
+        "found": 1,
+        "ratio": 0.0006129704548240775
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-196854",
+      "dbId": 196854,
+      "name": "Metabolism of vitamins and cofactors",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 378,
+        "found": 35,
+        "ratio": 0.02295918367346939,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 213,
+        "found": 21,
+        "ratio": 0.01305627068775285
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9769735",
+      "dbId": 9769735,
+      "name": "Initiation of coagulation cascade",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 26,
+        "found": 12,
+        "ratio": 0.0015792031098153547,
+        "pValue": 1.1102230246251565e-16,
+        "fdr": 1.887379141862766e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 18,
+        "found": 1,
+        "ratio": 0.0011033468186833395
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-2474795",
+      "dbId": 2474795,
+      "name": "Diseases associated with visual transduction",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 10,
+        "ratio": 0.0017006802721088435,
+        "pValue": 3.3306690738754696e-16,
+        "fdr": 4.9960036108132044e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 14,
+        "found": 10,
+        "ratio": 0.0008581586367537085
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9675143",
+      "dbId": 9675143,
+      "name": "Diseases of the neuronal system",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 10,
+        "ratio": 0.0017006802721088435,
+        "pValue": 3.3306690738754696e-16,
+        "fdr": 4.9960036108132044e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 14,
+        "found": 10,
+        "ratio": 0.0008581586367537085
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-2453864",
+      "dbId": 2453864,
+      "name": "Retinoid cycle disease events",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 10,
+        "ratio": 0.0017006802721088435,
+        "pValue": 3.3306690738754696e-16,
+        "fdr": 4.9960036108132044e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 13,
+        "found": 9,
+        "ratio": 0.0007968615912713007
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9769739",
+      "dbId": 9769739,
+      "name": "Regulation of clotting cascade",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 61,
+        "found": 12,
+        "ratio": 0.0037050534499514093,
+        "pValue": 4.440892098500626e-16,
+        "fdr": 6.217248937900877e-15,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 47,
+        "found": 5,
+        "ratio": 0.002880961137673164
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9772572",
+      "dbId": 9772572,
+      "name": "Early SARS-CoV-2 Infection Events",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 65,
+        "found": 12,
+        "ratio": 0.0039480077745383865,
+        "pValue": 8.881784197001252e-16,
+        "fdr": 1.2434497875801753e-14,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 74,
+        "found": 5,
+        "ratio": 0.004535981365698174
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-1638091",
+      "dbId": 1638091,
+      "name": "Heparan sulfate/heparin (HS-GAG) metabolism",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 67,
+        "found": 12,
+        "ratio": 0.004069484936831876,
+        "pValue": 1.3322676295501878e-15,
+        "fdr": 1.7319479184152442e-14,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 30,
+        "found": 19,
+        "ratio": 0.0018389113644722325
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9769740",
+      "dbId": 9769740,
+      "name": "Coagulation pathway",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 69,
+        "found": 12,
+        "ratio": 0.0041909620991253645,
+        "pValue": 1.887379141862766e-15,
+        "fdr": 2.453592884421596e-14,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 85,
+        "found": 6,
+        "ratio": 0.005210248866004658
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-8963901",
+      "dbId": 8963901,
+      "name": "Chylomicron remodeling",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 17,
+        "found": 8,
+        "ratio": 0.001032555879494655,
+        "pValue": 4.3076653355456074e-14,
+        "fdr": 5.59996493620929e-13,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 3,
+        "found": 3,
+        "ratio": 0.00018389113644722325
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-1296071",
+      "dbId": 1296071,
+      "name": "Potassium Channels",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 107,
+        "found": 3,
+        "ratio": 0.006499028182701652,
+        "pValue": 0.016608907491536096,
+        "fdr": 0.03321781498307219,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 20,
+        "found": 3,
+        "ratio": 0.001225940909648155
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9662851",
+      "dbId": 9662851,
+      "name": "Anti-inflammatory response favouring Leishmania parasite infection",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 201,
+        "found": 4,
+        "ratio": 0.012208454810495626,
+        "pValue": 0.018304016390852773,
+        "fdr": 0.036608032781705546,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 40,
+        "found": 5,
+        "ratio": 0.00245188181929631
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9664433",
+      "dbId": 9664433,
+      "name": "Leishmania parasite growth and survival",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 201,
+        "found": 4,
+        "ratio": 0.012208454810495626,
+        "pValue": 0.018304016390852773,
+        "fdr": 0.036608032781705546,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 40,
+        "found": 5,
+        "ratio": 0.00245188181929631
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9918454",
+      "dbId": 9918454,
+      "name": "Defective visual phototransduction due to ABCA4 loss of function",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-5619077",
+      "dbId": 5619077,
+      "name": "Defective SLC24A1 causes congenital stationary night blindness 1D (CSNB1D)",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9918438",
+      "dbId": 9918438,
+      "name": "Defective visual phototransduction due to RDH5 loss of function",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9918440",
+      "dbId": 9918440,
+      "name": "Defective visual phototransduction due to RDH12 loss of function",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-9918442",
+      "dbId": 9918442,
+      "name": "Defective visual phototransduction due to LRAT loss of function",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-75108",
+      "dbId": 75108,
+      "name": "Activation, myristolyation of BID and translocation to mitochondria",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.00024295432458697764,
+        "pValue": 0.01972749055238532,
+        "fdr": 0.03945498110477064,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 4,
+        "found": 1,
+        "ratio": 0.000245188181929631
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-111997",
+      "dbId": 111997,
+      "name": "CaM pathway",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 44,
+        "found": 2,
+        "ratio": 0.002672497570456754,
+        "pValue": 0.020591993735062375,
+        "fdr": 0.04118398747012475,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 24,
+        "found": 15,
+        "ratio": 0.001471129091577786
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-111933",
+      "dbId": 111933,
+      "name": "Calmodulin induced events",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 44,
+        "found": 2,
+        "ratio": 0.002672497570456754,
+        "pValue": 0.020591993735062375,
+        "fdr": 0.04118398747012475,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 23,
+        "found": 14,
+        "ratio": 0.0014098320460953781
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-4086400",
+      "dbId": 4086400,
+      "name": "PCP/CE pathway",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 119,
+        "found": 3,
+        "ratio": 0.007227891156462585,
+        "pValue": 0.02190336491535605,
+        "fdr": 0.0438067298307121,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 47,
+        "found": 2,
+        "ratio": 0.002880961137673164
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-5682113",
+      "dbId": 5682113,
+      "name": "Defective ABCA1 causes TGD",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 5,
+        "found": 1,
+        "ratio": 0.00030369290573372206,
+        "pValue": 0.02459899020137868,
+        "fdr": 0.04919798040275736,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-111996",
+      "dbId": 111996,
+      "name": "Ca-dependent events",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 50,
+        "found": 2,
+        "ratio": 0.0030369290573372208,
+        "pValue": 0.026087816249335205,
+        "fdr": 0.05217563249867041,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 27,
+        "found": 15,
+        "ratio": 0.0016550202280250091
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-112315",
+      "dbId": 112315,
+      "name": "Transmission across Chemical Synapses",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 342,
+        "found": 5,
+        "ratio": 0.02077259475218659,
+        "pValue": 0.028297087381667696,
+        "fdr": 0.05659417476333539,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 167,
+        "found": 37,
+        "ratio": 0.010236606595562093
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-1489509",
+      "dbId": 1489509,
+      "name": "DAG and IP3 signaling",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 54,
+        "found": 2,
+        "ratio": 0.0032798833819241984,
+        "pValue": 0.030044543106004462,
+        "fdr": 0.060089086212008924,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 15,
+        "ratio": 0.001716317273507417
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-75153",
+      "dbId": 75153,
+      "name": "Apoptotic execution phase",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 54,
+        "found": 2,
+        "ratio": 0.0032798833819241984,
+        "pValue": 0.030044543106004462,
+        "fdr": 0.060089086212008924,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 57,
+        "found": 2,
+        "ratio": 0.003493931592497242
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-500792",
+      "dbId": 500792,
+      "name": "GPCR ligand binding",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": false,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 610,
+        "found": 7,
+        "ratio": 0.03705053449951409,
+        "pValue": 0.032573719148854985,
+        "fdr": 0.06514743829770997,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 219,
+        "found": 2,
+        "ratio": 0.013424052960647297
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-425410",
+      "dbId": 425410,
+      "name": "Metal ion SLC transporters",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 57,
+        "found": 2,
+        "ratio": 0.0034620991253644317,
+        "pValue": 0.03315840624349742,
+        "fdr": 0.06631681248699484,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 28,
+        "found": 2,
+        "ratio": 0.001716317273507417
+      },
+      "inDisease": false
+    },
+    {
+      "stId": "R-HSA-9022535",
+      "dbId": 9022535,
+      "name": "Loss of phosphorylation of MECP2 at T308",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 7,
+        "found": 1,
+        "ratio": 0.00042517006802721087,
+        "pValue": 0.03427035953083768,
+        "fdr": 0.06854071906167536,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 1,
+        "found": 1,
+        "ratio": 6.129704548240775e-5
+      },
+      "inDisease": true
+    },
+    {
+      "stId": "R-HSA-76005",
+      "dbId": 76005,
+      "name": "Response to elevated platelet cytosolic Ca2+",
+      "species": {
+        "dbId": 48887,
+        "taxId": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "entities": {
+        "resource": "TOTAL",
+        "total": 147,
+        "found": 3,
+        "ratio": 0.008928571428571428,
+        "pValue": 0.03743436876240658,
+        "fdr": 0.07338289011823429,
+        "exp": []
+      },
+      "reactions": {
+        "resource": "TOTAL",
+        "total": 14,
+        "found": 5,
+        "ratio": 0.0008581586367537085
+      },
+      "inDisease": false
+    }
+  ],
+  "resourceSummary": [
+    {
+      "resource": "TOTAL",
+      "pathways": 396,
+      "filtered": 396
+    },
+    {
+      "resource": "UNIPROT",
+      "pathways": 396,
+      "filtered": 396
+    }
+  ],
+  "speciesSummary": [
+    {
+      "dbId": 48887,
+      "taxId": "9606",
+      "name": "Homo sapiens",
+      "pathways": 396,
+      "filtered": 396
+    }
+  ],
+  "warnings": ["Missing header. Using a default one."]
+}
