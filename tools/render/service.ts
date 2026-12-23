@@ -581,7 +581,7 @@ async function evict() {
 // A request for something already rendering waits for that render instead of
 // starting its own. Without this, a report generator asking several workers for
 // the same pathway pays for it several times.
-const inFlight = new Map<string, Promise<{ bytes: Buffer; cached: boolean }>>();
+const inFlight = new Map<string, Promise<{ bytes: Buffer; cached: boolean; problems: string[] }>>();
 
 /**
  * Whether the id is something the backend knows about.
@@ -626,12 +626,11 @@ async function renderCached(params: RenderParams) {
   const cached = await fromCache(key, params.format);
   if (cached) {
     stats.hits++;
-    return { bytes: cached, cached: true };
+    return { bytes: cached, cached: true, problems: [] };
   }
 
-  if (inFlight.has(key)) {
-    return { ...(await inFlight.get(key)), coalesced: true };
-  }
+  const pending = inFlight.get(key);
+  if (pending) return { ...(await pending), coalesced: true };
 
   const { known, schemaClass } = await describePathway(params.pathway);
   if (!known) {
@@ -919,10 +918,15 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
   }
 
   try {
-    const { bytes, cached } = await renderCached(params);
+    const { bytes, cached, problems } = await renderCached(params);
     stats.served++;
+    // An overview drawn with the public FoamTree where the server has the
+    // licensed one (keep): answered, but never as the figure its key names. No
+    // validator, so no 304 stands for it later, and kept by no one, the edge
+    // included, so the next ask draws it again.
+    const fellBack = unlicensed(problems) !== undefined;
     res.setHeader('Content-Type', CONTENT_TYPE[format]);
-    res.setHeader('ETag', etag);
+    if (!fellBack) res.setHeader('ETag', etag);
     res.setHeader('X-Render-Cache', cached ? 'hit' : 'miss');
     // Never reused without asking first. Not a performance decision: the
     // expensive part is already cached on disk here, so answering a conditional
@@ -940,7 +944,7 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
     // A pathway's link card is the exception (figureCacheControl): kept at the
     // edge for the release, so a link reader is answered there, not held to
     // `render_rate` or a cold render (spec 038 T020).
-    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('Cache-Control', fellBack ? 'no-store' : cacheControl);
     // A figure is public and read-only, and anyone can already ask for one
     // through the site -- CORS decides whether a *browser* may read the
     // response, not who may ask. Without it, a deployment served from a

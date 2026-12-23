@@ -375,7 +375,9 @@ build's, so neither is served for the other; diagrams and illustrations keep
 their keys, as they draw no FoamTree. An overview the page reports drawing with
 the public build (`data-foamtree` on `cr-reacfoam`), because the file has gone
 or is not FoamTree, is answered all the same (a logo is no reason to fail an
-export), but not kept, so the next ask draws it again; the service logs an
+export), but kept by no one: not in the cache, and answered with no `ETag` and
+`Cache-Control: no-store`, so neither a browser nor the edge keeps it, and the
+next ask draws it again. The service logs an
 error saying why, and the page is replaced. A licensed file replaced in place
 (a new FoamTree version, say) does not change the cache key: bump
 `RENDER_CACHE_KEY` to draw the overviews again with it. The file is the server's

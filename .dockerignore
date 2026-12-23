@@ -16,3 +16,8 @@ test-results
 playwright-report
 content-dist
 .env
+
+# A licensed FoamTree build may not be passed on: one put in the default
+# site-local folder (spec 038 T040) is never committed or built into an image.
+deploy/nginx/site-local-empty/reacfoam/*
+!deploy/nginx/site-local-empty/reacfoam/.gitkeep
