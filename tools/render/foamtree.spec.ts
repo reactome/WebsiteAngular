@@ -10,6 +10,7 @@ import {
   LICENSED_FOAMTREE,
   answerLicensed,
   isLicensedFoamTree,
+  licensedBuild,
   licensedFile,
   type FoamTreeRoute,
 } from './foamtree.ts';
@@ -101,4 +102,23 @@ describe('the file to answer from', () => {
       expect(licensedFile(unreadable)).toBeUndefined();
     }
   );
+});
+
+describe('the build to draw with', () => {
+  it('is the file and a short digest of its bytes, the same for the same bytes', async () => {
+    const copy = path.join(root, 'copy.js');
+    const other = path.join(root, 'other.js');
+    await writeFile(copy, FAKE);
+    await writeFile(other, 'export class FoamTree { version = 2 }\n');
+    const build = licensedBuild(file);
+    expect(build?.file).toBe(file);
+    expect(build?.digest).toMatch(/^[0-9a-f]{16}$/);
+    expect(licensedBuild(copy)?.digest).toBe(build?.digest);
+    expect(licensedBuild(other)?.digest).not.toBe(build?.digest);
+  });
+
+  it('is none where there is no file to use', () => {
+    expect(licensedBuild(undefined)).toBeUndefined();
+    expect(licensedBuild(path.join(root, 'missing.js'))).toBeUndefined();
+  });
 });

@@ -11,11 +11,13 @@
  * drawn as a reader sees the overview on that server.
  *
  * The file is the server's, never this repository's: it may not be passed on.
- * It is read when asked for and handed to the page, and nothing else here
- * reads, logs or keeps it.
+ * It is read when asked for and handed to the page, and read once at the
+ * start for a digest of its bytes (licensedBuild); nothing else here reads,
+ * logs or keeps it.
  */
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { accessSync, constants, statSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 
 /** Where the site asks for the licensed build (LICENSED_FOAMTREE in foamtree-build.ts). */
 export const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
@@ -77,5 +79,30 @@ export function licensedFile(file: string | undefined): string | undefined {
     return file;
   } catch {
     return undefined; // the file, or a folder on the way, cannot be read: nothing to use
+  }
+}
+
+/** The licensed build the service draws with: its file, and a digest of its bytes. */
+export interface LicensedBuild {
+  file: string;
+  /** The first 16 hex digits of the bytes' SHA-256: in the overview's cache key. */
+  digest: string;
+}
+
+/**
+ * The licensed build `file` names, read once for its digest, or undefined
+ * where licensedFile finds none or the read fails. The digest keys the
+ * overview's figures, so a file replaced by another build (a new FoamTree
+ * version) gives them new keys at the next start, with nothing else to
+ * change. Only the digest is kept, never the bytes.
+ */
+export function licensedBuild(file: string | undefined): LicensedBuild | undefined {
+  const found = licensedFile(file);
+  if (!found) return undefined;
+  try {
+    const digest = createHash('sha256').update(readFileSync(found)).digest('hex').slice(0, 16);
+    return { file: found, digest };
+  } catch {
+    return undefined; // gone, or unreadable, since it was looked at: none
   }
 }

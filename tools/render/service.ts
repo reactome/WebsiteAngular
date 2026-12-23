@@ -94,7 +94,7 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
-import { licensedFile, unlicensed } from './foamtree.ts';
+import { licensedBuild, unlicensed } from './foamtree.ts';
 import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
 import type { Format, RenderOptions } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
@@ -154,10 +154,12 @@ const REUSE = process.env['RENDER_REUSE'] !== 'off';
 // unless `allow`: then they go to their hosts, as a browser's do.
 const OUTSIDE = process.env['RENDER_OUTSIDE'] === 'allow' ? undefined : new Outside(BASE);
 // The server's licensed FoamTree build, when it has one (foamtree.ts). Looked
-// for once, at the start: it keys the overview's figures, so one that appears
-// later is used from the next start.
+// for once, at the start: a digest of its bytes keys the overview's figures,
+// so one that appears, or is replaced by another build, later is used from the
+// next start, and the overviews drawn with the old one are not served for it.
 const FOAMTREE_SETTING = process.env['RENDER_FOAMTREE'] || undefined;
-const FOAMTREE = licensedFile(FOAMTREE_SETTING);
+const LICENSED = licensedBuild(FOAMTREE_SETTING);
+const FOAMTREE = LICENSED?.file;
 // Figures a held page draws before it is replaced, and the share of the
 // container's memory limit past which pages are closed after their figures
 // rather than held (spec 018 T007 and T015, research R4).
@@ -451,8 +453,9 @@ function cacheKey({
         // reverse. Only when set, as above.
         ...(FILES ? ['files'] : []),
         // An overview drawn with the licensed FoamTree has no logo: one drawn
-        // with the public build is not served for it. Only when set, as above.
-        ...(FOAMTREE && !pathway ? ['foamtree'] : []),
+        // with the public build is not served for it, nor one drawn with
+        // another licensed build (the digest of its bytes). Only when set, as above.
+        ...(LICENSED && !pathway ? [`foamtree ${LICENSED.digest}`] : []),
       ])
     )
     .digest('hex');
@@ -1093,7 +1096,10 @@ const server = started
       console.log(`  cache ${CACHE} (key ${CACHE_KEY})`);
       // Said either way, so a server whose overview figures show FoamTree's
       // logo can tell from its log whether the file was found.
-      if (FOAMTREE) console.log(`  overview drawn with the licensed FoamTree (${FOAMTREE})`);
+      if (LICENSED)
+        console.log(
+          `  overview drawn with the licensed FoamTree (${LICENSED.file}, build ${LICENSED.digest})`
+        );
       else if (FOAMTREE_SETTING)
         console.warn(
           `  no readable file at RENDER_FOAMTREE (${FOAMTREE_SETTING}): public FoamTree`

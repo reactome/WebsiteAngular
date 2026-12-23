@@ -51,15 +51,13 @@ report's) from the same file: compose mounts this folder's `reacfoam/` (that
 alone) into it read-only and names `reacfoam/foamtree.js` in it
 (`RENDER_FOAMTREE`, `tools/render/README.md`); without `reacfoam/` here, Docker
 makes it empty, which changes nothing for nginx. It
-looks for the file when it starts, so after installing or removing it, restart
-the render service (`docker compose up -d --force-recreate render`); its log
-then says which build the overview is drawn with. Replacing the file with
-another licensed build (a new FoamTree version) needs a new `RENDER_CACHE_KEY`
-as well, or overviews already drawn are served as they were: set it in the
-serving `.env` (compose passes it to the render service), to a value not used
-before, and recreate the render service. It replaces the code's own key
-(`tools/render/service.ts`), so take it out again when the code's key next
-changes, or the figures that change brings are not drawn again.
+looks for the file when it starts, so after installing, replacing or removing
+it, restart the render service (`docker compose up -d --force-recreate
+render`); its log then says which build the overview is drawn with, and a
+short digest of the file. The digest is in the overview's cache key, so after
+the file is replaced with another licensed build (a new FoamTree version) and
+the service restarted, overviews are drawn again with the new one: nothing
+else to change.
 
 Without the file, nginx answers 404 at once and the overview uses the public
 build, as before. To go back, delete the file, and restart the render service.

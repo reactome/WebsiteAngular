@@ -54,8 +54,8 @@ describe('the render service in compose', () => {
   });
 
   it("is given the cache key a server's .env sets, and the code's own when it sets none", () => {
-    // The guide's step after replacing the licensed FoamTree (site-local
-    // examples' README): a key compose never passes would change nothing.
+    // A server's key to draw every figure again by hand: one compose never
+    // passed changed nothing (the review of 23 Dec 2026, A-M2).
     // `:-` leaves it empty when unset, and the service treats empty as unset.
     expect(render).toMatch(/^ {6}- RENDER_CACHE_KEY=\$\{RENDER_CACHE_KEY:-\}$/m);
     expect(service).toMatch(/process\.env\['RENDER_CACHE_KEY'\] \|\| 'v\d+'/);
