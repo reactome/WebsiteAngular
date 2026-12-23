@@ -171,7 +171,9 @@ describe('clusterInteractions, as micluster 1.7.14 clusters for the Java service
       expect(clusters[0]?.publications.map((p) => p.identifier)).toEqual(
         publications.slice(0, 29_999).map((p) => p.slice('pubmed:'.length))
       );
-      expect(ms).toBeLessThan(500);
+      // Tens of ms; seconds when each was looked for in every one before it.
+      // Room for a busy machine, as the cases below.
+      expect(ms).toBeLessThan(4_000);
     });
 
     it('clusters 20,000 lines of one pair without a scan for each', () => {

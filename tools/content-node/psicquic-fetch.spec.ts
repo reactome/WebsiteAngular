@@ -396,7 +396,9 @@ describe('fetchInteractions', () => {
 
   it('counts the wait for a place against the deadline, so a dead server’s line ends: the 504', async () => {
     process.env['PSICQUIC_PER_SERVER'] = '1';
-    process.env['PSICQUIC_TIMEOUT_MS'] = '500';
+    // Long enough that a busy machine's late timers cannot make one deadline
+    // look like two: its own ends at 2 s, the first's and then its own at 4 s.
+    process.env['PSICQUIC_TIMEOUT_MS'] = '2000';
     const server = await stub(() => ({ never: true }));
     const started = Date.now();
     const first = fetchInteractions(server.base, 'A1').catch(() => Date.now() - started);
@@ -407,8 +409,8 @@ describe('fetchInteractions', () => {
     });
     const [, waited] = await Promise.all([first, second]);
     server.close();
-    // Its own deadline, not the first's and then its own (1,000 ms).
-    expect(waited).toBeLessThan(800);
+    // Its own deadline, not the first's and then its own.
+    expect(waited).toBeLessThan(3_000);
     expect(server.seen).toEqual(['/psicquic/interactor/A1']);
     expect(told(waitedFor)).toEqual([NOT_RESPONDING, 504]);
   });
