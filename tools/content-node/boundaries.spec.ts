@@ -78,6 +78,13 @@ const TOOLS = new Set([
  * may import it, and it may import anything, as a spec may.
  */
 const SPEC_SUPPORT = 'spec-support';
+/**
+ * The service's hooks for its specs alone (custom-interactors-worker's
+ * `workerHolds`, by which a spec holds a worker at a point, or stops it): a
+ * module of the service that named one would hold, or stop, the service's
+ * own workers. Only the module that declares it, and spec-support, name it.
+ */
+const SPEC_ONLY = new Map([['workerHolds', 'custom-interactors-worker']]);
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
 /**
@@ -139,6 +146,28 @@ function violations(modules: Record<string, string>): string[] {
     }
   }
   return found;
+}
+
+/**
+ * Every module but a spec that names a spec's hook (SPEC_ONLY), as "module
+ * names hook": in an import, a re-export, or a namespace's property, any
+ * identifier of that name, so no form of reaching it is missed.
+ */
+function specHooks(modules: Record<string, string>): string[] {
+  const found = new Set<string>();
+  for (const [name, source] of Object.entries(modules)) {
+    if (name === SPEC_SUPPORT) continue;
+    const file = ts.createSourceFile(`${name}.ts`, source, ts.ScriptTarget.Latest, true);
+    const visit = (node: ts.Node) => {
+      if (ts.isIdentifier(node)) {
+        const declaredIn = SPEC_ONLY.get(node.text);
+        if (declaredIn && declaredIn !== name) found.add(`${name} names ${node.text}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  return [...found];
 }
 
 /**
@@ -240,9 +269,10 @@ const real = Object.fromEntries(
 describe('the content service boundaries', () => {
   it('hold in the service as it is', () => {
     expect(violations(real)).toEqual([]);
+    expect(specHooks(real)).toEqual([]);
   });
 
-  it('leave spec-support to the specs', () => {
+  it("leave spec-support and the specs' hooks to the specs", () => {
     expect(
       violations({
         'spec-support': "import { workerHolds } from './custom-interactors-worker.ts';",
@@ -252,6 +282,20 @@ describe('the content service boundaries', () => {
     ).toEqual([
       'interactors-custom-endpoints imports spec-support: only a spec imports spec-support',
       'graph imports spec-support: only a spec imports spec-support',
+    ]);
+    expect(
+      specHooks({
+        'spec-support': "import { workerHolds } from './custom-interactors-worker.ts';",
+        'custom-interactors-worker': 'export const workerHolds = { at: [] };',
+        'interactors-custom-endpoints':
+          "import { workerHolds as holds } from './custom-interactors-worker.ts';",
+        multipart: "import * as w from './custom-interactors-worker.ts';\nw.workerHolds.at = [];",
+        body: "export { workerHolds } from './custom-interactors-worker.ts';",
+      })
+    ).toEqual([
+      'interactors-custom-endpoints names workerHolds',
+      'multipart names workerHolds',
+      'body names workerHolds',
     ]);
   });
 

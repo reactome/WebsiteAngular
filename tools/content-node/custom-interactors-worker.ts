@@ -126,7 +126,12 @@ export const workerLimits = {
  */
 export type HoldPoint = 'started' | 'writing' | 'stored' | 'answered';
 
-/** A worker held: let go on, or stopped as its time limit stops it. */
+/**
+ * A worker held: let go on, or stopped as its time limit stops it.
+ * A custom PSICQUIC service's worker is pooled, so its `timeUp` stops that
+ * worker whenever it is called: after the ask it was held for has ended,
+ * it stops the worker idle, or reading another ask's answer.
+ */
 export interface HeldWorker {
   point: HoldPoint;
   release: () => void;
@@ -138,7 +143,9 @@ export interface HeldWorker {
  * workers started from now on hold (each once, `answered` until stopped),
  * and each answer a service's worker is asked for from now on (`started`
  * alone); and what is told of each one held, but `answered`, which nothing
- * awaits.
+ * awaits. A worker asked to hold at no point is held nowhere, without a
+ * word: HoldPoint's type is what keeps a spec from naming one that is not.
+ * Only specs name it (boundaries.spec.ts).
  */
 export const workerHolds: { at: HoldPoint[]; held: (worker: HeldWorker) => void } = {
   at: [],

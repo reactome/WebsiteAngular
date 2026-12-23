@@ -1270,6 +1270,8 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     expect(await workersBack(0, 10_000)).toBe(0);
   });
 
+  // Its own time: at worst four waits for the workers to drain (10 s each) and
+  // three reads to their deadlines (21 s), past the cases' 60 s under load.
   it("stops a worker already reading at the read's CUSTOM_PSICQUIC_REQUEST_MS: timed out", async () => {
     registered('PSI-708', `${stubBase}/mint/`);
     // The worker is held with the answer, never answering: the read's deadline alone ends it,
@@ -1292,7 +1294,7 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     }
     expect(onTime).toBe(true);
     expect(await drained()).toBe(0);
-  });
+  }, 120_000);
 
   it("answers a read past the worker's time, or its heap, as too large", async () => {
     expect(await drained()).toBe(0);
