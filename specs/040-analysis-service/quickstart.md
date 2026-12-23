@@ -66,18 +66,25 @@ node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b htt
   any operation without a case).
 - A report through pdf-export for a Node token is made.
 
-## Story 4: the comparison
+## Story 4: the decision rule
 
 ```bash
-node tools/analysis-gateway/replay/bench.ts --target http://127.0.0.1:<gateway> --container <name> \
+node tools/analysis-gateway/replay/bench.ts --gateway http://127.0.0.1:<gateway> --direct http://127.0.0.1:<service> --container <name> \
   --inputs demo,microarray,tissue,species-comparison,expression --clients 1,4,8 --out out/bench-<service>
 ```
 
-Run each service in turn, alternating, in the same window, three times each.
+Run it against the Node service and against today's Java (T005a's image, as production
+runs it), each behind its own gateway in the slot, alternating, in the same window, five
+runs each, each from a fresh container after a 60 s idle settle. Run it once against the
+fixed Java too, for information only: it ships at today's speed, and this shows it.
 
 **Expected.**
 
-- Every criterion C1–C9 in `decision.md` has two values and names its instrument.
-- The owner's decision is recorded with its date (T049).
-- If the Node service did not pass by 12 Feb 2027, that is recorded and the fixed Java
-  is applied on `v100` (T050).
+- C1 and C2 in `decision.md` have the Node service's and the fixed Java's results against
+  golden; C3–C6 have the Node service's and today's Java's values, each against its
+  threshold (research R9), and name their instrument. The fixed Java's information-only
+  run is reported beside today's Java's.
+- The write-up states the rule's recommendation, and the owner's decision is recorded
+  with its date and reasons (T049).
+- If the Node service did not pass C1 and C2 by 12 Feb 2027, that is recorded and the
+  fixed Java is applied on `v100` with no decision needed (T050).

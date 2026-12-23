@@ -13,14 +13,36 @@ trials' measurements are quoted below as measurements; their working files are n
 repository.
 
 - The choice between a Node AnalysisService and the existing Java one is made by
-  measurement: build both properly, then compare.
+  measurement, by a rule fixed in advance (below, and research R9).
 - The Node service is built in this repository on the `v100` branch. Work for the next
   release only lives on `v100`; `main` stays fit to ship; `main` is merged into `v100`
   regularly, never the reverse until the release.
-- The fair Java version is Java, not a Kotlin conversion: its fixes and the same design
-  improvements go into the main branches of reactome/analysis-core and
-  reactome/analysis-service by pull request. Those repositories can be archived later if
-  Node wins.
+- The Java version is Java, not a Kotlin conversion: its fixes go into the main branches
+  of reactome/analysis-core and reactome/analysis-service by pull request. Those
+  repositories can be archived later if Node is chosen.
+- **Narrowed later on 23 Dec 2026.** The Java performance work that only served a
+  like-for-like speed race is parked, only if the Node service misses the cutoff: each
+  entity's rows worked out once, no hierarchy copy per analysis, and Java reading the flat
+  data file. It is not deleted.
+  - The trials showed the speed and memory gains come from the design, not the
+    language, and both languages get them with the same redesign. Building them in Java
+    as well would only show that again, at a cost of perhaps 1–2 weeks, and would be
+    thrown away if Node is chosen.
+  - The owner leans towards Node, for one language across the website, speed,
+    maintainability and flexibility of design.
+  - Kept: the Java correctness fixes and the direct upper tail, the replay harness and
+    golden statistics, the full Node service, and deployment, cutover and rollback.
+    biomodels-mapper runs analysis-core during every release, the fixed Java is the
+    target the Node service must match, and it is the fallback.
+- **The decision rule.** The rule recommends the Node service for Release100 if, by the
+  cutoff, it gives the same correct results as the fixed Java on every operation, and it
+  is at least as good as today's Java on memory, load time, latency alone and at 4 and 8
+  at once, and throughput at 8, measured with the same benchmark. Otherwise it recommends the fixed Java,
+  at today's speed.
+  - If the Node service is not at parity by the cutoff, Release100 ships the fixed Java
+    automatically. That safety default needs no decision.
+  - Otherwise the choice between Node and Java is the owner's in the end. The rule's
+    recommendation is the default, and the write-up gives the owner the evidence.
 - Nothing that changes analysis results reaches production before Release100.
 - Whichever is chosen ships with Release100. The other is retired, or kept as a fallback,
   as the decision says.
@@ -87,7 +109,7 @@ numbers are checked against golden statistics computed with high-precision arith
 neither implementation is the reference for the other's floating point. The harness says
 what differs, by how much, and whether any pathway changes side at 0.05.
 
-**Why this priority**: the Java fixes, the Node service and the comparison all depend on
+**Why this priority**: the Java fixes, the Node service and the decision all depend on
 it, and #1492 needs it now. Without it, neither "fixed" nor "at parity" can be shown.
 
 **Independent Test**: run the harness against the current Java service twice (two base
@@ -118,16 +140,18 @@ one p-value, and see it fail naming both.
 
 ### User Story 2 - A fixed Java AnalysisService (Priority: P2)
 
-A maintainer of analysis-core and analysis-service brings Java to the same footing the
-Node service will have. That means the five defects fixed, the p-value computed as a
-direct upper tail, and the two design changes the trials showed matter: no per-analysis
-hierarchy copy, and entity-to-pathway rows computed once. Each fix is its own pull request
-in the right repository, shown failing first. The fixed service is what Release100 ships if
-Node is not chosen, and it is the reference the Node service is measured against.
+A maintainer of analysis-core and analysis-service makes Java's answers correct: the five
+defects fixed and the p-value computed as a direct upper tail. Each fix is its own pull
+request in the right repository, shown failing first. The fixed service is what
+Release100 ships if Node is not chosen, and its answers are the ones the Node service must
+match. It keeps today's design and today's speed. The design changes the trials measured
+(no per-analysis hierarchy copy, entity-to-pathway rows computed once, a flat data file)
+are parked, only if the Node service misses the cutoff (T016, T017, T024).
 
 **Why this priority**: it is the fallback that keeps Release100 safe whatever happens to
-the Node build, and it fixes #1492 in either outcome. It is second only because it needs
-the harness to show its effect.
+the Node build, and it fixes #1492 in either outcome; biomodels-mapper runs analysis-core
+during every release, so it needs the fixes whichever service is chosen. It is second
+only because it needs the harness to show its effect.
 
 **Independent Test**: build the fixed analysis-service and run the harness against golden
 on the whole corpus. It passes at the stated tolerance with no 0.05 crossings. Each fix's
@@ -158,7 +182,7 @@ analysis gateway. Its answers use the shared API contract types. Every place it 
 from Java on purpose is in the declared-differences register.
 
 **Why this priority**: it is the challenger. It is worth building only once the harness
-can judge it and the fixed Java gives it a fair opponent.
+can judge it and the fixed Java gives it the correct answers to match.
 
 **Independent Test**: start the Node service and the fixed Java on the same release's
 data. The harness passes on every operation in the corpus, except the declared
@@ -185,30 +209,46 @@ differences, which it reports as intended.
 
 ---
 
-### User Story 4 - The comparison and the decision (Priority: P4)
+### User Story 4 - The decision rule applied (Priority: P4)
 
-The owner reads one write-up comparing the fixed Java and the Node service. Both run side
-by side in beta's candidate slot on the same data, measured by criteria fixed before any
-measurement: correctness against golden, memory, load time, latency alone and at 4 and 8
-at once, operational fit, code and test size, and effort. The owner decides. If the Node
-service is not at parity on every operation by the cutoff date, Release100 ships the fixed
-Java, with no decision needed.
+The owner reads one write-up that applies a rule fixed before any measurement. The Node
+service is judged on two things. Its answers must be as correct as the fixed Java's on
+every operation, against golden. And it must be at least as good as today's Java on
+memory, load time, latency alone and at 4 and 8 at once, and throughput at 8, with both
+run in beta's
+candidate slot on the same data and measured with the same benchmark. If it meets both by
+the cutoff, the rule recommends it for Release100; otherwise it recommends the fixed
+Java, at today's speed. Operational fit, code and test size, and effort are reported as
+information. The fixed Java is not raced for speed. A Node service not at parity by the
+cutoff means the fixed Java ships, with no decision needed. Otherwise the owner makes the
+final call, with the recommendation as the default, and records it with their reasons.
 
 **Why this priority**: it is the point of the work, but it can only run once the others
 exist.
 
-**Independent Test**: the write-up exists, every criterion has a measured value for both
-with the method that measured it, and the decision is recorded with its date.
+**Independent Test**: the write-up exists, every criterion has a measured value for the
+Node service and for its reference (golden and the fixed Java for correctness, today's
+Java for speed and memory) with the method that measured it, the rule's recommendation
+is stated, and the owner's decision is recorded with its date and reasons.
 
 **Acceptance Scenarios**:
 
-1. **Given** the criteria fixed in advance, **When** both services are measured, **Then**
-   each criterion is reported for both from the same data, machine and load, with the
-   instrument named.
+1. **Given** the criteria and thresholds fixed in advance, **When** the Node service and
+   today's Java are measured, **Then** each of memory, load time, latency and throughput
+   is reported
+   for both from the same data, machine and load, with the instrument named, and set
+   against its threshold.
 2. **Given** the cutoff date, **When** the Node service fails the harness on any operation
-   by then, **Then** Release100 ships the fixed Java and the Node work continues after the
-   release, or stops, as the owner says.
-3. **Given** the decision, **When** it is applied on `v100`, **Then** routing, the release
+   by then, **Then** Release100 ships the fixed Java with no decision needed, and the Node
+   work continues after the release, or stops, as the owner says.
+3. **Given** a Node service at parity by the cutoff, **When** the write-up sets its
+   measurements against the thresholds, **Then** it states the rule's recommendation:
+   Node if it meets every threshold against today's Java (memory, load time, latency,
+   throughput), the fixed Java otherwise.
+4. **Given** that recommendation and the write-up's evidence, **When** the owner decides,
+   **Then** the decision is recorded with its date and the owner's reasons, including
+   where it departs from the recommendation.
+5. **Given** the decision, **When** it is applied on `v100`, **Then** routing, the release
    step, the users of the data (biomodels-mapper, the data builder) and the declared
    differences match it, and the other implementation is retired or kept as the
    fallback, as decided.
@@ -295,14 +335,16 @@ with the method that measured it, and the decision is recorded with its date.
   request with a test seen failing on the commit before it.
 - **FR-011**: analysis-core MUST compute the p-value as a direct upper tail with a
   maintained library, not as `1 - cdf` with Colt.
-- **FR-012**: analysis-core MUST NOT copy the pathway hierarchy per analysis. Per-analysis
-  state is counter arrays over a shared, read-only hierarchy, and the stored result is
-  built from them.
-- **FR-013**: analysis-core MUST compute each entity's pathway and reaction rows once, at
-  load, not on every analysis.
+- **FR-012**: _Parked 23 Dec 2026: only if the Node service misses the cutoff (T017)._
+  analysis-core would stop copying the pathway hierarchy per analysis: per-analysis state
+  as counter arrays over a shared, read-only hierarchy, and the stored result built from
+  them. Until then the fixed Java keeps today's copy and its pool, made safe by fix (e).
+- **FR-013**: _Parked 23 Dec 2026: only if the Node service misses the cutoff (T016)._
+  analysis-core would compute each entity's pathway and reaction rows once, at load, not
+  on every analysis.
 - **FR-014**: analysis-service MUST use the fixed analysis-core, and MUST answer token
   errors and outside failures by the same rules as the Node service (FR-024, FR-025), so
-  the two are compared on equal terms.
+  the harness holds both to one set of rules.
 - **FR-015**: Production MUST keep today's Java analysis until Release100. The fixed
   version runs only on beta's candidate slot and the release candidate until then.
 - **FR-016**: The fixed Java's builds (the service, the data builder and biomodels-mapper)
@@ -343,24 +385,39 @@ with the method that measured it, and the decision is recorded with its date.
 - **FR-028**: The Node service MUST report on `/health` the release, the data file's
   version and checksum, and whether it is ready.
 
-**The comparison (Story 4)**
+**The decision rule and the owner's decision (Story 4)**
 
-- **FR-030**: Both services MUST run on beta's candidate slot on the same release's data.
-  Each sits behind its own gateway instance, with the same limits. The slot is its own
-  compose project from a `v100` checkout of its own; beta itself stays on `main`.
-- **FR-031**: The comparison criteria, their instruments and the cutoff dates MUST be
-  fixed in research.md and agreed by the owner before any comparison is measured.
-- **FR-032**: The write-up MUST give, for both services:
-  - correctness against golden;
-  - memory (after load, and the peak under load);
-  - load time;
-  - latency p50 and p95, alone and at 4 and 8 at once, through HTTP, for analyses
-    (computed, not given back from a stored result) and for token reads and downloads;
-  - operational fit;
-  - code and test size;
-  - effort.
-- **FR-033**: If the Node service has not passed the harness on every operation by the
-  cutoff date (research R10), Release100 MUST ship the fixed Java.
+- **FR-030**: The Node service, the fixed Java and today's Java MUST run on beta's
+  candidate slot on the same release's data, at most two at once, under the same
+  container limit. Today's Java MUST run as production runs it: its commits, inside
+  Tomcat, with production's JDK, heap and collector (research R9). Each sits behind its
+  own gateway instance, with the same limits. The slot is its own compose project from a `v100` checkout of its
+  own; beta itself stays on `main`.
+- **FR-031**: The criteria, their instruments, the thresholds for "at least as good as
+  today's Java" and the cutoff dates MUST be fixed in research.md and agreed by the owner
+  before anything is measured.
+- **FR-032**: The write-up MUST give:
+  - correctness against golden, for the Node service and the fixed Java;
+  - for the Node service and today's Java, measured with the same benchmark:
+    - memory (anonymous after load, and its peak under load);
+    - load time;
+    - latency p50 and p95, alone and at 4 and 8 at once, through HTTP, for analyses
+      (computed, not given back from a stored result) and for token reads and downloads;
+    - throughput under load;
+  - for the Node service, as information: operational fit, code and test size, and
+    effort;
+  - the rule's recommendation, and the evidence the owner needs for the final call.
+
+  The fixed Java's speed is not a criterion: it is today's design with its defects
+  fixed. It is measured once against today's Java, for information, and not set against
+  the Node service's.
+
+- **FR-033**: If the Node service has not passed the harness against golden on every
+  operation (C1, C2) by the cutoff (research R10), Release100 MUST ship the fixed Java,
+  with no decision needed. Otherwise the rule recommends the Node service if it meets
+  every threshold against today's Java (C3–C6, research R9), and the fixed Java if not.
+  The recommendation is the default. The owner makes the final call, recorded with its
+  date and reasons (T049).
 - **FR-034**: The decision MUST say what happens to biomodels-mapper and to the data
   builder (research R8), and whether the loser is retired or kept as a fallback.
 - **FR-035**: Release100's deployment MUST carry the chosen service: its image, built from
@@ -380,8 +437,9 @@ with the method that measured it, and the decision is recorded with its date.
   release number and a checksum.
 - **Stored result**: one analysis under one token, enough to answer every token and
   download operation.
-- **Decision record**: the criteria, both services' measurements, the owner's decision
-  and its date.
+- **Decision record**: the criteria and thresholds, the Node service's measurements
+  against golden, the fixed Java and today's Java, the rule's recommendation, and the
+  owner's decision with its date and reasons.
 
 ## Success Criteria _(mandatory)_
 
@@ -396,8 +454,11 @@ with the method that measured it, and the decision is recorded with its date.
   each a distinct input, so every one is computed.
 - **SC-004**: By the cutoff, the Node service either passes the harness on all 39
   operations (the report through pdf-export) or is recorded as not at parity.
-- **SC-005**: The write-up gives every criterion for both services from the same data and
-  machine, and the owner's decision is recorded before release pipelines start.
+- **SC-005**: The write-up gives memory, load time, latency and throughput for the Node
+  service and today's Java from the same data, machine and benchmark, each against its
+  threshold, and states the rule's recommendation. The owner's decision, with its reasons,
+  is recorded before release pipelines start (or the cutoff's automatic outcome, if the
+  Node service was not at parity).
 - **SC-006**: Production answers analyses with today's numbers until Release100, and with
   the chosen service's from Release100.
 - **SC-007**: After Release100, no caller of the AnalysisService (the site, reactome2py,
@@ -410,9 +471,11 @@ with the method that measured it, and the decision is recorded with its date.
   it regularly (the owner's rule). Shared refactors that change no behaviour, such as
   moving helpers or adding contract types for Java's answers, may go to `main` and reach
   `v100` by that merge.
-- Beta's candidate slot can hold a second analysis service beside today's, each with
-  about 4 GiB. If memory is short, the current Java is stopped on beta during measuring,
-  not the candidate.
+- Beta's candidate slot can hold two analysis services at once beside beta's own: the
+  fixed Java, and one of the Node service or today's Java, in turn, each under the same
+  container limit, high enough not to bind (proposed 8 GiB, research R9). If memory is
+  short, beta's own AnalysisService webapp is stopped during measuring, not the Tomcat
+  that hosts beta's other webapps, and not anything in the slot.
 - The "llp if any route is" rule, the tie-break by database id, and Commons Statistics
   for the JVM tail and stdlib-js for Node are taken from the trials. All are recorded as
   decisions in research.md.
@@ -424,6 +487,9 @@ with the method that measured it, and the decision is recorded with its date.
 - Release100 starts each service with an empty results folder, so the stored-result
   format can change at Release100 without migrating tokens. Tokens minted before it are
   answered 410 or 404 by the rules above.
+- The fixed Java needs no speed work. If it ships, it ships at today's speed, which is
+  what production runs now. The parked Java design work (T016, T017, T024) is taken up
+  only if the fixed Java ships, and only after Release100 (decided in T049).
 - Kotlin is out of scope for now. The Kotlin trial's findings are evidence about design,
   not a candidate.
 - analysis-core's pull requests need one approving review on its main branch. A person

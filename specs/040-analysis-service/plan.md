@@ -11,19 +11,26 @@ There are four pieces, in order.
 1. **A replay harness with golden statistics**, in `tools/analysis-gateway/replay/`. It
    replays one corpus against two base URLs and compares structured answers by stated
    rules (research R1–R3).
-2. **A fixed Java**: eight pull requests to reactome/analysis-core, two to
+2. **A fixed Java**: six pull requests to reactome/analysis-core, two to
    reactome/analysis-service, and one each to biomodels-mapper and release-biomodels.
-   They fix the five defects, compute the p-value as a direct tail, and remove the
-   per-analysis hierarchy copy (R4, R5). Everything is built from source at pinned
-   commits, so no published release of analysis-core is on the critical path.
+   They fix the five defects and compute the p-value as a direct tail (R4). Java keeps
+   today's design and speed: its performance work (entity rows once, no hierarchy copy, a
+   flat-file reader; T016, T017, T024) was parked on 23 Dec 2026, only if the Node service
+   misses the cutoff. Everything is built from source at pinned commits, so no published
+   release of analysis-core is on the critical path.
 3. **A Node service**, `tools/analysis-node/`, on `v100`. It is laid out as content-node
    is: one module per family of operations. It reads a flat data file that a JVM exporter
    writes at release time (`deploy/analysis-export/`), runs analyses on a fixed pool of
    worker threads over shared memory, and stores results under analysis-core's token
    format (R6, R7).
-4. **The comparison** in beta's candidate slot, measured by criteria fixed now (R9).
-   There is a cutoff, 12 Feb 2027: a Node service not at parity by then means Release100
-   ships the fixed Java (R10).
+4. **The decision rule**, applied in beta's candidate slot by criteria fixed now (R9).
+   The rule recommends the Node service for Release100 if it gives the fixed Java's
+   correct results on every operation, against golden, and is at least as good as today's
+   Java on memory, load time, latency and throughput at 8, measured with the same
+   benchmark; otherwise the
+   fixed Java, at today's speed. The recommendation is the default, and the owner makes
+   the final call. There is a cutoff, 12 Feb 2027: a Node service not at parity by then
+   means Release100 ships the fixed Java, with no decision needed (R10).
 
 ## Technical Context
 
@@ -32,13 +39,13 @@ There are four pieces, in order.
 - Node: TypeScript on Node 24, as content-node, run directly with type stripping.
 - Java: Java 11 for analysis-core and analysis-service, as built today, on the
   `reactome-parent` they already use.
-- The exporter: Java 11, compiled against the analysis-core release that writes
-  `analysis.bin`.
+- The exporter: Java 11, on analysis-core built from source at a pinned commit (`74e3ffe`
+  for release 99's file, then the commit pinned for Release100's builder; R7).
 
 **Primary Dependencies**:
 
 - Node: Express 5, as content-node. `@stdlib/math-base-special-betainc` for the binomial
-  upper tail, vendored or pinned (R5).
+  upper tail, pinned in the lockfile (R5).
 - Java: Apache Commons Statistics (`commons-statistics-distribution`) in place of Colt.
 - The harness: Node's own modules only, plus R in a container, once, for the golden
   cross-check.
@@ -64,15 +71,21 @@ analysis gateway. Beta's candidate slot first; Release100's servers after the de
 **Project Type**: a web service (39 HTTP operations), its release-time data step, and a
 test harness.
 
-**Performance Goals**: no goal is set for either service. The comparison measures both
-(R9). For reference, the trials measured:
+**Performance Goals**:
+
+- The Node service: at least as good as today's Java on memory, load time, latency
+  alone and at 4 and 8 at once, and throughput (R9, C3–C6), measured with the same
+  benchmark.
+- The fixed Java: none. It keeps today's design and today's speed.
+
+For reference, the trials measured:
 
 - the fixed Java's whole path for a tissue analysis (copy, analysis, stored result,
   answer) at 1,320 ms p50 alone and 5,995 ms at 8 at once;
 - a Node slice at 56 ms and 131 ms, which built no stored result.
 
-The two did different work, so these numbers are not a comparison. The comparison
-measures both whole services doing the same work (R9).
+The two did different work, so these numbers are not a comparison. The benchmark measures
+the whole Node service and today's Java doing the same work (R9).
 
 **Constraints**:
 
@@ -81,7 +94,11 @@ measures both whole services doing the same work (R9).
 - `main` stays fit to ship; this work is on `v100`, except refactors that change nothing.
 - The repository is public: no host names, server paths or credentials.
 - The harness never runs ReactomeGSA analyses.
-- Memory: each service within about 4 GiB on beta's candidate slot.
+- Memory: every analysis service in beta's candidate slot under the same container limit,
+  high enough not to bind (proposed 8 GiB, research R9), with memory read as usage. At
+  most two run at once: the fixed Java, and one of the Node service or today's Java.
+- Today's Java is measured as production runs it: its commits, Tomcat, and production's
+  JDK, heap and collector (research R9, T002).
 
 **Scale/Scope**:
 
@@ -100,8 +117,8 @@ _GATE: Must pass before Phase 0 research. Re-check after Phase 1 design._
     passes count.
   - Latency is measured through HTTP with the instrument named (R9), not in-process as
     the trials did.
-  - The trials found a shared host can make results 30–70% slower. So the two services
-    are measured alternately, in the same window.
+  - The trials found a shared host can make results 30–70% slower. So the Node service
+    and today's Java are measured alternately, in the same window.
 - **II. Measure in the thing.** Parity is shown by replaying against running services on
   the same data, not by reading code. The decision write-up quotes measurements only.
 - **III. Seen failing first.** Every Java fix carries a test seen failing on the commit
@@ -135,7 +152,7 @@ specs/040-analysis-service/
 ├── plan.md                 # this file
 ├── research.md             # R1–R11: decisions, criteria, cutoff, open questions
 ├── data-model.md           # corpus, golden rows, reports, data file, stored result
-├── quickstart.md           # how to run the harness, the Java fixes, the Node service, the comparison
+├── quickstart.md           # how to run the harness, the Java fixes, the Node service, the decision rule
 ├── contracts/
 │   ├── operations.md       # the 39 operations, their families and the task that ports each
 │   ├── replay-harness.md   # the harness's command line, corpus format, rules and report
@@ -179,7 +196,7 @@ projects/contract/analysis.ts           # every answer of the 39, measured again
 documentation/declared-differences.md   # the AnalysisService rows
 docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later the chosen route
 
-reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail, no copy, entity rows
+reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail (no copy, entity rows, flat reader: parked)
 reactome/analysis-service (pull requests to main)  # Story 2: fixed core, error rules
 reactome/biomodels-mapper (pull request)           # the fixed analysis-core for Release100
 reactome/release-biomodels (pull requests)         # the builder pinned; the flat file's step
@@ -189,26 +206,26 @@ reactome/release-biomodels (pull requests)         # the builder pinned; the fla
 thing in front of both services. The Node service is a new service directory, laid out as
 content-node is (spec 014): families, shared modules beneath them, a registry, and a
 boundaries test. The Java work stays in its own repositories. The exporter is in this
-repository, beside `deploy/java-library/convert-tokens`, its precedent. It is compiled
-against analysis-core's release rather than changing analysis-core, so the Node work does
-not wait on analysis-core's reviews.
+repository, beside `deploy/java-library/convert-tokens`, its precedent. It is built on
+analysis-core from source at a pinned commit, without changing analysis-core, so the Node
+work does not wait on analysis-core's reviews.
 
 ## Phases and dates
 
-| Phase                                        | Ends by     | Gate                                                                              |
-| -------------------------------------------- | ----------- | --------------------------------------------------------------------------------- |
-| Criteria and dates agreed (T001)             | 8 Jan 2027  | The owner's reply on this spec's pull request                                     |
-| Harness and golden (Story 1)                 | 15 Jan 2027 | Fails on mutants; passes current Java against itself                              |
-| Fixed Java merged (Story 2)                  | 29 Jan 2027 | Harness passes fixed Java against golden                                          |
-| Node service, all operations (Story 3)       | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java |
-| Comparison measured and written up (Story 4) | 19 Feb 2027 | Every criterion has both values                                                   |
-| Decision recorded and applied on `v100`      | 24 Feb 2027 | Before release pipelines start                                                    |
-| Production cutover (T050b)                   | Release100  | Rehearsed on dev, switch and rollback, first                                      |
+| Phase                                                                 | Ends by     | Gate                                                                                    |
+| --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| Criteria and dates agreed (T001)                                      | 8 Jan 2027  | The owner's reply on this spec's pull request                                           |
+| Harness and golden (Story 1)                                          | 15 Jan 2027 | Fails on mutants; passes current Java against itself                                    |
+| Fixed Java merged (Story 2)                                           | 29 Jan 2027 | Harness passes fixed Java against golden                                                |
+| Node service, all operations (Story 3)                                | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java       |
+| Node and today's Java measured, written up (Story 4)                  | 19 Feb 2027 | Every criterion has the Node service's value and its reference's, against its threshold |
+| The decision, or the cutoff's outcome, recorded and applied on `v100` | 24 Feb 2027 | Before release pipelines start                                                          |
+| Production cutover (T050b)                                            | Release100  | Rehearsed on dev, switch and rollback, first                                            |
 
 ## Complexity Tracking
 
-| Violation                                                         | Why Needed                                                                         | Simpler Alternative Rejected Because                                                                                                                     |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Two implementations of the analysis until the decision            | The owner decided by measurement; a fair comparison needs both built properly      | Deciding from the trials alone: they measured a slice (human, overrepresentation, no stored result), not the service                                     |
-| A second data file at release time (flat, beside `analysis.bin`)  | Node cannot read Kryo; the trial measured 64 MiB and 0.4 s against 168 MB and 11 s | A Node Kryo reader: no maintained one exists, and it would rebuild Java's object graph, the memory problem (240 bytes a node against 36 in typed arrays) |
-| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100; moving them is a project of its own (R8)              | Porting the builder and biomodels-mapper now: a second parity project, which would miss the release                                                      |
+| Violation                                                         | Why Needed                                                                                                                                                   | Simpler Alternative Rejected Because                                                                                                                     |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Two implementations of the analysis until the decision            | The fixed Java is the correctness target, the fallback and what biomodels-mapper runs; the Node service is the candidate, judged against it and today's Java | Deciding from the trials alone: they measured a slice (human, overrepresentation, no stored result), not the service                                     |
+| A second data file at release time (flat, beside `analysis.bin`)  | Node cannot read Kryo; the trial measured 64 MiB and 0.4 s against 168 MB and 11 s                                                                           | A Node Kryo reader: no maintained one exists, and it would rebuild Java's object graph, the memory problem (240 bytes a node against 36 in typed arrays) |
+| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100; moving them is a project of its own (R8)                                                                                        | Porting the builder and biomodels-mapper now: a second parity project, which would miss the release                                                      |
