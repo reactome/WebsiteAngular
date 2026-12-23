@@ -1,0 +1,83 @@
+# Contract: the replay harness
+
+`tools/analysis-gateway/replay/`. Run with plain Node 24 (type stripping), using Node's
+own modules only.
+
+## Commands
+
+```text
+node tools/analysis-gateway/replay/replay.ts \
+  --a URL --b URL [--corpus DIR] [--only CASE...] [--family NAME...] \
+  [--golden FILE] [--tolerance 1e-10] [--out DIR] [--redact] [--timeout MS]
+```
+
+- `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
+  each compared with golden as well as with each other.
+- Each submission goes to both sides. Each side's follow-ups use its own token. Sides
+  run one after the other, never interleaved, so that one side's load does not touch the
+  other's timings.
+- `--out` gets `report.md` and `report.json` ([data-model.md](../data-model.md),
+  "Comparison report").
+- The exit codes: 0 pass; 1 differences; 2 errors, or nothing compared; 3 usage.
+
+```text
+node tools/analysis-gateway/replay/compare.ts A.json B.json|golden.tsv [--case ID] [--tolerance 1e-10]
+```
+
+This compares one pair of saved answers by the same rules. It is used by the unit specs
+and for one-off checks.
+
+```text
+node tools/analysis-gateway/replay/golden.ts --from REPORT.json --out golden/<release>.tsv [--check-with-r]
+```
+
+This builds golden rows from the (n, p, k) of a replay's answers (research R3).
+`--check-with-r` runs the cross-check in a container with no network.
+
+```text
+node tools/analysis-gateway/replay/generate.ts --data FLAT_OR_DUMP --species ID --seed N --size K --out corpus/inputs/
+```
+
+This makes a synthetic identifier set from a release's identifiers. It is
+deterministic.
+
+```text
+node tools/analysis-gateway/replay/fixture-server.ts --port P --dir corpus/inputs/
+```
+
+This serves corpus inputs on loopback, for the URL-based operations, and an endpoint
+that never answers (for 504) and one that answers 500 (for 502).
+
+## Corpus layout
+
+```text
+corpus/
+├── cases/<family>/<id>.json      # Corpus case (data-model.md)
+├── inputs/                       # identifier lists, expression tables, import JSON (recorded), synthetic sets
+└── golden/<release>.tsv          # golden rows per release
+```
+
+## Rules
+
+The rules are research R2's table, implemented one function each. Each function has a
+spec that sees it fail with the rule removed:
+
+- a pathway dropped;
+- a count changed by one;
+- a ratio changed by one ulp;
+- a p-value multiplied by 1 + 1e-9;
+- an FDR moved across 0.05;
+- a tie group with a different member;
+- `llp` against the rule;
+- a CSV row missing;
+- a status changed;
+- a content type changed.
+
+**The defect mutants.** The harness is also seen failing against each of research R4's
+defects, reintroduced into a build of the fixed Java (T010–T017 each record this).
+
+## What it never does
+
+- It sends no request to any host but `--a`, `--b` and the fixture server.
+- It runs no ReactomeGSA analysis.
+- It writes no answer bodies and no real users' tokens into a report.
