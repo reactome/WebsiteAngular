@@ -36,8 +36,10 @@
   measured (FR-031).
 
 - [ ] T002 [server] Measure beta's free memory and CPU with today's services running.
-      Record whether the candidate slot can hold two more analysis services at 4 GiB each,
-      or whether today's Java on beta must be stopped while measuring (open question 2).
+      Record whether the candidate slot can hold two more analysis services at 4 GiB each.
+      If not, today's Java on beta may be stopped while the candidates are measured (the
+      owner agreed, 23 Dec 2026), after it has been measured itself as the third
+      reference (T047).
       Counts only, in `research.md` R11.
 - [ ] T002a **(main)** `v100`'s images: the images workflow builds and publishes images
       from `v100` by commit id, moving no `main` tag. Merging `v100` into `main` is not
@@ -251,9 +253,10 @@ built at the branch's commit.
   merges with the service. The summary table's total is updated, and the register's spec
   passes. Seen failing: the register's spec with the summary's count off by one.
 
-- [ ] T024 [US2] _(Optional; open question 3)_ reactome/analysis-core: read the flat data
-      file (contracts/data-file.md) as an alternative to Kryo, behind a setting. Done only
-      if the owner asks for it in T001 and it can merge by 29 Jan 2027.
+- [ ] T024 [US2] reactome/analysis-core: read the flat data file (contracts/data-file.md)
+      as an alternative to Kryo, behind a setting, so that C3 compares languages rather
+      than data designs (the owner asked for it, 23 Dec 2026). The comparison uses it;
+      it ships with Release100 only if it merges by 29 Jan 2027.
 
 **Checkpoint**: a fixed Java exists, is measured, and can ship with Release100 on its own.
 
@@ -430,7 +433,8 @@ decision and its date.
   fewer samples than asked; memory read from the wrong container (the stub's name
   checked); a repeated input counted as computed (the stub gives the same token back).
 
-- [ ] T047 [server] [US4] Measure both services on the candidate slot (C1–C9),
+- [ ] T047 [server] [US4] Measure today's Java first (C3–C6, the same benchmark), as
+      the third reference, then both services on the candidate slot (C1–C9),
       alternating, in the same window, three times each, with the same data, limits and
       runtime settings (T001). Put the raw tables in
       `specs/040-analysis-service/measurements/` (counts and timings only).
@@ -515,7 +519,7 @@ decision and its date.
   - T018 after T017 (or after the last fix merged by 29 Jan, under T001's rule); T018a
     after T018.
   - T019 and T020 after T018; T021 after T018.
-  - T022 after T019 and T020; T023 after T008 and T022. T024 is optional, after T017.
+  - T022 after T019 and T020; T023 after T008 and T022. T024 after T017.
   - The fixes' own JUnit tests do not wait for Story 1. Their harness evidence and T022
     need T003–T006.
 - **Story 3.**

@@ -452,8 +452,10 @@ that risk off the release.
   project of their own, from a `v100` checkout of their own; beta's site stays on
   `main`. There is no public
   route before the decision: the harness and the benchmark reach them on the host, and
-  today's `/AnalysisService/` on beta is unchanged. If beta's memory is short, today's
-  Java on beta is stopped while measuring, not either candidate.
+  today's `/AnalysisService/` on beta is unchanged. Today's Java is measured first, with
+  the same benchmark, as a third reference: the write-up shows each candidate against
+  what runs now. If beta's memory is short, today's Java is then stopped while the
+  candidates are measured (the owner agreed, 23 Dec 2026), not either candidate.
 - **The no-fallback rule** (as content-node): a route is answered by one service, or
   fails visibly. Nothing falls back per request.
 - **The report on the candidate.** The gateway makes a report only for a reader with
@@ -488,9 +490,11 @@ that risk off the release.
    request's branch (spec 010 R1: `feature/batik-upgrade`, analysis-service #25), not
    from `main`. The fixed Java goes to `main`. Should #25 be merged first, so that
    `main` is what runs, or should the fixed Java leave out its changes?
-2. **The candidate slot's memory.** Is it acceptable to stop today's Java on beta while
+2. **Answered 23 Dec 2026: yes**, after today's Java is measured as a third reference.
+   **The candidate slot's memory.** Is it acceptable to stop today's Java on beta while
    the two candidates are measured, if beta cannot hold three analysis services at once?
-3. **A flat data file for Java.** The owner asked for "optionally a compact data file" on
+3. **Answered 23 Dec 2026: yes**, T024 is required for the comparison.
+   **A flat data file for Java.** The owner asked for "optionally a compact data file" on
    the Java side. The plan leaves Java on Kryo for Release100 (memory then stays at about
    1.7 GiB of heap), and lists the Java reader as an optional task. Should it be required
    for a fair memory comparison? Without it, C3 compares two data designs as much as two
