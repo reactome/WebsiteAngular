@@ -94,7 +94,8 @@ export interface LicensedBuild {
  * where licensedFile finds none or the read fails. The digest keys the
  * overview's figures, so a file replaced by another build (a new FoamTree
  * version) gives them new keys at the next start, with nothing else to
- * change. Only the digest is kept, never the bytes.
+ * change; until then, the new bytes are answered (answerLicensed reads the
+ * file each time) under the old key. Only the digest is kept, never the bytes.
  */
 export function licensedBuild(file: string | undefined): LicensedBuild | undefined {
   const found = licensedFile(file);

@@ -38,7 +38,9 @@ compose mounts that folder's (`NGINX_SITE_LOCAL`) `reacfoam/` alone at
 `/reacfoam`, read-only, and sets `RENDER_FOAMTREE=/reacfoam/foamtree.js`. Where
 the folder has no `reacfoam/`, Docker makes it empty, which is harmless. Nothing else to set; the
 service looks for the file when it starts, so restart it after adding,
-replacing or removing the file (a replaced build keys the overviews afresh). The file must be readable by the image's `node` user as
+replacing or removing the file (after a replacement the new build's digest
+keys the overviews; figures drawn before the restart are kept under the old
+build's key, which is harmless, as both are licensed). The file must be readable by the image's `node` user as
 well as by nginx: one the service cannot read counts as none. Without one, the public build, as before
 (`tools/render/README.md`, "The licensed FoamTree").
 

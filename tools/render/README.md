@@ -379,9 +379,12 @@ or is not FoamTree, is answered all the same (a logo is no reason to fail an
 export), but kept by no one: not in the cache, and answered with no `ETag` and
 `Cache-Control: no-store`, so neither a browser nor the edge keeps it, and the
 next ask draws it again. The service logs an
-error saying why, and the page is replaced. A licensed file replaced in place
-(a new FoamTree version, say) is used from the next start, with overviews
-drawn again under its own digest: a restart is all it takes.
+error saying why, and the page is replaced. To replace the licensed file
+(a new FoamTree version, say), replace it, then restart the service: the
+overviews are then drawn again under the new file's digest. The file is read
+on each request, so figures drawn between the two use the new build and are
+kept under the old build's key until the restart, which is harmless, as both
+are licensed.
 The file must be readable by the service's user (the image's `node`) as well
 as by nginx's: one it cannot read counts as none, and the start's log says so. The file is the server's
 and may not be passed on: it is never in this repository, an image or CI, and

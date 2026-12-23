@@ -155,8 +155,12 @@ const REUSE = process.env['RENDER_REUSE'] !== 'off';
 const OUTSIDE = process.env['RENDER_OUTSIDE'] === 'allow' ? undefined : new Outside(BASE);
 // The server's licensed FoamTree build, when it has one (foamtree.ts). Looked
 // for once, at the start: a digest of its bytes keys the overview's figures,
-// so one that appears, or is replaced by another build, later is used from the
-// next start, and the overviews drawn with the old one are not served for it.
+// so one that appears later is used from the next start. One replaced by
+// another build is read from the next request (answerLicensed reads the file
+// each time), but keyed by the old digest until the next start: figures drawn
+// in between are kept under the old build's key, harmless as both are
+// licensed. After the restart, the overviews drawn with the old one are not
+// served for the new.
 const FOAMTREE_SETTING = process.env['RENDER_FOAMTREE'] || undefined;
 const LICENSED = licensedBuild(FOAMTREE_SETTING);
 const FOAMTREE = LICENSED?.file;

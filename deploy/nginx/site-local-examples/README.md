@@ -54,10 +54,13 @@ makes it empty, which changes nothing for nginx. It
 looks for the file when it starts, so after installing, replacing or removing
 it, restart the render service (`docker compose up -d --force-recreate
 render`); its log then says which build the overview is drawn with, and a
-short digest of the file. The digest is in the overview's cache key, so after
-the file is replaced with another licensed build (a new FoamTree version) and
-the service restarted, overviews are drawn again with the new one: nothing
-else to change.
+short digest of the file. The digest is in the overview's cache key: to
+replace the file with another licensed build (a new FoamTree version),
+replace it, then restart the render service, and overviews are drawn again
+with the new one, with nothing else to change. The service reads the file on
+each request, so figures drawn between the two are drawn with the new build
+and kept under the old build's key until the restart: harmless, as both are
+licensed.
 
 Without the file, nginx answers 404 at once and the overview uses the public
 build, as before. To go back, delete the file, and restart the render service.
