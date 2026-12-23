@@ -379,7 +379,7 @@ public site; 404 for non-pages.
       overview the page reports drawing with the public build is answered but not
       cached, logged, and its page replaced. Tests: `foamtree.spec.ts`,
       `render-core.spec.ts`, `service.spec.ts` (cache key, not cached) and
-      `compose.spec.ts`, each seen failing first. (#TBD)
+      `compose.spec.ts`, each seen failing first. (#1511)
 
 ## Dependencies
 
