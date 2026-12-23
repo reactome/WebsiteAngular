@@ -15,14 +15,22 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const DIR = import.meta.dirname;
-const CONFIGS = readdirSync(DIR).filter((name) => name.endsWith('.conf'));
+/** Every deployment's configuration, and what they share (common/: the download site's pool). */
+const CONFIGS = [
+  ...readdirSync(DIR).filter((name) => name.endsWith('.conf')),
+  ...readdirSync(path.join(DIR, 'common'))
+    .filter((name) => name.endsWith('.conf'))
+    .map((name) => path.join('common', name)),
+];
 
 /**
  * The idle timeout, in seconds, of each backend that names one, as it
  * answers (`Keep-Alive: timeout=`), measured against the running services:
  * node's default for the site, the content service, the render service and
- * MCP; the analysis gateway's own (tools/analysis-gateway/gateway.ts); and
- * uvicorn's default for the chatbot. The pool must let go before it.
+ * MCP, and the analysis gateway's own (tools/analysis-gateway/gateway.ts).
+ * The chatbot sends no such header: its 5 s is uvicorn's default
+ * (`--timeout-keep-alive`), measured as dev.conf's chatbot upstream says. The
+ * pool must let go before it.
  */
 const BACKEND_IDLE_S: Record<string, number> = {
   site: 5,
@@ -51,17 +59,19 @@ function seconds(value: string): number {
 
 /** Every upstream block of a configuration, with its pool and timeout. */
 function upstreams(config: string): Upstream[] {
-  const text = readFileSync(path.join(DIR, config), 'utf8');
-  return [...text.matchAll(/^upstream\s+(\S+)\s*\{([^}]*)\}/gm)].map(([, name = '', body = '']) => {
-    const directives = body.replace(/#.*$/gm, '');
-    const timeout = /^\s*keepalive_timeout\s+(\S+);/m.exec(directives)?.[1];
-    return {
-      config,
-      name,
-      keepalive: /^\s*keepalive\s+\d+;/m.test(directives),
-      timeout: timeout === undefined ? undefined : seconds(timeout),
-    };
-  });
+  // Comments first, so a brace or a directive in one is neither a block's end nor a setting.
+  const text = readFileSync(path.join(DIR, config), 'utf8').replace(/#.*$/gm, '');
+  return [...text.matchAll(/^\s*upstream\s+(\S+)\s*\{([^}]*)\}/gm)].map(
+    ([, name = '', directives = '']) => {
+      const timeout = /^\s*keepalive_timeout\s+(\S+);/m.exec(directives)?.[1];
+      return {
+        config,
+        name,
+        keepalive: /^\s*keepalive\s+\d+;/m.test(directives),
+        timeout: timeout === undefined ? undefined : seconds(timeout),
+      };
+    }
+  );
 }
 
 const pooled = CONFIGS.flatMap(upstreams).filter((upstream) => upstream.keepalive);
@@ -70,6 +80,14 @@ describe("nginx's connection pools", () => {
   it('finds the pools it checks', () => {
     expect(CONFIGS).toContain('production.conf');
     expect(pooled.map((u) => `${u.config} ${u.name}`)).toContain('production.conf content_node');
+    expect(pooled.map((u) => `${u.config} ${u.name}`)).toContain(
+      'common/download-site.conf download_site'
+    );
+    // Every upstream block is read, however it is commented or indented.
+    for (const config of CONFIGS) {
+      const text = readFileSync(path.join(DIR, config), 'utf8').replace(/#.*$/gm, '');
+      expect(upstreams(config), config).toHaveLength(text.match(/^\s*upstream\s/gm)?.length ?? 0);
+    }
   });
 
   it.each(pooled.map((u) => [`${u.config} ${u.name}`, u] as const))(
