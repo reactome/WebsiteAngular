@@ -5,34 +5,40 @@
  * (contracts/replay-harness.md) applies them to every case; this script
  * applies them to one pair of saved answers.
  *
- * - exactFields: everything but the floats, ratios, `llp` and the token is
- *   equal, the pathway set (by stable id) first.
+ * - exactFields: everything but the floats' values, ratios, `llp`, the token
+ *   and the server is equal, the pathway set (by stable id) first; a float
+ *   present, absent or null on one side only is a difference here.
+ * - sameStatistics: each side has a p-value and FDR for the same pathways and
+ *   resources.
  * - ratioBits: entity, interactor and reaction ratios are bit-equal.
  * - againstGolden: p-values and FDRs within 1e-10 relative of golden, pairs
  *   both below 1e-300 ignored.
  * - crossings: no pathway on a different side of 0.05 (a gate against golden;
  *   reported between the sides).
  * - expressionValues: `exp` averages within 1e-12 relative between the sides.
- * - tieGroups: within each run of equal p-values, the same set of pathways.
- *   The strict order is information only (strictOrder).
+ * - tieGroups: no two pathways that both sides order strictly (their p-values
+ *   differ on each side) are in opposite orders. The order within a tie is
+ *   information only (strictOrder).
  * - llpRule: `llp` if any of the pathway's routes in the hierarchy is, never
  *   against the other side.
- * - csvRows: the CSV header and rows equal, numbers as values.
+ * - csvRows: the CSV header and rows equal, numbers as values; its p-value and
+ *   FDR columns read by statisticsOfCsv for the float rules.
  * - decompressed: `result.json.gz` read as the JSON it holds, then judged as
  *   a token's answer.
  * - statusAndType: status and content type equal.
- * - tokenFormat: each side's token is analysis-core's (never compared: each
- *   side mints its own).
+ * - tokens: both sides carry a token or neither, and each is analysis-core's
+ *   (never compared: each side mints its own).
  *
  * floatSummary is the information R2 asks for beside them: how many values
  * are bit-equal, how many within 1e-12, and the largest difference.
  *
  * Usage:
- *   node tools/analysis-gateway/replay/compare.ts A.json B.json|golden.tsv [--case ID] [--tolerance 1e-10]
- *   node tools/analysis-gateway/replay/compare.ts A.csv B.csv
- * A JSON answer may be gzipped (`result.json.gz`). Exit: 0 pass;
- * 1 differences; 2 errors or nothing compared; 3 usage.
+ *   node tools/analysis-gateway/replay/compare.ts A.json|A.csv B.json|B.csv|golden.tsv
+ *     [--case ID] [--tolerance 1e-10] [--resource TOTAL]
+ * A JSON answer may be gzipped (`result.json.gz`); `--resource` names a CSV's
+ * resource. Exit: 0 pass; 1 differences; 2 errors or nothing compared; 3 usage.
  */
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { isEntry } from '../../../scripts/is-entry.mjs';
@@ -57,10 +63,29 @@ export const SIGNIFICANCE = 0.05;
 /** Expression averages between the sides, and the "within" share of floatSummary. */
 export const SIDES_TOLERANCE = 1e-12;
 
+/**
+ * Lists Java fills by iterating a hash set, whose order means nothing and a
+ * Node service cannot reproduce (research R2): a pathway's found entities and
+ * interactors, and an identifier's `mapsTo`. They compare as multisets,
+ * duplicates counted. Every other list keeps its order: `notFound` (input
+ * order), `warnings`, expression `columnNames` and `exp` (column order);
+ * pathways, reactions and per-resource statistics are keyed by id instead.
+ */
+const UNORDERED = new Set(['entities', 'interactors', 'mapsTo']);
+
+/** The CSV columns that hold such a list, `;`-joined. */
+const UNORDERED_CSV = new Set([
+  'Submitted entities found',
+  'Mapped entities',
+  'Found reaction identifiers',
+  'Submitted entities hit interactor',
+  'Interacts with',
+]);
+
 const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** The relative difference of two numbers: 0 when equal, else |a - b| over the larger magnitude. */
+/** The relative difference of two numbers: 0 when equal, else |a - b| over the larger magnitude (NaN if either is). */
 export function relative(a: number, b: number): number {
   if (a === b) return 0;
   return Math.abs(a - b) / Math.max(Math.abs(a), Math.abs(b));
@@ -73,46 +98,79 @@ function bitsOf(value: number): bigint {
   return view.getBigUint64(0);
 }
 
+/** The name of the field a path ends in: `entities` for `pathways[R-HSA-1].data.entities[3]`. */
+const fieldOf = (path: string) => /(?:^|\.)([^.[\]]+)(?:\[[^\]]*\])*$/.exec(path)?.[1] ?? '';
+
 // ---------------------------------------------------------------------------
 // An answer as its leaves
 
 /**
- * The key an array's element is known by: its `stId` (pathways, reactions),
- * else its `resource` (per-resource statistics), when every element has one;
- * else its index. Keyed, a list compares by membership, not by position, so
- * a pathway out of place is a tie-order question, not a hundred differences.
+ * A value as text that does not depend on what R2 leaves aside: object keys
+ * sorted, unordered lists sorted, `exp` left out (expressionValues judges it
+ * within its tolerance).
  */
-function keysOf(items: Json[]): string[] {
-  for (const field of ['stId', 'resource']) {
-    const keys = items.map((item) =>
-      isObject(item) && typeof item[field] === 'string' ? item[field] : undefined
-    );
-    if (keys.every((key) => key !== undefined)) {
-      const seen = new Map<string, number>();
-      return keys.map((key) => {
-        const n = (seen.get(key) ?? 0) + 1;
-        seen.set(key, n);
-        return n === 1 ? key : `${key}#${n}`;
-      });
-    }
+function canonical(value: Json, field = ''): string {
+  if (Array.isArray(value)) {
+    const items = value.map((item) => canonical(item));
+    if (UNORDERED.has(field)) items.sort();
+    return `[${items.join(',')}]`;
   }
-  return items.map((_, i) => String(i));
+  if (isObject(value))
+    return `{${Object.keys(value)
+      .filter((key) => key !== 'exp')
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical(value[key] ?? null, key)}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+}
+
+/** Each key once: a second occurrence gets `#2`, and so on. */
+function counted(keys: string[]): string[] {
+  const seen = new Map<string, number>();
+  return keys.map((key) => {
+    const n = (seen.get(key) ?? 0) + 1;
+    seen.set(key, n);
+    return n === 1 ? key : `${key}#${n}`;
+  });
+}
+
+/**
+ * The key each of a list's elements is known by: in an unordered list, its
+ * content; else its `stId` (pathways, reactions) or its `resource`
+ * (per-resource statistics), when every element has one; else its index.
+ * Keyed, a list compares by membership, not by position, so a pathway out of
+ * place is a tie-order question, not a hundred differences.
+ */
+function keysOf(items: Json[], field: string): string[] | undefined {
+  if (UNORDERED.has(field))
+    return counted(
+      items.map((item) => createHash('sha256').update(canonical(item)).digest('hex').slice(0, 16))
+    );
+  for (const name of ['stId', 'resource']) {
+    const keys = items.map((item) =>
+      isObject(item) && typeof item[name] === 'string' ? item[name] : undefined
+    );
+    if (keys.every((key) => key !== undefined)) return counted(keys);
+  }
+  return undefined;
 }
 
 /**
  * Every leaf of an answer by its path, `pathways[R-HSA-…].entities.pValue`.
- * A keyed element is a leaf of its own too, holding its key, so an element
- * missing on one side is one difference rather than one per field. An empty
- * list or object is a leaf, so `[]` against a missing field is seen.
+ * A keyed element is a leaf of its own too, holding its key (an unordered
+ * list's element, its content), so an element missing on one side is one
+ * difference rather than one per field. An empty list or object is a leaf,
+ * so `[]` against a missing field is seen.
  */
 export function leaves(value: Json, at = '', into = new Map<string, Json>()): Map<string, Json> {
   if (Array.isArray(value)) {
     if (value.length === 0) into.set(at, []);
-    const keys = keysOf(value);
-    const keyed = keys.some((key, i) => key !== String(i));
+    const field = fieldOf(at);
+    const keys = keysOf(value, field);
     value.forEach((item, i) => {
-      const path = `${at}[${keys[i] ?? i}]`;
-      if (keyed) into.set(path, keys[i] ?? i);
+      const key = keys?.[i];
+      const path = `${at}[${key ?? i}]`;
+      if (key !== undefined) into.set(path, UNORDERED.has(field) ? canonical(item) : key);
       leaves(item, path, into);
     });
   } else if (isObject(value)) {
@@ -124,11 +182,13 @@ export function leaves(value: Json, at = '', into = new Map<string, Json>()): Ma
 }
 
 /** Which rule judges a leaf, by the name of the field it is in. */
-type Kind = 'exact' | 'ratio' | 'float' | 'expression' | 'llp' | 'token';
+type Kind = 'exact' | 'ratio' | 'float' | 'expression' | 'llp' | 'token' | 'server';
 
 function kindOf(path: string): Kind {
   if (/(^|\.)exp(\[|$)/.test(path)) return 'expression';
-  const field = /(?:^|\.)([^.[\]]+)(?:\[[^\]]*\])*$/.exec(path)?.[1] ?? '';
+  // analysis-service writes the host the request named (AnalysisHelper.getServerName).
+  if (path === 'summary.server') return 'server';
+  const field = fieldOf(path);
   if (field === 'token') return 'token';
   if (field === 'llp') return 'llp';
   if (/ratio$/i.test(field)) return 'ratio';
@@ -155,19 +215,25 @@ function pairs(a: Json, b: Json, kind: Kind): [string, Json | undefined, Json | 
     .map((path) => [path, left.get(path), right.get(path)]);
 }
 
+/** A leaf's type, `missing` when absent: what a float must agree on before its value is judged. */
+const typeOf = (value: Json | undefined) =>
+  value === undefined ? 'missing' : value === null ? 'null' : typeof value;
+
 // ---------------------------------------------------------------------------
 // The rules
 
 /**
- * R2 "Equal": status aside, every field but the floats, ratios, `llp` and the
- * token -- the not-found count and list, `pathwaysFound`, the pathway set,
- * every count, `name`, `species`, `inDisease`, `dbId`, the summaries, the
- * warnings. A token's answer and a decompressed `result.json.gz` alike.
+ * R2 "Equal": status aside, every field but the floats' values, ratios, `llp`,
+ * the token and the server -- the not-found count and list, `pathwaysFound`,
+ * the pathway set, every count, `name`, `species`, `inDisease`, `dbId`, the
+ * summaries, the warnings. A p-value or FDR must be on both sides and of one
+ * type: its value is the float rules', its presence is this one's. A token's
+ * answer and a decompressed `result.json.gz` alike.
  */
 export function exactFields(a: Json, b: Json): Difference[] {
-  return pairs(a, b, 'exact')
-    .filter(([, x, y]) => JSON.stringify(x) !== JSON.stringify(y))
-    .map(([at, x, y]) => ({ rule: 'exact', at, a: x, b: y }));
+  const values = pairs(a, b, 'exact').filter(([, x, y]) => JSON.stringify(x) !== JSON.stringify(y));
+  const floats = pairs(a, b, 'float').filter(([, x, y]) => typeOf(x) !== typeOf(y));
+  return [...values, ...floats].map(([at, x, y]) => ({ rule: 'exact', at, a: x, b: y }));
 }
 
 /** R2: entity, interactor and reaction ratios bit-equal, both sides reading the same release. */
@@ -184,7 +250,7 @@ export function expressionValues(a: Json, b: Json, tolerance = SIDES_TOLERANCE):
   return pairs(a, b, 'expression')
     .filter(([, x, y]) =>
       typeof x === 'number' && typeof y === 'number'
-        ? relative(x, y) > tolerance
+        ? !(relative(x, y) <= tolerance)
         : JSON.stringify(x) !== JSON.stringify(y)
     )
     .map(([at, x, y]) => ({ rule: 'expression', at, a: x, b: y }));
@@ -196,7 +262,7 @@ export interface Statistic {
   fdr: number;
 }
 
-/** p-values and FDRs by `<stId> <resource>`, from an answer or from golden. */
+/** p-values and FDRs by `<stId> <resource>`, from an answer, a CSV or golden. */
 export type Statistics = Map<string, Statistic>;
 
 /** An answer's pathways in its order, each by its stable id; what has none is not a pathway. */
@@ -213,7 +279,8 @@ function pathwaysOf(answer: Json): { stId: string; pathway: { [key: string]: Jso
 /**
  * The p-values and FDRs an answer holds, by pathway and resource: a token's
  * answer has one resource per pathway (`entities`), a stored result
- * (`result.json`) each resource's (`data.statistics`).
+ * (`result.json`) each resource's (`data.statistics`). A row without numbers
+ * for both is left out, which sameStatistics and exactFields report.
  */
 export function statisticsOf(answer: Json): Statistics {
   const found: Statistics = new Map();
@@ -235,10 +302,34 @@ export function statisticsOf(answer: Json): Statistics {
   return found;
 }
 
+/** A CSV cell that holds a finite number. */
+const numeric = (cell: string) => cell.trim() !== '' && Number.isFinite(Number(cell));
+
+/**
+ * The p-values and FDRs a pathways CSV holds (`Entities pValue`,
+ * `Entities FDR`), by pathway and the resource the download was made for.
+ * A row without numbers for both is left out; csvRows reports it.
+ */
+export function statisticsOfCsv(text: string, resource = 'TOTAL'): Statistics {
+  const [head = [], ...rows] = parseCsv(text);
+  const column = (name: string) => head.indexOf(name);
+  const [s, p, f] = ['Pathway identifier', 'Entities pValue', 'Entities FDR'].map(column);
+  const found: Statistics = new Map();
+  if (s === undefined || p === undefined || f === undefined || [s, p, f].includes(-1)) return found;
+  for (const row of rows) {
+    const [stId = '', pValue = '', fdr = ''] = [row[s], row[p], row[f]];
+    if (stId && numeric(pValue) && numeric(fdr))
+      found.set(`${stId} ${resource}`, { pValue: Number(pValue), fdr: Number(fdr) });
+  }
+  return found;
+}
+
 /**
  * Golden rows (data-model.md, "Golden row") as Statistics: columns `case`,
  * `stId`, `resource`, `pValue`, `fdr` by name, one case's rows. With no case
- * named, the file must hold only one.
+ * named, the file must hold only one. A p-value or FDR that is empty or not
+ * a finite number is refused: golden is the reference, and a value read as 0
+ * or NaN would pass or fail for nothing.
  */
 export function readGolden(tsv: string, caseId?: string): Statistics {
   const [head = '', ...lines] = tsv.trimEnd().split('\n');
@@ -254,14 +345,32 @@ export function readGolden(tsv: string, caseId?: string): Statistics {
   if (caseId === undefined && cases.size > 1)
     throw new Error(`golden holds ${cases.size} cases: name one with --case`);
   const golden: Statistics = new Map();
-  for (const row of rows) {
-    if (caseId !== undefined && row[c ?? 0] !== caseId) continue;
-    golden.set(`${row[s ?? 0]} ${row[r ?? 0]}`, {
-      pValue: Number(row[p ?? 0]),
-      fdr: Number(row[f ?? 0]),
-    });
-  }
+  rows.forEach((row, i) => {
+    if (caseId !== undefined && row[c ?? 0] !== caseId) return;
+    const [pValue = '', fdr = ''] = [row[p ?? 0], row[f ?? 0]];
+    if (!numeric(pValue) || !numeric(fdr))
+      throw new Error(`golden line ${i + 2}: pValue and fdr must be numbers`);
+    golden.set(`${row[s ?? 0]} ${row[r ?? 0]}`, { pValue: Number(pValue), fdr: Number(fdr) });
+  });
   return golden;
+}
+
+/**
+ * Each side has statistics for the same pathways and resources: a p-value or
+ * FDR missing, null or not a number on one side is a difference, not a pair
+ * left out of the float rules.
+ */
+export function sameStatistics(a: Statistics, b: Statistics): Difference[] {
+  const found: Difference[] = [];
+  for (const key of new Set([...a.keys(), ...b.keys()]))
+    if (a.has(key) !== b.has(key))
+      found.push({
+        rule: 'statistics',
+        at: key,
+        a: a.has(key) ? 'present' : 'missing',
+        b: b.has(key) ? 'present' : 'missing',
+      });
+  return found;
 }
 
 /** The resources an answer reports statistics for: golden's other resources are not its to answer. */
@@ -295,7 +404,8 @@ export function againstGolden(
       const x = mine[field];
       const y = theirs[field];
       if (x < FLOOR && y < FLOOR) continue;
-      if (relative(x, y) > tolerance)
+      // Written so that NaN fails: NaN <= tolerance is false.
+      if (!(relative(x, y) <= tolerance))
         found.push({ rule: 'golden', at: `${key} ${field}`, a: x, b: y });
     }
   }
@@ -347,40 +457,45 @@ export function floatSummary(a: Statistics, b: Statistics): FloatSummary {
   return summary;
 }
 
-/**
- * An answer's pathways in its order, cut into runs of equal p-value (as the
- * answer reports it, for `resource`), each run's members sorted.
- */
-function runsOf(answer: Json, resource: string): string[][] {
+/** An answer's pathways in its order, each with its p-value for `resource` (undefined if it has none). */
+function orderOf(answer: Json, resource: string): { stId: string; pValue: number | undefined }[] {
   const statistics = statisticsOf(answer);
-  const runs: string[][] = [];
-  let last: number | undefined;
-  for (const { stId, pathway } of pathwaysOf(answer)) {
-    const pValue =
-      statistics.get(`${stId} ${resource}`)?.pValue ??
-      (isObject(pathway['entities']) ? pathway['entities']['pValue'] : undefined);
-    const run = runs.at(-1);
-    if (run && pValue === last) run.push(stId);
-    else runs.push([stId]);
-    last = typeof pValue === 'number' ? pValue : undefined;
-  }
-  return runs.map((run) => run.sort());
+  return pathwaysOf(answer).map(({ stId, pathway }) => {
+    const entities = pathway['entities'];
+    const own = isObject(entities) ? entities['pValue'] : undefined;
+    const pValue = statistics.get(`${stId} ${resource}`)?.pValue ?? own;
+    return { stId, pValue: typeof pValue === 'number' ? pValue : undefined };
+  });
 }
 
 /**
- * R2: the pathways in order, within each run of equal p-values the same set.
- * Java orders a tie by a HashSet's order, so the order within a run is not
- * judged (strictOrder reports it).
+ * R2's order rule, pair by pair: two pathways both sides order strictly --
+ * their p-values differ on each side, or either has none -- must be in the
+ * same order on both. Java orders a tie by a HashSet's order, so a pair tied
+ * on either side is not judged (strictOrder reports the order as a whole).
+ * Each pair out of order is one difference: a p-value a unit off on one side
+ * breaks a tie there and nothing else.
  */
 export function tieGroups(a: Json, b: Json, resource = 'TOTAL'): Difference[] {
-  const left = runsOf(a, resource);
-  const right = runsOf(b, resource);
+  const right = orderOf(b, resource);
+  const position = new Map(right.map(({ stId }, i) => [stId, i]));
+  const theirs = new Map(right.map(({ stId, pValue }) => [stId, pValue]));
+  const common = orderOf(a, resource).filter(({ stId }) => position.has(stId));
+  const strict = (x: number | undefined, y: number | undefined) =>
+    x === undefined || y === undefined || x !== y;
   const found: Difference[] = [];
-  for (let i = 0; i < Math.max(left.length, right.length); i++) {
-    const x = left[i]?.join(' ');
-    const y = right[i]?.join(' ');
-    if (x !== y) found.push({ rule: 'ties', at: `run ${i + 1}`, a: x, b: y });
-  }
+  common.forEach((x, i) => {
+    for (const y of common.slice(i + 1)) {
+      if (!strict(x.pValue, y.pValue) || !strict(theirs.get(x.stId), theirs.get(y.stId))) continue;
+      if ((position.get(x.stId) ?? 0) > (position.get(y.stId) ?? 0))
+        found.push({
+          rule: 'order',
+          at: `${x.stId} before ${y.stId}`,
+          a: 'before',
+          b: 'after',
+        });
+    }
+  });
   return found;
 }
 
@@ -445,26 +560,41 @@ export function parseCsv(text: string): string[][] {
   return rows;
 }
 
-const numeric = (cell: string) => cell.trim() !== '' && Number.isFinite(Number(cell));
+/** A CSV's data rows by their first cell, a repeated one counted (`R-HSA-1#2`). */
+function csvByKey(text: string): Map<string, string[]> {
+  const [, ...rows] = parseCsv(text);
+  const keys = counted(rows.map((row) => row[0] ?? ''));
+  return new Map(rows.map((row, i) => [keys[i] ?? '', row]));
+}
+
+/** Whether two cells of a column are equal, by what the column holds. */
+function sameCell(name: string, p: string, q: string): boolean {
+  // A p-value or FDR: both numbers or both empty; the value is the float rules'.
+  if (/(pvalue|fdr)$/i.test(name.trim()))
+    return numeric(p) && numeric(q) ? true : p === '' && q === '';
+  if (UNORDERED_CSV.has(name))
+    return p.split(';').sort().join(';') === q.split(';').sort().join(';');
+  // An identifier is text (`09606` is not `9606`).
+  if (/identifier/i.test(name)) return p === q;
+  return numeric(p) && numeric(q) ? Number(p) === Number(q) : p === q;
+}
 
 /**
  * R2: the CSV header equal, and its rows by their first cell (the pathway or
- * identifier), each cell equal: numbers as values (`1.0E-4` is `0.0001`),
- * text as it is. The p-value and FDR columns are the floats the JSON holds,
- * and are judged by the float rules, not here.
+ * identifier, a repeated one counted), each row as long, each cell equal:
+ * numbers as values (`1.0E-4` is `0.0001`), identifiers and other text as
+ * they are, `;`-joined hash-ordered lists as multisets. The p-value and FDR
+ * columns must hold numbers on both sides or be empty on both; their values
+ * are judged by the float rules, through statisticsOfCsv.
  */
 export function csvRows(a: string, b: string): Difference[] {
-  const [headA = [], ...rowsA] = parseCsv(a);
-  const [headB = [], ...rowsB] = parseCsv(b);
-  const found: Difference[] = [];
+  const [headA = []] = parseCsv(a);
+  const [headB = []] = parseCsv(b);
   if (headA.join(',') !== headB.join(','))
     return [{ rule: 'csv', at: 'header', a: headA.join(','), b: headB.join(',') }];
-  const floats = new Set(
-    headA.flatMap((name, i) => (/(pvalue|fdr)$/i.test(name.trim()) ? [i] : []))
-  );
-  const byKey = (rows: string[][]) => new Map(rows.map((row) => [row[0] ?? '', row]));
-  const left = byKey(rowsA);
-  const right = byKey(rowsB);
+  const left = csvByKey(a);
+  const right = csvByKey(b);
+  const found: Difference[] = [];
   for (const key of new Set([...left.keys(), ...right.keys()])) {
     const x = left.get(key);
     const y = right.get(key);
@@ -477,12 +607,14 @@ export function csvRows(a: string, b: string): Difference[] {
       });
       continue;
     }
+    if (x.length !== y.length || x.length !== headA.length) {
+      found.push({ rule: 'csv', at: `row ${key} cells`, a: x.length, b: y.length });
+      continue;
+    }
     headA.forEach((name, i) => {
-      if (floats.has(i)) return;
       const p = x[i] ?? '';
       const q = y[i] ?? '';
-      const same = numeric(p) && numeric(q) ? Number(p) === Number(q) : p === q;
-      if (!same) found.push({ rule: 'csv', at: `row ${key} ${name}`, a: p, b: q });
+      if (!sameCell(name, p, q)) found.push({ rule: 'csv', at: `row ${key} ${name}`, a: p, b: q });
     });
   }
   return found;
@@ -518,27 +650,22 @@ export function statusAndType(a: Exchange, b: Exchange): Difference[] {
 
 /**
  * R2: the token is not compared, but its format is checked: analysis-core's
- * Tokenizer, a name `yyyyMMddHHmmss_<n>` Base64-encoded, URL-encoded as
- * analysis-service hands it out.
+ * Tokenizer, a name `yyyyMMddHHmmss_<n>` Base64-encoded, then URL-encoded
+ * once, as analysis-service hands it out. Decoded once, it must encode back
+ * to itself, so neither a raw nor a doubly encoded token passes.
  */
 export function tokenFormat(token: string): Difference[] {
-  let text = token;
+  const refused = [{ rule: 'token', at: 'token', a: token, b: 'yyyyMMddHHmmss_n, encoded once' }];
+  let decoded: string;
   try {
-    for (
-      let decoded = decodeURIComponent(text);
-      decoded !== text;
-      decoded = decodeURIComponent(text)
-    )
-      text = decoded;
+    decoded = decodeURIComponent(token);
   } catch {
-    return [{ rule: 'token', at: 'token', a: token, b: 'URL-encoded' }];
+    return refused;
   }
-  const name = /^[A-Za-z0-9+/]+={0,2}$/.test(text)
-    ? Buffer.from(text, 'base64').toString('utf8')
-    : '';
-  return /^\d{14}_\d+$/.test(name)
-    ? []
-    : [{ rule: 'token', at: 'token', a: token, b: 'yyyyMMddHHmmss_n' }];
+  if (encodeURIComponent(decoded) !== token || !/^[A-Za-z0-9+/]+={0,2}$/.test(decoded))
+    return refused;
+  const name = Buffer.from(decoded, 'base64').toString('utf8');
+  return /^\d{14}_\d+$/.test(name) ? [] : refused;
 }
 
 /** The token an answer carries, from its summary. */
@@ -548,19 +675,48 @@ export function tokenOf(answer: Json): string | undefined {
   return typeof token === 'string' ? token : undefined;
 }
 
+/** R2's token rule for two answers: both carry one or neither does, and each is well formed. */
+export function tokens(a: Json, b: Json): Difference[] {
+  const left = tokenOf(a);
+  const right = tokenOf(b);
+  if ((left === undefined) !== (right === undefined))
+    return [
+      {
+        rule: 'token',
+        at: 'summary.token',
+        a: left === undefined ? 'missing' : 'present',
+        b: right === undefined ? 'missing' : 'present',
+      },
+    ];
+  return [left, right].flatMap((token) => (token === undefined ? [] : tokenFormat(token)));
+}
+
 // ---------------------------------------------------------------------------
 // One pair of saved answers
 
-/** What compare makes of one pair: the gates' differences, the information, and whether anything was compared. */
+/**
+ * What compare makes of one pair: the gates' differences, the information,
+ * how many pathways or rows were compared, and whether golden was a gate.
+ */
 export interface Comparison {
   differences: Difference[];
   information: string[];
   compared: number;
+  golden: boolean;
 }
 
 /** A FloatSummary as one line of the report. */
 function described({ count, bitEqual, within, max, maxAt }: FloatSummary): string {
   return `${count}, bit-equal ${bitEqual}, within ${SIDES_TOLERANCE} ${within}, max ${max}${maxAt ? ` (${maxAt})` : ''}`;
+}
+
+/** The floats between two sides, reported: never a gate between services (R2). */
+function betweenSides(a: Statistics, b: Statistics): string[] {
+  const crossed = crossings(a, b);
+  return [
+    `p-values and FDRs: ${described(floatSummary(a, b))}`,
+    `0.05 crossings between the sides: ${crossed.length}${crossed.length ? ` (${crossed.map((d) => d.at).join(', ')})` : ''}`,
+  ];
 }
 
 /** A saved JSON answer, gzipped or not. */
@@ -573,42 +729,58 @@ function readAnswer(file: string): Json {
 
 /** Two token answers (or stored results) by every rule but `llp`, which needs the hierarchy. */
 export function compareAnswers(a: Json, b: Json): Comparison {
-  const tokens = [tokenOf(a), tokenOf(b)].flatMap((token) =>
-    token === undefined ? [] : tokenFormat(token)
-  );
   const left = statisticsOf(a);
   const right = statisticsOf(b);
-  const floats = floatSummary(left, right);
-  const crossed = crossings(left, right);
+  const servers = [a, b].map((answer) => {
+    const summary = isObject(answer) ? answer['summary'] : undefined;
+    return isObject(summary) ? summary['server'] : undefined;
+  });
+  const ids = new Set([...pathwaysOf(a), ...pathwaysOf(b)].map(({ stId }) => stId));
   return {
     differences: [
       ...exactFields(a, b),
+      ...sameStatistics(left, right),
       ...ratioBits(a, b),
       ...expressionValues(a, b),
       ...tieGroups(a, b),
-      ...tokens,
+      ...tokens(a, b),
     ],
     information: [
       `strict order: ${strictOrder(a, b) ? 'identical' : 'differs'}`,
-      `p-values and FDRs: ${described(floats)}`,
-      `0.05 crossings between the sides: ${crossed.length}${crossed.length ? ` (${crossed.map((d) => d.at).join(', ')})` : ''}`,
+      ...betweenSides(left, right),
+      ...(servers[0] === servers[1]
+        ? []
+        : [`server: ${JSON.stringify(servers[0])} | ${JSON.stringify(servers[1])}`]),
     ],
-    compared: leaves(a).size + leaves(b).size,
+    compared: ids.size,
+    golden: false,
   };
 }
 
-/** An answer against golden: within the tolerance, and no 0.05 crossing. */
+/** Two CSV downloads: their rows, and their p-values and FDRs as statistics. */
+export function compareCsv(a: string, b: string, resource = 'TOTAL'): Comparison {
+  const left = statisticsOfCsv(a, resource);
+  const right = statisticsOfCsv(b, resource);
+  return {
+    differences: [...csvRows(a, b), ...sameStatistics(left, right)],
+    information: betweenSides(left, right),
+    compared: new Set([...csvByKey(a).keys(), ...csvByKey(b).keys()]).size,
+    golden: false,
+  };
+}
+
+/** An answer's statistics (from JSON or a CSV) against golden: within the tolerance, and no 0.05 crossing. */
 export function compareWithGolden(
-  a: Json,
+  mine: Statistics,
   golden: Statistics,
   tolerance = GOLDEN_TOLERANCE
 ): Comparison {
-  const mine = statisticsOf(a);
   const floats = floatSummary(mine, golden);
   return {
     differences: [...againstGolden(mine, golden, tolerance), ...crossings(mine, golden)],
     information: [`p-values and FDRs against golden: ${described(floats)}`],
     compared: floats.count,
+    golden: true,
   };
 }
 
@@ -616,6 +788,13 @@ export function compareWithGolden(
 export function exitCode({ differences, compared }: Comparison): 0 | 1 | 2 {
   if (compared === 0) return 2;
   return differences.length ? 1 : 0;
+}
+
+/** The verdict's line: a pass with no golden says so, since the floats' values were then not gated. */
+export function verdictLine(comparison: Comparison): string {
+  const code = exitCode(comparison);
+  if (code === 0) return comparison.golden ? 'PASS' : 'PASS (no golden gate)';
+  return code === 1 ? 'DIFFER' : 'NOTHING COMPARED';
 }
 
 // Started directly rather than imported by a test (by its real path).
@@ -630,31 +809,30 @@ if (isEntry(import.meta.url)) {
   };
   const usage: () => never = () => {
     console.error(
-      'usage: compare.ts A.json B.json|golden.tsv [--case ID] [--tolerance 1e-10]  |  compare.ts A.csv B.csv'
+      'usage: compare.ts A.json|A.csv B.json|B.csv|golden.tsv [--case ID] [--tolerance 1e-10] [--resource TOTAL]'
     );
     process.exit(3);
   };
   const caseId = option('case');
+  const resource = option('resource') ?? 'TOTAL';
   const tolerance = Number(option('tolerance') ?? GOLDEN_TOLERANCE);
   const [fileA, fileB] = args;
   if (args.length !== 2 || !fileA || !fileB || !(tolerance > 0)) usage();
+  const csvA = fileA.endsWith('.csv');
+  if (!fileB.endsWith('.tsv') && csvA !== fileB.endsWith('.csv')) usage();
   let comparison: Comparison;
   try {
-    if (fileA.endsWith('.csv') !== fileB.endsWith('.csv')) usage();
-    if (fileB.endsWith('.csv')) {
-      const a = readFileSync(fileA, 'utf8');
-      const b = readFileSync(fileB, 'utf8');
-      comparison = {
-        differences: csvRows(a, b),
-        information: [],
-        compared: parseCsv(a).length + parseCsv(b).length,
-      };
-    } else if (fileB.endsWith('.tsv'))
+    if (fileB.endsWith('.tsv')) {
+      const mine = csvA
+        ? statisticsOfCsv(readFileSync(fileA, 'utf8'), resource)
+        : statisticsOf(readAnswer(fileA));
       comparison = compareWithGolden(
-        readAnswer(fileA),
+        mine,
         readGolden(readFileSync(fileB, 'utf8'), caseId),
         tolerance
       );
+    } else if (csvA)
+      comparison = compareCsv(readFileSync(fileA, 'utf8'), readFileSync(fileB, 'utf8'), resource);
     else comparison = compareAnswers(readAnswer(fileA), readAnswer(fileB));
   } catch (error) {
     console.error(`compare.ts: ${error instanceof Error ? error.message : String(error)}`);
@@ -663,7 +841,6 @@ if (isEntry(import.meta.url)) {
   for (const d of comparison.differences)
     console.log(`DIFFER ${d.rule} ${d.at}: ${JSON.stringify(d.a)} | ${JSON.stringify(d.b)}`);
   for (const line of comparison.information) console.log(`info   ${line}`);
-  const code = exitCode(comparison);
-  console.log(['PASS', 'DIFFER', 'NOTHING COMPARED'][code]);
-  process.exit(code);
+  console.log(verdictLine(comparison));
+  process.exit(exitCode(comparison));
 }

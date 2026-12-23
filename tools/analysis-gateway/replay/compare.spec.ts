@@ -17,13 +17,15 @@
 // - demo.golden.tsv: golden rows for those pathways (TOTAL), from the 80-digit
 //   arithmetic of the trials that research R3's golden.ts (T004) builds on.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   againstGolden,
   compareAnswers,
+  compareCsv,
   crossings,
   csvRows,
   decompressed,
@@ -34,12 +36,16 @@ import {
   llpRule,
   ratioBits,
   readGolden,
+  sameStatistics,
+  type Statistics,
   statisticsOf,
+  statisticsOfCsv,
   statusAndType,
   strictOrder,
   tieGroups,
   tokenFormat,
   tokenOf,
+  tokens,
 } from './compare.ts';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
@@ -53,10 +59,12 @@ interface Pathway {
   reactions: { ratio: number };
 }
 interface Projection {
+  summary: Record<string, Json>;
   pathways: Pathway[];
 }
 interface StoredPathway {
   stId: string;
+  data: { entities: { id: string; mapsTo: Json[] }[] };
 }
 interface Stored {
   pathways: StoredPathway[];
@@ -144,6 +152,42 @@ describe('exactFields', () => {
     ]);
   });
 
+  it('fails a p-value or FDR null or missing on one side: its presence is this rule', () => {
+    const answer = projection() as Json & { pathways: { entities: Record<string, Json> }[] };
+    const entities = answer.pathways[4]?.entities;
+    if (!entities) throw new Error('no pathway');
+    entities['pValue'] = null;
+    delete entities['fdr'];
+    expect(exactFields(answer, projection()).map((d) => d.at)).toEqual([
+      `pathways[${pathwayAt(projection(), 4).stId}].entities.fdr`,
+      `pathways[${pathwayAt(projection(), 4).stId}].entities.pValue`,
+    ]);
+  });
+
+  it('leaves the server to the information: Java writes the host the request named', () => {
+    const answer = projection();
+    answer.summary['server'] = 'http://127.0.0.1:8080';
+    expect(exactFields(answer, projection())).toEqual([]);
+    expect(compareAnswers(answer, projection()).information).toContainEqual(
+      expect.stringMatching(/^server: /)
+    );
+  });
+
+  it('compares hash-ordered lists as multisets, duplicates counted', () => {
+    const result = stored();
+    for (const pathway of result.pathways) {
+      pathway.data.entities.reverse();
+      for (const entity of pathway.data.entities) entity.mapsTo.reverse();
+    }
+    expect(exactFields(result, stored())).toEqual([]);
+    // R-HSA-3656237 lists O75487 more than once: one of them dropped is a difference.
+    const entities = result.pathways.find((p) => p.stId === 'R-HSA-3656237')?.data.entities ?? [];
+    const repeated = entities.findIndex((e) => e.id === 'O75487');
+    expect(entities.filter((e) => e.id === 'O75487').length).toBeGreaterThan(1);
+    entities.splice(repeated, 1);
+    expect(exactFields(result, stored())).toHaveLength(1);
+  });
+
   it('leaves the floats, ratios, llp and token to their own rules', () => {
     const answer = projection();
     const pathway = pathwayAt(answer, 0);
@@ -151,6 +195,28 @@ describe('exactFields', () => {
     pathway.entities.ratio *= 2;
     pathway.llp = !pathway.llp;
     expect(exactFields(answer, projection())).toEqual([]);
+  });
+});
+
+describe('sameStatistics', () => {
+  it('passes the same pathways and resources, and fails one missing a p-value on one side', () => {
+    expect(sameStatistics(statisticsOf(projection()), statisticsOf(projection()))).toEqual([]);
+    const answer = projection() as Json & { pathways: { entities: Record<string, Json> }[] };
+    const entities = answer.pathways[4]?.entities;
+    if (!entities) throw new Error('no pathway');
+    entities['pValue'] = null;
+    expect(sameStatistics(statisticsOf(answer), statisticsOf(projection()))).toEqual([
+      {
+        rule: 'statistics',
+        at: `${pathwayAt(projection(), 4).stId} TOTAL`,
+        a: 'missing',
+        b: 'present',
+      },
+    ]);
+    expect(compareAnswers(answer, projection()).differences.map((d) => d.rule)).toEqual([
+      'exact',
+      'statistics',
+    ]);
   });
 });
 
@@ -214,6 +280,23 @@ describe('againstGolden', () => {
     ]);
   });
 
+  it('refuses golden with an empty or unreadable p-value or FDR', () => {
+    const text = read('demo.golden.tsv').toString('utf8');
+    const lines = text.split('\n');
+    const cells = (lines[1] ?? '').split('\t');
+    for (const bad of ['', 'junk', 'NaN']) {
+      cells[7] = bad;
+      lines[1] = cells.join('\t');
+      expect(() => readGolden(lines.join('\n'))).toThrow(/must be numbers/);
+    }
+  });
+
+  it('fails a value that is not a number', () => {
+    const truth: Statistics = new Map([['R-HSA-1 TOTAL', { pValue: 0.01, fdr: 0.02 }]]);
+    const answer: Statistics = new Map([['R-HSA-1 TOTAL', { pValue: NaN, fdr: 0.02 }]]);
+    expect(againstGolden(answer, truth).map((d) => d.at)).toEqual(['R-HSA-1 TOTAL pValue']);
+  });
+
   it("fails today's Java against real golden: Colt's small p-values and #1492's FDRs", () => {
     const found = againstGolden(statisticsOf(projection()), golden());
     // Colt's tail: 1.1e-16 where the truth is 5.5e-23.
@@ -273,7 +356,7 @@ describe('tieGroups', () => {
     expect(tieGroups(stored(), projection())).toEqual([]);
   });
 
-  it('fails a run with another member', () => {
+  it('fails a run with another member, as the one pair out of order', () => {
     const answer = projection();
     // The 22nd of the first run trades places with the first of the next.
     const last = pathwayAt(answer, 21);
@@ -281,8 +364,24 @@ describe('tieGroups', () => {
     expect(last.entities.pValue).not.toBe(next.entities.pValue);
     answer.pathways[21] = next;
     answer.pathways[22] = last;
-    expect(tieGroups(answer, projection())).not.toEqual([]);
-    expect(tieGroups(answer, projection())[0]?.at).toBe('run 1');
+    expect(tieGroups(answer, projection())).toEqual([
+      { rule: 'order', at: `${next.stId} before ${last.stId}`, a: 'before', b: 'after' },
+    ]);
+  });
+
+  it('passes a tie broken on one side only: one p-value a unit off changes no order', () => {
+    const answer = projection();
+    const member = pathwayAt(answer, 10);
+    member.entities.pValue = nextUp(member.entities.pValue);
+    answer.pathways.splice(10, 1);
+    answer.pathways.splice(21, 0, member);
+    expect(tieGroups(answer, projection())).toEqual([]);
+  });
+
+  it('judges pathways without a p-value by their order, never as one run', () => {
+    const bare = (ids: string[]): Json => ({ pathways: ids.map((stId) => ({ stId })) });
+    expect(tieGroups(bare(['R-HSA-1', 'R-HSA-2']), bare(['R-HSA-1', 'R-HSA-2']))).toEqual([]);
+    expect(tieGroups(bare(['R-HSA-2', 'R-HSA-1']), bare(['R-HSA-1', 'R-HSA-2']))).toHaveLength(1);
   });
 });
 
@@ -342,10 +441,60 @@ describe('csvRows', () => {
     expect(csvRows(renamed, csv()).map((d) => d.at)).toEqual(['row R-HSA-3656237 Pathway name']);
   });
 
+  it('fails a p-value or FDR cell empty or not a number on one side', () => {
+    const row = ',1.1102230246251565E-16,1.887379141862766E-15,';
+    expect(csv()).toContain(row);
+    for (const cells of [',,1.887379141862766E-15,', ',null,1.887379141862766E-15,'])
+      expect(csvRows(csv().replace(row, cells), csv()).map((d) => d.at)).toEqual([
+        'row R-HSA-3656237 Entities pValue',
+      ]);
+  });
+
+  it('fails a row repeated, and a row with a cell more', () => {
+    const lines = csv().trimEnd().split('\n');
+    const repeated = [...lines, lines[3] ?? ''].join('\n');
+    expect(csvRows(repeated, csv()).map((d) => d.at)).toEqual([
+      `row ${(lines[3] ?? '').split(',')[0]}#2`,
+    ]);
+    const third = lines[3] ?? '';
+    lines[3] = `${third},extra`;
+    expect(csvRows(lines.join('\n'), csv()).map((d) => d.at)).toEqual([
+      `row ${third.split(',')[0]} cells`,
+    ]);
+  });
+
+  it('reads identifiers as text, and hash-ordered lists as multisets', () => {
+    expect(csvRows(csv().replace(',9606,', ',09606,'), csv()).map((d) => d.at)).toEqual([
+      'row R-HSA-3656237 Species identifier',
+    ]);
+    const reordered = csv().replace('"P35052;P78333;', '"P78333;P35052;');
+    expect(reordered).not.toBe(csv());
+    expect(csvRows(reordered, csv())).toEqual([]);
+  });
+
   it('fails a header changed', () => {
     expect(csvRows(csv().replace('Pathway name', 'Pathway'), csv()).map((d) => d.at)).toEqual([
       'header',
     ]);
+  });
+});
+
+describe('statisticsOfCsv', () => {
+  it('reads the same p-values and FDRs as the token answer, for the float rules', () => {
+    expect(statisticsOfCsv(csv())).toEqual(statisticsOf(projection()));
+    expect(crossings(statisticsOfCsv(csv()), golden())).toHaveLength(12);
+  });
+
+  it('lets the float rules see a CSV value changed', () => {
+    const nudged = csv().replace(',1.887379141862766E-15,', ',1.887379143862766E-15,');
+    expect(nudged).not.toBe(csv());
+    expect(csvRows(nudged, csv())).toEqual([]);
+    const left = statisticsOfCsv(nudged);
+    const right = statisticsOfCsv(csv());
+    expect(againstGolden(left, right).map((d) => d.at)).toEqual(['R-HSA-3656237 TOTAL fdr']);
+    expect(compareCsv(nudged, csv()).information[0]).toMatch(
+      /^p-values and FDRs: 102, bit-equal 101/
+    );
   });
 });
 
@@ -392,6 +541,22 @@ describe('tokenFormat', () => {
     expect(tokenFormat('not-a-token')).toHaveLength(1);
     expect(tokenFormat(Buffer.from('20261223_1').toString('base64'))).toHaveLength(1);
   });
+
+  it('wants the token encoded exactly once', () => {
+    const token = tokenOf(projection()) ?? '';
+    expect(token).toContain('%3D');
+    expect(tokenFormat(decodeURIComponent(token))).toHaveLength(1);
+    expect(tokenFormat(encodeURIComponent(token))).toHaveLength(1);
+  });
+
+  it('fails a token on one side only', () => {
+    const answer = projection();
+    delete answer.summary['token'];
+    expect(tokens(answer, projection())).toEqual([
+      { rule: 'token', at: 'summary.token', a: 'missing', b: 'present' },
+    ]);
+    expect(tokens(projection(), projection())).toEqual([]);
+  });
 });
 
 describe('expressionValues', () => {
@@ -417,6 +582,40 @@ describe('compare.ts as a command', () => {
     expect(withGolden.status).toBe(1);
     expect(withGolden.stdout).toContain('DIFFER crossing R-HSA-5682113 TOTAL fdr');
     expect(run(fixture('demo.projection.json')).status).toBe(3);
+  });
+
+  it('says a pass without golden is not gated on the floats, and judges a CSV against golden', () => {
+    const self = run(fixture('demo.projection.json'), fixture('demo.projection.json'));
+    expect(self.stdout.trimEnd().split('\n').at(-1)).toBe('PASS (no golden gate)');
+    const csvGolden = run(fixture('demo.pathways.csv'), fixture('demo.golden.tsv'));
+    expect(csvGolden.status).toBe(1);
+    expect(csvGolden.stdout).toContain('DIFFER crossing R-HSA-5682113 TOTAL fdr');
+  });
+
+  it('exits 2 when nothing was compared', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'compare-'));
+    try {
+      const write = (name: string, text: string) => {
+        writeFileSync(path.join(dir, name), text);
+        return path.join(dir, name);
+      };
+      const empty = write('empty.json', '{}');
+      const none = write('none.json', '{"pathways":[]}');
+      const header = write('header.csv', `${csv().split('\n')[0] ?? ''}\n`);
+      expect(run(empty, empty).status).toBe(2);
+      expect(run(none, none).status).toBe(2);
+      expect(run(header, header).status).toBe(2);
+      const noCase = run(
+        fixture('demo.projection.json'),
+        fixture('demo.golden.tsv'),
+        '--case',
+        'none'
+      );
+      expect(noCase.status).toBe(2);
+      expect(noCase.stdout).toContain('NOTHING COMPARED');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('agrees with compareAnswers on the stored result against itself', () => {
