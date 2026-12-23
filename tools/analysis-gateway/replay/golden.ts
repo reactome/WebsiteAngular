@@ -74,15 +74,24 @@ const pow10 = (digits: number) => 10n ** BigInt(digits);
  * A Java `Double.toHexString` (`0x1.fd831c1cdbed1p-11`, `0x0.0p0`) as the exact
  * fraction `num / 2^shift`. Anything else is refused, decimal text included:
  * a decimal is not the double Java used, and the tail at the 26th digit
- * depends on every bit of p.
+ * depends on every bit of p. Only what toHexString writes is read: a normal
+ * double `0x1.` with at most 13 hex digits (52 bits) and an exponent in
+ * [-1022, 1023], a subnormal `0x0.…p-1022`, or zero; an exponent like
+ * `p-99999999` would otherwise make a 2^99999999 denominator.
  */
 export function parseHexDouble(text: string): { num: bigint; shift: number } {
-  const match = /^0x([0-9a-f]+)(?:\.([0-9a-f]*))?p([+-]?\d+)$/i.exec(text);
-  if (!match) throw new Error(`p_hex ${JSON.stringify(text)} is not a hexadecimal double`);
-  const [, whole = '', fraction = '', power = '0'] = match;
-  const num = BigInt(`0x${whole}${fraction}`);
-  const exponent = Number(power) - 4 * fraction.length;
-  return exponent >= 0 ? { num: num << BigInt(exponent), shift: 0 } : { num, shift: -exponent };
+  const match = /^0x(?:1\.([0-9a-f]{1,13})p(-?\d{1,4})|0\.([0-9a-f]{1,13})p-1022|0\.0p0)$/i.exec(
+    text
+  );
+  const [, normal, power = '0', subnormal] = match ?? [];
+  const exponent = Number(power);
+  if (!match || exponent < -1022 || exponent > 1023)
+    throw new Error(`p_hex ${JSON.stringify(text)} is not a hexadecimal double`);
+  const fraction = normal ?? subnormal;
+  if (fraction === undefined) return { num: 0n, shift: 0 };
+  const num = BigInt(`0x${normal === undefined ? '0' : '1'}${fraction}`);
+  const shift = (normal === undefined ? 1022 : -exponent) + 4 * fraction.length;
+  return shift <= 0 ? { num: num << BigInt(-shift), shift: 0 } : { num, shift };
 }
 
 /** n choose k, exactly. */
@@ -196,8 +205,11 @@ const COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'] as const;
  * routes) is one entry if its n, p and k agree, and refused if not.
  */
 export function readRows(tsv: string): Row[] {
-  const [head = '', ...lines] = tsv.split('\n').filter((line, i) => i === 0 || line !== '');
-  const names = head.replace(/\r$/, '').split('\t');
+  const [head = '', ...lines] = tsv
+    .split('\n')
+    .map((line) => line.replace(/\r$/, ''))
+    .filter((line, i) => i === 0 || line !== '');
+  const names = head.split('\t');
   const at = COLUMNS.map((name) => {
     const index = names.indexOf(name);
     if (index === -1) throw new Error(`rows have no column ${name}`);
@@ -205,7 +217,7 @@ export function readRows(tsv: string): Row[] {
   });
   const seen = new Map<string, Row>();
   lines.forEach((line, i) => {
-    const cells = line.replace(/\r$/, '').split('\t');
+    const cells = line.split('\t');
     const [caseId = '', stId = '', resource = '', n = '', pHex = '', k = ''] = at.map(
       (index) => cells[index] ?? ''
     );
@@ -217,8 +229,8 @@ export function readRows(tsv: string): Row[] {
     const p = parseHexDouble(pHex);
     if (p.num > 1n << BigInt(p.shift)) throw new Error(`${where}: p ${pHex} is outside [0, 1]`);
     const row: Row = { case: caseId, stId, resource, n: Number(n), pHex, k: Number(k) };
-    if (!Number.isSafeInteger(row.n) || row.k > row.n)
-      throw new Error(`${where}: k (${k}) is more than n (${n})`);
+    if (!Number.isSafeInteger(row.n)) throw new Error(`${where}: n (${n}) is too large`);
+    if (row.k > row.n) throw new Error(`${where}: k (${k}) is more than n (${n})`);
     const key = `${caseId}\t${stId}\t${resource}`;
     const before = seen.get(key);
     if (!before) seen.set(key, row);
@@ -261,11 +273,16 @@ export function goldenTsv(rows: GoldenRow[]): string {
   return `${[head.join('\t'), ...lines].join('\n')}\n`;
 }
 
+/** R's exit when rows differ: R's own errors exit 1, and are not differences. */
+const R_DIFFERS = 4;
+
 /**
  * The cross-check: R's pbinom (TOMS 708, double precision) for each p-value,
  * and p.adjust(.., "BH") over each (case, resource) group of golden p-values
  * for each FDR, both within 1e-12 relative; a pair both below 1e-300 is not
- * compared, as compare.ts does. Golden arrives on stdin.
+ * compared, as compare.ts does. A cell R cannot read (NA) is a difference:
+ * written as !(d <= tolerance) it was NA, which which() drops, and the row
+ * passed. Golden arrives on stdin.
  */
 const R_CHECK = `
 g <- read.delim(file("stdin"), colClasses = "character", quote = "", na.strings = character(0))
@@ -275,11 +292,11 @@ rp <- pbinom(k - 1, n, p, lower.tail = FALSE)
 rf <- ave(gp, g$case, g$resource, FUN = function(x) p.adjust(x, "BH"))
 rel <- function(a, b) { m <- pmax(abs(a), abs(b)); ifelse(m < 1e-300, 0, abs(a - b) / m) }
 dp <- rel(rp, gp); df <- rel(rf, gf)
-bad <- which(!(dp <= ${R_TOLERANCE}) | !(df <= ${R_TOLERANCE}))
-cat(sprintf("rows %d; pbinom against pValue: max rel %.3g; p.adjust against fdr: max rel %.3g\\n", nrow(g), max(dp), max(df)))
+bad <- which(is.na(dp) | is.na(df) | dp > ${R_TOLERANCE} | df > ${R_TOLERANCE})
+cat(sprintf("rows %d; pbinom against pValue: max rel %.3g; p.adjust against fdr: max rel %.3g\\n", nrow(g), max(dp, na.rm = TRUE), max(df, na.rm = TRUE)))
 for (i in head(bad, 20)) cat(sprintf("DIFFER %s %s %s: pValue %.3g fdr %.3g\\n", g$case[i], g$stId[i], g$resource[i], dp[i], df[i]))
-cat(sprintf("rows over ${R_TOLERANCE}: %d\\n", length(bad)))
-quit(status = if (length(bad) > 0) 1 else 0)
+cat(sprintf("rows over ${R_TOLERANCE} or unreadable: %d\\n", length(bad)))
+quit(status = if (length(bad) > 0) ${R_DIFFERS} else 0)
 `;
 
 /** What the R check said: whether every row passed, and its report. */
@@ -301,7 +318,7 @@ export function checkWithR(goldenText: string): RCheck {
   );
   if (run.error) throw run.error;
   const report = `${run.stdout}${run.stderr}`.trim();
-  if (run.status !== 0 && run.status !== 1)
+  if (run.status !== 0 && run.status !== R_DIFFERS)
     throw new Error(`the R check did not run (exit ${run.status}): ${report}`);
   return { passed: run.status === 0, report };
 }

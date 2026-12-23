@@ -202,12 +202,33 @@ describe('refused input', () => {
     expect(() => readRows(withCell(4, '0x1.0p1'))).toThrow(/outside \[0, 1\]/);
     expect(() => readRows(withCell(4, '-0x1.0p-1'))).toThrow(/not a hexadecimal double/);
     expect(() => readRows(withCell(4, '0.1'))).toThrow(/not a hexadecimal double/);
+    // Only what Double.toHexString writes: no exponent below -1022 or past
+    // four digits, at most 13 hex digits (52 bits) after the point.
+    for (const text of [
+      '0x1.0p-1075',
+      '0x1.0p-5000',
+      '0x1.0p-99999999',
+      '0x1.00000000000001p-1',
+      '0x0.1p-1000',
+      '0x2.0p-2',
+    ])
+      expect(() => readRows(withCell(4, text)), text).toThrow(/not a hexadecimal double/);
+    expect(readRows(withCell(4, '0x0.0000000000001p-1022'))).toHaveLength(1);
+    expect(readRows(withCell(4, '0x1.fffffffffffffp-1'))).toHaveLength(1);
     expect(readRows(withCell(4, '0x1.0p0'))).toHaveLength(1);
   });
 
-  it('k more than n', () => {
+  it('k more than n, and an n too large to count', () => {
     expect(() => readRows(withCell(5, 11))).toThrow(/k \(11\) is more than n \(10\)/);
     expect(readRows(withCell(5, 10))).toHaveLength(1);
+    expect(() => readRows(withCell(3, '9007199254740993'))).toThrow(
+      /n \(9007199254740993\) is too large/
+    );
+  });
+
+  it('nothing for Windows line ends, blank lines included', () => {
+    const crlf = `${tsv(good).replace(/\n/g, '\r\n')}\r\n`;
+    expect(readRows(crlf)).toEqual(readRows(tsv(good)));
   });
 
   it('an empty input', () => {
@@ -223,7 +244,11 @@ describe('a value below what a double holds', () => {
       readRows(
         tsv(
           ['c', 'R-HSA-1', 'TOTAL', 1000, hexOf(0.25), 1000],
-          ['c', 'R-HSA-2', 'TOTAL', 10, hexOf(0.1), 2]
+          ['c', 'R-HSA-2', 'TOTAL', 10, hexOf(0.1), 2],
+          // 2^-830, about 1.5e-250: small, but above the floor.
+          ['c', 'R-HSA-3', 'TOTAL', 830, hexOf(0.5), 830],
+          // 2^-1013, about 1.1e-305: below the floor, still a normal double.
+          ['c', 'R-HSA-4', 'TOTAL', 1013, hexOf(0.5), 1013]
         )
       )
     );
@@ -232,8 +257,9 @@ describe('a value below what a double holds', () => {
     const rows = underflowing();
     expect(rows[0]?.pValue).toBe(scientific({ units: 5n ** 2000n, scale: 2000 }));
     expect(rows[0]?.pValue).toMatch(/E-603$/);
-    expect(rows[0]?.note).toBe('underflow');
-    expect(rows[1]?.note).toBe('');
+    expect(rows.map((r) => r.note)).toEqual(['underflow', '', '', 'underflow']);
+    expect(rows[2]?.pValue).toMatch(/E-250$/);
+    expect(rows[3]?.pValue).toMatch(/E-305$/);
   });
 
   it('is read by readGolden as below the floor, the note and the floor agreeing on every row', () => {
@@ -247,6 +273,14 @@ describe('a value below what a double holds', () => {
     expect(againstGolden(answer(0), read)).toEqual([]);
     expect(againstGolden(answer(1e-305), read)).toEqual([]);
     expect(againstGolden(answer(1e-200), read)).toHaveLength(1);
+    // Near the floor on either side: 1e-250 is compared, 1e-305 is not.
+    const near = (stId: string, pValue: number) =>
+      againstGolden(
+        new Map([...read].map(([key, s]) => [key, key.startsWith(stId) ? { ...s, pValue } : s])),
+        read
+      );
+    expect(near('R-HSA-3', 1.5e-250)).toHaveLength(1);
+    expect(near('R-HSA-4', 1.5e-305)).toEqual([]);
   });
 });
 
@@ -277,11 +311,30 @@ describe('the command line', () => {
   }, 60_000);
 });
 
-// R runs in docker, from an image this host has pulled; where there is none
-// (CI's runners) the check is skipped rather than pulled.
+// R runs in docker, from an image this host has pulled. Tests' own job
+// ("Golden statistics, checked with R") pulls it and sets GOLDEN_NEEDS_R, so
+// there a missing image fails rather than skips. Elsewhere the check is
+// skipped, and said so on CI.
 const haveR = spawnSync('docker', ['image', 'inspect', R_IMAGE], { stdio: 'ignore' }).status === 0;
+const needR = process.env['GOLDEN_NEEDS_R'] === '1';
+// Written to stderr itself: vitest's default reporter hides a passing
+// file's console output. On GitHub Actions it is a warning annotation too.
+if (!haveR && !needR && process.env['CI'])
+  process.stderr.write(
+    `${process.env['GITHUB_ACTIONS'] ? '::warning title=golden R check skipped::' : ''}` +
+      `golden.spec.ts: ${R_IMAGE} is not pulled, so the R cross-check of golden (pbinom, p.adjust) was NOT run here\n`
+  );
 
-describe.skipIf(!haveR)('the R check', () => {
+it('pulls the R image the check runs, in Tests', () => {
+  const workflow = readFileSync(
+    path.join(import.meta.dirname, '../../../.github/workflows/tests.yml'),
+    'utf8'
+  );
+  expect(workflow).toContain(`docker pull ${R_IMAGE}`);
+  expect(workflow).toMatch(/GOLDEN_NEEDS_R: '1'/);
+});
+
+describe.skipIf(!haveR && !needR)('the R check', () => {
   const text = goldenTsv(golden(readRows(fixture)));
   const perturbed = (column: number) =>
     text
@@ -301,7 +354,30 @@ describe.skipIf(!haveR)('the R check', () => {
     for (const column of [6, 7]) {
       const failed = checkWithR(perturbed(column));
       expect(failed.passed, failed.report).toBe(false);
-      expect(failed.report).toMatch(/rows over 1e-12: 1/);
+      expect(failed.report).toMatch(/rows over 1e-12 or unreadable: 1/);
     }
   }, 120_000);
+
+  // A cell R cannot read is NA, and !(NA <= tolerance) is NA, which which()
+  // drops: such a row passed.
+  it('fails a row it cannot read', () => {
+    for (const [column, cell] of [
+      [4, 'zzz'],
+      [6, 'bogus'],
+      [7, ''],
+    ] as const) {
+      const lines = text.split('\n');
+      const cells = (lines[5] ?? '').split('\t');
+      cells[column] = cell;
+      lines[5] = cells.join('\t');
+      const failed = checkWithR(lines.join('\n'));
+      expect(failed.passed, `${column} ${cell}: ${failed.report}`).toBe(false);
+      // Others in its list may fail too: p.adjust leaves an NA out of m.
+      expect(failed.report).toContain(`DIFFER demo ${cells[1]} TOTAL`);
+    }
+  }, 120_000);
+
+  it('is an error, not a difference, when R fails', () => {
+    expect(() => checkWithR('')).toThrow(/did not run/);
+  }, 60_000);
 });
