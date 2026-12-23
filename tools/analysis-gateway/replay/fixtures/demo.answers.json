@@ -1,0 +1,14 @@
+{
+  "projection": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "pathways.csv": {
+    "status": 200,
+    "contentType": "text/csv;charset=UTF-8"
+  },
+  "result.json.gz": {
+    "status": 200,
+    "contentType": "application/x-gzip;charset=UTF-8"
+  }
+}

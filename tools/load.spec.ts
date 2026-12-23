@@ -21,6 +21,8 @@ const SERVICES = [
   'content-node',
   'render',
   'analysis-gateway',
+  // The replay harness (spec 040): a directory of its own, its scripts loaded here.
+  'analysis-gateway/replay',
   'api-types',
   'analysis-types',
   'java-parity',

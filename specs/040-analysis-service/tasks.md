@@ -212,6 +212,12 @@ built at the branch's commit.
       that builds `analysis.bin` for Release100, in place of the default branch and the
       `latest` image. Checked by a dry run that the file's checksum matches one built
       from the pinned commit by hand.
+- [x] T018b [US2] reactome/analysis-service: main made the real base — CI from pinned
+      commits (analysis-service #26) and the PDF report's response fixed
+      (analysis-service #24); the report itself stays until every deployment routes
+      reports to pdf-export (it is still made in Java where nginx sends
+      /AnalysisService/ to Tomcat), and the Batik 1.18/FOP 2.10 that
+      analysis-service #25 sets move into reactome-parent (reactome-parent #21).
 - [ ] T019 [US2] reactome/analysis-service: use the analysis-core commit pinned in T018
       (open question 1 decides whether analysis-service #25 is merged first). The
       controller tests pass, and the harness against golden passes on T005a's image of
