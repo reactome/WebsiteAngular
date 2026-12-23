@@ -45,8 +45,26 @@ deterministic.
 node tools/analysis-gateway/replay/fixture-server.ts --port P --dir corpus/inputs/
 ```
 
-This serves corpus inputs on loopback, for the URL-based operations, and an endpoint
-that never answers (for 504) and one that answers 500 (for 502).
+This serves corpus inputs on loopback, for the URL-based operations, and endpoints that
+never answer (for 504), answer 500 (for 502) and answer 404 (for 400). Both services
+refuse loopback addresses unless a test-only allowlist setting names the fixture's
+host. The setting is empty by default, and a corpus case runs with it empty to show the
+refusal.
+
+```text
+node tools/analysis-gateway/replay/bench.ts --target URL --container NAME --inputs LIST \
+  --clients 1,4,8 [--rounds N] [--distinct] [--out DIR]
+```
+
+This is the benchmark (research R9). `--distinct` makes each submission distinct with a
+header line naming the run, so the service computes it rather than giving back a stored
+result. The bench first shows the line changes nothing but the token and the sample
+name. Each input's repeat is timed apart, as "given back". It also times token reads and
+downloads. Runs at 8 at once go to the service directly, since the gateway admits 4.
+
+**The report (operation 39).** The candidate's gateways have a candidate-only
+human-pass secret. The harness signs its own pass with it, and sends the cookie with
+report requests.
 
 ## Corpus layout
 
@@ -75,6 +93,13 @@ spec that sees it fail with the rule removed:
 
 **The defect mutants.** The harness is also seen failing against each of research R4's
 defects, reintroduced into a build of the fixed Java (T010–T017 each record this).
+
+## How the scripts are checked
+
+`tools/analysis-gateway/replay` joins `tools/load.spec.ts`'s `SERVICES` as a directory
+of its own, so each script there is loaded under Node. The command-line scripts that do
+their work when loaded (`replay`, `golden`, `generate`, `bench`, `fixture-server`) join
+`RUN_ON_LOAD`. Each is a `knip.json` entry, so the dead-code check reads them.
 
 ## What it never does
 

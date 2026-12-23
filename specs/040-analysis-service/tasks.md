@@ -13,24 +13,37 @@
 - **Where the pull requests go.**
   - In this repository, pull requests go into `v100` unless marked **(main)**: a change
     that alters no behaviour may go to `main` and reach `v100` by the regular merge.
-  - Pull requests in reactome/analysis-core, reactome/analysis-service and
-    reactome/biomodels-mapper go to those repositories' `main`, one open at a time per
-    repository. analysis-core's `main` needs one approving review from a person with the
-    rights.
+  - Pull requests in reactome/analysis-core, reactome/analysis-service,
+    reactome/biomodels-mapper and reactome/release-biomodels go to those repositories'
+    `main`, one open at a time per repository. analysis-core's `main` needs one approving
+    review from a person with the rights.
 - **Marks.** `[user]` needs the owner. `[server]` is done on a server by its session, not
   in a repository; its record lands in this spec by pull request. `[P]` can run in
   parallel with the tasks around it, in a different repository or files.
+- **IDs with a letter** (T005a, T050a) were added after the first review, to keep the
+  other IDs, which the contracts cite, stable.
 
 ## Phase 1: Setup
 
-- [ ] T001 [user] Agree research R9's criteria and instruments and R10's dates (the
-      cutoff, 12 Feb 2027), and answer research's three open questions, as a reply on this
-      spec's pull request. A change after this is a pull request to `research.md` made
-      before any comparison is measured (FR-031).
+- [ ] T001 [user] Agree, as a reply on this spec's pull request:
+  - research R9's criteria, instruments, runtime settings (JVM heap and collector, Node
+    workers), thresholds and default outcome;
+  - R10's dates, with the cutoff on 12 Feb 2027;
+  - R4's rule for fixes not merged by 29 Jan 2027;
+  - research's three open questions.
+
+  A change after this is a pull request to `research.md` made before any comparison is
+  measured (FR-031).
+
 - [ ] T002 [server] Measure beta's free memory and CPU with today's services running.
       Record whether the candidate slot can hold two more analysis services at 4 GiB each,
       or whether today's Java on beta must be stopped while measuring (open question 2).
       Counts only, in `research.md` R11.
+- [ ] T002a **(main)** `v100`'s images: the images workflow builds and publishes images
+      from `v100` by commit id, moving no `main` tag. Merging `v100` into `main` is not
+      needed for that. The workflow's spec holds both: a `v100` run tags only its commit,
+      and a `main` run behaves as today. Seen failing: the spec against a copy whose
+      `v100` run moves `main`.
 
 ## Phase 2: Foundational
 
@@ -49,47 +62,71 @@ another and against golden.
       float tolerance against golden at 1e-10 with the 1e-300 floor, 0.05 crossings,
       order within tie groups, `llp` against "any route", CSV rows, `result.json.gz`
       decompressed, status and content type). Fixtures are answers recorded from beta's
-      Java for the site's demo example.
+      Java for the site's demo example. `tools/analysis-gateway/replay` joins
+      `tools/load.spec.ts`'s `SERVICES`, and its command-line scripts join `RUN_ON_LOAD`
+      and `knip.json`'s entries (contracts/replay-harness.md).
   - Seen failing, each with its rule removed: a pathway dropped; a count +1; a ratio one
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
-    `llp` against the rule; a CSV row missing; a status changed; a content type changed
-    (contracts/replay-harness.md).
+    `llp` against the rule; a CSV row missing; a status changed; a content type changed.
 - [ ] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
-      `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3), with BH over one
-      entry per pathway. `--check-with-r` runs R in a container with no network; the R code
-      is a string in the TypeScript.
+      `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
+      entry per pathway, for all three of analysis-core's lists: per resource, combined,
+      and combined over importable pathways only. `--check-with-r` runs R in a container
+      with no network; the R code is a string in the TypeScript.
   - Known values: n = 10, k = 10, p = 0.00869 gives 2.456e-21, where Colt gives 2^-53.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
-    with one entry per route; the R check with one row perturbed by 1e-11.
+    with one entry per route; the importable-only list left out; the R check with one row
+    perturbed by 1e-11.
 - [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
-      report (data-model.md, "Comparison report"). Exit codes as contracts/replay-harness.md.
+      report (data-model.md, "Comparison report"). The report case signs a human pass with
+      the candidate's test secret. Exit codes as contracts/replay-harness.md.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
     body written into the report.
+- [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
+      builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
+      they need) from source at commits given as build arguments, as spec 010 T036 plans,
+      with T037's compose settings as an `analysis-java` service under the
+      `analysis-candidate` profile, loopback only. Built at today's commits, it answers as
+      today's service does (the harness against beta, exit 0). This is spec 010
+      T036/T037's image. Those tasks are ticked only if this pull request does all they
+      ask; otherwise they cite this task.
+  - Seen failing: the compose spec with the service bound beyond loopback; the image
+    built with one build argument ignored (its commit not in the image's labels).
 - [ ] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, a plant and a yeast, drawn from the release's
-      identifiers). It covers the site's analysis examples
-      (`projects/pathway-browser/src/assets/data/analysis-examples/`), expression data,
-      interactors on and off, projection on and off, species comparison, every filter and
-      sort, every download format, `isoform` and `multi-route` cases, empty and
-      all-not-found submissions, and each family's errors. ReactomeGSA's four operations
-      come only from recorded requests. URL cases use the fixture server.
-  - A coverage spec fails when any of contracts/operations.md's 39 operations has no
-    case, or when a case targets anything but the services and the fixture server. Seen
-    failing with one operation's cases removed.
-  - Amend spec 010 T034 to say its corpus is this one.
+      identifiers). It covers:
+  - the site's analysis examples (`projects/pathway-browser/src/assets/data/analysis-examples/`);
+  - expression data;
+  - interactors on and off;
+  - projection on and off;
+  - species comparison;
+  - every filter and sort, including importable only;
+  - every download format;
+  - `isoform` and `multi-route` cases;
+  - empty and all-not-found submissions;
+  - the same input twice (the token given back);
+  - each family's errors, including a token dated within 7 days and one older;
+  - URL cases on the fixture server, and one with the allowlist empty (refused);
+  - ReactomeGSA's four operations as synthetic requests of their shape.
+
+  A coverage spec fails when any of contracts/operations.md's 39 operations has no case,
+  or when a case targets anything but the services and the fixture server. Seen failing
+  with one operation's cases removed. Amend spec 010 T034 to say its corpus is this one.
+
 - [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
-      on analysis-core's release, with a class in its `data` package to reach the loader,
-      and a Dockerfile, run with `--network none`). `dump` prints n, p and k per analysis,
-      pathway and resource, as analysis-core computes them. The harness's derivation of n
-      from an answer (research R3) is checked against it on the site's examples with
-      interactors off and on: it must agree on every row.
+      on analysis-core built from source at `74e3ffe`, with a class in its `data` package
+      to reach the loader, and a Dockerfile, run with `--network none`). `dump` prints n,
+      p and k per analysis, pathway and resource, as analysis-core computes them. Its n
+      with interactors on is fixed first, and checked against a hand-counted fixture.
+  - The harness's derivation of n from an answer (research R3) is checked against `dump`
+    on the site's examples: interactors off and on, projection off, another species,
+    species comparison and expression. It must agree on every row.
   - Seen failing: the derivation without the not-found count; the derivation counting
-    identifiers instead of main identifiers.
-  - The new directory joins `tools/load.spec.ts` only if it holds TypeScript; the image
-    build joins CI's image checks.
+    identifiers instead of main identifiers; `dump` with the trial's interactor count.
+  - The image build joins CI's image checks.
 - [ ] T008 [server] [US1] Run the harness on beta.
   - Today's Java against itself: exit 0, with tie order and `llp` reported as
     information.
@@ -102,8 +139,11 @@ another and against golden.
       and its spec gain an `analysis-replay` step against the release's candidate. Until
       the decision is applied (T050), the step reports and does not fail; after it, it
       fails on any difference from golden.
+  - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
+    and committed, and the step uses the release's own golden file.
   - Seen failing: the step skipped when the candidate's analysis service does not answer
-    (it must fail as "nothing compared", exit 2).
+    (it must fail as "nothing compared", exit 2); the step reading another release's
+    golden file.
 
 **Checkpoint**: the harness is the instrument for everything after it, shown failing and
 shown passing.
@@ -118,15 +158,20 @@ once without failing (quickstart, Story 2).
 
 Each analysis-core task is a pull request to reactome/analysis-core `main`, in this
 order, one open at a time. Each carries JUnit tests seen failing on the commit before
-it. Each also names the harness run that shows its effect, made with an image built from
-the branch (T022's Dockerfile at the branch's commit).
+it. Each also names the harness run that shows its effect, made with T005a's image
+built at the branch's commit.
 
-- [ ] T010 [US2] reactome/analysis-core: the first real tests (JUnit, a small hierarchy
-      fixture built in code, replacing the archetype stub) and fix (a), BH in floating
-      point (`(double) size / (i + 1)`). Seen failing: the BH test against today's integer
-      division.
-- [ ] T011 [US2] reactome/analysis-core: fix (b), one BH entry per pathway. Every route of
-      a pathway gets that FDR. Seen failing: a fixture pathway on two routes counted twice.
+- [ ] T010 [US2] reactome/analysis-core: the first real tests and fix (a).
+  - The tests: JUnit, a small hierarchy fixture built in code, replacing the archetype
+    stub.
+  - A standing `analysis.bin` compatibility test: the classes read a fixture file
+    written by `74e3ffe`, and write the same bytes for it (FR-017). It runs in every
+    later pull request.
+  - Fix (a): BH in floating point (`(double) size / (i + 1)`). Seen failing: the BH test
+    against today's integer division.
+- [ ] T011 [US2] reactome/analysis-core: fix (b), one BH entry per pathway in all three
+      lists (per resource, combined, importable only). Every route of a pathway gets that
+      FDR. Seen failing: a fixture pathway on two routes counted twice.
 - [ ] T012 [US2] reactome/analysis-core: fix (c), `setAggregatingCounterStatistics` passes
       `found` (entities and interactors) to the p-value. Seen failing: a fixture with an
       interactor-only hit. The harness's interactors-on cases show the change.
@@ -135,7 +180,8 @@ the branch (T022's Dockerfile at the branch's commit).
       disagree, built with its routes in both orders.
 - [ ] T014 [US2] reactome/analysis-core: fix (e), `HierarchiesDataContainer.take()`
       checks and takes under one lock. Seen failing: a test with 16 threads taking from a
-      pool of 2 returns `null` without the fix (repeated until it does, with a deadline).
+      pool of 2, which gets no copy without the fix (repeated until it does, with a
+      deadline).
 - [ ] T015 [US2] reactome/analysis-core: the p-value as Commons Statistics'
       `survivalProbability(k - 1)` in `MathUtilities`. Colt is removed from the
       dependencies. Java's edge rules are kept (ratio 1; k = 0).
@@ -145,37 +191,51 @@ the branch (T022's Dockerfile at the branch's commit).
 - [ ] T016 [US2] reactome/analysis-core: each entity's pathway and reaction rows computed
       once at load, and the UniProt pattern compiled once. Answers are unchanged (the
       harness against T015's build: every field equal, every number bit-equal). Time is
-      measured with T046's bench.
+      measured with T046's bench, so T046 comes first.
 - [ ] T017 [US2] reactome/analysis-core: no hierarchy copy per analysis. Per-analysis
       counter arrays over the shared hierarchy, and the stored result built from them; the
       pool and its producer thread removed.
   - Answers unchanged against T016's build (bit-equal).
   - Seen failing: the harness with the result built from the wrong analysis's arrays
     (two at once).
-  - Measured: latency alone and at 8 at once, and memory, against T016.
-- [ ] T018 [user] [US2] reactome/analysis-core: release the fixed version (a new minor
-      version), published as the repository publishes its releases today.
-- [ ] T019 [US2] reactome/analysis-service: depend on T018's release (open question 1
-      decides whether analysis-service #25 is merged first). The controller tests pass,
-      and the harness against golden passes on an image of it.
-- [ ] T020 [US2] reactome/analysis-service: the error rules.
-  - A token that cannot be read is 400, an unknown one 404, one no longer held 410.
-  - A URL submission whose host fails is 502, and one that times out is 504.
+  - Measured with T046's bench: latency alone and at 8 at once, and memory, against
+    T016.
+- [ ] T018 [US2] Pin the fixed Java for Release100: the analysis-core commit (and the
+      parent and graph-core commits it builds with) that T005a's image, T007's exporter,
+      the data builder and biomodels-mapper all use, recorded in `research.md` R4 and as
+      T005a's build arguments. A published release of analysis-core follows when the
+      `-SNAPSHOT` dependencies are released; it is off the critical path, and is a
+      separate pull request in reactome/analysis-core when it comes.
+- [ ] T018a [user] [US2] reactome/release-biomodels: pin the analysis-core commit (T018)
+      that builds `analysis.bin` for Release100, in place of the default branch and the
+      `latest` image. Checked by a dry run that the file's checksum matches one built
+      from the pinned commit by hand.
+- [ ] T019 [US2] reactome/analysis-service: use the analysis-core commit pinned in T018
+      (open question 1 decides whether analysis-service #25 is merged first). The
+      controller tests pass, and the harness against golden passes on T005a's image of
+      it.
+- [ ] T020 [US2] reactome/analysis-service: the error and fetch rules (research R4).
+  - A token that cannot be decoded is 400, not 500. The 7-day rule's 410 and 404 are
+    kept as they are.
+  - URL submissions:
+    - http and https only;
+    - public addresses only, except those in a test-only allowlist setting, empty by
+      default;
+    - a size limit and a timeout;
+    - a host's 4xx is 400, its failure or 5xx 502, and no answer in time 504.
   - Java's error envelope is kept. Each case is in the corpus (T006).
-  - Seen failing against T019's build, where each was 500.
-- [ ] T021 [P] [US2] reactome/biomodels-mapper: use T018's analysis-core. Count how many
-      of its pathway mappings change against release 99's output, with the same data
-      (counts only, in `research.md` R8).
+  - Seen failing against T019's build: the undecodable token (500); the loopback fixture
+    fetched with the allowlist empty; the timeout case hanging past the gateway's limit.
+- [ ] T021 [P] [US2] reactome/biomodels-mapper: built from source against the
+      analysis-core commit pinned in T018. Count how many of its pathway mappings change
+      against release 99's output, with the same data (counts only, in `research.md` R8).
   - It is not used in a release before Release100 (FR-015). The release that uses it is
     Release100's, in either outcome (research R8).
-- [ ] T022 [US2] The fixed Java on beta's candidate slot. `deploy/analysis/Dockerfile`
-      (spec 010 T036's image, at T019 and T020's commits) and an `analysis-java` compose
-      service, with its own gateway instance, loopback only, under the `analysis-candidate`
-      profile. This follows spec 010 T037's limits.
-  - `deploy/compose-ports.spec.ts` and the compose specs hold it.
-  - Then [server]: the harness against golden passes (SC-001), and 8 clients for 100
-    rounds give no failure (SC-003).
-  - Seen failing: the compose spec with the service bound beyond loopback.
+- [ ] T022 [server] [US2] The fixed Java on beta's candidate slot. T005a's image at T019
+      and T020's commits runs in the slot: its own compose project from a `v100` checkout
+      of its own, with its own gateway instance; beta's site stays on `main`.
+  - The harness against golden passes (SC-001).
+  - 8 clients for 100 rounds, each input distinct, give no failure (SC-003).
 - [ ] T023 [US2] `documentation/declared-differences.md`: a new "AnalysisService
       (Release100)" section. Its rows are:
   - the #1492 FDRs;
@@ -183,12 +243,13 @@ the branch (T022's Dockerfile at the branch's commit).
   - p-values below about 1e-12;
   - the `llp` rule;
   - tie order;
-  - token error statuses;
-  - URL failures as 502 and 504.
+  - an undecodable token as 400 (the existing row "An analysis token that cannot be
+    read" covers content-node's; this row is the AnalysisService's own, and cites it);
+  - the URL fetch rules (described by what they do).
 
-  Each row carries the counts from T008 and T022, with Status "spec only" until Release100.
-  The summary table's total is updated, and the register's spec passes. Seen failing: the
-  register's spec with the summary's count off by one.
+  Each row carries the counts from T008 and T022, with Status "spec only" until it
+  merges with the service. The summary table's total is updated, and the register's spec
+  passes. Seen failing: the register's spec with the summary's count off by one.
 
 - [ ] T024 [US2] _(Optional; open question 3)_ reactome/analysis-core: read the flat data
       file (contracts/data-file.md) as an alternative to Kryo, behind a setting. Done only
@@ -210,16 +271,17 @@ answering 501 first.
 
 - [ ] T025 [US3] **(main)** Move content-node's Java-compatibility helpers
       (`javaDouble`, `JavaHashMap`, Java's URL and Base64 decoding, and the parts of
-      `java-text` an analysis needs) into a shared module both images include. The move
-      is checked with `scripts/check-move.mjs`: nothing changed, missing, added or
-      rebound. content-node's boundaries spec and every content-node spec pass unchanged.
-      Seen failing: `check-move.mjs` with one helper's body edited during the move.
+      `java-text` an analysis needs) into `tools/java-compat/`, a shared module both images
+      include, which joins `tools/load.spec.ts`'s `SERVICES`. The move is checked with
+      `scripts/check-move.mjs`: nothing changed, missing, added or rebound.
+      content-node's boundaries spec and every content-node spec pass unchanged. Seen
+      failing: `check-move.mjs` with one helper's body edited during the move.
 - [ ] T026 [US3] **(main)** The contract: `projects/contract/analysis.ts` gains a type for
       every JSON answer of the 39 operations. Each type is measured against answers
-      recorded from today's Java (`tools/analysis-types/recorded`, research's rule "the
-      type follows what is written"). `node tools/contract/generate.ts` is rerun and
-      `known-problems.json` does not rise. Seen failing: the schema spec with one recorded
-      answer's field renamed.
+      recorded from today's Java (`tools/analysis-types/recorded`, the contract's rule
+      "the type follows what is written"). `node tools/contract/generate.ts` is rerun
+      and `known-problems.json` does not rise. Seen failing: the schema spec with one
+      recorded answer's field renamed.
 - [ ] T027 [US3] The flat data file: `deploy/analysis-export` gains `flat` mode
       (contracts/data-file.md: every species, projection, interactors, the checks), and
       `tools/analysis-node/data-file.ts` reads it into one `SharedArrayBuffer`, with its
@@ -229,12 +291,11 @@ answering 501 first.
   - Seen failing: a fixture with a bad checksum, a wrong release and an unknown version,
     each still loading with its check removed; the exporter writing a file with one
     multi-route pathway's routes made to disagree.
-- [ ] T028 [user] [US3] The release step: a containerised step after `analysis.bin` in
-      the repository that defines the release's analysis data step. It runs
-      `analysis-export flat` (image from this repository's registry) and puts the file
-      beside `analysis.bin`. The pipeline's own checks fail when the file is missing or its
-      checksum fails. Done before Release100's first dry run; removed again if Java is
-      chosen (T050).
+- [ ] T028 [user] [US3] reactome/release-biomodels: a containerised step after
+      `analysis.bin` that runs `analysis-export flat` (image from this repository's
+      registry) and puts the file beside `analysis.bin`. The pipeline's own checks fail
+      when the file is missing or its checksum fails. Done before Release100's first dry
+      run; removed again if Java is chosen (T050).
 - [ ] T029 [US3] The service's skeleton:
   - `tools/analysis-node/` (`server.ts`, `registry.ts`, `settings.ts`, a boundaries
     spec, a route-order fixture, as content-node);
@@ -259,26 +320,33 @@ answering 501 first.
       (contracts/operations.md 11–14). Corpus cases pass against the fixed Java. Seen
       failing: isoform expansion removed (the `isoform` cases); projection ignored.
 - [ ] T032 [US3] Statistics and the worker pool: `statistics.ts` (stdlib `betainc` upper
-      tail; BH with one entry per pathway, in the fixed Java's steps), `pool.ts` and
-      `worker.ts` (4 workers, per-analysis arrays, a queue), and their specs.
+      tail; BH with one entry per pathway in all three lists, in the fixed Java's steps),
+      `pool.ts` and `worker.ts` (4 workers, per-analysis arrays, a queue), and their
+      specs.
   - The tail is checked against `golden.ts` on 10,000 random (n, p, k) at 1e-10.
   - Seen failing: 1 − cdf in place of the upper tail; BH with integer division; an
     analysis run on the main thread (a spec asserts the event loop stays free during a
     long analysis).
   - The stdlib dependency is audited and its package count recorded in the pull request
     (research R5).
-- [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` (the token
-      in analysis-core's `Tokenizer` format, readable by content-node's `analysis-token.ts`)
-      and the six `identifier`/`identifiers` operations without URL (contracts/operations.md
-      3–8). Answers are written through T026's types, with Java's number text, field order
-      and `resourceSummary` order. Corpus cases pass against the fixed Java and golden.
-  - Seen failing: a token content-node cannot read; `resourceSummary` in insertion order;
-    numbers in JavaScript's exponent form (`e-16`).
+- [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
+      `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
+  - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
+    `analysis-token.ts`, with its 7-day rule (410, then 404).
+  - An identical input (the same text, projection and interactors setting) gets the
+    earlier token back while its result is held, as Java does.
+  - The results folder bounded in size, least recently used first.
+  - Answers written through T026's types, with Java's number notation (JDK 11's
+    `Double.toString`), field order and `resourceSummary` order. Corpus cases pass
+    against the fixed Java and golden.
+  - Seen failing: a token content-node cannot read; the same input given a new token;
+    the folder growing past its bound; `resourceSummary` in insertion order; numbers in
+    JavaScript's exponent form (`e-16`).
 - [ ] T034 [US3] Token reads: `token-endpoints.ts`, contracts/operations.md 21–27 (the
       result with filters, sort and paging, species filter, pathway filter, resources,
       not found, page of a pathway, binned sizes). Token errors are 400, 404 or 410.
       Seen failing: a `pValue` filter whose boundary differs from Java's recorded answer;
-      the page counted from 0; an expired token answered 404.
+      the page counted from 0; a token dated within 7 days and no longer held answered 404.
 - [ ] T035 [US3] Found and reactions: operations 28–30, 32 and 33. Seen failing: found
       identifiers without their main identifiers; reactions from another species.
 - [ ] T036 [US3] Interactors: the interactor table in the analysis (counting entities and
@@ -290,19 +358,21 @@ answering 501 first.
       through every token operation. The expression corpus cases pass, with averages within
       1e-12 between the sides. Seen failing: averages over duplicated identifiers.
 - [ ] T038 [US3] Species comparison: operation 20, and its result through the token
-      operations. Seen failing: the comparison against a species' own projection (not
-      human's).
+      operations; a repeated comparison gives back its token, as Java does. Seen failing:
+      the comparison against a species' own projection (not human's).
 - [ ] T039 [US3] Import: operations 17 and 18. A posted result JSON (ReactomeGSA's
-      shape, from recorded requests) is stored under a new token and read back by every
-      token operation. Seen failing: an imported result with a field missing answered
-      otherwise than Java's recorded answer.
-- [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with research R6's
-      rules (http and https only, public addresses, a size limit, a timeout).
-  - Against the fixture server: a host that does not answer is 504, one that answers 500
-    is 502, never 500.
-  - A private address is refused as a 400 before any connection.
-  - Seen failing: each rule removed in turn (the private-address case connects; the
-    timeout case hangs past the gateway's limit).
+      shape, synthetic) is stored under a new token and read back by every token
+      operation. Seen failing: an imported result with a field missing answered otherwise
+      than Java's recorded answer.
+- [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
+      T020: http and https only; public addresses, except the test-only allowlist, empty
+      by default; a size limit; a timeout.
+  - Against the fixture server: a host that answers 404 is 400; one that answers 500 is
+    502; one that does not answer is 504; never 500.
+  - With the allowlist empty, the fixture's loopback address is refused as a 400 before
+    any connection.
+  - Seen failing: each rule removed in turn (the loopback case connects with the
+    allowlist empty; the timeout case hangs past the gateway's limit).
 - [ ] T041 [US3] Downloads: operations 34–38 (CSV columns and quoting as Java writes
       them; `result.json` and `.gz` equal to the token's answer). The harness compares
       CSV rows and decompressed JSON. Seen failing: a CSV with a different column order;
@@ -314,23 +384,24 @@ answering 501 first.
 - [ ] T043 [US3] `documentation/declared-differences.md`, the Node service's rows, in
       T023's section:
   - numbers to about 1e-13, not bit for bit (with the measured maximum);
-  - JSON number text;
   - tie order;
-  - the URL-fetch limits;
   - tokens lost on a fallback switch (research R11).
 
-  Status "spec only". The register's spec passes.
+  Number notation is not a row: T033 requires Java's. Status "spec only". The
+  register's spec passes.
 
-- [ ] T044 [US3] The report and the other readers: pdf-export's, the render service's and
-      content-node's analysis address are each one setting. On the candidate slot, each
-      reads a Node token: a report PDF made through the gateway, an events-hierarchy
-      overlay, and a figure drawn with a token. Seen failing: each reader pointed at the
-      Java candidate with a Node token (404).
+- [ ] T044 [US3] The report and the other readers: the gateway's, pdf-export's, the
+      render service's and content-node's analysis addresses are each one setting. On the
+      candidate slot, each reads a Node token: a report PDF made through the gateway (the
+      harness's signed human pass), an events-hierarchy overlay, and a figure drawn with a
+      token. Seen failing: each reader pointed at the Java candidate with a Node token
+      (404).
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
       service and the fixed Java on the candidate slot, both against golden. Record the
       result per operation in `research.md` R10, by 12 Feb 2027. Anything short of a pass
       on every operation is recorded as "not at parity", and Release100 ships the fixed
-      Java (FR-033).
+      Java (FR-033). If Release100's data exists by then, the run is repeated on it, and an
+      exporter refusal on it counts as "not at parity".
 
 **Checkpoint**: the Node service answers all 39 operations, or the cutoff is recorded.
 
@@ -344,23 +415,29 @@ decision and its date.
 - [ ] T046 [US4] The benchmark: `tools/analysis-gateway/replay/bench.ts` and its spec
       (research R9, C3–C6).
   - Latency p50 and p95 through HTTP: alone over 20 runs, and at 4 and 8 clients with 10
-    each.
+    each. Runs at 8 go to the service directly; the gateway admits 4.
+  - Analyses made distinct with a header line naming the run (`--distinct`), after a
+    check that the line changes nothing but the token and the sample name; each input's
+    repeat timed apart, as "given back".
+  - Token reads (filter, page, found/all) and downloads (pathways CSV,
+    `result.json.gz`) timed as well.
   - Throughput in 60 s at 8 clients, and 5xx counted.
-  - Memory: the container's `memory.current` sampled, and `memory.peak`.
-  - Load time: container start to `/health` ready.
+  - Memory: the container's `memory.stat` (anonymous and file-backed apart) sampled, and
+    `memory.peak`.
+  - Load time: container start to the first successful analysis.
 
   Seen failing against a stub: a 503 counted as a success; percentiles computed over
   fewer samples than asked; memory read from the wrong container (the stub's name
-  checked).
+  checked); a repeated input counted as computed (the stub gives the same token back).
 
 - [ ] T047 [server] [US4] Measure both services on the candidate slot (C1–C9),
-      alternating, in the same window, three times each, with the same data and limits.
-      Put the raw tables in `specs/040-analysis-service/measurements/` (counts and
-      timings only).
+      alternating, in the same window, three times each, with the same data, limits and
+      runtime settings (T001). Put the raw tables in
+      `specs/040-analysis-service/measurements/` (counts and timings only).
 - [ ] T048 [US4] The write-up, `specs/040-analysis-service/decision.md`:
-  - each criterion's two values with their instruments;
+  - each criterion's two values with their instruments, against T001's thresholds;
+  - the default outcome those give;
   - the cutoff outcome;
-  - what each value would need to be to change the reading;
   - what happens to biomodels-mapper, the data builder and the losing implementation in
     each outcome (research R8, R11);
   - the evidence's lean, marked as opinion.
@@ -373,21 +450,41 @@ decision and its date.
   - nginx (`deploy/nginx/common/routes-core.conf`), `proxy.conf.js` and
     `deploy/nginx/routes.spec.ts`: `/AnalysisService/` goes to the chosen service's
     gateway.
-  - The readers' addresses (T044) go to the chosen service.
+  - The four readers' addresses (T044) go to the chosen service.
   - Compose: the chosen service started. For Node, the fixed Java kept under a fallback
     profile, not started. For Java, the Node service and the exporter step removed (T028
     reverted).
   - T009's release check becomes a gate.
-  - T023 and T043's rows go to "merged".
+  - A fallback smoke check joins the release checks: one analysis, one token read and
+    one report through the fallback's four addresses (Node outcome only).
 
   `deploy/nginx/test-config.sh` passes. Seen failing: the routes spec with nginx and the
-  dev proxy disagreeing.
+  dev proxy disagreeing; the fallback check with one of the four addresses left on the
+  chosen service.
 
+- [ ] T050a [US4] `deploy/release/deploy-release.sh` and its spec carry the chosen
+      service:
+  - its image in the list of published images measured and staged;
+  - for Node, the flat file as release data beside `analysis-data`, with its key,
+    size and checksum from the manifest;
+  - the server record's rollback keys for both;
+  - a rollback that puts back today's Java.
+
+  Seen failing, each against the spec's stubs: the image missing from a stage; the flat
+  file from another release accepted; a rollback leaving the new service routed.
+
+- [ ] T050b [user] [server] [US4] The production cutover at Release100, for the chosen
+      outcome. Production's AnalysisService is not run from this repository's images
+      today, so the cutover starts the chosen service from them, routes to it, and keeps
+      today's Java ready to come back. Rehearsed on dev with the release candidate first:
+      a switch and a rollback, each followed by the smoke tests and one analysis. Record
+      the rehearsal (counts and verdicts only) in `decision.md`.
 - [ ] T051 [user] [US4] After Release100 is live: retire or keep the losing
       implementation as decided. For Node, analysis-service is archived when the fallback
       is no longer wanted; analysis-core stays while the builder and biomodels-mapper use
       it. For Java, `tools/analysis-node` and `deploy/analysis-export` are deleted or kept
-      as the owner decided. The declared-differences rows go to "live".
+      as the owner decided. The declared-differences rows' statuses follow the register's
+      terms (merged, then live on beta).
 
 ## Phase 7: Polish and cross-cutting
 
@@ -407,25 +504,28 @@ decision and its date.
 
 ## Dependencies
 
-- **Phase 1.** T001 before any measurement (T008, T022's run, T045, T047). T002 before
-  T022 and T029's compose services run on beta.
+- **Phase 1.** T001 before any measurement (T008, T022, T045, T047). T002 before T022
+  and T029's compose services run on beta. T002a before any `v100` image is deployed.
 - **Story 1.**
-  - T003 and T004 first; then T005, T006, T007; then T008 and T009.
-  - T006 needs T005's fixture server. T007 needs analysis-core's current release only.
+  - T003 and T004 first; then T005, T005a, T006, T007; then T008 and T009.
+  - T006 needs T005's fixture server. T007 needs analysis-core's `74e3ffe` only.
 - **Story 2.**
-  - T010–T017 in order, in analysis-core, one open at a time; then T018.
+  - T010–T017 in order, in analysis-core, one open at a time. Each needs T005a's image
+    for its harness evidence. T016 and T017 also need T046's bench.
+  - T018 after T017 (or after the last fix merged by 29 Jan, under T001's rule); T018a
+    after T018.
   - T019 and T020 after T018; T021 after T018.
   - T022 after T019 and T020; T023 after T008 and T022. T024 is optional, after T017.
-  - The Story 2 fixes do not wait for Story 1: each has its own JUnit tests. But their
-    harness evidence and T022 need T003–T006.
+  - The fixes' own JUnit tests do not wait for Story 1. Their harness evidence and T022
+    need T003–T006.
 - **Story 3.**
   - T025 and T026 on `main` first, which reach `v100` by merge.
   - Then T027 (and T028 in parallel), T029, T030, T031, T032, T033.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
-  - T036–T038 need T027's interactor and species sections. T045 needs T022, and the
-    fixed Java to compare against.
-- **Story 4.** T046 any time after T005; T047 after T045 and T022; then T048, T049,
-  T050 and T051.
+  - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
+    Java to compare against.
+- **Story 4.** T046 any time after T005, and before T016; T047 after T045 and T022;
+  then T048 and T049; then T050, T050a and T050b; T051 after Release100.
 - **Polish.** T052 with T009. T053 after T050. T054 after T049.
 
 ## Parallel opportunities
@@ -433,23 +533,26 @@ decision and its date.
 The repositories are separate, so one pull request can be open in each at once:
 
 - an analysis-core pull request (T010–T017);
-- an analysis-service or biomodels-mapper pull request (T019–T021);
+- an analysis-service, biomodels-mapper or release-biomodels pull request (T018a,
+  T019–T021, T028);
 - one in this repository (Story 1, then Story 3).
 
 Within this repository, pull requests go one at a time. T004 can be written alongside
-T003 and opened after it merges. T028, in another repository, can go alongside T029.
+T003 and opened after it merges.
 
 ## Implementation strategy
 
 1. **The harness first** (T003–T009, by 15 Jan 2027). It is needed by everything, and by
-   #1492 now.
+   #1492 now. T005a's image comes early, so each Java fix can be measured.
 2. **The fixed Java alongside** (T010–T023, merged by 29 Jan 2027). Small fixes first,
-   so a fixed Java exists even if the design pull requests are late. This is the
+   so a fixed Java exists even if the design pull requests are late. It is built from
+   pinned commits, so no published release is on the critical path. This is the
    release-safe path, and could ship alone.
 3. **The Node service** (T025–T045). The data file and the analysis core come first,
    then the token and download families, then the rest. The cutoff on 12 Feb 2027 is
    T045.
 4. **The comparison and the decision** (T046–T051), by 24 Feb 2027, before the
-   pipelines start.
+   pipelines start; the deployment tasks (T050a, T050b) carry either outcome to
+   production.
 5. **The MVP** is Story 1 with Story 2: Release100 ships a fixed, measured Java whatever
    happens to Story 3.

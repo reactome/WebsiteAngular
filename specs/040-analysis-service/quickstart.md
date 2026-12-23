@@ -28,7 +28,7 @@ In reactome/analysis-core, each fix's pull request:
 
 ```bash
 mvn -q test    # the fix's test passes
-git stash && mvn -q test   # ...and fails without the fix (recorded in the pull request)
+git stash push -- src/main && mvn -q test && git stash pop   # ...and fails without the fix (recorded in the pull request)
 ```
 
 In this repository, on beta's candidate slot, with the fixed image (`deploy/analysis`):
@@ -42,7 +42,8 @@ node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<fixed-java> -
 
 - A against golden passes, with no 0.05 crossings.
 - A against B differs only in the declared differences, with their counts.
-- `bench.ts --clients 8 --rounds 100` against the fixed Java gives no failure (SC-003).
+- `bench.ts --clients 8 --rounds 100 --distinct` against the fixed Java gives no
+  failure, every input distinct so each is computed (SC-003).
 
 ## Story 3: the Node service
 
@@ -51,7 +52,7 @@ node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<fixed-java> -
 docker run --rm --network none -v <release data, read-only>:/in:ro -v <out>:/out <analysis-export image> flat /in/analysis_v<release>.bin /out/
 
 # The service, behind its own gateway on the candidate slot
-docker compose --profile analysis-candidate up -d analysis-node analysis-node-gateway
+docker compose -p analysis-candidate --profile analysis-candidate up -d analysis-node analysis-node-gateway   # its own project, from a v100 checkout
 
 # Parity, every operation
 node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b http://127.0.0.1:<fixed-java> \

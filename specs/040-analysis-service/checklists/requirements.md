@@ -8,7 +8,7 @@
 
 ## Content Quality
 
-- [x] No implementation details (languages, frameworks, APIs)
+- [ ] No implementation details (languages, frameworks, APIs)
 - [x] Focused on user value and business needs
 - [x] Written for non-technical stakeholders
 - [x] All mandatory sections completed
@@ -29,7 +29,7 @@
 - [x] All functional requirements have clear acceptance criteria
 - [x] User scenarios cover primary flows
 - [x] Feature meets measurable outcomes defined in Success Criteria
-- [x] No implementation details leak into specification
+- [ ] No implementation details leak into specification
 
 ## Notes
 
@@ -43,4 +43,7 @@
 - **No clarification markers.** Each open point is an assumption in the spec or a
   decision in research.md, and the owner can change it on the spec's pull request. The
   three that most need the owner's eye are listed in research.md, "Open questions".
-- **Validation:** one pass, 23 Dec 2026. All items pass.
+- **Validation:** one pass, 23 Dec 2026, and again after the review of 23 Dec 2026. The
+  two implementation-detail items are left unticked on purpose: the spec names
+  languages, libraries, files and operations because the feature is a choice between two
+  implementations (see the first note). Every other item passes.

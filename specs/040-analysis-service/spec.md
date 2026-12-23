@@ -48,9 +48,8 @@ What the trials found, measured on 23 Dec 2026 against release 99's data on one 
     entities where it should use found entities and interactors together.
   - (d) a pathway in several places is marked "lower-level pathway" (`llp`) or not
     depending on hash-set order, so the flag changes between runs of the same build.
-  - (e) the pool of per-analysis hierarchy copies is checked outside its lock, so two
-    analyses at once can get nothing and fail. The Kotlin trial hit it twice under load, once
-    with Java's own classes.
+  - (e) the pool of per-analysis hierarchy copies needs its check and its take made under
+    one lock, so that analyses running at once each get a copy.
 - **What the fixes change.** Fixes (a) and (b) change 4,494 of 4,513 FDRs over the site's
   three example inputs, and 25 pathways cross FDR 0.05. Fix (c) changes 410 of 924
   p-values for the demo input with interactors on; 88 cross 0.05.
@@ -61,13 +60,21 @@ What the trials found, measured on 23 Dec 2026 against release 99's data on one 
   `p.adjust` to 4.7e-14 and 2.6e-16 relative. A Node build and a JVM build that compute
   the tail directly each land within 2.5e-13 of golden. The two agree bit for bit on only
   half the values.
-- **Design matters more than language.** A whole analysis costs most of its time copying
-  the pathway hierarchy (606 ms median per copy). Per-analysis counter arrays instead of
-  a copy made the same JVM about 11 times faster alone and 16 times at 8 at once.
-  - Node's trial, on a flat 64 MiB file (human only, no interactors), loaded in 0.4 s and
-    held 279 MiB after load. Java holds 2.66 GiB after an 11.4 s load and peaks at 3.5 GiB.
-  - Node's trial is not the whole service: it did not build the stored result that the
-    token operations read.
+- **Design matters more than language.** A whole analysis spends much of its time
+  copying the pathway hierarchy (606 ms median per copy), and building the stored result
+  takes another 276–329 ms of a tissue analysis.
+  - Per-analysis counter arrays instead of a copy took the same JVM's tissue analysis from
+    1,303 ms to 228 ms alone, and from 6,791 ms to 593 ms at 8 at once.
+  - Adding entity rows computed once and a compiled pattern brought it to 115 ms alone
+    and 360 ms at 8 at once: about 11 times faster alone, and about 16 times the
+    throughput at 8 at once.
+  - These lean paths, like Node's trial, did not build the stored result.
+- **Memory follows the data design.** Node's trial, on a flat 64 MiB file (human only, no
+  interactors), loaded in 0.4 s and held 279 MiB after load. Java holds 2,664 MiB
+  (2.60 GiB) after an 11.4 s load and peaks at 3,522 MiB (3.44 GiB).
+- **Java reuses results.** An identical input (the same text, projection and interactors
+  setting) gets the earlier token back without a new analysis, and so does a repeated
+  species comparison. Benchmarks must tell cached answers from computed ones.
 
 ## User Scenarios & Testing _(mandatory)_
 
@@ -220,11 +227,17 @@ with the method that measured it, and the decision is recorded with its date.
   c). Golden is computed from the same definition.
 - **An empty or all-not-found submission.** Answered as Java answers it, the same status
   and body shape, compared exactly.
-- **A URL submission to a private address or a huge file.** It is refused before any
-  fetch, as content-node refuses outside fetches, or cut off at a size limit. This is a
-  declared difference if Java fetches it.
-- **A token from before the release.** Results do not outlive a release. Either service
-  answers 410 for one it no longer holds, as the content service does today.
+- **A URL submission.** Both services fetch only over http and https, only from public
+  addresses, up to a size limit and a time limit. A test-only setting lets the harness's
+  loopback fixture server through; it is empty by default. A host that answers 4xx makes
+  the submission a 400 (the caller's address is wrong); one that fails or answers 5xx is
+  a 502; one that does not answer in time is a 504.
+- **A token whose result is gone.** A token whose date is within the last 7 days, but
+  whose result is no longer held, is 410. Older, or never minted, it is 404. Only a token
+  that cannot be decoded is 400. Results are held in a folder bounded in size, the oldest
+  used going first.
+- **The same input twice.** Both services give back the earlier token for an identical
+  input, as Java does today, while the result is still held.
 - **A token minted by the other implementation** (on the candidate slot, where both run).
   Each reads only its own; the harness never crosses them; the other's token is 404.
 - **The data file and the service disagree** (another release, another format version, a
@@ -232,8 +245,10 @@ with the method that measured it, and the decision is recorded with its date.
   mismatched data.
 - **Many analyses at once.** The gateway's limits stay in front of both: 4 analyses at a
   time, a queue of 40, 8 per client. Past them a client gets a 503 with `Retry-After`.
-- **ReactomeGSA.** Its four operations are replayed from recorded requests. A real
-  ReactomeGSA analysis is never run.
+- **ReactomeGSA.** It calls four operations: `POST /identifiers/projection`,
+  `POST /mapping/projection`, `GET /download/{token}/result.json` and
+  `POST /import/form`. The corpus has synthetic requests of the same shape, made from
+  synthetic data, not recorded from real use. A real ReactomeGSA analysis is never run.
 
 ## Requirements _(mandatory)_
 
@@ -290,6 +305,13 @@ with the method that measured it, and the decision is recorded with its date.
   the two are compared on equal terms.
 - **FR-015**: Production MUST keep today's Java analysis until Release100. The fixed
   version runs only on beta's candidate slot and the release candidate until then.
+- **FR-016**: The fixed Java's builds (the service, the data builder and biomodels-mapper)
+  MUST be made from source at pinned, merged commits of analysis-core and its
+  dependencies, as spec 010 builds today's. They do not wait on a published release of
+  analysis-core.
+- **FR-017**: The fixed analysis-core MUST read an `analysis.bin` written by today's
+  (`74e3ffe`) and write the same bytes for it, so the builder, the service and
+  biomodels-mapper can be moved in any order.
 
 **The Node service (Story 3)**
 
@@ -302,7 +324,9 @@ with the method that measured it, and the decision is recorded with its date.
   write it, as a containerised release step after `analysis.bin`.
 - **FR-022**: The Node service MUST store each result under a token in the format
   analysis-core's tokenizer reads, so the node content service, pdf-export and the render
-  service read it as they read Java's.
+  service read it as they read Java's. It MUST give back the earlier token for an
+  identical input, as Java does, and MUST bound its results folder by size, oldest used
+  first.
 - **FR-023**: Every JSON answer the site reads MUST be a type in `projects/contract`. The
   service MUST write through those types.
 - **FR-024**: A caller's wrong input MUST be a 4xx: 400 for a malformed request or token,
@@ -312,8 +336,8 @@ with the method that measured it, and the decision is recorded with its date.
   is for the service's own fault.
 - **FR-026**: Every difference from Java MUST be a row in
   `documentation/declared-differences.md` before the route is used on beta: numbers to
-  about 1e-13 not bit for bit, JSON number text, the `llp` rule, tie order, token errors,
-  URL fetching limits.
+  about 1e-13 not bit for bit, the `llp` rule, tie order, and the URL fetch limits. JSON
+  number text is not a difference: the Node service writes Java's notation.
 - **FR-027**: The Node service MUST sit behind the analysis gateway, which keeps its
   limits.
 - **FR-028**: The Node service MUST report on `/health` the release, the data file's
@@ -322,14 +346,16 @@ with the method that measured it, and the decision is recorded with its date.
 **The comparison (Story 4)**
 
 - **FR-030**: Both services MUST run on beta's candidate slot on the same release's data.
-  Each sits behind its own gateway instance, with the same limits.
+  Each sits behind its own gateway instance, with the same limits. The slot is its own
+  compose project from a `v100` checkout of its own; beta itself stays on `main`.
 - **FR-031**: The comparison criteria, their instruments and the cutoff dates MUST be
   fixed in research.md and agreed by the owner before any comparison is measured.
 - **FR-032**: The write-up MUST give, for both services:
   - correctness against golden;
   - memory (after load, and the peak under load);
   - load time;
-  - latency p50 and p95, alone and at 4 and 8 at once, through HTTP;
+  - latency p50 and p95, alone and at 4 and 8 at once, through HTTP, for analyses
+    (computed, not given back from a stored result) and for token reads and downloads;
   - operational fit;
   - code and test size;
   - effort.
@@ -337,6 +363,9 @@ with the method that measured it, and the decision is recorded with its date.
   cutoff date (research R10), Release100 MUST ship the fixed Java.
 - **FR-034**: The decision MUST say what happens to biomodels-mapper and to the data
   builder (research R8), and whether the loser is retired or kept as a fallback.
+- **FR-035**: Release100's deployment MUST carry the chosen service: its image, built from
+  `v100` and published without merging `v100` into `main` early, its data file, and a
+  rollback to today's Java.
 
 ### Key Entities
 
@@ -363,7 +392,8 @@ with the method that measured it, and the decision is recorded with its date.
   answer.
 - **SC-002**: The #1492 fixes' effect is published as counts: FDRs changed, and crossings
   of 0.05 in each direction, over the corpus.
-- **SC-003**: The fixed Java runs 8 analyses at once for 100 rounds without one failing.
+- **SC-003**: The fixed Java runs 8 analyses at once for 100 rounds without one failing,
+  each a distinct input, so every one is computed.
 - **SC-004**: By the cutoff, the Node service either passes the harness on all 39
   operations (the report through pdf-export) or is recorded as not at parity.
 - **SC-005**: The write-up gives every criterion for both services from the same data and
@@ -391,8 +421,9 @@ with the method that measured it, and the decision is recorded with its date.
   separate decision (research R8).
 - The data builder (analysis-core reading the graph through graph-core) stays on the JVM
   for Release100 in either outcome. A TypeScript builder is out of scope.
-- Results do not outlive a release, so the stored-result format can change at Release100
-  without migrating tokens.
+- Release100 starts each service with an empty results folder, so the stored-result
+  format can change at Release100 without migrating tokens. Tokens minted before it are
+  answered 410 or 404 by the rules above.
 - Kotlin is out of scope for now. The Kotlin trial's findings are evidence about design,
   not a candidate.
 - analysis-core's pull requests need one approving review on its main branch. A person

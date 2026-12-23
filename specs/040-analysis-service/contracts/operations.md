@@ -55,7 +55,9 @@ as the fixed Java, except for the declared differences. "Task" names the
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at
-  the candidate and checks a report.
+  the candidate and checks a report. The gateway makes a report only with the site's
+  human pass, so the candidate's gateways have a candidate-only secret and the harness
+  signs its own pass (contracts/replay-harness.md).
 - **Parameters.** Each operation keeps Java's query parameters and their parsing: `page`,
   `pageSize`, `sortBy`, `order`, `resource`, `pValue`, `includeDisease`, `min`, `max`,
   `importableOnly`, `interactors`, `species`, `speciesId`, and the rest of Java's
@@ -67,6 +69,7 @@ as the fixed Java, except for the declared differences. "Task" names the
 - **Errors.**
   - A caller's wrong input is 4xx (FR-024).
   - Token errors are 400, 404 or 410.
-  - An outside failure (operations 9, 10, 15, 16 and 19) is 502 or 504 (FR-025).
+  - For operations 9, 10, 15, 16 and 19, the host's 4xx is 400 (the caller's address is
+    wrong), its failure or 5xx is 502, and no answer in time is 504 (FR-025).
   - The body is Java's error envelope.
   - Each status that differs from today's Java is a declared difference (T043).

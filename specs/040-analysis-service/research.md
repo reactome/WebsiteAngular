@@ -102,7 +102,9 @@ working files are not in this repository. Host names and paths are left out on p
   `t(j+1) = t(j) · (n−j)/(j+1) · p/(1−p)`. The ratio is taken from its exact double
   value.
 - **FDR.** BH per resource group, one entry per pathway, in exact arithmetic, then
-  rounded.
+  rounded. analysis-core keeps three BH lists (per resource, combined, and combined over
+  importable pathways only; `HierarchiesData`), so golden has all three, and the
+  importable-only FDRs are compared like the others.
 - **The R cross-check.** `golden.ts --check-with-r` runs R in a container with no
   network. The R code is a string inside the TypeScript, so there is no `.R` file under
   `tools/`. It fails when any row differs by more than 1e-12 relative. It runs once per
@@ -117,7 +119,10 @@ working files are not in this repository. Host names and paths are left out on p
   - This derivation is an inference, so it is checked before it is trusted
     (constitution I). The exporter's `dump` mode (R7) prints analysis-core's own n, p and
     k per pathway. The derivation must equal it on every row of the site's examples,
-    with interactors off and on.
+    with interactors off and on, projection off, other species, species comparison and
+    expression data.
+  - The trial's dump gave a wrong n with interactors on. `dump` is fixed for that first,
+    and checked against a hand-counted fixture, before it is used as the reference.
 - **Golden files** are committed per release beside the corpus (`golden/<release>.tsv`),
   so a replay needs no high-precision run.
 
@@ -131,16 +136,17 @@ working files are not in this repository. Host names and paths are left out on p
 
 **Found** (analysis-core at the commit deployed today, `74e3ffe`).
 
-| Defect                      | Where                                                                                                      | Effect measured                                                                                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| (a) BH integer division     | `HierarchiesData`: `pValue * (size / (i + 1))`                                                             | Alone: 395, 1,551 and 2,536 FDRs change (demo, microarray, tissue); 12, 14 and 0 cross 0.05           |
-| (b) one BH entry per route  | The list is built from `HashSet<PathwayNode>`; `PathwayNode` has no `equals`/`hashCode`                    | On top of (a): up to 6.25% relative; 0, 2 and 1 cross                                                 |
-| (c) aggregating counter     | `PathwayNodeData.setAggregatingCounterStatistics` passes `counter.foundEntities` where it computed `found` | Interactors on, demo: 410 of 924 p-values change, 88 cross 0.05; none with interactors off            |
-| (d) `llp` by hash-set order | A pathway on several routes takes the `llp` of whichever route a `HashSet` yields                          | Flips between runs for 2 of 2,903 human pathways                                                      |
-| (e) pool race               | `HierarchiesDataContainer.take()` checks the pool outside its lock                                         | `null` under concurrency: two crashes in one afternoon of benchmarking                                |
-| The tail                    | `MathUtilities`: `1.0 - Binomial(n, p).cdf(k - 1)` with Colt                                               | 209 of 4,513 p-values more than 10% wrong, all below 3.7e-11; no 0.05 crossing                        |
-| The hierarchy copy          | Every analysis clones a `HierarchiesData` (pool of 5, refilled only when idle)                             | 606 ms median per copy; per-analysis arrays: tissue 1.3 s → 0.12 s alone, 6–7 s → 0.36 s at 8 at once |
-| Entity rows                 | `EntityNode` getters copy a set on every call; the UniProt pattern is compiled per lookup                  | Precomputing rows took a third off a lean analysis; the pattern about 6 ms per tissue analysis        |
+| Defect                      | Where                                                                                                                                                        | Effect measured                                                                                                                               |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| (a) BH integer division     | `HierarchiesData`: `pValue * (size / (i + 1))`                                                                                                               | Alone: 395, 1,551 and 2,536 FDRs change (demo, microarray, tissue); 12, 14 and 0 cross 0.05                                                   |
+| (b) one BH entry per route  | The list is built from `HashSet<PathwayNode>`; `PathwayNode` has no `equals`/`hashCode`                                                                      | On top of (a): up to 6.25% relative; 0, 2 and 1 cross                                                                                         |
+| (c) aggregating counter     | `PathwayNodeData.setAggregatingCounterStatistics` passes `counter.foundEntities` where it computed `found`                                                   | Interactors on, demo: 410 of 924 p-values change, 88 cross 0.05; none with interactors off                                                    |
+| (d) `llp` by hash-set order | A pathway on several routes takes the `llp` of whichever route a `HashSet` yields                                                                            | Flips between runs for 2 of 2,903 human pathways                                                                                              |
+| (e) pool locking            | `HierarchiesDataContainer.take()`: the check and the take need one lock                                                                                      | Analyses at once can each get a copy only with the fix                                                                                        |
+| The tail                    | `MathUtilities`: `1.0 - Binomial(n, p).cdf(k - 1)` with Colt                                                                                                 | 209 of 4,513 p-values more than 10% wrong, all below 3.7e-11; no 0.05 crossing                                                                |
+| The hierarchy copy          | Every analysis clones a `HierarchiesData` (pool of 5, refilled only when idle)                                                                               | 606 ms median per copy. Per-analysis arrays alone: tissue 1,303 → 228 ms alone, 6,791 → 593 ms at 8 at once (no stored result)                |
+| Entity rows                 | `EntityNode` getters copy a set on every call; the UniProt pattern is compiled per lookup                                                                    | With the arrays: 228 → 115 ms alone, 593 → 360 ms at 8 at once (the pattern about 6 ms of it); throughput at 8 about 16 times the full path's |
+| Result reuse                | `AnalysisHelper.analyse` gives back the token of an identical input (an MD5 of the input text, with projection and interactors); species comparison likewise | A repeated benchmark input measures a file read, not an analysis                                                                              |
 
 **Chosen.**
 
@@ -153,7 +159,7 @@ working files are not in this repository. Host names and paths are left out on p
   6. the tail;
   7. entity rows and the pattern;
   8. no hierarchy copy;
-  9. a release.
+  9. a release, off the critical path (below).
 - **Why this order.** The small fixes go first, so a late or rejected design pull request
   still leaves a fixed Java. (e) is fixed on its own even though no-copy removes the pool:
   if no-copy does not land, the pool stays and must be safe.
@@ -166,14 +172,30 @@ working files are not in this repository. Host names and paths are left out on p
   sort is stable over a hash-set order today, so any fixed order is an improvement.
 - **analysis-service.** Two pull requests:
   - use the fixed analysis-core;
-  - the error rules: token errors 400, 404 or 410, as content-node answers them; a URL
-    submission's outside failure 502 or 504.
+  - the error and fetch rules. Token errors already follow `TokenUtils.getFromToken`:
+    410 for a missing result whose token is dated within 7 days
+    (`Tokenizer.shouldBeAlive`), 404 otherwise; only a token that cannot be decoded can
+    reach a 500, and becomes a 400. URL submissions get the Node service's fetch limits
+    (http and https only, public addresses, a size limit, a timeout, a test-only
+    allowlist): a host's 4xx is 400, its failure or 5xx 502, no answer in time 504.
 
   With these, both services can be held to one harness.
 
-- **Production keeps today's build** until Release100. The fixed analysis-core is
-  released under a new minor version. Nothing deployed takes it automatically; beta's
-  candidate slot builds it from the merged commits (spec 010 T036's image at new pins).
+- **Production keeps today's build** until Release100.
+- **Builds from source, at pinned commits.** analysis-core's `main` is `3.6.0-SNAPSHOT`
+  on a `-SNAPSHOT` parent and graph-core, so a release of it needs those released first.
+  So the candidate, the data builder and biomodels-mapper are built from source at
+  pinned merged commits, as spec 010 T036 builds today's. A published release follows
+  when its dependencies allow, off the critical path.
+- **The builder is pinned too.** reactome/release-biomodels builds `analysis.bin` from
+  analysis-core's default branch and its `latest` image. Release100's run is pinned to
+  the commit the candidate was measured with.
+- **`analysis.bin` compatibility.** A fixture test in analysis-core: the fixed classes
+  read a file written by `74e3ffe` and write the same bytes for it.
+- **Fixes not merged by 29 Jan 2027.** Agreed at T001. Proposed: the Java candidate is
+  built from the reviewed heads of the pull requests still open (an approving review,
+  checks green), and Release100 ships only what has merged by 24 Feb 2027. If (a) and
+  (b) themselves are not merged by then, Release100 ships today's Java and #1492 waits.
 
 **Rejected.**
 
@@ -243,22 +265,32 @@ working files are not in this repository. Host names and paths are left out on p
     arrays, the found identifiers and the not-found list.
   - Token and download operations read it, then filter, sort and page.
   - The token's format is analysis-core's `Tokenizer`'s, so content-node's
-    `analysis-token.ts` reads both.
-  - Results are cleared at each release.
+    `analysis-token.ts` reads both, and its 7-day rule gives 410 or 404 as Java's does.
+  - An identical input (the same text, projection and interactors setting) gets the
+    earlier token back while its result is held, as Java does.
+  - The results folder is bounded in size, the least recently used going first, as
+    Java's (`LruFolderContentChecker`). Each service starts Release100 with an empty
+    folder.
 - **Text Java writes.**
-  - Numbers: JDK 11's `Double.toString`, through content-node's `javaDouble`.
+  - Numbers: JDK 11's `Double.toString`, through content-node's `javaDouble`. This is
+    required, so number notation is not a declared difference; only the last digits of
+    a value can differ.
   - HashMap order: `JavaHashMap`.
   - Field order: what Jackson writes with `non_null`.
-  - These helpers move out of content-node into a shared module that both images include.
-    The move is checked with `scripts/check-move.mjs`. It goes to `main` (no behaviour
-    changes) and reaches `v100` by merge.
-- **Outside fetches** (`/identifiers/url`, `/mapping/url`, `/import/url`):
+  - These helpers move out of content-node into `tools/java-compat/`, a shared module
+    that both images include and that joins `tools/load.spec.ts`'s `SERVICES`. The move
+    is checked with `scripts/check-move.mjs`. It goes to `main` (no behaviour changes)
+    and reaches `v100` by merge.
+- **Outside fetches** (`/identifiers/url`, `/mapping/url`, `/import/url`), the same in
+  both services:
   - http and https only;
-  - public addresses only;
+  - public addresses only, except hosts named in a test-only allowlist setting, empty
+    by default, which the harness uses for its loopback fixture server;
   - a size limit and a timeout;
-  - failures 502 or 504.
+  - a host's 4xx is 400 (the caller's address is wrong); its failure or 5xx is 502; no
+    answer in time is 504.
 
-  Each limit Java lacks is a declared difference (security).
+  Each rule is a row in the declared differences, described by what it does.
 
 - **Health.** `/health` reports the release, the data file's format version and checksum,
   and readiness. The service refuses to start on a mismatched file.
@@ -287,7 +319,8 @@ working files are not in this repository. Host names and paths are left out on p
 
 - **Where it lives.** `deploy/analysis-export/`, a Maven project and image in this
   repository, beside `deploy/java-library/convert-tokens`, its precedent. It is compiled
-  against the analysis-core release the release uses.
+  against analysis-core built from source at a pinned commit: `74e3ffe` for release
+  99's file, and the commit pinned for Release100's builder after that.
 - **What it writes.** A format described in [contracts/data-file.md](contracts/data-file.md):
   - a magic number and a format version;
   - the release number;
@@ -296,13 +329,15 @@ working files are not in this repository. Host names and paths are left out on p
 - **Its checks.** The multi-route consistency check, and counts against the loaded data.
   The `dump` mode for R3 is in the same tool.
 - **The release step.**
-  - One containerised step after `analysis.bin` is written, in the repository that
-    defines the release's analysis data step. The release pipelines are bash glue around
+  - One containerised step after `analysis.bin` is written, in reactome/release-biomodels,
+    which builds `analysis.bin` today. The release pipelines are bash glue around
     images.
   - The file goes beside `analysis.bin`, and moves with it to each server, as the
     release's other data files do.
   - Until the decision, the step runs at Release100's dry runs and on beta's candidate
     slot. After a Java decision, it is removed.
+  - If the exporter refuses Release100's own data (a check fails), Release100 ships the
+    fixed Java.
 
 **Rejected.**
 
@@ -338,24 +373,34 @@ working files are not in this repository. Host names and paths are left out on p
 
 Both services run in beta's candidate slot:
 
+- its own compose project, from a `v100` checkout of its own; beta itself stays on
+  `main`;
 - the same release's data;
 - the same container memory limit (4 GiB);
 - each behind its own gateway instance, with the same limits;
 - measured alternately in the same window (the trials saw 30–70% swings on a shared
   host);
-- all through HTTP on loopback.
+- all through HTTP on loopback;
+- runtime settings fixed at T001 and unchanged while measuring. Proposed: the JVM as the
+  trials ran it (`-Xmx3g`, G1, JDK 11); Node 24 with 4 workers and default heap limits;
+- each analysis a distinct input, made so by a header line naming the run (the input's
+  MD5 then differs, and the statistics do not; the bench shows it by comparing the
+  answers with and without the line, token and sample name aside). A second request for
+  each input is timed separately, as "given back".
+- the gateway admits 4 analyses at a time, so runs at 8 at once go to each service
+  directly, beside them; runs at 1 and 4 go through the gateway.
 
-| #   | Criterion             | Instrument                                                                                                                                                                              | Gate or information                   |
-| --- | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
-| C1  | Correctness           | The harness against golden on the whole corpus: pass or fail, maximum relative difference, crossings                                                                                    | **Gate**: a service that fails is out |
-| C2  | Parity of operations  | The harness, per operation: passes on all 39 (the report through pdf-export)                                                                                                            | **Gate** for Node by the cutoff (R10) |
-| C3  | Memory                | Container memory (cgroup `memory.current` and `memory.peak`): after load; peak over the load run                                                                                        | Information                           |
-| C4  | Load time             | From container start to `/health` ready, three cold starts, median                                                                                                                      | Information                           |
-| C5  | Latency               | `bench.ts`: the three site examples, plus one species comparison and one expression input; p50 and p95 alone (20 runs) and at 4 and 8 at once (10 each per client); through the gateway | Information                           |
-| C6  | Throughput under load | Analyses completed in 60 s at 8 clients; any 5xx counted                                                                                                                                | Information (any 500 is a finding)    |
-| C7  | Operational fit       | A checklist: health and readiness, image size, release steps needed, restart time, logs, what a release changes, who can maintain it                                                    | Information                           |
-| C8  | Code and tests        | Non-blank, non-comment lines of source and of tests (the Java changes counted as the diff); mutants caught out of those tried                                                           | Information                           |
-| C9  | Effort                | Hours recorded per task, and the pull requests' count and review rounds                                                                                                                 | Information                           |
+| #   | Criterion             | Instrument                                                                                                                                                                                                                                                                   | Gate or information                   |
+| --- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| C1  | Correctness           | The harness against golden on the whole corpus: pass or fail, maximum relative difference, crossings                                                                                                                                                                         | **Gate**: a service that fails is out |
+| C2  | Parity of operations  | The harness, per operation: passes on all 39 (the report through pdf-export)                                                                                                                                                                                                 | **Gate** for Node by the cutoff (R10) |
+| C3  | Memory                | cgroup `memory.stat` (anonymous and file-backed apart) after load and sampled over the load run, and `memory.peak`                                                                                                                                                           | Information                           |
+| C4  | Load time             | From container start to the first successful analysis, three cold starts, median                                                                                                                                                                                             | Information                           |
+| C5  | Latency               | `bench.ts`: the three site examples, one species comparison and one expression input, computed and given back; token reads (filter, page, found/all) and downloads (pathways CSV, `result.json.gz`); p50 and p95 alone (20 runs) and at 4 and 8 at once (10 each per client) | Information                           |
+| C6  | Throughput under load | Analyses completed in 60 s at 8 clients; any 5xx counted                                                                                                                                                                                                                     | Information (any 500 is a finding)    |
+| C7  | Operational fit       | A checklist: health and readiness, image size, release steps needed, restart time, logs, what a release changes, who can maintain it                                                                                                                                         | Information                           |
+| C8  | Code and tests        | Non-blank, non-comment lines of source and of tests, each service counted both as the diff this spec made and as the whole service; mutants caught out of those tried                                                                                                        | Information                           |
+| C9  | Effort                | Hours recorded per task, and the pull requests' count and review rounds                                                                                                                                                                                                      | Information                           |
 
 **The write-up**, `specs/040-analysis-service/decision.md`:
 
@@ -363,21 +408,34 @@ Both services run in beta's candidate slot:
 - what each value would need to change the reading;
 - the evidence's lean, marked as opinion.
 
-The owner decides. Nothing is weighted automatically, beyond the two gates.
+**Thresholds and the default** (proposed; agreed or changed at T001, before
+measuring). The trials already give the order of magnitude, so a threshold can be set
+now:
+
+| Criterion | Node meets it when                                                           |
+| --------- | ---------------------------------------------------------------------------- |
+| C3        | Peak memory no more than the fixed Java's                                    |
+| C4        | Load to first analysis no longer than the fixed Java's                       |
+| C5        | p95 at 8 at once no more than the fixed Java's, for analyses and token reads |
+| C6        | No 5xx other than the gateway's 503                                          |
+
+If both pass the gates, the default outcome is Node when it meets every threshold, and
+the fixed Java otherwise. The owner may decide against the default, with the reason
+recorded. C7–C9 inform that choice; they set no default.
 
 ## R10. Dates and the cutoff
 
 Today is 23 Dec 2026. Release100's pipelines start about late February 2027, and the
 release is about mid-March.
 
-| Date        | What                                                                                                                                   |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| 8 Jan 2027  | The owner agrees R9's criteria and these dates (T001)                                                                                  |
-| 15 Jan 2027 | The harness and golden in the repository                                                                                               |
-| 29 Jan 2027 | The fixed Java merged and released. If the no-copy pull request is not merged by then, the fixed Java without it is the Java candidate |
-| 12 Feb 2027 | **Cutoff.** The Node service passes C1 and C2, or Release100 ships the fixed Java. This needs no decision; it is recorded              |
-| 19 Feb 2027 | The write-up                                                                                                                           |
-| 24 Feb 2027 | The decision recorded and applied on `v100`, before the pipelines start                                                                |
+| Date        | What                                                                                                                                                                                 |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 8 Jan 2027  | The owner agrees R9's criteria and these dates (T001)                                                                                                                                |
+| 15 Jan 2027 | The harness and golden in the repository                                                                                                                                             |
+| 29 Jan 2027 | The fixed Java merged. Anything not merged by then follows the rule agreed at T001 (R4)                                                                                              |
+| 12 Feb 2027 | **Cutoff.** The Node service passes C1 and C2 (on release 99's data, and on Release100's once it exists), or Release100 ships the fixed Java. This needs no decision; it is recorded |
+| 19 Feb 2027 | The write-up                                                                                                                                                                         |
+| 24 Feb 2027 | The decision recorded and applied on `v100`, before the pipelines start                                                                                                              |
 
 **Why 12 Feb.** It leaves a week to measure and write up, and a few days to decide and
 apply the decision on `v100`, before the pipelines. The content service's port, the
@@ -390,22 +448,35 @@ that risk off the release.
 **Chosen.**
 
 - **The candidate slot.** Beta runs the fixed Java and the Node service as two compose
-  services, each with its own gateway instance, on loopback only. There is no public
+  services, each with its own gateway instance, on loopback only. They are a compose
+  project of their own, from a `v100` checkout of their own; beta's site stays on
+  `main`. There is no public
   route before the decision: the harness and the benchmark reach them on the host, and
   today's `/AnalysisService/` on beta is unchanged. If beta's memory is short, today's
   Java on beta is stopped while measuring, not either candidate.
 - **The no-fallback rule** (as content-node): a route is answered by one service, or
   fails visibly. Nothing falls back per request.
+- **The report on the candidate.** The gateway makes a report only for a reader with
+  the site's human pass. The candidate's gateways get a candidate-only secret, and the
+  harness signs its own pass with it.
 - **After the decision**, on `v100`:
   - nginx and the dev proxy send `/AnalysisService/` to the chosen service's gateway, and
     `deploy/nginx/routes.spec.ts` holds it;
   - pdf-export's, content-node's and the render service's address for the analysis
     service is the chosen one.
+- **Images and deployment.** The images workflow publishes from `main` only. `v100`'s
+  images are built and published by commit, without moving any `main` tag and without
+  merging `v100` into `main` early. `deploy/release/deploy-release.sh` gains the chosen
+  service's image, the flat file as release data, and their rollback keys.
+- **Production.** Production's AnalysisService today is not run from this repository's
+  images. The cutover at Release100 starts the chosen service from them, with a rollback
+  to today's Java kept ready.
 - **Fallback.**
   - If Node wins, the fixed Java image stays in compose under a profile, not started.
-    Switching to it is one setting (the gateway's `ANALYSIS_UPSTREAM`) and a restart.
-    Tokens minted by Node are then lost until the next release; this is a declared
-    difference.
+    Switching to it changes four addresses: the gateway's `ANALYSIS_UPSTREAM`,
+    content-node's, pdf-export's and the render service's. A fallback smoke check in the
+    release checks runs one analysis and one report through the fallback. Tokens minted
+    by Node are lost on a switch; this is a declared difference.
   - If Java wins, the Node service is removed from `v100`'s compose and routes. Its code
     stays in history. Deleting it from the tree is the owner's call in the decision.
 - **Callers are unchanged** in either outcome: the site, reactome2py, ReactomeGSA, the

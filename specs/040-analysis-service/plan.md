@@ -11,9 +11,11 @@ There are four pieces, in order.
 1. **A replay harness with golden statistics**, in `tools/analysis-gateway/replay/`. It
    replays one corpus against two base URLs and compares structured answers by stated
    rules (research R1–R3).
-2. **A fixed Java**: nine pull requests to reactome/analysis-core and two to
-   reactome/analysis-service. They fix the five defects, compute the p-value as a direct
-   tail, and remove the per-analysis hierarchy copy (R4, R5).
+2. **A fixed Java**: eight pull requests to reactome/analysis-core, two to
+   reactome/analysis-service, and one each to biomodels-mapper and release-biomodels.
+   They fix the five defects, compute the p-value as a direct tail, and remove the
+   per-analysis hierarchy copy (R4, R5). Everything is built from source at pinned
+   commits, so no published release of analysis-core is on the critical path.
 3. **A Node service**, `tools/analysis-node/`, on `v100`. It is laid out as content-node
    is: one module per family of operations. It reads a flat data file that a JVM exporter
    writes at release time (`deploy/analysis-export/`), runs analyses on a fixed pool of
@@ -46,7 +48,7 @@ There are four pieces, in order.
 - The release's `analysis.bin` (read-only, Java).
 - The flat data file beside it (read-only, Node).
 - Each service's own results folder, written per token, never shared between the two;
-  cleared at each release as today.
+  bounded in size, least recently used first, as Java's is today; empty at Release100.
 
 **Testing**:
 
@@ -65,9 +67,12 @@ test harness.
 **Performance Goals**: no goal is set for either service. The comparison measures both
 (R9). For reference, the trials measured:
 
-- the fixed Java's tissue analysis at 1,320 ms p50 alone and 5,995 ms at 8 at once,
-  copying the hierarchy;
-- a Node slice at 56 ms and 131 ms.
+- the fixed Java's whole path for a tissue analysis (copy, analysis, stored result,
+  answer) at 1,320 ms p50 alone and 5,995 ms at 8 at once;
+- a Node slice at 56 ms and 131 ms, which built no stored result.
+
+The two did different work, so these numbers are not a comparison. The comparison
+measures both whole services doing the same work (R9).
 
 **Constraints**:
 
@@ -164,10 +169,12 @@ tools/analysis-node/                    # Story 3, on v100
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts
 
-tools/java-text/ (or the shared place R6 names)  # Java number and text helpers, moved from content-node
+tools/java-compat/                      # Java number and text helpers, moved from content-node (R6)
 deploy/analysis-export/                 # Maven project + Dockerfile: analysis.bin -> flat file
 deploy/analysis-node/Dockerfile
-deploy/analysis/                        # spec 010 T036's Java image, built at the fixed commits
+deploy/analysis/                        # spec 010 T036's Java image, built from source at commits given as arguments (T005a)
+deploy/release/deploy-release.sh        # the chosen service's image, data file and rollback (T050a)
+.github/workflows/publish-images.yml    # v100 images by commit, no main tag moved (T002a)
 projects/contract/analysis.ts           # every answer of the 39, measured against recorded answers
 documentation/declared-differences.md   # the AnalysisService rows
 docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later the chosen route
@@ -175,6 +182,7 @@ docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later t
 reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail, no copy, entity rows
 reactome/analysis-service (pull requests to main)  # Story 2: fixed core, error rules
 reactome/biomodels-mapper (pull request)           # the fixed analysis-core for Release100
+reactome/release-biomodels (pull requests)         # the builder pinned; the flat file's step
 ```
 
 **Structure Decision**: The harness sits with the gateway, because the gateway is the one
@@ -195,6 +203,7 @@ not wait on analysis-core's reviews.
 | Node service, all operations (Story 3)       | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java |
 | Comparison measured and written up (Story 4) | 19 Feb 2027 | Every criterion has both values                                                   |
 | Decision recorded and applied on `v100`      | 24 Feb 2027 | Before release pipelines start                                                    |
+| Production cutover (T050b)                   | Release100  | Rehearsed on dev, switch and rollback, first                                      |
 
 ## Complexity Tracking
 

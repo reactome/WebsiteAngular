@@ -22,8 +22,10 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 **Rules.**
 
 - No case targets a host other than the services under test and the fixture server.
-- No case is a ReactomeGSA analysis. ReactomeGSA's four operations appear only as
-  recorded requests.
+- No case is a ReactomeGSA analysis. ReactomeGSA's four operations
+  (`POST /identifiers/projection`, `POST /mapping/projection`,
+  `GET /download/{token}/result.json`, `POST /import/form`) appear only as synthetic
+  requests of the same shape, made from synthetic data.
 - A synthetic set is made by `generate.ts` from the release's data, with a fixed seed. The
   set is committed, so a replay never depends on regenerating it.
 - The corpus as a whole covers every operation in [contracts/operations.md](contracts/operations.md).
@@ -33,14 +35,14 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 
 Per analysis case, pathway and resource. Stored in `golden/<release>.tsv`.
 
-| Field                      | Rule                                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `case`, `stId`, `resource` | The key. `resource` is `TOTAL` or a main resource                                   |
-| `n`                        | Sample size, derived as research R3 says, and checked against the exporter's `dump` |
-| `p_hex`                    | The ratio as an exact hexadecimal double                                            |
-| `k`                        | Found count (entities and interactors where interactors are on)                     |
-| `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                      |
-| `note`                     | Empty, or `underflow` when below 1e-300                                             |
+| Field                      | Rule                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `case`, `stId`, `resource` | The key. `resource` is `TOTAL`, `TOTAL-importable` (the importable-only list) or a main resource |
+| `n`                        | Sample size, derived as research R3 says, and checked against the exporter's `dump`              |
+| `p_hex`                    | The ratio as an exact hexadecimal double                                                         |
+| `k`                        | Found count (entities and interactors where interactors are on)                                  |
+| `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                                   |
+| `note`                     | Empty, or `underflow` when below 1e-300                                                          |
 
 **Rules.** FDR is BH over one entry per pathway within each (case, resource) group. The
 R cross-check passes, at 1e-12 relative, before a file is committed.
@@ -94,10 +96,13 @@ One analysis under one token, in each service's own folder.
 | Found                    | Per pathway: submitted identifier → main identifiers (and interactors), reactions                                                   |
 | Not found                | The submitted identifiers not found, in input order                                                                                 |
 
-**Lifecycle.** Written once, when the analysis finishes. Read by the token and download
-operations, and by pdf-export, the render service and content-node through them. Deleted
-at the next release. An unknown token is 404; one from before the release is 410; one
-that cannot be read is 400.
+**Lifecycle.** Written once, when the analysis finishes. An identical input (the same
+text, projection and interactors setting) gets the same token back while the result is
+held. Read by the token and download operations, and by pdf-export, the render service
+and content-node through them. Removed when the results folder passes its size bound,
+least recently used first; each service starts Release100 with an empty folder. A token
+dated within the last 7 days whose result is gone is 410; any other unknown token is
+404; one that cannot be decoded is 400.
 
 ## Decision record
 
