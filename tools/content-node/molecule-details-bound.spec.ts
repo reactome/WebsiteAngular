@@ -5,6 +5,7 @@
 // share of their own, and stop when the client is gone. A stand-in graph
 // holds every query open until the test lets it go.
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { until } from './spec-support.ts';
 import { request as httpRequest, type IncomingMessage, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -60,10 +61,6 @@ function post(accessions: string[]) {
   return { answered, drop: () => sent.destroy() };
 }
 
-const until = async (condition: () => boolean) => {
-  for (let i = 0; i < 200 && !condition(); i += 1) await new Promise((r) => setTimeout(r, 10));
-  expect(condition()).toBe(true);
-};
 const release = () => {
   for (const go of held.splice(0)) go();
 };
@@ -71,7 +68,7 @@ const release = () => {
 describe('the molecule details batch', () => {
   it('runs at most four at once; a fifth is the 503 to try again shortly', async () => {
     const running = [1, 2, 3, 4].map((n) => post([`P0000${n}`]));
-    await until(() => held.length === 4);
+    await until(() => held.length === 4, 'four held');
     const fifth = await post(['P00005']).answered;
     expect(fifth.status).toBe(503);
     expect(fifth.response.headers['retry-after']).toBe('5');
@@ -82,7 +79,7 @@ describe('the molecule details batch', () => {
     // None found for any is Java's 404, and each batch gives its place back.
     for (const { answered } of running) expect((await answered).status).toBe(404);
     const after = post(['P00006']);
-    await until(() => held.length === 1);
+    await until(() => held.length === 1, 'one held');
     release();
     expect((await after.answered).status).toBe(404);
   });
@@ -91,7 +88,7 @@ describe('the molecule details batch', () => {
     asked = 0;
     const { answered, drop } = post(['P1', 'P2', 'P3', 'P4', 'P5']);
     answered.catch(() => {});
-    await until(() => held.length === 1);
+    await until(() => held.length === 1, 'one held');
     drop();
     // The server has seen the close before the first lookup returns.
     const open = () =>
@@ -110,7 +107,7 @@ describe('the molecule details batch', () => {
     // All four places are free again: four run, and a fifth is refused. A
     // dropped batch that kept its place would leave three.
     const four = [1, 2, 3, 4].map((n) => post([`Q0000${n}`]));
-    await until(() => held.length === 4);
+    await until(() => held.length === 4, 'four held');
     expect((await post(['Q00005']).answered).status).toBe(503);
     release();
     for (const { answered: each } of four) expect((await each).status).toBe(404);

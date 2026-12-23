@@ -73,6 +73,11 @@ const TOOLS = new Set([
   'record-decoding',
   'multibyte-samples',
 ]);
+/**
+ * What the specs share (waiting on an event, holding workers): only a spec
+ * may import it, and it may import anything, as a spec may.
+ */
+const SPEC_SUPPORT = 'spec-support';
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
 /**
@@ -82,7 +87,11 @@ const isShared = (name: string) => name in SHARED;
  * close a cycle through whatever imports it.
  */
 const isLeaf = (name: string) =>
-  !isFamily(name) && !isShared(name) && !TOOLS.has(name) && !['registry', 'server'].includes(name);
+  !isFamily(name) &&
+  !isShared(name) &&
+  !TOOLS.has(name) &&
+  name !== SPEC_SUPPORT &&
+  !['registry', 'server'].includes(name);
 
 /**
  * The local modules a source imports -- static, type-only, side-effect,
@@ -112,8 +121,9 @@ function violations(modules: Record<string, string>): string[] {
   for (const [name, source] of Object.entries(modules)) {
     for (const other of importsOf(name, source)) {
       const say = (why: string) => found.push(`${name} imports ${other}: ${why}`);
-      if (TOOLS.has(name)) continue;
-      if (TOOLS.has(other)) say('nothing in the service imports a tool');
+      if (TOOLS.has(name) || name === SPEC_SUPPORT) continue;
+      if (other === SPEC_SUPPORT) say('only a spec imports spec-support');
+      else if (TOOLS.has(other)) say('nothing in the service imports a tool');
       else if (isFamily(name)) {
         if (isFamily(other)) say('a family imports no other family');
         else if (!isShared(other) && !isLeaf(other)) say('a family imports only shared modules');
@@ -230,6 +240,19 @@ const real = Object.fromEntries(
 describe('the content service boundaries', () => {
   it('hold in the service as it is', () => {
     expect(violations(real)).toEqual([]);
+  });
+
+  it('leave spec-support to the specs', () => {
+    expect(
+      violations({
+        'spec-support': "import { workerHolds } from './custom-interactors-worker.ts';",
+        'interactors-custom-endpoints': "import { until } from './spec-support.ts';",
+        graph: "import './spec-support.ts';",
+      })
+    ).toEqual([
+      'interactors-custom-endpoints imports spec-support: only a spec imports spec-support',
+      'graph imports spec-support: only a spec imports spec-support',
+    ]);
   });
 
   it("hold a library in a subdirectory to the leaves' rule, resolving from its own directory", () => {

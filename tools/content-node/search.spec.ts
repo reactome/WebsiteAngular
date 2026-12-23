@@ -7,22 +7,13 @@ import { URLSearchParams } from 'node:url';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
+import { until } from './spec-support.ts';
 import { app } from './server.ts';
 import { collations, facetMapping, suggestionsFrom } from './search-endpoints.ts';
 import { solr, queued } from './solr.ts';
 
 let base: string;
 let server: Server;
-
-/**
- * Until `ready()` holds, checking every 5ms for up to two seconds -- well
- * inside the test's own five, so a condition never met fails here, saying so.
- */
-async function until(ready: () => boolean) {
-  for (let tries = 0; !ready() && tries < 400; tries += 1)
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(ready()).toBe(true);
-}
 
 beforeAll(async () => {
   await new Promise<void>((resolve) => {
@@ -317,7 +308,10 @@ describe('the suggest endpoint, against a stand-in Solr', () => {
       })
     );
     // SLOTS at Solr, sixty-four waiting; the other four are refused at once.
-    await until(() => settled.length === 4 && held.length === SLOTS);
+    await until(
+      () => settled.length === 4 && held.length === SLOTS,
+      'four answers settled and every slot held'
+    );
     expect(settled).toEqual(Array(4).fill([503, '5', 'SERVICE_UNAVAILABLE']));
 
     const release = (response: ServerResponse) => {
@@ -339,7 +333,7 @@ describe('the suggest endpoint, against a stand-in Solr', () => {
       held.push(response);
     };
     const busy = Array.from({ length: SLOTS }, (_, i) => solr('/exists', [['q', `busy${i}`]]));
-    await until(() => held.length === SLOTS);
+    await until(() => held.length === SLOTS, 'every slot held');
     const caller = new AbortController();
     const waiter = solr('/exists', [['q', 'c']], { signal: caller.signal });
     caller.abort();
@@ -349,7 +343,7 @@ describe('the suggest endpoint, against a stand-in Solr', () => {
     expect(arrived).toBe(SLOTS);
     // Every slot is free again: the one given up was not handed a slot.
     const again = Array.from({ length: SLOTS }, (_, i) => solr('/exists', [['q', `again${i}`]]));
-    await until(() => held.length === SLOTS);
+    await until(() => held.length === SLOTS, 'every slot held');
     held.splice(0).forEach((response) => response.end('{"response":{"numFound":0}}'));
     await Promise.all(again);
   });
@@ -363,20 +357,20 @@ describe('the suggest endpoint, against a stand-in Solr', () => {
       held.push(response);
     };
     const busy = Array.from({ length: SLOTS }, (_, i) => solr('/exists', [['q', `busy${i}`]]));
-    await until(() => held.length === SLOTS);
+    await until(() => held.length === SLOTS, 'every slot held');
     const client = new AbortController();
     const asked = fetch(`${base}/ContentService/search/suggest?query=x`, {
       signal: client.signal,
     }).catch(() => 'gone');
-    await until(() => queued() === 1);
+    await until(() => queued() === 1, 'one search queued');
     client.abort();
     expect(await asked).toBe('gone');
-    await until(() => queued() === 0);
+    await until(() => queued() === 0, 'no search queued');
     held.splice(0).forEach((response) => response.end('{"response":{"numFound":0}}'));
     await Promise.all(busy);
     // Anything still owed a slot would be asked now; give it the chance.
     const after = solr('/exists', [['q', 'f']]);
-    await until(() => held.length === 1);
+    await until(() => held.length === 1, 'one held');
     held.splice(0).forEach((response) => response.end('{"response":{"numFound":0}}'));
     await after;
     expect(arrived).toBe(SLOTS + 1);
