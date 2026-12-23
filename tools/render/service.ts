@@ -94,7 +94,7 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
-import { UNLICENSED, drewUnlicensed, licensedFile } from './foamtree.ts';
+import { licensedFile, unlicensed } from './foamtree.ts';
 import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
 import type { Format, RenderOptions } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
@@ -465,8 +465,8 @@ function cacheKey({
  * so the next ask draws it again. Whether it was kept.
  */
 async function keep(key: string, format: string, bytes: Buffer, problems: readonly string[]) {
-  if (drewUnlicensed(problems)) {
-    const why = problems.find((problem) => problem.startsWith(UNLICENSED));
+  const why = unlicensed(problems);
+  if (why) {
     console.error(`not cached: ${key}.${format} -- ${why}`);
     return false;
   }

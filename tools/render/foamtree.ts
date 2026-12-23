@@ -28,9 +28,9 @@ export const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
  */
 export const UNLICENSED = 'unlicensed FoamTree: ';
 
-/** Whether a render's problems say so. */
-export const drewUnlicensed = (problems: readonly string[]): boolean =>
-  problems.some((problem) => problem.startsWith(UNLICENSED));
+/** The problem of a render's that says so, if one does. */
+export const unlicensed = (problems: readonly string[]): string | undefined =>
+  problems.find((problem) => problem.startsWith(UNLICENSED));
 
 /** What of Playwright's `Route` this uses: a route is one, and a test's stand-in can be. */
 export interface FoamTreeRoute {

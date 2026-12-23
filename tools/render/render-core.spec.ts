@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { verdict } from './pages.ts';
-import { UNLICENSED, drewUnlicensed } from './foamtree.ts';
+import { UNLICENSED, unlicensed } from './foamtree.ts';
 import { FORMATS, fitScale, inAppAddress, rasterSize, render, sizeFloor } from './render-core.ts';
 
 // A stand-in page: only what render reaches before the test stops it.
@@ -270,7 +270,7 @@ describe('the licensed FoamTree (spec 038 T040)', () => {
         });
         expect(bytes.length).toBeGreaterThan(0);
         expect(problems).toEqual([`${UNLICENSED}the overview was drawn with the ${said} build`]);
-        expect(drewUnlicensed(problems)).toBe(true);
+        expect(unlicensed(problems)).toBeDefined();
         expect(verdict({ movable, problems })).toBe('failure');
       }
     }));
