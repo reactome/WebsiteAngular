@@ -111,7 +111,7 @@ if (!isFormat(format)) {
 // without a licence: refused, rather than an overview with the logo.
 const foamtree = flag('foamtree', '');
 if (foamtree && !licensedFile(foamtree)) {
-  console.error(`--foamtree: no file at ${foamtree}`);
+  console.error(`--foamtree: no readable file at ${foamtree}`);
   process.exit(2);
 }
 

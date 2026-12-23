@@ -204,7 +204,9 @@ release `/download/current/` means there. `production.conf` includes the same fo
 `production/*.conf` inside reactome.org's server block, after the routes, for the server's
 own locations there (its login chat's path, say; `^~` prefixes, as on the release host).
 `dev.conf` reads only `download-release.map` from it (below), and `production.conf` that
-and `production/`. Empty in this repository and by default;
+and `production/`. The render service reads one thing from the folder, `reacfoam/` (the
+licensed FoamTree, mounted read-only): a file there is readable by its user as well as by
+nginx's. Empty in this repository and by default;
 examples in [`site-local-examples/`](site-local-examples), loaded and run by
 `test-config.sh`; the contract in `specs/032-release-server/contracts/site-local-nginx.md`,
 and how a server uses it in [`deploy/release-server`](../release-server/README.md).

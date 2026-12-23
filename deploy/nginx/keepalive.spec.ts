@@ -24,27 +24,63 @@ const CONFIGS = [
 ];
 
 /**
- * The idle timeout, in seconds, of each backend that names one, as it
- * answers (`Keep-Alive: timeout=`), measured against the running services:
- * node's default for the site, the content service, the render service and
- * MCP, and the analysis gateway's own (tools/analysis-gateway/gateway.ts).
- * The chatbot sends no such header: its 5 s is uvicorn's default
- * (`--timeout-keep-alive`), measured as dev.conf's chatbot upstream says. The
- * pool must let go before it.
+ * The ports of the services behind nginx, as `.env.example` lists them: today's
+ * (beta's, and every single-project host's) and the candidate's. A pool is
+ * checked against the service on the port its `server` names, so moving one
+ * onto another service (dev's `analysis` onto the gateway) is checked against
+ * that service's timeout, whatever the upstream is called.
  */
-const BACKEND_IDLE_S: Record<string, number> = {
-  site: 5,
-  content_node: 5,
-  render: 5,
-  mcp: 5,
-  chatbot: 5,
-};
-/** dev's `analysis` is the gateway in front of the AnalysisService. */
-const GATEWAY_IDLE_S = 15;
+function portsOf(setting: string): number[] {
+  const example = readFileSync(path.join(DIR, '../../.env.example'), 'utf8');
+  const ports = [...example.matchAll(new RegExp(`^# ${setting}=(\\d+)\\b`, 'gm'))].map(
+    ([, port = '']) => Number(port)
+  );
+  if (ports.length === 0) throw new Error(`.env.example lists no ${setting}`);
+  return ports;
+}
+
+/**
+ * The analysis gateway's idle timeout is its own: read from its start, so a
+ * change there is seen here.
+ */
+const GATEWAY_IDLE_S = gatewayIdleSeconds();
+function gatewayIdleSeconds(): number {
+  const gateway = readFileSync(path.join(DIR, '../../tools/analysis-gateway/gateway.ts'), 'utf8');
+  const ms = /^\s*server\.keepAliveTimeout = ([\d_]+);/m.exec(gateway)?.[1];
+  if (ms === undefined) throw new Error('gateway.ts sets no server.keepAliveTimeout');
+  return Number(ms.replaceAll('_', '')) / 1000;
+}
+
+/**
+ * The idle timeout, in seconds, of the backend on each port, as it answers
+ * (`Keep-Alive: timeout=`), measured against the running services: node's
+ * default for the site, the content service, the render service and MCP; the
+ * gateway's own; Tomcat's default keepAliveTimeout, measured at 20.0 s (the
+ * configurations' `content` upstreams say so). The chatbot sends no such
+ * header: its 5 s is uvicorn's default (`--timeout-keep-alive`), measured as
+ * dev.conf's chatbot upstream says. The pool must let go before it.
+ */
+const BACKEND_IDLE_S = new Map<number, number>([
+  ...['SITE_PORT', 'CONTENT_NODE_PORT', 'RENDER_PORT', 'MCP_PORT'].flatMap((setting) =>
+    portsOf(setting).map((port) => [port, 5] as const)
+  ),
+  ...portsOf('ANALYSIS_GATEWAY_PORT').map((port) => [port, GATEWAY_IDLE_S] as const),
+  [8080, 20], // Tomcat: the Java services
+  [8000, 5], // the chatbot
+]);
+/**
+ * The pooled backends with no idle timeout known to be shorter than any pool's,
+ * so any pool timeout is let go first: the DeltaSignal server (it held an idle
+ * socket past 25 s when measured, dev.conf) and the download site. A pool in
+ * front of a port in neither list fails, so a new one is not skipped.
+ */
+const NO_IDLE_TIMEOUT = new Set([8090, 443]);
 
 interface Upstream {
   config: string;
   name: string;
+  /** The port of its (first) `server`. */
+  port: number | undefined;
   keepalive: boolean;
   timeout: number | undefined;
 }
@@ -64,9 +100,11 @@ function upstreams(config: string): Upstream[] {
   return [...text.matchAll(/^\s*upstream\s+(\S+)\s*\{([^}]*)\}/gm)].map(
     ([, name = '', directives = '']) => {
       const timeout = /^\s*keepalive_timeout\s+(\S+);/m.exec(directives)?.[1];
+      const port = /^\s*server\s+\S*:(\d+)[\s;]/m.exec(directives)?.[1];
       return {
         config,
         name,
+        port: port === undefined ? undefined : Number(port),
         keepalive: /^\s*keepalive\s+\d+;/m.test(directives),
         timeout: timeout === undefined ? undefined : seconds(timeout),
       };
@@ -100,14 +138,30 @@ describe("nginx's connection pools", () => {
   it.each(pooled.map((u) => [`${u.config} ${u.name}`, u] as const))(
     '%s lets an idle connection go before its backend does',
     (_, upstream) => {
-      const idle =
-        upstream.config === 'dev.conf' && upstream.name === 'analysis'
-          ? GATEWAY_IDLE_S
-          : BACKEND_IDLE_S[upstream.name];
-      if (idle === undefined) return; // a backend that names no idle timeout of its own
+      expect(upstream.port, 'a pool whose server names no port').toBeDefined();
+      const port = upstream.port ?? 0;
+      const idle = BACKEND_IDLE_S.get(port);
+      if (idle === undefined) {
+        // A backend that names no idle timeout of its own, or one this does not know.
+        expect(
+          NO_IDLE_TIMEOUT,
+          `a pool in front of port ${port}: name its backend above`
+        ).toContain(port);
+        return;
+      }
       expect(upstream.timeout ?? 60).toBeLessThan(idle);
     }
   );
+
+  it("reads the gateway's idle timeout from its code, and each service's ports", () => {
+    expect(GATEWAY_IDLE_S).toBeGreaterThan(0);
+    // dev's `analysis` is the gateway, everywhere else's Tomcat: both checked by port.
+    const analysis = (config: string) =>
+      pooled.find((u) => u.config === config && u.name === 'analysis')?.port ?? 0;
+    expect(BACKEND_IDLE_S.get(analysis('dev.conf'))).toBe(GATEWAY_IDLE_S);
+    expect(BACKEND_IDLE_S.get(analysis('production.conf'))).toBe(20);
+    expect(BACKEND_IDLE_S.get(4201)).toBe(5); // the candidate's site
+  });
 
   it('reads nginx times as nginx does', () => {
     expect([seconds('4s'), seconds('500ms'), seconds('1m'), seconds('10')]).toEqual([

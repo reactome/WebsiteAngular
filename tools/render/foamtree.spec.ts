@@ -2,7 +2,7 @@
 //
 // The licensed FoamTree build for the render page's overview. The file here
 // is a stand-in: the licensed build is never in this repository.
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -10,6 +10,7 @@ import {
   LICENSED_FOAMTREE,
   answerLicensed,
   isLicensedFoamTree,
+  licensedBuild,
   licensedFile,
   type FoamTreeRoute,
 } from './foamtree.ts';
@@ -89,5 +90,35 @@ describe('the file to answer from', () => {
     expect(licensedFile(path.join(root, 'missing.js'))).toBeUndefined();
     expect(licensedFile(path.join(root, 'missing', 'foamtree.js'))).toBeUndefined();
     expect(licensedFile(root)).toBeUndefined();
+  });
+
+  // Root reads any file, so the case cannot be made there.
+  it.skipIf(process.getuid?.() === 0)(
+    'is none when the file is there but this process cannot read it: nginx may, the service not',
+    async () => {
+      const unreadable = path.join(root, 'unreadable.js');
+      await writeFile(unreadable, FAKE);
+      await chmod(unreadable, 0o000);
+      expect(licensedFile(unreadable)).toBeUndefined();
+    }
+  );
+});
+
+describe('the build to draw with', () => {
+  it('is the file and a short digest of its bytes, the same for the same bytes', async () => {
+    const copy = path.join(root, 'copy.js');
+    const other = path.join(root, 'other.js');
+    await writeFile(copy, FAKE);
+    await writeFile(other, 'export class FoamTree { version = 2 }\n');
+    const build = licensedBuild(file);
+    expect(build?.file).toBe(file);
+    expect(build?.digest).toMatch(/^[0-9a-f]{16}$/);
+    expect(licensedBuild(copy)?.digest).toBe(build?.digest);
+    expect(licensedBuild(other)?.digest).not.toBe(build?.digest);
+  });
+
+  it('is none where there is no file to use', () => {
+    expect(licensedBuild(undefined)).toBeUndefined();
+    expect(licensedBuild(path.join(root, 'missing.js'))).toBeUndefined();
   });
 });

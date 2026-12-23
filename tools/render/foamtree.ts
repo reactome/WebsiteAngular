@@ -11,11 +11,13 @@
  * drawn as a reader sees the overview on that server.
  *
  * The file is the server's, never this repository's: it may not be passed on.
- * It is read when asked for and handed to the page, and nothing else here
- * reads, logs or keeps it.
+ * It is read when asked for and handed to the page, and read once at the
+ * start for a digest of its bytes (licensedBuild); nothing else here reads,
+ * logs or keeps it.
  */
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { statSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statSync } from 'node:fs';
 
 /** Where the site asks for the licensed build (LICENSED_FOAMTREE in foamtree-build.ts). */
 export const LICENSED_FOAMTREE = '/reacfoam/foamtree-licensed.js';
@@ -62,15 +64,46 @@ export async function answerLicensed(file: string, route: FoamTreeRoute): Promis
 }
 
 /**
- * The file to answer from: `file` when it names one, and undefined when it is
- * unset or names nothing there. A server without a licence has no file, and
- * draws the public build, as its nginx answers 404; compose names the place
- * on every server, so a file that is not there is not a mistake.
+ * The file to answer from: `file` when it names one this process can read, and
+ * undefined when it is unset, names nothing there or names a file it cannot
+ * read. A server without a licence has no file, and draws the public build, as
+ * its nginx answers 404; compose names the place on every server, so a file
+ * that is not there is not a mistake. One that nginx can read and this service
+ * cannot (it runs as another user) would be answered as a 404 to every ask:
+ * so it counts as none, and the start-up log says the overview is public.
  */
 export function licensedFile(file: string | undefined): string | undefined {
   try {
-    return file && statSync(file, { throwIfNoEntry: false })?.isFile() ? file : undefined;
+    if (!file || !statSync(file, { throwIfNoEntry: false })?.isFile()) return undefined;
+    accessSync(file, constants.R_OK);
+    return file;
   } catch {
-    return undefined; // a folder on the way that cannot be read: nothing there either
+    return undefined; // the file, or a folder on the way, cannot be read: nothing to use
+  }
+}
+
+/** The licensed build the service draws with: its file, and a digest of its bytes. */
+export interface LicensedBuild {
+  file: string;
+  /** The first 16 hex digits of the bytes' SHA-256: in the overview's cache key. */
+  digest: string;
+}
+
+/**
+ * The licensed build `file` names, read once for its digest, or undefined
+ * where licensedFile finds none or the read fails. The digest keys the
+ * overview's figures, so a file replaced by another build (a new FoamTree
+ * version) gives them new keys at the next start, with nothing else to
+ * change; until then, the new bytes are answered (answerLicensed reads the
+ * file each time) under the old key. Only the digest is kept, never the bytes.
+ */
+export function licensedBuild(file: string | undefined): LicensedBuild | undefined {
+  const found = licensedFile(file);
+  if (!found) return undefined;
+  try {
+    const digest = createHash('sha256').update(readFileSync(found)).digest('hex').slice(0, 16);
+    return { file: found, digest };
+  } catch {
+    return undefined; // gone, or unreadable, since it was looked at: none
   }
 }

@@ -114,6 +114,10 @@ services:
       # (tools/render/foamtree.ts). A server without reacfoam/ gets it made
       # empty by Docker, which changes nothing: nginx includes only its .conf files.
       - RENDER_FOAMTREE=/reacfoam/foamtree.js
+      # The cache key (tools/render/service.ts), from .env: unset or empty, the
+      # code's own. Set, it replaces that key, to draw every figure again; a
+      # new licensed FoamTree needs no new key (its digest keys the overviews).
+      - RENDER_CACHE_KEY=${RENDER_CACHE_KEY:-}
     volumes:
       - render-cache:/cache
       - ${RENDER_FILES_DIR:-./deploy/render-service/no-files}:/files:ro

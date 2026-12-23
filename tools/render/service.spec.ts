@@ -342,6 +342,23 @@ describe('a service with the licensed FoamTree (spec 038 T040)', () => {
     expect(licensed(figure)).toBe(cacheKey(figure));
   });
 
+  it('gives the overviews of another licensed build keys of their own, and the same build the same', async () => {
+    // A file replaced by a new FoamTree version: its overviews are drawn again
+    // after the restart, with nothing else to change.
+    const other = path.join(root, 'other.js');
+    const copy = path.join(root, 'copy.js');
+    await writeFile(other, 'export class FoamTree { version = 2 }\n');
+    await writeFile(copy, 'export class FoamTree {}\n');
+    const first = (await serviceWith(path.join(root, 'foamtree.js'))).cacheKey;
+    const second = (await serviceWith(other)).cacheKey;
+    const same = (await serviceWith(copy)).cacheKey;
+    expect(second(overview)).not.toBe(first(overview));
+    expect(same(overview)).toBe(first(overview));
+    // Diagrams and illustrations draw no FoamTree: their keys stay.
+    expect(second(figure)).toBe(first(figure));
+    expect(second(figure)).toBe(cacheKey(figure));
+  });
+
   it('leaves the overview where it was when the file is not there', async () => {
     const none = (await serviceWith(path.join(root, 'missing.js'))).cacheKey;
     expect(none(overview)).toBe(cacheKey(overview));

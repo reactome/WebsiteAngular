@@ -27,7 +27,10 @@ number, 503), which read nothing else from the folder (T037) but `logs/` and, in
 And one file is not configuration at all: `reacfoam/foamtree.js`, the licensed FoamTree
 build, which every configuration serves at `/reacfoam/foamtree-licensed.js` where a server
 has one, and answers 404 for where it has not (specs/038 T039; how to install it is in
-`deploy/nginx/site-local-examples/README.md`).
+`deploy/nginx/site-local-examples/README.md`). nginx is not its only reader: compose mounts
+the folder's `reacfoam/` alone, read-only, into the render service, which draws the
+overview's figures with the same file (specs/038 T040). So the file is readable by nginx's
+workers (uid 33) and by the render image's `node` user both.
 
 `logs/*.conf` names the server's log files, in the formats the old web server wrote
 (`combined_format`, `minimal_ip_log`, and `$apache_guest_ip_log` to choose the guest chats'
