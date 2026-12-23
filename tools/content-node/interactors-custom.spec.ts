@@ -31,11 +31,13 @@ import {
   workersNow,
 } from './custom-interactors-worker.ts';
 import { CUSTOM } from './custom-interactors-pairs.ts';
-import { detailsJson, detailsOf } from './psicquic-answer.ts';
+import { detailsJson, detailsOf, entityJson } from './psicquic-answer.ts';
 import { clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
 import { readMitab } from './psicquic-mitab.ts';
 import type * as Mitab from './psicquic-mitab.ts';
+import type * as Cluster from './psicquic-cluster.ts';
+import type * as Answer from './psicquic-answer.ts';
 import { parseUpload } from './custom-interactors-parse.ts';
 import { storeUpload } from './custom-interactors-store.ts';
 import { forgetIndex } from './psicquic-cache.ts';
@@ -67,10 +69,23 @@ vi.mock('./user-address-fetch.ts', async (importOriginal) => {
 });
 const realFetch = (await vi.importActual<typeof AddressFetch>('./user-address-fetch.ts'))
   .fetchUserAddress;
-// Counted, to show a custom service's answer is never read on the service's thread.
+// Counted, to show a custom service's answer is never read, clustered, scored
+// or written on the service's thread.
 vi.mock('./psicquic-mitab.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof Mitab>();
   return { ...actual, readMitab: vi.fn(actual.readMitab) };
+});
+vi.mock('./psicquic-cluster.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Cluster>();
+  return { ...actual, clusterInteractions: vi.fn(actual.clusterInteractions) };
+});
+vi.mock('./psicquic-answer.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Answer>();
+  return {
+    ...actual,
+    detailsOf: vi.fn(actual.detailsOf),
+    entityJson: vi.fn(actual.entityJson),
+  };
 });
 
 const FIXTURES = new URL('fixtures/', import.meta.url);
@@ -1187,10 +1202,16 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       ['PSI-703', crafted()],
     ] as const) {
       // 6 MB took 1.5 s on this thread; the crafted line of 6,000 publications, 0.47 s:
-      // none of it is read here.
-      vi.mocked(readMitab).mockClear();
+      // none of it is read, clustered, scored or written here.
+      const offThread = [
+        vi.mocked(readMitab),
+        vi.mocked(clusterInteractions),
+        vi.mocked(detailsOf),
+        vi.mocked(entityJson),
+      ];
+      for (const counted of offThread) counted.mockClear();
       const read = await ask(token, 'P04637');
-      expect(vi.mocked(readMitab), token).not.toHaveBeenCalled();
+      for (const counted of offThread) expect(counted, token).not.toHaveBeenCalled();
       // As the service's thread wrote it before (detailsJson), byte for byte.
       const details = detailsOf(
         'P04637',

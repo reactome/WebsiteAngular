@@ -32,7 +32,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumesProblem } from './body.ts';
-import { psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
+import { StoreRefusal, psicquicRegistration, uploadToken } from './custom-interactors-store.ts';
 import {
   TOKEN_APART,
   handedOver,
@@ -764,6 +764,35 @@ describe('an upload parsed on a worker', () => {
     expect((await post('tuple/content?name=c', pairs(20_000))).status).toBe(503);
     running.release();
     expect([(await first).status, (await second).status]).toEqual([200, 200]);
+  });
+
+  it('is its own 503 when too many wait, past the endpoint’s count', async () => {
+    // The endpoint refuses first (interactors-custom-endpoints, admitUpload):
+    // here the uploads come to the workers without it, as they would were its
+    // count of those under way ever to fall behind.
+    workerLimits.workers = 1;
+    workerLimits.waiting = 1;
+    const upload = (name: string) =>
+      storeUploadApart({ name, fileName: null, content: pairs(100) }).then(
+        () => 'stored',
+        (failure: unknown) => failure
+      );
+    workerHolds.at = ['started'];
+    const first = upload('a');
+    const running = await holding.nth();
+    workerHolds.at = [];
+    const second = upload('b');
+    await until(() => workersNow().uploadsWaiting === 1, 'an upload waiting for a worker');
+    let third: unknown;
+    void upload('c').then((settled) => (third = settled));
+    await until(() => third !== undefined, 'the third upload refused');
+    expect(third).toBeInstanceOf(StoreRefusal);
+    expect(third).toMatchObject({
+      status: 503,
+      message: 'Too many uploads are being read; try again shortly',
+    });
+    running.release();
+    expect([await first, await second]).toEqual(['stored', 'stored']);
   });
 });
 
