@@ -1,0 +1,83 @@
+# Quickstart: The AnalysisService, decided by measurement
+
+How to check each story once it is built. Commands assume the repository root and
+Node 24 on `PATH`. Servers are named by role, never by host.
+
+## Story 1: the harness
+
+```bash
+# Unit specs: each rule seen failing with the rule removed
+npx vitest run tools/analysis-gateway/replay
+
+# Golden for a release, cross-checked with R (no network)
+node tools/analysis-gateway/replay/golden.ts --from out/report.json --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
+
+# Today's Java against itself on the same data: passes, with tie order and llp reported as information
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --out out/self
+```
+
+**Expected.**
+
+- The self run exits 0.
+- The same run with `--golden` exits 1: today's FDRs (#1492) and Colt's small p-values
+  fail. The report counts both, and that is the #1492 effect (SC-002).
+
+## Story 2: the fixed Java
+
+In reactome/analysis-core, each fix's pull request:
+
+```bash
+mvn -q test    # the fix's test passes
+git stash push -- src/main && mvn -q test && git stash pop   # ...and fails without the fix (recorded in the pull request)
+```
+
+In this repository, on beta's candidate slot, with the fixed image (`deploy/analysis`):
+
+```bash
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<fixed-java> --b http://127.0.0.1:<current-java> \
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --out out/fixed
+```
+
+**Expected.**
+
+- A against golden passes, with no 0.05 crossings.
+- A against B differs only in the declared differences, with their counts.
+- `bench.ts --clients 8 --rounds 100 --distinct` against the fixed Java gives no
+  failure, every input distinct so each is computed (SC-003).
+
+## Story 3: the Node service
+
+```bash
+# The data file for a release (once per release; about a minute; needs about 3 GiB)
+docker run --rm --network none -v <release data, read-only>:/in:ro -v <out>:/out <analysis-export image> flat /in/analysis_v<release>.bin /out/
+
+# The service, behind its own gateway on the candidate slot
+docker compose -p analysis-candidate --profile analysis-candidate up -d analysis-node analysis-node-gateway   # its own project, from a v100 checkout
+
+# Parity, every operation
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b http://127.0.0.1:<fixed-java> \
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --out out/node
+```
+
+**Expected.**
+
+- `/health` is ready, with the release and the data file's checksum.
+- The replay exits 0, with every operation's cases compared (the coverage test fails on
+  any operation without a case).
+- A report through pdf-export for a Node token is made.
+
+## Story 4: the comparison
+
+```bash
+node tools/analysis-gateway/replay/bench.ts --target http://127.0.0.1:<gateway> --container <name> \
+  --inputs demo,microarray,tissue,species-comparison,expression --clients 1,4,8 --out out/bench-<service>
+```
+
+Run each service in turn, alternating, in the same window, three times each.
+
+**Expected.**
+
+- Every criterion C1–C9 in `decision.md` has two values and names its instrument.
+- The owner's decision is recorded with its date (T049).
+- If the Node service did not pass by 12 Feb 2027, that is recorded and the fixed Java
+  is applied on `v100` (T050).

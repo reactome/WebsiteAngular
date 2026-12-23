@@ -1,0 +1,115 @@
+# Data model: The AnalysisService, decided by measurement
+
+The entities of [spec.md](spec.md), with their fields and rules. The flat data file's byte
+layout is in [contracts/data-file.md](contracts/data-file.md). The harness's file formats
+are in [contracts/replay-harness.md](contracts/replay-harness.md).
+
+## Corpus case
+
+One request, or one submission and its follow-ups. It is stored as JSON in
+`tools/analysis-gateway/replay/corpus/`.
+
+| Field       | Rule                                                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | Unique, stable, kebab-case (`demo-projection-interactors`)                                                                                          |
+| `family`    | One of `identifiers`, `identifier`, `mapping`, `import`, `species`, `token`, `download`, `database`, `report`                                       |
+| `submit`    | Method, path with query, headers, and the body as `bodyFile` (a corpus input) or inline text                                                        |
+| `followUps` | Requests whose paths contain `{token}`, filled with each side's own token. Every token and download operation appears in at least one case          |
+| `expect`    | Status, content type, and optionally `error: true`                                                                                                  |
+| `exercises` | Tags: `projection`, `interactors`, `expression`, `species-comparison`, `filter:<name>`, `format:<name>`, `isoform`, `multi-route`, `empty`, `error` |
+| `species`   | For synthetic sets: the species they were drawn from                                                                                                |
+
+**Rules.**
+
+- No case targets a host other than the services under test and the fixture server.
+- No case is a ReactomeGSA analysis. ReactomeGSA's four operations
+  (`POST /identifiers/projection`, `POST /mapping/projection`,
+  `GET /download/{token}/result.json`, `POST /import/form`) appear only as synthetic
+  requests of the same shape, made from synthetic data.
+- A synthetic set is made by `generate.ts` from the release's data, with a fixed seed. The
+  set is committed, so a replay never depends on regenerating it.
+- The corpus as a whole covers every operation in [contracts/operations.md](contracts/operations.md).
+  A test fails when any operation has no case.
+
+## Golden row
+
+Per analysis case, pathway and resource. Stored in `golden/<release>.tsv`.
+
+| Field                      | Rule                                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------ |
+| `case`, `stId`, `resource` | The key. `resource` is `TOTAL`, `TOTAL-importable` (the importable-only list) or a main resource |
+| `n`                        | Sample size, derived as research R3 says, and checked against the exporter's `dump`              |
+| `p_hex`                    | The ratio as an exact hexadecimal double                                                         |
+| `k`                        | Found count (entities and interactors where interactors are on)                                  |
+| `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                                   |
+| `note`                     | Empty, or `underflow` when below 1e-300                                                          |
+
+**Rules.** FDR is BH over one entry per pathway within each (case, resource) group. The
+R cross-check passes, at 1e-12 relative, before a file is committed.
+
+## Comparison report
+
+One per run, written as Markdown and JSON.
+
+| Field         | Rule                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `run`         | Date, both base URLs (redacted to names), release, both `/health` answers                                              |
+| `cases[]`     | Per case: verdict (`pass`, `differ`, `error`), each exact field that differs with pathway ids                          |
+| `floats`      | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides |
+| `crossings`   | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                         |
+| `ties`, `llp` | Tie groups whose order differs (information); `llp` against the rule                                                   |
+| `exit`        | 0, 1, 2 or 3, as `parity.ts`                                                                                           |
+
+**Rules.** No answer bodies and no real users' tokens. Identifiers appear only where they
+come from the corpus's own inputs.
+
+## Compact data file
+
+One per release, written by `deploy/analysis-export`, read by the Node service.
+
+| Part         | Content                                                                                                                                                         |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Header       | Magic, format version, release number, analysis-core version that wrote `analysis.bin`, section table, SHA-256 of the sections                                  |
+| Identifiers  | Sorted upper-cased keys (UTF-8), each to its entity nodes; isoform keys kept as Java holds them                                                                 |
+| Entity nodes | Species, main identifier (resource and id), projection to human, and per pathway the reactions                                                                  |
+| Interactors  | Interactor accession keys to the entity nodes they interact with, per interactor resource                                                                       |
+| Pathways     | Per species: stable id, database id, name, flags (`inDisease`, `llp` any route, multi-route), totals and ratios per resource, ancestor closure over every route |
+| Species      | Database id, name, taxonomy, for species comparison and the token's species filters                                                                             |
+| Resources    | Main resources and their order (Java's)                                                                                                                         |
+
+**Rules.**
+
+- Every multi-route pathway's routes carry equal counters. The exporter checks it and
+  refuses to write the file otherwise.
+- The Node service refuses a file whose version it does not know, whose release is not
+  the configured one, or whose checksum fails.
+
+## Stored result
+
+One analysis under one token, in each service's own folder.
+
+| Field                    | Rule                                                                                                                                |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| Token                    | analysis-core's `Tokenizer` format (a name, encoded), readable by content-node's `analysis-token.ts`                                |
+| Summary                  | Type (`OVERREPRESENTATION`, `EXPRESSION`, `SPECIES_COMPARISON`), species, projection, interactors, release, expression column names |
+| Per pathway and resource | Counts, ratios, p-value, FDR, expression averages                                                                                   |
+| Found                    | Per pathway: submitted identifier → main identifiers (and interactors), reactions                                                   |
+| Not found                | The submitted identifiers not found, in input order                                                                                 |
+
+**Lifecycle.** Written once, when the analysis finishes. An identical input (the same
+text, projection and interactors setting) gets the same token back while the result is
+held. Read by the token and download operations, and by pdf-export, the render service
+and content-node through them. Removed when the results folder passes its size bound,
+least recently used first; each service starts Release100 with an empty folder. A token
+dated within the last 7 days whose result is gone is 410; any other unknown token is
+404; one that cannot be decoded is 400.
+
+## Decision record
+
+`specs/040-analysis-service/decision.md`:
+
+- C1–C9 for both services, with each instrument;
+- the cutoff outcome;
+- the owner's decision and its date;
+- what happens to biomodels-mapper, the builder and the losing implementation (research
+  R8, R11).
