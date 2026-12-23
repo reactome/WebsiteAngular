@@ -28,11 +28,15 @@ This compares one pair of saved answers by the same rules. It is used by the uni
 and for one-off checks.
 
 ```text
-node tools/analysis-gateway/replay/golden.ts --from REPORT.json --out golden/<release>.tsv [--check-with-r]
+node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv --out golden/<release>.tsv [--check-with-r]
 ```
 
-This builds golden rows from the (n, p, k) of a replay's answers (research R3).
-`--check-with-r` runs the cross-check in a container with no network.
+This builds golden rows from the (n, p, k) of a replay's answers (research R3). `ROWS.tsv`
+holds the golden row's key and inputs by column name (`case`, `stId`, `resource`, `n`,
+`p_hex`, `k`; [data-model.md](../data-model.md), "Golden row"). `--check-with-r` runs the
+cross-check in a container with no network, and nothing is written unless it passes. The
+exit codes: 0 written; 1 the R check differs; 2 errors (a row without n, p or k, p
+outside [0, 1], k above n, no rows); 3 usage.
 
 ```text
 node tools/analysis-gateway/replay/generate.ts --data FLAT_OR_DUMP --species ID --seed N --size K --out corpus/inputs/
@@ -106,8 +110,9 @@ defects, reintroduced into a build of the fixed Java (T010–T015 each record th
 
 `tools/analysis-gateway/replay` joins `tools/load.spec.ts`'s `SERVICES` as a directory
 of its own, so each script there is loaded under Node. The command-line scripts that do
-their work when loaded (`replay`, `golden`, `generate`, `bench`, `fixture-server`) join
-`RUN_ON_LOAD`. Each is a `knip.json` entry, so the dead-code check reads them.
+their work when loaded (`replay`, `generate`, `bench`, `fixture-server`) join
+`RUN_ON_LOAD`; `compare` and `golden` run only when started (`isEntry`), so they are
+loaded like modules. Each is a `knip.json` entry, so the dead-code check reads them.
 
 ## What it never does
 

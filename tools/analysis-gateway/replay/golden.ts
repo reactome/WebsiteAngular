@@ -1,0 +1,344 @@
+#!/usr/bin/env node
+/**
+ * Golden statistics (spec 040, research R3): the binomial upper tail and the
+ * Benjamini-Hochberg FDR for each (case, pathway, resource), computed from the
+ * n, p and k analysis-core uses, in fixed-point BigInt arithmetic carrying 80
+ * significant digits. They are the one reference the services' p-values and
+ * FDRs are judged against (compare.ts, againstGolden).
+ *
+ * - The p-value is P(X >= k), X ~ Binomial(n, p), for the exact double p.
+ *   Above the mean it is the sum from k upwards; at or below it, one minus the
+ *   sum from k - 1 downwards (the tail is then at least a half, since the
+ *   median is at least floor(np), so nothing cancels).
+ *   The first term is exact; each next term comes from the one before,
+ *   t(j+1) = t(j) * (n - j)/(j + 1) * p/(1 - p).
+ * - The FDR is BH within each (case, resource) group, one entry per pathway:
+ *   per main resource, `TOTAL` (combined) and `TOTAL-importable` (combined over
+ *   importable resources only), analysis-core's three lists
+ *   (`HierarchiesData.setResultStatistics`). A pathway in several places in
+ *   the hierarchy is one entry: #1492 found Java entering it once per route.
+ *
+ * Usage:
+ *   node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]
+ * ROWS.tsv has the golden row's key and inputs by name (`case`, `stId`,
+ * `resource`, `n`, `p_hex`, `k`; data-model.md, "Golden row"); GOLDEN.tsv adds
+ * `pValue`, `fdr` and `note`. `--check-with-r` checks every row with R's
+ * pbinom and p.adjust in a container with no network, and writes nothing
+ * unless it passes. Exit: 0 written; 1 the R check differs; 2 errors; 3 usage.
+ */
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { isEntry } from '../../../scripts/is-entry.mjs';
+import { FLOOR } from './compare.ts';
+
+/** Significant digits every p-value and FDR is carried to (research R3). */
+const DIGITS = 80;
+/** Significant digits written (data-model.md). */
+const PRINTED = 26;
+/** The R check's gate, relative (data-model.md, "Rules"). */
+const R_TOLERANCE = 1e-12;
+/** Pinned, so a check reruns against the same R. */
+export const R_IMAGE = 'rocker/r-ver:4.4.1';
+
+/** A value as `units / 10^scale`. */
+interface Fixed {
+  units: bigint;
+  scale: number;
+}
+
+/** One input row: a pathway's n, p and k in one case and resource. */
+interface Row {
+  case: string;
+  stId: string;
+  resource: string;
+  n: number;
+  pHex: string;
+  k: number;
+}
+
+/** A golden row: an input row and its statistics, as written. */
+interface GoldenRow extends Row {
+  pValue: string;
+  fdr: string;
+  note: '' | 'underflow';
+}
+
+const ONE: Fixed = { units: 1n, scale: 0 };
+const ZERO: Fixed = { units: 0n, scale: 0 };
+/** Guard digits on BH's p * m / rank, so its division adds no error at 80 digits. */
+const GUARD = 20;
+
+const pow10 = (digits: number) => 10n ** BigInt(digits);
+
+/**
+ * A Java `Double.toHexString` (`0x1.fd831c1cdbed1p-11`, `0x0.0p0`) as the exact
+ * fraction `num / 2^shift`. Anything else is refused, decimal text included:
+ * a decimal is not the double Java used, and the tail at the 26th digit
+ * depends on every bit of p.
+ */
+export function parseHexDouble(text: string): { num: bigint; shift: number } {
+  const match = /^0x([0-9a-f]+)(?:\.([0-9a-f]*))?p([+-]?\d+)$/i.exec(text);
+  if (!match) throw new Error(`p_hex ${JSON.stringify(text)} is not a hexadecimal double`);
+  const [, whole = '', fraction = '', power = '0'] = match;
+  const num = BigInt(`0x${whole}${fraction}`);
+  const exponent = Number(power) - 4 * fraction.length;
+  return exponent >= 0 ? { num: num << BigInt(exponent), shift: 0 } : { num, shift: -exponent };
+}
+
+/** n choose k, exactly. */
+function choose(n: number, k: number): bigint {
+  const r = Math.min(k, n - k);
+  let c = 1n;
+  for (let i = 0; i < r; i++) c = (c * BigInt(n - i)) / BigInt(i + 1);
+  return c;
+}
+
+/**
+ * P(X >= k) for X ~ Binomial(n, p), p = num / 2^shift, to 80 significant
+ * digits. Arguments are validated by readRows.
+ */
+export function upperTail(n: number, k: number, p: { num: bigint; shift: number }): Fixed {
+  if (k === 0) return ONE;
+  const den = 1n << BigInt(p.shift);
+  const q = den - p.num;
+  if (p.num === 0n) return ZERO;
+  if (q === 0n) return ONE;
+  const N = BigInt(n);
+  const above = BigInt(k) * den > N * p.num;
+  const first = above ? k : k - 1;
+  // The first term, exactly: C(n, j) p^j q^(n-j) / 2^(shift n).
+  const exact = choose(n, first) * p.num ** BigInt(first) * q ** BigInt(n - first);
+  const bits = p.shift * n;
+  // Above the mean the answer is about this term, however small: scale it to
+  // 80 significant digits. At or below, the answer is at least a half, so
+  // 80 decimal places are 80 significant digits.
+  const below = bits - exact.toString(16).length * 4;
+  const scale = above ? DIGITS + Math.max(0, Math.ceil(below * Math.log10(2))) + 2 : DIGITS + 2;
+  let term = (exact * pow10(scale)) >> BigInt(bits);
+  let sum = term;
+  if (above) {
+    // Past the mode, so the terms only fall; one that is 0 at this scale ends it.
+    for (let j = first; j < n && term > 0n; j++) {
+      term = (term * BigInt(n - j) * p.num) / (BigInt(j + 1) * q);
+      sum += term;
+    }
+    return { units: sum, scale };
+  }
+  for (let j = first; j > 0 && term > 0n; j--) {
+    term = (term * BigInt(j) * q) / (BigInt(n - j + 1) * p.num);
+    sum += term;
+  }
+  return { units: pow10(scale) - sum, scale };
+}
+
+function compareFixed(a: Fixed, b: Fixed): number {
+  const s = Math.max(a.scale, b.scale);
+  const x = a.units * pow10(s - a.scale);
+  const y = b.units * pow10(s - b.scale);
+  return x < y ? -1 : x > y ? 1 : 0;
+}
+
+/** A pathway's p-value in one list, and the FDR BH gives it there. */
+interface Entry {
+  row: Row;
+  pValue: Fixed;
+  fdr: Fixed;
+}
+
+/**
+ * Benjamini-Hochberg over one list, as R's p.adjust(p, "BH"): sorted
+ * ascending, each min(1, min over ranks r >= its own of p(r) * m / r). Tied
+ * values get the same FDR whatever their order.
+ */
+function benjaminiHochberg(list: Entry[]): void {
+  const m = BigInt(list.length);
+  const descending = [...list].sort((a, b) => compareFixed(b.pValue, a.pValue));
+  let running = ONE;
+  descending.forEach((entry, i) => {
+    const rank = BigInt(list.length - i);
+    // m / rank is not a whole number: Java's int division here was #1492's first bug.
+    const candidate = {
+      units: (entry.pValue.units * m * pow10(GUARD)) / rank,
+      scale: entry.pValue.scale + GUARD,
+    };
+    if (compareFixed(candidate, running) < 0) running = candidate;
+    entry.fdr = running;
+  });
+}
+
+/**
+ * A value in Python's `{:.25E}` form, as the trials wrote golden:
+ * `5.5210497924218351820768499E-23`. Rounded half up.
+ */
+export function scientific(value: Fixed, digits = PRINTED): string {
+  if (value.units === 0n) return `0.${'0'.repeat(digits - 1)}E+0`;
+  let text = value.units.toString();
+  let exponent = text.length - 1 - value.scale;
+  if (text.length > digits) {
+    let head = BigInt(text.slice(0, digits));
+    if (text.charCodeAt(digits) >= '5'.charCodeAt(0)) head += 1n;
+    text = head.toString();
+    if (text.length > digits) {
+      text = text.slice(0, digits);
+      exponent += 1;
+    }
+  } else text = text.padEnd(digits, '0');
+  const sign = exponent < 0 ? '-' : '+';
+  return `${text[0]}.${text.slice(1)}E${sign}${Math.abs(exponent)}`;
+}
+
+const COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'] as const;
+
+/**
+ * Input rows by column name. Every row needs every column: a missing n, p or
+ * k would otherwise become a golden value for a question nobody asked. p is in
+ * [0, 1] and k <= n. A pathway given twice in a case and resource (Java's
+ * routes) is one entry if its n, p and k agree, and refused if not.
+ */
+export function readRows(tsv: string): Row[] {
+  const [head = '', ...lines] = tsv.split('\n').filter((line, i) => i === 0 || line !== '');
+  const names = head.replace(/\r$/, '').split('\t');
+  const at = COLUMNS.map((name) => {
+    const index = names.indexOf(name);
+    if (index === -1) throw new Error(`rows have no column ${name}`);
+    return index;
+  });
+  const seen = new Map<string, Row>();
+  lines.forEach((line, i) => {
+    const cells = line.replace(/\r$/, '').split('\t');
+    const [caseId = '', stId = '', resource = '', n = '', pHex = '', k = ''] = at.map(
+      (index) => cells[index] ?? ''
+    );
+    const where = `rows line ${i + 2}`;
+    if (!caseId || !stId || !resource)
+      throw new Error(`${where}: case, stId and resource are needed`);
+    if (!/^\d+$/.test(n) || !/^\d+$/.test(k))
+      throw new Error(`${where}: n and k must be whole numbers`);
+    const p = parseHexDouble(pHex);
+    if (p.num > 1n << BigInt(p.shift)) throw new Error(`${where}: p ${pHex} is outside [0, 1]`);
+    const row: Row = { case: caseId, stId, resource, n: Number(n), pHex, k: Number(k) };
+    if (!Number.isSafeInteger(row.n) || row.k > row.n)
+      throw new Error(`${where}: k (${k}) is more than n (${n})`);
+    const key = `${caseId}\t${stId}\t${resource}`;
+    const before = seen.get(key);
+    if (!before) seen.set(key, row);
+    else if (before.n !== row.n || before.k !== row.k || before.pHex !== row.pHex)
+      throw new Error(`${where}: ${stId} ${resource} given twice with different n, p or k`);
+  });
+  if (seen.size === 0) throw new Error('rows hold no row');
+  return [...seen.values()];
+}
+
+/** Golden rows for the input rows, in their order, each list's FDRs over its own pathways. */
+export function golden(rows: Row[]): GoldenRow[] {
+  const entries: Entry[] = rows.map((row) => ({
+    row,
+    pValue: upperTail(row.n, row.k, parseHexDouble(row.pHex)),
+    fdr: ONE,
+  }));
+  const lists = new Map<string, Entry[]>();
+  for (const entry of entries) {
+    const key = `${entry.row.case}\t${entry.row.resource}`;
+    const list = lists.get(key);
+    if (list) list.push(entry);
+    else lists.set(key, [entry]);
+  }
+  for (const list of lists.values()) benjaminiHochberg(list);
+  return entries.map(({ row, pValue, fdr }) => {
+    const written = scientific(pValue);
+    // Below compare's floor a value is not compared, and reads as 0 once it underflows a double.
+    const note = Number(written) < FLOOR ? 'underflow' : '';
+    return { ...row, pValue: written, fdr: scientific(fdr), note };
+  });
+}
+
+/** The golden file (data-model.md, "Golden row"), as compare.ts's readGolden reads it. */
+export function goldenTsv(rows: GoldenRow[]): string {
+  const head = ['case', 'stId', 'resource', 'n', 'p_hex', 'k', 'pValue', 'fdr', 'note'];
+  const lines = rows.map((r) =>
+    [r.case, r.stId, r.resource, r.n, r.pHex, r.k, r.pValue, r.fdr, r.note].join('\t')
+  );
+  return `${[head.join('\t'), ...lines].join('\n')}\n`;
+}
+
+/**
+ * The cross-check: R's pbinom (TOMS 708, double precision) for each p-value,
+ * and p.adjust(.., "BH") over each (case, resource) group of golden p-values
+ * for each FDR, both within 1e-12 relative; a pair both below 1e-300 is not
+ * compared, as compare.ts does. Golden arrives on stdin.
+ */
+const R_CHECK = `
+g <- read.delim(file("stdin"), colClasses = "character", quote = "", na.strings = character(0))
+p <- as.numeric(g$p_hex); n <- as.numeric(g$n); k <- as.numeric(g$k)
+gp <- as.numeric(g$pValue); gf <- as.numeric(g$fdr)
+rp <- pbinom(k - 1, n, p, lower.tail = FALSE)
+rf <- ave(gp, g$case, g$resource, FUN = function(x) p.adjust(x, "BH"))
+rel <- function(a, b) { m <- pmax(abs(a), abs(b)); ifelse(m < 1e-300, 0, abs(a - b) / m) }
+dp <- rel(rp, gp); df <- rel(rf, gf)
+bad <- which(!(dp <= ${R_TOLERANCE}) | !(df <= ${R_TOLERANCE}))
+cat(sprintf("rows %d; pbinom against pValue: max rel %.3g; p.adjust against fdr: max rel %.3g\\n", nrow(g), max(dp), max(df)))
+for (i in head(bad, 20)) cat(sprintf("DIFFER %s %s %s: pValue %.3g fdr %.3g\\n", g$case[i], g$stId[i], g$resource[i], dp[i], df[i]))
+cat(sprintf("rows over ${R_TOLERANCE}: %d\\n", length(bad)))
+quit(status = if (length(bad) > 0) 1 else 0)
+`;
+
+/** What the R check said: whether every row passed, and its report. */
+interface RCheck {
+  passed: boolean;
+  report: string;
+}
+
+/**
+ * Runs R_CHECK on a golden file in R_IMAGE, with no network and nothing
+ * mounted. R failing to run at all (no docker, no image) is an error, not a
+ * difference.
+ */
+export function checkWithR(goldenText: string): RCheck {
+  const run = spawnSync(
+    'docker',
+    ['run', '--rm', '-i', '--network', 'none', R_IMAGE, 'Rscript', '-e', R_CHECK],
+    { input: goldenText, encoding: 'utf8', maxBuffer: 1 << 24 }
+  );
+  if (run.error) throw run.error;
+  const report = `${run.stdout}${run.stderr}`.trim();
+  if (run.status !== 0 && run.status !== 1)
+    throw new Error(`the R check did not run (exit ${run.status}): ${report}`);
+  return { passed: run.status === 0, report };
+}
+
+// Started directly rather than imported by a test (by its real path).
+if (isEntry(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const usage: () => never = () => {
+    console.error('usage: golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]');
+    process.exit(3);
+  };
+  const withR = args.includes('--check-with-r');
+  const rest = args.filter((a) => a !== '--check-with-r');
+  const option = (name: string) => {
+    const at = rest.indexOf(`--${name}`);
+    return at === -1 ? undefined : rest[at + 1];
+  };
+  const from = option('from');
+  const out = option('out');
+  if (!from || !out || rest.length !== 4) usage();
+  try {
+    const rows = golden(readRows(readFileSync(from, 'utf8')));
+    const text = goldenTsv(rows);
+    if (withR) {
+      const check = checkWithR(text);
+      console.log(check.report);
+      if (!check.passed) {
+        console.error(`golden.ts: the R check differs; ${out} not written`);
+        process.exit(1);
+      }
+    }
+    writeFileSync(out, text);
+    const lists = new Set(rows.map((r) => `${r.case} ${r.resource}`));
+    const underflows = rows.filter((r) => r.note === 'underflow').length;
+    console.log(`${rows.length} rows in ${lists.size} lists (${underflows} underflow) -> ${out}`);
+  } catch (error) {
+    console.error(`golden.ts: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  }
+}
