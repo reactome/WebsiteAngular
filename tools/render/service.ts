@@ -48,6 +48,9 @@
  *                       0.5; no limit, no rule (pages.ts, memoryVerdict)
  *   RENDER_OUTSIDE      `allow`: the page's requests to other hosts go to them;
  *                       unset, answered here (outside.ts, spec 018 T018)
+ *   RENDER_FOAMTREE     the server's licensed FoamTree build (foamtree.ts), read
+ *                       if it is there when the service starts; unset or not
+ *                       there, the overview is drawn with the public build
  *
  * An icon's PNG, drawn from the release's SVG (icon.ts):
  *   curl -o icon.png 'http://127.0.0.1:4310/render/icon/R-ICO-012449.png?height=512'
@@ -91,8 +94,9 @@ import { FORMATS, isFormat, render } from './render-core.ts';
 import { Pages, atMostEvery, buildIn, memoryShare, verdict } from './pages.ts';
 import { CacheTotal } from './cache-total.ts';
 import { Outside } from './outside.ts';
+import { licensedFile, unlicensed } from './foamtree.ts';
 import { IconPngs, iconRequest, limiter, rasterise, releaseSvg, releaseVersion } from './icon.ts';
-import type { Format } from './render-core.ts';
+import type { Format, RenderOptions } from './render-core.ts';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
 
 const PORT = Number(process.env['RENDER_PORT'] || 4310);
@@ -149,6 +153,11 @@ const REUSE = process.env['RENDER_REUSE'] !== 'off';
 // The page's requests to other hosts answered here (outside.ts, spec 018 T018),
 // unless `allow`: then they go to their hosts, as a browser's do.
 const OUTSIDE = process.env['RENDER_OUTSIDE'] === 'allow' ? undefined : new Outside(BASE);
+// The server's licensed FoamTree build, when it has one (foamtree.ts). Looked
+// for once, at the start: it keys the overview's figures, so one that appears
+// later is used from the next start.
+const FOAMTREE_SETTING = process.env['RENDER_FOAMTREE'] || undefined;
+const FOAMTREE = licensedFile(FOAMTREE_SETTING);
 // Figures a held page draws before it is replaced, and the share of the
 // container's memory limit past which pages are closed after their figures
 // rather than held (spec 018 T007 and T015, research R4).
@@ -158,6 +167,14 @@ const REUSE_MEMORY = Number(process.env['RENDER_REUSE_MEMORY'] || 0.5);
 // minutes a page that never becomes ready would otherwise hold a browser for.
 const RENDER_TIMEOUT = Number(process.env['RENDER_TIMEOUT'] || 45_000);
 const MAX_QUEUE = Number(process.env['RENDER_QUEUE'] || 8);
+// What every figure is drawn with, from the settings above.
+const renderSettings = {
+  base: BASE,
+  timeout: RENDER_TIMEOUT,
+  ...(FILES ? { files: FILES } : {}),
+  ...(OUTSIDE ? { outside: OUTSIDE } : {}),
+  ...(FOAMTREE ? { foamtree: FOAMTREE } : {}),
+} satisfies RenderOptions;
 /**
  * How much cache to keep, in bytes.
  *
@@ -433,9 +450,28 @@ function cacheKey({
         // site is not served as one drawn from a release's own files, nor the
         // reverse. Only when set, as above.
         ...(FILES ? ['files'] : []),
+        // An overview drawn with the licensed FoamTree has no logo: one drawn
+        // with the public build is not served for it. Only when set, as above.
+        ...(FOAMTREE && !pathway ? ['foamtree'] : []),
       ])
     )
     .digest('hex');
+}
+
+/**
+ * Keeps a drawn figure in the cache, unless it is an overview drawn with the
+ * public FoamTree where the server has the licensed one (foamtree.ts): that
+ * one is answered, a logo being no reason to fail an export, but never kept,
+ * so the next ask draws it again. Whether it was kept.
+ */
+async function keep(key: string, format: string, bytes: Buffer, problems: readonly string[]) {
+  const why = unlicensed(problems);
+  if (why) {
+    console.error(`not cached: ${key}.${format} -- ${why}`);
+    return false;
+  }
+  await toCache(key, format, bytes);
+  return true;
 }
 
 async function fromCache(key: string, format: string) {
@@ -545,7 +581,7 @@ async function evict() {
 // A request for something already rendering waits for that render instead of
 // starting its own. Without this, a report generator asking several workers for
 // the same pathway pays for it several times.
-const inFlight = new Map<string, Promise<{ bytes: Buffer; cached: boolean }>>();
+const inFlight = new Map<string, Promise<{ bytes: Buffer; cached: boolean; problems: string[] }>>();
 
 /**
  * Whether the id is something the backend knows about.
@@ -590,12 +626,11 @@ async function renderCached(params: RenderParams) {
   const cached = await fromCache(key, params.format);
   if (cached) {
     stats.hits++;
-    return { bytes: cached, cached: true };
+    return { bytes: cached, cached: true, problems: [] };
   }
 
-  if (inFlight.has(key)) {
-    return { ...(await inFlight.get(key)), coalesced: true };
-  }
+  const pending = inFlight.get(key);
+  if (pending) return { ...(await pending), coalesced: true };
 
   const { known, schemaClass } = await describePathway(params.pathway);
   if (!known) {
@@ -618,16 +653,13 @@ async function renderCached(params: RenderParams) {
         const { page } = held;
         const started = Date.now();
         const { bytes, state, problems, movable } = await render(page, {
-          base: BASE,
-          timeout: RENDER_TIMEOUT,
-          ...(FILES ? { files: FILES } : {}),
-          ...(OUTSIDE ? { outside: OUTSIDE } : {}),
+          ...renderSettings,
           ...params,
           ...(nav === undefined ? {} : { nav }),
         });
         // The build a page loaded is the one its first figure reports.
         if (nav === undefined) held.loaded = state.build ?? null;
-        await toCache(key, params.format, bytes);
+        await keep(key, params.format, bytes, problems);
         stats.rendered++;
         const drew = [
           state.view,
@@ -886,10 +918,15 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
   }
 
   try {
-    const { bytes, cached } = await renderCached(params);
+    const { bytes, cached, problems } = await renderCached(params);
     stats.served++;
+    // An overview drawn with the public FoamTree where the server has the
+    // licensed one (keep): answered, but never as the figure its key names. No
+    // validator, so no 304 stands for it later, and kept by no one, the edge
+    // included, so the next ask draws it again.
+    const fellBack = unlicensed(problems) !== undefined;
     res.setHeader('Content-Type', CONTENT_TYPE[format]);
-    res.setHeader('ETag', etag);
+    if (!fellBack) res.setHeader('ETag', etag);
     res.setHeader('X-Render-Cache', cached ? 'hit' : 'miss');
     // Never reused without asking first. Not a performance decision: the
     // expensive part is already cached on disk here, so answering a conditional
@@ -907,7 +944,7 @@ const renderRoute = async (req: Request<{ name: string; ext: string }>, res: Res
     // A pathway's link card is the exception (figureCacheControl): kept at the
     // edge for the release, so a link reader is answered there, not held to
     // `render_rate` or a cold render (spec 038 T020).
-    res.setHeader('Cache-Control', cacheControl);
+    res.setHeader('Cache-Control', fellBack ? 'no-store' : cacheControl);
     // A figure is public and read-only, and anyone can already ask for one
     // through the site -- CORS decides whether a *browser* may read the
     // response, not who may ask. Without it, a deployment served from a
@@ -1019,7 +1056,7 @@ export function isModule(name: string) {
   return /\.(mjs|ts)$/.test(name) && !/\.(spec\.(mjs|ts)|d\.ts)$/.test(name);
 }
 
-export { app, cacheKey };
+export { app, cacheKey, keep, renderSettings };
 
 /**
  * Whether Node was started with this file, whatever it is called: the test
@@ -1054,6 +1091,12 @@ const server = started
       console.log(`render service on http://${HOST}:${PORT}`);
       console.log(`  rendering against ${BASE}`);
       console.log(`  cache ${CACHE} (key ${CACHE_KEY})`);
+      // Said either way, so a server whose overview figures show FoamTree's
+      // logo can tell from its log whether the file was found.
+      if (FOAMTREE) console.log(`  overview drawn with the licensed FoamTree (${FOAMTREE})`);
+      else if (FOAMTREE_SETTING)
+        console.warn(`  no file at RENDER_FOAMTREE (${FOAMTREE_SETTING}): public FoamTree`);
+      else console.log('  overview drawn with the public FoamTree');
       console.log(`  ${CONCURRENCY} concurrent, ${MAX_QUEUE} queued before 503`);
       console.log(
         MAX_CACHE

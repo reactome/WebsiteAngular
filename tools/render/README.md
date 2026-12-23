@@ -269,6 +269,7 @@ curl -s http://127.0.0.1:4310/health
 | `RENDER_REUSE_MAX`    | 200                   | figures a held page draws before it is replaced                                                                            |
 | `RENDER_REUSE_MEMORY` | 0.5                   | share of the memory limit past which a page is closed after its figure, not held; see below                                |
 | `RENDER_OUTSIDE`      | unset                 | `allow` lets the page's requests to other hosts through; unset, the service answers them (see below)                       |
+| `RENDER_FOAMTREE`     | unset                 | the server's licensed FoamTree build, for the overview, used if it is there at the start; see below                        |
 
 **Held pages** (spec 018). Loading the render page is most of a figure's time:
 starting the site's code, not fetching it. By default (`RENDER_REUSE=off` turns
@@ -347,6 +348,41 @@ are never in a figure); anything else is fetched once and kept in memory. A
 refusal would do as well for the figure, but the page logs it as an error and a
 page that logs one is replaced. `/health`'s `outside` counts what was answered
 and what was fetched. `RENDER_OUTSIDE=allow` lets them through, as a browser's.
+
+**The licensed FoamTree** (spec 038 T040). The overview asks the site for
+`/reacfoam/foamtree-licensed.js` and, where that is not FoamTree, draws with
+the public build, which shows FoamTree's logo. On a server that holds a licence,
+nginx serves the licensed build from the server's own folder
+(`deploy/nginx/site-local-examples/README.md`); the render page is opened on the
+site, not through nginx, so it would never find it. With `RENDER_FOAMTREE`
+naming the file (`--foamtree` for the CLI), the service answers that one request
+from it (`tools/render/foamtree.ts`), and the overview's figures (PNG, SVG,
+PowerPoint, the analysis report's) are drawn without the logo, as readers see
+the overview on that server. Compose mounts the `reacfoam/` subfolder of the
+folder nginx reads (`NGINX_SITE_LOCAL`), read-only and nothing else of it, at
+`/reacfoam`, and sets `RENDER_FOAMTREE=/reacfoam/foamtree.js`, so a server needs
+nothing more than that file. On a server whose folder has no `reacfoam/`, Docker
+makes it, empty, which is harmless: nginx includes only the folder's `.conf`
+files, and an empty `reacfoam/` is a server without a licence.
+
+The file is looked for once, when the service starts, and the start's log says
+which build the overview is drawn with. Not there, the request goes to the site
+as before, whose 404 means the public build: a server without a licence names
+the same place and has nothing in it, so that is not a mistake (the CLI, asked
+for a file by name, refuses one that is not there). A file added later is used
+from the next start. With it, an overview's cache key is not the public
+build's, so neither is served for the other; diagrams and illustrations keep
+their keys, as they draw no FoamTree. An overview the page reports drawing with
+the public build (`data-foamtree` on `cr-reacfoam`), because the file has gone
+or is not FoamTree, is answered all the same (a logo is no reason to fail an
+export), but kept by no one: not in the cache, and answered with no `ETag` and
+`Cache-Control: no-store`, so neither a browser nor the edge keeps it, and the
+next ask draws it again. The service logs an
+error saying why, and the page is replaced. A licensed file replaced in place
+(a new FoamTree version, say) does not change the cache key: bump
+`RENDER_CACHE_KEY` to draw the overviews again with it. The file is the server's
+and may not be passed on: it is never in this repository, an image or CI, and
+the tests use a stand-in.
 
 Query parameters: `token`, `scale`, `subpathways=false`, and for GIF `delay`
 (ms per frame) and `maxSize` (longest side). All of them are part of the cache

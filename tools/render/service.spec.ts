@@ -14,7 +14,12 @@
 import { describe, expect, it, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { createServer } from 'node:http';
 import type { Server } from 'node:http';
+import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import type { RenderHealth, RenderRefusal } from '../../projects/contract/render.ts';
+import { UNLICENSED } from './foamtree.ts';
 import {
   app,
   cacheKey,
@@ -251,6 +256,95 @@ describe('the cache key', () => {
     const overview = { ...figure, pathway: '' };
     expect(cacheKey({ ...overview, species: '10090' })).not.toBe(cacheKey(overview));
     expect(cacheKey({ ...overview, species: '' })).toBe(cacheKey(overview));
+  });
+});
+
+describe('a service with the licensed FoamTree (spec 038 T040)', () => {
+  // A service loaded with RENDER_FOAMTREE set (it is read when the module is),
+  // naming a stand-in: the licensed build is never in this repository.
+  const figure = {
+    pathway: 'R-HSA-69620',
+    format: 'png',
+    token: '',
+    scale: 2,
+    subpathways: true,
+    delay: 1000,
+    maxSize: 0,
+    dark: false,
+    select: '',
+    layout: '',
+    highlight: '',
+  };
+  const overview = { ...figure, pathway: '' };
+  let root: string;
+
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(tmpdir(), 'render-service-foamtree-'));
+    await writeFile(path.join(root, 'foamtree.js'), 'export class FoamTree {}\n');
+  });
+  afterAll(() => rm(root, { recursive: true, force: true }));
+
+  /** The service as started with RENDER_FOAMTREE=`file`, and its cache in `cache`. */
+  async function serviceWith(file: string, cache = path.join(root, 'cache')) {
+    const settings = { RENDER_FOAMTREE: file, RENDER_CACHE: cache };
+    const before = Object.fromEntries(
+      Object.keys(settings).map((name) => [name, process.env[name]])
+    );
+    Object.assign(process.env, settings);
+    vi.resetModules();
+    try {
+      return await import('./service.ts');
+    } finally {
+      for (const [name, value] of Object.entries(before)) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
+    }
+  }
+
+  it('answers an overview drawn with the public build but never keeps it, and says why', async () => {
+    const cache = path.join(root, 'kept');
+    const { keep } = await serviceWith(path.join(root, 'foamtree.js'), cache);
+    const said = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const unlicensed = [`${UNLICENSED}the overview was drawn with the public build`];
+      expect(await keep('a', 'png', Buffer.from('logo'), unlicensed)).toBe(false);
+      expect(existsSync(path.join(cache, 'a.png'))).toBe(false);
+      expect(said).toHaveBeenCalledWith(expect.stringContaining('not cached: a.png'));
+      // Any other figure, problems or none, is kept as before.
+      expect(await keep('b', 'png', Buffer.from('fine'), [])).toBe(true);
+      expect(existsSync(path.join(cache, 'b.png'))).toBe(true);
+    } finally {
+      said.mockRestore();
+    }
+  });
+
+  it('draws every figure with the file', async () => {
+    const file = path.join(root, 'foamtree.js');
+    expect((await serviceWith(file)).renderSettings).toMatchObject({ foamtree: file });
+  });
+
+  it('draws with the public build when the file is not there, as before', async () => {
+    const { renderSettings } = await serviceWith(path.join(root, 'missing.js'));
+    expect('foamtree' in renderSettings).toBe(false);
+  });
+
+  it("gives an overview drawn with it a key of its own, never the public build's", async () => {
+    const licensed = (await serviceWith(path.join(root, 'foamtree.js'))).cacheKey;
+    expect(licensed(overview)).not.toBe(cacheKey(overview));
+    expect(licensed({ ...overview, species: '10090' })).not.toBe(
+      cacheKey({ ...overview, species: '10090' })
+    );
+  });
+
+  it('leaves every figure that is not an overview where it was', async () => {
+    const licensed = (await serviceWith(path.join(root, 'foamtree.js'))).cacheKey;
+    expect(licensed(figure)).toBe(cacheKey(figure));
+  });
+
+  it('leaves the overview where it was when the file is not there', async () => {
+    const none = (await serviceWith(path.join(root, 'missing.js'))).cacheKey;
+    expect(none(overview)).toBe(cacheKey(overview));
   });
 });
 

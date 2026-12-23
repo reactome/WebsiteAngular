@@ -366,6 +366,20 @@ public site; 404 for non-pages.
       `routes.spec.ts` per deployment, `test-config.sh` (404 without the file, the
       file with it), and `reacfoam.spec.ts` (e2e; the licensed case runs where
       `FOAMTREE_LICENSED_FILE` names a local copy), each seen failing first. (#1486)
+- [x] T040 [after] The overview the render service draws (its PNG, SVG and
+      PowerPoint figures, and the analysis report's) with the licensed FoamTree too,
+      wherever the site has it: the render page is opened on the site, not through
+      nginx, so T039's path was a 404 there and every rendered overview carried the
+      logo. The service answers the page's ask for `/reacfoam/foamtree-licensed.js`
+      from the file `RENDER_FOAMTREE` names when it is there at the start
+      (`tools/render/foamtree.ts`), and lets it go to the site otherwise, as before;
+      compose mounts only the `reacfoam/` subfolder of the server's nginx folder,
+      read-only, and names `reacfoam/foamtree.js` in it, so a server needs nothing
+      more than T039's file. With the file, an overview's cache key changes, and an
+      overview the page reports drawing with the public build is answered but not
+      cached, logged, and its page replaced. Tests: `foamtree.spec.ts`,
+      `render-core.spec.ts`, `service.spec.ts` (cache key, not cached) and
+      `compose.spec.ts`, each seen failing first. (#1511)
 
 ## Dependencies
 

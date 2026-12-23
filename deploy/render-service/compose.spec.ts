@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
@@ -32,6 +32,25 @@ describe('the render service in compose', () => {
     // unset -- the download site, as before.
     expect(render).toMatch(/^ {6}- RENDER_FILES=\$\{RENDER_FILES_DIR:\+\/files\}$/m);
     expect(service).toMatch(/process\.env\['RENDER_FILES'\] \|\| undefined/);
+  });
+
+  it("reads the licensed FoamTree from the server's nginx folder, its reacfoam/ alone (spec 038 T040)", () => {
+    // The folder nginx serves the site's overview build from, the same
+    // default: a server without one draws the public build, as its site does.
+    // Only reacfoam/, read-only: the render service has no use for the rest
+    // of the server's nginx configuration.
+    const nginx = block('nginx').match(
+      /^ {6}- (\$\{NGINX_SITE_LOCAL:-[^}]+\}):\/etc\/nginx\/site-local:ro$/m
+    );
+    expect(nginx?.[1]).toBeDefined();
+    expect(render).toContain(`\n      - ${nginx?.[1]}/reacfoam:/reacfoam:ro\n`);
+    expect(render).not.toContain(`${nginx?.[1]}:`);
+    expect(render).toMatch(/^ {6}- RENDER_FOAMTREE=\/reacfoam\/foamtree\.js$/m);
+    // The file nginx answers the site's ask with, under the same folder.
+    const routes = readFileSync(join(__dirname, '../nginx/common/routes.conf'), 'utf8');
+    expect(routes).toContain('alias /etc/nginx/site-local/reacfoam/foamtree.js;');
+    // The default's reacfoam/ is there, so Docker makes nothing in the checkout.
+    expect(existsSync(join(__dirname, '../nginx/site-local-empty/reacfoam'))).toBe(true);
   });
 
   it('draws as many at once as a host chooses, two by default', () => {
