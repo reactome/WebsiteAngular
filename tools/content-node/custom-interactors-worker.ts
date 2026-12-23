@@ -117,7 +117,8 @@ export const workerLimits = {
  * Where the spec may hold an upload's or a token read's worker, so that it
  * can see what a worker under way holds, and stop it there, without
  * counting on how long a worker takes to start or to get there:
- * - `started`: begun, nothing read;
+ * - `started`: begun, nothing read (a custom PSICQUIC service's worker:
+ *   asked for an answer, before it reads it);
  * - `writing`: an upload's file opened aside, before its first bytes;
  * - `stored`: an upload's file put in place (or another's found there),
  *   before it answers;
@@ -135,7 +136,9 @@ export interface HeldWorker {
 /**
  * The spec's alone, holding nothing by default: the points at which the
  * workers started from now on hold (each once, `answered` until stopped),
- * and what is told of each one held, but `answered`, which nothing awaits.
+ * and each answer a service's worker is asked for from now on (`started`
+ * alone); and what is told of each one held, but `answered`, which nothing
+ * awaits.
  */
 export const workerHolds: { at: HoldPoint[]; held: (worker: HeldWorker) => void } = {
   at: [],
@@ -221,13 +224,15 @@ interface ServiceAsk {
   accession: string;
   content: Uint8Array;
   id: number;
+  hold: HoldPoint[];
 }
 
 const isServiceAsk = (data: unknown): data is ServiceAsk =>
   isRecord(data) &&
   typeof data['accession'] === 'string' &&
   data['content'] instanceof Uint8Array &&
-  typeof data['id'] === 'number';
+  typeof data['id'] === 'number' &&
+  Array.isArray(data['hold']);
 
 type Job = UploadJob | ReadJob | ServiceJob;
 
@@ -282,6 +287,10 @@ const OUTCOMES = [
 ];
 const isOutcome = (data: unknown): data is Outcome =>
   isRecord(data) && OUTCOMES.some((key) => key in data);
+
+const HOLD_POINTS: readonly unknown[] = ['started', 'writing', 'stored', 'answered'];
+const isHeld = (data: unknown): data is { held: HoldPoint } =>
+  isRecord(data) && HOLD_POINTS.includes(data['held']);
 
 const isJob = (data: unknown): data is Job =>
   isRecord(data) &&
@@ -437,7 +446,11 @@ if (!isMainThread && parentPort && isJob(workerData)) {
   if (job.kind === 'custom-psicquic-answers')
     // Each answer as it comes, whichever read's, until the parent stops the worker.
     port.on('message', (ask: unknown) => {
-      if (isServiceAsk(ask)) port.postMessage(serviceEntity(ask));
+      if (!isServiceAsk(ask)) return;
+      // The spec's hold, before the answer is read.
+      if (ask.hold.includes('started'))
+        void holder(ask.hold, port)('started').then(() => port.postMessage(serviceEntity(ask)));
+      else port.postMessage(serviceEntity(ask));
     });
   else {
     const answer = (outcome: Outcome) => {
@@ -903,6 +916,15 @@ function startService(): PooledWorker {
   servicesAlive += 1;
   const pooled: PooledWorker = { worker, ended: undefined, waiting: undefined, idle: undefined };
   worker.on('message', (message: unknown) => {
+    if (isHeld(message)) {
+      const point = message.held;
+      workerHolds.held({
+        point,
+        release: () => worker.postMessage({ release: point }),
+        timeUp: () => stopService(pooled, answerTooLarge(seconds())),
+      });
+      return;
+    }
     if (!isOutcome(message)) return;
     pooled.waiting?.answered(message);
     pooled.waiting = undefined;
@@ -1039,7 +1061,7 @@ export class ServiceReader {
 
   async entity(accession: string, content: Buffer): Promise<{ json: string; bytes: number }> {
     const outcome = await askService(
-      { accession, content: handedOver(content), id: this.#id },
+      { accession, content: handedOver(content), id: this.#id, hold: [...workerHolds.at] },
       this.#stop,
       () =>
         this.#gone.aborted || this.#closed.signal.aborted
