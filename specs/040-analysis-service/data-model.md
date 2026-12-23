@@ -111,6 +111,7 @@ dated within the last 7 days whose result is gone is 410; any other unknown toke
 - C1 and C2 for the Node service and the fixed Java, against golden;
 - C3–C6 for the Node service and today's Java, each against its threshold (research R9),
   with each instrument;
+- the fixed Java's information-only latency run against today's Java;
 - C7–C9, as information;
 - the cutoff outcome, and the rule's recommendation;
 - the owner's decision, its date and reasons;

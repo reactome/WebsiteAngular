@@ -52,15 +52,23 @@ host. The setting is empty by default, and a corpus case runs with it empty to s
 refusal.
 
 ```text
-node tools/analysis-gateway/replay/bench.ts --target URL --container NAME --inputs LIST \
-  --clients 1,4,8 [--rounds N] [--distinct] [--out DIR]
+node tools/analysis-gateway/replay/bench.ts --gateway URL --direct URL --container NAME \
+  --inputs LIST --clients 1,4,8 [--rounds N] [--distinct] [--settle 60s] [--out DIR]
 ```
 
 This is the benchmark (research R9). `--distinct` makes each submission distinct with a
 header line naming the run, so the service computes it rather than giving back a stored
 result. The bench first shows the line changes nothing but the token and the sample
 name. Each input's repeat is timed apart, as "given back". It also times token reads and
-downloads. Runs at 8 at once go to the service directly, since the gateway admits 4.
+downloads.
+
+- **Where requests go.** C5 alone and at 4, and C6 (throughput, the load run), go to
+  `--gateway`. C5 at 8 at once goes to `--direct`, the service itself, since the gateway
+  admits 4.
+- **Before each run**, an idle settle (`--settle`, 60 s by default) and one discarded
+  warm-up request per input.
+- **Failed requests** (a 5xx, a refused connection, no answer within 60 s) are counted,
+  reported, and entered into the percentiles as 60 s, never left out.
 
 **The report (operation 39).** The candidate's gateways have a candidate-only
 human-pass secret. The harness signs its own pass with it, and sends the cookie with

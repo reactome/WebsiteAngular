@@ -36,8 +36,8 @@ repository.
     target the Node service must match, and it is the fallback.
 - **The decision rule.** The rule recommends the Node service for Release100 if, by the
   cutoff, it gives the same correct results as the fixed Java on every operation, and it
-  is at least as good as today's Java on memory, load time and latency, alone and at 4
-  and 8 at once, measured with the same benchmark. Otherwise it recommends the fixed Java,
+  is at least as good as today's Java on memory, load time, latency alone and at 4 and 8
+  at once, and throughput at 8, measured with the same benchmark. Otherwise it recommends the fixed Java,
   at today's speed.
   - If the Node service is not at parity by the cutoff, Release100 ships the fixed Java
     automatically. That safety default needs no decision.
@@ -214,7 +214,8 @@ differences, which it reports as intended.
 The owner reads one write-up that applies a rule fixed before any measurement. The Node
 service is judged on two things. Its answers must be as correct as the fixed Java's on
 every operation, against golden. And it must be at least as good as today's Java on
-memory, load time, and latency alone and at 4 and 8 at once, with both run in beta's
+memory, load time, latency alone and at 4 and 8 at once, and throughput at 8, with both
+run in beta's
 candidate slot on the same data and measured with the same benchmark. If it meets both by
 the cutoff, the rule recommends it for Release100; otherwise it recommends the fixed
 Java, at today's speed. Operational fit, code and test size, and effort are reported as
@@ -233,7 +234,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 **Acceptance Scenarios**:
 
 1. **Given** the criteria and thresholds fixed in advance, **When** the Node service and
-   today's Java are measured, **Then** each of memory, load time and latency is reported
+   today's Java are measured, **Then** each of memory, load time, latency and throughput
+   is reported
    for both from the same data, machine and load, with the instrument named, and set
    against its threshold.
 2. **Given** the cutoff date, **When** the Node service fails the harness on any operation
@@ -386,8 +388,10 @@ is stated, and the owner's decision is recorded with its date and reasons.
 **The decision rule and the owner's decision (Story 4)**
 
 - **FR-030**: The Node service, the fixed Java and today's Java MUST run on beta's
-  candidate slot on the same release's data. Each sits behind its own gateway instance,
-  with the same limits. The slot is its own compose project from a `v100` checkout of its
+  candidate slot on the same release's data, at most two at once, under the same
+  container limit. Today's Java MUST run as production runs it: its commits, inside
+  Tomcat, with production's JDK, heap and collector (research R9). Each sits behind its
+  own gateway instance, with the same limits. The slot is its own compose project from a `v100` checkout of its
   own; beta itself stays on `main`.
 - **FR-031**: The criteria, their instruments, the thresholds for "at least as good as
   today's Java" and the cutoff dates MUST be fixed in research.md and agreed by the owner
@@ -395,7 +399,7 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **FR-032**: The write-up MUST give:
   - correctness against golden, for the Node service and the fixed Java;
   - for the Node service and today's Java, measured with the same benchmark:
-    - memory (after load, and the peak under load);
+    - memory (anonymous after load, and its peak under load);
     - load time;
     - latency p50 and p95, alone and at 4 and 8 at once, through HTTP, for analyses
       (computed, not given back from a stored result) and for token reads and downloads;
@@ -405,7 +409,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
   - the rule's recommendation, and the evidence the owner needs for the final call.
 
   The fixed Java's speed is not a criterion: it is today's design with its defects
-  fixed.
+  fixed. It is measured once against today's Java, for information, and not set against
+  the Node service's.
 
 - **FR-033**: If the Node service has not passed the harness against golden on every
   operation (C1, C2) by the cutoff (research R10), Release100 MUST ship the fixed Java,
@@ -466,9 +471,11 @@ is stated, and the owner's decision is recorded with its date and reasons.
   it regularly (the owner's rule). Shared refactors that change no behaviour, such as
   moving helpers or adding contract types for Java's answers, may go to `main` and reach
   `v100` by that merge.
-- Beta's candidate slot can hold a second analysis service beside today's, each with
-  about 4 GiB. If memory is short, the current Java is stopped on beta during measuring,
-  not the candidate.
+- Beta's candidate slot can hold two analysis services at once beside beta's own: the
+  fixed Java, and one of the Node service or today's Java, in turn, each under the same
+  container limit, high enough not to bind (proposed 8 GiB, research R9). If memory is
+  short, beta's own AnalysisService webapp is stopped during measuring, not the Tomcat
+  that hosts beta's other webapps, and not anything in the slot.
 - The "llp if any route is" rule, the tie-break by database id, and Commons Statistics
   for the JVM tail and stdlib-js for Node are taken from the trials. All are recorded as
   decisions in research.md.
@@ -482,7 +489,7 @@ is stated, and the owner's decision is recorded with its date and reasons.
   answered 410 or 404 by the rules above.
 - The fixed Java needs no speed work. If it ships, it ships at today's speed, which is
   what production runs now. The parked Java design work (T016, T017, T024) is taken up
-  only if the Node service misses the cutoff.
+  only if the fixed Java ships, and only after Release100 (decided in T049).
 - Kotlin is out of scope for now. The Kotlin trial's findings are evidence about design,
   not a candidate.
 - analysis-core's pull requests need one approving review on its main branch. A person

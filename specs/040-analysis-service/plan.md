@@ -26,7 +26,8 @@ There are four pieces, in order.
 4. **The decision rule**, applied in beta's candidate slot by criteria fixed now (R9).
    The rule recommends the Node service for Release100 if it gives the fixed Java's
    correct results on every operation, against golden, and is at least as good as today's
-   Java on memory, load time and latency, measured with the same benchmark; otherwise the
+   Java on memory, load time, latency and throughput at 8, measured with the same
+   benchmark; otherwise the
    fixed Java, at today's speed. The recommendation is the default, and the owner makes
    the final call. There is a cutoff, 12 Feb 2027: a Node service not at parity by then
    means Release100 ships the fixed Java, with no decision needed (R10).
@@ -38,13 +39,13 @@ There are four pieces, in order.
 - Node: TypeScript on Node 24, as content-node, run directly with type stripping.
 - Java: Java 11 for analysis-core and analysis-service, as built today, on the
   `reactome-parent` they already use.
-- The exporter: Java 11, compiled against the analysis-core release that writes
-  `analysis.bin`.
+- The exporter: Java 11, on analysis-core built from source at a pinned commit (`74e3ffe`
+  for release 99's file, then the commit pinned for Release100's builder; R7).
 
 **Primary Dependencies**:
 
 - Node: Express 5, as content-node. `@stdlib/math-base-special-betainc` for the binomial
-  upper tail, vendored or pinned (R5).
+  upper tail, pinned in the lockfile (R5).
 - Java: Apache Commons Statistics (`commons-statistics-distribution`) in place of Colt.
 - The harness: Node's own modules only, plus R in a container, once, for the golden
   cross-check.
@@ -93,7 +94,11 @@ the whole Node service and today's Java doing the same work (R9).
 - `main` stays fit to ship; this work is on `v100`, except refactors that change nothing.
 - The repository is public: no host names, server paths or credentials.
 - The harness never runs ReactomeGSA analyses.
-- Memory: each service within about 4 GiB on beta's candidate slot.
+- Memory: every analysis service in beta's candidate slot under the same container limit,
+  high enough not to bind (proposed 8 GiB, research R9), with memory read as usage. At
+  most two run at once: the fixed Java, and one of the Node service or today's Java.
+- Today's Java is measured as production runs it: its commits, Tomcat, and production's
+  JDK, heap and collector (research R9, T002).
 
 **Scale/Scope**:
 
@@ -201,21 +206,21 @@ reactome/release-biomodels (pull requests)         # the builder pinned; the fla
 thing in front of both services. The Node service is a new service directory, laid out as
 content-node is (spec 014): families, shared modules beneath them, a registry, and a
 boundaries test. The Java work stays in its own repositories. The exporter is in this
-repository, beside `deploy/java-library/convert-tokens`, its precedent. It is compiled
-against analysis-core's release rather than changing analysis-core, so the Node work does
-not wait on analysis-core's reviews.
+repository, beside `deploy/java-library/convert-tokens`, its precedent. It is built on
+analysis-core from source at a pinned commit, without changing analysis-core, so the Node
+work does not wait on analysis-core's reviews.
 
 ## Phases and dates
 
-| Phase                                                | Ends by     | Gate                                                                                    |
-| ---------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
-| Criteria and dates agreed (T001)                     | 8 Jan 2027  | The owner's reply on this spec's pull request                                           |
-| Harness and golden (Story 1)                         | 15 Jan 2027 | Fails on mutants; passes current Java against itself                                    |
-| Fixed Java merged (Story 2)                          | 29 Jan 2027 | Harness passes fixed Java against golden                                                |
-| Node service, all operations (Story 3)               | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java       |
-| Node and today's Java measured, written up (Story 4) | 19 Feb 2027 | Every criterion has the Node service's value and its reference's, against its threshold |
-| The owner's decision recorded and applied on `v100`  | 24 Feb 2027 | Before release pipelines start                                                          |
-| Production cutover (T050b)                           | Release100  | Rehearsed on dev, switch and rollback, first                                            |
+| Phase                                                                 | Ends by     | Gate                                                                                    |
+| --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
+| Criteria and dates agreed (T001)                                      | 8 Jan 2027  | The owner's reply on this spec's pull request                                           |
+| Harness and golden (Story 1)                                          | 15 Jan 2027 | Fails on mutants; passes current Java against itself                                    |
+| Fixed Java merged (Story 2)                                           | 29 Jan 2027 | Harness passes fixed Java against golden                                                |
+| Node service, all operations (Story 3)                                | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java       |
+| Node and today's Java measured, written up (Story 4)                  | 19 Feb 2027 | Every criterion has the Node service's value and its reference's, against its threshold |
+| The decision, or the cutoff's outcome, recorded and applied on `v100` | 24 Feb 2027 | Before release pipelines start                                                          |
+| Production cutover (T050b)                                            | Release100  | Rehearsed on dev, switch and rollback, first                                            |
 
 ## Complexity Tracking
 

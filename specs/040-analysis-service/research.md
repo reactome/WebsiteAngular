@@ -176,8 +176,8 @@ working files are not in this repository. Host names and paths are left out on p
   table above shows what they gain, and the JVM trial showed Java gets it from the same
   redesign as Node. They only served a like-for-like speed race, which the decision rule
   (R9) no longer runs. They would cost perhaps 1–2 weeks and be thrown away if Node is
-  chosen. They are not deleted: if the Node service misses the cutoff, they are the way
-  to make the Java that ships faster.
+  chosen. They are not deleted. They are taken up only if the fixed Java ships, and only
+  after Release100 (decided in T049), as the way to make that Java faster.
 - **Why this order.** The small fixes go first, each its own pull request, so each is
   shown failing and can be reverted alone. (e) is required: the hierarchy copy and its
   pool stay, so the pool must be safe.
@@ -403,78 +403,133 @@ the Node service drafted earlier the same day.
   (R10):
   - it gives the same correct results as the fixed Java on every operation: C1 and C2,
     under R2's rules, against golden; and
-  - it is at least as good as today's Java on memory, load time and latency, alone and
-    at 4 and 8 at once: C3–C6, measured with the same benchmark, by the thresholds below.
+  - it is at least as good as today's Java on memory, load time, latency alone and at 4
+    and 8 at once, and throughput at 8: C3–C6, measured with the same benchmark, by the
+    thresholds below.
 
   Otherwise it recommends the fixed Java, at today's speed. The choice is the owner's in
-  the end (below, "The outcome"). The fixed Java needs no
-  speed work: it is today's design with its defects fixed, so it is as fast as what runs
-  now.
+  the end (below, "The outcome"). The fixed Java needs no speed work: it is today's
+  design with its defects fixed. Its speed is still measured once, for information
+  (T047), so "at today's speed" is shown, not assumed.
 
-The Node service and today's Java are measured in beta's candidate slot. Today's Java is
-T005a's image built at today's commits (analysis-core `74e3ffe` and the analysis-service
-commit deployed today), so it runs under the same limits as the candidate. The fixed Java
-runs there too, for C1 and C2 (T022, T045). The slot is:
+**Today's Java, as production runs it.** The reference is the Java production runs, not
+the trials' settings:
 
-- its own compose project, from a `v100` checkout of its own; beta itself stays on
-  `main`;
-- the same release's data;
-- the same container memory limit (4 GiB);
-- each service behind its own gateway instance, with the same limits;
-- the Node service and today's Java measured alternately in the same window (the trials
-  saw 30–70% swings on a shared host);
-- all through HTTP on loopback;
-- runtime settings fixed at T001 and unchanged while measuring. Proposed: today's Java's
-  JVM as the trials ran it (`-Xmx3g`, G1, JDK 11); Node 24 with 4 workers and default
-  heap limits;
-- each analysis a distinct input, made so by a header line naming the run (the input's
-  MD5 then differs, and the statistics do not; the bench shows it by comparing the
-  answers with and without the line, token and sample name aside). A second request for
-  each input is timed separately, as "given back".
-- the gateway admits 4 analyses at a time, so runs at 8 at once go to each service
-  directly, beside them; runs at 1 and 4 go through the gateway.
+- T005a's image built at analysis-core `74e3ffe` and analysis-service `9b147e1`, the
+  commits spec 010 T036 pins as deployed, or the commits production runs if T002 finds
+  they differ;
+- the AnalysisService WAR inside Tomcat, as it needs;
+- production's JDK version, heap and collector, as T002 records them. Spec 010 research
+  R3 recorded `-Xms6G -Xmx6G` for today's Tomcat. That heap is shared there with other
+  webapps; here the AnalysisService has it alone, which can only favour Java on speed.
+  With `-Xms` equal to `-Xmx`, Java's anonymous memory then reflects the heap production
+  reserves, which is what production pays for, so C3 judges Node against that;
+- T005a checks the image's classes against what production deploys (as spec 010 R1
+  matched them), not only against beta.
 
-| #   | Criterion             | Instrument                                                                                                                                                                                                                                                                   | Measured on                     | Gate or information                                 |
-| --- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------- |
-| C1  | Correctness           | The harness against golden on the whole corpus: pass or fail, maximum relative difference, crossings                                                                                                                                                                         | Node, the fixed Java            | **Gate**: a service that fails is out               |
-| C2  | Parity of operations  | The harness, per operation, against the fixed Java and golden: passes on all 39 (the report through pdf-export)                                                                                                                                                              | Node                            | **Gate** for Node by the cutoff (R10)               |
-| C3  | Memory                | cgroup `memory.stat` (anonymous and file-backed apart) after load and sampled over the load run, and `memory.peak`                                                                                                                                                           | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
-| C4  | Load time             | From container start to the first successful analysis, three cold starts, median                                                                                                                                                                                             | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
-| C5  | Latency               | `bench.ts`: the three site examples, one species comparison and one expression input, computed and given back; token reads (filter, page, found/all) and downloads (pathways CSV, `result.json.gz`); p50 and p95 alone (20 runs) and at 4 and 8 at once (10 each per client) | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
-| C6  | Throughput under load | Analyses completed in 60 s at 8 clients; any 5xx counted                                                                                                                                                                                                                     | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
-| C7  | Operational fit       | A checklist: health and readiness, image size, release steps needed, restart time, logs, what a release changes, who can maintain it                                                                                                                                         | Node (the fixed Java as needed) | Information                                         |
-| C8  | Code and tests        | Non-blank, non-comment lines of source and of tests, counted both as the diff this spec made and as the whole service; mutants caught out of those tried                                                                                                                     | Node, the fixed Java            | Information                                         |
-| C9  | Effort                | Hours recorded per task, and the pull requests' count and review rounds                                                                                                                                                                                                      | Node, the fixed Java            | Information                                         |
+The fixed Java runs in the slot with the same settings, for C1 and C2 (T022, T045) and
+its information-only speed run.
+
+**The slot.**
+
+- Its own compose project, from a `v100` checkout of its own; beta itself stays on
+  `main`.
+- The same release's full data: every species, projection, interactors.
+- The same container memory limit for every analysis service in it, high enough not to
+  bind: proposed 8 GiB, above today's Java's 6 GiB heap and its overhead. Memory is
+  read as usage (below), never as the limit.
+- At most two analysis services at once: the fixed Java, and one of the Node service or
+  today's Java, started in turn. Only the service being measured takes requests. If
+  beta's memory is short (T002), beta's own AnalysisService webapp is stopped while the
+  slot is measured; the Tomcat that hosts beta's other webapps keeps running.
+- Each service behind its own gateway instance, with the same limits.
+- All through HTTP on loopback.
+- Runtime settings fixed at T001 and unchanged while measuring: Java as above; Node 24
+  with 4 workers and default heap limits.
+
+**How each run is made** (T046's bench, T047):
+
+- **Five runs per service**, alternating the Node service and today's Java in the same
+  window, compared by median. Why five: the trials saw 30–70% swings on a shared host.
+  The median of five tolerates two disturbed runs, where three tolerates one, and an odd
+  count makes the median one run's own value.
+- **Each run starts a fresh container.** Its start is one C4 sample.
+- **An idle settle before each run**: 60 s, the same for both. Java's hierarchy pool,
+  refilled only when idle at about 0.6 s a copy, is full by then. A fixed time, not
+  "until the pool is full", because the pool cannot be seen through HTTP.
+- **A warm-up per input**, discarded, for both services, before the timed requests.
+- **Distinct inputs.** Each analysis is a distinct input, made so by a header line
+  naming the run. The input's MD5 then differs, and the statistics do not; the bench
+  shows it by comparing the answers with and without the line, token and sample name
+  aside. A second request for each input is timed separately, as "given back".
+- **Where requests go.** C5 alone and at 4 go through the service's gateway. C5 at 8
+  goes to the service directly, because the gateway admits 4 analyses at a time and
+  would time its own queue. C6 goes through the gateway, so the gateway's 503 is the
+  gateway's and exempt. The bench takes both addresses, `--gateway` and `--direct`.
+- **Failed requests** (a 5xx, a refused connection, or no answer within the bench's
+  per-request limit of 60 s) are counted and reported. They enter the percentiles as
+  60 s, never left out.
+- **The load run** is C6's: 60 s at 8 clients through the gateway. Memory is sampled
+  every second through it.
+
+| #   | Criterion             | Instrument                                                                                                                                                                                                                                                                                                                                                          | Measured on                     | Gate or information                                 |
+| --- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------- |
+| C1  | Correctness           | The harness against golden on the whole corpus: pass or fail, maximum relative difference, crossings                                                                                                                                                                                                                                                                | Node, the fixed Java            | **Gate**: a service that fails is out               |
+| C2  | Parity of operations  | The harness, per operation, against the fixed Java and golden: passes on all 39 (the report through pdf-export)                                                                                                                                                                                                                                                     | Node                            | **Gate** for Node by the cutoff (R10)               |
+| C3  | Memory                | cgroup `memory.stat`: anonymous memory after load (after the settle, before the first warm-up) and its peak over the load run, both gated; file-backed memory and `memory.peak` (which counts the page cache) as information                                                                                                                                        | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
+| C4  | Load time             | From container start to the first successful analysis, warm for both: the data file read once before each start, so it is in the page cache. Dropping the page cache would need the host's root and disturb beta's other services; warm after one read is the same for both. Five starts, median                                                                    | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
+| C5  | Latency               | `bench.ts`: the three site examples, one species comparison and one expression input, computed and given back; token reads (filter, page, found/all) and downloads (pathways CSV, `result.json.gz`). p50 and p95 alone (20 runs) and at 4 and 8 at once (10 each per client), judged per category (computed analyses, token reads, downloads), pooled across inputs | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
+| C6  | Throughput under load | Analyses completed in 60 s at 8 clients, through the gateway; any 5xx counted                                                                                                                                                                                                                                                                                       | Node, today's Java              | **Gate** for Node: at least as good as today's Java |
+| C7  | Operational fit       | A checklist: health and readiness, image size, release steps needed, restart time, logs, what a release changes, who can maintain it                                                                                                                                                                                                                                | Node (the fixed Java as needed) | Information                                         |
+| C8  | Code and tests        | Non-blank, non-comment lines of source and of tests, counted both as the diff this spec made and as the whole service; mutants caught out of those tried                                                                                                                                                                                                            | Node, the fixed Java            | Information                                         |
+| C9  | Effort                | Hours recorded per task, and the pull requests' count and review rounds                                                                                                                                                                                                                                                                                             | Node, the fixed Java            | Information                                         |
 
 **Thresholds for "at least as good as today's Java"** (proposed; agreed or changed at
-T001, before measuring). Each value is the median of the three runs per service (T047).
-The trials already give the order of magnitude, so the thresholds need no margin:
+T001, before measuring).
 
-| Criterion | The Node service meets it when                                                                                                                                                           |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C3        | Memory after load, and `memory.peak` over the load run, each no more than today's Java's                                                                                                 |
-| C4        | Load to first analysis no longer than today's Java's                                                                                                                                     |
-| C5        | p50 and p95 no more than today's Java's, alone and at 4 and 8 at once, for each of computed analyses, token reads and downloads. "Given back" analyses are timed and reported, not gated |
-| C6        | Analyses completed in 60 s at 8 clients no fewer than today's Java's, and no 5xx other than the gateway's 503                                                                            |
+- **Values.** Each is the median of the five runs per service, taken from unrounded
+  values and then rounded: latency and load time to the whole millisecond, memory to the
+  whole MiB, throughput to whole analyses. Node and today's Java are compared on the
+  rounded values, and a tie passes Node.
+- **No margin where the trials measured**: computed analyses at 1, 4 and 8 at once, and
+  throughput at 8. There the two were an order of magnitude apart.
+- **A stated tolerance elsewhere**, where nothing has been measured that would set one
+  tighter: token reads, downloads, load time on the full file, and memory with every
+  species and interactors. "Within 10% or 20 ms" means no more than today's Java's value
+  plus 10% of it or 20 ms, whichever is larger.
+
+| Criterion                      | The Node service meets it when                                                                                                       |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------ |
+| C3                             | Anonymous memory after load, and anonymous peak over the load run, each no more than today's Java's plus 10%                         |
+| C4                             | Load to first analysis within 10% or 20 ms of today's Java's                                                                         |
+| C5, computed analyses          | p50 and p95, alone and at 4 and 8 at once, each no more than today's Java's. "Given back" analyses are timed and reported, not gated |
+| C5, token reads; C5, downloads | p50 and p95, alone and at 4 and 8 at once, each within 10% or 20 ms of today's Java's                                                |
+| C6                             | Analyses completed in 60 s at 8 clients no fewer than today's Java's, and no 5xx other than the gateway's 503                        |
 
 **The outcome.** The owner said on 23 Dec 2026 that the choice between Node and Java is
 theirs in the end.
 
 - **Not at parity by the cutoff** (C1 or C2 not passed by 12 Feb 2027): Release100 ships
   the fixed Java automatically. This safety default needs no decision.
+- **The fixed Java fails C1**, because some of its fixes are not merged by 29 Jan 2027:
+  Release100's Java is what R4's rule for that case says, the merged subset of the
+  fixes, or today's Java if (a) and (b) are not merged. C2's reference is then golden
+  plus that build.
 - **At parity:** the rule gives the recommended outcome, the Node service when C3–C6 all
   pass and the fixed Java otherwise. If Node passes, the default is that the Node service
   ships with Release100. The owner makes the final call either way, from the write-up's
   evidence, and records it with their reasons (T049).
-- C7–C9 inform that call, and what the owner also decides: whether the implementation not
-  chosen is kept as the fallback or retired, and research R8's questions. The fixed Java's speed is not measured as a criterion; if it is
-  measured for information, it is not set against Node's.
+- C7–C9 inform that call, and what the owner also decides: whether the implementation
+  not chosen is kept as the fallback or retired, and research R8's questions.
+- The fixed Java's speed is measured once, for information: one C5 run against today's
+  Java (T047). It is not set against Node's.
 
 **The write-up**, `specs/040-analysis-service/decision.md`:
 
 - C1 and C2 for the Node service and the fixed Java;
 - C3–C6 for the Node service and today's Java, each against its threshold, with the
   instrument that measured them;
+- the fixed Java's information-only C5 run against today's Java;
 - C7–C9, as information;
 - the rule's recommendation, or the cutoff's automatic outcome;
 - the evidence's lean, marked as opinion;
@@ -485,22 +540,22 @@ theirs in the end.
 Today is 23 Dec 2026. Release100's pipelines start about late February 2027, and the
 release is about mid-March.
 
-| Date        | What                                                                                                                                                                                         |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 8 Jan 2027  | The owner agrees R9's criteria and these dates (T001)                                                                                                                                        |
-| 15 Jan 2027 | The harness and golden in the repository                                                                                                                                                     |
-| 29 Jan 2027 | The fixed Java merged. Anything not merged by then follows the rule agreed at T001 (R4)                                                                                                      |
-| 12 Feb 2027 | **Cutoff.** The Node service passes C1 and C2 (on release 99's data, and on Release100's once it exists), or Release100 ships the fixed Java. This needs no decision; it is recorded         |
-| 19 Feb 2027 | C3–C6 measured on the build that passed C1 and C2, and today's Java, alternating in the same window (today's Java may also be measured earlier, once the benchmark exists), and the write-up |
-| 24 Feb 2027 | The owner's decision recorded and applied on `v100`, before the pipelines start                                                                                                              |
+| Date        | What                                                                                                                                                                                                                            |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 8 Jan 2027  | The owner agrees R9's criteria and these dates (T001)                                                                                                                                                                           |
+| 15 Jan 2027 | The harness and golden in the repository                                                                                                                                                                                        |
+| 29 Jan 2027 | The fixed Java merged. Anything not merged by then follows the rule agreed at T001 (R4)                                                                                                                                         |
+| 12 Feb 2027 | **Cutoff.** The Node service passes C1 and C2 (on release 99's data, and on Release100's once it exists), or Release100 ships the fixed Java. This needs no decision; it is recorded                                            |
+| 19 Feb 2027 | C3–C6 measured on the build that passed C1 and C2, and today's Java, alternating in the same window (today's Java may also be measured earlier, once the benchmark exists); the fixed Java's information-only run; the write-up |
+| 24 Feb 2027 | The decision, or the cutoff's outcome, recorded and applied on `v100`, before the pipelines start                                                                                                                               |
 
 The dates are unchanged by the decision of 23 Dec 2026 that parked Java's performance
-work. Parking it takes two analysis-core pull requests (T016, T017) and one flat-file
-reader (T024) off the path to 29 Jan, so that date has more room; the others do not
+work. Parking it takes three analysis-core pull requests (T016, T017 and T024, the
+flat-file reader) off the path to 29 Jan, so that date has more room; the others do not
 depend on it.
 
 **Why 12 Feb.** It leaves a week to measure and write up, and a few days to record and
-apply the outcome on `v100`, before the pipelines. The content service's port, the
+apply the decision on `v100`, before the pipelines. The content service's port, the
 closest precedent, took about three months for 98 operations. Seven weeks with the
 holidays in between is tight for 39 operations plus a data file. The cutoff is what keeps
 that risk off the release.
@@ -509,16 +564,18 @@ that risk off the release.
 
 **Chosen.**
 
-- **The candidate slot.** Beta runs the fixed Java and the Node service as two compose
-  services, each with its own gateway instance, on loopback only. They are a compose
-  project of their own, from a `v100` checkout of their own; beta's site stays on
-  `main`. There is no public
-  route before the decision: the harness and the benchmark reach them on the host, and
-  today's `/AnalysisService/` on beta is unchanged. Today's Java is measured in the slot
-  with the same benchmark (T005a's image at today's commits, R9): it is the reference
-  the Node service's C3–C6 must match or beat. If beta's memory is short, beta's own
-  running Java is stopped while the slot is measured (the owner agreed, 23 Dec 2026),
-  not anything in the slot.
+- **The candidate slot.** Beta runs the fixed Java, the Node service and today's Java
+  (T005a's image, as production runs it) as compose services, each with its own gateway
+  instance, on loopback only. They are a compose project of their own, from a `v100`
+  checkout of their own; beta's site stays on `main`. There is no public route before
+  the decision: the harness and the benchmark reach them on the host, and today's
+  `/AnalysisService/` on beta is unchanged. Today's Java is measured in the slot
+  with the same benchmark, as production runs it (R9): it is the reference the Node
+  service's C3–C6 must match or beat. The slot runs at most two analysis services at
+  once: the fixed Java, and one of the Node service or today's Java, in turn. If beta's
+  memory is short, beta's own AnalysisService webapp is stopped while the slot is
+  measured (the owner agreed, 23 Dec 2026), not the Tomcat hosting beta's other webapps,
+  and not anything in the slot.
 - **The no-fallback rule** (as content-node): a route is answered by one service, or
   fails visibly. Nothing falls back per request.
 - **The report on the candidate.** The gateway makes a report only for a reader with
@@ -553,11 +610,13 @@ that risk off the release.
    request's branch (spec 010 R1: `feature/batik-upgrade`, analysis-service #25), not
    from `main`. The fixed Java goes to `main`. Should #25 be merged first, so that
    `main` is what runs, or should the fixed Java leave out its changes?
-2. **Answered 23 Dec 2026: yes**, after today's Java is measured as a third reference.
-   **The candidate slot's memory.** Is it acceptable to stop today's Java on beta while
-   the two candidates are measured, if beta cannot hold three analysis services at once?
-   Under the decision rule (R9), today's Java is measured in the slot as T005a's image at
-   today's commits, so beta's own running Java is what may be stopped.
+2. **Answered 23 Dec 2026: yes.** **The candidate slot's memory.** Is it acceptable to
+   stop beta's own AnalysisService while the slot is measured, if beta cannot hold it
+   beside the slot's services? Under the decision rule (R9), today's Java is measured in
+   the slot as production runs it, and the slot holds at most two analysis services at
+   once (the fixed Java, and one of the Node service or today's Java). What may be
+   stopped is beta's own AnalysisService webapp, not the Tomcat that hosts beta's other
+   webapps.
 3. **Answered 23 Dec 2026: no**, superseding the "yes" given earlier the same day.
    **A flat data file for Java.** The owner asked for "optionally a compact data file" on
    the Java side. The plan leaves Java on Kryo for Release100 (memory then stays at about
