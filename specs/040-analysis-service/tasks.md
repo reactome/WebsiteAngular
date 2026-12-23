@@ -59,7 +59,7 @@ another and against golden.
 **Independent test**: today's Java passes against itself, and fails against golden with
 #1492's effect counted (quickstart, Story 1).
 
-- [ ] T003 [US1] The comparison rules: `tools/analysis-gateway/replay/compare.ts` and
+- [x] T003 [US1] The comparison rules: `tools/analysis-gateway/replay/compare.ts` and
       `compare.spec.ts`, one function per rule of research R2 (exact fields, ratio bits,
       float tolerance against golden at 1e-10 with the 1e-300 floor, 0.05 crossings,
       order within tie groups, `llp` against "any route", CSV rows, `result.json.gz`
@@ -70,6 +70,7 @@ another and against golden.
   - Seen failing, each with its rule removed: a pathway dropped; a count +1; a ratio one
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
     `llp` against the rule; a CSV row missing; a status changed; a content type changed.
+    (#1516)
 - [ ] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
       `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
       entry per pathway, for all three of analysis-core's lists: per resource, combined,
