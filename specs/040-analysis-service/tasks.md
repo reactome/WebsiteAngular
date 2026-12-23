@@ -90,7 +90,7 @@ another and against golden.
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
     `llp` against the rule; a CSV row missing; a status changed; a content type changed.
     (#1516)
-- [ ] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
+- [x] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
       `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
       entry per pathway, for all three of analysis-core's lists: per resource, combined,
       and combined over importable pathways only. `--check-with-r` runs R in a container
@@ -98,7 +98,7 @@ another and against golden.
   - Known values: n = 10, k = 10, p = 0.00869 gives 2.456e-21, where Colt gives 2^-53.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
     with one entry per route; the importable-only list left out; the R check with one row
-    perturbed by 1e-11.
+    perturbed by 1e-11. (#1518)
 - [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
