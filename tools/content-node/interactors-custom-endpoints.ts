@@ -949,6 +949,13 @@ class AtOnce {
     return this.#clients.get(client) ?? 0;
   }
 
+  /** Every client's under way now. */
+  get total(): number {
+    let total = 0;
+    for (const now of this.#clients.values()) total += now;
+    return total;
+  }
+
   /** One more of the client's counted, and what gives it up (once). */
   enter(client: string): () => void {
     this.#clients.set(client, this.of(client) + 1);
@@ -973,6 +980,17 @@ export function forgetUploadRate(): void {
   uploadRate.forget();
   tokenReadRate.forget();
   dailyStored.forget();
+}
+
+/**
+ * The visitors counted in to shared reads, and the custom PSICQUIC reads
+ * under way (each until its answer is made or has failed): for the spec,
+ * which waits on them rather than on the clock.
+ */
+export function customReadsNow(): { waiting: number; underWay: number } {
+  let waiting = 0;
+  for (const shared of sharing.values()) waiting += shared.waiters;
+  return { waiting, underWay: customReadsUnderWay.total };
 }
 
 /** The clients the rates remember: for the spec, which shows they are forgotten. */

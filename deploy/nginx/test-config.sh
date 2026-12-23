@@ -402,7 +402,7 @@ production_site_local() {
   shift
   local stub server failed=0 path want got
   printf 'server {\n  listen 127.0.0.1:%s;\n  location / { return 200 "%s $request_uri"; }\n}\n' \
-    8000 chatbot 8001 personal >"$work/stub-chats.conf"
+    8000 chatbot 8099 personal >"$work/stub-chats.conf"
   stub=$(docker run -d --network none -v "$work/stub-chats.conf:/etc/nginx/conf.d/default.conf:ro" nginx:alpine)
   containers+=("$stub")
   server=$(docker run -d --network "container:$stub" "$@" "$image")
