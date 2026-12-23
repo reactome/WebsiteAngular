@@ -129,6 +129,11 @@ when the site is built and served, so there is nothing else to update.
   `fixtures/route-order.json` holds the order. Moving code between modules is
   a move only if `scripts/check-move.mjs` says so: nothing changed, missing,
   added or rebound.
+- **Hooks for the specs alone:** `workerHolds` (which holds or stops a
+  worker) is declared in `custom-interactors-worker.ts` and named only in
+  `*.spec.ts` files and `spec-support.ts`, what the specs share (`until`,
+  holding workers), which only specs import; `boundaries.spec.ts` refuses
+  either anywhere else.
 - **Express 5:** handlers return their promises, and a rejection reaches the
   error handler, which answers the service's 500 in Java's envelope. The
   render service keeps Express 4's query parser (`extended`), set explicitly.

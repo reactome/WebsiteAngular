@@ -8,6 +8,7 @@ import { URLSearchParams } from 'node:url';
 import type { RequestListener, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import { until } from './spec-support.ts';
 
 vi.mock('./graph.ts', () => ({
   read: async () => [{ version: 97 }],
@@ -88,11 +89,6 @@ const report = (at: number) => {
   return found;
 };
 const get = (path: string) => fetch(`${base}/ContentService/search/${path}`);
-const until = async (ready: () => boolean) => {
-  for (let tries = 0; !ready() && tries < 400; tries += 1)
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(ready()).toBe(true);
-};
 const fqs = (sent: Sent) => sent.filter(([name]) => name === 'fq').map(([, value]) => value);
 const value = (sent: Sent, name: string) => sent.find(([key]) => key === name)?.[1];
 
@@ -261,7 +257,7 @@ describe('/query', () => {
       ['/reactome/facet', '-deleted', 'dismax'],
       ['/target/search', '', ''],
     ]);
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect((report(0).url ?? '').split('?')[0]).toBe('/report/search/notfound');
     expect(report(0).body).toBe('{"term":"zzz","resource":""}');
   });
@@ -284,7 +280,7 @@ describe('/query', () => {
       404,
       [{ term: 'P15056', resource: 'UNIPROT', target: true }],
     ]);
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect((report(0).url ?? '').split('?')[0]).toBe('/report/search/targets');
   });
 
@@ -329,7 +325,7 @@ describe('/query', () => {
     const search = asked.find(([handler]) => handler.endsWith('/search/grouped'));
     if (!search) throw new Error('the grouped search was not asked');
     expect([value(search[1], 'group.offset'), value(search[1], 'group.limit')]).toEqual(['0', '0']);
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
   });
 
   it('a plain search with an empty page is a 200 naming the targets, a null resource left out', async () => {
@@ -347,7 +343,7 @@ describe('/query', () => {
       '{"results":[{"typeName":"Results","entriesCount":8,"rowCount":0}],"rowCount":0,"numberOfGroups":1,"numberOfMatches":8,' +
         '"targetResults":[{"term":"P04637","target":true}]}'
     );
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
   });
 
   it('leaves out an empty term in a 200, as NON_EMPTY does', async () => {
@@ -487,7 +483,10 @@ describe('/query/paginated', () => {
       'Something unexpected happened and the error has been reported.',
     ]);
     // This search's own report, not a late one from the test before.
-    await until(() => reports.some((report) => report.body === '{"term":"TP53","resource":""}'));
+    await until(
+      () => reports.some((report) => report.body === '{"term":"TP53","resource":""}'),
+      'the report of TP53'
+    );
   });
 
   it("is Java's 500 when there are no types to page by", async () => {

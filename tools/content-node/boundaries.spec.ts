@@ -73,6 +73,18 @@ const TOOLS = new Set([
   'record-decoding',
   'multibyte-samples',
 ]);
+/**
+ * What the specs share (waiting on an event, holding workers): only a spec
+ * may import it, and it may import anything, as a spec may.
+ */
+const SPEC_SUPPORT = 'spec-support';
+/**
+ * The service's hooks for its specs alone (custom-interactors-worker's
+ * `workerHolds`, by which a spec holds a worker at a point, or stops it): a
+ * module of the service that named one would hold, or stop, the service's
+ * own workers. Only the module that declares it, and spec-support, name it.
+ */
+const SPEC_ONLY = new Map([['workerHolds', 'custom-interactors-worker']]);
 const isFamily = (name: string) => name.endsWith('-endpoints');
 const isShared = (name: string) => name in SHARED;
 /**
@@ -82,7 +94,11 @@ const isShared = (name: string) => name in SHARED;
  * close a cycle through whatever imports it.
  */
 const isLeaf = (name: string) =>
-  !isFamily(name) && !isShared(name) && !TOOLS.has(name) && !['registry', 'server'].includes(name);
+  !isFamily(name) &&
+  !isShared(name) &&
+  !TOOLS.has(name) &&
+  name !== SPEC_SUPPORT &&
+  !['registry', 'server'].includes(name);
 
 /**
  * The local modules a source imports -- static, type-only, side-effect,
@@ -112,7 +128,12 @@ function violations(modules: Record<string, string>): string[] {
   for (const [name, source] of Object.entries(modules)) {
     for (const other of importsOf(name, source)) {
       const say = (why: string) => found.push(`${name} imports ${other}: ${why}`);
-      if (TOOLS.has(name)) continue;
+      // Before the tools are let through: a tool is no spec either.
+      if (other === SPEC_SUPPORT && name !== SPEC_SUPPORT) {
+        say('only a spec imports spec-support');
+        continue;
+      }
+      if (TOOLS.has(name) || name === SPEC_SUPPORT) continue;
       if (TOOLS.has(other)) say('nothing in the service imports a tool');
       else if (isFamily(name)) {
         if (isFamily(other)) say('a family imports no other family');
@@ -129,6 +150,33 @@ function violations(modules: Record<string, string>): string[] {
     }
   }
   return found;
+}
+
+/**
+ * Every module but a spec that names a spec's hook (SPEC_ONLY), as "module
+ * names hook": any identifier of that name (an import, an alias, a
+ * re-export, a namespace's property) or string of it (`ns['workerHolds']`).
+ * A name built at run time is not read: that is evasion, not a slip.
+ */
+function specHooks(modules: Record<string, string>): string[] {
+  const found = new Set<string>();
+  for (const [name, source] of Object.entries(modules)) {
+    if (name === SPEC_SUPPORT) continue;
+    const file = ts.createSourceFile(`${name}.ts`, source, ts.ScriptTarget.Latest, true);
+    const visit = (node: ts.Node) => {
+      if (
+        ts.isIdentifier(node) ||
+        ts.isStringLiteral(node) ||
+        ts.isNoSubstitutionTemplateLiteral(node)
+      ) {
+        const declaredIn = SPEC_ONLY.get(node.text);
+        if (declaredIn && declaredIn !== name) found.add(`${name} names ${node.text}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(file);
+  }
+  return [...found];
 }
 
 /**
@@ -230,6 +278,40 @@ const real = Object.fromEntries(
 describe('the content service boundaries', () => {
   it('hold in the service as it is', () => {
     expect(violations(real)).toEqual([]);
+    expect(specHooks(real)).toEqual([]);
+  });
+
+  it("leave spec-support and the specs' hooks to the specs", () => {
+    expect(
+      violations({
+        'spec-support': "import { workerHolds } from './custom-interactors-worker.ts';",
+        'interactors-custom-endpoints': "import { until } from './spec-support.ts';",
+        graph: "import './spec-support.ts';",
+        diff: "import { until } from './spec-support.ts';",
+      })
+    ).toEqual([
+      'interactors-custom-endpoints imports spec-support: only a spec imports spec-support',
+      'graph imports spec-support: only a spec imports spec-support',
+      'diff imports spec-support: only a spec imports spec-support',
+    ]);
+    expect(
+      specHooks({
+        'spec-support': "import { workerHolds } from './custom-interactors-worker.ts';",
+        'custom-interactors-worker': 'export const workerHolds = { at: [] };',
+        'interactors-custom-endpoints':
+          "import { workerHolds as holds } from './custom-interactors-worker.ts';",
+        multipart: "import * as w from './custom-interactors-worker.ts';\nw.workerHolds.at = [];",
+        body: "export { workerHolds } from './custom-interactors-worker.ts';",
+        spring: "import * as w from './custom-interactors-worker.ts';\nw['workerHolds'].at = [];",
+        answers: "import * as w from './custom-interactors-worker.ts';\nw[`workerHolds`].at = [];",
+      })
+    ).toEqual([
+      'interactors-custom-endpoints names workerHolds',
+      'multipart names workerHolds',
+      'body names workerHolds',
+      'spring names workerHolds',
+      'answers names workerHolds',
+    ]);
   });
 
   it("hold a library in a subdirectory to the leaves' rule, resolving from its own directory", () => {

@@ -362,8 +362,8 @@ describe('parameterGroups, psimitab’s parameter pattern without its backtracki
     ).split('\n');
     const base = first.split('\t');
     while (base.length < 46) base.push('-');
-    const n = 5000;
-    const values = [
+    /** Each value of the test, its repeated piece `n` times. */
+    const values = (n: number) => [
       '1'.repeat(n) + '!',
       '1.'.repeat(n) + '!',
       '+1'.repeat(n) + '!',
@@ -374,21 +374,38 @@ describe('parameterGroups, psimitab’s parameter pattern without its backtracki
       '1x' + '1'.repeat(n) + '^~~',
       '1' + '+1.'.repeat(n) + 'x1^1~1~',
     ];
-    const slow: string[] = [];
-    for (const value of values) {
+    /** The fastest of three reads of a line holding `value`, in ms, and whether each was read. */
+    const timed = (value: string) => {
       const columns = [...base];
       columns[29] = `kd:${value}`;
-      const start = performance.now();
-      // Not of the form, so taken as text, and the line is read.
+      const text = columns.join('\t');
+      let ms = Infinity;
       let read = true;
-      try {
-        readMitab(columns.join('\t'), { longerLines: true });
-      } catch {
-        read = false;
+      for (let run = 0; run < 3; run += 1) {
+        const start = performance.now();
+        // Not of the form, so taken as text, and the line is read.
+        try {
+          readMitab(text, { longerLines: true });
+        } catch {
+          read = false;
+        }
+        ms = Math.min(ms, performance.now() - start);
       }
-      const took = performance.now() - start;
-      if (took > 50 || !read)
-        slow.push(`${value.slice(0, 8)}…: ${took.toFixed(0)} ms, read ${String(read)}`);
+      return { ms, read };
+    };
+    // Each value 16 times as long: in proportion, 16 times the time; in its
+    // square, 256 times; by backtracking, a read never done. 64 times (and
+    // 100 ms, for a read too quick to time) tells them apart however busy the
+    // machine: its load slows both, and the fastest of three is the read it
+    // slowed least. A bound in ms failed a push on a loaded machine.
+    const longer = values(80_000);
+    const slow: string[] = [];
+    for (const [at, value] of values(5_000).entries()) {
+      const [short, long] = [timed(value), timed(longer[at] ?? '')];
+      if (long.ms > 64 * short.ms + 100 || !short.read || !long.read)
+        slow.push(
+          `${value.slice(0, 8)}…: ${short.ms.toFixed(1)} ms, 16 times as long ${long.ms.toFixed(1)} ms, read ${String(short.read && long.read)}`
+        );
     }
     expect(slow).toEqual([]);
   });

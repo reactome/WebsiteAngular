@@ -8,6 +8,7 @@ import { URLSearchParams } from 'node:url';
 import type { RequestListener, Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll, vi } from 'vitest';
+import { until } from './spec-support.ts';
 
 /** What the stand-in graph shares with the tests: how often it was read, and whether it is down. */
 const graphState = globalThis as { graphReads?: number; graphDown?: boolean };
@@ -116,11 +117,6 @@ const report = (at: number) => {
 };
 const get = (path: string, headers: Record<string, string> = {}) =>
   fetch(`${base}/ContentService/search/fireworks${path}`, { headers });
-const until = async (ready: () => boolean) => {
-  for (let tries = 0; !ready() && tries < 400; tries += 1)
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  expect(ready()).toBe(true);
-};
 const fqs = (sent: Sent) => sent.filter(([name]) => name === 'fq').map(([, value]) => value);
 
 describe('/fireworks, the species-wide search', () => {
@@ -187,7 +183,7 @@ describe('/fireworks, the species-wide search', () => {
         ['q', 'zzz qqq'],
       ],
     ]);
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     const sent = report(0);
     expect(sent.url).toBe(
       '/report/search/notfound?releaseNumber=97&ip=203.0.113.7&agent=a+browser'
@@ -234,7 +230,7 @@ describe('/fireworks, the species-wide search', () => {
         '"targets":[{"term":"VHL","resource":"UNIPROT","target":false},{"term":"BRAF","resource":"UNIPROT","target":true}]}'
     );
     expect(fqs(request(1)[1])).toEqual([]);
-    await until(() => reports.length === 2);
+    await until(() => reports.length === 2, 'two reports sent');
     const byPath = Object.fromEntries(
       reports.map((report): [string, string] => [
         (report.url ?? '').split('?')[0] ?? '',
@@ -259,7 +255,7 @@ describe('/fireworks, the species-wide search', () => {
         response.on('end', resolve);
       }).end()
     );
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect([...report(0).bytes]).toEqual([
       ...Buffer.from('{"term":"café ?","resource":""}', 'latin1'),
     ]);
@@ -294,7 +290,10 @@ describe('/fireworks, the species-wide search', () => {
     // this search would have come before it.
     answer = () => ({ response: { numFound: 0, docs: [] } });
     await get('?query=marker&scope=BOTH');
-    await until(() => reports.some((report) => report.body.includes('"term":"marker"')));
+    await until(
+      () => reports.some((report) => report.body.includes('"term":"marker"')),
+      'the report of the marker'
+    );
     expect(reports.filter((report) => report.body.includes('"term":"x"'))).toHaveLength(0);
   });
 
@@ -302,13 +301,13 @@ describe('/fireworks, the species-wide search', () => {
     reports = [];
     answer = () => ({ response: { numFound: 0, docs: [] } });
     await get('?query=a%1Fb', { 'User-Agent': 'x*y~z' });
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect(report(0).url).toMatch(/&agent=x\*y%7Ez$/);
     expect(report(0).body).toBe('{"term":"a\\u001Fb","resource":""}');
     // A backslash of the term's own, before "u001f", is no escape to change.
     reports = [];
     await get('?query=c%5Cu001fd');
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect(report(0).body).toBe('{"term":"c\\\\u001fd","resource":""}');
   });
 
@@ -319,7 +318,7 @@ describe('/fireworks, the species-wide search', () => {
     delete process.env['REPORT_PASSWORD'];
     try {
       await get('?query=zzz');
-      await until(() => reports.length === 1);
+      await until(() => reports.length === 1, 'a report sent');
     } finally {
       process.env['REPORT_USER'] = 'reporter';
       process.env['REPORT_PASSWORD'] = 'not-a-secret';
@@ -370,7 +369,7 @@ describe('/fireworks, the species-wide search', () => {
           }
         : { response: { numFound: 0, docs: [] } };
     await get(`?query=${['AC', 'AR', ...fillers].join('%20')}&scope=BOTH`);
-    await until(() => reports.length === 2);
+    await until(() => reports.length === 2, 'two reports sent');
     const targets = reports.find((report) => report.url?.startsWith('/report/search/targets'));
     if (!targets) throw new Error('no targets report was sent');
     expect(targets.body).toBe(
@@ -400,7 +399,7 @@ describe('/fireworks, the species-wide search', () => {
         { term: 'x\udc00', resource: '' }
       )
     ).not.toThrow();
-    await until(() => reports.length === 1);
+    await until(() => reports.length === 1, 'a report sent');
     expect(report(0).url).toMatch(/&ip=%3F&/);
     expect(report(0).body).toBe('{"term":"x?","resource":""}');
   });

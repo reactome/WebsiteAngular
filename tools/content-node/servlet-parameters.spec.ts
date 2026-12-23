@@ -121,11 +121,25 @@ describe('servletParameters, one linear pass', () => {
     }
   });
 
-  it('reads 1MB in well under a second, and once for every name', () => {
+  it('reads 1MB, every name at once, in a fraction of the time the old decoder took for one', () => {
     const body = `message=${'a%20b+c%C3%A9'.repeat(80_000)}&subject=s`;
-    const started = performance.now();
-    const all = servletParameters(body);
-    expect(performance.now() - started).toBeLessThan(500);
+    /** The fastest of three runs of `work`, in ms: the one the machine's load slowed least. */
+    const fastest = (work: () => void) => {
+      let ms = Infinity;
+      for (let run = 0; run < 3; run += 1) {
+        const started = performance.now();
+        work();
+        ms = Math.min(ms, performance.now() - started);
+      }
+      return ms;
+    };
+    let all = new Map<string, string[]>();
+    const ms = fastest(() => (all = servletParameters(body)));
+    // About fifteen times as fast as the old decoder for one name (it was run
+    // once for each): compared with it on this machine, not with a number of
+    // ms, which a busy machine passes (it failed pushes at 50).
+    const old = fastest(() => oldParameter(body, 'subject'));
+    expect(ms * 4, `${ms.toFixed(1)} ms, the old decoder ${old.toFixed(1)} ms`).toBeLessThan(old);
     expect(all.get('subject')).toEqual(['s']);
     expect(all.get('message')?.[0]?.length).toBe(80_000 * 6);
   });

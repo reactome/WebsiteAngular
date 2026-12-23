@@ -25,22 +25,24 @@ import path from 'node:path';
 import { gunzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  type HeldWorker,
   ServiceReader,
   workerHolds,
   workerLimits,
   workersNow,
 } from './custom-interactors-worker.ts';
 import { CUSTOM } from './custom-interactors-pairs.ts';
-import { detailsJson, detailsOf } from './psicquic-answer.ts';
+import { detailsJson, detailsOf, entityJson } from './psicquic-answer.ts';
 import { clientFor } from './psicquic-clients.ts';
 import { clusterInteractions } from './psicquic-cluster.ts';
 import { readMitab } from './psicquic-mitab.ts';
 import type * as Mitab from './psicquic-mitab.ts';
+import type * as Cluster from './psicquic-cluster.ts';
+import type * as Answer from './psicquic-answer.ts';
 import { parseUpload } from './custom-interactors-parse.ts';
 import { storeUpload } from './custom-interactors-store.ts';
 import { forgetIndex } from './psicquic-cache.ts';
 import { ontologyTerms } from './psicquic-score.ts';
+import { endHolds, holdWorkers, until } from './spec-support.ts';
 import {
   answersHeld,
   answersHeldNow,
@@ -67,10 +69,23 @@ vi.mock('./user-address-fetch.ts', async (importOriginal) => {
 });
 const realFetch = (await vi.importActual<typeof AddressFetch>('./user-address-fetch.ts'))
   .fetchUserAddress;
-// Counted, to show a custom service's answer is never read on the service's thread.
+// Counted, to show a custom service's answer is never read, clustered, scored
+// or written on the service's thread.
 vi.mock('./psicquic-mitab.ts', async (importOriginal) => {
   const actual = await importOriginal<typeof Mitab>();
   return { ...actual, readMitab: vi.fn(actual.readMitab) };
+});
+vi.mock('./psicquic-cluster.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Cluster>();
+  return { ...actual, clusterInteractions: vi.fn(actual.clusterInteractions) };
+});
+vi.mock('./psicquic-answer.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof Answer>();
+  return {
+    ...actual,
+    detailsOf: vi.fn(actual.detailsOf),
+    entityJson: vi.fn(actual.entityJson),
+  };
 });
 
 const FIXTURES = new URL('fixtures/', import.meta.url);
@@ -319,21 +334,12 @@ const placed = (text: string) =>
  */
 let stopsHeld: (() => void)[] | null = null;
 /**
- * The service workers a case held and the requests it left open, ended after
- * every case: one that failed partway must not leave a worker held (for the
- * worker's whole time) or a read under way for the cases after it.
+ * The requests a case left open, ended after every case, as the workers it
+ * held are timed up (endHolds): one that failed partway must not leave a
+ * worker held (for the worker's whole time) or a read under way for the
+ * cases after it.
  */
-const heldServices: HeldWorker[] = [];
 const openRequests: ClientRequest[] = [];
-
-/** Until `done()`: what a case waits for instead of a time, failing if it never comes. */
-async function until(done: () => boolean, what: string) {
-  const ends = Date.now() + 30_000;
-  while (!done()) {
-    if (Date.now() > ends) throw new Error(`still waiting for ${what}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
 
 /** What the service fetched through user-address-fetch, and with what bounds. */
 const fetched: { address: string; options: FetchOptions }[] = [];
@@ -417,10 +423,8 @@ afterEach(() => {
   // Whatever a case left waiting ends, and nothing is held from now on.
   openGate();
   for (const fail of stopsHeld?.splice(0) ?? []) fail();
-  for (const worker of heldServices.splice(0)) worker.timeUp();
+  endHolds();
   for (const sent of openRequests.splice(0)) sent.destroy();
-  workerHolds.at = [];
-  workerHolds.held = () => undefined;
   delete process.env['CUSTOM_INTERACTORS'];
   delete process.env['PSICQUIC_CACHE'];
   rmSync(store, { recursive: true, force: true });
@@ -1198,10 +1202,16 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
       ['PSI-703', crafted()],
     ] as const) {
       // 6 MB took 1.5 s on this thread; the crafted line of 6,000 publications, 0.47 s:
-      // none of it is read here.
-      vi.mocked(readMitab).mockClear();
+      // none of it is read, clustered, scored or written here.
+      const offThread = [
+        vi.mocked(readMitab),
+        vi.mocked(clusterInteractions),
+        vi.mocked(detailsOf),
+        vi.mocked(entityJson),
+      ];
+      for (const counted of offThread) counted.mockClear();
       const read = await ask(token, 'P04637');
-      expect(vi.mocked(readMitab), token).not.toHaveBeenCalled();
+      for (const counted of offThread) expect(counted, token).not.toHaveBeenCalled();
       // As the service's thread wrote it before (detailsJson), byte for byte.
       const details = detailsOf(
         'P04637',
@@ -1245,15 +1255,7 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
   /** Until every service worker has stopped: those of the tests before, idle for serviceIdleMs. */
   const drained = () => workersBack(0, 10_000);
   /** The service workers held from now on as each is asked for an answer, as they are held. */
-  function holdServices() {
-    const held: HeldWorker[] = [];
-    workerHolds.at = ['started'];
-    workerHolds.held = (worker) => {
-      held.push(worker);
-      heldServices.push(worker);
-    };
-    return held;
-  }
+  const holdServices = () => holdWorkers('started').all;
 
   it('keeps a worker idle for the next answer, then stops it, however the read ended', async () => {
     expect(await drained()).toBe(0);
@@ -1289,6 +1291,8 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     expect(await workersBack(0, 10_000)).toBe(0);
   });
 
+  // Its own time: at worst four waits for the workers to drain (10 s each) and
+  // three reads to their deadlines (21 s), past the cases' 60 s under load.
   it("stops a worker already reading at the read's CUSTOM_PSICQUIC_REQUEST_MS: timed out", async () => {
     registered('PSI-708', `${stubBase}/mint/`);
     // The worker is held with the answer, never answering: the read's deadline alone ends it,
@@ -1311,7 +1315,7 @@ describe("the bounds on a custom service's answers (the review of 17 Dec 2026)",
     }
     expect(onTime).toBe(true);
     expect(await drained()).toBe(0);
-  });
+  }, 120_000);
 
   it("answers a read past the worker's time, or its heap, as too large", async () => {
     expect(await drained()).toBe(0);

@@ -410,12 +410,15 @@ describe('the check and the configuration, before anything is sent', () => {
     const big = Buffer.alloc(64 * 1024 + 1, 'a');
     const refused = await contactAnswer({ ...request(''), body: big }, dependencies);
     expect(refused.status).toBe(413);
-    // A body of 64KB: parsed whole, every field to hand, well inside 50ms.
+    // A body of 64KB: parsed whole, every field to hand, in a millisecond or
+    // two. A second is for a busy machine: a parse in the square of the body
+    // takes many. That the reader is the linear one, not the one with a Buffer
+    // for each character, is servlet-parameters.spec.ts's to hold.
     const body = `${form({ message: undefined })}&${filler}`.slice(0, 64 * 1024);
     expect(Buffer.byteLength(body)).toBeLessThanOrEqual(64 * 1024);
     const started = performance.now();
     const answer = await contactAnswer(request(body), dependencies);
-    expect(performance.now() - started).toBeLessThan(50);
+    expect(performance.now() - started).toBeLessThan(1_000);
     // Past the message's cap, after parsing: everything was read.
     expect(answer.status).toBe(400);
   });
