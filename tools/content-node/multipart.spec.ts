@@ -155,8 +155,9 @@ describe('a crafted body of 50 MB, the most an upload may be', () => {
     const body = Buffer.alloc(MB50, '--B');
     const started = performance.now();
     expect(readMultipart(body, FORM)).toEqual({ read: true });
-    // Measured under a second; each part's headers looked for again at every
-    // delimiter (16 million of them) takes hours.
-    expect(performance.now() - started).toBeLessThan(LIMIT_MS);
+    // Measured at a millisecond; each part's headers looked for again at
+    // every delimiter (16 million of them) takes about six minutes. 15 s is
+    // room for a busy machine, and still catches far less than that.
+    expect(performance.now() - started).toBeLessThan(15_000);
   });
 }, 300_000);

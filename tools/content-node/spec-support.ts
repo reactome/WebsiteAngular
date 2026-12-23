@@ -19,20 +19,29 @@ export async function until(condition: () => boolean, what: string, ms = 30_000)
   }
 }
 
-/** The workers held since the last endHolds(), by whichever holding held them. */
-const outstanding: HeldWorker[] = [];
+/**
+ * The holdings made since the last endHolds(): their workers, and whether
+ * endHolds() has retired them. Each job takes workerHolds.held as it starts,
+ * so a worker that comes to its hold late still tells the holding of the
+ * case that started it, never a later case's.
+ */
+const live: { all: HeldWorker[]; retired: boolean }[] = [];
 
 /**
- * Every worker held since the last endHolds() timed up, as its time limit
- * would stop it, and from now on nothing held: a worker that comes to a
- * hold point after this (its case ended before it got there) is timed up
- * as it does, so none is left held into a later case. For a spec's
- * afterEach, whatever the case did.
+ * Every holding made since the last endHolds() retired, and each worker it
+ * held timed up, as its time limit would stop it; from now on nothing
+ * held. A worker that comes to a hold point after this (its case ended
+ * before it got there) tells its retired holding, which times it up as it
+ * does, so none is left held into a later case, or counted in one. For a
+ * spec's afterEach, whatever the case did.
  */
 export function endHolds(): void {
   workerHolds.at = [];
   workerHolds.held = (worker) => worker.timeUp();
-  for (const worker of outstanding.splice(0)) worker.timeUp();
+  for (const holding of live.splice(0)) {
+    holding.retired = true;
+    for (const worker of holding.all) worker.timeUp();
+  }
 }
 
 /** The workers a case holds, in the order they are held. */
@@ -49,12 +58,14 @@ export interface Holding {
  * get there. endHolds() ends them.
  */
 export function holdWorkers(...at: HoldPoint[]): Holding {
-  const all: HeldWorker[] = [];
+  const holding = { all: [] as HeldWorker[], retired: false };
+  live.push(holding);
   workerHolds.at = at;
   workerHolds.held = (worker) => {
-    all.push(worker);
-    outstanding.push(worker);
+    if (holding.retired) worker.timeUp();
+    else holding.all.push(worker);
   };
+  const { all } = holding;
   return {
     all,
     nth: async (n = 1) => {

@@ -143,9 +143,11 @@ export interface HeldWorker {
  * workers started from now on hold (each once, `answered` until stopped),
  * and each answer a service's worker is asked for from now on (`started`
  * alone); and what is told of each one held, but `answered`, which nothing
- * awaits. A worker asked to hold at no point is held nowhere, without a
- * word: HoldPoint's type is what keeps a spec from naming one that is not.
- * Only specs name it (boundaries.spec.ts).
+ * awaits. Each job, and each answer asked for, takes both as they are when
+ * it starts, so a hold reaches the `held` of the case that started it,
+ * however late it comes. A worker asked to hold at no point is held
+ * nowhere, without a word: HoldPoint's type is what keeps a spec from naming
+ * one that is not. Only specs name it (boundaries.spec.ts).
  */
 export const workerHolds: { at: HoldPoint[]; held: (worker: HeldWorker) => void } = {
   at: [],
@@ -577,6 +579,7 @@ type Ended = { ready: UploadKept | undefined } & (
  */
 function run(
   job: Job,
+  told: (worker: HeldWorker) => void,
   gone: AbortSignal,
   stops: Stops,
   heapMb: number,
@@ -616,7 +619,7 @@ function run(
       if (settled || stopped) return;
       if ('held' in message) {
         const point = message.held;
-        workerHolds.held({
+        told({
           point,
           release: () => worker.postMessage({ release: point }),
           timeUp: () => stop(stops.time),
@@ -746,6 +749,8 @@ export async function storeUploadApart(
   }: { check?: () => void; allow?: (total: number) => void } = {},
   kept: (bytes: number) => void = () => undefined
 ): Promise<UploadKept> {
+  // The spec's holds as the upload starts, before it waits for anything.
+  const { at, held } = workerHolds;
   const leave = await uploads.enter(gone);
   const aside = `upload-${randomUUID()}.tmp`;
   const dir = settings.customInteractors();
@@ -758,13 +763,14 @@ export async function storeUploadApart(
       kind: 'custom-interactors-upload',
       upload,
       aside,
-      hold: [...workerHolds.at],
+      hold: [...at],
     };
     const tooLarge = (what: string): Outcome => ({
       store: { status: 413, message: `The upload is too large to read: it took more than ${what}` },
     });
     const ended = await run(
       job,
+      held,
       gone,
       { heap: tooLarge(`${String(workerLimits.heapMb)} MB`), time: tooLarge(seconds()) },
       workerLimits.heapMb,
@@ -819,6 +825,8 @@ export async function readTokenApart(
   accessions: string[],
   gone: AbortSignal
 ): Promise<string | null> {
+  // The spec's holds as the read starts, before it waits for anything.
+  const { at, held } = workerHolds;
   const leave = await reads.enter(gone);
   try {
     const tooLarge = (what: string): Outcome => ({
@@ -829,8 +837,9 @@ export async function readTokenApart(
         kind: 'custom-interactors-read',
         token,
         accessions,
-        hold: [...workerHolds.at],
+        hold: [...at],
       },
+      held,
       gone,
       { heap: tooLarge(`${String(workerLimits.readHeapMb)} MB`), time: tooLarge(seconds()) },
       workerLimits.readHeapMb
@@ -888,7 +897,14 @@ interface PooledWorker {
   readonly worker: Worker;
   /** Why it answers no more, once it does not. */
   ended: Error | undefined;
-  waiting: { answered: (outcome: Outcome) => void; failed: (why: Error) => void } | undefined;
+  /** The answer awaited, and who is told of its hold (workerHolds.held, taken with the ask). */
+  waiting:
+    | {
+        answered: (outcome: Outcome) => void;
+        failed: (why: Error) => void;
+        told: (worker: HeldWorker) => void;
+      }
+    | undefined;
   idle: NodeJS.Timeout | undefined;
 }
 
@@ -924,8 +940,9 @@ function startService(): PooledWorker {
   const pooled: PooledWorker = { worker, ended: undefined, waiting: undefined, idle: undefined };
   worker.on('message', (message: unknown) => {
     if (isHeld(message)) {
+      if (pooled.ended) return;
       const point = message.held;
-      workerHolds.held({
+      pooled.waiting?.told({
         point,
         release: () => worker.postMessage({ release: point }),
         timeUp: () => stopService(pooled, answerTooLarge(seconds())),
@@ -982,10 +999,16 @@ function warmService() {
  * One answer read on a worker, while it holds one of `services` places
  * (taken for the answer alone, not its read; past those waiting the 503):
  * an idle worker, or a new one. Its time is workerLimits.ms (past it the
- * 413); `stop` aborting stops it, `why` telling the reason. The worker is
- * given back for the next answer unless it was stopped.
+ * 413); `stop` aborting stops it, `why` telling the reason; `told` is told
+ * of its hold, if it holds. The worker is given back for the next answer
+ * unless it was stopped.
  */
-async function askService(ask: ServiceAsk, stop: AbortSignal, why: () => Error): Promise<Outcome> {
+async function askService(
+  ask: ServiceAsk,
+  told: (worker: HeldWorker) => void,
+  stop: AbortSignal,
+  why: () => Error
+): Promise<Outcome> {
   let leave: () => void;
   try {
     leave = await services.enter(stop);
@@ -1011,6 +1034,7 @@ async function askService(ask: ServiceAsk, stop: AbortSignal, why: () => Error):
         stop.removeEventListener('abort', stopped);
       };
       using.waiting = {
+        told,
         answered: (outcome) => {
           settle();
           resolve(outcome);
@@ -1069,6 +1093,7 @@ export class ServiceReader {
   async entity(accession: string, content: Buffer): Promise<{ json: string; bytes: number }> {
     const outcome = await askService(
       { accession, content: handedOver(content), id: this.#id, hold: [...workerHolds.at] },
+      workerHolds.held,
       this.#stop,
       () =>
         this.#gone.aborted || this.#closed.signal.aborted
