@@ -215,10 +215,14 @@ built at the branch's commit.
       from the pinned commit by hand.
 - [x] T018b [US2] reactome/analysis-service: main made the real base — CI from pinned
       commits (analysis-service #26) and the PDF report's response fixed
-      (analysis-service #24); the report itself stays until every deployment routes
-      reports to pdf-export (it is still made in Java where nginx sends
-      /AnalysisService/ to Tomcat), and the Batik 1.18/FOP 2.10 that
-      analysis-service #25 sets move into reactome-parent (reactome-parent #21).
+      (analysis-service #24).
+- [ ] T018c [US2] reactome/analysis-service: what T018b left open.
+  - Batik 1.18 and FOP 2.10, which analysis-service #25 sets, move into reactome-parent
+    (reactome-parent #21).
+  - analysis-service onto the released parent, with Liberation Sans in place of the Arial
+    files; #25 closed.
+  - The report itself stays until every deployment routes reports to pdf-export (it is
+    still made in Java where nginx sends /AnalysisService/ to Tomcat).
 - [ ] T019 [US2] reactome/analysis-service: use the analysis-core commit pinned in T018
       (open question 1 decides whether analysis-service #25 is merged first). The
       controller tests pass, and the harness against golden passes on T005a's image of
