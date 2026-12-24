@@ -65,7 +65,7 @@ Each port follows the eight steps in [plan.md](plan.md#how-one-endpoint-is-porte
 - [x] T056 `GET /search/pathways/of/{dbId}` — #493
 - [x] T057 `GET /search/fireworks` (now `/search/overview`, T117) — #494
 - [x] T058 `GET /search/query`, `GET /search/query/paginated` — #495
-- [ ] T117 Fireworks retired from the paths (decided by the owner, 24 Dec 2026): the species overview's search and flag are answered at `GET /search/overview` and `GET /search/overview/flag`, as Java's `/search/fireworks` and `/search/fireworks/flag` were, and the site asks them there; the old names are removed with no alias, a plain 404 as any path node does not have. `GET /exporter/fireworks/{species}.{ext}` (T093's 301) is removed the same way: no redirect, no 410. Routed in nginx and the dev proxy, the contract and its description, and the e2e recordings, renamed; declared in `documentation/declared-differences.md`
+- [x] T117 Fireworks retired from the paths (decided by the owner, 24 Dec 2026): the species overview's search and flag are answered at `GET /search/overview` and `GET /search/overview/flag`, as Java's `/search/fireworks` and `/search/fireworks/flag` were, and the site asks them there; the old names are removed with no alias, a plain 404 as any path node does not have. `GET /exporter/fireworks/{species}.{ext}` (T093's 301) is removed the same way: no redirect, no 410. Routed in nginx and the dev proxy, the contract and its description, and the e2e recordings, renamed; declared in `documentation/declared-differences.md` — #1522
 
 ## Phase 6: Citations (done)
 
