@@ -128,7 +128,7 @@ another and against golden.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
     body written into the report. (#1524)
-  - The second review of 24 Dec 2026 (#PRNUM): every report request carries the human
+  - The second review of 24 Dec 2026 (#1528): every report request carries the human
     pass, submissions included; `--golden` without `--routes` is usage; rows come from
     the main `result.json`, never an `importableOnly` one; a resource with no found
     mapping download of its own takes its rows of `TOTAL`'s; golden does not judge an
@@ -176,7 +176,7 @@ another and against golden.
   snapshots are the participants of three pathways each, from the content service's
   `/data/participants/{stId}/referenceEntities` for Release 99. Neither is the whole
   release: T007 rebuilds them from `dump`. (#1525)
-  - The second review of 24 Dec 2026 (#PRNUM): every case whose answers carry statistics
+  - The second review of 24 Dec 2026 (#1528): every case whose answers carry statistics
     downloads its `result.json` and `entities/found/TOTAL`, the species cases included,
     or is an import marked `"golden": "imported"` (research R2). `corpus-replay.spec.ts`
     runs the whole corpus against stubs, builds golden from that run's own rows, and
