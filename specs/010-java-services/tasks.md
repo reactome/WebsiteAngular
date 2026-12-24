@@ -159,8 +159,8 @@ Each cutover is one PR. It adds the group's patterns to node's table, one nginx 
 
 ### Implementation
 
-- [ ] T036 [US3] Create `deploy/analysis/Dockerfile`: build `reactome/analysis-service` at `9b147e1`, with analysis-core at `74e3ffe` and analysis-report at `67062e7` built from source, Aspose excluded, JDK 11, non-root
-- [ ] T037 [US3] Add the `analysis` service to `docker-compose.yml`:
+- [x] T036 [US3] Create `deploy/analysis/Dockerfile`: build `reactome/analysis-service` at `9b147e1`, with analysis-core at `74e3ffe` and analysis-report at `67062e7` built from source, Aspose excluded, JDK 11, non-root Done by spec 040 T005a (#1529), with the commits as build arguments.
+- [x] T037 [US3] Add the `analysis` service to `docker-compose.yml` (done by spec 040 T005a, #1529, as `analysis-java` under the `analysis-candidate` profile):
   - loopback only;
   - 3 GiB heap and about 4 GiB limit (research R3);
   - volumes: the release's analysis data read-only (one file), tokens read-write, export temp on tmpfs, release files read-only;

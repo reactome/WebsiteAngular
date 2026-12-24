@@ -140,7 +140,7 @@ another and against golden.
     checked, before anything is sent; a run in which golden judged nothing exits 2; the
     repeat check reads header names in any case and order. Each seen failing the same
     way.
-- [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
+- [x] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
       builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
       they need) from source at commits given as build arguments, as spec 010 T036 plans,
       with T037's compose settings as an `analysis-java` service under the
@@ -158,7 +158,7 @@ another and against golden.
   - This is spec 010 T036/T037's image. Those tasks are ticked only if this pull request
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
-    built with one build argument ignored (its commit not in the image's labels).
+    built with one build argument ignored (its commit not in the image's labels). (#1529)
 - [ ] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
       case in the replay's specs seen failing first:
   - Spring's error `timestamp` is compared: `empty-submission` and `mapping-empty` differ
