@@ -52,7 +52,7 @@ import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { repeated } from './cli.ts';
-import { readTsv } from './tsv.ts';
+import { readTsv, type TsvShape } from './tsv.ts';
 
 /** A parsed JSON value. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -347,6 +347,24 @@ export function statisticsOfCsv(text: string, resource = 'TOTAL'): Statistics {
   return found;
 }
 
+/** A golden file's shape, for the replay's one TSV reader. */
+const GOLDEN: TsvShape = {
+  what: 'golden',
+  columns: ['case', 'stId', 'resource', 'pValue', 'fdr'],
+  key: ['case', 'stId', 'resource'],
+};
+
+/**
+ * Every case's golden rows, the whole file read and checked as readGolden
+ * checks one case's, so a malformed file is refused before anything is
+ * judged. A file with no row is refused too (research R2).
+ */
+export function goldenCases(tsv: string): Map<string, Statistics> {
+  const cases = new Set(readTsv(tsv, GOLDEN).map(({ cells }) => cells['case'] ?? ''));
+  if (cases.size === 0) throw new Error('golden holds no row');
+  return new Map([...cases].map((id) => [id, readGolden(tsv, id)]));
+}
+
 /**
  * Golden rows (data-model.md, "Golden row") as Statistics: columns `case`,
  * `stId`, `resource`, `pValue`, `fdr` by name, read by the replay's one TSV
@@ -357,11 +375,7 @@ export function statisticsOfCsv(text: string, resource = 'TOTAL'): Statistics {
  * fail for nothing.
  */
 export function readGolden(tsv: string, caseId?: string): Statistics {
-  const rows = readTsv(tsv, {
-    what: 'golden',
-    columns: ['case', 'stId', 'resource', 'pValue', 'fdr'],
-    key: ['case', 'stId', 'resource'],
-  });
+  const rows = readTsv(tsv, GOLDEN);
   const cases = new Set(rows.map(({ cells }) => cells['case']));
   if (caseId === undefined && cases.size > 1)
     throw new Error(`golden holds ${cases.size} cases: name one with --case`);

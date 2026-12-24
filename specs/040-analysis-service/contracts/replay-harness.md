@@ -32,11 +32,13 @@ node tools/analysis-gateway/replay/replay.ts \
   imported case.
 - Every corpus case whose answers carry statistics downloads its `result.json` and
   `entities/found/TOTAL`, so golden has its rows, or is marked `"golden": "imported"`
-  (research R2). The corpus's whole-run spec holds that: the corpus against stubs, then
+  (research R2), which only an `import` case submitted to `/import/` may carry. The corpus's whole-run spec holds that: the corpus against stubs, then
   against golden built from that run's own rows, exits 0.
-- What golden, though given, does not judge is listed in the report under "Golden not
-  judged", with why: an `importableOnly` answer until T007, and an imported case. It is
-  never a failure, and never a silent pass.
+- What golden, though given, does not judge is listed in its case (`notJudged`) and in
+  the report under "Golden not judged", with why: an `importableOnly` answer until T007,
+  and an imported case. It is not a failure on its own; but a run with golden in which
+  golden judged no statistic at all exits 2, as nothing compared does. The golden file
+  is read whole and checked before anything is sent: a malformed one is an error.
 - A follow-up that is its case's submission again (`same-input-twice`) must get that
   side's first token back: a new token is a difference.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives

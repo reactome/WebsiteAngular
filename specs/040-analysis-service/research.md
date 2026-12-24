@@ -112,18 +112,23 @@ working files are not in this repository. Host names and paths are left out on p
   - An `importableOnly` follow-up's `TOTAL` is judged against golden's
     `TOTAL-importable` list. No answer names `TOTAL-importable` itself, and one that
     does is refused. No answer gives that list's n, p and k either (R3), so its rows
-    come from T007's `dump`. Until then the replay reports each `importableOnly`
-    answer "not judged" against golden, by name: never a failure, never a pass.
+    come from T007's `dump`. Until then the replay lists each `importableOnly` answer,
+    in its case, as "not judged" against golden: not a failure on its own.
   - **Imported results are not judged against golden.** An imported result's p-values
     and FDRs are the file's: the service stores them and gives them back, computing
     nothing, since an import has no input to compute from (R6, "Rejected"). A GSA
     type's (`GSA_REGULATION`, `GSA_STATISTICS`, `GSVA`) come from another test entirely,
     which a binomial golden does not describe; an `OVERREPRESENTATION` file's were
     computed by whatever service wrote the file. Either way golden would judge the
-    file, not the service. Such a case is marked `"golden": "imported"`: it is judged
-    between the sides by the other rules, gets no golden row, and is listed in the
-    report as not judged. That each side gives the file's statistics back unchanged is
+    file, not the service. Such a case is marked `"golden": "imported"`, which only an
+    `import` case submitted to an `/import/` operation may carry: it is judged between
+    the sides by the other rules, gets no golden row, and is listed in its case as not
+    judged. That each side gives the file's statistics back unchanged is
     T039's to show.
+  - **Golden that judged nothing.** A not-judged answer is listed and is not a failure
+    on its own, but a run with golden in which golden judged no statistic at all exits
+    2, as nothing compared does. The golden file is read whole, and checked, before
+    anything is sent: a malformed one is an error (exit 2).
   - `compare.ts`'s `Shape`, and on its command line `--subset`, `--p-value X` and
     `--importable-only`.
 - **Exit codes**, as `parity.ts`: an error exits 2 whatever else; otherwise any difference

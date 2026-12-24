@@ -135,7 +135,11 @@ another and against golden.
     `importableOnly` answer until T007, nor a case marked `"golden": "imported"`, and the
     report lists each under "Golden not judged"; a repeated submission must get the
     side's first token back (moved here from T033). Seen failing, each from a saved
-    copy: the report submission unsigned; each check removed in turn.
+    copy: the report submission unsigned; each check removed in turn. After #1528's
+    review: `"golden": "imported"` taken only on an import case; golden read whole, and
+    checked, before anything is sent; a run in which golden judged nothing exits 2; the
+    repeat check reads header names in any case and order. Each seen failing the same
+    way.
 - [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
       builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
       they need) from source at commits given as build arguments, as spec 010 T036 plans,
@@ -220,7 +224,10 @@ another and against golden.
     (an `--except`, a few lines) for the run of today's Java against itself.
   - `same-input-twice`: the harness already checks that a repeated submission gets the
     side's first token back (the second review of 24 Dec 2026). Today's Java against
-    itself shows whether Java does.
+    itself shows whether Java does. If today's Java mints a new token for it, the check
+    becomes information for Java's side and the difference is declared
+    (`documentation/declared-differences.md`); the token-reuse rule stays a gate for the
+    Node service (T033).
   - The error and edge statuses T006 wrote from Java's description and research R4
     (an empty submission 400, an all-not-found one 200, an unknown species 404, an
     unreadable import 400, a wrong resource on `identifier` and `token` 400 (FR-024),
@@ -512,7 +519,9 @@ answering 501 first.
   - The results folder bounded in size, least recently used first.
   - The replay already judges a repeated submission's token against the side's first
     (T005, the second review of 24 Dec 2026): `same-input-twice` passes only with the
-    earlier token back.
+    earlier token back. It is a gate for this service whatever T008 finds of today's
+    Java: if Java mints a new token, Java's side is information only and the difference
+    is declared (T008).
   - Answers written through T026's types, with Java's number notation (JDK 11's
     `Double.toString`), field order and `resourceSummary` order. Corpus cases pass
     against the fixed Java and golden.

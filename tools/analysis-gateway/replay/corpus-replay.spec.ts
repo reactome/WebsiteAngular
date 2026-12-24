@@ -15,8 +15,10 @@
 // only what the corpus lacks can fail. `url-allowlist-empty` is left out: it
 // runs alone, with the allowlist empty (T045).
 //
-// Seen failing on the corpus as #1525 left it (12 cases "golden holds no row"),
-// and with each of these undone in a saved copy: a species case's found
+// Seen failing on the corpus as #1525 left it: first on rows.underived (seven
+// cases with statistics and no found mapping download), and, that check taken
+// out, on twelve cases "golden holds no row". And with each of these undone in a
+// saved copy: a species case's found
 // mapping download; same-input-twice's result.json; the import cases'
 // `golden: "imported"`; the human pass on a report submission (the
 // report-*-not-held cases 403).
@@ -319,12 +321,12 @@ describe('the whole corpus through the replay', () => {
     for (const id of ['species-mouse', 'species-plasmodium', 'species-yeast'])
       expect(cases.has(id)).toBe(true);
     // What golden did not judge is said, never passed in silence.
-    expect(judged.report.notJudged).toEqual(
-      expect.arrayContaining([
-        expect.stringMatching(/^gsa-import-form: an imported result/),
-        expect.stringMatching(/^downloads: GET .*importableOnly=true: importableOnly/),
-      ])
-    );
+    const notJudged = (id: string) => judged.report.cases.find((c) => c.id === id)?.notJudged;
+    expect(notJudged('gsa-import-form')).toEqual([expect.stringMatching(/^an imported result/)]);
+    expect(notJudged('downloads')).toEqual([
+      expect.stringMatching(/^GET .*importableOnly=true: importableOnly/),
+    ]);
+    expect(judged.report.goldenJudged).toBeGreaterThan(0);
     // Every report request is signed: the report-*-not-held submissions reached the
     // service, and had its 404 and 410 (each case's expect), not the human check's 403.
     expect(stubs.flatMap((stub) => stub.reports).every((r) => r.cookie)).toBe(true);

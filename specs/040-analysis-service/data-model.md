@@ -9,16 +9,16 @@ are in [contracts/replay-harness.md](contracts/replay-harness.md).
 One request, or one submission and its follow-ups. It is stored as JSON in
 `tools/analysis-gateway/replay/corpus/`.
 
-| Field       | Rule                                                                                                                                                |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`        | Unique, stable, kebab-case (`demo-projection-interactors`)                                                                                          |
-| `family`    | One of `identifiers`, `identifier`, `mapping`, `import`, `species`, `token`, `download`, `database`, `report`                                       |
-| `submit`    | Method, path with query, headers, and the body as `bodyFile` (a corpus input) or inline text                                                        |
-| `followUps` | Requests sent after the submission, in order: `{token}` filled with each side's own token, or none (the same input again, for its token back)       |
-| `expect`    | Status, content type, and optionally `error: true`                                                                                                  |
-| `exercises` | Tags: `projection`, `interactors`, `expression`, `species-comparison`, `filter:<name>`, `format:<name>`, `isoform`, `multi-route`, `empty`, `error` |
-| `species`   | For synthetic sets: the species they were drawn from                                                                                                |
-| `golden`    | Absent, or `imported`: an imported result, whose statistics are the file's, not judged against golden (research R2)                                 |
+| Field       | Rule                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`        | Unique, stable, kebab-case (`demo-projection-interactors`)                                                                                                          |
+| `family`    | One of `identifiers`, `identifier`, `mapping`, `import`, `species`, `token`, `download`, `database`, `report`                                                       |
+| `submit`    | Method, path with query, headers, and the body as `bodyFile` (a corpus input) or inline text                                                                        |
+| `followUps` | Requests sent after the submission, in order: `{token}` filled with each side's own token, or none (the same input again, for its token back)                       |
+| `expect`    | Status, content type, and optionally `error: true`                                                                                                                  |
+| `exercises` | Tags: `projection`, `interactors`, `expression`, `species-comparison`, `filter:<name>`, `format:<name>`, `isoform`, `multi-route`, `empty`, `error`                 |
+| `species`   | For synthetic sets: the species they were drawn from                                                                                                                |
+| `golden`    | Absent, or `imported` (an `import` case submitted to `/import/` only): an imported result, whose statistics are the file's, not judged against golden (research R2) |
 
 **Rules.**
 
@@ -62,15 +62,15 @@ and until then the replay reports an `importableOnly` answer as not judged.
 
 One per run, written as Markdown and JSON.
 
-| Field         | Rule                                                                                                                   |
-| ------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `run`         | Date, both base URLs (redacted to names), release, both `/health` answers                                              |
-| `cases[]`     | Per case: verdict (`pass`, `differ`, `nothing compared`, `error`), each exact field that differs with pathway ids      |
-| `floats`      | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides |
-| `crossings`   | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                         |
-| `ties`, `llp` | Tie groups whose order differs (information); `llp` against the rule                                                   |
-| `notJudged`   | What golden, though given, did not judge, and why: an `importableOnly` answer until T007, an imported case             |
-| `exit`        | 0, 1, 2 or 3, as `parity.ts`                                                                                           |
+| Field          | Rule                                                                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run`          | Date, both base URLs (redacted to names), release, both `/health` answers                                                                                                                                                                                                           |
+| `cases[]`      | Per case: verdict (`pass`, `differ`, `nothing compared`, `error`), each exact field that differs with pathway ids, and `notJudged`: what golden, though given, did not judge and why (an `importableOnly` answer until T007, an imported case), listed and not a failure on its own |
+| `floats`       | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides                                                                                                                                                              |
+| `crossings`    | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                                                                                                                                                                                      |
+| `ties`, `llp`  | Tie groups whose order differs (information); `llp` against the rule                                                                                                                                                                                                                |
+| `goldenJudged` | How many p-values and FDRs golden judged over the run: with golden given, none exits 2, as nothing compared does                                                                                                                                                                    |
+| `exit`         | 0, 1, 2 or 3, as `parity.ts`                                                                                                                                                                                                                                                        |
 
 **Rules.** No answer bodies and no real users' tokens. Identifiers appear only where they
 come from the corpus's own inputs.

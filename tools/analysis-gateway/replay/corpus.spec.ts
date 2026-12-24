@@ -28,6 +28,7 @@ import {
   type Context,
   FAMILIES,
   readCorpus,
+  repeats,
   vetted,
 } from './replay.ts';
 
@@ -324,6 +325,12 @@ describe('the corpus', () => {
     expect(['GSA_REGULATION', 'GSA_STATISTICS', 'GSVA']).toContain(stored.summary.type);
     expect(stored.summary.gsaMethod).toBeTruthy();
     expect(stored.expressionSummary.columnNames.length).toBeGreaterThan(0);
+  });
+
+  it('asks same-input-twice for its submission again, as the replay knows a repeat', () => {
+    const kase = cases.find((c) => c.id === 'same-input-twice');
+    if (!kase) throw new Error('no same-input-twice case');
+    expect(kase.followUps.filter((f) => repeats(kase.submit, f))).toHaveLength(1);
   });
 
   it('holds tokens dated within seven days and older, and an undecodable one', () => {
