@@ -23,11 +23,12 @@
 - **IDs with a letter** (T002a, T005a, T018a, T050a, T050b and the like) were added
   after the first review, to keep the other IDs, which the contracts cite, stable.
   T051a, T051b and T051c were added on 23 Dec 2026, when the owner decided
-  biomodels-mapper calls the service over HTTP.
-- **Parked tasks** (T016, T017, T024) keep their IDs and text. They were parked on
-  23 Dec 2026, when the owner narrowed the Java work to its correctness fixes (research
-  R9): they are taken up only if the fixed Java ships, and only after Release100
-  (decided in T049). Nothing else waits for them.
+  biomodels-mapper calls the service over HTTP; T051d on 24 Dec 2026, by the periodic
+  review of that day.
+- **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
+  only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
+  when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
+  else waits for them.
 
 ## Phase 1: Setup
 
@@ -48,7 +49,7 @@
     Node;
   - R10's dates, with the cutoff on 12 Feb 2027;
   - R4's rule for fixes not merged by 29 Jan 2027;
-  - research's three open questions.
+  - research's open question 1 (questions 2 and 3 are answered).
 
   A change after this is a pull request to `research.md` made before any comparison is
   measured (FR-031).
@@ -83,15 +84,17 @@ another and against golden.
 - [x] T003 [US1] The comparison rules: `tools/analysis-gateway/replay/compare.ts` and
       `compare.spec.ts`, one function per rule of research R2 (exact fields, ratio bits,
       float tolerance against golden at 1e-10 with the 1e-300 floor, 0.05 crossings,
-      order within tie groups, `llp` against "any route", CSV rows, `result.json.gz`
-      decompressed, status and content type). Fixtures are answers recorded from beta's
-      Java for the site's demo example. `tools/analysis-gateway/replay` joins
-      `tools/load.spec.ts`'s `SERVICES`, and its command-line scripts join `RUN_ON_LOAD`
-      and `knip.json`'s entries (contracts/replay-harness.md).
+      order between tie groups (within one, information only), `llp` against "any
+      route", CSV rows, `result.json.gz` decompressed, status and content type). Fixtures
+      are answers recorded from beta's Java for the site's demo example.
+      `tools/analysis-gateway/replay` joins `tools/load.spec.ts`'s `SERVICES`, and its
+      command-line scripts are `knip.json` entries. `compare` and `golden` run only when
+      started (`isEntry`), so they are not in `RUN_ON_LOAD`; the later scripts that work
+      when loaded join it (contracts/replay-harness.md).
   - Seen failing, each with its rule removed: a pathway dropped; a count +1; a ratio one
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
     `llp` against the rule; a CSV row missing; a status changed; a content type changed.
-    (#1516)
+    (#1516, #1521)
 - [x] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
       `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
       entry per pathway, for all three of analysis-core's lists: per resource, combined,
@@ -100,7 +103,7 @@ another and against golden.
   - Known values: n = 10, k = 10, p = 0.00869 gives 2.456e-21, where Colt gives 2^-53.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
     with one entry per route; the importable-only list left out; the R check with one row
-    perturbed by 1e-11. (#1518)
+    perturbed by 1e-11. (#1518, #1521)
 - [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
@@ -108,6 +111,20 @@ another and against golden.
       the candidate's test secret. Exit codes as contracts/replay-harness.md. The replay
       writes `rows.tsv` (`case`, `stId`, `resource`, `n`, `p_hex`, `k`) per research R3
       into `--out`, checked against T007's `dump`: `golden.ts --from` reads it (T004).
+  - Each follow-up's answer is judged against golden for its shape (research R2, "Golden
+    and follow-ups"; compare.ts's `Shape`), taken from the case's request parameters,
+    never chosen by hand: a subset answer (a page, one `resource`) only on the rows it
+    holds, a full answer on every golden row of its case, a `pValue` filter by its
+    presence and bound rules, and an `importableOnly` answer's `TOTAL` against
+    `TOTAL-importable`. Page membership is judged between the two services (the pathway
+    set, by exactFields), not against golden. A spec shows a full follow-up is never
+    marked subset.
+  - The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;
+    otherwise nothing compared exits 2; otherwise 0 ("nothing compared": both sides held
+    nothing; research R2).
+  - `llp` is judged against each pathway's routes as T007's `dump` gives them, from
+    `analysis.bin` through analysis-core. Taken from the Node service's own data file,
+    Node's `llp` would be checked against its own input.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
     body written into the report.
@@ -154,6 +171,9 @@ another and against golden.
   - The harness's derivation of n from an answer (research R3) is checked against `dump`
     on the site's examples: interactors off and on, projection off, another species,
     species comparison and expression. It must agree on every row.
+  - `dump` also prints each pathway's routes and their `llp` flags, read from
+    `analysis.bin` through analysis-core: what the replay's `llpRule` judges against
+    (T005), never the Node service's own data file.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
@@ -219,12 +239,12 @@ built at the branch's commit.
   - Seen failing: the n = 10, k = 10, p = 0.00869 case under Colt, and the off-by-one
     (`k`).
   - The harness against golden passes.
-- [ ] T016 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+- [ ] T016 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
       reactome/analysis-core: each entity's pathway and reaction rows computed once at
       load, and the UniProt pattern compiled once. Answers are unchanged (the harness
       against T015's build: every field equal, every number bit-equal). Time is measured
       with T046's bench.
-- [ ] T017 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+- [ ] T017 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
       reactome/analysis-core: no hierarchy copy per analysis. Per-analysis counter arrays
       over the shared hierarchy, and the stored result built from them; the pool and its
       producer thread removed.
@@ -301,7 +321,7 @@ built at the branch's commit.
   merges with the service. The summary table's total is updated, and the register's spec
   passes. Seen failing: the register's spec with the summary's count off by one.
 
-- [ ] T024 [US2] **Parked 23 Dec 2026: only if the Node service misses the cutoff.**
+- [ ] T024 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
       reactome/analysis-core: read the flat data file (contracts/data-file.md) as an
       alternative to Kryo, behind a setting. It was asked for earlier on 23 Dec 2026, so
       that C3 would compare languages rather than data designs; the decision rule
@@ -663,6 +683,12 @@ decision with its date and reasons.
     `research.md` R8.
   - Seen failing: the comparison with one model's FDR changed by hand, and with one row
     dropped.
+- [ ] T051d [user] [US4] After Release100, once no deployment runs the Java report,
+      content-service's or event-pdf's use of them: the Java PDF report code is removed
+      from reactome/analysis-service, and reactome/analysis-report and
+      reactome/fireworks-exporter are archived. Every deployment then sends report
+      requests to pdf-export (T044, T050b); the two libraries' other users,
+      content-service and event-pdf, are replaced by content-node and pdf-export.
 
 ## Phase 7: Polish and cross-cutting
 
@@ -697,9 +723,9 @@ decision with its date and reasons.
     after T018.
   - T019 and T020 after T018; T021 after T018.
   - T022 after T019 and T020; T023 after T008 and T022.
-  - **Parked** (23 Dec 2026): T016, T017 and T024, taken up only if the fixed Java ships,
-    and only after Release100 (T049 records it). Nothing waits for them. If taken up:
-    T016 after T015 and T046; T017 after T016; T024 after T017.
+  - **Parked** (23 Dec 2026): T016, T017 and T024 are parked: taken up only if the fixed
+    Java ships, after Release100 (T049). Nothing waits for them. If taken up: T016 after
+    T015 and T046; T017 after T016; T024 after T017.
   - The fixes' own JUnit tests do not wait for Story 1. Their harness evidence and T022
     need T003–T006.
 - **Story 3.**
@@ -712,7 +738,8 @@ decision with its date and reasons.
   its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
   Release100.
 - **After Release100.** T051a after T050b; T051b after T051a; T051c after T051b, at
-  Release101's dry run, with T021's build kept to re-run for its comparison.
+  Release101's dry run, with T021's build kept to re-run for its comparison. T051d after
+  T050b, once no deployment runs the Java report.
 - **Polish.** T052 with T009. T053 after T050. T054 after T049 and T021.
 
 ## Parallel opportunities
@@ -732,10 +759,10 @@ T003 and opened after it merges.
 1. **The harness first** (T003–T009, by 15 Jan 2027). It is needed by everything, and by
    #1492 now. T005a's image comes early, so each Java fix can be measured.
 2. **The fixed Java alongside** (T010–T015 and T018–T023, merged by 29 Jan 2027). Its
-   correctness fixes only: the performance work (T016, T017, T024) is parked, only if the
-   Node service misses the cutoff. It is built from pinned commits, so no published
-   release is on the critical path. This is the release-safe path, and could ship alone,
-   at today's speed.
+   correctness fixes only: the performance work (T016, T017, T024) is parked: taken up
+   only if the fixed Java ships, after Release100 (T049). It is built from pinned commits,
+   so no published release is on the critical path. This is the release-safe path, and
+   could ship alone, at today's speed.
 3. **The Node service** (T025–T045). The data file and the analysis core come first,
    then the token and download families, then the rest. The cutoff on 12 Feb 2027 is
    T045.

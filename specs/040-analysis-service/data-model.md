@@ -33,7 +33,8 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 
 ## Golden row
 
-Per analysis case, pathway and resource. Stored in `golden/<release>.tsv`.
+Per analysis case, pathway and resource. Stored in
+`tools/analysis-gateway/replay/corpus/golden/<release>.tsv`.
 
 | Field                      | Rule                                                                                             |
 | -------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -45,7 +46,10 @@ Per analysis case, pathway and resource. Stored in `golden/<release>.tsv`.
 | `note`                     | Empty, or `underflow` when below 1e-300                                                          |
 
 **Rules.** FDR is BH over one entry per pathway within each (case, resource) group. The
-R cross-check passes, at 1e-12 relative, before a file is committed.
+R cross-check passes, at 1e-12 relative, before a file is committed. Golden is keyed by
+case, and judges a follow-up's answer for its shape (research R2, "Golden and
+follow-ups"): a subset answer on the rows it holds, an `importableOnly` answer's `TOTAL`
+against `TOTAL-importable`. No key appears twice, and none is empty.
 
 ## Comparison report
 
@@ -92,17 +96,18 @@ One analysis under one token, in each service's own folder.
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | Token                    | analysis-core's `Tokenizer` format (a name, encoded), readable by content-node's `analysis-token.ts`                                |
 | Summary                  | Type (`OVERREPRESENTATION`, `EXPRESSION`, `SPECIES_COMPARISON`), species, projection, interactors, release, expression column names |
+| `projectTo`              | After Release100 (T051a): the projection's target species' database id, absent for human. Not `species`, a species comparison's     |
 | Per pathway and resource | Counts, ratios, p-value, FDR, expression averages                                                                                   |
 | Found                    | Per pathway: submitted identifier → main identifiers (and interactors), reactions                                                   |
 | Not found                | The submitted identifiers not found, in input order                                                                                 |
 
 **Lifecycle.** Written once, when the analysis finishes. An identical input (the same
-text, projection and interactors setting) gets the same token back while the result is
-held. Read by the token and download operations, and by pdf-export, the render service
-and content-node through them. Removed when the results folder passes its size bound,
-least recently used first; each service starts Release100 with an empty folder. A token
-dated within the last 7 days whose result is gone is 410; any other unknown token is
-404; one that cannot be decoded is 400.
+text, by its MD5, the same projection target, and the same interactors setting) gets the
+same token back while the result is held. Read by the token and download operations, and
+by pdf-export, the render service and content-node through them. Removed when the results
+folder passes its size bound, least recently used first; each service starts Release100
+with an empty folder. A token dated within the last 7 days whose result is gone is 410;
+any other unknown token is 404; one that cannot be decoded is 400.
 
 ## Decision record
 

@@ -128,7 +128,7 @@ describe('Benjamini-Hochberg', () => {
     const fdr = byKey(golden(rows));
     expect(fdr.get('A TOTAL')).toBeCloseTo(0.03, 15);
     expect(() => readRows(tsv(row('B', 'TOTAL', 0.04), row('B', 'TOTAL', 0.05)))).toThrow(
-      /given twice with different n, p or k/
+      /c B TOTAL given twice \(line 2\) with different cells/
     );
   });
 
@@ -194,7 +194,7 @@ describe('refused input', () => {
     expect(() => readRows(`${HEAD.replace('\tk', '')}\nc\tR-HSA-1\tTOTAL\t10\t0x1.0p-1\n`)).toThrow(
       /no column k/
     );
-    expect(() => readRows(withCell(0, ''))).toThrow(/case, stId and resource are needed/);
+    expect(() => readRows(withCell(0, ''))).toThrow(/case, stId, resource are needed/);
   });
 
   it('p outside [0, 1], or not the exact double', () => {
@@ -226,14 +226,30 @@ describe('refused input', () => {
     );
   });
 
-  it('nothing for Windows line ends, blank lines included', () => {
+  it('nothing for Windows line ends, blank lines at the end included', () => {
     const crlf = `${tsv(good).replace(/\n/g, '\r\n')}\r\n`;
     expect(readRows(crlf)).toEqual(readRows(tsv(good)));
   });
 
+  // The replay's one TSV reader (tsv.ts), shared with compare.ts's readGolden.
+  // Mutant: each of its refusals removed in turn.
+  it('a blank line between rows, and a row short of a cell', () => {
+    const other = ['c', 'R-HSA-2', 'TOTAL', 10, hexOf(0.1), 2];
+    expect(() => readRows(tsv(good, [], other))).toThrow(/rows line 3 is blank/);
+    expect(() => readRows(tsv(good.slice(0, 5)))).toThrow(
+      /rows line 2 has 5 cells where the header has 6/
+    );
+  });
+
+  it('a header naming a column twice', () => {
+    expect(() => readRows(`${HEAD}\tk\nc\tR-HSA-1\tTOTAL\t10\t${hexOf(0.1)}\t2\t2\n`)).toThrow(
+      /rows names column k twice/
+    );
+  });
+
   it('an empty input', () => {
     expect(() => readRows('')).toThrow(/no column case/);
-    expect(() => readRows(`${HEAD}\n`)).toThrow(/hold no row/);
+    expect(() => readRows(`${HEAD}\n`)).toThrow(/no row in rows/);
   });
 });
 
@@ -305,6 +321,11 @@ describe('the command line', () => {
       expect(empty.status).toBe(2);
       expect(empty.stderr).toMatch(/no column case/);
       expect(run('--from', from).status).toBe(3);
+      // A flag that takes a value given none, or an unknown one, is misuse (as compare.ts).
+      expect(run('--from', '--out', out).status).toBe(3);
+      expect(run('--from', from, '--out').status).toBe(3);
+      expect(run('--from', from, '--out', out, '--with-r').status).toBe(3);
+      expect(run('--from', from, '--from', from, '--out', out).status).toBe(3);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -325,12 +346,13 @@ if (!haveR && !needR && process.env['CI'])
       `golden.spec.ts: ${R_IMAGE} is not pulled, so the R cross-check of golden (pbinom, p.adjust) was NOT run here\n`
   );
 
-it('pulls the R image the check runs, in Tests', () => {
+it('pulls the R image the check runs, in Tests, by digest: a tag can be pushed again', () => {
+  expect(R_IMAGE).toMatch(/^rocker\/r-ver:4\.4\.1@sha256:[0-9a-f]{64}$/);
   const workflow = readFileSync(
     path.join(import.meta.dirname, '../../../.github/workflows/tests.yml'),
     'utf8'
   );
-  expect(workflow).toContain(`docker pull ${R_IMAGE}`);
+  expect(workflow).toContain(`docker pull ${R_IMAGE}\n`);
   expect(workflow).toMatch(/GOLDEN_NEEDS_R: '1'/);
 });
 
@@ -376,6 +398,33 @@ describe.skipIf(!haveR && !needR)('the R check', () => {
       expect(failed.report).toContain(`DIFFER demo ${cells[1]} TOTAL`);
     }
   }, 120_000);
+
+  // Mutant: g$resource left out of the R grouping, so BH runs over both lists.
+  it('keeps two resources of one case apart in p.adjust', () => {
+    const row = (stId: string, resource: string, p: number) => [
+      'c',
+      stId,
+      resource,
+      1,
+      hexOf(p),
+      1,
+    ];
+    const lists = goldenTsv(
+      golden(
+        readRows(
+          tsv(
+            row('A', 'TOTAL', 0.01),
+            row('B', 'TOTAL', 0.04),
+            row('C', 'TOTAL', 0.05),
+            row('A', 'UNIPROT', 0.01),
+            row('C', 'UNIPROT', 0.2)
+          )
+        )
+      )
+    );
+    const checked = checkWithR(lists);
+    expect(checked.passed, checked.report).toBe(true);
+  }, 60_000);
 
   it('is an error, not a difference, when R fails', () => {
     expect(() => checkWithR('')).toThrow(/did not run/);

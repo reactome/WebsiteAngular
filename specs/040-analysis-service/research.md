@@ -87,10 +87,31 @@ working files are not in this repository. Host names and paths are left out on p
 - **The CSVs' p-values and FDRs** are numbers on both sides or empty on both, and their
   values go through the same float rules as the JSON's (against golden, and between the
   sides).
-- **Nothing compared.** A case whose answers hold no pathway (or a CSV with no row, or
-  no golden rows for the case) has compared nothing, and exits 2, not 0.
-- **Exit codes**, as `parity.ts`: 0 pass, 1 differences, 2 errors or nothing compared,
-  3 usage.
+- **Nothing compared.** What is counted is the leaves the two answers hold that a rule
+  judges (every field with a value, not an empty list or object or a bare `null`; not
+  `llp` or the server), a CSV's rows, or the golden values judged. Differences come
+  before it: any difference exits 1. Only a case with no difference and
+  nothing counted, both sides holding nothing (`{}` against `{}`, a header-only CSV, an
+  answer with no statistics against golden), exits 2, not 0. A mapping answer, a
+  `database` answer and an all-not-found answer hold their identifiers and counts, and
+  are judged like any other. A golden file with no row, or none for the case named, is
+  an error (exit 2).
+- **Golden and follow-ups.** Golden is keyed by case, so a follow-up's answer is judged
+  for its shape, and the shape comes from the case's own request parameters, never
+  chosen by hand: a follow-up asking for everything is never judged as a subset.
+  - A subset answer (a page, one `resource`) is judged only on the rows it holds, and
+    golden's other rows are not reported; a full answer reports every golden row it
+    lacks. Which pathways a page holds is judged between the two services (the pathway
+    set, by exactFields), not against golden.
+  - A `pValue=X` filter: every golden row with a p-value below X·(1 − tolerance) must be
+    in the answer, and every answer row's p-value must be at most X·(1 + tolerance).
+  - An `importableOnly` follow-up's `TOTAL` is judged against golden's
+    `TOTAL-importable` list. No answer names `TOTAL-importable` itself, and one that
+    does is refused.
+  - `compare.ts`'s `Shape`, and on its command line `--subset`, `--p-value X` and
+    `--importable-only`.
+- **Exit codes**, as `parity.ts`: an error exits 2 whatever else; otherwise any difference
+  exits 1; otherwise nothing compared exits 2; otherwise 0; 3 usage.
 
 **Rejected.**
 
@@ -116,8 +137,9 @@ working files are not in this repository. Host names and paths are left out on p
   value.
 - **FDR.** BH per resource group, one entry per pathway, in exact arithmetic, then
   rounded. analysis-core keeps three BH lists (per resource, combined, and combined over
-  importable pathways only; `HierarchiesData`), so golden has all three, and the
-  importable-only FDRs are compared like the others.
+  importable pathways only; `HierarchiesData`), so golden has all three. The
+  importable-only rows judge the `importableOnly` follow-ups, whose `TOTAL` is that list
+  (R2, "Golden and follow-ups").
 - **The R cross-check.** `golden.ts --check-with-r` runs R in a container with no
   network. The R code is a string inside the TypeScript, so there is no `.R` file under
   `tools/`. It fails when any row differs by more than 1e-12 relative. It runs once per
@@ -136,7 +158,8 @@ working files are not in this repository. Host names and paths are left out on p
     expression data.
   - The trial's dump gave a wrong n with interactors on. `dump` is fixed for that first,
     and checked against a hand-counted fixture, before it is used as the reference.
-- **Golden files** are committed per release beside the corpus (`golden/<release>.tsv`),
+- **Golden files** are committed per release in the corpus
+  (`tools/analysis-gateway/replay/corpus/golden/<release>.tsv`),
   so a replay needs no high-precision run.
 
 **Rejected.**
@@ -171,13 +194,13 @@ working files are not in this repository. Host names and paths are left out on p
   5. (e);
   6. the tail;
   7. a release, off the critical path (below).
-- **Parked 23 Dec 2026: only if the Node service misses the cutoff.** Entity rows and the
-  pattern (T016), no hierarchy copy (T017), and reading the flat data file (T024). The
-  table above shows what they gain, and the JVM trial showed Java gets it from the same
-  redesign as Node. They only served a like-for-like speed race, which the decision rule
-  (R9) no longer runs. They would cost perhaps 1–2 weeks and be thrown away if Node is
-  chosen. They are not deleted. They are taken up only if the fixed Java ships, and only
-  after Release100 (decided in T049), as the way to make that Java faster.
+- **Parked on 23 Dec 2026.** Entity rows and the pattern (T016), no hierarchy copy (T017),
+  and reading the flat data file (T024) are parked: taken up only if the fixed Java ships,
+  after Release100 (T049). The table above shows what they gain, and the JVM trial showed
+  Java gets it from the same redesign as Node. They only served a like-for-like speed
+  race, which the decision rule (R9) no longer runs. They would cost perhaps 1–2 weeks and
+  be thrown away if Node is chosen. They are not deleted. If taken up, they are the way to
+  make that Java faster.
 - **Why this order.** The small fixes go first, each its own pull request, so each is
   shown failing and can be reverted alone. (e) is required: the hierarchy copy and its
   pool stay, so the pool must be safe.
@@ -749,8 +772,8 @@ that risk off the release.
    1.7 GiB of heap), and lists the Java reader as an optional task. Should it be required
    for a fair memory comparison? Without it, C3 compares two data designs as much as two
    languages, and the write-up must say so.
-   - **The answer.** T024 is parked, only if the Node service misses the cutoff. The
-     decision rule (R9) no longer compares languages: C3 asks whether the Node service
-     is at least as good as today's Java, the Java that runs now, data design included.
-     The trials already showed the flat data file's gain comes from the design, which
-     Java would get too.
+   - **The answer.** T024 is parked: taken up only if the fixed Java ships, after
+     Release100 (T049). The decision rule (R9) no longer compares languages: C3 asks
+     whether the Node service is at least as good as today's Java, the Java that runs now,
+     data design included. The trials already showed the flat data file's gain comes from
+     the design, which Java would get too.
