@@ -26,10 +26,12 @@ import {
   againstGolden,
   compareAnswers,
   compareCsv,
+  compareWithGolden,
   crossings,
   csvRows,
   decompressed,
   exactFields,
+  exitCode,
   expressionValues,
   type Exchange,
   type Json,
@@ -280,6 +282,54 @@ describe('againstGolden', () => {
     ]);
   });
 
+  // Mutant: the golden-only rows reported whatever the shape.
+  it('judges a subset answer (a page, a pValue filter, a resource) only on the rows it holds', () => {
+    const page: Statistics = new Map([...itself()].slice(0, 10));
+    expect(againstGolden(page, itself())).toHaveLength(41);
+    expect(againstGolden(page, itself(), undefined, { subset: true })).toEqual([]);
+    // Its own rows are still judged, and a row golden does not have still fails.
+    const [first = ''] = page.keys();
+    const off = new Map(page);
+    off.set(first, {
+      pValue: (page.get(first)?.pValue ?? 0) * (1 + 1e-9),
+      fdr: page.get(first)?.fdr ?? 0,
+    });
+    off.set('R-HSA-0 TOTAL', { pValue: 0.5, fdr: 0.5 });
+    expect(againstGolden(off, itself(), undefined, { subset: true }).map((d) => d.at)).toEqual([
+      `${first} pValue`,
+      'R-HSA-0 TOTAL',
+    ]);
+  });
+
+  // Mutant: importableOnly ignored, so TOTAL's list judges the answer.
+  it("judges an importableOnly answer's TOTAL against golden's TOTAL-importable", () => {
+    const truth: Statistics = new Map([
+      ['R-HSA-1 TOTAL', { pValue: 0.01, fdr: 0.03 }],
+      ['R-HSA-2 TOTAL', { pValue: 0.04, fdr: 0.05 }],
+      ['R-HSA-1 TOTAL-importable', { pValue: 0.02, fdr: 0.03 }],
+      ['R-HSA-1 UNIPROT', { pValue: 0.01, fdr: 0.02 }],
+    ]);
+    const importable: Statistics = new Map([['R-HSA-1 TOTAL', { pValue: 0.02, fdr: 0.03 }]]);
+    const combined: Statistics = new Map([
+      ['R-HSA-1 TOTAL', { pValue: 0.01, fdr: 0.03 }],
+      ['R-HSA-2 TOTAL', { pValue: 0.04, fdr: 0.05 }],
+    ]);
+    const shape = { importableOnly: true };
+    expect(compareWithGolden(importable, truth, shape).differences).toEqual([]);
+    expect(againstGolden(importable, truth).map((d) => d.at)).toEqual([
+      'R-HSA-2 TOTAL',
+      'R-HSA-1 TOTAL pValue',
+    ]);
+    expect(compareWithGolden(combined, truth, shape).differences.map((d) => d.at)).toEqual([
+      'R-HSA-1 TOTAL pValue',
+      'R-HSA-2 TOTAL',
+    ]);
+    expect(againstGolden(combined, truth)).toEqual([]);
+    const comparison = compareWithGolden(importable, truth, shape);
+    expect(comparison.differences).toEqual([]);
+    expect(comparison.compared).toBe(2);
+  });
+
   it('refuses golden with an empty or unreadable p-value or FDR', () => {
     const text = read('demo.golden.tsv').toString('utf8');
     const lines = text.split('\n');
@@ -289,6 +339,28 @@ describe('againstGolden', () => {
       lines[1] = cells.join('\t');
       expect(() => readGolden(lines.join('\n'))).toThrow(/must be numbers/);
     }
+  });
+
+  // Mutant: each of the shared reader's refusals (tsv.ts) removed in turn.
+  it('reads golden by the one TSV reader: no key twice or empty, no short row or blank line, CR stripped', () => {
+    const text = read('demo.golden.tsv').toString('utf8');
+    // Not trimEnd: the last row ends in its empty note, a tab.
+    const lines = text.replace(/\n$/, '').split('\n');
+    const [head = '', first = '', second = ''] = lines;
+    expect(readGolden(text.replace(/\n/g, '\r\n'))).toEqual(golden());
+    expect(() => readGolden([...lines, first].join('\n'))).toThrow(
+      /golden line 53: demo R-HSA-3656253 TOTAL given twice \(line 2\)/
+    );
+    expect(() => readGolden([head, first, '', second].join('\n'))).toThrow(
+      /golden line 3 is blank/
+    );
+    expect(() => readGolden([head, first.replace(/^demo/, '')].join('\n'))).toThrow(
+      /golden line 2: case, stId, resource are needed/
+    );
+    expect(() => readGolden([head, first.split('\t').slice(0, 5).join('\t')].join('\n'))).toThrow(
+      /golden line 2 has 5 cells/
+    );
+    expect(() => readGolden(`${head}\n`)).toThrow(/no row in golden/);
   });
 
   it('fails a value that is not a number', () => {
@@ -605,6 +677,8 @@ describe('compare.ts as a command', () => {
       expect(run(empty, empty).status).toBe(2);
       expect(run(none, none).status).toBe(2);
       expect(run(header, header).status).toBe(2);
+      expect(run(empty, empty).stdout).toContain('NOTHING COMPARED');
+      // A case golden does not hold is an error, not a pass or a list of differences.
       const noCase = run(
         fixture('demo.projection.json'),
         fixture('demo.golden.tsv'),
@@ -612,10 +686,97 @@ describe('compare.ts as a command', () => {
         'none'
       );
       expect(noCase.status).toBe(2);
-      expect(noCase.stdout).toContain('NOTHING COMPARED');
+      expect(noCase.stderr).toContain('golden holds no row for case none');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  /** Files in a folder of their own, removed after `body`. */
+  const inFolder = (body: (write: (name: string, value: Json) => string) => void) => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'compare-'));
+    try {
+      body((name, value) => {
+        const file = path.join(dir, name);
+        writeFileSync(file, typeof value === 'string' ? value : JSON.stringify(value));
+        return file;
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+
+  // Mutant: exitCode checking "nothing compared" before the differences, and
+  // `compared` counting pathways only (as it did).
+  it('judges a mapping answer, which has no pathways: equal passes, a difference exits 1', () => {
+    const mapping = (to: string): Json => [
+      { identifier: 'P04637', mapsTo: [{ identifier: to, resource: 'UNIPROT' }] },
+      { identifier: 'Q9Y6K9', mapsTo: [{ identifier: 'Q9Y6K9', resource: 'UNIPROT' }] },
+    ];
+    inFolder((write) => {
+      const a = write('a.json', mapping('P04637'));
+      const same = run(a, write('same.json', mapping('P04637')));
+      expect(same.status, same.stdout).toBe(0);
+      expect(same.stdout.trimEnd().split('\n').at(-1)).toBe('PASS (no golden gate)');
+      const other = run(a, write('b.json', mapping('P04637-2')));
+      expect(other.status, other.stdout).toBe(1);
+      expect(other.stdout.trimEnd().split('\n').at(-1)).toBe('DIFFER');
+    });
+  });
+
+  it('judges all-not-found answers: equal passes, a difference exits 1', () => {
+    const notFound = (count: number): Json => ({
+      summary: {
+        token: tokenOf(projection()) ?? '',
+        type: 'OVERREPRESENTATION',
+        projection: false,
+      },
+      identifiersNotFound: count,
+      pathwaysFound: 0,
+      pathways: [],
+    });
+    inFolder((write) => {
+      const a = write('a.json', notFound(3));
+      expect(run(a, write('same.json', notFound(3))).status).toBe(0);
+      expect(run(a, write('b.json', notFound(4))).status).toBe(1);
+    });
+    expect(exitCode(compareAnswers(notFound(3), notFound(3)))).toBe(0);
+    expect(exitCode(compareAnswers({}, {}))).toBe(2);
+    // Differences come first, whatever was counted.
+    const differences = [{ rule: 'exact', at: 'x' }];
+    expect(exitCode({ differences, information: [], compared: 0, golden: false })).toBe(1);
+  });
+
+  // Mutant: a value-taking flag given none, read as absent (as it was).
+  it('refuses a flag given no value, and names the tolerance used against golden', () => {
+    const answer = fixture('demo.projection.json');
+    const truth = fixture('demo.golden.tsv');
+    expect(run(answer, truth, '--case').status).toBe(3);
+    expect(run(answer, truth, '--tolerance', '--case', 'demo').status).toBe(3);
+    expect(run(answer, answer, '--resource').status).toBe(3);
+    expect(run(answer, answer, '--subset').status).toBe(3);
+    expect(run(answer, truth, '--tolerance', '1e-6').stdout).toContain(
+      'info   p-values and FDRs against golden, within 0.000001: '
+    );
+  });
+
+  it('judges a page against golden with --subset', () => {
+    const page = projection();
+    page.pathways.splice(10);
+    inFolder((write) => {
+      const file = write('page.json', page);
+      const truth = write(
+        'golden.tsv',
+        [
+          'case\tstId\tresource\tpValue\tfdr',
+          ...projection().pathways.map(
+            (p) => `demo\t${p.stId}\tTOTAL\t${p.entities.pValue}\t${p.entities.fdr}`
+          ),
+        ].join('\n')
+      );
+      expect(run(file, truth).status).toBe(1);
+      expect(run(file, truth, '--subset').status).toBe(0);
+    });
   });
 
   it('agrees with compareAnswers on the stored result against itself', () => {

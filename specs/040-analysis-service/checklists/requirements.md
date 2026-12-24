@@ -42,7 +42,8 @@
   readers of the analysis (the site, reactome2py, ReactomeGSA) see, not internals.
 - **No clarification markers.** Each open point is an assumption in the spec or a
   decision in research.md, and the owner can change it on the spec's pull request. The
-  three that most need the owner's eye are listed in research.md, "Open questions".
+  one still open for the owner is in research.md, "Open questions" (1; 2 and 3 are
+  answered).
 - **Validation:** one pass, 23 Dec 2026, again after the review of 23 Dec 2026, and again
   after the decision rule of 23 Dec 2026 parked Java's performance work, and again after
   the three later decisions of 23 Dec 2026 (biomodels-mapper over HTTP, a core that runs

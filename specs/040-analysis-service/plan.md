@@ -12,12 +12,12 @@ There are four pieces, in order.
    replays one corpus against two base URLs and compares structured answers by stated
    rules (research R1–R3).
 2. **A fixed Java**: six pull requests to reactome/analysis-core, two to
-   reactome/analysis-service, and one each to biomodels-mapper and release-biomodels.
-   They fix the five defects and compute the p-value as a direct tail (R4). Java keeps
-   today's design and speed: its performance work (entity rows once, no hierarchy copy, a
-   flat-file reader; T016, T017, T024) was parked on 23 Dec 2026, only if the Node service
-   misses the cutoff. Everything is built from source at pinned commits, so no published
-   release of analysis-core is on the critical path.
+   reactome/analysis-service, and one each to biomodels-mapper and release-biomodels. They
+   fix the five defects and compute the p-value as a direct tail (R4). Java keeps today's
+   design and speed: its performance work (entity rows once, no hierarchy copy, a
+   flat-file reader; T016, T017, T024) is parked: taken up only if the fixed Java ships,
+   after Release100 (T049). It was parked on 23 Dec 2026. Everything is built from source
+   at pinned commits, so no published release of analysis-core is on the critical path.
 3. **A Node service**, `tools/analysis-node/`, on `v100`. It is laid out as content-node
    is: one module per family of operations. It reads a flat data file that a JVM exporter
    writes at release time (`deploy/analysis-export/`), runs analyses on a fixed pool of
@@ -178,7 +178,7 @@ tools/analysis-gateway/replay/          # Story 1 (with the gateway's tests, FR-
 ├── corpus/                             # cases (JSON) and their inputs; synthetic sets made by generate.ts
 ├── generate.ts                         # synthetic identifier sets from the release's data, seeded
 ├── replay.ts                           # two base URLs, own tokens per side, structured answers
-├── compare.ts                          # the rules (R2); exit 0 pass, 1 differences, 2 errors
+├── compare.ts                          # the rules (R2); exit 0 pass, 1 differences, 2 errors or nothing compared
 ├── golden.ts                           # high-precision tail and BH (R3); R cross-check in a container
 ├── fixture-server.ts                   # loopback server for /identifiers/url and /import/url cases
 ├── bench.ts                            # Story 4: latency, throughput, memory, load time (research R9)

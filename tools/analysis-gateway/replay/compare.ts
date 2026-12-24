@@ -12,7 +12,8 @@
  *   resources.
  * - ratioBits: entity, interactor and reaction ratios are bit-equal.
  * - againstGolden: p-values and FDRs within 1e-10 relative of golden, pairs
- *   both below 1e-300 ignored.
+ *   both below 1e-300 ignored; a subset answer judged on its own rows, an
+ *   importable-only one against `TOTAL-importable` (Shape).
  * - crossings: no pathway on a different side of 0.05 (a gate against golden;
  *   reported between the sides).
  * - expressionValues: `exp` averages within 1e-12 relative between the sides.
@@ -34,14 +35,20 @@
  *
  * Usage:
  *   node tools/analysis-gateway/replay/compare.ts A.json|A.csv B.json|B.csv|golden.tsv
- *     [--case ID] [--tolerance 1e-10] [--resource TOTAL]
+ *     [--case ID] [--tolerance 1e-10] [--resource TOTAL] [--subset] [--importable-only]
  * A JSON answer may be gzipped (`result.json.gz`); `--resource` names a CSV's
- * resource. Exit: 0 pass; 1 differences; 2 errors or nothing compared; 3 usage.
+ * resource. Against golden, `--subset` says the answer holds only some of the
+ * case's rows (a page, a `pValue` filter, a resource) and `--importable-only`
+ * that it is an importable-only follow-up (Shape). Exit: 1 differences, first;
+ * 2 errors, or nothing compared (both sides held nothing); 0 pass; 3 usage
+ * (a flag that takes a value given none, among others).
  */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { gunzipSync } from 'node:zlib';
 import { isEntry } from '../../../scripts/is-entry.mjs';
+import { readTsv } from './tsv.ts';
 
 /** A parsed JSON value. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -326,32 +333,32 @@ export function statisticsOfCsv(text: string, resource = 'TOTAL'): Statistics {
 
 /**
  * Golden rows (data-model.md, "Golden row") as Statistics: columns `case`,
- * `stId`, `resource`, `pValue`, `fdr` by name, one case's rows. With no case
- * named, the file must hold only one. A p-value or FDR that is empty or not
- * a finite number is refused: golden is the reference, and a value read as 0
- * or NaN would pass or fail for nothing.
+ * `stId`, `resource`, `pValue`, `fdr` by name, read by the replay's one TSV
+ * reader (tsv.ts: no key twice, none empty, no short row, no blank line), one
+ * case's rows. With no case named, the file must hold only one; a case named
+ * must have rows. A p-value or FDR that is empty or not a finite number is
+ * refused: golden is the reference, and a value read as 0 or NaN would pass or
+ * fail for nothing.
  */
 export function readGolden(tsv: string, caseId?: string): Statistics {
-  const [head = '', ...lines] = tsv.trimEnd().split('\n');
-  const columns = head.split('\t');
-  const column = (name: string) => {
-    const at = columns.indexOf(name);
-    if (at === -1) throw new Error(`golden has no column ${name}`);
-    return at;
-  };
-  const [c, s, r, p, f] = ['case', 'stId', 'resource', 'pValue', 'fdr'].map(column);
-  const rows = lines.map((line) => line.split('\t'));
-  const cases = new Set(rows.map((row) => row[c ?? 0]));
+  const rows = readTsv(tsv, {
+    what: 'golden',
+    columns: ['case', 'stId', 'resource', 'pValue', 'fdr'],
+    key: ['case', 'stId', 'resource'],
+  });
+  const cases = new Set(rows.map(({ cells }) => cells['case']));
   if (caseId === undefined && cases.size > 1)
     throw new Error(`golden holds ${cases.size} cases: name one with --case`);
+  if (caseId !== undefined && !cases.has(caseId))
+    throw new Error(`golden holds no row for case ${caseId}`);
   const golden: Statistics = new Map();
-  rows.forEach((row, i) => {
-    if (caseId !== undefined && row[c ?? 0] !== caseId) return;
-    const [pValue = '', fdr = ''] = [row[p ?? 0], row[f ?? 0]];
+  for (const { line, cells } of rows) {
+    const { case: id, stId, resource, pValue = '', fdr = '' } = cells;
+    if (caseId !== undefined && id !== caseId) continue;
     if (!numeric(pValue) || !numeric(fdr))
-      throw new Error(`golden line ${i + 2}: pValue and fdr must be numbers`);
-    golden.set(`${row[s ?? 0]} ${row[r ?? 0]}`, { pValue: Number(pValue), fdr: Number(fdr) });
-  });
+      throw new Error(`golden line ${line}: pValue and fdr must be numbers`);
+    golden.set(`${stId} ${resource}`, { pValue: Number(pValue), fdr: Number(fdr) });
+  }
   return golden;
 }
 
@@ -379,18 +386,52 @@ function resourcesOf(statistics: Statistics): Set<string> {
 }
 
 /**
+ * What a follow-up asks of a case (data-model.md, "Corpus case"), which
+ * decides how golden, keyed by case, judges its answer.
+ */
+export interface Shape {
+  /**
+   * A page, a `pValue` filter or one `resource`: the answer holds some of the
+   * case's rows, and is judged only on those. Golden's other rows are not
+   * reported, as they are for a full answer.
+   */
+  subset?: boolean;
+  /** `importableOnly=true`: the answer's `TOTAL` is golden's `TOTAL-importable` list. */
+  importableOnly?: boolean;
+}
+
+/**
+ * Golden as a follow-up of this shape must read it: for `importableOnly`,
+ * `TOTAL-importable` rows as `TOTAL` (and golden's `TOTAL` left aside).
+ */
+function goldenFor(golden: Statistics, { importableOnly = false }: Shape = {}): Statistics {
+  if (!importableOnly) return golden;
+  const read: Statistics = new Map();
+  for (const [key, value] of golden) {
+    const at = key.indexOf(' ');
+    const resource = key.slice(at + 1);
+    if (resource === 'TOTAL') continue;
+    read.set(resource === 'TOTAL-importable' ? `${key.slice(0, at)} TOTAL` : key, value);
+  }
+  return read;
+}
+
+/**
  * R2: each p-value and FDR within `tolerance` relative of golden, a pair both
- * below 1e-300 ignored. A pathway golden has and the answer not, or the
- * reverse, is a difference: golden is made from the same case.
+ * below 1e-300 ignored. A pathway the answer has and golden not is a
+ * difference; one golden has and a full answer not is too, golden being made
+ * from the same case, but not for a subset answer (Shape), which holds only
+ * some of the case's rows. `golden` is already read for the shape (goldenFor).
  */
 export function againstGolden(
   answer: Statistics,
   golden: Statistics,
-  tolerance = GOLDEN_TOLERANCE
+  tolerance = GOLDEN_TOLERANCE,
+  { subset = false }: Pick<Shape, 'subset'> = {}
 ): Difference[] {
   const found: Difference[] = [];
   const resources = resourcesOf(answer);
-  for (const key of golden.keys()) {
+  for (const key of subset ? [] : golden.keys()) {
     if (!resources.has(key.slice(key.indexOf(' ') + 1))) continue;
     if (!answer.has(key)) found.push({ rule: 'golden', at: key, b: 'in golden only' });
   }
@@ -509,7 +550,9 @@ export function strictOrder(a: Json, b: Json): boolean {
  * R2: a pathway is `llp` if any of its routes in the release's hierarchy is
  * (`routes`: each pathway's routes' flags), judged against that rule, never
  * against the other side. A pathway the hierarchy does not hold is a
- * difference too.
+ * difference too. The routes come from the exporter's `dump` (T007), read
+ * from `analysis.bin` through analysis-core: taken from the Node service's
+ * own data file, Node's `llp` would be checked against its own input.
  */
 export function llpRule(
   answer: Json,
@@ -696,7 +739,8 @@ export function tokens(a: Json, b: Json): Difference[] {
 
 /**
  * What compare makes of one pair: the gates' differences, the information,
- * how many pathways or rows were compared, and whether golden was a gate.
+ * how much was compared (the leaves, rows or golden values the two sides held),
+ * and whether golden was a gate.
  */
 export interface Comparison {
   differences: Difference[];
@@ -727,7 +771,25 @@ function readAnswer(file: string): Json {
     : (JSON.parse(bytes.toString('utf8')) as Json);
 }
 
-/** Two token answers (or stored results) by every rule but `llp`, which needs the hierarchy. */
+/**
+ * The leaves either side holds that hold something (not an empty list or
+ * object), by path: what was compared. Two answers holding nothing, `{}` or
+ * `{"pathways":[]}`, compare nothing; a mapping answer or an all-not-found one
+ * holds its identifiers and counts.
+ */
+function heldLeaves(a: Json, b: Json): number {
+  const held = new Set<string>();
+  for (const side of [leaves(a), leaves(b)])
+    for (const [path, value] of side)
+      if (typeof value !== 'object' || value === null) held.add(path);
+  return held.size;
+}
+
+/**
+ * Two answers by every rule but `llp`, which needs the hierarchy: a token's
+ * answer, a stored result, or any other JSON answer (a mapping, the
+ * `database` operations), whose leaves exactFields judges.
+ */
 export function compareAnswers(a: Json, b: Json): Comparison {
   const left = statisticsOf(a);
   const right = statisticsOf(b);
@@ -735,7 +797,6 @@ export function compareAnswers(a: Json, b: Json): Comparison {
     const summary = isObject(answer) ? answer['summary'] : undefined;
     return isObject(summary) ? summary['server'] : undefined;
   });
-  const ids = new Set([...pathwaysOf(a), ...pathwaysOf(b)].map(({ stId }) => stId));
   return {
     differences: [
       ...exactFields(a, b),
@@ -752,7 +813,7 @@ export function compareAnswers(a: Json, b: Json): Comparison {
         ? []
         : [`server: ${JSON.stringify(servers[0])} | ${JSON.stringify(servers[1])}`]),
     ],
-    compared: ids.size,
+    compared: heldLeaves(a, b),
     golden: false,
   };
 }
@@ -769,25 +830,33 @@ export function compareCsv(a: string, b: string, resource = 'TOTAL'): Comparison
   };
 }
 
-/** An answer's statistics (from JSON or a CSV) against golden: within the tolerance, and no 0.05 crossing. */
+/**
+ * An answer's statistics (from JSON or a CSV) against golden, read for the
+ * follow-up's shape (Shape): within the tolerance, and no 0.05 crossing.
+ */
 export function compareWithGolden(
   mine: Statistics,
   golden: Statistics,
+  shape: Shape = {},
   tolerance = GOLDEN_TOLERANCE
 ): Comparison {
-  const floats = floatSummary(mine, golden);
+  const truth = goldenFor(golden, shape);
+  const floats = floatSummary(mine, truth);
   return {
-    differences: [...againstGolden(mine, golden, tolerance), ...crossings(mine, golden)],
-    information: [`p-values and FDRs against golden: ${described(floats)}`],
+    differences: [...againstGolden(mine, truth, tolerance, shape), ...crossings(mine, truth)],
+    information: [`p-values and FDRs against golden, within ${tolerance}: ${described(floats)}`],
     compared: floats.count,
     golden: true,
   };
 }
 
-/** The exit code a comparison earns: 2 when nothing was compared, 1 on any difference, else 0. */
+/**
+ * The exit code a comparison earns: 1 on any difference, first; else 2 when
+ * nothing was compared (both sides held nothing); else 0.
+ */
 export function exitCode({ differences, compared }: Comparison): 0 | 1 | 2 {
-  if (compared === 0) return 2;
-  return differences.length ? 1 : 0;
+  if (differences.length) return 1;
+  return compared === 0 ? 2 : 0;
 }
 
 /** The verdict's line: a pass with no golden says so, since the floats' values were then not gated. */
@@ -799,27 +868,38 @@ export function verdictLine(comparison: Comparison): string {
 
 // Started directly rather than imported by a test (by its real path).
 if (isEntry(import.meta.url)) {
-  const args = process.argv.slice(2);
-  const option = (name: string) => {
-    const at = args.indexOf(`--${name}`);
-    if (at === -1) return undefined;
-    const value = args[at + 1];
-    args.splice(at, 2);
-    return value;
-  };
   const usage: () => never = () => {
     console.error(
-      'usage: compare.ts A.json|A.csv B.json|B.csv|golden.tsv [--case ID] [--tolerance 1e-10] [--resource TOTAL]'
+      'usage: compare.ts A.json|A.csv B.json|B.csv|golden.tsv [--case ID] [--tolerance 1e-10] [--resource TOTAL] [--subset] [--importable-only]'
     );
     process.exit(3);
   };
-  const caseId = option('case');
-  const resource = option('resource') ?? 'TOTAL';
-  const tolerance = Number(option('tolerance') ?? GOLDEN_TOLERANCE);
+  // Strict: an unknown flag, or one that takes a value given none, is misuse.
+  let parsed;
+  try {
+    parsed = parseArgs({
+      allowPositionals: true,
+      options: {
+        case: { type: 'string' },
+        resource: { type: 'string', default: 'TOTAL' },
+        tolerance: { type: 'string', default: String(GOLDEN_TOLERANCE) },
+        subset: { type: 'boolean', default: false },
+        'importable-only': { type: 'boolean', default: false },
+      },
+    });
+  } catch {
+    usage();
+  }
+  const { values, positionals: args } = parsed;
+  const { case: caseId, resource } = values;
+  const tolerance = Number(values.tolerance);
+  const shape: Shape = { subset: values.subset, importableOnly: values['importable-only'] };
   const [fileA, fileB] = args;
   if (args.length !== 2 || !fileA || !fileB || !(tolerance > 0)) usage();
   const csvA = fileA.endsWith('.csv');
   if (!fileB.endsWith('.tsv') && csvA !== fileB.endsWith('.csv')) usage();
+  // The shape is golden's to read: between two answers it means nothing.
+  if (!fileB.endsWith('.tsv') && (shape.subset || shape.importableOnly)) usage();
   let comparison: Comparison;
   try {
     if (fileB.endsWith('.tsv')) {
@@ -829,6 +909,7 @@ if (isEntry(import.meta.url)) {
       comparison = compareWithGolden(
         mine,
         readGolden(readFileSync(fileB, 'utf8'), caseId),
+        shape,
         tolerance
       );
     } else if (csvA)

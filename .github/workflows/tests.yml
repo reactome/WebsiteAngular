@@ -204,7 +204,8 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Pull R
-        run: docker pull rocker/r-ver:4.4.1
+        # By digest, as golden.ts's R_IMAGE names it: a tag can be pushed again.
+        run: docker pull rocker/r-ver:4.4.1@sha256:78cb94ce2db23aaaf7b546450fcf70b5a3f2ace5a9b5fa1f87217da329211312
       - name: golden.spec.ts, the R check included
         env:
           GOLDEN_NEEDS_R: '1'

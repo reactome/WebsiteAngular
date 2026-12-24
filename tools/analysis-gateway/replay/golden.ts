@@ -28,8 +28,10 @@
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { FLOOR } from './compare.ts';
+import { readTsv } from './tsv.ts';
 
 /** Significant digits every p-value and FDR is carried to (research R3). */
 const DIGITS = 80;
@@ -37,8 +39,12 @@ const DIGITS = 80;
 const PRINTED = 26;
 /** The R check's gate, relative (data-model.md, "Rules"). */
 const R_TOLERANCE = 1e-12;
-/** Pinned, so a check reruns against the same R. */
-export const R_IMAGE = 'rocker/r-ver:4.4.1';
+/**
+ * Pinned by digest, so a check reruns against the same R: a tag can be pushed
+ * again. Tests' "Golden statistics, checked with R" job pulls this very name.
+ */
+export const R_IMAGE =
+  'rocker/r-ver:4.4.1@sha256:78cb94ce2db23aaaf7b546450fcf70b5a3f2ace5a9b5fa1f87217da329211312';
 
 /** A value as `units / 10^scale`. */
 interface Fixed {
@@ -199,31 +205,22 @@ export function scientific(value: Fixed, digits = PRINTED): string {
 const COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'] as const;
 
 /**
- * Input rows by column name. Every row needs every column: a missing n, p or
- * k would otherwise become a golden value for a question nobody asked. p is in
- * [0, 1] and k <= n. A pathway given twice in a case and resource (Java's
- * routes) is one entry if its n, p and k agree, and refused if not.
+ * Input rows by column name, read by the replay's one TSV reader (tsv.ts).
+ * Every row needs every column: a missing n, p or k would otherwise become a
+ * golden value for a question nobody asked. p is in [0, 1] and k <= n. A
+ * pathway given twice in a case and resource (Java's routes) is one entry if
+ * its n, p and k agree, and refused if not.
  */
 export function readRows(tsv: string): Row[] {
-  const [head = '', ...lines] = tsv
-    .split('\n')
-    .map((line) => line.replace(/\r$/, ''))
-    .filter((line, i) => i === 0 || line !== '');
-  const names = head.split('\t');
-  const at = COLUMNS.map((name) => {
-    const index = names.indexOf(name);
-    if (index === -1) throw new Error(`rows have no column ${name}`);
-    return index;
+  const rows = readTsv(tsv, {
+    what: 'rows',
+    columns: COLUMNS,
+    key: ['case', 'stId', 'resource'],
+    duplicates: 'once-if-equal',
   });
-  const seen = new Map<string, Row>();
-  lines.forEach((line, i) => {
-    const cells = line.split('\t');
-    const [caseId = '', stId = '', resource = '', n = '', pHex = '', k = ''] = at.map(
-      (index) => cells[index] ?? ''
-    );
-    const where = `rows line ${i + 2}`;
-    if (!caseId || !stId || !resource)
-      throw new Error(`${where}: case, stId and resource are needed`);
+  return rows.map(({ line, cells }) => {
+    const { case: caseId = '', stId = '', resource = '', n = '', p_hex: pHex = '', k = '' } = cells;
+    const where = `rows line ${line}`;
     if (!/^\d+$/.test(n) || !/^\d+$/.test(k))
       throw new Error(`${where}: n and k must be whole numbers`);
     const p = parseHexDouble(pHex);
@@ -231,14 +228,8 @@ export function readRows(tsv: string): Row[] {
     const row: Row = { case: caseId, stId, resource, n: Number(n), pHex, k: Number(k) };
     if (!Number.isSafeInteger(row.n)) throw new Error(`${where}: n (${n}) is too large`);
     if (row.k > row.n) throw new Error(`${where}: k (${k}) is more than n (${n})`);
-    const key = `${caseId}\t${stId}\t${resource}`;
-    const before = seen.get(key);
-    if (!before) seen.set(key, row);
-    else if (before.n !== row.n || before.k !== row.k || before.pHex !== row.pHex)
-      throw new Error(`${where}: ${stId} ${resource} given twice with different n, p or k`);
+    return row;
   });
-  if (seen.size === 0) throw new Error('rows hold no row');
-  return [...seen.values()];
 }
 
 /** Golden rows for the input rows, in their order, each list's FDRs over its own pathways. */
@@ -290,7 +281,7 @@ p <- as.numeric(g$p_hex); n <- as.numeric(g$n); k <- as.numeric(g$k)
 gp <- as.numeric(g$pValue); gf <- as.numeric(g$fdr)
 rp <- pbinom(k - 1, n, p, lower.tail = FALSE)
 rf <- ave(gp, g$case, g$resource, FUN = function(x) p.adjust(x, "BH"))
-rel <- function(a, b) { m <- pmax(abs(a), abs(b)); ifelse(m < 1e-300, 0, abs(a - b) / m) }
+rel <- function(a, b) { m <- pmax(abs(a), abs(b)); ifelse(m < ${FLOOR}, 0, abs(a - b) / m) }
 dp <- rel(rp, gp); df <- rel(rf, gf)
 bad <- which(is.na(dp) | is.na(df) | dp > ${R_TOLERANCE} | df > ${R_TOLERANCE})
 cat(sprintf("rows %d; pbinom against pValue: max rel %.3g; p.adjust against fdr: max rel %.3g\\n", nrow(g), max(dp, na.rm = TRUE), max(df, na.rm = TRUE)))
@@ -325,20 +316,25 @@ export function checkWithR(goldenText: string): RCheck {
 
 // Started directly rather than imported by a test (by its real path).
 if (isEntry(import.meta.url)) {
-  const args = process.argv.slice(2);
   const usage: () => never = () => {
     console.error('usage: golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]');
     process.exit(3);
   };
-  const withR = args.includes('--check-with-r');
-  const rest = args.filter((a) => a !== '--check-with-r');
-  const option = (name: string) => {
-    const at = rest.indexOf(`--${name}`);
-    return at === -1 ? undefined : rest[at + 1];
-  };
-  const from = option('from');
-  const out = option('out');
-  if (!from || !out || rest.length !== 4) usage();
+  // Strict, as compare.ts: an unknown flag, or one that takes a value given none, is misuse.
+  let parsed;
+  try {
+    parsed = parseArgs({
+      options: {
+        from: { type: 'string' },
+        out: { type: 'string' },
+        'check-with-r': { type: 'boolean', default: false },
+      },
+    });
+  } catch {
+    usage();
+  }
+  const { from, out, 'check-with-r': withR } = parsed.values;
+  if (!from || !out) usage();
   try {
     const rows = golden(readRows(readFileSync(from, 'utf8')));
     const text = goldenTsv(rows);

@@ -23,14 +23,27 @@ node tools/analysis-gateway/replay/replay.ts \
 - The exit codes: 0 pass; 1 differences; 2 errors, or nothing compared; 3 usage.
 
 ```text
-node tools/analysis-gateway/replay/compare.ts A.json B.json|golden.tsv [--case ID] [--tolerance 1e-10]
+node tools/analysis-gateway/replay/compare.ts A.json|A.csv B.json|B.csv|golden.tsv \
+  [--case ID] [--tolerance 1e-10] [--resource TOTAL] [--subset] [--importable-only]
 ```
 
 This compares one pair of saved answers by the same rules. It is used by the unit specs
 and for one-off checks.
 
+- A JSON answer may be gzipped (`result.json.gz`). A CSV is compared with a CSV or with
+  golden; `--resource` names the resource it was downloaded for.
+- **Golden and follow-ups** (research R2): golden is keyed by case, so a follow-up's
+  answer is judged for its shape. A subset answer (a page, a `pValue` filter, one
+  `resource`) is judged only on the rows it holds, and golden's other rows are not
+  reported; a full answer reports every golden row it lacks. An `importableOnly`
+  follow-up's `TOTAL` is judged against golden's `TOTAL-importable` list. Against golden,
+  `--subset` and `--importable-only` say which; between two answers they are usage.
+- The exit codes are the replay's: differences first. A flag that takes a value given
+  none is usage (3), and the golden line names the tolerance used.
+
 ```text
-node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv --out golden/<release>.tsv [--check-with-r]
+node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv \
+  --out tools/analysis-gateway/replay/corpus/golden/<release>.tsv [--check-with-r]
 ```
 
 This builds golden rows from the (n, p, k) of a replay's answers (research R3). `ROWS.tsv`
@@ -106,7 +119,9 @@ spec that sees it fail with the rule removed:
 - a content type changed.
 
 **The defect mutants.** The harness is also seen failing against each of research R4's
-defects, reintroduced into a build of the fixed Java (T010–T015 each record this).
+defects (a) to (d) and the direct tail, reintroduced into a build of the fixed Java
+(T010–T015 each record this). Defect (e), the pool's lock, changes no answer that
+comparing answers can see: it is shown by T014's test and by the bench at 8 at once.
 
 ## How the scripts are checked
 

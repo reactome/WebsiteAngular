@@ -21,9 +21,9 @@ repository.
   of reactome/analysis-core and reactome/analysis-service by pull request. Those
   repositories can be archived later if Node is chosen.
 - **Narrowed later on 23 Dec 2026.** The Java performance work that only served a
-  like-for-like speed race is parked, only if the Node service misses the cutoff: each
-  entity's rows worked out once, no hierarchy copy per analysis, and Java reading the flat
-  data file. It is not deleted.
+  like-for-like speed race is parked: taken up only if the fixed Java ships, after
+  Release100 (T049). It covers each entity's rows worked out once, no hierarchy copy per
+  analysis, and Java reading the flat data file. It is not deleted.
   - The trials showed the speed and memory gains come from the design, not the
     language, and both languages get them with the same redesign. Building them in Java
     as well would only show that again, at a cost of perhaps 1–2 weeks, and would be
@@ -144,8 +144,8 @@ one p-value, and see it fail naming both.
    harness fails and reports the largest difference and every crossing.
 4. **Given** pathways tied on p-value in a different order, or a multi-route pathway whose
    `llp` differs from the agreed rule, **When** compared, **Then** the harness applies the
-   stated rules: order is checked within tie groups only, `llp` against "llp if any route
-   is".
+   stated rules: order is compared between tie groups; within one it is information
+   only. `llp` is judged against "llp if any route is".
 5. **Given** the corpus, **When** it is read, **Then** it contains no ReactomeGSA analysis
    and no request to a host outside the test, and its URL-based submissions point at a
    local fixture server.
@@ -156,11 +156,11 @@ one p-value, and see it fail naming both.
 
 A maintainer of analysis-core and analysis-service makes Java's answers correct: the five
 defects fixed and the p-value computed as a direct upper tail. Each fix is its own pull
-request in the right repository, shown failing first. The fixed service is what
-Release100 ships if Node is not chosen, and its answers are the ones the Node service must
-match. It keeps today's design and today's speed. The design changes the trials measured
-(no per-analysis hierarchy copy, entity-to-pathway rows computed once, a flat data file)
-are parked, only if the Node service misses the cutoff (T016, T017, T024).
+request in the right repository, shown failing first. The fixed service is what Release100
+ships if Node is not chosen, and its answers are the ones the Node service must match. It
+keeps today's design and today's speed. The design changes the trials measured (T016,
+T017, T024: no per-analysis hierarchy copy, entity-to-pathway rows computed once, a flat
+data file) are parked: taken up only if the fixed Java ships, after Release100 (T049).
 
 **Why this priority**: it is the fallback that keeps Release100 safe whatever happens to
 the Node build, and it fixes #1492 in either outcome; biomodels-mapper runs analysis-core
@@ -272,8 +272,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **A multi-route pathway.** A pathway that appears in several places is one row for
   statistics: one BH entry, the same FDR on every route, `llp` if any route is.
 - **Exact ties in p-value.** Pathways with equal p-values have no fixed order in Java.
-  Both services order them by a stated tie-break (database id). The harness compares
-  order within tie groups only.
+  Both services order them by a stated tie-break (database id). The harness's order is
+  compared between tie groups; within one it is information only.
 - **Very small p-values.** A p-value below about 1e-300 may underflow to 0 in either
   service. Golden comparison ignores pairs where both are below 1e-300; a 0 against a
   value above it is a failure.
@@ -329,13 +329,15 @@ is stated, and the owner's decision is recorded with its date and reasons.
   resources, species, names, flags, CSV columns and rows, status codes and content types.
   p-values and FDRs MUST be within a stated relative tolerance of golden (1e-10, for
   values above 1e-300). Every pathway on different sides of 0.05 MUST be reported, and
-  any crossing against golden fails the run. Order is compared within tie groups only.
-  `llp` is compared against the agreed rule.
+  any crossing against golden fails the run. Order is compared between tie groups;
+  within one it is information only. `llp` is compared against the agreed rule.
 - **FR-004**: Golden p-values and FDRs MUST be computed by high-precision arithmetic that
   does not depend on either implementation. They MUST be cross-checked against R's
   `pbinom` and `p.adjust` once each time they are regenerated.
 - **FR-005**: The harness MUST be shown failing: against a mutated answer, and against
-  each of the five Java defects reintroduced.
+  each of defects (a) to (d) reintroduced. Defect (e), the pool's lock, changes no answer
+  that comparing answers can see: it is shown by T014's test (16 threads taking from a
+  pool of 2) and by the bench at 8 at once (SC-003).
 - **FR-006**: The harness MUST live with the analysis gateway's tests. While the move is
   in progress, it MUST run in the release checks against the release's candidate.
 - **FR-007**: The harness MUST NOT run ReactomeGSA analyses, and MUST NOT send any request
@@ -349,13 +351,14 @@ is stated, and the owner's decision is recorded with its date and reasons.
   request with a test seen failing on the commit before it.
 - **FR-011**: analysis-core MUST compute the p-value as a direct upper tail with a
   maintained library, not as `1 - cdf` with Colt.
-- **FR-012**: _Parked 23 Dec 2026: only if the Node service misses the cutoff (T017)._
-  analysis-core would stop copying the pathway hierarchy per analysis: per-analysis state
-  as counter arrays over a shared, read-only hierarchy, and the stored result built from
-  them. Until then the fixed Java keeps today's copy and its pool, made safe by fix (e).
-- **FR-013**: _Parked 23 Dec 2026: only if the Node service misses the cutoff (T016)._
-  analysis-core would compute each entity's pathway and reaction rows once, at load, not
-  on every analysis.
+- **FR-012**: _T017, parked: taken up only if the fixed Java ships, after Release100
+  (T049); parked on 23 Dec 2026._ analysis-core would stop copying the pathway hierarchy
+  per analysis: per-analysis state as counter arrays over a shared, read-only hierarchy,
+  and the stored result built from them. Until then the fixed Java keeps today's copy and
+  its pool, made safe by fix (e).
+- **FR-013**: _T016, parked: taken up only if the fixed Java ships, after Release100
+  (T049); parked on 23 Dec 2026._ analysis-core would compute each entity's pathway and
+  reaction rows once, at load, not on every analysis.
 - **FR-014**: analysis-service MUST use the fixed analysis-core, and MUST answer token
   errors and outside failures by the same rules as the Node service (FR-024, FR-025), so
   the harness holds both to one set of rules.
@@ -489,8 +492,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 ### Measurable Outcomes
 
 - **SC-001**: The harness passes the fixed Java against golden on the whole corpus, with
-  no 0.05 crossings. It fails on each of the five defects reintroduced, and on a mutated
-  answer.
+  no 0.05 crossings. It fails on each of defects (a) to (d) reintroduced, and on a
+  mutated answer; (e) is shown by T014's test and the bench at 8 at once (SC-003).
 - **SC-002**: The #1492 fixes' effect is published as counts: FDRs changed, and crossings
   of 0.05 in each direction, over the corpus.
 - **SC-003**: The fixed Java runs 8 analyses at once for 100 rounds without one failing,
@@ -532,8 +535,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
   format can change at Release100 without migrating tokens. Tokens minted before it are
   answered 410 or 404 by the rules above.
 - The fixed Java needs no speed work. If it ships, it ships at today's speed, which is
-  what production runs now. The parked Java design work (T016, T017, T024) is taken up
-  only if the fixed Java ships, and only after Release100 (decided in T049).
+  what production runs now. The Java design work (T016, T017, T024) is parked: taken up
+  only if the fixed Java ships, after Release100 (T049).
 - Kotlin is out of scope for now. The Kotlin trial's findings are evidence about design,
   not a candidate.
 - analysis-core's pull requests need one approving review on its main branch. A person
