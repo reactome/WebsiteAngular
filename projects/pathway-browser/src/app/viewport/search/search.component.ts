@@ -307,7 +307,7 @@ export class SearchComponent {
           return of(Search.EMPTY_RESULTS);
         }
         return this.http
-          .get<Search.Result>(`${CONTENT_SERVICE}/search/fireworks`, {
+          .get<Search.Result>(`${CONTENT_SERVICE}/search/overview`, {
             params: {
               ...withoutKeys(params, 'diagram'),
               start: page * pageSize,
@@ -325,7 +325,7 @@ export class SearchComponent {
             })
           );
       },
-      (params) => fetchCloseMatches(this.http, `${CONTENT_SERVICE}/search/fireworks`, params, true)
+      (params) => fetchCloseMatches(this.http, `${CONTENT_SERVICE}/search/overview`, params, true)
     ),
   };
 

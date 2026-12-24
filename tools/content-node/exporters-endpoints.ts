@@ -1247,8 +1247,9 @@ export const exportersEndpoints: Endpoint[] = [
     /**
      * A species' overview, the Voronoi map the site shows (Reacfoam), drawn
      * by the render service's genome-wide view -- at a URL named for it
-     * (spec 006 T093, decided 22 Oct 2026). The old fireworks exporter's URL
-     * redirects here; Fireworks itself is retired. The species is read as
+     * (spec 006 T093, decided 22 Oct 2026). Fireworks itself is retired, and
+     * its exporter's URL with it (decided 24 Dec 2026): a plain 404, as any
+     * path the service does not have. The species is read as
      * Java's exporter read it: a taxId, a dbId, or a name in any case with
      * '_' for a space ('Homo_sapiens', 'homo_sapiens' and 9606 are all human).
      *
@@ -1283,30 +1284,6 @@ export const exportersEndpoints: Endpoint[] = [
         javaImageType(ext),
         asked.values.token
       );
-    },
-  },
-  {
-    path: '/ContentService/exporter/fireworks/{id}',
-    produces: null,
-    // No sample, and none from --ids: Java draws here, node redirects.
-    samplesOnly: true,
-    /**
-     * The old fireworks exporter's URL, a 301 to the Voronoi overview with the
-     * same species, extension and query (decided 22 Oct 2026): Fireworks is
-     * retired, and a caller of the old URL gets the overview the site shows.
-     */
-    // Built from its parts, not by rewriting the URL as sent: routing
-    // decodes `fire%77orks` to fireworks, which a text replace would miss
-    // and redirect to itself.
-    handler: async (request) => {
-      const url = String(request.originalUrl);
-      const at = url.indexOf('?');
-      return {
-        status: 301,
-        headers: {
-          Location: `/ContentService/exporter/voronoi/${rawSegment(request, 4)}${at === -1 ? '' : url.slice(at)}`,
-        },
-      };
     },
   },
   {

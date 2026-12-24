@@ -128,7 +128,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/content-reads.ts`, method: 'functionalStatus', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${PB}/services/content-reads.ts`, method: 'statusDetail', http: 'GET', route: '/data/query/{id}', type: 'PlainGraphObject' },
   { file: `${PB}/services/content-reads.ts`, method: 'customInteractorsByAcc', http: 'GET', route: '/interactors/static/molecule/enhanced/{acc}/details', type: 'CustomInteraction[]' },
-  { file: `${PB}/services/data-state.service.ts`, method: 'getReacfoamFlagging', http: 'GET', route: '/search/fireworks/flag', type: 'SpeciesOverviewFlagResult', gap: 'recorded only as aborted requests' },
+  { file: `${PB}/services/data-state.service.ts`, method: 'getReacfoamFlagging', http: 'GET', route: '/search/overview/flag', type: 'SpeciesOverviewFlagResult', gap: 'recorded only as aborted requests' },
   { file: `${PB}/services/data-state.service.ts`, method: 'getDiagramFlagging', http: 'GET', route: '/search/diagram/{id}/flag', type: 'DiagramFlagResult' },
   { file: `${PB}/services/data-state.service.ts`, method: 'fetchAncestors', http: 'GET', route: '/data/event/{id}/ancestors', query: { includeRef: 'true' }, type: 'Event[][]' },
   { file: `${PB}/services/database-object.service.ts`, method: 'fetchEnhancedEntry', http: 'GET', route: '/data/query/enhanced/v2/{id}', type: 'JsogObject<DatabaseObject>', reads: 'JsogObject<T>' },
@@ -152,7 +152,7 @@ export const CALLS: Call[] = [
   { file: `${PB}/services/file-download.service.ts`, method: 'start', http: 'GET', route: '/exporter/{kind}/{file}', type: 'blob', indirect: 'the download URL is its caller’s' },
   { file: `${PB}/viewport/search/search.component.ts`, method: 'suggestions', http: 'GET', route: '/search/suggest', type: 'string[]' },
   { file: `${PB}/viewport/search/search.component.ts`, method: 'scopes', http: 'GET', route: '/search/diagram/{id}', type: 'Search.Result' },
-  { file: `${PB}/viewport/search/search.component.ts`, method: 'scopes', n: 2, http: 'GET', route: '/search/fireworks', type: 'Search.Result' },
+  { file: `${PB}/viewport/search/search.component.ts`, method: 'scopes', n: 2, http: 'GET', route: '/search/overview', type: 'Search.Result' },
   { file: `${PB}/viewport/search/search.component.ts`, method: 'selectedResultPathways', http: 'GET', route: '/search/pathways/of/{dbId}', type: 'Search.PathwayOf[]' },
 
   // website-angular

@@ -160,7 +160,7 @@ export function routes(id: Found): string[] {
     `/search/suggest?query=${q(id.accession.slice(0, 4))}`,
     `/search/spellcheck?query=${q(id.accession)}`,
     '/search/facet',
-    `/search/fireworks?query=${q(id.accession)}&species=${q('Homo sapiens')}`,
+    `/search/overview?query=${q(id.accession)}&species=${q('Homo sapiens')}`,
     `/search/diagram/${id.subpathway}?query=${q(id.accession)}`,
   ];
 }

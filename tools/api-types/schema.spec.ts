@@ -54,7 +54,7 @@ describe('recorded answers against the API description', () => {
       'not in the recordings, which never open an interactor popup (calls.ts names the gap)',
     'GET /ContentService/interactors/static/molecule/{id}/summary': RELEASE_CHECK,
     'GET /ContentService/references/mapping/{identifier}': RELEASE_CHECK,
-    'GET /ContentService/search/fireworks/flag':
+    'GET /ContentService/search/overview/flag':
       'recorded only as aborted requests, which have no answer (calls.ts names the gap)',
     'GET /ContentService/search/query/paginated': 'no call of the site reads it',
   };
