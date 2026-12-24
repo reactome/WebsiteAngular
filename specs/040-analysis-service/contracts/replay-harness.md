@@ -17,7 +17,9 @@ node tools/analysis-gateway/replay/replay.ts \
   run one after the other, never interleaved, so that one side's load does not touch the
   other's timings.
 - `--out` gets `report.md` and `report.json` ([data-model.md](../data-model.md),
-  "Comparison report").
+  "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
+  `p_hex` and `k`, derived from the answers as research R3 says and checked against the
+  exporter's `dump` (T007). It is what `golden.ts --from` reads.
 - The exit codes: 0 pass; 1 differences; 2 errors, or nothing compared; 3 usage.
 
 ```text

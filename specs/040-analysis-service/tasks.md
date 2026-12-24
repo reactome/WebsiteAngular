@@ -103,7 +103,9 @@ another and against golden.
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
       report (data-model.md, "Comparison report"). The report case signs a human pass with
-      the candidate's test secret. Exit codes as contracts/replay-harness.md.
+      the candidate's test secret. Exit codes as contracts/replay-harness.md. The replay
+      writes `rows.tsv` (`case`, `stId`, `resource`, `n`, `p_hex`, `k`) per research R3
+      into `--out`, checked against T007's `dump`: `golden.ts --from` reads it (T004).
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
     body written into the report.

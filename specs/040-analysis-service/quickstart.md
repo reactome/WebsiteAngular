@@ -9,7 +9,8 @@ Node 24 on `PATH`. Servers are named by role, never by host.
 # Unit specs: each rule seen failing with the rule removed
 npx vitest run tools/analysis-gateway/replay
 
-# Golden for a release, cross-checked with R (no network)
+# Golden for a release, cross-checked with R (no network), from the rows.tsv a replay
+# wrote into its --out (out/ here): each pathway's n, p and k (research R3)
 node tools/analysis-gateway/replay/golden.ts --from out/rows.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
 
 # Today's Java against itself on the same data: passes, with tie order and llp reported as information
