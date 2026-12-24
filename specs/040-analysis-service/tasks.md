@@ -63,11 +63,11 @@
     collector only, nothing else about the server, and the analysis-core and
     analysis-service commits it runs, if they differ from `74e3ffe` and `9b147e1`.
   - Counts and those settings only, in `research.md` R9 and R11.
-- [ ] T002a **(main)** `v100`'s images: the images workflow builds and publishes images
+- [x] T002a **(main)** `v100`'s images: the images workflow builds and publishes images
       from `v100` by commit id, moving no `main` tag. Merging `v100` into `main` is not
       needed for that. The workflow's spec holds both: a `v100` run tags only its commit,
       and a `main` run behaves as today. Seen failing: the spec against a copy whose
-      `v100` run moves `main`.
+      `v100` run moves `main`. (#1526)
 
 ## Phase 2: Foundational
 
