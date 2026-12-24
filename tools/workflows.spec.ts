@@ -204,6 +204,63 @@ const PUSHED_AND_PASSED =
   "github.event.workflow_run.event == 'push' && " +
   'github.event.workflow_run.head_repository.full_name == github.repository';
 
+// The branch a workflow_run's Tests run was for.
+const BRANCH = 'github.event.workflow_run.head_branch';
+// Everything publish-images.yml's conditions read, for a passing push to this
+// repository with the registry named; the branch is added per run.
+const PASSED_PUSH: Record<string, string> = {
+  'github.event.workflow_run.conclusion': 'success',
+  'github.event.workflow_run.event': 'push',
+  'github.event.workflow_run.head_repository.full_name': 'reactome/WebsiteAngular',
+  'github.repository': 'reactome/WebsiteAngular',
+  'vars.REGISTRY': 'public.ecr.aws/reactome',
+};
+
+/**
+ * A job's `if:`, for the conditions written here: comparisons of a context
+ * value with a quoted string or another context value, joined by `&&`.
+ * Anything else throws, so a condition this cannot read fails the spec rather
+ * than passing it. GitHub compares strings ignoring case.
+ */
+function holds(condition: string, context: Record<string, string>): boolean {
+  if (!condition) return true;
+  const valueOf = (operand: string) => {
+    const quoted = /^'([^']*)'$/.exec(operand);
+    const value = quoted ? quoted[1] : context[operand];
+    if (value === undefined) throw new Error(`no value for ${operand}`);
+    return value.toLowerCase();
+  };
+  return condition.split(/\s*&&\s*/).every((term) => {
+    const found = /^([\w.-]+) (==|!=) ('[^']*'|[\w.-]+)$/.exec(term.trim());
+    if (!found) throw new Error(`a condition this does not read: ${term}`);
+    const [, left = '', operator, right = ''] = found;
+    return (valueOf(left) === valueOf(right)) === (operator === '==');
+  });
+}
+
+/**
+ * A branch filter as GitHub matches it, against the whole name: letters,
+ * digits, `-`, `.` and `/` as themselves, `[…]` a class, `+` one or more of
+ * what precedes it, `*` anything but `/`. Anything else throws.
+ */
+function filter(pattern: string): RegExp {
+  let source = '';
+  for (let at = 0; at < pattern.length; at += 1) {
+    const char = pattern[at] ?? '';
+    if (char === '[') {
+      const end = pattern.indexOf(']', at);
+      if (end < 0) throw new Error(`an unclosed class: ${pattern}`);
+      source += pattern.slice(at, end + 1);
+      at = end;
+    } else if (char === '+') source += '+';
+    else if (char === '*') source += '[^/]*';
+    else if (/[\w-]/.test(char)) source += char;
+    else if (char === '.' || char === '/') source += `\\${char}`;
+    else throw new Error(`a branch filter this does not read: ${pattern}`);
+  }
+  return new RegExp(`^${source}$`);
+}
+
 describe('publish-images.yml', () => {
   const text = readFileSync(path.join(DIR, 'publish-images.yml'), 'utf8');
   const read = workflow('publish-images.yml');
@@ -227,11 +284,91 @@ describe('publish-images.yml', () => {
     expect(textOf(publish['if'])).toBe(`${PUSHED_AND_PASSED} && vars.REGISTRY != ''`);
   });
 
-  // `main-tag` runs only if every leg passed: an `if:` of its own (`always()`,
+  // `main-tag` runs only if every leg passed, and only for main. Its condition
+  // names the branch and nothing else: a status function in it (`always()`,
   // `!cancelled()`) would run it after a failed leg too.
-  it('moves main only after every image is published, with no condition of its own', () => {
+  it('moves main only after every image is published, and only for main', () => {
     expect(mainTag['needs']).toBe('publish');
-    expect(Object.keys(mainTag)).not.toContain('if');
+    expect(textOf(mainTag['if'])).toBe(`${BRANCH} == 'main'`);
+  });
+
+  // Spec 040 T002a: a release branch's commits get their images, tagged with
+  // the commit and nothing else, so a server can test `v100` while every
+  // image's `main` stays main's. Each run is played through: which branches
+  // start it, which jobs then run, and the tags those jobs' scripts write.
+  describe('a run for main and a run for a release branch', () => {
+    const branches = listOf(mappingOf(mappingOf(read['on'])['workflow_run'])['branches']).map(
+      textOf
+    );
+    const starts = (branch: string) => branches.some((pattern) => filter(pattern).test(branch));
+    /** The jobs a run for this branch's passing push runs, in order. */
+    function ran(branch: string): string[] {
+      if (!starts(branch)) return [];
+      const context = { ...PASSED_PUSH, [BRANCH]: branch };
+      const done: string[] = [];
+      for (const [name, node] of Object.entries(jobs)) {
+        const job = mappingOf(node);
+        const needs = typeof job['needs'] === 'string' ? [job['needs']] : listOf(job['needs']);
+        if (
+          needs.every((need) => done.includes(textOf(need))) &&
+          holds(textOf(job['if']), context)
+        ) {
+          done.push(name);
+        }
+      }
+      return done;
+    }
+    /** The tags the scripts of these jobs write, as the scripts name them. */
+    function tagsWritten(names: string[]): string[] {
+      const tags = names.flatMap((name) =>
+        stepsOf(mappingOf(jobs[name])).flatMap((step) => {
+          const script = code(textOf(step['run']));
+          const assigned = new Map(
+            [...script.matchAll(/^\s*(\w+)="([^"]*)"$/gm)].map(([, key = '', value = '']) => [
+              `$${key}`,
+              value,
+            ])
+          );
+          return [...script.matchAll(/(?:\s-t|--tag|docker push) "([^"]+)"/g)].map(([, ref = '']) =>
+            (assigned.get(ref) ?? ref).replace(/^.*:/, '')
+          );
+        })
+      );
+      return [...new Set(tags)].sort();
+    }
+
+    it('starts for main and for a release branch, and for no other branch', () => {
+      expect(starts('main')).toBe(true);
+      expect(starts('v100')).toBe(true);
+      expect(starts('v101')).toBe(true);
+      for (const other of ['v', 'v100-old', 'feature/v100', 'spec040/t002a', 'mainline', 'cms/x']) {
+        expect(starts(other), other).toBe(false);
+      }
+    });
+
+    it('a run for main builds every image and moves main, as before', () => {
+      expect(ran('main')).toEqual(['publish', 'main-tag']);
+      expect(tagsWritten(ran('main'))).toEqual(['$SHA', 'main']);
+    });
+
+    it('a run for v100 builds every image, tagged with its commit only', () => {
+      expect(ran('v100')).toEqual(['publish']);
+      expect(tagsWritten(ran('v100'))).toEqual(['$SHA']);
+      expect(mappingOf(build['env'])['SHA']).toBe('${{ github.event.workflow_run.head_sha }}');
+    });
+
+    it('names no `latest` tag anywhere', () => {
+      // The runner image, ubuntu-latest, is not an image tag.
+      expect(code(text)).not.toMatch(/(?<!ubuntu-)latest/);
+    });
+
+    // A push's Tests run is what starts this workflow: a branch it listens for
+    // that Tests never runs on would get no images.
+    it('listens for exactly the branches Tests runs on when pushed', () => {
+      const tests = mappingOf(mappingOf(workflow('tests.yml')['on'])['push'])['branches'];
+      expect(branches).toEqual(['main', 'v[0-9]+']);
+      expect(tests).toEqual(branches);
+    });
   });
 
   // java-library was kept off registries while its graph library declared no

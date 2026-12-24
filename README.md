@@ -203,7 +203,8 @@ profile doing its job, not a misconfiguration.
 #### Where each build is published
 
 `publish-images.yml` publishes the site and its services as container images,
-after a green Tests run on `main`, each tagged with its commit; a server runs the
+after a green Tests run on `main` or a release branch (`v100`), each tagged with
+its commit; only `main`'s runs move the images' `main` tag. A server runs the
 image tagged with the release it serves (specs/032).
 
 #### Deploying
