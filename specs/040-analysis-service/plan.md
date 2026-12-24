@@ -22,7 +22,9 @@ There are four pieces, in order.
    is: one module per family of operations. It reads a flat data file that a JVM exporter
    writes at release time (`deploy/analysis-export/`), runs analyses on a fixed pool of
    worker threads over shared memory, and stores results under analysis-core's token
-   format (R6, R7).
+   format (R6, R7). Its analysis core runs in Node and in browsers alike (FR-029): no
+   Node-only APIs, the data file's bytes handed to it through an interface, typed
+   arrays. Analysis in the reader's browser is a later spec.
 4. **The decision rule**, applied in beta's candidate slot by criteria fixed now (R9).
    The rule recommends the Node service for Release100 if it gives the fixed Java's
    correct results on every operation, against golden, and is at least as good as today's
@@ -46,6 +48,8 @@ There are four pieces, in order.
 
 - Node: Express 5, as content-node. `@stdlib/math-base-special-betainc` for the binomial
   upper tail, pinned in the lockfile (R5).
+- esbuild, a direct dev dependency, for the check that bundles the analysis core for a
+  browser (R6, T032). It is in the tree today only through the site's build.
 - Java: Apache Commons Statistics (`commons-statistics-distribution`) in place of Colt.
 - The harness: Node's own modules only, plus R in a container, once, for the golden
   cross-check.
@@ -67,6 +71,8 @@ There are four pieces, in order.
 
 **Target Platform**: Linux containers in this repository's compose, behind nginx and the
 analysis gateway. Beta's candidate slot first; Release100's servers after the decision.
+The Node service's analysis core (`tools/analysis-node/core/`) also targets browsers,
+though nothing in the site runs it yet (FR-029).
 
 **Project Type**: a web service (39 HTTP operations), its release-time data step, and a
 test harness.
@@ -99,6 +105,10 @@ the whole Node service and today's Java doing the same work (R9).
   most two run at once: the fixed Java, and one of the Node service or today's Java.
 - Today's Java is measured as production runs it: its commits, Tomcat, and production's
   JDK, heap and collector (research R9, T002).
+- The Node analysis core uses no Node-only API: no `node:` imports, no `Buffer` or
+  `process`; no file or network reading; typed arrays (FR-029, research R6).
+- biomodels-mapper runs analysis-core in process for Release100, and calls the chosen
+  service over HTTP after it (T051a–T051c, research R8).
 
 **Scale/Scope**:
 
@@ -175,18 +185,26 @@ tools/analysis-gateway/replay/          # Story 1 (with the gateway's tests, FR-
 └── *.spec.ts                           # each rule seen failing
 
 tools/analysis-node/                    # Story 3, on v100
+├── core/                               # the analysis core: runs in Node and in browsers (FR-029)
+│   ├── source.ts                       # the interface that hands the core the data file's bytes
+│   ├── data.ts                         # sections as typed-array views; version, release, the source's digest
+│   ├── parse.ts                        # analysis-core's InputFormat
+│   ├── mapping.ts                      # identifier lookup, isoforms, projection, interactors
+│   ├── statistics.ts                   # upper tail, BH (one entry per pathway)
+│   ├── analysis.ts                     # one analysis over per-analysis arrays
+│   ├── tsconfig.json                   # types: [], lib ES2024 + WebWorker: no Node types
+│   ├── browser.spec.ts                 # esbuild bundle of every core module, run in a node:vm context with web globals only
+│   └── *.spec.ts
 ├── server.ts, registry.ts, settings.ts # as content-node
-├── data-file.ts                        # load into SharedArrayBuffer; version and checksum
-├── pool.ts, worker.ts                  # fixed worker pool; per-analysis arrays
-├── parse.ts                            # analysis-core's InputFormat
-├── mapping.ts                          # identifier lookup, isoforms, projection, interactors
-├── statistics.ts                       # upper tail, BH (one entry per pathway)
+├── data-file.ts                        # the source from a file: hashed with node:crypto while read, then one SharedArrayBuffer
+├── pool.ts, worker.ts                  # fixed worker pool, each worker running core/analysis.ts
 ├── results.ts                          # stored results, tokens (analysis-core's Tokenizer)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts
 
-tools/java-compat/                      # Java number and text helpers, moved from content-node (R6)
+tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
+                                        #   a browser-safe module of them that core/ may import (T025)
 deploy/analysis-export/                 # Maven project + Dockerfile: analysis.bin -> flat file
 deploy/analysis-node/Dockerfile
 deploy/analysis/                        # spec 010 T036's Java image, built from source at commits given as arguments (T005a)
@@ -198,29 +216,35 @@ docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later t
 
 reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail (no copy, entity rows, flat reader: parked)
 reactome/analysis-service (pull requests to main)  # Story 2: fixed core, error rules
-reactome/biomodels-mapper (pull request)           # the fixed analysis-core for Release100
+reactome/biomodels-mapper (pull requests)          # the fixed analysis-core for Release100; then HTTP (T051b)
 reactome/release-biomodels (pull requests)         # the builder pinned; the flat file's step
 ```
 
 **Structure Decision**: The harness sits with the gateway, because the gateway is the one
 thing in front of both services. The Node service is a new service directory, laid out as
 content-node is (spec 014): families, shared modules beneath them, a registry, and a
-boundaries test. The Java work stays in its own repositories. The exporter is in this
-repository, beside `deploy/java-library/convert-tokens`, its precedent. It is built on
-analysis-core from source at a pinned commit, without changing analysis-core, so the Node
-work does not wait on analysis-core's reviews.
+boundaries test. Its analysis core is a directory of its own, `core/`, beneath every
+other module: it imports nothing from the service and nothing Node-only (only types
+from `projects/contract`, java-compat's browser-safe module and named browser-safe
+packages), so the same
+code can later run in a reader's browser (FR-029). The Java work stays in its own
+repositories. The exporter is in this repository, beside
+`deploy/java-library/convert-tokens`, its precedent. It is built on analysis-core from
+source at a pinned commit, without changing analysis-core, so the Node work does not wait
+on analysis-core's reviews.
 
 ## Phases and dates
 
-| Phase                                                                 | Ends by     | Gate                                                                                    |
-| --------------------------------------------------------------------- | ----------- | --------------------------------------------------------------------------------------- |
-| Criteria and dates agreed (T001)                                      | 8 Jan 2027  | The owner's reply on this spec's pull request                                           |
-| Harness and golden (Story 1)                                          | 15 Jan 2027 | Fails on mutants; passes current Java against itself                                    |
-| Fixed Java merged (Story 2)                                           | 29 Jan 2027 | Harness passes fixed Java against golden                                                |
-| Node service, all operations (Story 3)                                | 12 Feb 2027 | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java       |
-| Node and today's Java measured, written up (Story 4)                  | 19 Feb 2027 | Every criterion has the Node service's value and its reference's, against its threshold |
-| The decision, or the cutoff's outcome, recorded and applied on `v100` | 24 Feb 2027 | Before release pipelines start                                                          |
-| Production cutover (T050b)                                            | Release100  | Rehearsed on dev, switch and rollback, first                                            |
+| Phase                                                                 | Ends by          | Gate                                                                                      |
+| --------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
+| Criteria and dates agreed (T001)                                      | 8 Jan 2027       | The owner's reply on this spec's pull request                                             |
+| Harness and golden (Story 1)                                          | 15 Jan 2027      | Fails on mutants; passes current Java against itself                                      |
+| Fixed Java merged (Story 2)                                           | 29 Jan 2027      | Harness passes fixed Java against golden                                                  |
+| Node service, all operations (Story 3)                                | 12 Feb 2027      | **Cutoff**: the harness passes on every operation, or Release100 ships fixed Java         |
+| Node and today's Java measured, written up (Story 4)                  | 19 Feb 2027      | Every criterion has the Node service's value and its reference's, against its threshold   |
+| The decision, or the cutoff's outcome, recorded and applied on `v100` | 24 Feb 2027      | Before release pipelines start                                                            |
+| Production cutover (T050b)                                            | Release100       | Rehearsed on dev, switch and rollback, first                                              |
+| biomodels-mapper over HTTP (T051a–T051c)                              | After Release100 | `models2pathways.tsv` compared; every difference traced to a fix or a declared difference |
 
 ## Complexity Tracking
 
@@ -228,4 +252,4 @@ work does not wait on analysis-core's reviews.
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Two implementations of the analysis until the decision            | The fixed Java is the correctness target, the fallback and what biomodels-mapper runs; the Node service is the candidate, judged against it and today's Java | Deciding from the trials alone: they measured a slice (human, overrepresentation, no stored result), not the service                                     |
 | A second data file at release time (flat, beside `analysis.bin`)  | Node cannot read Kryo; the trial measured 64 MiB and 0.4 s against 168 MB and 11 s                                                                           | A Node Kryo reader: no maintained one exists, and it would rebuild Java's object graph, the memory problem (240 bytes a node against 36 in typed arrays) |
-| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100; moving them is a project of its own (R8)                                                                                        | Porting the builder and biomodels-mapper now: a second parity project, which would miss the release                                                      |
+| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100. biomodels-mapper moves to HTTP after it (T051a–T051c); the builder keeps analysis-core until it is replaced (R7, R8)            | Porting the builder or moving biomodels-mapper now: the first is a second parity project, the second needs a projection target and a compared output     |

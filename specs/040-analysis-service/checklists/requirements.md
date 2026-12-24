@@ -44,7 +44,9 @@
   decision in research.md, and the owner can change it on the spec's pull request. The
   three that most need the owner's eye are listed in research.md, "Open questions".
 - **Validation:** one pass, 23 Dec 2026, again after the review of 23 Dec 2026, and again
-  after the decision rule of 23 Dec 2026 parked Java's performance work. The
+  after the decision rule of 23 Dec 2026 parked Java's performance work, and again after
+  the three later decisions of 23 Dec 2026 (biomodels-mapper over HTTP, a core that runs
+  in browsers, in-browser analysis out of scope). The
   two implementation-detail items are left unticked on purpose: the spec names
   languages, libraries, files and operations because the feature is a choice between two
   implementations (see the first note). Every other item passes.

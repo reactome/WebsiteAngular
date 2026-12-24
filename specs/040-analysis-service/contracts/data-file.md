@@ -44,7 +44,11 @@ variable-length list is two sections: `<name>.offsets` (`u32`, one more than the
 - **Entity nodes.**
   - `entities.species` and `entities.resource`.
   - `entities.mainId`, an index into the string table.
-  - `entities.projection`, a list of human entity indices.
+  - `entities.projection`, a list of `(species, entity)` pairs per entity: its
+    projection to every species it has one in, from analysis-core's `inferredFrom` and
+    `inferredTo`, as `EntityNode.getProjection` reads them. Widened from human only on
+    23 Dec 2026, so that `projectTo` (research R8) needs no second change of format; the
+    file's size is measured again with it (T027).
   - `entities.pathways`, a list of `(pathway, reactions list)` pairs.
 - **Interactors.**
   - `interactors.keys` and `interactors.keyOffsets`.
@@ -72,7 +76,9 @@ variable-length list is two sections: `<name>.offsets` (`u32`, one more than the
   - `release` differs from the service's configured release;
   - the checksum fails.
 
-  It says which, and `/health` is never ready on a refused file.
+  It says which, and `/health` is never ready on a refused file. The digest is taken by
+  the reader's source while it reads the bytes, before they reach shared memory, since
+  Web Crypto refuses a view on a `SharedArrayBuffer` (research R6).
 
 - **A version change** of this contract is a pull request that changes the exporter and
   the reader together, with a fixture file written by the exporter and read by the

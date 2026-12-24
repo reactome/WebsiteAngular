@@ -71,7 +71,7 @@ One per release, written by `deploy/analysis-export`, read by the Node service.
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Header       | Magic, format version, release number, analysis-core version that wrote `analysis.bin`, section table, SHA-256 of the sections                                  |
 | Identifiers  | Sorted upper-cased keys (UTF-8), each to its entity nodes; isoform keys kept as Java holds them                                                                 |
-| Entity nodes | Species, main identifier (resource and id), projection to human, and per pathway the reactions                                                                  |
+| Entity nodes | Species, main identifier (resource and id), projection to every species (pairs), and per pathway the reactions                                                  |
 | Interactors  | Interactor accession keys to the entity nodes they interact with, per interactor resource                                                                       |
 | Pathways     | Per species: stable id, database id, name, flags (`inDisease`, `llp` any route, multi-route), totals and ratios per resource, ancestor closure over every route |
 | Species      | Database id, name, taxonomy, for species comparison and the token's species filters                                                                             |
