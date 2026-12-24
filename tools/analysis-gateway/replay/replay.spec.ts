@@ -16,6 +16,16 @@
 // - each shape applied wrongly ("judges each follow-up for its own shape");
 // - the timeout a no-op ("gives up on a side that does not finish answering");
 // - one side's failed submission an error ("judges a submission one side fails").
+// Seen failing (the second review of 24 Dec 2026), each the same way: a report
+// submission sent unsigned; an importableOnly answer judged against golden; rows
+// read from an importable-only result.json downloaded last; --golden without
+// --routes let through, on the command line and in replay(); a repeated
+// submission's new token passed; an imported case judged against golden; a
+// resource's n not taken from TOTAL's rows, and the two downloads' disagreement
+// not refused. And after #1528's review: golden "imported" taken on any case; a
+// malformed golden accepted when no case asked it; a run golden judged nothing
+// in exiting 0; a repeat missed for its header names' case or order; a resource
+// TOTAL's download holds none of beside its own download; a folder as bodyFile.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -39,6 +49,7 @@ import {
   readRoutes,
   recentToken,
   redacted,
+  repeats,
   replay,
   type ReplayOptions,
   reportMarkdown,
@@ -126,6 +137,10 @@ interface StubOptions {
   mapping?: string;
   /** A change to the stored result (`result.json.gz`). */
   storedTweak?: (value: { [key: string]: Json }) => void;
+  /** A change to the importable-only stored result (`result.json.gz?importableOnly=true`) alone. */
+  importableTweak?: (value: { [key: string]: Json }) => void;
+  /** Each submission given a new token, never the first one back. */
+  freshTokens?: boolean;
 }
 
 /** The body at `url`, fetched as a service's URL operation fetches it. */
@@ -151,8 +166,11 @@ async function stubService({
   submitStatus = 200,
   mapping,
   storedTweak,
+  importableTweak,
+  freshTokens = false,
 }: StubOptions): Promise<Stub> {
-  const token = tokenOfSide(side);
+  let token = tokenOfSide(side);
+  const held = new Set([token]);
   /** The token's answer, paged and for one resource as asked. */
   const answer = (query: URLSearchParams) => {
     const parsed: unknown = JSON.parse(projectionText.replaceAll(RECORDED, token));
@@ -211,30 +229,37 @@ async function stubService({
       const fetched = await fetchText(body.trim()).catch(() => ({ status: 0, body: '' }));
       return fetched.status === 200 ? analysis(res) : json(res, 400, '{"code":400}');
     }
-    if (req.method === 'POST' && url.startsWith('/AnalysisService/identifiers/'))
+    if (req.method === 'POST' && /^\/AnalysisService\/(?:identifiers|import)\//.test(url)) {
+      if (freshTokens) held.add((token = tokenOfSide(side + 10 * held.size)));
       return submitStatus === 200
         ? analysis(res, searchParams)
         : json(res, submitStatus, `{"code":${submitStatus},"reason":"failed"}`);
+    }
+    // The gateways check a report request's human pass before anything else.
+    if (
+      pathname.startsWith('/AnalysisService/report/') &&
+      humanPass(req.headers.cookie, SECRET) !== 'valid'
+    )
+      return res.writeHead(403, { 'Content-Type': 'text/html' }).end('<p>human check</p>');
     const match = /^\/AnalysisService\/(token|download|report)\/([^/?]+)(.*)$/.exec(pathname);
     if (!match) return json(res, 404, '{"code":404}');
-    const [, operation, given, rest = ''] = match;
-    if (given !== token)
+    const [, operation, given = '', rest = ''] = match;
+    if (!held.has(given))
       return json(
         res,
         404,
         `{"code":404,"reason":"Not Found","messages":["token ${given} unknown"]}`
       );
     if (operation === 'token') return analysis(res, searchParams);
-    if (operation === 'report') {
-      if (humanPass(req.headers.cookie, SECRET) !== 'valid')
-        return res.writeHead(403, { 'Content-Type': 'text/html' }).end('<p>human check</p>');
+    if (operation === 'report')
       return res
         .writeHead(200, { 'Content-Type': 'application/pdf' })
         .end(`%PDF-1.4 ${Date.now()}`);
-    }
     if (rest === '/result.json.gz') {
       const value = stored();
       if (isObject(value)) storedTweak?.(value);
+      if (isObject(value) && searchParams.get('importableOnly') === 'true')
+        importableTweak?.(value);
       const text = JSON.stringify(value).replaceAll(RECORDED, token);
       return res
         .writeHead(200, { 'Content-Type': 'application/x-gzip;charset=UTF-8' })
@@ -352,7 +377,7 @@ describe('the replay against two stubs', () => {
     const plain = await run(a, b, dir);
     expect(verdicts(plain.report.cases)).toEqual(['demo pass']);
     expect(plain.report.exit).toBe(0);
-    const judged = await run(a, b, dir, { golden: demoGolden() });
+    const judged = await run(a, b, dir, { golden: demoGolden(), routes: routesFile() });
     expect(judged.report.cases[0]?.differences).toEqual([]);
     expect(judged.report.exit).toBe(0);
     expect(judged.report.floats.some((f) => f.goldenA && f.goldenB)).toBe(true);
@@ -653,6 +678,48 @@ describe('the replay against two stubs', () => {
       'A expect'
     );
   });
+
+  it('signs a report submission too, so a token not held reaches the service (404), not the human check', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const old = encodeURIComponent(Buffer.from('20200101000000_1').toString('base64'));
+    const dir = corpus([
+      {
+        id: 'report-old-not-held',
+        family: 'report',
+        submit: { path: `/AnalysisService/report/${old}/Homo%20sapiens/report.pdf` },
+        expect: { status: 404, error: true },
+      },
+    ]);
+    const { report } = await run(a, b, dir, { humanSecret: SECRET });
+    expect(verdicts(report.cases)).toEqual(['report-old-not-held pass']);
+    expect(a.requests.find((r) => r.url.includes('/report/'))?.cookie).toMatch(/^ra_human=/);
+  });
+
+  it('gives a repeated submission its first token back, and differs on a new one', async () => {
+    const twice = (() => {
+      const kase = demoCase({ id: 'same-input-twice' });
+      return { ...kase, followUps: [{ ...kase.submit, expect: kase.expect }] };
+    })();
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2, freshTokens: true })];
+    const { report } = await run(a, b, corpus([twice]));
+    expect(report.cases[0]?.differences.map((d) => `${d.side} ${d.rule} ${d.at}`)).toEqual([
+      'B repeat token',
+    ]);
+    expect(report.exit).toBe(1);
+  });
+
+  it("knows a repeated submission whatever its header names' case and order", () => {
+    const submit: CaseRequest = {
+      method: 'POST',
+      path: '/AnalysisService/identifiers/projection',
+      headers: { 'Content-Type': 'text/plain', 'User-Agent': 'x' },
+      bodyFile: 'demo.txt',
+    };
+    const again = { ...submit, headers: { 'user-agent': 'x', 'content-type': 'text/plain' } };
+    expect(repeats(submit, again)).toBe(true);
+    expect(repeats(submit, { ...again, bodyFile: 'other.txt' })).toBe(false);
+    expect(repeats(submit, { ...again, path: `${submit.path}?interactors=true` })).toBe(false);
+  });
 });
 
 describe('judges each follow-up for its own shape', () => {
@@ -670,7 +737,7 @@ describe('judges each follow-up for its own shape', () => {
       a,
       b,
       corpus([demoCase({ followUps: [{ path: FULL }, { path: PAGE }] })]),
-      { golden: demoGolden() }
+      { golden: demoGolden(), routes: routesFile() }
     );
     const dropped = JSON.parse(projectionText) as Projection;
     const stId = dropped.pathways[10]?.stId ?? '';
@@ -699,10 +766,83 @@ describe('judges each follow-up for its own shape', () => {
     ];
     const { report } = await run(a, b, corpus([demoCase({ followUps: [{ path: FULL }] })]), {
       golden: demoGolden(),
+      routes: routesFile(),
     });
     const golden = (report.cases[0]?.differences ?? []).filter((d) => d.rule === 'golden');
     expect(golden.map((d) => d.side)).toEqual(['B', 'B']);
     expect(report.exit).toBe(1);
+  });
+
+  it("an importableOnly answer is not judged by golden until T007's dump, and the report says so", async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const importable = `${FULL}?importableOnly=true`;
+    const { report } = await run(a, b, corpus([demoCase({ followUps: [{ path: importable }] })]), {
+      golden: demoGolden(),
+      routes: routesFile(),
+    });
+    expect(report.cases[0]?.differences).toEqual([]);
+    expect(report.cases[0]?.notJudged).toEqual([
+      `GET ${importable}: importableOnly: golden's TOTAL-importable waits for T007's dump`,
+    ]);
+    expect(reportMarkdown(report)).toContain('NOT JUDGED: 1 (under "Golden not judged")');
+    expect(report.exit).toBe(0);
+  });
+
+  /** An import case: the demo's answers stand for the imported result's. */
+  const importCase = (extra: Record<string, unknown> = {}) =>
+    demoCase({
+      id: 'imported',
+      family: 'import',
+      golden: 'imported',
+      submit: { method: 'POST', path: '/AnalysisService/import/', bodyFile: 'demo.txt' },
+      followUps: [
+        { path: FULL },
+        { path: '/AnalysisService/download/{token}/result.json.gz' },
+        { path: '/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv' },
+      ],
+      ...extra,
+    });
+
+  it('an imported result is not judged by golden, needs no golden row, and the report says so', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const { report, rows } = await run(a, b, corpus([demoCase(), importCase()]), {
+      golden: demoGolden(),
+      routes: routesFile(),
+    });
+    expect(verdicts(report.cases)).toEqual(['demo pass', 'imported pass']);
+    expect(report.cases[1]?.notJudged).toEqual([
+      "an imported result: its statistics are the file's, not computed",
+    ]);
+    expect(rows.every(([kase]) => kase === 'demo')).toBe(true);
+  });
+
+  it('takes golden "imported" only on an import case submitted to /import/', () => {
+    const read = (kase: Record<string, unknown>) => () =>
+      readCase(JSON.stringify(kase), String(kase['family']), String(kase['id']));
+    expect(read(importCase())).not.toThrow();
+    expect(read(importCase({ golden: 'none' }))).toThrow('golden is "imported" or absent');
+    expect(read(demoCase({ id: 'imported', golden: 'imported' }))).toThrow(
+      'golden "imported" is for an import case'
+    );
+    expect(
+      read(importCase({ submit: { method: 'POST', path: '/AnalysisService/identifiers/' } }))
+    ).toThrow('golden "imported" is for an import case');
+  });
+
+  it('exits 2 when golden judged nothing in the whole run, and refuses a malformed golden before sending', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([importCase()]);
+    const nothing = await run(a, b, dir, { golden: demoGolden(), routes: routesFile() });
+    expect(verdicts(nothing.report.cases)).toEqual(['imported pass']);
+    expect(nothing.report.goldenJudged).toBe(0);
+    expect(nothing.report.exit).toBe(2);
+    expect(reportMarkdown(nothing.report)).toContain('- Golden JUDGED NOTHING in the whole run');
+    const garbage = path.join(scratch, 'garbage.tsv');
+    writeFileSync(garbage, 'not\ta golden file\n');
+    await expect(run(a, b, dir, { golden: garbage, routes: routesFile() })).rejects.toThrow(
+      /golden/
+    );
+    expect(a.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
   });
 });
 
@@ -854,7 +994,13 @@ describe('what a case names for the run to fill (T006)', () => {
         ...context,
         corpus: corpus([]),
       })
-    ).toThrow('a bodyFile must be in the corpus inputs');
+    ).toThrow('a bodyFile must be a file in the corpus inputs');
+    // A folder is no file: refused in the harness's words, never a raw EISDIR.
+    const withFolder = corpus([]);
+    mkdirSync(path.join(withFolder, 'inputs', 'folder'));
+    expect(() =>
+      vetted(request({ bodyFile: 'folder' }), { ...context, corpus: withFolder })
+    ).toThrow('a bodyFile must be a file in the corpus inputs');
   });
 
   it('fills {recent-token} with a token analysis-core could have made a day before the run', () => {
@@ -1023,6 +1169,38 @@ describe('rows.tsv', () => {
     expect(rowsOf('c', answer(true, statistics), new Map([['TOTAL', mapping]])).rows[0]?.[5]).toBe(
       '3'
     );
+    // A resource with no download of its own takes TOTAL's rows of it; both must agree.
+    const withChebi = `${mapping}c,C1,CHEBI\nd,C1,CHEBI\n`;
+    expect(rowsOf('c', answer(false, statistics), new Map([['TOTAL', withChebi]]))).toEqual({
+      rows: [
+        ['c', 'R-HSA-1', 'TOTAL', '4', '0x1.0p-2', '2'],
+        ['c', 'R-HSA-1', 'CHEBI', '3', '0x1.0p-1', '1'],
+      ],
+      underived: [],
+      interactors: false,
+    });
+    const chebi = 'Submitted identifier,Found identifier,Resource\nc,C1,CHEBI\ne,C2,CHEBI\n';
+    expect(() =>
+      rowsOf(
+        'c',
+        answer(false, statistics),
+        new Map([
+          ['TOTAL', withChebi],
+          ['CHEBI', chebi],
+        ])
+      )
+    ).toThrow("a resource's found mapping download and TOTAL's rows of it hold different");
+    // A resource's own download, and TOTAL's holding none of its rows: a disagreement too.
+    expect(() =>
+      rowsOf(
+        'c',
+        answer(false, statistics),
+        new Map([
+          ['TOTAL', mapping],
+          ['CHEBI', chebi],
+        ])
+      )
+    ).toThrow("a resource's found mapping download and TOTAL's rows of it hold different");
     const refused = (value: Json) => () => rowsOf('c', value, new Map());
     expect(refused({ pathways: [] })).toThrow(/notFound/);
     expect(refused({ summary: {}, notFound: [], pathways: [] })).toThrow(/interactors/);
@@ -1051,6 +1229,28 @@ describe('rows.tsv', () => {
     );
     expect(cli.stderr).toBe('');
     expect(cli.status).toBe(0);
+  });
+
+  it('reads the main stored result, never the importable-only one, whatever their order', async () => {
+    // The importable-only result's first found count changed: rows.tsv must not see it.
+    const importableTweak = (value: { [key: string]: Json }) => {
+      const pathways = value['pathways'];
+      const first = Array.isArray(pathways) ? pathways[0] : undefined;
+      const data = isObject(first) ? first['data'] : undefined;
+      const rows = isObject(data) ? data['statistics'] : undefined;
+      if (Array.isArray(rows) && isObject(rows[0])) rows[0]['entitiesFound'] = 0;
+    };
+    const [a, b] = [
+      await started({ side: 1, importableTweak }),
+      await started({ side: 2, importableTweak }),
+    ];
+    const { rows: main } = await run(a, b, corpus([demoCase()]));
+    const last = demoCase();
+    last.followUps.push({
+      path: '/AnalysisService/download/{token}/result.json.gz?importableOnly=true',
+    });
+    const { rows } = await run(a, b, corpus([last]));
+    expect(rows).toEqual(main);
   });
 
   it("writes rows.tsv's refusal without the answer's stIds", async () => {
@@ -1122,6 +1322,7 @@ describe('the report', () => {
       compared: 0,
       differences: [],
       information: [],
+      notJudged: [],
     });
     expect(exitOf([entry('pass'), entry('differ'), entry('error')])).toBe(2);
     expect(exitOf([entry('pass'), entry('differ'), entry('nothing compared')])).toBe(1);
@@ -1129,6 +1330,9 @@ describe('the report', () => {
     expect(exitOf([entry('pass')])).toBe(0);
     expect(exitOf([entry('pass')], ['rows.tsv refused'])).toBe(2);
     expect(exitOf([])).toBe(2);
+    // Golden given and judging nothing in the whole run: as nothing compared.
+    expect(exitOf([entry('pass')], [], true)).toBe(2);
+    expect(exitOf([entry('pass'), entry('differ')], [], true)).toBe(1);
   });
 
   it('refuses a case file out of its place, without what it needs, or with a field it does not know', () => {
@@ -1211,7 +1415,7 @@ describe('the command line', () => {
     expect(status).toBe(2);
   });
 
-  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family or llp', () => {
+  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family or llp, golden without routes', () => {
     const base = ['--a', 'http://127.0.0.1:9', '--b', 'http://127.0.0.1:9'];
     for (const args of [
       [...base, '--a', 'http://127.0.0.1:9'],
@@ -1221,6 +1425,8 @@ describe('the command line', () => {
       [...base, '--family', 'nope'],
       [...base, '--llp', 'sometimes'],
       [...base, '--llp', 'information'],
+      [...base, '--golden', 'golden.tsv'],
+      [...base, '--golden', 'golden.tsv', '--llp', 'information'],
       ['--a', 'ftp://x', '--b', 'http://127.0.0.1:9'],
       ['--a', 'http://127.0.0.1:9'],
     ])
@@ -1237,6 +1443,8 @@ describe('the command line', () => {
       corpus([]),
       '--golden',
       path.join(scratch, 'no-golden.tsv'),
+      '--routes',
+      path.join(scratch, 'no-routes.tsv'),
     ]);
     expect(missing.stderr).toContain('replay.ts: --golden no-golden.tsv cannot be read (ENOENT)');
     expect(missing.status).toBe(2);
@@ -1254,6 +1462,9 @@ describe('the command line', () => {
     await expect(
       replay({ a: a.origin, b: b.origin, corpus: corpus([]), llp: 'information' })
     ).rejects.toThrow('--llp information needs --routes');
+    await expect(
+      replay({ a: a.origin, b: b.origin, corpus: corpus([]), golden: demoGolden() })
+    ).rejects.toThrow('--golden needs --routes');
   });
 
   it('takes --only and --family more than once, and exits 2 on a case the corpus lacks', () => {

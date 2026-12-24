@@ -128,6 +128,18 @@ another and against golden.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
     body written into the report. (#1524)
+  - The second review of 24 Dec 2026 (#1528): every report request carries the human
+    pass, submissions included; `--golden` without `--routes` is usage; rows come from
+    the main `result.json`, never an `importableOnly` one; a resource with no found
+    mapping download of its own takes its rows of `TOTAL`'s; golden does not judge an
+    `importableOnly` answer until T007, nor a case marked `"golden": "imported"`, and the
+    report lists each under "Golden not judged"; a repeated submission must get the
+    side's first token back (moved here from T033). Seen failing, each from a saved
+    copy: the report submission unsigned; each check removed in turn. After #1528's
+    review: `"golden": "imported"` taken only on an import case; golden read whole, and
+    checked, before anything is sent; a run in which golden judged nothing exits 2; the
+    repeat check reads header names in any case and order. Each seen failing the same
+    way.
 - [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
       builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
       they need) from source at commits given as build arguments, as spec 010 T036 plans,
@@ -168,6 +180,12 @@ another and against golden.
   snapshots are the participants of three pathways each, from the content service's
   `/data/participants/{stId}/referenceEntities` for Release 99. Neither is the whole
   release: T007 rebuilds them from `dump`. (#1525)
+  - The second review of 24 Dec 2026 (#1528): every case whose answers carry statistics
+    downloads its `result.json` and `entities/found/TOTAL`, the species cases included,
+    or is an import marked `"golden": "imported"` (research R2). `corpus-replay.spec.ts`
+    runs the whole corpus against stubs, builds golden from that run's own rows, and
+    runs it again against that golden: exit 0. Seen failing on #1525's corpus: twelve
+    cases "golden holds no row".
 
 - [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
       on analysis-core built from source at `74e3ffe`, with a class in its `data` package
@@ -183,6 +201,14 @@ another and against golden.
   - `dump` also prints each species' identifiers, and `generate.ts`'s snapshots
     (`corpus/inputs/identifiers/`) are rebuilt from it, in place of T006's recorded and
     three-pathway snapshots; the synthetic sets are regenerated with them.
+  - `dump` also prints the importable-only list's n, p and k (`TOTAL-importable`), which
+    no answer gives (research R3). The replay takes golden's `TOTAL-importable` rows from
+    it and judges each `importableOnly` answer against them, where until then it reports
+    them "not judged" (T005).
+  - A resource's n comes from its own found mapping download, or else from `TOTAL`'s rows
+    naming it (T005). Record a `UNIPROT` download beside the `TOTAL` one below, and
+    check that the two agree. The species cases now download a found mapping, so the
+    species comparison check above can be made.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
@@ -196,6 +222,12 @@ another and against golden.
     `/missing`, `/fail` and `/never`, and `url-allowlist-empty`. The harness cannot yet
     leave cases out of a run, only pick them (`--only`, `--family`): it gains a way to
     (an `--except`, a few lines) for the run of today's Java against itself.
+  - `same-input-twice`: the harness already checks that a repeated submission gets the
+    side's first token back (the second review of 24 Dec 2026). Today's Java against
+    itself shows whether Java does. If today's Java mints a new token for it, the check
+    becomes information for Java's side and the difference is declared
+    (`documentation/declared-differences.md`); the token-reuse rule stays a gate for the
+    Node service (T033).
   - The error and edge statuses T006 wrote from Java's description and research R4
     (an empty submission 400, an all-not-found one 200, an unknown species 404, an
     unreadable import 400, a wrong resource on `identifier` and `token` 400 (FR-024),
@@ -210,8 +242,8 @@ another and against golden.
     pathway whose found interactors the run's own answer shows above 0.
   - Today's Java against itself, with `--llp information`: exit 0, with tie order and
     `llp` reported as information.
-  - Today's Java against golden: build and commit `corpus/golden/99.tsv` after the R
-    check.
+  - Today's Java against golden, with `--routes` from T007's `dump`: build and commit
+    `corpus/golden/99.tsv` after the R check.
   - Record #1492's effect over the whole corpus in `research.md` R4: FDRs changed, and
     crossings of 0.05 in each direction (SC-002).
   - Reports carry counts only.
@@ -219,6 +251,16 @@ another and against golden.
       and its spec gain an `analysis-replay` step against the release's candidate. Until
       the decision is applied (T050), the step reports and does not fail; after it, it
       fails on any difference from golden.
+  - What the step needs, each named in it:
+    - the fixture server (`fixture-server.ts --dir corpus/inputs/`) on loopback, and
+      `--fixture` naming it;
+    - the candidate's outside-fetch allowlist naming the fixture's host (T040);
+    - `url-allowlist-empty` left out with T008's `--except`, and run alone against the
+      candidate with the allowlist empty, as T045 runs it;
+    - `REPLAY_HUMAN_SECRET`, the candidate gateways' test-only human-pass secret, for the
+      report cases;
+    - `--routes`, from T007's `dump` of the release's data (`--golden` without it is
+      usage), and `--golden` naming the release's own golden file.
   - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
     and committed, and the step uses the release's own golden file.
   - The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
@@ -475,10 +517,11 @@ answering 501 first.
     the earlier token back while its result is held, as Java does. The key holds the
     projection target, not only "projected or not", ready for T051a.
   - The results folder bounded in size, least recently used first.
-  - The replay judges a repeated submission's token against the side's first: the
-    corpus's `same-input-twice` sends the same input twice, but the harness compares
-    only each token's format (research R2), so a new token passes today. The harness
-    gains that check here (T006 left it out).
+  - The replay already judges a repeated submission's token against the side's first
+    (T005, the second review of 24 Dec 2026): `same-input-twice` passes only with the
+    earlier token back. It is a gate for this service whatever T008 finds of today's
+    Java: if Java mints a new token, Java's side is information only and the difference
+    is declared (T008).
   - Answers written through T026's types, with Java's number notation (JDK 11's
     `Double.toString`), field order and `resourceSummary` order. Corpus cases pass
     against the fixed Java and golden.
@@ -507,6 +550,8 @@ answering 501 first.
       shape, synthetic) is stored under a new token and read back by every token
       operation. Seen failing: an imported result with a field missing answered otherwise
       than Java's recorded answer.
+  - The statistics given back are the file's, bit for bit. The replay does not judge an
+    imported case against golden (research R2), so this task's spec shows it.
 - [ ] T040 [US3] Outside fetches: operations 9, 10, 15, 16 and 19, with the same rules as
       T020: http and https only; public addresses, except the test-only allowlist, empty
       by default; a size limit; a timeout.
@@ -543,12 +588,14 @@ answering 501 first.
       token. Seen failing: each reader pointed at the Java candidate with a Node token
       (404).
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
-      service and the fixed Java on the candidate slot, both against golden. Record the
+      service and the fixed Java on the candidate slot, both against golden, with
+      `--routes` from T007's `dump` (`--golden` without it is usage). Record the
       result per operation in `research.md` R10, by 12 Feb 2027. "The whole corpus" is
       two runs: every case with the fixture allowed, then `url-allowlist-empty` alone
       with the allowlist empty (T040). Anything short of a pass
       on every operation is recorded as "not at parity", and Release100 ships the fixed
-      Java (FR-033). If Release100's data exists by then, the run is repeated on it, and an
+      Java (FR-033). If Release100's data exists by then, the run is repeated on it, with
+      the import inputs moved to version 100 (T009) and Release100's golden file, and an
       exporter refusal on it counts as "not at parity".
 
 **Checkpoint**: the Node service answers all 39 operations, or the cutoff is recorded.

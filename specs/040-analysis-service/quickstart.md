@@ -36,7 +36,7 @@ In this repository, on beta's candidate slot, with the fixed image (`deploy/anal
 
 ```bash
 node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<fixed-java> --b http://127.0.0.1:<current-java> \
-  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --out out/fixed
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --out out/fixed
 ```
 
 **Expected.**
@@ -57,7 +57,7 @@ docker compose -p analysis-candidate --profile analysis-candidate up -d analysis
 
 # Parity, every operation
 node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b http://127.0.0.1:<fixed-java> \
-  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --out out/node
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --out out/node
 ```
 
 **Expected.**
