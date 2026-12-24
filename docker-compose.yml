@@ -360,6 +360,94 @@ services:
           create_host_path: false
     user: '${CONTENT_NODE_UID:-1020}:${CONTENT_NODE_GID:-1001}'
 
+  # Today's Java AnalysisService, built from source at the commits its build
+  # arguments name (spec 040 T005a, spec 010 T036 and T037): the reference the
+  # candidate slot measures the other analysis services against (spec 040
+  # research R9, R11). Started only under the `analysis-candidate` profile, in
+  # the slot's own compose project; beta's own /AnalysisService/ is Tomcat's,
+  # unchanged. deploy/analysis/compose.spec.ts holds what follows.
+  #
+  # Built here, never pulled or pushed: no `image:`. A commit set in the
+  # environment (ANALYSIS_SERVICE_COMMIT and the others) is passed to the
+  # build; one left unset keeps the Dockerfile's default, today's.
+  analysis-java:
+    build:
+      context: .
+      dockerfile: deploy/analysis/Dockerfile
+      args:
+        - REACTOME_PARENT_COMMIT
+        - GRAPH_CORE_COMMIT
+        - ANALYSIS_CORE_COMMIT
+        - ANALYSIS_REPORT_COMMIT
+        - ANALYSIS_SERVICE_COMMIT
+    profiles: ['analysis-candidate']
+    # No restart policy: the slot starts each service when it measures it,
+    # and one left running after a reboot would hold its memory on the host.
+    # Host networking, as java-library, for the graph on 127.0.0.1:7687.
+    # Tomcat listens on 127.0.0.1 itself (deploy/analysis/server.xml), never
+    # 0.0.0.0, so nothing is published.
+    network_mode: host
+    volumes:
+      # The release's analysis data, one file, read-only. ANALYSIS_BIN names
+      # it on the host; unset, the path below does not exist, and the service
+      # will not start rather than start with no data.
+      - type: bind
+        source: ${ANALYSIS_BIN:-./deploy/analysis/no-analysis-data}
+        target: /data/analysis.bin
+        read_only: true
+        bind:
+          create_host_path: false
+      # The graph's credentials: the same file content-node reads, mounted
+      # rather than parsed, read literally by pdf-export's entrypoint (the
+      # image's) and run as its owner for the same reason (see content-node).
+      - ${CONTENT_NODE_ENV_FILE:-~/.content-node.env}:/run/secrets/content-node.env:ro
+      # Its analysis results by token, kept across a container replacement,
+      # and never another service's folder (spec 010 T038).
+      - analysis-java-tokens:/tokens
+      # The release's folder, as pdf-export mounts it: the diagram, EHLD and
+      # fireworks files the report draws from.
+      - ${RELEASE_FILES_DIR:-./deploy/pdf-export/no-release-files}:/files:ro
+    user: '${CONTENT_NODE_UID:-1020}:${CONTENT_NODE_GID:-1001}'
+    environment:
+      - PDF_EXPORT_ENV_FILE=/run/secrets/content-node.env
+      - ANALYSIS_PORT=${ANALYSIS_JAVA_PORT:-4380}
+      # The JVM's settings, given at run time: spec 010 research R3's heap
+      # by default; the slot gives production's (spec 040 research R9).
+      - ANALYSIS_JAVA_OPTS=${ANALYSIS_JAVA_OPTS:--Xms3g -Xmx3g}
+      # The service's own settings (its analysis.properties), by the names
+      # Spring reads from the environment.
+      - ANALYSIS_DATA_FILE=/data/analysis.bin
+      - ANALYSIS_DATA_TMP=/tokens
+      - ANALYSIS_EXPORT_TEMP_FOLDER=/export
+      - DIAGRAM_JSON_FOLDER=/files/diagram
+      - FIREWORKS_JSON_FOLDER=/files/fireworks
+      - EHLD_FOLDER=/files/ehld
+      - SVG_SUMMARY_FILE=/files/ehld/svgsummary.txt
+    # Its export files, which a scheduler deletes after 15 minutes: in memory,
+    # never on disk (spec 010 research R4).
+    tmpfs:
+      - /export:size=512m,mode=1777,noexec,nosuid,nodev
+    # The heap above within it (spec 010 research R3: about 4 GiB for 3).
+    mem_limit: ${ANALYSIS_JAVA_MEM_LIMIT:-4g}
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '5',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${ANALYSIS_JAVA_PORT:-4380}/AnalysisService/database/version',
+        ]
+      interval: 30s
+      timeout: 10s
+      # Loading the analysis data takes about 10 s (spec 010 research R3),
+      # Tomcat and Spring as long again.
+      start_period: 120s
+      retries: 3
+
   content-node:
     build:
       context: .
@@ -681,6 +769,8 @@ volumes:
   # per library version too): kept across a
   # container replacement, as render's figures are.
   java-library-cache:
+  # Today's Java AnalysisService's results by token (analysis-java).
+  analysis-java-tokens:
   # content-node's fallbacks when its two folders are unset; never written to.
   psicquic-cache-unset:
   custom-interactors-unset:

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tomcat for the AnalysisService alone (deploy/analysis): the distribution's
+  server.xml less what the service does not use. One HTTP connector, on
+  loopback only: compose runs the container in the host's network, so an
+  address other than 127.0.0.1 would be the host's public interface.
+  ${analysis.port} is the system property the start script sets from
+  ANALYSIS_PORT. No shutdown port (-1): the host's own Tomcat holds 8005. No
+  AJP connector, no user database, no manager.
+-->
+<Server port="-1" shutdown="SHUTDOWN">
+  <Listener className="org.apache.catalina.startup.VersionLoggerListener" />
+  <Listener className="org.apache.catalina.core.JreMemoryLeakPreventionListener" />
+  <Listener className="org.apache.catalina.core.ThreadLocalLeakPreventionListener" />
+
+  <Service name="Catalina">
+    <Connector address="127.0.0.1" port="${analysis.port}" protocol="HTTP/1.1"
+               connectionTimeout="20000"
+               maxParameterCount="1000" />
+
+    <Engine name="Catalina" defaultHost="localhost">
+      <Host name="localhost" appBase="webapps" unpackWARs="false" autoDeploy="false">
+        <Valve className="org.apache.catalina.valves.AccessLogValve" directory="logs"
+               prefix="localhost_access_log" suffix=".txt"
+               pattern="%h %l %u %t &quot;%r&quot; %s %b" />
+      </Host>
+    </Engine>
+  </Service>
+</Server>

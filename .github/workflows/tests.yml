@@ -171,6 +171,23 @@ jobs:
       - name: Its answers over the fixture graph
         run: deploy/java-library/check.sh java-library
 
+  analysis-java:
+    # Today's Java AnalysisService (spec 040 T005a): analysis-service and the
+    # -SNAPSHOT libraries under it built from source at the Dockerfile's
+    # commits, and the image's labels checked against what the build fetched.
+    # It answers only over a release's data, which this runner does not have;
+    # that is checked on the server (the replay against beta). CI's alone:
+    # preflight builds no images.
+    name: Java AnalysisService image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -f deploy/analysis/Dockerfile -t analysis-java .
+      - name: Its labels name the commits it was built from
+        run: deploy/analysis/check.sh analysis-java
+
   site-image:
     # The site's own image (spec 032 T007, T008): the build beta serves and
     # serve-prod.js to serve it, for a host with no Node of its own. Built and

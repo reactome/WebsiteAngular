@@ -55,6 +55,18 @@ interactor-core 1.1.5 is pinned in the first table, and Kryo 5.3.0 is frozen bel
 | -------------------- | --------------------- | ------------------ | ------- |
 | pdf-export (`serve`) | `reactome/pdf-export` | `678433b` (`main`) | Node 24 |
 
+## The AnalysisService (spec 040 T005a)
+
+`deploy/analysis/Dockerfile` builds today's AnalysisService WAR from source at these commits, its build arguments' defaults, and runs it inside Tomcat on JDK 11; `deploy/analysis/compose.spec.ts` checks the two agree, and `deploy/analysis/check.sh` that an image's labels name the commits it was built from. The first three are the table's above. The parent and graph-core are the `-SNAPSHOT`s the deployed WAR carries: the parent the last commit of `1.0.5-SNAPSHOT`, whose BOM manages every Reactome version the WAR holds, and graph-core the commit whose `pom.xml` and build time the deployed jar records. Aspose.Slides is left out, as above.
+
+| Artifact                         | Repository                  | Commit                                     |
+| -------------------------------- | --------------------------- | ------------------------------------------ |
+| reactome-parent 1.0.5-SNAPSHOT   | `reactome/reactome-parent`  | `d93ad5a417724647f04810b476f6c2705a0e3aec` |
+| graph-core 3.0.0-SNAPSHOT        | `reactome/graph-core`       | `62aef35d7a89403b8a8800dc004d8de62f847aee` |
+| analysis-core 3.6.0-SNAPSHOT     | `reactome/analysis-core`    | `74e3ffe3365a4f739ebb5e68177d96a3d735e36c` |
+| analysis-report 1.4.0-SNAPSHOT   | `reactome/analysis-report`  | `67062e702b4e83092738f2f108b216ac975fb58f` |
+| analysis-service 3.1.8 (the WAR) | `reactome/analysis-service` | `9b147e1034bc150ef539f4c1c52feee481c44af9` |
+
 ## Changing a pin
 
 1. **Update** the commit here and in the image.

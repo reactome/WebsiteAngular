@@ -386,9 +386,11 @@ describe('publish-images.yml', () => {
   // java-library was kept off registries while its graph library declared no
   // licence (now Apache-2.0; publishing it would be a decision of its own), and
   // publishing pdf-export is that repository's decision (specs/032 R1): both
-  // are built on the server, never pushed to a public registry.
-  it('never builds java-library or pdf-export', () => {
-    expect(code(text)).not.toMatch(/java-library|pdf-export|deploy\/java\//);
+  // are built on the server, never pushed to a public registry. So is today's
+  // Java AnalysisService (deploy/analysis, spec 040 T005a), a reference for the
+  // candidate slot that carries analysis-report (AGPL-3.0).
+  it('never builds java-library, pdf-export or the Java AnalysisService', () => {
+    expect(code(text)).not.toMatch(/java-library|pdf-export|deploy\/java\/|deploy\/analysis\//);
   });
 
   // github.sha under workflow_run is the default branch's tip, not the commit

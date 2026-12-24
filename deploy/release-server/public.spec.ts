@@ -128,6 +128,8 @@ const PATHS = [
   '/data/orcid-claims',
   // The guide's second content-node's token store, for the comparison (§10.2).
   '/data/parity',
+  // Today's Java AnalysisService's analysis data, inside its container (spec 040 T005a).
+  '/data/analysis.bin',
   '/etc/nginx-reactome',
   '/etc/cron.d/certbot',
   '/root/.cache/ms-playwright',
