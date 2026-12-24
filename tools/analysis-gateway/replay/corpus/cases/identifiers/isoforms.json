@@ -1,0 +1,28 @@
+{
+  "id": "isoforms",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "#isoforms\nQ08499-6\nP52948-5\nO43236-6\nQ9BXH1-2\nO15392-2\nP30044-2\n"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "isoform"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+    }
+  ]
+}

@@ -1,0 +1,882 @@
+{
+  "summary": {
+    "token": "MjAwMDAxMDEwMDAwMDBfMA%3D%3D",
+    "version": 99,
+    "projection": true,
+    "interactors": false,
+    "type": "OVERREPRESENTATION",
+    "sampleName": "corpus import",
+    "includeDisease": true,
+    "gsaToken": null,
+    "gsaMethod": null
+  },
+  "expressionSummary": {
+    "columnNames": [],
+    "min": null,
+    "max": null
+  },
+  "pathways": [
+    {
+      "stId": "R-HSA-3656237",
+      "dbId": 3656237,
+      "name": "Defective EXT2 causes exostoses 2",
+      "species": {
+        "speciesID": 48887,
+        "taxID": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "inDisease": true,
+      "data": {
+        "entities": [
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          }
+        ],
+        "interactors": [],
+        "reactions": [
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 9036289,
+            "stId": "R-HSA-9036289"
+          },
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 3656254,
+            "stId": "R-HSA-3656254"
+          },
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 3656267,
+            "stId": "R-HSA-3656267"
+          }
+        ],
+        "statistics": [
+          {
+            "resource": "TOTAL",
+            "entitiesCount": 16,
+            "entitiesFound": 12,
+            "entitiesRatio": 0.0009718172983479105,
+            "entitiesPValue": 1.1102230246251565e-16,
+            "entitiesFDR": 1.887379141862766e-15,
+            "interactorsCount": 0,
+            "interactorsFound": 0,
+            "interactorsRatio": 0.0006377805237772552,
+            "entitiesAndInteractorsCount": 16,
+            "entitiesAndInteractorsFound": 12,
+            "reactionsCount": 3,
+            "reactionsFound": 3,
+            "reactionsRatio": 0.00018389113644722325,
+            "exp": []
+          },
+          {
+            "resource": "UNIPROT",
+            "entitiesCount": 14,
+            "entitiesFound": 12,
+            "entitiesRatio": 0.0011328693963424503,
+            "entitiesPValue": 1.1102230246251565e-16,
+            "entitiesFDR": 1.6653345369377348e-15,
+            "interactorsCount": 0,
+            "interactorsFound": 0,
+            "interactorsRatio": 0.0006690561529271206,
+            "entitiesAndInteractorsCount": 14,
+            "entitiesAndInteractorsFound": 12,
+            "reactionsCount": 3,
+            "reactionsFound": 3,
+            "reactionsRatio": 0.0001882411997239129,
+            "exp": []
+          }
+        ]
+      }
+    },
+    {
+      "stId": "R-HSA-3656253",
+      "dbId": 3656253,
+      "name": "Defective EXT1 causes exostoses 1, TRPS2 and CHDS",
+      "species": {
+        "speciesID": 48887,
+        "taxID": "9606",
+        "name": "Homo sapiens"
+      },
+      "llp": true,
+      "inDisease": true,
+      "data": {
+        "entities": [
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P98160",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P98160"
+              }
+            ]
+          },
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "P78333",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P78333"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P18827",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P18827"
+              }
+            ]
+          },
+          {
+            "id": "O75056",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75056"
+              }
+            ]
+          },
+          {
+            "id": "P51654",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P51654"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "P35052",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P35052"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "O00468",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O00468"
+              }
+            ]
+          },
+          {
+            "id": "O75487",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "O75487"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "P34741",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P34741"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          },
+          {
+            "id": "Q8N158",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q8N158"
+              }
+            ]
+          },
+          {
+            "id": "P31431",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "P31431"
+              }
+            ]
+          },
+          {
+            "id": "Q9Y625",
+            "exp": [],
+            "mapsTo": [
+              {
+                "resource": "UNIPROT",
+                "id": "Q9Y625"
+              }
+            ]
+          }
+        ],
+        "interactors": [],
+        "reactions": [
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 3656261,
+            "stId": "R-HSA-3656261"
+          },
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 9036285,
+            "stId": "R-HSA-9036285"
+          },
+          {
+            "resources": ["UNIPROT"],
+            "dbId": 3656257,
+            "stId": "R-HSA-3656257"
+          }
+        ],
+        "statistics": [
+          {
+            "resource": "TOTAL",
+            "entitiesCount": 16,
+            "entitiesFound": 12,
+            "entitiesRatio": 0.0009718172983479105,
+            "entitiesPValue": 1.1102230246251565e-16,
+            "entitiesFDR": 1.887379141862766e-15,
+            "interactorsCount": 0,
+            "interactorsFound": 0,
+            "interactorsRatio": 0.0006377805237772552,
+            "entitiesAndInteractorsCount": 16,
+            "entitiesAndInteractorsFound": 12,
+            "reactionsCount": 3,
+            "reactionsFound": 3,
+            "reactionsRatio": 0.00018389113644722325,
+            "exp": []
+          },
+          {
+            "resource": "UNIPROT",
+            "entitiesCount": 14,
+            "entitiesFound": 12,
+            "entitiesRatio": 0.0011328693963424503,
+            "entitiesPValue": 1.1102230246251565e-16,
+            "entitiesFDR": 1.6653345369377348e-15,
+            "interactorsCount": 0,
+            "interactorsFound": 0,
+            "interactorsRatio": 0.0006690561529271206,
+            "entitiesAndInteractorsCount": 14,
+            "entitiesAndInteractorsFound": 12,
+            "reactionsCount": 3,
+            "reactionsFound": 3,
+            "reactionsRatio": 0.0001882411997239129,
+            "exp": []
+          }
+        ]
+      }
+    }
+  ],
+  "notFound": [],
+  "warnings": ["Missing header. Using a default one."]
+}

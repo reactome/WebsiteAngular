@@ -1,0 +1,17 @@
+{
+  "id": "mapping-empty",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": ""
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["empty", "error"]
+}

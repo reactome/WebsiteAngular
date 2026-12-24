@@ -1,0 +1,13 @@
+{
+  "id": "token-recent-not-held",
+  "family": "token",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/token/{recent-token}"
+  },
+  "expect": {
+    "status": 410,
+    "error": true
+  },
+  "exercises": ["error"]
+}

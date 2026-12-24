@@ -1,0 +1,28 @@
+{
+  "id": "gsa-import-form",
+  "family": "import",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/import/form",
+    "headers": {
+      "user-agent": "python-requests/2.32.3",
+      "content-type": "multipart/form-data; boundary=corpus-boundary"
+    },
+    "bodyFile": "form/demo-stored.json.multipart"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}?pageSize=1&page=1"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/resources"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    }
+  ]
+}

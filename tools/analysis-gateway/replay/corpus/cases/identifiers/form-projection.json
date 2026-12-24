@@ -1,0 +1,29 @@
+{
+  "id": "form-projection",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/form/projection?interactors=true",
+    "headers": {
+      "content-type": "multipart/form-data; boundary=corpus-boundary"
+    },
+    "bodyFile": "form/human-s3-n12.txt.multipart"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "interactors"],
+  "species": "Homo sapiens",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+    }
+  ]
+}

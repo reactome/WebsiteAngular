@@ -1,0 +1,27 @@
+{
+  "id": "import-url",
+  "family": "import",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/import/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/inputs/import/demo-stored.json"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}?pageSize=1&page=1"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/resources"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    }
+  ]
+}

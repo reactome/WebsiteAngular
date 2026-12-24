@@ -146,7 +146,10 @@ Each cutover is one PR. It adds the group's patterns to node's table, one nginx 
 
 ### Tests first
 
-- [ ] T034 [US3] Build the replay corpus in `tools/java-parity/analysis-corpus/`:
+- [ ] T034 [US3] **Replaced by spec 040's corpus** (`tools/analysis-gateway/replay/corpus/`,
+      spec 040 T006, research R1): that corpus is this task's, and spec 040's harness
+      replays it. The plan below is kept as it was written.
+      Build the replay corpus in `tools/java-parity/analysis-corpus/`:
   - the 11 example submissions from `projects/pathway-browser/src/assets/data/analysis-examples/`;
   - the request shapes seen in `e2e/har/`: projection, interactors, disease, sort, page size, resource, species comparison, token follow-ups, downloads;
   - no `/identifiers/url` call except to loopback.

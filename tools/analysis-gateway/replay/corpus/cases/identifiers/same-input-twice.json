@@ -1,0 +1,32 @@
+{
+  "id": "same-input-twice",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/human-s3-n12.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "species": "Homo sapiens",
+  "followUps": [
+    {
+      "method": "POST",
+      "path": "/AnalysisService/identifiers/projection",
+      "headers": {
+        "content-type": "text/plain"
+      },
+      "bodyFile": "synthetic/human-s3-n12.txt",
+      "expect": {
+        "status": 200,
+        "contentType": "application/json;charset=UTF-8"
+      }
+    }
+  ]
+}

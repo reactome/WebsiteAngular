@@ -1,0 +1,13 @@
+{
+  "id": "token-old-not-held",
+  "family": "token",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/token/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D"
+  },
+  "expect": {
+    "status": 404,
+    "error": true
+  },
+  "exercises": ["error"]
+}

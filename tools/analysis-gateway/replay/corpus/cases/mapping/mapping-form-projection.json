@@ -1,0 +1,18 @@
+{
+  "id": "mapping-form-projection",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/form/projection",
+    "headers": {
+      "content-type": "multipart/form-data; boundary=corpus-boundary"
+    },
+    "bodyFile": "form/human-s3-n12.txt.multipart"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "species": "Homo sapiens"
+}

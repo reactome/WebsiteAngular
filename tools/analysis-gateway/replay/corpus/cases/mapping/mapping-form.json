@@ -1,0 +1,17 @@
+{
+  "id": "mapping-form",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/form",
+    "headers": {
+      "content-type": "multipart/form-data; boundary=corpus-boundary"
+    },
+    "bodyFile": "form/human-s3-n12.txt.multipart"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "species": "Homo sapiens"
+}

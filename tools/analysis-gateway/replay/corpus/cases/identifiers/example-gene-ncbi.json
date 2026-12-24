@@ -1,0 +1,28 @@
+{
+  "id": "example-gene-ncbi",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/gene-ncbi.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+    }
+  ]
+}

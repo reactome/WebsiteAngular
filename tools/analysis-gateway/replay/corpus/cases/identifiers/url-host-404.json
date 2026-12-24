@@ -1,0 +1,17 @@
+{
+  "id": "url-host-404",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/missing"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

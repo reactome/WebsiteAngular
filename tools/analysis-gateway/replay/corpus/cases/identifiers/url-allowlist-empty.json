@@ -1,0 +1,17 @@
+{
+  "id": "url-allowlist-empty",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/inputs/synthetic/human-s3-n12.txt"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

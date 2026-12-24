@@ -1,0 +1,17 @@
+{
+  "id": "mapping-projection-interactors",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/projection?interactors=true",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/demo.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "interactors"]
+}

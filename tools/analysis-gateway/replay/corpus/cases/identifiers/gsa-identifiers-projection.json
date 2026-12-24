@@ -1,0 +1,27 @@
+{
+  "id": "gsa-identifiers-projection",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?pageSize=1&page=1",
+    "headers": {
+      "user-agent": "python-requests/2.32.3",
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/human-s1-n120.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "filter:page", "filter:pageSize"],
+  "species": "Homo sapiens",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "headers": {
+        "user-agent": "python-requests/2.32.3"
+      }
+    }
+  ]
+}

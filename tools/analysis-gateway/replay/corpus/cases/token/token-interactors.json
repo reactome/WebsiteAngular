@@ -1,0 +1,31 @@
+{
+  "id": "token-interactors",
+  "family": "token",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?interactors=true",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/demo.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "interactors"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856?page=1&pageSize=10&resource=TOTAL"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/found/all/R-HSA-2514856"
+    },
+    {
+      "path": "/AnalysisService/token/{token}?sortBy=FOUND_INTERACTORS&order=DESC"
+    }
+  ]
+}

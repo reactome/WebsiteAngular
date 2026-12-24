@@ -1,0 +1,25 @@
+{
+  "id": "all-not-found",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "#all-not-found\nCORPUS-NOT-FOUND-1\nCORPUS-NOT-FOUND-2\nCORPUS-NOT-FOUND-3\n"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "empty"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}/notFound"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/notfound/not-found.csv"
+    }
+  ]
+}

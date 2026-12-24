@@ -1,0 +1,17 @@
+{
+  "id": "import-malformed",
+  "family": "import",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/import/",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "body": "{"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

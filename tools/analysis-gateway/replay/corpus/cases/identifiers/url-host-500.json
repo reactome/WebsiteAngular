@@ -1,0 +1,17 @@
+{
+  "id": "url-host-500",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/fail"
+  },
+  "expect": {
+    "status": 502,
+    "error": true
+  },
+  "exercises": ["error"]
+}

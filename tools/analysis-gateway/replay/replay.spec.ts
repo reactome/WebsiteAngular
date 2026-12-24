@@ -29,6 +29,7 @@ import { startFixtureServer, type FixtureServer } from './fixture-server.ts';
 import { golden, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
 import {
   type CaseReport,
+  type CaseRequest,
   exitOf,
   hexDouble,
   mainIdentifiers,
@@ -36,6 +37,7 @@ import {
   namesOtherHost,
   readCase,
   readRoutes,
+  recentToken,
   redacted,
   replay,
   type ReplayOptions,
@@ -44,6 +46,7 @@ import {
   rowsTsv,
   safeText,
   shapeOf,
+  vetted,
 } from './replay.ts';
 
 const HERE = import.meta.dirname;
@@ -820,6 +823,54 @@ describe('namesOtherHost', () => {
     ] as const)
       expect(headerNamesOtherHost(name, value, FIXTURE), `${name}: ${value}`).toBe(true);
     expect(headerNamesOtherHost('Host', own, undefined)).toBe(true);
+  });
+});
+
+describe('what a case names for the run to fill (T006)', () => {
+  const context = { corpus: '', timeout: 1, fixture: undefined, humanSecret: undefined };
+  const request = (extra: Partial<CaseRequest>): CaseRequest => ({
+    method: 'GET',
+    path: '/AnalysisService/database/name',
+    headers: {},
+    ...extra,
+  });
+
+  it("reads an examples/ body from the site's analysis examples, and nothing outside them", () => {
+    const sent = vetted(request({ method: 'POST', bodyFile: 'examples/demo.tsv' }), {
+      ...context,
+      corpus: corpus([]),
+    });
+    expect(sent.body?.toString('utf8')).toBe(
+      readFileSync(
+        path.join(
+          HERE,
+          '../../../projects/pathway-browser/src/assets/data/analysis-examples/demo.tsv'
+        ),
+        'utf8'
+      )
+    );
+    expect(() =>
+      vetted(request({ bodyFile: 'examples/../../../../../../package.json' }), {
+        ...context,
+        corpus: corpus([]),
+      })
+    ).toThrow('a bodyFile must be in the corpus inputs');
+  });
+
+  it('fills {recent-token} with a token analysis-core could have made a day before the run', () => {
+    const now = new Date(2026, 11, 24, 9, 5, 7).getTime();
+    expect(decodeURIComponent(recentToken(now))).toBe(
+      Buffer.from('20261223090507_1').toString('base64')
+    );
+    const { path: sent } = vetted(
+      request({ path: '/AnalysisService/token/{recent-token}' }),
+      context
+    );
+    const name = Buffer.from(decodeURIComponent(sent.split('/').at(-1) ?? ''), 'base64').toString();
+    const [, y, mo, d] = /^(\d{4})(\d{2})(\d{2})\d{6}_1$/.exec(name)?.map(Number) ?? [];
+    const days = (Date.now() - new Date(y ?? 0, (mo ?? 1) - 1, d).getTime()) / 86_400_000;
+    expect(days).toBeGreaterThan(0);
+    expect(days).toBeLessThan(7);
   });
 });
 

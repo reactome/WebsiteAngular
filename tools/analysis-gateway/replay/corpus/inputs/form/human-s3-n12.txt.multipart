@@ -1,0 +1,19 @@
+--corpus-boundary
+Content-Disposition: form-data; name="file"; filename="human-s3-n12.txt"
+Content-Type: text/plain
+
+#human-s3-n12
+Q13402
+AKT1
+O75056
+BAX
+Q9BPW9
+P02647
+P02652
+E2F1
+IRAK1
+P29973
+FUT3
+CCND1
+
+--corpus-boundary--
