@@ -77,7 +77,6 @@ const NONE = [
   '/exporter/document/event/{id}',
   '/exporter/sbml/{id}',
   '/exporter/voronoi/{id}',
-  '/exporter/fireworks/{id}',
 ];
 
 describe("each route's produced type", () => {

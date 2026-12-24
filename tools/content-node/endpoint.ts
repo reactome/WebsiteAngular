@@ -56,6 +56,12 @@ export interface Endpoint {
   samplesOnly?: boolean;
   /** Differences from Java this endpoint declares; the harness reports them as intended. */
   differs?: RegExp[];
+  /**
+   * Where Java answers this route, when node's is named otherwise (the
+   * species overview's search, Java's /search/fireworks): the harness asks
+   * Java there. A route with no variables.
+   */
+  javaPath?: string;
   // Function properties, not methods: a method's parameter is checked
   // bivariantly, so `(java: SomeShape[]) => …` would pass for `unknown` and
   // claim a shape nothing checks. Java's JSON comes in unknown; an endpoint

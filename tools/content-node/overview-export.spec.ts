@@ -2,7 +2,7 @@
 //
 // /exporter/voronoi/{species}.{ext}: a species' overview, the Voronoi map the
 // site shows (Reacfoam), the render service's genome-wide view (spec 006
-// T093); the old /exporter/fireworks/ URL redirects to it. A stand-in graph
+// T093); the old /exporter/fireworks/ URL is gone, a plain 404. A stand-in graph
 // answers the species lookup, and a stand-in render service records what it
 // is asked for. Java's answers measured on production, 19 Oct 2026.
 import { createServer, type Server } from 'node:http';
@@ -139,36 +139,26 @@ describe('the species overview, the Voronoi map', () => {
 });
 
 describe('the old fireworks URL', () => {
-  it('redirects to the Voronoi overview, keeping the species, the extension and the query', async () => {
-    for (const path of ['9606.svg', 'Homo_sapiens.png?token=ABC&quality=7', 'Nosuchspecies.svg']) {
-      const response = await fetch(`${base}/ContentService/exporter/fireworks/${path}`, {
-        redirect: 'manual',
-      });
-      expect([path, response.status, response.headers.get('location')]).toEqual([
-        path,
-        301,
-        `/ContentService/exporter/voronoi/${path}`,
-      ]);
-    }
-  });
+  // Retired (decided 24 Dec 2026): no redirect and no 410, but the 404 any
+  // path the service does not have gets, an encoded spelling included.
+  const answer = async (path: string) => {
+    const response = await fetch(`${base}/ContentService/exporter/${path}`, { redirect: 'manual' });
+    const body = (await response.text())
+      .replace(/fire(works|%77orks)/g, 'nosuch')
+      .replace(/"timestamp":\d+/, '"timestamp":0');
+    return { status: response.status, location: response.headers.get('location'), body };
+  };
 
-  it('redirects an encoded spelling of the old URL too, rather than to itself', async () => {
-    // Routing decodes letters; the path's own text still has the escape.
-    for (const [path, to] of [
-      ['fire%77orks/9606.svg', '9606.svg'],
-      [
-        'fire%77orks/9606.svg?x=/ContentService/exporter/fireworks/',
-        '9606.svg?x=/ContentService/exporter/fireworks/',
-      ],
-    ] as const) {
-      const response = await fetch(`${base}/ContentService/exporter/${path}`, {
-        redirect: 'manual',
-      });
-      expect([path, response.status, response.headers.get('location')]).toEqual([
+  it('is a plain 404, as any path the service does not have', async () => {
+    for (const path of [
+      'fireworks/9606.svg',
+      'fireworks/Homo_sapiens.png?token=ABC&quality=7',
+      'fireworks/Nosuchspecies.svg',
+      'fire%77orks/9606.svg',
+    ])
+      expect([path, await answer(path)]).toEqual([
         path,
-        301,
-        `/ContentService/exporter/voronoi/${to}`,
+        { ...(await answer(path.replace(/^fire(works|%77orks)/, 'nosuch'))), status: 404 },
       ]);
-    }
   });
 });

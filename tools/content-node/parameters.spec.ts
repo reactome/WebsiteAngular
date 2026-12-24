@@ -33,11 +33,13 @@ describe('the record', () => {
         continue;
       }
       expect([path, OPENAPI.paths[entry.java]?.get !== undefined]).toEqual([path, true]);
-      // The attribute forms answer for Java's /query/{id}/{attributeName}.
+      // The attribute forms answer for Java's /query/{id}/{attributeName};
+      // a route node names otherwise, for Java's at its javaPath.
+      const javaPath = endpoints.find((e) => e.path === path)?.javaPath ?? path;
       if (!entry.attributeOf)
         expect([path, shape(entry.java)]).toEqual([
           path,
-          shape(path.replace('/ContentService', '')),
+          shape(javaPath.replace('/ContentService', '')),
         ]);
       expect([path, entry.query]).toEqual([path, undefined]);
     }
@@ -80,7 +82,6 @@ describe('the record', () => {
       ['/ContentService/data/people/name/{name}/exact', 'never'],
       ['/ContentService/data/referenceSequences', 'never'],
       ['/ContentService/data/referenceSequences/identifiers', 'never'],
-      ['/ContentService/exporter/fireworks/{id}', 'private'],
       ['/ContentService/exporter/voronoi/{id}', 'private'],
       ['/ContentService/interactors/psicquic/molecule/{resource}/{acc}/details', 'never'],
       ['/ContentService/interactors/psicquic/molecule/{resource}/{acc}/summary', 'never'],

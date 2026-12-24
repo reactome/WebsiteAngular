@@ -46,15 +46,16 @@ async function fetchBoth(path: string) {
         body: (ids || endpoint.sampleBody) ?? null,
       }
     : {};
-  const get = async (base: string): Promise<Side> => {
-    const response = await fetch(base + path, { redirect: 'follow', ...init });
+  const get = async (base: string, at = path): Promise<Side> => {
+    const response = await fetch(base + at, { redirect: 'follow', ...init });
     return {
       status: response.status,
       type: ((response.headers.get('content-type') || '').split(';')[0] ?? '').trim(),
       body: await response.text(),
     };
   };
-  const [java, node] = await Promise.all([get(JAVA), get(NODE)]);
+  const javaAt = endpoint?.javaPath ? path.replace(endpoint.path, endpoint.javaPath) : path;
+  const [java, node] = await Promise.all([get(JAVA, javaAt), get(NODE)]);
   return { java, node };
 }
 

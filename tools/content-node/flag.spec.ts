@@ -1,6 +1,7 @@
 // @vitest-environment node
 //
-// /search/diagram/{pathwayId}/flag and /search/fireworks/flag, with stand-ins
+// /search/diagram/{pathwayId}/flag and /search/overview/flag (Java's
+// /search/fireworks/flag), with stand-ins
 // for the graph and Solr: what content-service's SearchManager asks Solr,
 // how it folds the answer, and Java's errors. Measured 16 Oct 2026.
 import { URLSearchParams } from 'node:url';
@@ -189,7 +190,7 @@ describe('/diagram/{pathwayId}/flag', () => {
   });
 });
 
-describe('/fireworks/flag', () => {
+describe('/overview/flag', () => {
   it("keeps the species' lower-level pathways and diagrams with interactors, less the pathways", async () => {
     asked = [];
     answer = () => ({
@@ -207,7 +208,7 @@ describe('/fireworks/flag', () => {
         ],
       },
     });
-    const response = await get('fireworks/flag?query=KNTC1');
+    const response = await get('overview/flag?query=KNTC1');
     expect(await response.json()).toEqual({
       llps: hashSet(
         hashSet(['R-HSA-141444', 'R-MMU-141444', 'R-HSA-69242']).filter((id) =>
@@ -233,7 +234,7 @@ describe('/fireworks/flag', () => {
 
   it("is Java's 400 for a species no Species is named, matched exactly", async () => {
     asked = [];
-    const response = await get('fireworks/flag?query=PTEN&species=homo%20sapiens');
+    const response = await get('overview/flag?query=PTEN&species=homo%20sapiens');
     expect([response.status, ((await response.json()) as { messages: string[] }).messages]).toEqual(
       [400, ["No species found for 'homo sapiens'"]]
     );
@@ -242,7 +243,7 @@ describe('/fireworks/flag', () => {
 
   it("is the 404 naming the Species as Java's toString writes it", async () => {
     answer = () => ({ response: { numFound: 1, docs: [{ llps: ['R-HSA-1'] }] } });
-    const response = await get('fireworks/flag?query=x&species=Mus%20musculus');
+    const response = await get('overview/flag?query=x&species=Mus%20musculus');
     expect([response.status, ((await response.json()) as { messages: string[] }).messages]).toEqual(
       [
         404,
@@ -255,7 +256,7 @@ describe('/fireworks/flag', () => {
 
   it('is a failure, before Solr is asked, when two Species share the name', async () => {
     asked = [];
-    const response = await get('fireworks/flag?query=x&species=Twice');
+    const response = await get('overview/flag?query=x&species=Twice');
     // Status only: Java's message here is Spring Data's
     // IncorrectResultSizeDataAccessException, which has not been measured.
     expect(response.status).toBe(500);
@@ -267,7 +268,7 @@ describe('/fireworks/flag', () => {
     answer = () => ({
       response: { numFound: 1, docs: [{ llps: ['R-HSA-1'], occurrences: ['R-HSA-1'] }] },
     });
-    const response = await get('fireworks/flag?query=x&species=Mus%20musculus');
+    const response = await get('overview/flag?query=x&species=Mus%20musculus');
     expect([response.status, ((await response.json()) as { messages: string[] }).messages]).toEqual(
       [500, ['Index 3 out of bounds for length 1']]
     );

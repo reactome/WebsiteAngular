@@ -142,6 +142,22 @@ describe('the API description', { timeout: 60_000 }, () => {
     );
   });
 
+  it('lists none of the retired Fireworks paths, and the overview search at its own name', () => {
+    // Retired 24 Dec 2026: Java documents /exporter/fireworks/ and
+    // /search/fireworks*, which the service no longer answers.
+    const { paths } = generate();
+    expect(Object.keys(paths).filter((path) => /fireworks/i.test(path))).toEqual([]);
+    const search = paths['/ContentService/search/overview']?.['get'];
+    const flag = paths['/ContentService/search/overview/flag']?.['get'];
+    expect(JSON.stringify([search?.['operationId'], search?.['summary']])).not.toMatch(
+      /fireworks/i
+    );
+    expect(JSON.stringify([flag?.['operationId'], flag?.['summary']])).not.toMatch(/fireworks/i);
+    // Java's parameters still describe it.
+    const names = (search?.['parameters'] ?? []) as { name: string }[];
+    expect(names.map((p) => p.name)).toContain('species');
+  });
+
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {
     expect(readFileSync(DESCRIPTION, 'utf8')).toBe(written());
   });

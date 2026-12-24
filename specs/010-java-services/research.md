@@ -230,9 +230,9 @@ The reference is the deployed artifact (R1) run in a throwaway container. Parity
 
 ## R11. The species overview is the Reacfoam (Voronoi) map, not Fireworks
 
-The site's species overview is the Reacfoam map, a Voronoi treemap drawn with FoamTree. The GWT and JavaScript Fireworks widgets are retired. "Fireworks" survives only in names fixed outside this repository: the public URLs `/search/fireworks` and `/exporter/fireworks/…`, Solr's handler and field, and the JSON keys in Java's answers. Those are kept, so answers stay byte-identical and old links work. Everything else should say what it is now.
+The site's species overview is the Reacfoam map, a Voronoi treemap drawn with FoamTree. The GWT and JavaScript Fireworks widgets are retired. "Fireworks" survives only in names fixed outside this repository: Solr's handler and field, and the JSON keys in Java's answers. Those are kept, so answers stay byte-identical. Everything else should say what it is now. The public URLs went too (decided by the owner, 24 Dec 2026): the overview's search is `/search/overview` and `/search/overview/flag`, Java's `/search/fireworks` and `/search/fireworks/flag` renamed with no alias, and `/exporter/fireworks/…` is gone (spec 006 T117).
 
-- **The `/exporter/fireworks/{species}.{ext}` image is node's** (spec 006 T093). It is drawn as the Reacfoam map.
+- **The species overview image is node's** (spec 006 T093), at `/exporter/voronoi/{species}.{ext}`, drawn as the Reacfoam map. The old `/exporter/fireworks/{species}.{ext}` redirected there until 24 Dec 2026; it is now a plain 404, as any path node does not have.
 - **The AnalysisService PDF report still embeds a Fireworks figure,** made by Java's fireworks-exporter. AnalysisService runs unchanged under this spec, so the report keeps that figure until analysis-report is changed upstream, or the figure is supplied to it (task T058).
 
 ## Side findings, recorded for follow-up

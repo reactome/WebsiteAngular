@@ -200,7 +200,7 @@ export class DataStateService {
 
   getReacfoamFlagging(query: string, species: string): Observable<FlaggingResult> {
     return this.http
-      .get<SpeciesOverviewFlagResult>(`${CONTENT_SERVICE}/search/fireworks/flag`, {
+      .get<SpeciesOverviewFlagResult>(`${CONTENT_SERVICE}/search/overview/flag`, {
         // Only what the endpoint takes: anything more changes nothing, and
         // keeps the answer out of the edge cache (spec 011).
         params: { query, species },

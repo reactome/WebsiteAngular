@@ -101,9 +101,9 @@ export interface Routes {
   'GET /ContentService/search/icon/query': IconResult;
   'GET /ContentService/search/icon/{identifier}': IconEntry;
   'GET /ContentService/search/diagram/{diagram}': DiagramResult<SearchEntry>;
-  'GET /ContentService/search/fireworks': DiagramResult<SearchEntry>;
+  'GET /ContentService/search/overview': DiagramResult<SearchEntry>;
   'GET /ContentService/search/diagram/{pathwayId}/flag': DiagramFlagResult;
-  'GET /ContentService/search/fireworks/flag': SpeciesOverviewFlagResult;
+  'GET /ContentService/search/overview/flag': SpeciesOverviewFlagResult;
   'GET /ContentService/expression/{id}': ExpressionAnswer;
   // The routes the release check asks (spec 032, T032). Outside the enhanced
   // query a related object already written is referred to by its dbId.
