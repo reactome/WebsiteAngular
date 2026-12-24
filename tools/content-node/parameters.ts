@@ -584,14 +584,6 @@ export const RECORD: Record<string, RecordEntry> = {
     query: [],
     cache: 'private',
   },
-  // A redirect to the Voronoi overview, keeping the query (an analysis token).
-  '/ContentService/exporter/fireworks/{id}': {
-    java: null,
-    why: 'Java documents it as /exporter/fireworks/{species}.{ext}; node redirects it to /exporter/voronoi/.',
-    path: { id: 'any' },
-    query: [],
-    cache: 'private',
-  },
   // A reaction's figure (spec 006 T092, research D24): one per reaction,
   // format and quality per release, as the render service draws it. Only the
   // quality changes the figure; the parameters node accepts and does not draw
@@ -673,8 +665,9 @@ export const RECORD: Record<string, RecordEntry> = {
     java: '/search/diagram/{diagram}',
     path: { diagram: 'stId' },
   },
-  '/ContentService/search/fireworks/flag': { java: '/search/fireworks/flag', cache: 'never' },
-  '/ContentService/search/fireworks': { java: '/search/fireworks', cache: 'never' },
+  // Java's /search/fireworks*: the URLs renamed when Fireworks was retired.
+  '/ContentService/search/overview/flag': { java: '/search/fireworks/flag', cache: 'never' },
+  '/ContentService/search/overview': { java: '/search/fireworks', cache: 'never' },
   // The Europe PMC answers are live, and the site sends today's date to the
   // pathway's, so each day would be another entry for one answer.
   '/ContentService/citation/pathway/{id}': {
@@ -730,6 +723,20 @@ export const RECORD: Record<string, RecordEntry> = {
     query: [],
   },
 };
+
+/**
+ * Where Java answers a request: at the path of the operation the record names,
+ * for a route without variables that node names otherwise (the species
+ * overview's search, /search/overview, which Java answers at
+ * /search/fireworks); anywhere else at the same path. The parity harness asks
+ * Java there.
+ */
+export function javaPathOf(url: string): string {
+  const at = url.indexOf('?');
+  const [path, query] = at === -1 ? [url, ''] : [url.slice(0, at), url.slice(at)];
+  const java = RECORD[path]?.java;
+  return java && !path.includes('{') ? `/ContentService${java}${query}` : url;
+}
 
 /** The query parameters an endpoint declares: Java's, or the record's own. */
 export function declaredQuery(endpoint: string): Parameter[] {

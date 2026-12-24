@@ -313,7 +313,7 @@ describe('where nginx sends things', () => {
 
   // The exporters share the render budget whichever side draws them
   // (routes.conf); a location that won the match without it would drop it.
-  for (const kind of ['diagram', 'voronoi', 'fireworks', 'reaction', 'document/event', 'event'])
+  for (const kind of ['diagram', 'voronoi', 'reaction', 'document/event', 'event'])
     for (const ext of ['png', 'svg', 'pdf'])
       it(`keeps the render budget on /ContentService/exporter/${kind}/….${ext}`, () => {
         const url = `/ContentService/exporter/${kind}/R-HSA-109581.${ext}`;
@@ -725,6 +725,51 @@ const NEIGHBOURS_OF_NAMED = [
   '/ContentService/search/facet_queryx',
   '/ContentService/exporter/reaction/R-HSA-6805479/diagramx',
 ];
+
+/**
+ * The retired Fireworks paths (decided 24 Dec 2026): the old overview
+ * exporter, and Java's names for the overview's search, now /search/overview.
+ * No route names them, in any deployment or locally, so node's catch-all
+ * answers its 404, with no redirect and no alias.
+ */
+describe('the retired Fireworks paths', () => {
+  for (const url of [
+    '/ContentService/exporter/fireworks/9606.png',
+    '/ContentService/exporter/fireworks/Homo_sapiens.svg?token=x',
+    '/ContentService/search/fireworks?query=KNTC1',
+    '/ContentService/search/fireworks/flag?query=KNTC1',
+  ])
+    it(`leaves ${url} to node's catch-all in every deployment, locally and through the dev proxy`, async () => {
+      for (const variant of [url, slashed(url)])
+        expect([
+          variant,
+          ...(await Promise.all(
+            [...DEPLOYMENTS.map(deployment), localLocations].map((within) =>
+              caughtByNode(variant, within)
+            )
+          )),
+        ]).toEqual([variant, ...[...DEPLOYMENTS, 'local'].map(() => CAUGHT)]);
+    });
+
+  // Their new names have routes of their own, as the old ones had.
+  for (const url of [
+    '/ContentService/search/overview?query=KNTC1',
+    '/ContentService/search/overview/flag?query=KNTC1',
+  ])
+    it(`sends ${url} to its own route in every deployment, locally and through the dev proxy`, async () => {
+      const named = (within: Location[]) => {
+        const location = nginxLocation(url, within);
+        return location?.kind === '~' && location.target === 'node';
+      };
+      const proxy = await proxyContext(url);
+      expect([
+        url,
+        ...DEPLOYMENTS.map((name) => named(deployment(name))),
+        named(localLocations),
+        proxy.context !== '/ContentService' && proxy.target === contentNode,
+      ]).toEqual([url, ...DEPLOYMENTS.map(() => true), true, true]);
+    });
+});
 
 describe('the neighbours of node routes', () => {
   for (const url of NEIGHBOURS_OF_NAMED)

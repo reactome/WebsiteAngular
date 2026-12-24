@@ -161,8 +161,8 @@ export class RenderComponent {
   private readonly wantsDark = this.route.snapshot.queryParamMap.get('dark') === 'true';
 
   /**
-   * The species whose overview the genome-wide view draws, by taxId -- the old
-   * fireworks exporter's URL names one (spec 006 T093). Unset, it is the
+   * The species whose overview the genome-wide view draws, by taxId -- the
+   * overview exporter's URL names one (spec 006 T093). Unset, it is the
    * site's default species.
    *
    * The overview is not created until this species is the current one. Its

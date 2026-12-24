@@ -17,7 +17,7 @@ const protein = (dbId: string, name: string, referenceName: string): Search.Entr
   hasReferenceEntity: true,
 });
 
-// The first answers of /search/fireworks with scope PHYSICAL_ENTITY, Homo
+// The first answers of /search/overview with scope PHYSICAL_ENTITY, Homo
 // sapiens, release 98, cut to the fields read.
 const variant = [
   protein('1996341', 'p-6Y-EGFR A289T', 'EGFR'),
@@ -101,10 +101,8 @@ describe('asking for close matches', () => {
   });
 
   const ask = () =>
-    firstValueFrom(
-      fetchCloseMatches(http, '/search/fireworks', { query: 'p-6Y-EGFR A289T' }, true)
-    );
-  const request = () => backend.expectOne((r) => r.url === '/search/fireworks');
+    firstValueFrom(fetchCloseMatches(http, '/search/overview', { query: 'p-6Y-EGFR A289T' }, true));
+  const request = () => backend.expectOne((r) => r.url === '/search/overview');
 
   it('logs a failed request, and leaves the list as it was', async () => {
     const answer = ask();

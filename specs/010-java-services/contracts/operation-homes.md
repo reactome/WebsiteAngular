@@ -23,6 +23,7 @@ The decision record of FR-001 and FR-002. It covers every operation in the two s
   - **exporter (#273):** node owns it and the render service draws. Of these, `/exporter/diagram` is implemented (#479) but not yet routed.
 - **java-library:** the Java library service of this spec.
 - **analysis:** AnalysisService, run unchanged.
+- **retired:** no service answers it; node's catch-all gives Spring's 404, as for any path it does not have.
 
 ## ContentService
 
@@ -88,7 +89,7 @@ The decision record of FR-001 and FR-002. It covers every operation in the two s
 | GET    | `/exporter/document/event/{identifier}.pdf`               | node          | pdf-export's single-event service (5 Nov amendment above; spec 006 T100), replacing event-pdf                                                                                   |
 | GET    | `/exporter/event/{identifier}.sbgn`                       | java-library  | libSBGN; to follow SBML's pattern, one exporter for bulk and website (5 Nov)                                                                                                    |
 | GET    | `/exporter/event/{identifier}.sbml`                       | java-library  | JSBML, in sbml-exporter; node answers it through the library service (spec 015, #666)                                                                                           |
-| GET    | `/exporter/fireworks/{species}.{ext}`                     | node — ported | drawn by the render service; Java exporters not needed                                                                                                                          |
+| GET    | `/exporter/fireworks/{species}.{ext}`                     | retired       | Fireworks retired (24 Dec 2026): node answers a plain 404; the overview is `/exporter/voronoi/{species}.{ext}`                                                                  |
 | GET    | `/exporter/reaction/{identifier}.{ext}`                   | node — ported | drawn by the render service (spec 006 T092; #891, 8 Nov 2026)                                                                                                                   |
 | GET    | `/exporter/reaction/{identifier}/diagram`                 | node — ported | a layout, not a drawing; its library has no Java-only dependency (006 T092, D21)                                                                                                |
 | GET    | `/interactors/psicquic/molecule/{resource}/{acc}/details` | node — ported | spec 033 US1: clustering and scoring ported, cached a day (T016)                                                                                                                |
@@ -116,8 +117,8 @@ The decision record of FR-001 and FR-002. It covers every operation in the two s
 | GET    | `/search/diagram/{pathwayId}/flag`                        | node — ported | graph or search index                                                                                                                                                           |
 | GET    | `/search/facet`                                           | node — ported | graph or search index                                                                                                                                                           |
 | GET    | `/search/facet_query`                                     | node — ported | graph or search index                                                                                                                                                           |
-| GET    | `/search/fireworks`                                       | node — ported | graph or search index                                                                                                                                                           |
-| GET    | `/search/fireworks/flag`                                  | node — ported | graph or search index                                                                                                                                                           |
+| GET    | `/search/fireworks`                                       | node — ported | graph or search index; at `/search/overview` since Fireworks was retired (24 Dec 2026), the old path a 404                                                                      |
+| GET    | `/search/fireworks/flag`                                  | node — ported | graph or search index; at `/search/overview/flag` since Fireworks was retired (24 Dec 2026), the old path a 404                                                                 |
 | GET    | `/search/icon/facet`                                      | node — ported | graph or search index                                                                                                                                                           |
 | GET    | `/search/icon/query`                                      | node — ported | graph or search index                                                                                                                                                           |
 | GET    | `/search/icon/{identifier}`                               | node — ported | graph or search index                                                                                                                                                           |

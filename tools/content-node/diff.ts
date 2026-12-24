@@ -17,6 +17,7 @@
  */
 import type { Endpoint } from './endpoint.ts';
 import { endpointFor, endpoints } from './registry.ts';
+import { javaPathOf } from './parameters.ts';
 
 const JAVA = process.env['JAVA_CONTENT_SERVICE'] || 'http://localhost:8080';
 const NODE = process.env['NODE_CONTENT_SERVICE'] || 'http://127.0.0.1:4400';
@@ -46,15 +47,15 @@ async function fetchBoth(path: string) {
         body: (ids || endpoint.sampleBody) ?? null,
       }
     : {};
-  const get = async (base: string): Promise<Side> => {
-    const response = await fetch(base + path, { redirect: 'follow', ...init });
+  const get = async (base: string, at = path): Promise<Side> => {
+    const response = await fetch(base + at, { redirect: 'follow', ...init });
     return {
       status: response.status,
       type: ((response.headers.get('content-type') || '').split(';')[0] ?? '').trim(),
       body: await response.text(),
     };
   };
-  const [java, node] = await Promise.all([get(JAVA), get(NODE)]);
+  const [java, node] = await Promise.all([get(JAVA, javaPathOf(path)), get(NODE)]);
   return { java, node };
 }
 

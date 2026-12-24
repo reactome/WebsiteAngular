@@ -83,9 +83,8 @@ describe('the dev server proxy', () => {
     });
   }
 
-  it('sends the species overview, and the old URL that redirects to it, to the content service', async () => {
+  it('sends the species overview to the content service', async () => {
     await expectContentNode('/ContentService/exporter/voronoi/Homo_sapiens.svg');
-    await expectContentNode('/ContentService/exporter/fireworks/9606.png?token=x');
   });
 
   it("sends a diagram's image and PowerPoint to the content service", async () => {
@@ -345,10 +344,10 @@ describe('the dev server proxy', () => {
     '/ContentService/search/diagram/R-HSA-68886/occurrences/R-HSA-141433',
     '/ContentService/search/diagram/summary?query=KIF&diagram=R-HSA-8848021',
     '/ContentService/search/diagram/R-HSA-446203/flag?query=CTSA',
-    '/ContentService/search/fireworks/flag?query=KNTC1&species=Mus%20musculus',
+    '/ContentService/search/overview/flag?query=KNTC1&species=Mus%20musculus',
     '/ContentService/search/pathways/of/227785?fields=ST_ID&directlyInDiagram=true',
-    '/ContentService/search/fireworks?query=KNTC1',
-    '/ContentService/search/fireworks/?query=MAD2&species=Homo%20sapiens',
+    '/ContentService/search/overview?query=KNTC1',
+    '/ContentService/search/overview/?query=MAD2&species=Homo%20sapiens',
     '/ContentService/search/query?query=TP53&cluster=true&Start%20row=0&rows=30',
     '/ContentService/search/query/paginated?query=TP53&page=1&rowCount=20',
     '/ContentService/citation/pathway/R-HSA-109581?dateAccessed=x',
@@ -405,8 +404,14 @@ describe('the dev server proxy', () => {
     '/ContentService/search/suggest/x',
     '/ContentService/search/facet_query/x?query=TP53',
     '/ContentService/search/icon/R-ICO-013428/x',
-    '/ContentService/search/fireworks/flag/x?query=KNTC1',
-    '/ContentService/search/fireworks/x?query=KNTC1',
+    '/ContentService/search/overview/flag/x?query=KNTC1',
+    '/ContentService/search/overview/x?query=KNTC1',
+    // The retired Fireworks paths (24 Dec 2026): no route names them, so
+    // node's catch-all answers its 404, with no redirect and no alias.
+    '/ContentService/search/fireworks?query=KNTC1',
+    '/ContentService/search/fireworks/flag?query=KNTC1&species=Mus%20musculus',
+    '/ContentService/exporter/fireworks/9606.png?token=x',
+    '/ContentService/exporter/fireworks/Homo_sapiens.svg',
     '/ContentService/search/pathways/of/227785/x',
     '/ContentService/citation/export/R-HSA-109581/x?ext=bib',
     // Below a download's file name: no mapping.

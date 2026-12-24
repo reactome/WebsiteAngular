@@ -2,8 +2,8 @@
  * The diagram search endpoints (spec 014, research R1, a family): a term's
  * occurrences in a diagram and its summary (/search/diagram/*), the flags
  * on a diagram, and the species overview's search and flag
- * (/search/fireworks*, Java's name for the overview), with the helpers only
- * they use. Moved unchanged from service.ts.
+ * (/search/overview*, which Java named /search/fireworks*), with the helpers
+ * only they use. Moved unchanged from service.ts.
  */
 import type { Endpoint } from './endpoint.ts';
 import { hashSetOf, javaSplit, javaTrim } from './java-text.ts';
@@ -189,9 +189,9 @@ function diagramParams(query: DiagramQuery): SolrParams {
  * SolrCore.getFireworksResult: the species filter is always sent, empty or
  * not. "Fireworks" is the old name of the species overview, which is now the
  * Reacfoam (Voronoi) plot; it survives only in names fixed outside this
- * service -- Solr's /fireworks handler and fireworksSpecies field, Java's JSON
- * keys and the public /search/fireworks URLs -- and is kept there so answers
- * stay byte-identical and old links work.
+ * service -- Solr's /fireworks handler and fireworksSpecies field, and Java's
+ * JSON keys -- and is kept there so answers stay byte-identical. The URLs are
+ * /search/overview* since Fireworks was retired (decided 24 Dec 2026).
  */
 function speciesWideParams(query: DiagramQuery): SolrParams {
   const species = query.species ?? [];
@@ -491,9 +491,10 @@ export const searchDiagramEndpoints: Endpoint[] = [
     },
   },
   {
-    path: '/ContentService/search/fireworks/flag',
-    // SearchController.fireworksFlagging, which the Pathway Browser asks to
-    // flag a term across the whole species overview.
+    path: '/ContentService/search/overview/flag',
+    // SearchController.fireworksFlagging, at Java's /search/fireworks/flag,
+    // which the Pathway Browser asks to flag a term across the whole species
+    // overview.
     handler: async (request) => {
       const given = queryValues(request, 'query');
       if (given.length === 0)
@@ -514,7 +515,7 @@ export const searchDiagramEndpoints: Endpoint[] = [
       const [species] = named;
       if (!species) return javaError(request, 400, 'BAD_REQUEST', `No species found for '${name}'`);
       const query = given.join(',');
-      return fromSolr(request, '/ContentService/search/fireworks/flag', async (signal) => {
+      return fromSolr(request, '/ContentService/search/overview/flag', async (signal) => {
         const flags = speciesWideFlags(
           await solr(
             '/fireworks/flagging',
@@ -538,13 +539,13 @@ export const searchDiagramEndpoints: Endpoint[] = [
     },
   },
   {
-    path: '/ContentService/search/fireworks',
+    path: '/ContentService/search/overview',
     // A deleted entry's reason, which Java never writes (search-core.ts).
     differs: [DELETED_REASON_DIFFERS],
-    // SearchController.getFireworksResult: the species-wide search behind the
-    // Pathway Browser's "All pathways" results and its FoamTree, whatever
-    // the old widget's name in the path. Finding nothing, it names the terms
-    // Reactome could annotate and reports the search.
+    // SearchController.getFireworksResult, at Java's /search/fireworks: the
+    // species-wide search behind the Pathway Browser's "All pathways"
+    // results and its FoamTree. Finding nothing, it names the terms Reactome
+    // could annotate and reports the search.
     handler: async (request) => {
       const given = queryValues(request, 'query');
       if (given.length === 0)
@@ -572,7 +573,7 @@ export const searchDiagramEndpoints: Endpoint[] = [
         scope: scope.value,
       };
       if (query.scope === null) return unexpectedFailure(request);
-      return fromSolr(request, '/ContentService/search/fireworks', async (signal) => {
+      return fromSolr(request, '/ContentService/search/overview', async (signal) => {
         const result = entriesResult(
           await solr('/fireworks', speciesWideParams(query), { signal }),
           {

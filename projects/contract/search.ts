@@ -297,7 +297,7 @@ export interface GroupedResult<Entry> {
   targetResults?: TargetResult[];
 }
 
-/** `/search/diagram/{id}` and `/search/fireworks`: the entries, their type facets, Solr's count. */
+/** `/search/diagram/{id}` and `/search/overview`: the entries, their type facets, Solr's count. */
 export interface DiagramResult<Entry> {
   /** Left out when there are none. */
   entries?: Entry[];
@@ -322,7 +322,7 @@ export interface DiagramFlagResult {
 }
 
 /**
- * `/search/fireworks/flag`: what the species overview flags for a term, the
+ * `/search/overview/flag`: what the species overview flags for a term, the
  * lower-level pathways that match and those whose interactors do, kept to the
  * species' own ids. Each list is left out when it is empty.
  */

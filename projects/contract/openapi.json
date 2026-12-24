@@ -5276,202 +5276,6 @@
         }
       }
     },
-    "/ContentService/exporter/fireworks/{species}.{ext}": {
-      "get": {
-        "x-contract": "not yet",
-        "operationId": "diagramImage",
-        "summary": "Exports a given pathway overview to the specified image format (png, jpg, jpeg, svg, gif)",
-        "tags": [
-          "exporter"
-        ],
-        "parameters": [
-          {
-            "name": "species",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "Species identifier (it can be the taxonomy id, species name or dbId)"
-          },
-          {
-            "name": "ext",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            },
-            "description": "File extension (defines the image format)"
-          },
-          {
-            "description": "Result image quality between [1 - 10]. It defines the quality of the final image (Default 5)",
-            "example": 5,
-            "in": "query",
-            "name": "quality",
-            "required": false,
-            "schema": {
-              "default": 5,
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Gene name, protein or chemical identifier or Reactome identifier used to flag elements in the diagram",
-            "in": "query",
-            "name": "flg",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Defines whether to take into account interactors for the flagging",
-            "in": "query",
-            "name": "flgInteractors",
-            "required": false,
-            "schema": {
-              "default": true,
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Highlight element(s) selection in the diagram. CSV line.",
-            "in": "query",
-            "name": "sel",
-            "required": false,
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "Sets whether the name of the pathway is shown below",
-            "example": true,
-            "in": "query",
-            "name": "title",
-            "required": false,
-            "schema": {
-              "default": true,
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Defines the image margin between [0 - 20] (Default 15)",
-            "example": 15,
-            "in": "query",
-            "name": "margin",
-            "required": false,
-            "schema": {
-              "default": 15,
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Diagram Color Profile",
-            "example": "Copper",
-            "in": "query",
-            "name": "diagramProfile",
-            "required": false,
-            "schema": {
-              "enum": [
-                "Copper",
-                "Copper plus",
-                "Barium Lithium",
-                "Calcium Salts"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "The <a href=\"/dev/analysis\" target=\"_blank\">analysis</a> token with the results to be overlaid on top of the given pathways overview",
-            "in": "query",
-            "name": "token",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "The <a href=\"/dev/analysis\" target=\"_blank\">analysis</a> resource for which the results will be overlaid on top of the given pathways overview",
-            "in": "query",
-            "name": "resource",
-            "required": false,
-            "schema": {
-              "default": "TOTAL",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Expression column. When the token is associated to an expression analysis, this parameter allows specifying the expression column for the overlay",
-            "in": "query",
-            "name": "expColumn",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Set to 'true' to overlay analysis coverage values",
-            "in": "query",
-            "name": "coverage",
-            "required": false,
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Global parameter - Customise the view to be more concise and/or aggregate relationships",
-            "in": "query",
-            "name": "view",
-            "required": false,
-            "schema": {
-              "default": "flatten",
-              "enum": [
-                "flatten",
-                "nested",
-                "nested-aggregated"
-              ],
-              "example": null,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Global parameter - If true, replace element ref to dbId by standard JSOG object {@ref}",
-            "in": "query",
-            "name": "includeRef",
-            "required": false,
-            "schema": {
-              "default": false,
-              "example": null,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Not yet described by the contract.",
-            "content": {
-              "image/gif": {},
-              "image/jpeg": {},
-              "image/jpg": {},
-              "image/png": {},
-              "image/svg+xml": {}
-            }
-          },
-          "404": {
-            "description": "Species does not match with any of the available."
-          },
-          "500": {
-            "description": "Could not deserialize pathways overview file."
-          }
-        }
-      }
-    },
     "/ContentService/exporter/reaction/{identifier}.{ext}": {
       "get": {
         "x-contract": "not yet",
@@ -7209,201 +7013,6 @@
         }
       }
     },
-    "/ContentService/search/fireworks": {
-      "get": {
-        "operationId": "getFireworksResult",
-        "summary": "Performs a Solr query (fireworks widget scoped) for a given QueryObject",
-        "tags": [
-          "search"
-        ],
-        "parameters": [
-          {
-            "example": "BRAF",
-            "in": "query",
-            "name": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "description": "Species name",
-            "example": "Homo sapiens",
-            "in": "query",
-            "name": "species",
-            "required": false,
-            "schema": {
-              "default": "Homo sapiens",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Types to filter",
-            "in": "query",
-            "name": "types",
-            "required": false,
-            "schema": {
-              "items": {
-                "type": "string"
-              },
-              "type": "array"
-            }
-          },
-          {
-            "description": "Start row",
-            "in": "query",
-            "name": "start",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Scope of the query. Can be either REFERENCE_ENTITY to group Physical Entities having a reference entity (Proteins, Genes, etc.) into a single ReferenceEntity, and keep those which don't (Complexes, Sets, etc.) as Physical Entity. PHYSICAL_ENTITY to remove the grouping by reference entity. BOTH to include both types",
-            "in": "query",
-            "name": "scope",
-            "required": false,
-            "schema": {
-              "default": "PHYSICAL_ENTITY",
-              "enum": [
-                "REFERENCE_ENTITY",
-                "PHYSICAL_ENTITY",
-                "BOTH"
-              ],
-              "type": "string"
-            }
-          },
-          {
-            "description": "Whether the result should consider interactors as part of a diagram",
-            "in": "query",
-            "name": "includeInteractors",
-            "required": false,
-            "schema": {
-              "default": false,
-              "type": "boolean"
-            }
-          },
-          {
-            "description": "Number of rows to include",
-            "in": "query",
-            "name": "rows",
-            "required": false,
-            "schema": {
-              "format": "int32",
-              "type": "integer"
-            }
-          },
-          {
-            "description": "Global parameter - Customise the view to be more concise and/or aggregate relationships",
-            "in": "query",
-            "name": "view",
-            "required": false,
-            "schema": {
-              "default": "flatten",
-              "enum": [
-                "flatten",
-                "nested",
-                "nested-aggregated"
-              ],
-              "example": null,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Global parameter - If true, replace element ref to dbId by standard JSOG object {@ref}",
-            "in": "query",
-            "name": "includeRef",
-            "required": false,
-            "schema": {
-              "default": false,
-              "example": null,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/DiagramResult_SearchEntry"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/ContentService/search/fireworks/flag": {
-      "get": {
-        "operationId": "fireworksFlagging",
-        "summary": "Performs a Solr query (fireworks widget scoped) for a given QueryObject",
-        "tags": [
-          "search"
-        ],
-        "parameters": [
-          {
-            "example": "KNTC1",
-            "in": "query",
-            "name": "query",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "species",
-            "required": false,
-            "schema": {
-              "default": "Homo sapiens",
-              "type": "string"
-            }
-          },
-          {
-            "description": "Global parameter - Customise the view to be more concise and/or aggregate relationships",
-            "in": "query",
-            "name": "view",
-            "required": false,
-            "schema": {
-              "default": "flatten",
-              "enum": [
-                "flatten",
-                "nested",
-                "nested-aggregated"
-              ],
-              "example": null,
-              "type": "string"
-            }
-          },
-          {
-            "description": "Global parameter - If true, replace element ref to dbId by standard JSOG object {@ref}",
-            "in": "query",
-            "name": "includeRef",
-            "required": false,
-            "schema": {
-              "default": false,
-              "example": null,
-              "type": "boolean"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The answer.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SpeciesOverviewFlagResult"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/ContentService/search/icon/facet": {
       "get": {
         "description": "Returns icon category names and counts for the icon library",
@@ -7647,6 +7256,201 @@
             "description": "Internal Error in SolR",
             "content": {
               "application/json": {}
+            }
+          }
+        }
+      }
+    },
+    "/ContentService/search/overview": {
+      "get": {
+        "operationId": "getSpeciesOverviewResult",
+        "summary": "Performs a Solr query (species overview scoped) for a given QueryObject",
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "example": "BRAF",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Species name",
+            "example": "Homo sapiens",
+            "in": "query",
+            "name": "species",
+            "required": false,
+            "schema": {
+              "default": "Homo sapiens",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Types to filter",
+            "in": "query",
+            "name": "types",
+            "required": false,
+            "schema": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          },
+          {
+            "description": "Start row",
+            "in": "query",
+            "name": "start",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Scope of the query. Can be either REFERENCE_ENTITY to group Physical Entities having a reference entity (Proteins, Genes, etc.) into a single ReferenceEntity, and keep those which don't (Complexes, Sets, etc.) as Physical Entity. PHYSICAL_ENTITY to remove the grouping by reference entity. BOTH to include both types",
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "default": "PHYSICAL_ENTITY",
+              "enum": [
+                "REFERENCE_ENTITY",
+                "PHYSICAL_ENTITY",
+                "BOTH"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Whether the result should consider interactors as part of a diagram",
+            "in": "query",
+            "name": "includeInteractors",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Number of rows to include",
+            "in": "query",
+            "name": "rows",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Global parameter - Customise the view to be more concise and/or aggregate relationships",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "flatten",
+              "enum": [
+                "flatten",
+                "nested",
+                "nested-aggregated"
+              ],
+              "example": null,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Global parameter - If true, replace element ref to dbId by standard JSOG object {@ref}",
+            "in": "query",
+            "name": "includeRef",
+            "required": false,
+            "schema": {
+              "default": false,
+              "example": null,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiagramResult_SearchEntry"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ContentService/search/overview/flag": {
+      "get": {
+        "operationId": "speciesOverviewFlagging",
+        "summary": "Flags the lower-level pathways of the species overview matching a query",
+        "tags": [
+          "search"
+        ],
+        "parameters": [
+          {
+            "example": "KNTC1",
+            "in": "query",
+            "name": "query",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "species",
+            "required": false,
+            "schema": {
+              "default": "Homo sapiens",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Global parameter - Customise the view to be more concise and/or aggregate relationships",
+            "in": "query",
+            "name": "view",
+            "required": false,
+            "schema": {
+              "default": "flatten",
+              "enum": [
+                "flatten",
+                "nested",
+                "nested-aggregated"
+              ],
+              "example": null,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Global parameter - If true, replace element ref to dbId by standard JSOG object {@ref}",
+            "in": "query",
+            "name": "includeRef",
+            "required": false,
+            "schema": {
+              "default": false,
+              "example": null,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The answer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpeciesOverviewFlagResult"
+                }
+              }
             }
           }
         }
@@ -23060,7 +22864,7 @@
           "found"
         ],
         "additionalProperties": false,
-        "description": "`/search/diagram/{id}` and `/search/fireworks`: the entries, their type facets, Solr's count."
+        "description": "`/search/diagram/{id}` and `/search/overview`: the entries, their type facets, Solr's count."
       },
       "DirectedInteraction_JsogReference": {
         "type": "object",
@@ -51184,7 +50988,7 @@
           }
         },
         "additionalProperties": false,
-        "description": "`/search/fireworks/flag`: what the species overview flags for a term, the lower-level pathways that match and those whose interactors do, kept to the species' own ids. Each list is left out when it is empty."
+        "description": "`/search/overview/flag`: what the species overview flags for a term, the lower-level pathways that match and those whose interactors do, kept to the species' own ids. Each list is left out when it is empty."
       },
       "Species_JsogReference": {
         "type": "object",
