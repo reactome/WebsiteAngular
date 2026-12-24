@@ -104,9 +104,8 @@ module.exports = {
   // `/data/species/{taxId}` shapes that node does not, and a prefix would
   // claim them and 404 what currently works.
   '^/ContentService/data/species/(main|all)/?(\\?|$)': contentNode,
-  // The species overview, the Voronoi map, and the old fireworks exporter's
-  // URL, which node redirects to it (spec 006 T093).
-  '^/ContentService/exporter/(voronoi|fireworks)/[^/?]+/?(\\?|$)': contentNode,
+  // The species overview, the Voronoi map (spec 006 T093).
+  '^/ContentService/exporter/voronoi/[^/?]+/?(\\?|$)': contentNode,
   // A diagram's and a reaction's image, drawn by the render service (spec 006
   // T090-T092, research D24), and their PowerPoint (T109).
   '^/ContentService/exporter/(diagram|reaction)/[^/?]+/?(\\?|$)': contentNode,
@@ -154,9 +153,9 @@ module.exports = {
     contentNode,
   // Search within a diagram, where an object occurs in it, the summary of
   // both, flagging a term in a diagram or across the species overview, the
-  // diagrams an entity is in, the species-wide search (/fireworks), and the
+  // diagrams an entity is in, the species-wide search (/overview), and the
   // website's search (/query).
-  '^/ContentService/search/(diagram/[^/?]+(/occurrences/[^/?]+|/flag)?|fireworks(/flag)?|pathways/of/[^/?]+|query(/paginated)?)/?(\\?|$)':
+  '^/ContentService/search/(diagram/[^/?]+(/occurrences/[^/?]+|/flag)?|overview(/flag)?|pathways/of/[^/?]+|query(/paginated)?)/?(\\?|$)':
     contentNode,
   // The Pathway Browser's "cite this": a pathway's citation, a paper's by
   // PubMed id, and either to download, an event's by its id in the path

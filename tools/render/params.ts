@@ -141,7 +141,7 @@ export function badEnums(query: Query) {
 
 /**
  * `species` picks whose overview the genome-wide view draws, by taxId (spec
- * 006 T093: the old fireworks exporter's URL names one). A pathway decides
+ * 006 T093: the overview exporter's URL names one). A pathway decides
  * its own species, so naming one there is a question with two answers.
  */
 export function speciesProblem(name: string, query: Query) {

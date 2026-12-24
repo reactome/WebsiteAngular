@@ -1,6 +1,6 @@
 // @vitest-environment node
 //
-// /search/fireworks -- the species-wide search behind the Pathway Browser's
+// /search/overview (Java's /search/fireworks) -- the species-wide search behind the Pathway Browser's
 // "All pathways" results and its FoamTree -- with stand-ins for Solr (both
 // the reactome and target cores) and for the report service a search that
 // finds nothing is reported to. Java's answers measured 16 Oct 2026.
@@ -116,10 +116,10 @@ const report = (at: number) => {
   return found;
 };
 const get = (path: string, headers: Record<string, string> = {}) =>
-  fetch(`${base}/ContentService/search/fireworks${path}`, { headers });
+  fetch(`${base}/ContentService/search/overview${path}`, { headers });
 const fqs = (sent: Sent) => sent.filter(([name]) => name === 'fq').map(([, value]) => value);
 
-describe('/fireworks, the species-wide search', () => {
+describe('/overview, the species-wide search', () => {
   it('asks /fireworks for the species and those without, writing entries with their species', async () => {
     asked = [];
     reports = [];
@@ -168,7 +168,7 @@ describe('/fireworks, the species-wide search', () => {
       {
         code: 404,
         reason: 'NOT_FOUND',
-        url: `${base}/ContentService/search/fireworks`,
+        url: `${base}/ContentService/search/overview`,
         messages: ['No entries found for query: zzz qqq'],
         targets: null,
       },
@@ -225,7 +225,7 @@ describe('/fireworks, the species-wide search', () => {
     const response = await get('?query=BRAF%20VHL&scope=BOTH');
     expect(response.status).toBe(404);
     expect(await response.text()).toBe(
-      `{"code":404,"reason":"NOT_FOUND","url":"${base}/ContentService/search/fireworks",` +
+      `{"code":404,"reason":"NOT_FOUND","url":"${base}/ContentService/search/overview",` +
         '"messages":["No entries found for query: BRAF VHL"],' +
         '"targets":[{"term":"VHL","resource":"UNIPROT","target":false},{"term":"BRAF","resource":"UNIPROT","target":true}]}'
     );
@@ -250,7 +250,7 @@ describe('/fireworks, the species-wide search', () => {
     // No User-Agent at all -- fetch always sends one -- is Java's null agent.
     const { request: send } = await import('node:http');
     await new Promise((resolve) =>
-      send(`${base}/ContentService/search/fireworks?query=caf%C3%A9%20%F0%9F%98%80`, (response) => {
+      send(`${base}/ContentService/search/overview?query=caf%C3%A9%20%F0%9F%98%80`, (response) => {
         response.resume();
         response.on('end', resolve);
       }).end()
@@ -402,5 +402,28 @@ describe('/fireworks, the species-wide search', () => {
     await until(() => reports.length === 1, 'a report sent');
     expect(report(0).url).toMatch(/&ip=%3F&/);
     expect(report(0).body).toBe('{"term":"x?","resource":""}');
+  });
+});
+
+describe("Java's names for the overview's search", () => {
+  // Renamed when Fireworks was retired (decided 24 Dec 2026), with no alias:
+  // the old paths are the 404 any path the service does not have gets.
+  it('are gone: the 404 of a path the service does not have', async () => {
+    asked = [];
+    const answer = async (path: string) => {
+      const response = await fetch(`${base}/ContentService/search/${path}`, {
+        redirect: 'manual',
+      });
+      const body = (await response.text())
+        .replace('fireworks', 'nosuch')
+        .replace(/"timestamp":\d+/, '"timestamp":0');
+      return { status: response.status, location: response.headers.get('location'), body };
+    };
+    for (const path of ['fireworks?query=KNTC1', 'fireworks/flag?query=KNTC1', 'fireworks/'])
+      expect([path, await answer(path)]).toEqual([
+        path,
+        { ...(await answer(path.replace('fireworks', 'nosuch'))), status: 404 },
+      ]);
+    expect(asked).toHaveLength(0);
   });
 });

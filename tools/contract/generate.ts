@@ -351,6 +351,28 @@ const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
   },
 };
 
+/**
+ * Java's operations the service has retired, which the description leaves
+ * out: Fireworks, the old species overview (decided 24 Dec 2026). Its image
+ * is gone, and its search is at /search/overview* (RENAMED).
+ */
+export const RETIRED = new Set(['GET /ContentService/exporter/fireworks/{species}.{ext}']);
+
+/**
+ * The routes answering a Java operation under another name, with what of
+ * Java's documentation named the old one: Java's parameters and notes stay.
+ */
+export const RENAMED: Record<string, Pick<DocumentedOperation, 'operationId' | 'summary'>> = {
+  'GET /ContentService/search/overview': {
+    operationId: 'getSpeciesOverviewResult',
+    summary: 'Performs a Solr query (species overview scoped) for a given QueryObject',
+  },
+  'GET /ContentService/search/overview/flag': {
+    operationId: 'speciesOverviewFlagging',
+    summary: 'Flags the lower-level pathways of the species overview matching a query',
+  },
+};
+
 /** The OpenAPI document, as an object. */
 export function generate() {
   const { table, definitions } = contractSchemas();
@@ -384,14 +406,15 @@ export function generate() {
     )
       listed.set(route, javaRoute);
   for (const javaRoute of documentedRoutes)
-    if (!matched.has(javaRoute)) listed.set(javaRoute, javaRoute);
+    if (!matched.has(javaRoute) && !RETIRED.has(javaRoute)) listed.set(javaRoute, javaRoute);
 
   const paths: Record<string, Record<string, Schema>> = {};
   for (const route of [...listed.keys()].sort(byCodeUnit)) {
     const [method = '', where = ''] = route.split(' ');
     const answer = table[route];
     const javaRoute = listed.get(route);
-    const javaOperation = javaRoute ? javaOperations.get(javaRoute) : NODE_OPERATIONS[route];
+    const documentedAs = javaRoute ? javaOperations.get(javaRoute) : NODE_OPERATIONS[route];
+    const javaOperation = documentedAs && { ...documentedAs, ...RENAMED[route] };
     (paths[where] ??= {})[method.toLowerCase()] = answer
       ? {
           ...documented(javaOperation, where),
