@@ -32,8 +32,20 @@ repository.
     maintainability and flexibility of design.
   - Kept: the Java correctness fixes and the direct upper tail, the replay harness and
     golden statistics, the full Node service, and deployment, cutover and rollback.
-    biomodels-mapper runs analysis-core during every release, the fixed Java is the
-    target the Node service must match, and it is the fallback.
+    biomodels-mapper runs analysis-core during every release up to Release100, the fixed
+    Java is the target the Node service must match, and it is the fallback.
+- **Three more decisions, 23 Dec 2026.**
+  - **biomodels-mapper calls the analysis service over HTTP**, whichever service is
+    chosen, and no longer runs analysis-core in its own process. Release100 still runs
+    it in process, on the fixed analysis-core (T021); the move is a task after
+    Release100 (T051a), because it needs an analysis service running beside the release
+    steps. After it, nothing outside the Java service runs an analysis with
+    analysis-core (research R8).
+  - **The Node service's analysis core runs in Node and in browsers alike** (FR-029):
+    no Node-only APIs in it, file and network reading kept apart from it behind an
+    interface, and its data in typed arrays.
+  - **Analysis in the reader's browser is a follow-up after Release100**, in a spec of
+    its own, not this one (Out of scope). WebAssembly was considered and declined.
 - **The decision rule.** The rule recommends the Node service for Release100 if, by the
   cutoff, it gives the same correct results as the fixed Java on every operation, and it
   is at least as good as today's Java on memory, load time, latency alone and at 4 and 8
@@ -150,7 +162,7 @@ are parked, only if the Node service misses the cutoff (T016, T017, T024).
 
 **Why this priority**: it is the fallback that keeps Release100 safe whatever happens to
 the Node build, and it fixes #1492 in either outcome; biomodels-mapper runs analysis-core
-during every release, so it needs the fixes whichever service is chosen. It is second
+in Release100, so it needs the fixes whichever service is chosen. It is second
 only because it needs the harness to show its effect.
 
 **Independent Test**: build the fixed analysis-service and run the harness against golden
@@ -384,6 +396,19 @@ is stated, and the owner's decision is recorded with its date and reasons.
   limits.
 - **FR-028**: The Node service MUST report on `/health` the release, the data file's
   version and checksum, and whether it is ready.
+- **FR-029**: The Node service's analysis core (the data file's sections, input parsing,
+  identifier mapping, the analysis and its statistics) MUST run unchanged in Node and in
+  a browser:
+  - no Node-only APIs in it: no `node:` modules, no `Buffer`, `process` or other Node
+    globals, only what both provide (typed arrays, `TextDecoder`, Web Crypto);
+  - reading files and the network kept out of it, behind an interface that hands it the
+    data file's bytes, so the service supplies a file and a browser could supply a
+    download;
+  - its data held in typed arrays over one buffer, not in objects per entity.
+
+  A check MUST load the core in a browser-like environment and fail when a Node-only
+  API is added to it. The service's own parts (the server, the worker pool, the results
+  folder, outside fetches) are Node and stay outside the core.
 
 **The decision rule and the owner's decision (Story 4)**
 
@@ -423,6 +448,11 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **FR-035**: Release100's deployment MUST carry the chosen service: its image, built from
   `v100` and published without merging `v100` into `main` early, its data file, and a
   rollback to today's Java.
+- **FR-036**: After Release100, biomodels-mapper MUST get its analyses from the chosen
+  service over HTTP, in either outcome, and stop running analysis-core in its own
+  process (T051a). Its `models2pathways.tsv` MUST be compared, on the same release's
+  data, with the in-process run's: every row that differs is traced to a known fix
+  ((a), (b) and (d) above, which move FDRs and `llp`) or to a declared difference.
 
 ### Key Entities
 
@@ -480,8 +510,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
   for the JVM tail and stdlib-js for Node are taken from the trials. All are recorded as
   decisions in research.md.
 - biomodels-mapper keeps running analysis-core in-process for Release100 in either
-  outcome, on the fixed version. Whether it later calls the service over HTTP is a
-  separate decision (research R8).
+  outcome, on the fixed version. After Release100 it calls the chosen service over HTTP
+  (decided 23 Dec 2026; FR-036, research R8).
 - The data builder (analysis-core reading the graph through graph-core) stays on the JVM
   for Release100 in either outcome. A TypeScript builder is out of scope.
 - Release100 starts each service with an empty results folder, so the stored-result
@@ -494,3 +524,20 @@ is stated, and the owner's decision is recorded with its date and reasons.
   not a candidate.
 - analysis-core's pull requests need one approving review on its main branch. A person
   with the rights gives it; the dates in research R10 allow for it.
+
+## Out of scope
+
+- **Analysis in the reader's browser.** Running an analysis on the reader's own computer,
+  so that their identifiers and expression data never leave it, is a follow-up after
+  Release100, in a spec of its own. That spec starts by measuring the compressed data
+  file per species, the download a reader would wait for. This spec only keeps the door
+  open: the Node service's analysis core runs in a browser unchanged (FR-029), and
+  nothing in the site uses it.
+- **WebAssembly.** Considered on 23 Dec 2026 and declined. TypeScript stays the one
+  language across the site and its services, and speed is not the bottleneck: the Node
+  trial's tissue analysis took 56 ms alone and 131 ms at 8 at once (research R6). If
+  measurements later show one hot loop needs it, that loop alone moves to WebAssembly
+  then.
+- **Sharing analysis-core with the browser** (a WebAssembly build of the Java, or one
+  core shared between Java and TypeScript) is not needed for biomodels-mapper: it calls
+  the service over HTTP instead (FR-036).

@@ -276,6 +276,22 @@ working files are not in this repository. Host names and paths are left out on p
   Shared modules sit beneath them, assembled by a registry. A boundaries test holds the
   layers.
 
+- **A core that runs in Node and in browsers** (the owner, 23 Dec 2026; FR-029).
+  `tools/analysis-node/core/` holds what an analysis needs: the data file's sections as
+  typed-array views over one buffer, the input parser, identifier mapping, the analysis
+  over per-analysis arrays, and the statistics.
+  - It imports no `node:` module and uses no Node global (`Buffer`, `process`), only
+    what both provide: typed arrays, `TextDecoder` (on a copy, since it refuses shared
+    views) and Web Crypto's SHA-256 for the checksum.
+  - It never reads a file or the network. A small interface hands it the data file's
+    bytes, as an `ArrayBuffer` or `SharedArrayBuffer`. The service's `data-file.ts`
+    implements it with a file; a browser could implement it with a download.
+  - The service's own parts stay outside it, in Node: the server, the worker pool, the
+    results folder and outside fetches.
+  - A spec bundles the core for a browser target and runs one analysis in a context with
+    no Node globals. It is seen failing with a `node:` import added to a core module.
+  - Analysis in the reader's browser is not built here: it is a later spec (spec.md, Out
+    of scope).
 - **Concurrency.** A fixed pool of 4 workers, the gateway's `ANALYSIS_LIMIT`. An analysis
   never runs on the event loop.
 - **Stored results.**
@@ -320,6 +336,10 @@ working files are not in this repository. Host names and paths are left out on p
   from, and a token would silently change meaning if the data file were replaced
   mid-release.
 - **One process per concurrent analysis:** it multiplies the data in memory.
+- **WebAssembly for the core** (23 Dec 2026). TypeScript stays the one language, and
+  speed is not the bottleneck: the trial's tissue analysis took 56 ms alone and 131 ms
+  at 8 at once (above). If measurements later show one hot loop needs it, that loop
+  alone moves to WebAssembly then.
 
 ## R7. The data file and the release step
 
@@ -368,24 +388,64 @@ working files are not in this repository. Host names and paths are left out on p
 
 ## R8. biomodels-mapper and the data builder, in each outcome
 
-**Found.**
+**Found** (reactome/biomodels-mapper, `main`, read 23 Dec 2026).
 
-- biomodels-mapper loads `analysis.bin` with analysis-core (3.4.9 today) and runs the
-  enrichment analysis in its own process during the release.
-- The data builder is analysis-core reading the graph through graph-core.
-- Both are JVM, and neither is the AnalysisService.
+- biomodels-mapper reads BioModels' SBML files and takes each model's annotated
+  identifiers.
+- For each model it runs one overrepresentation analysis in its own process: it loads
+  `analysis.bin` with analysis-core (3.4.9 today) and calls
+  `EnrichmentAnalysis.overRepresentation(ids, species, false)` through
+  `AnalysisCoreHelper.getHierarchiesData`. The species is the model's own, given as the
+  species to project to; interactors are off.
+- It keeps the lower-level pathways (`llp`) of the model's species with an entities FDR
+  at or below `significantFDR` (0.005 by default) and a reaction coverage (reactions
+  found over total) at or above the `coverage` option. An optional `extendedFDR` is tried
+  when nothing passes.
+- It writes `models2pathways.tsv`: the model id, the pathway's stable id and its FDR,
+  then the pathway's link, name, evidence code and species. The site's Download Data page
+  links the file.
+- So its output moves with fix (a) and (b) (the FDR), and with fix (d) (`llp`). Fix (c)
+  does not touch it (interactors off).
+- The service's HTTP API does not offer exactly this analysis. `/identifiers/projection`
+  projects to human only; `/identifiers/` does not project, and its `species` parameter
+  filters the list after the FDRs are computed over every species. A model of another
+  species needs a projection target the API does not have yet.
+- The data builder is analysis-core reading the graph through graph-core. It is JVM, and
+  it is not the AnalysisService.
 
-**Chosen.**
+**Chosen.** biomodels-mapper calls the analysis service over HTTP, in either outcome
+(the owner, 23 Dec 2026). It does not run analysis-core in its own process after
+Release100. Release100 itself runs it in process, on the fixed analysis-core (T021),
+as the release runs it today: the move needs an analysis service running beside the
+release steps, so it is a task after Release100 (T051a).
 
-| Outcome   | The data builder                                               | biomodels-mapper                                                                                             | analysis-core                                                                          | analysis-service                                                                                     |
-| --------- | -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Java wins | Unchanged; writes `analysis.bin`; the exporter step is removed | Moves to the fixed analysis-core for Release100 (its mappings change as the fixes say; counted and declared) | Maintained; the fixed version ships                                                    | The fixed service ships; the Node service is taken out of `v100`'s routes and compose                |
-| Node wins | Unchanged for Release100; the exporter step follows it         | Moves to the fixed analysis-core for Release100, in process as today                                         | Kept as a library for the builder and biomodels-mapper; not archived while they use it | Kept runnable as the fallback for Release100 (not routed); archived afterwards, as the owner decides |
+| Outcome   | The data builder                                               | biomodels-mapper                                                                         | analysis-core                                                                                                                                                        | analysis-service                                                                                     |
+| --------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| Java wins | Unchanged; writes `analysis.bin`; the exporter step is removed | The fixed analysis-core in process for Release100; then the fixed Java service over HTTP | Maintained; the fixed version ships                                                                                                                                  | The fixed service ships; the Node service is taken out of `v100`'s routes and compose                |
+| Node wins | Unchanged for Release100; the exporter step follows it         | The fixed analysis-core in process for Release100; then the Node service over HTTP       | No analysis runs on it once biomodels-mapper moves; it is kept only to build the data (the builder, and the exporter that reads its file) until that is replaced too | Kept runnable as the fallback for Release100 (not routed); archived afterwards, as the owner decides |
 
-- In both outcomes, biomodels-mapper takes the fixed analysis-core, so its results move
-  once, at Release100, with the service's.
-- Moving biomodels-mapper to the service's HTTP API, or porting the builder, is a later
-  spec, only if Node wins.
+- In both outcomes, biomodels-mapper takes the fixed analysis-core for Release100, so
+  its results move once, at Release100, with the service's. Release100's
+  `models2pathways.tsv` differs from release 99's because of the FDR and `llp` fixes
+  (T021 counts the rows; T054 tells readers).
+- **After Release100 (T051a).** biomodels-mapper sends each model's identifiers to the
+  chosen service, started by the release on the release's own data, on the release's
+  own container network. It reads each pathway's FDR, `llp`, species and reaction counts
+  from the answer, and keeps its filters as they are.
+  - The projection target the API lacks is added to the chosen service as an optional
+    species on `/identifiers/projection`. Without it the analysis projects to human, as
+    today, so no other caller sees a change. It is a row in the declared differences.
+  - `models2pathways.tsv` is compared, on the same release's data, between the
+    in-process run (T021's build) and the HTTP run, and with release 99's unfixed build
+    as well. Every row that differs is traced to a known fix ((a), (b) and (d)
+    especially) or to a declared difference, such as numbers to about 1e-13 if the Node
+    service answers.
+- **What this retires.** With biomodels-mapper on HTTP, nothing outside the Java service
+  runs an analysis with analysis-core. If the Node service is chosen, analysis-service
+  and analysis-core's analysis can be retired. analysis-core's data building stays until
+  the builder is replaced (R7's rejected TypeScript builder, a later spec). No
+  WebAssembly or shared Java and TypeScript core is needed for biomodels-mapper.
+- Porting the builder is a later spec, only if Node wins.
 
 ## R9. The decision rule and its criteria (fixed before measuring)
 

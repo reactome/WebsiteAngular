@@ -21,7 +21,8 @@
   in a repository; its record lands in this spec by pull request. `[P]` can run in
   parallel with the tasks around it, in a different repository or files.
 - **IDs with a letter** (T005a, T050a) were added after the first review, to keep the
-  other IDs, which the contracts cite, stable.
+  other IDs, which the contracts cite, stable. T051a was added on 23 Dec 2026, when the
+  owner decided biomodels-mapper calls the service over HTTP.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They were parked on
   23 Dec 2026, when the owner narrowed the Java work to its correctness fixes (research
   R9): they are taken up only if the fixed Java ships, and only after Release100
@@ -273,6 +274,8 @@ built at the branch's commit.
       against release 99's output, with the same data (counts only, in `research.md` R8).
   - It is not used in a release before Release100 (FR-015). The release that uses it is
     Release100's, in either outcome (research R8).
+  - Release100 runs it in process, as the release runs it today. Its move to calling the
+    service over HTTP is T051a, after Release100.
 - [ ] T022 [server] [US2] The fixed Java on beta's candidate slot. T005a's image at T019
       and T020's commits runs in the slot: its own compose project from a `v100` checkout
       of its own, with its own gateway instance; beta's site stays on `main`.
@@ -329,9 +332,13 @@ answering 501 first.
       and `known-problems.json` does not rise. Seen failing: the schema spec with one
       recorded answer's field renamed.
 - [ ] T027 [US3] The flat data file: `deploy/analysis-export` gains `flat` mode
-      (contracts/data-file.md: every species, projection, interactors, the checks), and
-      `tools/analysis-node/data-file.ts` reads it into one `SharedArrayBuffer`, with its
-      spec on a fixture file the exporter writes.
+      (contracts/data-file.md: every species, projection, interactors, the checks).
+      `tools/analysis-node/core/source.ts` is the interface that hands the core the
+      file's bytes, and `core/data.ts` reads the sections from them as typed-array views,
+      with the version, release and checksum checks (Web Crypto's SHA-256), and no Node
+      API (FR-029). `tools/analysis-node/data-file.ts` is the service's source: it reads
+      the file into one `SharedArrayBuffer`. Their specs use a fixture file the exporter
+      writes.
   - Measured on release 99's data and recorded in `research.md` R7: size, export time
     and peak, and load time.
   - Seen failing: a fixture with a bad checksum, a wrong release and an unknown version,
@@ -355,24 +362,33 @@ answering 501 first.
   Seen failing: `/health` ready on a refused data file; the boundaries spec with a family
   importing another.
 
-- [ ] T030 [US3] The input parser, `tools/analysis-node/parse.ts`: analysis-core's
+- [ ] T030 [US3] The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
       `InputFormat` (headers, expression columns, warnings, errors). It follows Java's
       `String.trim`, `\s`, `split` and `Double.valueOf`, and `MessageFormat`'s grouping.
       Every parser error is a 400 in Java's envelope. Its spec takes the cases from
       analysis-core's code and from recorded Java answers. Seen failing: a trailing empty
       column kept; "Line 1204" without grouping.
-- [ ] T031 [US3] Identifier mapping, `mapping.ts`: lookup, UniProt isoform expansion, and
-      projection on and off, for every species. The four `mapping` operations without URL
-      (contracts/operations.md 11–14). Corpus cases pass against the fixed Java. Seen
-      failing: isoform expansion removed (the `isoform` cases); projection ignored.
-- [ ] T032 [US3] Statistics and the worker pool: `statistics.ts` (stdlib `betainc` upper
-      tail; BH with one entry per pathway in all three lists, in the fixed Java's steps),
-      `pool.ts` and `worker.ts` (4 workers, per-analysis arrays, a queue), and their
-      specs.
+- [ ] T031 [US3] Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
+      expansion, and projection on and off, for every species. The four `mapping`
+      operations without URL (contracts/operations.md 11–14). Corpus cases pass against
+      the fixed Java. Seen failing: isoform expansion removed (the `isoform` cases);
+      projection ignored.
+- [ ] T032 [US3] The analysis core, its statistics and the worker pool:
+      `core/statistics.ts` (stdlib `betainc` upper tail; BH with one entry per pathway in
+      all three lists, in the fixed Java's steps), `core/analysis.ts` (one analysis over
+      per-analysis typed arrays), `pool.ts` and `worker.ts` (4 workers, each running
+      `core/analysis.ts`, a queue), and their specs.
   - The tail is checked against `golden.ts` on 10,000 random (n, p, k) at 1e-10.
+  - The core runs in Node and in browsers (FR-029): `core/browser.spec.ts` bundles
+    `core/` for a browser target, refusing any `node:` import, and runs one analysis on
+    a fixture data file in a context with no Node globals (no `Buffer`, `process` or
+    `require`). It covers every module under `core/`, T027's, T030's and T031's too.
+    The boundaries spec (T029) gains a rule that nothing under `core/` imports from
+    outside it.
   - Seen failing: 1 − cdf in place of the upper tail; BH with integer division; an
     analysis run on the main thread (a spec asserts the event loop stays free during a
-    long analysis).
+    long analysis); the browser spec with a `node:fs` import added to a core module, and
+    with a `Buffer` used in one.
   - The stdlib dependency is audited and its package count recorded in the pull request
     (research R5).
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
@@ -568,10 +584,29 @@ decision with its date and reasons.
       the rehearsal (counts and verdicts only) in `decision.md`.
 - [ ] T051 [user] [US4] After Release100 is live: retire or keep the losing
       implementation as decided. For Node, analysis-service is archived when the fallback
-      is no longer wanted; analysis-core stays while the builder and biomodels-mapper use
-      it. For Java, `tools/analysis-node` and `deploy/analysis-export` are deleted or kept
-      as the owner decided. The declared-differences rows' statuses follow the register's
-      terms (merged, then live on beta).
+      is no longer wanted; analysis-core stays while the builder uses it, and while
+      biomodels-mapper does, until T051a. For Java, `tools/analysis-node` and
+      `deploy/analysis-export` are deleted or kept as the owner decided. The
+      declared-differences rows' statuses follow the register's terms (merged, then live
+      on beta).
+
+- [ ] T051a [user] [US4] After Release100: biomodels-mapper calls the chosen service over
+      HTTP, in either outcome (research R8, FR-036). Pull requests in
+      reactome/biomodels-mapper and reactome/release-biomodels, and one here if the
+      service needs it.
+  - The release starts the chosen service on the release's own data, on its own
+    container network, before biomodels-mapper runs; biomodels-mapper sends each model's
+    identifiers to it and no longer loads `analysis.bin` or depends on analysis-core.
+  - The analysis is the one it runs today: the model's species, interactors off, and the
+    same filters (`llp`, `significantFDR`, `extendedFDR`, reaction coverage). The service
+    gains an optional projection species on `/identifiers/projection`, human when it is
+    left out, so no other caller changes; it is a row in the declared differences.
+  - `models2pathways.tsv` is compared on the same release's data: the in-process run
+    (T021's build), the HTTP run, and release 99's unfixed build. Every row that differs
+    is traced to a known fix ((a), (b) and (d) especially: FDR and `llp`) or to a
+    declared difference. The counts go in `research.md` R8.
+  - Seen failing: the comparison with one model's FDR changed by hand; the HTTP run with
+    the projection species ignored (a non-human model's rows change).
 
 ## Phase 7: Polish and cross-cutting
 
@@ -586,8 +621,10 @@ decision with its date and reasons.
       pull request, and recorded in `documentation/reviews/`.
 - [ ] T054 [user] Release100's release notes and a news story: the analysis numbers
       change (#1492's FDRs, interactor p-values, very small p-values), with the counts
-      from T008 and T022, so reactome2py and ReactomeGSA users know why. Written with the
-      `add-article` skill; the owner approves the text.
+      from T008 and T022, so reactome2py and ReactomeGSA users know why. They say too
+      that Release100's `models2pathways.tsv` (the BioModels mappings on the Download
+      Data page) changes because of the FDR and `llp` fixes, with T021's counts. Written
+      with the `add-article` skill; the owner approves the text.
 
 ## Dependencies
 
@@ -617,7 +654,9 @@ decision with its date and reasons.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
   its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
   Release100.
-- **Polish.** T052 with T009. T053 after T050. T054 after T049.
+- **After Release100.** T051a after T050b, with T021's in-process output kept for its
+  comparison.
+- **Polish.** T052 with T009. T053 after T050. T054 after T049 and T021.
 
 ## Parallel opportunities
 
@@ -625,7 +664,7 @@ The repositories are separate, so one pull request can be open in each at once:
 
 - an analysis-core pull request (T010–T015; T016, T017 and T024 are parked);
 - an analysis-service, biomodels-mapper or release-biomodels pull request (T018a,
-  T019–T021, T028);
+  T019–T021, T028; T051a after Release100);
 - one in this repository (Story 1, then Story 3).
 
 Within this repository, pull requests go one at a time. T004 can be written alongside
