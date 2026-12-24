@@ -31,6 +31,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { FLOOR } from './compare.ts';
+import { repeated } from './cli.ts';
 import { readTsv } from './tsv.ts';
 
 /** Significant digits every p-value and FDR is carried to (research R3). */
@@ -320,10 +321,12 @@ if (isEntry(import.meta.url)) {
     console.error('usage: golden.ts --from ROWS.tsv --out GOLDEN.tsv [--check-with-r]');
     process.exit(3);
   };
-  // Strict, as compare.ts: an unknown flag, or one that takes a value given none, is misuse.
+  // Strict, as compare.ts: an unknown flag, one that takes a value given none,
+  // or one given twice, is misuse.
   let parsed;
   try {
     parsed = parseArgs({
+      tokens: true,
       options: {
         from: { type: 'string' },
         out: { type: 'string' },
@@ -333,6 +336,7 @@ if (isEntry(import.meta.url)) {
   } catch {
     usage();
   }
+  if (repeated(parsed.tokens)) usage();
   const { from, out, 'check-with-r': withR } = parsed.values;
   if (!from || !out) usage();
   try {

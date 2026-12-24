@@ -10,7 +10,14 @@
  * - a row with a key cell empty;
  * - a key given twice: refused, or, with `duplicates: 'once-if-equal'`, read
  *   once when the named columns agree and refused when not;
- * - a file with no row.
+ * - a file with no row;
+ * - a header naming a column twice.
+ *
+ * Nothing else is read into a cell: no quoting (a `"` is part of the cell),
+ * no trimming (spaces are kept, so ` TOTAL` is not `TOTAL`), and no byte-order
+ * mark (one before the header makes its first name unknown, refused as a
+ * missing column). A trailing tab is one more cell, empty: golden's last
+ * column, `note`, is often empty, so its rows end in one.
  */
 
 /** One row: its line in the file (from 1, the header's) and its cells by column name. */
@@ -38,6 +45,8 @@ export function readTsv(text: string, shape: TsvShape): TsvRow[] {
   while (lines.length > 1 && lines.at(-1) === '') lines.pop();
   const [head = '', ...body] = lines;
   const names = head.split('\t');
+  const doubled = names.find((name, i) => names.indexOf(name) !== i);
+  if (doubled !== undefined) throw new Error(`${what} names column ${doubled} twice`);
   const at = columns.map((name) => {
     const index = names.indexOf(name);
     if (index === -1) throw new Error(`${what} has no column ${name}`);

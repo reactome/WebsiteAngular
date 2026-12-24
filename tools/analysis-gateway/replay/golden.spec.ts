@@ -241,6 +241,12 @@ describe('refused input', () => {
     );
   });
 
+  it('a header naming a column twice', () => {
+    expect(() => readRows(`${HEAD}\tk\nc\tR-HSA-1\tTOTAL\t10\t${hexOf(0.1)}\t2\t2\n`)).toThrow(
+      /rows names column k twice/
+    );
+  });
+
   it('an empty input', () => {
     expect(() => readRows('')).toThrow(/no column case/);
     expect(() => readRows(`${HEAD}\n`)).toThrow(/no row in rows/);
@@ -319,6 +325,7 @@ describe('the command line', () => {
       expect(run('--from', '--out', out).status).toBe(3);
       expect(run('--from', from, '--out').status).toBe(3);
       expect(run('--from', from, '--out', out, '--with-r').status).toBe(3);
+      expect(run('--from', from, '--from', from, '--out', out).status).toBe(3);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
@@ -391,6 +398,33 @@ describe.skipIf(!haveR && !needR)('the R check', () => {
       expect(failed.report).toContain(`DIFFER demo ${cells[1]} TOTAL`);
     }
   }, 120_000);
+
+  // Mutant: g$resource left out of the R grouping, so BH runs over both lists.
+  it('keeps two resources of one case apart in p.adjust', () => {
+    const row = (stId: string, resource: string, p: number) => [
+      'c',
+      stId,
+      resource,
+      1,
+      hexOf(p),
+      1,
+    ];
+    const lists = goldenTsv(
+      golden(
+        readRows(
+          tsv(
+            row('A', 'TOTAL', 0.01),
+            row('B', 'TOTAL', 0.04),
+            row('C', 'TOTAL', 0.05),
+            row('A', 'UNIPROT', 0.01),
+            row('C', 'UNIPROT', 0.2)
+          )
+        )
+      )
+    );
+    const checked = checkWithR(lists);
+    expect(checked.passed, checked.report).toBe(true);
+  }, 60_000);
 
   it('is an error, not a difference, when R fails', () => {
     expect(() => checkWithR('')).toThrow(/did not run/);

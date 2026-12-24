@@ -330,6 +330,42 @@ describe('againstGolden', () => {
     expect(comparison.compared).toBe(2);
   });
 
+  // Mutants: the presence rule removed; the upper bound removed.
+  it('judges a pValue-filtered answer: every golden row below the filter present, none above it', () => {
+    const truth = itself();
+    const sorted = [...truth.values()].map((s) => s.pValue).sort((x, y) => x - y);
+    const filter = sorted[35] ?? 0;
+    const filtered: Statistics = new Map([...truth].filter(([, s]) => s.pValue <= filter));
+    expect(filtered.size).toBeGreaterThan(30);
+    expect(filtered.size).toBeLessThan(truth.size);
+    const shape = { pValue: filter };
+    expect(compareWithGolden(filtered, truth, shape).differences).toEqual([]);
+    // Without the filter, golden's rows above it are missing.
+    expect(compareWithGolden(filtered, truth).differences.length).toBeGreaterThan(0);
+    const [dropped = ''] = filtered.keys();
+    const short = new Map(filtered);
+    short.delete(dropped);
+    expect(compareWithGolden(short, truth, shape).differences).toEqual([
+      { rule: 'golden', at: dropped, b: `in golden only, below pValue ${filter}` },
+    ]);
+    const [above = '', row] = [...truth].find(([, s]) => s.pValue > filter) ?? [];
+    const over = new Map(filtered);
+    if (row) over.set(above, row);
+    expect(compareWithGolden(over, truth, shape).differences.map((d) => d.at)).toEqual([
+      `${above} pValue`,
+    ]);
+  });
+
+  // Mutant: TOTAL-importable read as any other resource.
+  it('refuses TOTAL-importable in an answer or a CSV: an importable-only answer calls it TOTAL', () => {
+    const answer = projection() as Json & { pathways: { entities: Record<string, Json> }[] };
+    const entities = answer.pathways[0]?.entities;
+    if (!entities) throw new Error('no pathway');
+    entities['resource'] = 'TOTAL-importable';
+    expect(() => statisticsOf(answer)).toThrow(/never names TOTAL-importable/);
+    expect(() => statisticsOfCsv(csv(), 'TOTAL-importable')).toThrow(/never TOTAL-importable/);
+  });
+
   it('refuses golden with an empty or unreadable p-value or FDR', () => {
     const text = read('demo.golden.tsv').toString('utf8');
     const lines = text.split('\n');
@@ -742,6 +778,16 @@ describe('compare.ts as a command', () => {
     });
     expect(exitCode(compareAnswers(notFound(3), notFound(3)))).toBe(0);
     expect(exitCode(compareAnswers({}, {}))).toBe(2);
+    // A bare null holds nothing; the server and llp are judged elsewhere, so
+    // two answers holding only those compared nothing here.
+    expect(exitCode(compareAnswers(null, null))).toBe(2);
+    const server = (name: string): Json => ({ summary: { server: name } });
+    expect(exitCode(compareAnswers(server('a'), server('b')))).toBe(2);
+    // ... and, beside judged fields, still pass as before.
+    const answer = projection();
+    answer.summary['server'] = 'http://127.0.0.1:8080';
+    pathwayAt(answer, 0).llp = !pathwayAt(answer, 0).llp;
+    expect(exitCode(compareAnswers(answer, projection()))).toBe(0);
     // Differences come first, whatever was counted.
     const differences = [{ rule: 'exact', at: 'x' }];
     expect(exitCode({ differences, information: [], compared: 0, golden: false })).toBe(1);
@@ -755,8 +801,20 @@ describe('compare.ts as a command', () => {
     expect(run(answer, truth, '--tolerance', '--case', 'demo').status).toBe(3);
     expect(run(answer, answer, '--resource').status).toBe(3);
     expect(run(answer, answer, '--subset').status).toBe(3);
-    expect(run(answer, truth, '--tolerance', '1e-6').stdout).toContain(
-      'info   p-values and FDRs against golden, within 0.000001: '
+    expect(run(answer, truth, '--tolerance', '1e-11').stdout).toContain(
+      'info   p-values and FDRs against golden, within 1e-11: '
+    );
+    // Mutant: the cap removed. A gate looser than R2's is not the gate.
+    expect(run(answer, truth, '--tolerance', '1e-6').status).toBe(3);
+    // Mutant: a repeated flag let through (parseArgs keeps the last).
+    expect(run(answer, truth, '--case', 'demo', '--case', 'demo').status).toBe(3);
+    // The pValue filter is golden's to read, and a probability.
+    expect(run(answer, answer, '--p-value', '0.05').status).toBe(3);
+    expect(run(answer, truth, '--p-value', '2').status).toBe(3);
+    // No download is TOTAL-importable's: an importable-only one's list is TOTAL.
+    const csvFile = fixture('demo.pathways.csv');
+    expect(run(csvFile, truth, '--resource', 'TOTAL-importable', '--importable-only').status).toBe(
+      3
     );
   });
 
