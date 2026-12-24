@@ -142,8 +142,9 @@ another and against golden.
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels).
-- [ ] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
-      (seeded synthetic sets for human, mouse, a plant and a yeast, drawn from the release's
+- [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
+      (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in
+      Release 99) and a yeast, drawn from the release's
       identifiers). It covers:
   - the site's analysis examples (`projects/pathway-browser/src/assets/data/analysis-examples/`);
   - expression data;
@@ -162,11 +163,7 @@ another and against golden.
   A coverage spec fails when any of contracts/operations.md's 39 operations has no case,
   or when a case targets anything but the services and the fixture server. Seen failing
   with one operation's cases removed. Amend spec 010 T034 to say its corpus is this one.
-  - Open (24 Dec 2026): the mouse and yeast sets. This repository holds no mouse or
-    yeast identifiers beyond a handful, and the graph needs credentials the work may
-    not read; their snapshots (`corpus/inputs/identifiers/`) wait for a source. No
-    plant is among Release 99's species with pathways (`/data/species/main`), so a
-    plant set cannot be drawn from the release: the owner decides what replaces it.
+  Seeded sets for all four species are committed. (#1525)
 
 - [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
       on analysis-core built from source at `74e3ffe`, with a class in its `data` package

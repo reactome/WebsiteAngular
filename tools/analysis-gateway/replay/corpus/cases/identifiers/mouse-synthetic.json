@@ -1,0 +1,35 @@
+{
+  "id": "mouse-synthetic",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/mouse-s4-n150.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["filter:species"],
+  "species": "Mus musculus",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/filter/species/48892"
+    },
+    {
+      "path": "/AnalysisService/token/{token}?species=48892&sortBy=ENTITIES_PVALUE&order=ASC"
+    }
+  ]
+}

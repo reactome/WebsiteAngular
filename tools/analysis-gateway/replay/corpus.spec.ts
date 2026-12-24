@@ -7,7 +7,7 @@
 //
 // Seen failing (T006): the coverage test with the cases of one operation
 // (found/interactors, 31) removed from a saved copy of the corpus; a case
-// whose body names an outside address; a synthetic set with one line
+// whose body names an outside address; a synthetic set (human, then yeast) with one line
 // changed; generate.ts drawing with a different seed.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -251,7 +251,10 @@ describe('the synthetic sets', () => {
     identifiersOf(readFileSync(path.join(INPUTS, 'identifiers', `${species}.txt`), 'utf8'));
 
   it("are each generate.ts's output from the committed snapshot, byte for byte", () => {
-    expect(sets.length).toBeGreaterThan(0);
+    // T006's four species: human, mouse, a yeast, and Plasmodium for a plant (none has pathways in Release 99).
+    expect(new Set(sets.map((name) => specOf(name)?.species))).toEqual(
+      new Set(['human', 'mouse', 'yeast', 'plasmodium'])
+    );
     for (const name of sets) {
       const spec = specOf(name);
       expect(spec, name).toBeDefined();

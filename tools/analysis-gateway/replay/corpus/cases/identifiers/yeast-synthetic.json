@@ -1,0 +1,35 @@
+{
+  "id": "yeast-synthetic",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/yeast-s5-n100.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["filter:species"],
+  "species": "Saccharomyces cerevisiae",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+    },
+    {
+      "path": "/AnalysisService/token/{token}/filter/species/68322"
+    },
+    {
+      "path": "/AnalysisService/token/{token}?species=68322&sortBy=ENTITIES_PVALUE&order=ASC"
+    }
+  ]
+}
