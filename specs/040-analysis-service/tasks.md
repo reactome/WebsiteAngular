@@ -104,7 +104,7 @@ another and against golden.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
     with one entry per route; the importable-only list left out; the R check with one row
     perturbed by 1e-11. (#1518, #1521)
-- [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
+- [x] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
       report (data-model.md, "Comparison report"). The report case signs a human pass with
@@ -127,7 +127,7 @@ another and against golden.
     Node's `llp` would be checked against its own input.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
-    body written into the report.
+    body written into the report. (#1524)
 - [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
       builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
       they need) from source at commits given as build arguments, as spec 010 T036 plans,
