@@ -32,15 +32,17 @@ repository.
     maintainability and flexibility of design.
   - Kept: the Java correctness fixes and the direct upper tail, the replay harness and
     golden statistics, the full Node service, and deployment, cutover and rollback.
-    biomodels-mapper runs analysis-core during every release up to Release100, the fixed
+    biomodels-mapper runs analysis-core during every release up to and including
+    Release100, the fixed
     Java is the target the Node service must match, and it is the fallback.
 - **Three more decisions, 23 Dec 2026.**
   - **biomodels-mapper calls the analysis service over HTTP**, whichever service is
     chosen, and no longer runs analysis-core in its own process. Release100 still runs
-    it in process, on the fixed analysis-core (T021); the move is a task after
-    Release100 (T051a), because it needs an analysis service running beside the release
-    steps. After it, nothing outside the Java service runs an analysis with
-    analysis-core (research R8).
+    it in process, on the fixed analysis-core (T021). The move comes after Release100
+    (T051a–T051c): the release already restarts an AnalysisService beside the mapper,
+    but the service first needs a projection target for the model's species, and the
+    move needs its output compared. After it, nothing outside the Java service runs an
+    analysis with analysis-core (research R8).
   - **The Node service's analysis core runs in Node and in browsers alike** (FR-029):
     no Node-only APIs in it, file and network reading kept apart from it behind an
     interface, and its data in typed arrays.
@@ -379,8 +381,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **FR-022**: The Node service MUST store each result under a token in the format
   analysis-core's tokenizer reads, so the node content service, pdf-export and the render
   service read it as they read Java's. It MUST give back the earlier token for an
-  identical input, as Java does, and MUST bound its results folder by size, oldest used
-  first.
+  identical input (the same text, projection target and interactors setting), as Java
+  does, and MUST bound its results folder by size, oldest used first.
 - **FR-023**: Every JSON answer the site reads MUST be a type in `projects/contract`. The
   service MUST write through those types.
 - **FR-024**: A caller's wrong input MUST be a 4xx: 400 for a malformed request or token,
@@ -399,15 +401,19 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **FR-029**: The Node service's analysis core (the data file's sections, input parsing,
   identifier mapping, the analysis and its statistics) MUST run unchanged in Node and in
   a browser:
-  - no Node-only APIs in it: no `node:` modules, no `Buffer`, `process` or other Node
-    globals, only what both provide (typed arrays, `TextDecoder`, Web Crypto);
+  - no Node-only APIs in it: no `node:` or built-in modules, no `Buffer`, `process` or
+    other Node globals, only what both provide (typed arrays, `TextDecoder`);
+  - its imports limited to other core modules, types from `projects/contract`, a
+    browser-safe part of `tools/java-compat/`, and a named list of browser-safe
+    packages;
   - reading files and the network kept out of it, behind an interface that hands it the
-    data file's bytes, so the service supplies a file and a browser could supply a
-    download;
+    data file's bytes and their checksum, taken before the bytes reach shared memory, so
+    the service supplies a file and a browser could supply a download;
   - its data held in typed arrays over one buffer, not in objects per entity.
 
-  A check MUST load the core in a browser-like environment and fail when a Node-only
-  API is added to it. The service's own parts (the server, the worker pool, the results
+  A check MUST bundle the core for a browser, run it in an environment with only web
+  globals, and fail when a Node-only API or a disallowed import is added to it (research
+  R6). The service's own parts (the server, the worker pool, the results
   folder, outside fetches) are Node and stay outside the core.
 
 **The decision rule and the owner's decision (Story 4)**
@@ -450,9 +456,16 @@ is stated, and the owner's decision is recorded with its date and reasons.
   rollback to today's Java.
 - **FR-036**: After Release100, biomodels-mapper MUST get its analyses from the chosen
   service over HTTP, in either outcome, and stop running analysis-core in its own
-  process (T051a). Its `models2pathways.tsv` MUST be compared, on the same release's
-  data, with the in-process run's: every row that differs is traced to a known fix
-  ((a), (b) and (d) above, which move FDRs and `llp`) or to a declared difference.
+  process (T051a–T051c, research R8).
+  - The service MUST take an optional projection target, `projectTo`, on every
+    `…/projection` operation, human when left out. It joins the result-reuse key and is
+    recorded in the stored summary. An unknown or malformed species is a 4xx.
+  - `models2pathways.tsv` MUST be compared on the same release's data and the same
+    SBML files. The fixed in-process build and the HTTP run MUST be identical if the
+    Java service answers, and within the declared tolerance if the Node service does.
+    Against release 99's unfixed build, every row that differs MUST be traced to a known
+    fix: (a), (b) and (d) above, and the direct upper tail (FR-011), which move FDRs and
+    `llp`.
 
 ### Key Entities
 
@@ -511,7 +524,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
   decisions in research.md.
 - biomodels-mapper keeps running analysis-core in-process for Release100 in either
   outcome, on the fixed version. After Release100 it calls the chosen service over HTTP
-  (decided 23 Dec 2026; FR-036, research R8).
+  (decided 23 Dec 2026; FR-036, research R8). Release100's `models2pathways.tsv`, and the
+  BioModels links on pathway pages made from it, change with the fixes.
 - The data builder (analysis-core reading the graph through graph-core) stays on the JVM
   for Release100 in either outcome. A TypeScript builder is out of scope.
 - Release100 starts each service with an empty results folder, so the stored-result
@@ -530,14 +544,15 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **Analysis in the reader's browser.** Running an analysis on the reader's own computer,
   so that their identifiers and expression data never leave it, is a follow-up after
   Release100, in a spec of its own. That spec starts by measuring the compressed data
-  file per species, the download a reader would wait for. This spec only keeps the door
-  open: the Node service's analysis core runs in a browser unchanged (FR-029), and
-  nothing in the site uses it.
+  file per species, the download a reader would wait for. It is left out here because
+  Release100's decision does not need it and that cost is not yet measured. This spec
+  only keeps the door open: the Node service's analysis core runs in a browser unchanged
+  (FR-029), and nothing in the site uses it.
 - **WebAssembly.** Considered on 23 Dec 2026 and declined. TypeScript stays the one
   language across the site and its services, and speed is not the bottleneck: the Node
   trial's tissue analysis took 56 ms alone and 131 ms at 8 at once (research R6). If
   measurements later show one hot loop needs it, that loop alone moves to WebAssembly
   then.
-- **Sharing analysis-core with the browser** (a WebAssembly build of the Java, or one
-  core shared between Java and TypeScript) is not needed for biomodels-mapper: it calls
-  the service over HTTP instead (FR-036).
+- **One analysis core shared by Java and TypeScript** (for example a WebAssembly build),
+  considered so that biomodels-mapper and the service would run the same code. It is not
+  needed: biomodels-mapper calls the service over HTTP instead (FR-036).

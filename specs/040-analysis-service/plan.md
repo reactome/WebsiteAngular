@@ -48,6 +48,8 @@ There are four pieces, in order.
 
 - Node: Express 5, as content-node. `@stdlib/math-base-special-betainc` for the binomial
   upper tail, pinned in the lockfile (R5).
+- esbuild, a direct dev dependency, for the check that bundles the analysis core for a
+  browser (R6, T032). It is in the tree today only through the site's build.
 - Java: Apache Commons Statistics (`commons-statistics-distribution`) in place of Colt.
 - The harness: Node's own modules only, plus R in a container, once, for the golden
   cross-check.
@@ -106,7 +108,7 @@ the whole Node service and today's Java doing the same work (R9).
 - The Node analysis core uses no Node-only API: no `node:` imports, no `Buffer` or
   `process`; no file or network reading; typed arrays (FR-029, research R6).
 - biomodels-mapper runs analysis-core in process for Release100, and calls the chosen
-  service over HTTP after it (T051a, research R8).
+  service over HTTP after it (T051a–T051c, research R8).
 
 **Scale/Scope**:
 
@@ -185,22 +187,24 @@ tools/analysis-gateway/replay/          # Story 1 (with the gateway's tests, FR-
 tools/analysis-node/                    # Story 3, on v100
 ├── core/                               # the analysis core: runs in Node and in browsers (FR-029)
 │   ├── source.ts                       # the interface that hands the core the data file's bytes
-│   ├── data.ts                         # sections as typed-array views; version and checksum (Web Crypto)
+│   ├── data.ts                         # sections as typed-array views; version, release, the source's digest
 │   ├── parse.ts                        # analysis-core's InputFormat
 │   ├── mapping.ts                      # identifier lookup, isoforms, projection, interactors
 │   ├── statistics.ts                   # upper tail, BH (one entry per pathway)
 │   ├── analysis.ts                     # one analysis over per-analysis arrays
-│   ├── browser.spec.ts                 # bundles core/ for a browser target; fails on a node: import
+│   ├── tsconfig.json                   # types: [], lib ES2024 + WebWorker: no Node types
+│   ├── browser.spec.ts                 # esbuild bundle of every core module, run in a node:vm context with web globals only
 │   └── *.spec.ts
 ├── server.ts, registry.ts, settings.ts # as content-node
-├── data-file.ts                        # the source from a file, into one SharedArrayBuffer
+├── data-file.ts                        # the source from a file: hashed with node:crypto while read, then one SharedArrayBuffer
 ├── pool.ts, worker.ts                  # fixed worker pool, each worker running core/analysis.ts
 ├── results.ts                          # stored results, tokens (analysis-core's Tokenizer)
 ├── identifiers-endpoints.ts, mapping-endpoints.ts, import-endpoints.ts,
 ├── species-endpoints.ts, token-endpoints.ts, download-endpoints.ts, database-endpoints.ts
 └── *.spec.ts
 
-tools/java-compat/                      # Java number and text helpers, moved from content-node (R6)
+tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
+                                        #   a browser-safe module of them that core/ may import (T025)
 deploy/analysis-export/                 # Maven project + Dockerfile: analysis.bin -> flat file
 deploy/analysis-node/Dockerfile
 deploy/analysis/                        # spec 010 T036's Java image, built from source at commits given as arguments (T005a)
@@ -212,7 +216,7 @@ docker-compose.yml, deploy/nginx/, proxy.conf.js   # the candidate slot; later t
 
 reactome/analysis-core   (pull requests to main)   # Story 2: fixes (a)–(e), tail (no copy, entity rows, flat reader: parked)
 reactome/analysis-service (pull requests to main)  # Story 2: fixed core, error rules
-reactome/biomodels-mapper (pull requests)          # the fixed analysis-core for Release100; then HTTP (T051a)
+reactome/biomodels-mapper (pull requests)          # the fixed analysis-core for Release100; then HTTP (T051b)
 reactome/release-biomodels (pull requests)         # the builder pinned; the flat file's step
 ```
 
@@ -220,7 +224,9 @@ reactome/release-biomodels (pull requests)         # the builder pinned; the fla
 thing in front of both services. The Node service is a new service directory, laid out as
 content-node is (spec 014): families, shared modules beneath them, a registry, and a
 boundaries test. Its analysis core is a directory of its own, `core/`, beneath every
-other module: it imports nothing from the service and nothing Node-only, so the same
+other module: it imports nothing from the service and nothing Node-only (only types
+from `projects/contract`, java-compat's browser-safe module and named browser-safe
+packages), so the same
 code can later run in a reader's browser (FR-029). The Java work stays in its own
 repositories. The exporter is in this repository, beside
 `deploy/java-library/convert-tokens`, its precedent. It is built on analysis-core from
@@ -238,7 +244,7 @@ on analysis-core's reviews.
 | Node and today's Java measured, written up (Story 4)                  | 19 Feb 2027      | Every criterion has the Node service's value and its reference's, against its threshold   |
 | The decision, or the cutoff's outcome, recorded and applied on `v100` | 24 Feb 2027      | Before release pipelines start                                                            |
 | Production cutover (T050b)                                            | Release100       | Rehearsed on dev, switch and rollback, first                                              |
-| biomodels-mapper over HTTP (T051a)                                    | After Release100 | `models2pathways.tsv` compared; every difference traced to a fix or a declared difference |
+| biomodels-mapper over HTTP (T051a–T051c)                              | After Release100 | `models2pathways.tsv` compared; every difference traced to a fix or a declared difference |
 
 ## Complexity Tracking
 
@@ -246,4 +252,4 @@ on analysis-core's reviews.
 | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Two implementations of the analysis until the decision            | The fixed Java is the correctness target, the fallback and what biomodels-mapper runs; the Node service is the candidate, judged against it and today's Java | Deciding from the trials alone: they measured a slice (human, overrepresentation, no stored result), not the service                                     |
 | A second data file at release time (flat, beside `analysis.bin`)  | Node cannot read Kryo; the trial measured 64 MiB and 0.4 s against 168 MB and 11 s                                                                           | A Node Kryo reader: no maintained one exists, and it would rebuild Java's object graph, the memory problem (240 bytes a node against 36 in typed arrays) |
-| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100. biomodels-mapper moves to HTTP after it (T051a); the builder keeps analysis-core until it is replaced (R7, R8)                  | Porting the builder or moving biomodels-mapper now: the first is a second parity project, the second needs a service beside the release steps            |
+| analysis-core stays even if Node wins (builder, biomodels-mapper) | Both need it for Release100. biomodels-mapper moves to HTTP after it (T051a–T051c); the builder keeps analysis-core until it is replaced (R7, R8)            | Porting the builder or moving biomodels-mapper now: the first is a second parity project, the second needs a projection target and a compared output     |
