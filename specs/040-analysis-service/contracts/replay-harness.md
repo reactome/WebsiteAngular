@@ -7,8 +7,9 @@ own modules only.
 
 ```text
 node tools/analysis-gateway/replay/replay.ts \
-  --a URL --b URL [--corpus DIR] [--only CASE...] [--family NAME...] \
-  [--golden FILE] [--tolerance 1e-10] [--out DIR] [--redact] [--timeout MS]
+  --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
+  [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--fixture URL] \
+  [--out DIR] [--redact] [--timeout MS]
 ```
 
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
@@ -20,8 +21,19 @@ node tools/analysis-gateway/replay/replay.ts \
   "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
   `p_hex` and `k`, derived from the answers as research R3 says and checked against the
   exporter's `dump` (T007). It is what `golden.ts --from` reads.
+- `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
+  them, which `llp` is judged against (as information: T008's self run exits 0 with it
+  reported). Until `dump`'s format exists it is a TSV of columns `stId`, `route` (text
+  naming the route, once per pathway) and `llp` (`true` or `false`). Without it the
+  report says `llp` was not judged.
+- `--fixture` is the fixture server's base URL, written `{fixture}` in a case. A case
+  naming any other host (an `http(s)://` address in its path, headers or body) is
+  refused, an error, before anything is sent.
+- A report request carries a human pass signed with the candidate's test-only secret,
+  from the environment (`REPLAY_HUMAN_SECRET`), never the command line.
 - The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;
-  otherwise nothing compared exits 2; otherwise 0; 3 usage.
+  otherwise nothing compared (no case, or a case whose two sides held nothing) exits 2;
+  otherwise 0; 3 usage.
 
 ```text
 node tools/analysis-gateway/replay/compare.ts A.json|A.csv B.json|B.csv|golden.tsv \
@@ -135,9 +147,10 @@ comparing answers can see: it is shown by T014's test and by the bench at 8 at o
 
 `tools/analysis-gateway/replay` joins `tools/load.spec.ts`'s `SERVICES` as a directory
 of its own, so each script there is loaded under Node. The command-line scripts that do
-their work when loaded (`replay`, `generate`, `bench`, `fixture-server`) join
-`RUN_ON_LOAD`; `compare` and `golden` run only when started (`isEntry`), so they are
-loaded like modules. Each is a `knip.json` entry, so the dead-code check reads them.
+their work when loaded (`generate`, `bench`) join `RUN_ON_LOAD`; `compare`, `golden`,
+`replay` and `fixture-server` run only when started (`isEntry`), so their specs import
+them and they are loaded like modules. Each is a `knip.json` entry, so the dead-code
+check reads them.
 
 ## What it never does
 

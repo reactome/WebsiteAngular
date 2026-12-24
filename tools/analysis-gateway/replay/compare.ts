@@ -103,7 +103,7 @@ export function relative(a: number, b: number): number {
 }
 
 /** A double's 64 bits, so that bit-equality is what is compared, -0 and NaN included. */
-function bitsOf(value: number): bigint {
+export function bitsOf(value: number): bigint {
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
   return view.getBigUint64(0);
@@ -782,6 +782,8 @@ export interface Comparison {
   information: string[];
   compared: number;
   golden: boolean;
+  /** The floats' summary (between the sides, or against golden), for a report to hold as numbers. */
+  floats?: FloatSummary;
 }
 
 /** A FloatSummary as one line of the report. */
@@ -790,10 +792,10 @@ function described({ count, bitEqual, within, max, maxAt }: FloatSummary): strin
 }
 
 /** The floats between two sides, reported: never a gate between services (R2). */
-function betweenSides(a: Statistics, b: Statistics): string[] {
+function betweenSides(a: Statistics, b: Statistics, floats: FloatSummary): string[] {
   const crossed = crossings(a, b);
   return [
-    `p-values and FDRs: ${described(floatSummary(a, b))}`,
+    `p-values and FDRs: ${described(floats)}`,
     `0.05 crossings between the sides: ${crossed.length}${crossed.length ? ` (${crossed.map((d) => d.at).join(', ')})` : ''}`,
   ];
 }
@@ -833,6 +835,7 @@ function heldLeaves(a: Json, b: Json): number {
 export function compareAnswers(a: Json, b: Json): Comparison {
   const left = statisticsOf(a);
   const right = statisticsOf(b);
+  const floats = floatSummary(left, right);
   const servers = [a, b].map((answer) => {
     const summary = isObject(answer) ? answer['summary'] : undefined;
     return isObject(summary) ? summary['server'] : undefined;
@@ -848,13 +851,14 @@ export function compareAnswers(a: Json, b: Json): Comparison {
     ],
     information: [
       `strict order: ${strictOrder(a, b) ? 'identical' : 'differs'}`,
-      ...betweenSides(left, right),
+      ...betweenSides(left, right, floats),
       ...(servers[0] === servers[1]
         ? []
         : [`server: ${JSON.stringify(servers[0])} | ${JSON.stringify(servers[1])}`]),
     ],
     compared: heldLeaves(a, b),
     golden: false,
+    floats,
   };
 }
 
@@ -862,11 +866,13 @@ export function compareAnswers(a: Json, b: Json): Comparison {
 export function compareCsv(a: string, b: string, resource = 'TOTAL'): Comparison {
   const left = statisticsOfCsv(a, resource);
   const right = statisticsOfCsv(b, resource);
+  const floats = floatSummary(left, right);
   return {
     differences: [...csvRows(a, b), ...sameStatistics(left, right)],
-    information: betweenSides(left, right),
+    information: betweenSides(left, right, floats),
     compared: new Set([...csvByKey(a).keys(), ...csvByKey(b).keys()]).size,
     golden: false,
+    floats,
   };
 }
 
@@ -887,6 +893,7 @@ export function compareWithGolden(
     information: [`p-values and FDRs against golden, within ${tolerance}: ${described(floats)}`],
     compared: floats.count,
     golden: true,
+    floats,
   };
 }
 
