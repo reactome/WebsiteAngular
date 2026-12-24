@@ -5,8 +5,11 @@ name: Tests
 # main -- it last ran in April while main kept moving.
 on:
   push:
+    # main, and a release branch (`v100`: spec 040 T002a), whose passing
+    # commits get their images (publish-images.yml, by commit id only).
     branches:
       - main
+      - 'v[0-9]+'
   pull_request:
   # The library-update workflow opens its pull request with a token that starts
   # no workflows, and dispatches this one on the branch instead.
