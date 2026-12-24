@@ -177,6 +177,10 @@ another and against golden.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
+  - Record one real found-mapping download (`entities/found/TOTAL`) for the site's demo
+    example, and check that the replay's n derivation (T005: distinct (resource, id)
+    main identifiers plus the not-found count) gives 82, golden's n for it. T005 could
+    not: no recording holds that download, and it made no live request.
 - [ ] T008 [server] [US1] Run the harness on beta.
   - Today's Java against itself, with `--llp information`: exit 0, with tie order and
     `llp` reported as information.

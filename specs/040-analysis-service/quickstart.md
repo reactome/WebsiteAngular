@@ -14,7 +14,7 @@ npx vitest run tools/analysis-gateway/replay
 node tools/analysis-gateway/replay/golden.ts --from out/rows.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
 
 # Today's Java against itself on the same data: passes, with tie order and llp reported as information
-node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --llp information --out out/self
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --routes out/routes.tsv --llp information --out out/self
 ```
 
 **Expected.**

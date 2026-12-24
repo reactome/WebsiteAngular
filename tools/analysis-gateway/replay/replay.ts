@@ -324,27 +324,40 @@ const ROW_COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'];
 /** One rows.tsv line, cells in ROW_COLUMNS's order. */
 type Row = string[];
 
-/** The found mapping download's column of main identifiers. */
-const MAIN_IDENTIFIER = 'Found identifier';
+/** The found mapping download's columns of a main identifier: its id, and its resource. */
+const MAIN_IDENTIFIER = ['Found identifier', 'Resource'];
 
-/** The distinct main identifiers a found mapping download (`entities/found/{resource}`) holds. */
+/**
+ * The distinct main identifiers a found mapping download
+ * (`entities/found/{resource}`) holds, each a (resource, id) pair, as
+ * data-model.md's stored result has a main identifier: TOTAL's download holds
+ * every resource's, and one id in two resources is two.
+ */
 export function mainIdentifiers(csv: string): number {
   const [head = [], ...rows] = parseCsv(csv);
-  const at = head.indexOf(MAIN_IDENTIFIER);
-  if (at === -1)
-    throw new Failure(`a found mapping download without its ${MAIN_IDENTIFIER} column`);
+  const [id, resource] = MAIN_IDENTIFIER.map((name) => head.indexOf(name));
+  if (id === undefined || resource === undefined || id === -1 || resource === -1)
+    throw new Failure(
+      `a found mapping download without its ${MAIN_IDENTIFIER.join(' and ')} columns`
+    );
   const ids = new Set<string>();
   for (const row of rows) {
-    const id = row[at] ?? '';
-    if (id !== '') ids.add(id);
+    const main = row[id] ?? '';
+    if (main !== '') ids.add(`${row[resource] ?? ''}\t${main}`);
   }
   return ids.size;
 }
 
-/** What rowsOf made of one case: its rows, and the resources it could not derive n for. */
+/**
+ * What rowsOf made of one case: its rows, the resources it could not derive n
+ * for, and whether interactors were on -- the found mapping leaves out an
+ * identifier found through an interactor alone (identifier-counts.ts), so such
+ * an n is unverified until T007's dump checks it.
+ */
 interface Derived {
   rows: Row[];
   underived: string[];
+  interactors: boolean;
 }
 
 /**
@@ -393,7 +406,7 @@ export function rowsOf(
       else rows.push([caseId, stId, resource, String(main + notFound), hexDouble(p), String(k)]);
     }
   }
-  return { rows, underived: [...underived] };
+  return { rows, underived: [...underived], interactors };
 }
 
 /** rows.tsv's text: its header, then a line per row. */
@@ -452,19 +465,27 @@ const SAFE_WORD = /^(?:-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|R-[A-Z]{3,4}-\d+|[0-9a-f
 const digest = (text: string) =>
   `sha256:${createHash('sha256').update(text).digest('hex').slice(0, 12)}`;
 
+/** Whether a word from an answer may be written as it is: a stable id, a contract resource or a number. */
+const harmless = (word: string) => Object.hasOwn(RESOURCES, word) || SAFE_WORD.test(word);
+
 /**
- * A path, key or message with every word that is not KNOWN, a resource, SAFE_WORD or (in
- * a message, `words: 'lower'`) a plain lower-case word written as its digest.
+ * A path or key built from an answer (`pathways[R-HSA-1].entities.pValue`,
+ * `R-HSA-1 TOTAL fdr`), with every word that is not harmless or a name the
+ * contract or the harness knows (KNOWN) written as its digest. Lower-case
+ * words get no pass: an answer's own text is untrusted whatever its case.
  */
-export function safeText(text: string, words: 'known' | 'lower' = 'known'): string {
+export function safeText(text: string): string {
   return text.replace(/[^\s.[\]():,;|]+/g, (word) =>
-    KNOWN.has(word) ||
-    Object.hasOwn(RESOURCES, word) ||
-    SAFE_WORD.test(word) ||
-    (words === 'lower' && /^[a-z][a-z0-9'-]*$/.test(word))
-      ? word
-      : digest(word)
+    KNOWN.has(word) || harmless(word) ? word : digest(word)
   );
+}
+
+/** `message` with each of `values` (taken from an answer) that is not harmless written as its digest. */
+function scrubbed(message: string, values: Iterable<string>): string {
+  let out = message;
+  for (const value of new Set(values))
+    if (value !== '' && !harmless(value)) out = out.replaceAll(value, digest(value));
+  return out;
 }
 
 /** The rules whose values are taken from an answer, so a string among them is written as its digest. */
@@ -497,20 +518,49 @@ interface Outgoing {
 }
 
 /**
- * An error as the report may hold it: a Failure's own words; a plain Error the
- * replay's modules throw (which names a case, a line or a pathway), through
- * safeText; else only its kind: a system error's code, another error's name.
- * JSON.parse's SyntaxError quotes the text it read, so never its message.
+ * An error as the report may hold it: a Failure's own words, or a plain Error
+ * the replay's modules throw reading the harness's own files (a case, golden,
+ * the routes: they name a case, a line, a flag); else only its kind, a system
+ * error's code or another error's name. JSON.parse's SyntaxError quotes the
+ * text it read, so never its message. An error raised reading an answer never
+ * reaches here as it was: judge words it itself (fromAnswer), and rows.tsv's
+ * refusal has the answer's values scrubbed out.
  */
 function kindOf(error: unknown): string {
   if (!(error instanceof Error)) return 'error';
   if ('code' in error && typeof error.code === 'string') return error.code;
-  if (error instanceof Failure) return error.message;
-  return error.constructor === Error ? safeText(error.message, 'lower') : error.name;
+  return error instanceof Failure || error.constructor === Error ? error.message : error.name;
 }
 
-/** Schemes a URL parser reads a host from whatever follows their colon (WHATWG's special schemes). */
-const SPECIAL = /^(?:https?|ftp|file|wss?)$/i;
+/** A file a flag names, read; one that cannot be read named by its flag. */
+function flagFile(flag: string, file: string): string {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch (error) {
+    throw new Failure(`${flag} ${path.basename(file)} cannot be read (${kindOf(error)})`);
+  }
+}
+
+/** A compare.ts reading of an answer: its one refusal (an answer naming TOTAL-importable) in the harness's words. */
+function fromAnswer<T>(read: () => T): T {
+  try {
+    return read();
+  } catch {
+    throw new Failure(
+      'an answer names TOTAL-importable, which no answer names (importable-only is TOTAL)'
+    );
+  }
+}
+
+/**
+ * Schemes refused whatever follows their colon: WHATWG's special schemes, which
+ * a URL parser reads a host from even without slashes (`http:evil`), and
+ * `mailto` and `gopher`, which name a host of their own.
+ */
+const REFUSED_SCHEMES = /^(?:https?|ftp|file|wss?|mailto|gopher)$/i;
+
+/** Headers that name a host for the service to believe: refused naming any but the fixture's. */
+const HOST_HEADERS = new Set(['host', 'x-forwarded-host', 'forwarded']);
 
 /** `text` and what decoding its percent escapes, again and again, makes of it. */
 function decodings(text: string): string[] {
@@ -527,23 +577,42 @@ function decodings(text: string): string[] {
 }
 
 /**
- * Whether `text` names anywhere but the fixture server: in it, or in any
- * percent-decoding of it, a scheme followed by a slash or backslash, or any
- * of WHATWG's special schemes (`http:evil`, `http:/evil`, `file:`) whatever
- * follows, that is not exactly the fixture's origin followed by `/`. An `@`,
- * `;` or anything else between the origin and that slash is refused with it.
+ * Whether `text` names anywhere but the fixture server. In it, and in each
+ * percent-decoding of it, with ASCII tab, LF and CR taken out as a URL parser
+ * takes them out, and every `<fixture origin>/` taken out next: any scheme
+ * left followed by a slash or backslash, any REFUSED_SCHEMES whatever follows,
+ * or two slashes or backslashes (a protocol-relative `//host`). So an `@`, `;`
+ * or anything else between the fixture's origin and its slash is refused with
+ * it, as is the fixture's origin itself without one.
  */
 export function namesOtherHost(text: string, fixture: string | undefined): boolean {
-  for (const form of decodings(text))
-    for (const match of form.matchAll(/([a-z][a-z0-9+.-]*):(.?)/gi)) {
-      const [, scheme = '', next = ''] = match;
-      if (!SPECIAL.test(scheme) && next !== '/' && next !== '\\') continue;
-      const at = match.index;
-      // A scheme inside a word (`xhttp:`) is the word's: match it from its start.
-      if (at > 0 && /[a-z0-9+.-]/i.test(form[at - 1] ?? '')) return true;
-      if (!fixture || !form.startsWith(`${fixture}/`, at)) return true;
-    }
+  for (const decoded of decodings(text)) {
+    let form = decoded.replace(/[\t\n\r]/g, '');
+    if (fixture) form = form.replaceAll(`${fixture}/`, ' ');
+    for (const [, scheme = '', next = ''] of form.matchAll(/([a-z][a-z0-9+.-]*):(.?)/gi))
+      if (REFUSED_SCHEMES.test(scheme) || next === '/' || next === '\\') return true;
+    if (/[/\\]{2}/.test(form)) return true;
+  }
   return false;
+}
+
+/**
+ * Whether a header names a host but the fixture's: Host and X-Forwarded-Host
+ * by their value, Forwarded by each `host=`; with no fixture, any of them.
+ */
+export function headerNamesOtherHost(
+  name: string,
+  value: string,
+  fixture: string | undefined
+): boolean {
+  const header = name.toLowerCase();
+  if (!HOST_HEADERS.has(header)) return false;
+  const own = fixture === undefined ? undefined : new URL(fixture).host;
+  const hosts =
+    header === 'forwarded'
+      ? [...value.matchAll(/host\s*=\s*"?([^";,\s]*)/gi)].map(([, host = '']) => host)
+      : value.split(',').map((host) => host.trim());
+  return hosts.length === 0 || hosts.some((host) => host.toLowerCase() !== own);
 }
 
 /** One request to `base` (a path under it), within `timeout` in all, the body included. */
@@ -622,8 +691,16 @@ function vetted(request: CaseRequest, context: Context): Outgoing {
   };
   let body: Buffer | undefined;
   if (request.bodyFile !== undefined) {
-    const inputs = realpathSync(path.join(context.corpus, 'inputs'));
-    const file = realpathSync(path.join(inputs, request.bodyFile));
+    let inputs: string;
+    let file: string;
+    try {
+      inputs = realpathSync(path.join(context.corpus, 'inputs'));
+      file = realpathSync(path.join(inputs, request.bodyFile));
+    } catch (error) {
+      throw new Failure(
+        `bodyFile ${request.bodyFile} is not in the corpus inputs (${kindOf(error)})`
+      );
+    }
     if (!file.startsWith(inputs + path.sep))
       throw new Failure('a bodyFile must be in the corpus inputs');
     body = Buffer.from(fill(readFileSync(file, 'latin1')), 'latin1');
@@ -631,7 +708,12 @@ function vetted(request: CaseRequest, context: Context): Outgoing {
   const headers = Object.fromEntries(Object.entries(request.headers).map(([k, v]) => [k, fill(v)]));
   const at = fill(request.path);
   const named = [at, ...Object.keys(headers), ...Object.values(headers), body?.toString('latin1')];
-  if (named.some((text) => text !== undefined && namesOtherHost(text, context.fixture)))
+  if (
+    named.some((text) => text !== undefined && namesOtherHost(text, context.fixture)) ||
+    Object.entries(headers).some(([name, value]) =>
+      headerNamesOtherHost(name, value, context.fixture)
+    )
+  )
     throw new Failure('the case names a host other than the fixture server');
   return { method: request.method, path: at, headers, body };
 }
@@ -743,7 +825,8 @@ export interface Report {
   crossings: { golden: Found[]; between: Found[] };
   ties: string[];
   llp: { judged: 'gate' | 'information' | 'not judged'; differences: Found[] };
-  rows: { count: number; underived: string[] };
+  /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose n is unverified. */
+  rows: { count: number; underived: string[]; unverified: string[] };
   exit: 0 | 1 | 2;
 }
 
@@ -865,31 +948,33 @@ function judge(
   }
   let left: Statistics = new Map();
   let right: Statistics = new Map();
-  const add = (part: Part, side?: 'A' | 'B') => {
+  /**
+   * One comparison's differences and count. Its information is written here
+   * from its numbers, not taken as compare.ts words it: those lines carry the
+   * answers' own stIds and server. No float line for answers with no statistics.
+   */
+  const add = (part: Part, label: string, side?: 'A' | 'B') => {
     judged.differences.push(...found(part.differences, exchange, side));
-    const floats = part.floats && part.floats.count > 0 ? part.floats : undefined;
-    judged.information.push(
-      ...part.information
-        // No float lines for answers that hold no statistics.
-        .filter((line) => floats || !/^(?:p-values and FDRs|0\.05 crossings)/.test(line))
-        .map((line) =>
-          // analysis-service writes the host the request named: never into the report.
-          line.startsWith('server: ')
-            ? 'server: differs between the sides'
-            : safeText(`${side ? `${side} ` : ''}${line}`, 'lower')
-        )
-    );
     judged.compared += part.compared;
+    if (part.information.some((line) => line.startsWith('server: ')))
+      judged.information.push('server: differs between the sides');
+    if (!part.floats || part.floats.count === 0) return undefined;
+    const floats = { ...part.floats, maxAt: safeText(part.floats.maxAt) };
+    judged.information.push(`${side ? `${side} ` : ''}${label}: ${summary(floats)}`);
     return floats;
   };
   if (kind === 'json') {
     const x = jsonOf(a);
     const y = jsonOf(b);
-    const between = add(compareAnswers(x, y));
+    const between = add(
+      fromAnswer(() => compareAnswers(x, y)),
+      'p-values and FDRs between the sides'
+    );
     if (between) judged.floats.between = between;
-    left = statisticsOf(x);
-    right = statisticsOf(y);
+    left = fromAnswer(() => statisticsOf(x));
+    right = fromAnswer(() => statisticsOf(y));
     judged.ordered = strictOrder(x, y);
+    judged.information.unshift(`strict order: ${judged.ordered ? 'identical' : 'differs'}`);
     if (by.routes)
       judged.llp = [
         ...found(llpRule(x, by.routes), exchange, 'A'),
@@ -898,10 +983,13 @@ function judge(
   } else if (kind === 'csv') {
     const resource = /\/pathways\/([^/]+)\//.exec(request.path)?.[1] ?? 'TOTAL';
     const [x, y] = [a.body.toString('utf8'), b.body.toString('utf8')];
-    const between = add(compareCsv(x, y, resource));
+    const between = add(
+      fromAnswer(() => compareCsv(x, y, resource)),
+      'p-values and FDRs between the sides'
+    );
     if (between) judged.floats.between = between;
-    left = statisticsOfCsv(x, resource);
-    right = statisticsOfCsv(y, resource);
+    left = fromAnswer(() => statisticsOfCsv(x, resource));
+    right = fromAnswer(() => statisticsOfCsv(y, resource));
   } else if (kind === 'pdf') {
     // A PDF is not compared byte for byte (it carries its own date): each side's must be one.
     const pdf = (answer: Answer) => answer.body.subarray(0, 5).toString('latin1') === '%PDF-';
@@ -917,12 +1005,15 @@ function judge(
     if (x !== '' || y !== '') judged.compared += 1;
   }
   judged.between = found(crossings(left, right), exchange);
+  if (left.size || right.size)
+    judged.information.push(`0.05 crossings between the sides: ${judged.between.length}`);
   if (by.llp === 'gate') judged.differences.push(...judged.llp);
   if (by.golden && (left.size || right.size)) {
     const truth = by.golden(caseId);
     const shape = shapeOf(request.path);
-    const goldenA = add(compareWithGolden(left, truth, shape, by.tolerance), 'A');
-    const goldenB = add(compareWithGolden(right, truth, shape, by.tolerance), 'B');
+    const label = `p-values and FDRs against golden, within ${by.tolerance}`;
+    const goldenA = add(compareWithGolden(left, truth, shape, by.tolerance), label, 'A');
+    const goldenB = add(compareWithGolden(right, truth, shape, by.tolerance), label, 'B');
     if (goldenA) judged.floats.goldenA = goldenA;
     if (goldenB) judged.floats.goldenB = goldenB;
   }
@@ -991,11 +1082,13 @@ const mappingResource = (at: string) =>
 
 /** Runs every case on both sides and judges them. Usage problems throw before anything is sent. */
 export async function replay(options: ReplayOptions): Promise<Replay> {
+  if (options.llp === 'information' && options.routes === undefined)
+    throw new Failure('--llp information needs --routes');
   const timeout = options.timeout ?? 60_000;
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const cases = readCorpus(options.corpus, options.only, options.families);
   const goldenText =
-    options.golden === undefined ? undefined : readFileSync(options.golden, 'utf8');
+    options.golden === undefined ? undefined : flagFile('--golden', options.golden);
   const goldenOf = new Map<string, Statistics>();
   const by: Judge = {
     golden:
@@ -1008,7 +1101,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
           },
     tolerance,
     routes:
-      options.routes === undefined ? undefined : readRoutes(readFileSync(options.routes, 'utf8')),
+      options.routes === undefined ? undefined : readRoutes(flagFile('--routes', options.routes)),
     llp: options.llp ?? 'gate',
   };
   const context: Context = {
@@ -1035,7 +1128,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     crossings: { golden: [], between: [] },
     ties: [],
     llp: { judged: by.routes ? by.llp : 'not judged', differences: [] },
-    rows: { count: 0, underived: [] },
+    rows: { count: 0, underived: [], unverified: [] },
     exit: 2,
   };
   const rows: Row[] = [];
@@ -1078,7 +1171,10 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       if (stored !== undefined) {
         const derived = rowsOf(kase.id, stored, mappings);
         rows.push(...derived.rows);
-        report.rows.underived.push(...derived.underived.map((r) => `${kase.id} ${r}`));
+        report.rows.underived.push(
+          ...derived.underived.map((resource) => `${kase.id} ${safeText(resource)}`)
+        );
+        if (derived.interactors && derived.rows.length) report.rows.unverified.push(kase.id);
       }
       const code = exitCode({ ...entry, golden: by.golden !== undefined });
       entry.verdict = code === 0 ? 'pass' : code === 1 ? 'differ' : 'nothing compared';
@@ -1092,7 +1188,9 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       // golden.ts --from's own rules: no empty key, whole n and k, p in [0, 1], k at most n.
       readRows(rowsTsv(rows));
     } catch (error) {
-      report.errors.push(`rows.tsv refused: ${kindOf(error)}`);
+      // Its message may quote a row's stId or resource: the answer's, so scrubbed.
+      const values = rows.flatMap(([, stId = '', resource = '']) => [stId, resource]);
+      report.errors.push(`rows.tsv refused: ${scrubbed(kindOf(error), values)}`);
       rows.length = 0;
     }
   report.rows.count = rows.length;
@@ -1136,7 +1234,7 @@ export function reportMarkdown(report: Report): string {
     `- Health: A ${health(run.health.a)}; B ${health(run.health.b)}`,
     `- Golden: ${run.golden ?? 'none (the floats were not gated)'}, tolerance ${run.tolerance}`,
     `- llp: ${llpLine}`,
-    `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}`,
+    `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}${report.rows.unverified.length ? `; n unverified until T007 (interactors on): ${report.rows.unverified.join(', ')}` : ''}`,
     ...report.errors.map((error) => `- Error: ${error}`),
     `- Exit: ${report.exit}`,
     '',
@@ -1243,6 +1341,7 @@ if (isEntry(import.meta.url)) {
   if (!Number.isInteger(timeout) || timeout <= 0) usage();
   if (values.family.some((family) => !FAMILIES.includes(family))) usage();
   if (llp !== 'gate' && llp !== 'information') usage();
+  if (llp === 'information' && values.routes === undefined) usage();
   const secret = process.env['REPLAY_HUMAN_SECRET'];
   let run: Replay;
   try {

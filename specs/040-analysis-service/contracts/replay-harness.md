@@ -20,21 +20,27 @@ node tools/analysis-gateway/replay/replay.ts \
 - `--out` gets `report.md` and `report.json` ([data-model.md](../data-model.md),
   "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
   `p_hex` and `k`, derived from the answers as research R3 says (n from the case's found
-  mapping downloads, `entities/found/{resource}`, plus the not-found count; a resource
-  the case did not download is named in the report, not derived) and checked against
+  mapping downloads, `entities/found/{resource}`, counting distinct (resource, id) main
+  identifiers as data-model.md's stored result has them, plus the not-found count; a
+  resource the case did not download is named in the report, not derived; with
+  interactors on, the report marks n unverified until T007) and checked against
   the exporter's `dump` (T007). It is what `golden.ts --from` reads, and is held to
   `golden.ts --from`'s rules before it is written: a row they refuse is an error.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
   them, which `llp` is judged against: a gate (a difference, exit 1), or with
-  `--llp information` reported only, for T008's run of today's Java against itself,
-  whose `llp` R2 measured changing on two pathways. Until `dump`'s format exists it is
-  a TSV of columns `stId`, `route` (text naming the route, once per pathway) and `llp`
-  (`true` or `false`). Without it the report says `llp` was not judged.
+  `--llp information` (usage without `--routes`) reported only, for T008's run of
+  today's Java against itself, whose `llp` R2 measured changing on two pathways.
+  Until `dump`'s format exists it is a TSV of columns `stId`, `route` (text naming the
+  route, once per pathway) and `llp` (`true` or `false`). Without it the report says
+  `llp` was not judged.
 - `--fixture` is the fixture server's base URL, written `{fixture}` in a case. A case
-  naming any other host -- any scheme followed by `/` or `\`, or any of `http`,
-  `https`, `ftp`, `file`, `ws` and `wss` whatever follows, in its path, headers or body,
-  percent-encoded or not, that is not exactly the fixture's origin followed by `/` -- is
-  refused, an error, before any of its requests is sent.
+  naming any other host is refused, an error, before any of its requests is sent. In
+  its path, headers and body, percent-encoded or not, with ASCII tab, LF and CR taken
+  out as a URL parser takes them out, and each exact `<fixture origin>/` taken out next,
+  nothing may be left of: a scheme followed by `/` or `\`; `http`, `https`, `ftp`,
+  `file`, `ws`, `wss`, `mailto` or `gopher` whatever follows; or a protocol-relative
+  `//`. `Host`, `X-Forwarded-Host` and `Forwarded` may name the fixture's host and no
+  other.
 - A side whose submission gives no token has its follow-ups marked not sent: a
   difference, not an error.
 - A report request carries a human pass signed with the candidate's test-only secret,
