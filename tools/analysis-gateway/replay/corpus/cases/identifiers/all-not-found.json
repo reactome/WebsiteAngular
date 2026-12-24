@@ -16,10 +16,16 @@
   "exercises": ["projection", "empty"],
   "followUps": [
     {
-      "path": "/AnalysisService/token/{token}/notFound"
+      "path": "/AnalysisService/token/{token}/notFound",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/entities/notfound/not-found.csv"
+      "path": "/AnalysisService/download/{token}/entities/notfound/not-found.csv",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

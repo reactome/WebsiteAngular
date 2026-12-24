@@ -16,19 +16,34 @@
   "exercises": ["projection", "multi-route"],
   "followUps": [
     {
-      "path": "/AnalysisService/download/{token}/result.json"
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/page/R-HSA-2173793"
+      "path": "/AnalysisService/token/{token}/page/R-HSA-2173793",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/all/R-HSA-199977"
+      "path": "/AnalysisService/token/{token}/found/all/R-HSA-199977",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

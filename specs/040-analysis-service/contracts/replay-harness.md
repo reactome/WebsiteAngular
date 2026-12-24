@@ -146,6 +146,7 @@ report requests.
 ```text
 corpus/
 ├── cases/<family>/<id>.json      # Corpus case (data-model.md)
+├── examples.sha256               # the site examples the cases read, pinned
 ├── inputs/
 │   ├── identifiers/<species>.txt # identifier snapshots, generate.ts's --data
 │   ├── synthetic/                # generate.ts's sets, committed

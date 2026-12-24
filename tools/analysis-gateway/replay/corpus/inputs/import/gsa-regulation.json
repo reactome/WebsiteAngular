@@ -1,23 +1,19 @@
---corpus-boundary
-Content-Disposition: form-data; name="file"; filename="demo-stored.json"
-Content-Type: application/json
-
 {
   "summary": {
     "token": "MjAwMDAxMDEwMDAwMDBfMA%3D%3D",
     "version": 99,
     "projection": true,
     "interactors": false,
-    "type": "OVERREPRESENTATION",
-    "sampleName": "corpus import",
+    "type": "GSA_REGULATION",
+    "sampleName": "corpus GSA",
     "includeDisease": true,
-    "gsaToken": null,
-    "gsaMethod": null
+    "gsaToken": "corpus-synthetic",
+    "gsaMethod": "PADOG"
   },
   "expressionSummary": {
-    "columnNames": [],
-    "min": null,
-    "max": null
+    "columnNames": ["group-a", "group-b"],
+    "min": -3,
+    "max": 3
   },
   "pathways": [
     {
@@ -35,7 +31,7 @@ Content-Type: application/json
         "entities": [
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [-3, -2.63],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -45,7 +41,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [-2.26, -1.89],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -55,7 +51,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [-1.52, -1.15],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -65,7 +61,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [-0.78, -0.41],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -75,7 +71,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [-0.04, 0.33],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -85,7 +81,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [0.7, 1.07],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -95,7 +91,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [1.44, 1.81],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -105,7 +101,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [2.18, 2.55],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -115,7 +111,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [2.92, -2.72],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -125,7 +121,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [-2.35, -1.98],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -135,7 +131,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [-1.61, -1.24],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -145,7 +141,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [-0.87, -0.5],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -155,7 +151,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [-0.13, 0.24],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -165,7 +161,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [0.61, 0.98],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -175,7 +171,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [1.35, 1.72],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -185,7 +181,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [2.09, 2.46],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -195,7 +191,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [2.83, -2.81],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -205,7 +201,7 @@ Content-Type: application/json
           },
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [-2.44, -2.07],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -215,7 +211,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [-1.7, -1.33],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -225,7 +221,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [-0.96, -0.59],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -235,7 +231,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [-0.22, 0.15],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -245,7 +241,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [0.52, 0.89],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -255,7 +251,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [1.26, 1.63],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -265,7 +261,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [2, 2.37],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -275,7 +271,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [2.74, -2.9],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -285,7 +281,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [-2.53, -2.16],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -295,7 +291,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [-1.79, -1.42],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -305,7 +301,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [-1.05, -0.68],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -315,7 +311,7 @@ Content-Type: application/json
           },
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [-0.31, 0.06],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -325,7 +321,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [0.43, 0.8],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -335,7 +331,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [1.17, 1.54],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -345,7 +341,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [1.91, 2.28],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -355,7 +351,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [2.65, -2.99],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -365,7 +361,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [-2.62, -2.25],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -375,7 +371,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [-1.88, -1.51],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -385,7 +381,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [-1.14, -0.77],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -428,7 +424,7 @@ Content-Type: application/json
             "reactionsCount": 3,
             "reactionsFound": 3,
             "reactionsRatio": 0.00018389113644722325,
-            "exp": []
+            "exp": [0, 2]
           },
           {
             "resource": "UNIPROT",
@@ -445,7 +441,7 @@ Content-Type: application/json
             "reactionsCount": 3,
             "reactionsFound": 3,
             "reactionsRatio": 0.0001882411997239129,
-            "exp": []
+            "exp": [1, -2]
           }
         ]
       }
@@ -465,7 +461,7 @@ Content-Type: application/json
         "entities": [
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [-0.4, -0.03],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -475,7 +471,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [0.34, 0.71],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -485,7 +481,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [1.08, 1.45],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -495,7 +491,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [1.82, 2.19],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -505,7 +501,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [2.56, 2.93],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -515,7 +511,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [-2.71, -2.34],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -525,7 +521,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [-1.97, -1.6],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -535,7 +531,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [-1.23, -0.86],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -545,7 +541,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [-0.49, -0.12],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -555,7 +551,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [0.25, 0.62],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -565,7 +561,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [0.99, 1.36],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -575,7 +571,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [1.73, 2.1],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -585,7 +581,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [2.47, 2.84],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -595,7 +591,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [-2.8, -2.43],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -605,7 +601,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [-2.06, -1.69],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -615,7 +611,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [-1.32, -0.95],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -625,7 +621,7 @@ Content-Type: application/json
           },
           {
             "id": "P98160",
-            "exp": [],
+            "exp": [-0.58, -0.21],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -635,7 +631,7 @@ Content-Type: application/json
           },
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [0.16, 0.53],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -645,7 +641,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [0.9, 1.27],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -655,7 +651,7 @@ Content-Type: application/json
           },
           {
             "id": "P78333",
-            "exp": [],
+            "exp": [1.64, 2.01],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -665,7 +661,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [2.38, 2.75],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -675,7 +671,7 @@ Content-Type: application/json
           },
           {
             "id": "P18827",
-            "exp": [],
+            "exp": [-2.89, -2.52],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -685,7 +681,7 @@ Content-Type: application/json
           },
           {
             "id": "O75056",
-            "exp": [],
+            "exp": [-2.15, -1.78],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -695,7 +691,7 @@ Content-Type: application/json
           },
           {
             "id": "P51654",
-            "exp": [],
+            "exp": [-1.41, -1.04],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -705,7 +701,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [-0.67, -0.3],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -715,7 +711,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [0.07, 0.44],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -725,7 +721,7 @@ Content-Type: application/json
           },
           {
             "id": "P35052",
-            "exp": [],
+            "exp": [0.81, 1.18],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -735,7 +731,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [1.55, 1.92],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -745,7 +741,7 @@ Content-Type: application/json
           },
           {
             "id": "O00468",
-            "exp": [],
+            "exp": [2.29, 2.66],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -755,7 +751,7 @@ Content-Type: application/json
           },
           {
             "id": "O75487",
-            "exp": [],
+            "exp": [-2.98, -2.61],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -765,7 +761,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [-2.24, -1.87],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -775,7 +771,7 @@ Content-Type: application/json
           },
           {
             "id": "P34741",
-            "exp": [],
+            "exp": [-1.5, -1.13],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -785,7 +781,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [-0.76, -0.39],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -795,7 +791,7 @@ Content-Type: application/json
           },
           {
             "id": "Q8N158",
-            "exp": [],
+            "exp": [-0.02, 0.35],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -805,7 +801,7 @@ Content-Type: application/json
           },
           {
             "id": "P31431",
-            "exp": [],
+            "exp": [0.72, 1.09],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -815,7 +811,7 @@ Content-Type: application/json
           },
           {
             "id": "Q9Y625",
-            "exp": [],
+            "exp": [1.46, 1.83],
             "mapsTo": [
               {
                 "resource": "UNIPROT",
@@ -858,7 +854,7 @@ Content-Type: application/json
             "reactionsCount": 3,
             "reactionsFound": 3,
             "reactionsRatio": 0.00018389113644722325,
-            "exp": []
+            "exp": [1, -2]
           },
           {
             "resource": "UNIPROT",
@@ -875,14 +871,12 @@ Content-Type: application/json
             "reactionsCount": 3,
             "reactionsFound": 3,
             "reactionsRatio": 0.0001882411997239129,
-            "exp": []
+            "exp": [2, -1]
           }
         ]
       }
     }
   ],
   "notFound": [],
-  "warnings": ["Missing header. Using a default one."]
+  "warnings": []
 }
-
---corpus-boundary--

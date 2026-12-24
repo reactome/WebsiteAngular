@@ -9,8 +9,7 @@
  *   identifiers as far as this repository holds them, until T007's `dump`
  *   gives them all.
  * - `--size` identifiers are drawn without replacement, in the order drawn,
- *   by content-node's 32-bit generator (mulberry32, `random`) seeded with
- *   `--seed`: the same
+ *   by a 32-bit generator (mulberry32) seeded with `--seed`: the same
  *   snapshot, seed and size give the same bytes, on any machine.
  * - `--columns C` makes an expression set: C columns of values in [-10, 10],
  *   two decimals, drawn after the identifiers.
@@ -29,7 +28,6 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
-import { random } from '../../content-node/multibyte-samples.ts';
 import { repeated } from './cli.ts';
 
 /** What makes a set: its species, seed, size and expression columns (0: none). */
@@ -51,6 +49,17 @@ export function identifiersOf(snapshot: string): string[] {
   return ids;
 }
 
+/** mulberry32: a uniform double in [0, 1) per call, from 32-bit integer steps only. */
+function generator(seed: number): () => number {
+  let state = seed >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+}
+
 /** A set's file name, which says everything that made it. */
 export const setName = ({ species, seed, size, columns }: SetSpec) =>
   `${species}-s${seed}-n${size}${columns ? `-c${columns}` : ''}.txt`;
@@ -67,7 +76,7 @@ export function specOf(name: string): SetSpec | undefined {
 export function synthetic(ids: readonly string[], spec: SetSpec): string {
   if (spec.size < 1 || spec.size > ids.length)
     throw new Error(`a set of ${spec.size} from a snapshot of ${ids.length}`);
-  const next = random(spec.seed);
+  const next = generator(spec.seed);
   const pool = [...ids];
   for (let i = 0; i < spec.size; i++) {
     const j = i + Math.floor(next() * (pool.length - i));

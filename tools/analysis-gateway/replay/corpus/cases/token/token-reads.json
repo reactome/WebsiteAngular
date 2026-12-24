@@ -31,70 +31,136 @@
   ],
   "followUps": [
     {
-      "path": "/AnalysisService/token/{token}"
+      "path": "/AnalysisService/token/{token}",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?pageSize=20&page=2"
+      "path": "/AnalysisService/token/{token}?pageSize=20&page=2",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=NAME&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=NAME&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_ENTITIES&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_ENTITIES&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_INTERACTORS&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_INTERACTORS&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_REACTIONS&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=TOTAL_REACTIONS&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=FOUND_ENTITIES&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=FOUND_ENTITIES&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=FOUND_INTERACTORS&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=FOUND_INTERACTORS&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=FOUND_REACTIONS&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=FOUND_REACTIONS&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_RATIO&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_RATIO&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_PVALUE&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_PVALUE&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_FDR&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_FDR&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=REACTIONS_RATIO&order=ASC"
+      "path": "/AnalysisService/token/{token}?sortBy=REACTIONS_RATIO&order=ASC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_PVALUE&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=ENTITIES_PVALUE&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?resource=UNIPROT"
+      "path": "/AnalysisService/token/{token}?resource=UNIPROT",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?resource=TOTAL&pValue=0.05"
+      "path": "/AnalysisService/token/{token}?resource=TOTAL&pValue=0.05",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?includeDisease=false"
+      "path": "/AnalysisService/token/{token}?includeDisease=false",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?min=5&max=50"
+      "path": "/AnalysisService/token/{token}?min=5&max=50",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?importableOnly=true"
+      "path": "/AnalysisService/token/{token}?importableOnly=true",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?species=48887"
+      "path": "/AnalysisService/token/{token}?species=48887",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/filter/species/48887"
+      "path": "/AnalysisService/token/{token}/filter/species/48887",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/filter/species/48887?sortBy=ENTITIES_FDR&order=ASC&resource=UNIPROT&importableOnly=true"
+      "path": "/AnalysisService/token/{token}/filter/species/48887?sortBy=ENTITIES_FDR&order=ASC&resource=UNIPROT&importableOnly=true",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -102,7 +168,10 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -110,28 +179,52 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/resources"
+      "path": "/AnalysisService/token/{token}/resources",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/notFound"
+      "path": "/AnalysisService/token/{token}/notFound",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/notFound?pageSize=10&page=1"
+      "path": "/AnalysisService/token/{token}/notFound?pageSize=10&page=1",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/page/R-HSA-2514856?pageSize=20"
+      "path": "/AnalysisService/token/{token}/page/R-HSA-2514856?pageSize=20",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/page/R-HSA-2514856?pageSize=20&resource=UNIPROT&sortBy=NAME&order=DESC"
+      "path": "/AnalysisService/token/{token}/page/R-HSA-2514856?pageSize=20&resource=UNIPROT&sortBy=NAME&order=DESC",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/pathways/binned"
+      "path": "/AnalysisService/token/{token}/pathways/binned",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/pathways/binned?binSize=10&resource=UNIPROT&pValue=0.05&includeDisease=false"
+      "path": "/AnalysisService/token/{token}/pathways/binned?binSize=10&resource=UNIPROT&pValue=0.05&includeDisease=false",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -139,7 +232,10 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -147,22 +243,40 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/all/R-HSA-2514856?resource=TOTAL"
+      "path": "/AnalysisService/token/{token}/found/all/R-HSA-2514856?resource=TOTAL",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/entities/R-HSA-2514856"
+      "path": "/AnalysisService/token/{token}/found/entities/R-HSA-2514856",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/entities/R-HSA-2514856?page=1&pageSize=10&resource=UNIPROT"
+      "path": "/AnalysisService/token/{token}/found/entities/R-HSA-2514856?page=1&pageSize=10&resource=UNIPROT",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/reactions/R-HSA-2514856"
+      "path": "/AnalysisService/token/{token}/reactions/R-HSA-2514856",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/reactions/R-HSA-3656237?pValue=0.05&includeDisease=false"
+      "path": "/AnalysisService/token/{token}/reactions/R-HSA-3656237?pValue=0.05&includeDisease=false",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -170,7 +284,10 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
     },
     {
       "method": "POST",
@@ -178,7 +295,39 @@
       "headers": {
         "content-type": "text/plain"
       },
-      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "method": "POST",
+      "path": "/AnalysisService/token/{token}/filter/pathways?species=48887",
+      "headers": {
+        "content-type": "text/plain"
+      },
+      "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/pathways/binned?species=48887",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/page/R-HSA-2514856?min=5&max=500&importableOnly=true&pValue=0.05",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/reactions/R-HSA-2514856?min=5&max=500&importableOnly=true",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

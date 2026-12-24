@@ -14,7 +14,7 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 | `id`        | Unique, stable, kebab-case (`demo-projection-interactors`)                                                                                          |
 | `family`    | One of `identifiers`, `identifier`, `mapping`, `import`, `species`, `token`, `download`, `database`, `report`                                       |
 | `submit`    | Method, path with query, headers, and the body as `bodyFile` (a corpus input) or inline text                                                        |
-| `followUps` | Requests whose paths contain `{token}`, filled with each side's own token. Every token and download operation appears in at least one case          |
+| `followUps` | Requests sent after the submission, in order: `{token}` filled with each side's own token, or none (the same input again, for its token back)       |
 | `expect`    | Status, content type, and optionally `error: true`                                                                                                  |
 | `exercises` | Tags: `projection`, `interactors`, `expression`, `species-comparison`, `filter:<name>`, `format:<name>`, `isoform`, `multi-route`, `empty`, `error` |
 | `species`   | For synthetic sets: the species they were drawn from                                                                                                |

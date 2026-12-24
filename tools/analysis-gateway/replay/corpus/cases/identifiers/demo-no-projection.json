@@ -16,16 +16,28 @@
   "exercises": ["expression"],
   "followUps": [
     {
-      "path": "/AnalysisService/download/{token}/result.json"
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/filter/species/48887"
+      "path": "/AnalysisService/token/{token}/filter/species/48887",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

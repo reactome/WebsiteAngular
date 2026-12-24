@@ -1,0 +1,16 @@
+{
+  "id": "database-not-acceptable",
+  "family": "database",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/database/version",
+    "headers": {
+      "accept": "image/png"
+    }
+  },
+  "expect": {
+    "status": 406,
+    "error": true
+  },
+  "exercises": ["error"]
+}

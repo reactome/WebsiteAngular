@@ -163,7 +163,11 @@ another and against golden.
   A coverage spec fails when any of contracts/operations.md's 39 operations has no case,
   or when a case targets anything but the services and the fixture server. Seen failing
   with one operation's cases removed. Amend spec 010 T034 to say its corpus is this one.
-  Seeded sets for all four species are committed. (#1525)
+  Seeded sets for all four species are committed. The human snapshot is the identifiers
+  Release 99 found in answers the repository records; the mouse, yeast and Plasmodium
+  snapshots are the participants of three pathways each, from the content service's
+  `/data/participants/{stId}/referenceEntities` for Release 99. Neither is the whole
+  release: T007 rebuilds them from `dump`. (#1525)
 
 - [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
       on analysis-core built from source at `74e3ffe`, with a class in its `data` package
@@ -176,6 +180,9 @@ another and against golden.
   - `dump` also prints each pathway's routes and their `llp` flags, read from
     `analysis.bin` through analysis-core: what the replay's `llpRule` judges against
     (T005), never the Node service's own data file.
+  - `dump` also prints each species' identifiers, and `generate.ts`'s snapshots
+    (`corpus/inputs/identifiers/`) are rebuilt from it, in place of T006's recorded and
+    three-pathway snapshots; the synthetic sets are regenerated with them.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
@@ -191,8 +198,16 @@ another and against golden.
     (an `--except`, a few lines) for the run of today's Java against itself.
   - The error and edge statuses T006 wrote from Java's description and research R4
     (an empty submission 400, an all-not-found one 200, an unknown species 404, an
-    unreadable import 400) are checked against today's Java here first. A case whose
-    expect is neither today's answer nor a fixed rule is corrected.
+    unreadable import 400, a wrong resource on `identifier` and `token` 400 (FR-024),
+    `database/version` asked for `image/png` 406) are checked against today's Java here
+    first. A case whose expect is neither today's answer nor a fixed rule is corrected.
+    Read from the source, not measured: a pathway not in the result 404
+    (`TokenController`), an unknown `sortBy` taken as `ENTITIES_PVALUE` (200,
+    `AnalysisSortType`), a report token dated within 7 days and not held 410.
+  - `found/interactors/R-HSA-2514856` after the demo with interactors on expects 200,
+    but Java answers 404 when the pathway has no found interactor, and no recording
+    shows the demo finding one there. Confirmed here; if it is 404, the case takes a
+    pathway whose found interactors the run's own answer shows above 0.
   - Today's Java against itself, with `--llp information`: exit 0, with tie order and
     `llp` reported as information.
   - Today's Java against golden: build and commit `corpus/golden/99.tsv` after the R
@@ -206,6 +221,8 @@ another and against golden.
       fails on any difference from golden.
   - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
     and committed, and the step uses the release's own golden file.
+  - The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
+    refuses an import whose version is not its own: they move to 100 with it.
   - Seen failing: the step skipped when the candidate's analysis service does not answer
     (it must fail as "nothing compared", exit 2); the step reading another release's
     golden file.

@@ -1,0 +1,13 @@
+{
+  "id": "report-recent-not-held",
+  "family": "report",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/report/{recent-token}/Homo%20sapiens/report.pdf"
+  },
+  "expect": {
+    "status": 410,
+    "error": true
+  },
+  "exercises": ["error"]
+}

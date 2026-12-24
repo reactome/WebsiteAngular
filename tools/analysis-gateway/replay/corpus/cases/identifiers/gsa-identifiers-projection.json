@@ -21,6 +21,9 @@
       "path": "/AnalysisService/download/{token}/result.json",
       "headers": {
         "user-agent": "python-requests/2.32.3"
+      },
+      "expect": {
+        "status": 200
       }
     }
   ]

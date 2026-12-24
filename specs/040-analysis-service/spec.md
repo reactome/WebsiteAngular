@@ -312,8 +312,8 @@ is stated, and the owner's decision is recorded with its date and reasons.
 
 - **FR-001**: The repository MUST hold a replay corpus covering:
   - the site's analysis examples;
-  - synthetic identifier sets for at least four species (human, mouse, a plant and a
-    yeast);
+  - synthetic identifier sets for at least four species (human, mouse, Plasmodium
+    falciparum and a yeast; no plant has pathways in Release 99);
   - expression data;
   - interactors on and off;
   - projection to human on and off;

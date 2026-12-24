@@ -17,19 +17,34 @@
   "species": "Plasmodium falciparum",
   "followUps": [
     {
-      "path": "/AnalysisService/download/{token}/result.json"
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv"
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv"
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/filter/species/170928"
+      "path": "/AnalysisService/token/{token}/filter/species/170928",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?species=170928&sortBy=ENTITIES_PVALUE&order=ASC"
+      "path": "/AnalysisService/token/{token}?species=170928&sortBy=ENTITIES_PVALUE&order=ASC",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

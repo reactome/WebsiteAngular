@@ -16,16 +16,28 @@
   "exercises": ["projection", "interactors"],
   "followUps": [
     {
-      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856"
+      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856?page=1&pageSize=10&resource=TOTAL"
+      "path": "/AnalysisService/token/{token}/found/interactors/R-HSA-2514856?page=1&pageSize=10&resource=TOTAL",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/found/all/R-HSA-2514856"
+      "path": "/AnalysisService/token/{token}/found/all/R-HSA-2514856",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}?sortBy=FOUND_INTERACTORS&order=DESC"
+      "path": "/AnalysisService/token/{token}?sortBy=FOUND_INTERACTORS&order=DESC",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

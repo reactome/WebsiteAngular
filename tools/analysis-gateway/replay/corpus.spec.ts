@@ -7,9 +7,16 @@
 //
 // Seen failing (T006): the coverage test with the cases of one operation
 // (found/interactors, 31) removed from a saved copy of the corpus; a case
-// whose body names an outside address; a synthetic set (human, then yeast) with one line
-// changed; generate.ts drawing with a different seed.
+// whose body names an outside address; a synthetic set (human, then yeast)
+// with one line changed; generate.ts drawing with a different seed.
+// Seen failing (review of #1525), each from a saved copy: the report's one
+// successful case moved out (39 then covered by an error case alone); a
+// follow-up's expect removed; the GSA import's type set back to
+// OVERREPRESENTATION; the database family's error case moved out; a filter
+// left off one operation (species on pathways/binned); a site example edited;
+// a set with more than its share of ChEBI.
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -59,11 +66,17 @@ const operationOf = (request: CaseRequest, ops: readonly Operation[]) =>
 
 const requestsOf = (kase: Case) => [kase.submit, ...kase.followUps];
 
-/** The operations no case's request is. */
+/** Whether a request is expected to succeed: an expect set, its status below 400. */
+const succeeds = (request: CaseRequest) =>
+  request.expect !== undefined && request.expect.status < 400;
+
+/** Whether a case has a request of `op` expected to succeed. */
+const succeedsAt = (kase: Case, op: Operation, ops: readonly Operation[]) =>
+  requestsOf(kase).some((r) => succeeds(r) && operationOf(r, ops) === op);
+
+/** The operations no request expected to succeed is: an error case alone covers nothing. */
 const uncovered = (cases: readonly Case[], ops: readonly Operation[]) =>
-  ops
-    .filter((op) => !cases.some((kase) => requestsOf(kase).some((r) => operationOf(r, ops) === op)))
-    .map((op) => op.number);
+  ops.filter((op) => !cases.some((kase) => succeedsAt(kase, op, ops))).map((op) => op.number);
 
 /** A run's context as the replay's: a fixture server on a loopback port. */
 const context = (corpus: string): Context => ({
@@ -120,13 +133,63 @@ describe('the corpus', () => {
     expect(uncovered(cases, ops)).toEqual([]);
   });
 
-  it('fails the coverage when the cases of any one operation are removed', () => {
+  it('fails the coverage when the successful cases of any one operation are removed, its error cases kept', () => {
     for (const op of ops) {
-      const without = cases.filter(
-        (kase) => !requestsOf(kase).some((r) => operationOf(r, ops) === op)
-      );
+      const without = cases.filter((kase) => !succeedsAt(kase, op, ops));
       expect(uncovered(without, ops)).toContain(op.number);
     }
+  });
+
+  it('says what every request should answer', () => {
+    const silent = cases.flatMap((kase) =>
+      requestsOf(kase)
+        .filter((r) => r.expect === undefined)
+        .map((r) => `${kase.id}: ${r.method} ${r.path}`)
+    );
+    expect(silent).toEqual([]);
+  });
+
+  it('holds an error case in every family', () => {
+    const families = [
+      'identifiers',
+      'identifier',
+      'mapping',
+      'import',
+      'species',
+      'token',
+      'download',
+      'report',
+      'database',
+    ];
+    const erring = new Set(
+      cases
+        .filter((kase) => requestsOf(kase).some((r) => (r.expect?.status ?? 0) >= 400))
+        .map((kase) => kase.family)
+    );
+    expect(families.filter((family) => !erring.has(family))).toEqual([]);
+  });
+
+  it('asks each filter of the operations that take it', () => {
+    const asked = (number: number, name: string) =>
+      cases
+        .flatMap(requestsOf)
+        .some(
+          (r) =>
+            operationOf(r, ops)?.number === number &&
+            new URL(r.path, 'http://corpus.invalid').searchParams.has(name)
+        );
+    const wanted: [number, string[]][] = [
+      [23, ['species', 'resource', 'pValue', 'includeDisease', 'min', 'max']],
+      [27, ['species', 'resource', 'pValue', 'includeDisease', 'binSize']],
+      [26, ['min', 'max', 'importableOnly', 'pValue', 'resource', 'sortBy', 'order']],
+      [32, ['min', 'max', 'importableOnly', 'pValue', 'includeDisease']],
+      [33, ['resource', 'pValue', 'includeDisease']],
+      [22, ['sortBy', 'order', 'resource', 'importableOnly']],
+    ];
+    const missing = wanted.flatMap(([number, names]) =>
+      names.filter((name) => !asked(number, name)).map((name) => `${number} ${name}`)
+    );
+    expect(missing).toEqual([]);
   });
 
   it('sends nothing but the 39 operations', () => {
@@ -162,7 +225,10 @@ describe('the corpus', () => {
 
   it('asks every sort, both orders and every filter', () => {
     // Java's description's sortBy values (contracts/operations.md, "Parameters").
-    const sorts = queries.map((url) => url.searchParams.get('sortBy')).filter(Boolean);
+    // NOT_A_SORT is token-wrong-input's: Java takes an unknown sortBy as ENTITIES_PVALUE.
+    const sorts = queries
+      .map((url) => url.searchParams.get('sortBy'))
+      .filter((sort) => sort && sort !== 'NOT_A_SORT');
     expect(new Set(sorts)).toEqual(
       new Set([
         'NAME',
@@ -223,9 +289,22 @@ describe('the corpus', () => {
     expect(analyses.some((at) => !at.includes('/projection'))).toBe(true);
   });
 
-  it("submits each of the site's analysis examples", () => {
+  it("submits each of the site's analysis examples, as pinned", () => {
     const submitted = new Set(cases.map((c) => c.submit.bodyFile).filter(Boolean));
     for (const example of readdirSync(EXAMPLES)) expect(submitted).toContain(`examples/${example}`);
+    // An edited example changes its cases' answers, and golden with them: a
+    // new pin is a decision, made with the corpus (`sha256sum *.tsv`).
+    const pins = readFileSync(path.join(CORPUS, 'examples.sha256'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => line.split(/\s+/).reverse().join(' '));
+    const actual = readdirSync(EXAMPLES).map(
+      (name) =>
+        `${name} ${createHash('sha256')
+          .update(readFileSync(path.join(EXAMPLES, name)))
+          .digest('hex')}`
+    );
+    expect(actual.sort()).toEqual(pins.sort());
   });
 
   it("makes ReactomeGSA's four operations as its workers do, from synthetic data", () => {
@@ -235,6 +314,20 @@ describe('the corpus', () => {
       .filter((r) => r.headers['user-agent']?.startsWith('python-requests/'));
     expect(new Set(gsa.map((r) => operationOf(r, ops)?.number))).toEqual(new Set([6, 12, 18, 37]));
     expect(gsa.every((r) => !r.bodyFile?.startsWith('examples/'))).toBe(true);
+    // What it imports is a result of a GSA type (analysis-core's AnalysisType),
+    // with its method and expression columns, as ReactomeGSA delivers one.
+    const imported = gsa.filter((r) => operationOf(r, ops)?.number === 18);
+    expect(imported).toHaveLength(1);
+    const form = readFileSync(path.join(INPUTS, imported[0]?.bodyFile ?? ''), 'utf8');
+    const stored = JSON.parse(
+      form.slice(form.indexOf('\r\n\r\n') + 4, form.lastIndexOf('\r\n--'))
+    ) as {
+      summary: { type: string; gsaMethod: string | null };
+      expressionSummary: { columnNames: string[] };
+    };
+    expect(['GSA_REGULATION', 'GSA_STATISTICS', 'GSVA']).toContain(stored.summary.type);
+    expect(stored.summary.gsaMethod).toBeTruthy();
+    expect(stored.expressionSummary.columnNames.length).toBeGreaterThan(0);
   });
 
   it('holds tokens dated within seven days and older, and an undecodable one', () => {
@@ -263,6 +356,11 @@ describe('the synthetic sets', () => {
       const text = readFileSync(path.join(INPUTS, 'synthetic', name), 'utf8');
       expect(synthetic(snapshot(spec.species), spec), name).toBe(text);
       expect(text.length).toBeLessThan(64 * 1024);
+      // A non-human set stays mostly its species' own proteins: ChEBI ids (digits) at most 12%.
+      if (spec.species !== 'human') {
+        const chebi = text.split('\n').filter((line) => /^\d+$/.test(line)).length;
+        expect(chebi / spec.size, name).toBeLessThanOrEqual(0.12);
+      }
     }
   });
 

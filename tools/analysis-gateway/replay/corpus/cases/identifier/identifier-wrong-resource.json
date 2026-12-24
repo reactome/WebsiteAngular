@@ -1,0 +1,13 @@
+{
+  "id": "identifier-wrong-resource",
+  "family": "identifier",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/identifier/P04637?resource=NOT_A_RESOURCE"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

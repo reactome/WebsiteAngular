@@ -146,9 +146,10 @@ Each cutover is one PR. It adds the group's patterns to node's table, one nginx 
 
 ### Tests first
 
-- [ ] T034 [US3] **Replaced by spec 040's corpus** (`tools/analysis-gateway/replay/corpus/`,
+- [x] T034 [US3] **Replaced by spec 040's corpus** (`tools/analysis-gateway/replay/corpus/`,
       spec 040 T006, research R1): that corpus is this task's, and spec 040's harness
-      replays it. The plan below is kept as it was written.
+      replays it, so this task is ticked with it (spec 040 T006, #1525). The plan below
+      is kept as it was written.
       Build the replay corpus in `tools/java-parity/analysis-corpus/`:
   - the 11 example submissions from `projects/pathway-browser/src/assets/data/analysis-examples/`;
   - the request shapes seen in `e2e/har/`: projection, interactors, disease, sort, page size, resource, species comparison, token follow-ups, downloads;
@@ -177,7 +178,8 @@ Each cutover is one PR. It adds the group's patterns to node's table, one nginx 
   - either load the analysis data in `java-library`, raising its budget to research R3's 3 GiB heap now that Tomcat's copy is gone;
   - or use a per-release sizes file, if the team prefers.
   - Then run parity per main species, cut over, and check the events tree on the deployed site.
-- [ ] T043 [US3] Adversarial review, CI, merge and deploy for each PR above. Tick T034–T042.
+- [ ] T043 [US3] Adversarial review, CI, merge and deploy for each PR above. Tick T035–T042 (T034 was ticked by spec 040 T006, #1525,
+      whose corpus replaces it).
 
 **Checkpoint**: both Java services answer everything homed in them; Tomcat answers only what is not yet moved.
 

@@ -8,7 +8,7 @@
       "user-agent": "python-requests/2.32.3",
       "content-type": "multipart/form-data; boundary=corpus-boundary"
     },
-    "bodyFile": "form/demo-stored.json.multipart"
+    "bodyFile": "form/gsa-regulation.json.multipart"
   },
   "expect": {
     "status": 200,
@@ -16,13 +16,22 @@
   },
   "followUps": [
     {
-      "path": "/AnalysisService/token/{token}?pageSize=1&page=1"
+      "path": "/AnalysisService/token/{token}?pageSize=1&page=1",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/token/{token}/resources"
+      "path": "/AnalysisService/token/{token}/resources",
+      "expect": {
+        "status": 200
+      }
     },
     {
-      "path": "/AnalysisService/download/{token}/result.json"
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }
