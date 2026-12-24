@@ -1,0 +1,17 @@
+{
+  "id": "mapping-url-host-404",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/url/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/missing"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

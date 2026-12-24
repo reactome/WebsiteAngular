@@ -1,0 +1,33 @@
+{
+  "id": "species-mouse",
+  "family": "species",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/species/homoSapiens/48892"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["species-comparison"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}?sortBy=NAME&order=ASC",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

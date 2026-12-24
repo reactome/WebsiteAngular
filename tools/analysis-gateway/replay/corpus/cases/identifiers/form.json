@@ -1,0 +1,37 @@
+{
+  "id": "form",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/form",
+    "headers": {
+      "content-type": "multipart/form-data; boundary=corpus-boundary"
+    },
+    "bodyFile": "form/human-s3-n12.txt.multipart"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "species": "Homo sapiens",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

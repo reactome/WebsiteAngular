@@ -1,0 +1,13 @@
+{
+  "id": "download-recent-not-held",
+  "family": "download",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/download/{recent-token}/pathways/TOTAL/result.csv"
+  },
+  "expect": {
+    "status": 410,
+    "error": true
+  },
+  "exercises": ["error"]
+}

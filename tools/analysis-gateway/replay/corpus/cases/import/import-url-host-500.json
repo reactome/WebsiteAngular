@@ -1,0 +1,17 @@
+{
+  "id": "import-url-host-500",
+  "family": "import",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/import/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/fail"
+  },
+  "expect": {
+    "status": 502,
+    "error": true
+  },
+  "exercises": ["error"]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "identifier-not-found",
+  "family": "identifier",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/identifier/CORPUS-NOT-FOUND-1/projection"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["empty"]
+}

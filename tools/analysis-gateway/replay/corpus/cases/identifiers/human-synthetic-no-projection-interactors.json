@@ -1,0 +1,38 @@
+{
+  "id": "human-synthetic-no-projection-interactors",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/?interactors=true&species=48887",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/human-s1-n120.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["interactors", "filter:species"],
+  "species": "Homo sapiens",
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

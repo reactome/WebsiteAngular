@@ -142,8 +142,9 @@ another and against golden.
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels).
-- [ ] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
-      (seeded synthetic sets for human, mouse, a plant and a yeast, drawn from the release's
+- [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
+      (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in
+      Release 99) and a yeast, drawn from the release's
       identifiers). It covers:
   - the site's analysis examples (`projects/pathway-browser/src/assets/data/analysis-examples/`);
   - expression data;
@@ -162,6 +163,11 @@ another and against golden.
   A coverage spec fails when any of contracts/operations.md's 39 operations has no case,
   or when a case targets anything but the services and the fixture server. Seen failing
   with one operation's cases removed. Amend spec 010 T034 to say its corpus is this one.
+  Seeded sets for all four species are committed. The human snapshot is the identifiers
+  Release 99 found in answers the repository records; the mouse, yeast and Plasmodium
+  snapshots are the participants of three pathways each, from the content service's
+  `/data/participants/{stId}/referenceEntities` for Release 99. Neither is the whole
+  release: T007 rebuilds them from `dump`. (#1525)
 
 - [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
       on analysis-core built from source at `74e3ffe`, with a class in its `data` package
@@ -174,6 +180,9 @@ another and against golden.
   - `dump` also prints each pathway's routes and their `llp` flags, read from
     `analysis.bin` through analysis-core: what the replay's `llpRule` judges against
     (T005), never the Node service's own data file.
+  - `dump` also prints each species' identifiers, and `generate.ts`'s snapshots
+    (`corpus/inputs/identifiers/`) are rebuilt from it, in place of T006's recorded and
+    three-pathway snapshots; the synthetic sets are regenerated with them.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
@@ -182,6 +191,23 @@ another and against golden.
     main identifiers plus the not-found count) gives 82, golden's n for it. T005 could
     not: no recording holds that download, and it made no live request.
 - [ ] T008 [server] [US1] Run the harness on beta.
+  - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
+    today's Java: `token-undecodable` (400), the URL cases on the fixture server's
+    `/missing`, `/fail` and `/never`, and `url-allowlist-empty`. The harness cannot yet
+    leave cases out of a run, only pick them (`--only`, `--family`): it gains a way to
+    (an `--except`, a few lines) for the run of today's Java against itself.
+  - The error and edge statuses T006 wrote from Java's description and research R4
+    (an empty submission 400, an all-not-found one 200, an unknown species 404, an
+    unreadable import 400, a wrong resource on `identifier` and `token` 400 (FR-024),
+    `database/version` asked for `image/png` 406) are checked against today's Java here
+    first. A case whose expect is neither today's answer nor a fixed rule is corrected.
+    Read from the source, not measured: a pathway not in the result 404
+    (`TokenController`), an unknown `sortBy` taken as `ENTITIES_PVALUE` (200,
+    `AnalysisSortType`), a report token dated within 7 days and not held 410.
+  - `found/interactors/R-HSA-2514856` after the demo with interactors on expects 200,
+    but Java answers 404 when the pathway has no found interactor, and no recording
+    shows the demo finding one there. Confirmed here; if it is 404, the case takes a
+    pathway whose found interactors the run's own answer shows above 0.
   - Today's Java against itself, with `--llp information`: exit 0, with tie order and
     `llp` reported as information.
   - Today's Java against golden: build and commit `corpus/golden/99.tsv` after the R
@@ -195,6 +221,8 @@ another and against golden.
       fails on any difference from golden.
   - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
     and committed, and the step uses the release's own golden file.
+  - The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
+    refuses an import whose version is not its own: they move to 100 with it.
   - Seen failing: the step skipped when the candidate's analysis service does not answer
     (it must fail as "nothing compared", exit 2); the step reading another release's
     golden file.
@@ -447,6 +475,10 @@ answering 501 first.
     the earlier token back while its result is held, as Java does. The key holds the
     projection target, not only "projected or not", ready for T051a.
   - The results folder bounded in size, least recently used first.
+  - The replay judges a repeated submission's token against the side's first: the
+    corpus's `same-input-twice` sends the same input twice, but the harness compares
+    only each token's format (research R2), so a new token passes today. The harness
+    gains that check here (T006 left it out).
   - Answers written through T026's types, with Java's number notation (JDK 11's
     `Double.toString`), field order and `resourceSummary` order. Corpus cases pass
     against the fixed Java and golden.
@@ -481,7 +513,10 @@ answering 501 first.
   - Against the fixture server: a host that answers 404 is 400; one that answers 500 is
     502; one that does not answer is 504; never 500.
   - With the allowlist empty, the fixture's loopback address is refused as a 400 before
-    any connection.
+    any connection. The corpus's `url-allowlist-empty` is that case (T006). The allowlist
+    is the service's setting, not the request's, so the case runs alone
+    (`--only url-allowlist-empty`) against services started with it empty, and is left
+    out of the runs whose allowlist names the fixture (T008's `--except`).
   - Seen failing: each rule removed in turn (the loopback case connects with the
     allowlist empty; the timeout case hangs past the gateway's limit).
 - [ ] T041 [US3] Downloads: operations 34–38 (CSV columns and quoting as Java writes
@@ -509,7 +544,9 @@ answering 501 first.
       (404).
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
       service and the fixed Java on the candidate slot, both against golden. Record the
-      result per operation in `research.md` R10, by 12 Feb 2027. Anything short of a pass
+      result per operation in `research.md` R10, by 12 Feb 2027. "The whole corpus" is
+      two runs: every case with the fixture allowed, then `url-allowlist-empty` alone
+      with the allowlist empty (T040). Anything short of a pass
       on every operation is recorded as "not at parity", and Release100 ships the fixed
       Java (FR-033). If Release100's data exists by then, the run is repeated on it, and an
       exporter refusal on it counts as "not at parity".

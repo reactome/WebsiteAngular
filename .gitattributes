@@ -1,0 +1,3 @@
+# The replay corpus's inputs are sent byte for byte: multipart bodies keep
+# their CRLF line ends, and no file is normalised (spec 040 T006).
+tools/analysis-gateway/replay/corpus/inputs/** -text

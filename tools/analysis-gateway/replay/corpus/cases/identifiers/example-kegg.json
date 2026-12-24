@@ -1,0 +1,37 @@
+{
+  "id": "example-kegg",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/kegg.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

@@ -33,6 +33,11 @@ node tools/analysis-gateway/replay/replay.ts \
   Until `dump`'s format exists it is a TSV of columns `stId`, `route` (text naming the
   route, once per pathway) and `llp` (`true` or `false`). Without it the report says
   `llp` was not judged.
+- A case's `bodyFile` is a file of `corpus/inputs/`, or `examples/<name>`, read from
+  the site's analysis examples (`projects/pathway-browser/src/assets/data/analysis-examples/`),
+  so the corpus holds no copy of them. `{recent-token}` in a case is a token
+  analysis-core could have made a day before the run, which no service holds: the
+  "dated within 7 days" token error.
 - `--fixture` is the fixture server's base URL, written `{fixture}` in a case. A case
   naming any other host is refused, an error, before any of its requests is sent. In
   its path, headers and body, percent-encoded or not, with ASCII tab, LF and CR taken
@@ -88,11 +93,20 @@ exit codes: 0 written; 1 the R check differs; 2 errors (a row without n, p or k,
 outside [0, 1], k above n, no rows); 3 usage.
 
 ```text
-node tools/analysis-gateway/replay/generate.ts --data FLAT_OR_DUMP --species ID --seed N --size K --out corpus/inputs/
+node tools/analysis-gateway/replay/generate.ts --data SNAPSHOT --species NAME --seed N --size K \
+  [--columns C] --out corpus/inputs/synthetic/
 ```
 
 This makes a synthetic identifier set from a release's identifiers. It is
 deterministic.
+
+- `--data` is an identifier snapshot in `corpus/inputs/identifiers/`: one identifier
+  per line, `#` lines its provenance. It holds the release's identifiers as far as
+  this repository has them, until T007's `dump` gives them all.
+- `--columns C` makes an expression set: C columns of values.
+- The file is named `<species>-s<seed>-n<size>[-c<columns>].txt`, which holds
+  everything that made it. The corpus spec regenerates every committed set from its
+  snapshot and compares the bytes.
 
 ```text
 node tools/analysis-gateway/replay/fixture-server.ts --port P --dir corpus/inputs/
@@ -132,7 +146,12 @@ report requests.
 ```text
 corpus/
 ├── cases/<family>/<id>.json      # Corpus case (data-model.md)
-├── inputs/                       # identifier lists, expression tables, import JSON (recorded), synthetic sets
+├── examples.sha256               # the site examples the cases read, pinned
+├── inputs/
+│   ├── identifiers/<species>.txt # identifier snapshots, generate.ts's --data
+│   ├── synthetic/                # generate.ts's sets, committed
+│   ├── import/                   # result JSON to import (from a recorded result)
+│   └── form/                     # multipart bodies, each wrapping one input whole
 └── golden/<release>.tsv          # golden rows per release
 ```
 
@@ -161,8 +180,8 @@ comparing answers can see: it is shown by T014's test and by the bench at 8 at o
 
 `tools/analysis-gateway/replay` joins `tools/load.spec.ts`'s `SERVICES` as a directory
 of its own, so each script there is loaded under Node. The command-line scripts that do
-their work when loaded (`generate`, `bench`) join `RUN_ON_LOAD`; `compare`, `golden`,
-`replay` and `fixture-server` run only when started (`isEntry`), so their specs import
+their work when loaded (`bench`) join `RUN_ON_LOAD`; `compare`, `golden`, `replay`,
+`fixture-server` and `generate` run only when started (`isEntry`), so their specs import
 them and they are loaded like modules. Each is a `knip.json` entry, so the dead-code
 check reads them.
 

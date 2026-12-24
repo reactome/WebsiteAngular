@@ -1,0 +1,19 @@
+{
+  "id": "gsa-mapping-projection",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/projection/",
+    "headers": {
+      "user-agent": "python-requests/2.32.3",
+      "content-type": "text/plain"
+    },
+    "bodyFile": "synthetic/human-s1-n120.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "species": "Homo sapiens"
+}

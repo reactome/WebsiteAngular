@@ -1,0 +1,13 @@
+{
+  "id": "download-old-not-held",
+  "family": "download",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/download/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/result.json"
+  },
+  "expect": {
+    "status": 404,
+    "error": true
+  },
+  "exercises": ["error"]
+}

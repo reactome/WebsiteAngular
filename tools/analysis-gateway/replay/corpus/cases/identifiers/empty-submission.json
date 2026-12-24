@@ -1,0 +1,17 @@
+{
+  "id": "empty-submission",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": ""
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["empty", "error"]
+}

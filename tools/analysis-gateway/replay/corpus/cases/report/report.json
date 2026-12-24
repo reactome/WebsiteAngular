@@ -1,0 +1,25 @@
+{
+  "id": "report",
+  "family": "report",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/demo.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "format:pdf"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/report/{token}/Homo%20sapiens/report.pdf",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

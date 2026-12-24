@@ -1,0 +1,13 @@
+{
+  "id": "report-old-not-held",
+  "family": "report",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/report/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D/Homo%20sapiens/report.pdf"
+  },
+  "expect": {
+    "status": 404,
+    "error": true
+  },
+  "exercises": ["error"]
+}

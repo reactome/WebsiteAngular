@@ -1,0 +1,18 @@
+{
+  "id": "mapping-url-projection",
+  "family": "mapping",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/mapping/url/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/inputs/synthetic/human-s3-n12.txt"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection"],
+  "species": "Homo sapiens"
+}

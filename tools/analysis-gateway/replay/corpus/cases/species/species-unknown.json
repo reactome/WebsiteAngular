@@ -1,0 +1,13 @@
+{
+  "id": "species-unknown",
+  "family": "species",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/species/homoSapiens/999999999"
+  },
+  "expect": {
+    "status": 404,
+    "error": true
+  },
+  "exercises": ["error"]
+}

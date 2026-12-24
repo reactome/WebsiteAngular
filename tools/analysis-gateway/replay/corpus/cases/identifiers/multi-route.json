@@ -1,0 +1,49 @@
+{
+  "id": "multi-route",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "#multi-route\nSTAT1\nSERPINA1\nP84022\nQ13485\n"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "multi-route"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/pathways/TOTAL/result.csv",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/page/R-HSA-2173793",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/found/all/R-HSA-199977",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

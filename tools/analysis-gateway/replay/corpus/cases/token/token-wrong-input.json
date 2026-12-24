@@ -1,0 +1,39 @@
+{
+  "id": "token-wrong-input",
+  "family": "token",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/projection?interactors=false",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "bodyFile": "examples/demo.tsv"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "exercises": ["projection", "error"],
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}/found/all/R-MMU-1640170",
+      "expect": {
+        "status": 404,
+        "error": true
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}?resource=NOT_A_RESOURCE",
+      "expect": {
+        "status": 400,
+        "error": true
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}?sortBy=NOT_A_SORT",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}

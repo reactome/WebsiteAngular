@@ -1,0 +1,414 @@
+// @vitest-environment node
+//
+// The corpus (spec 040 T006): every case readCase accepts, together covering
+// each of contracts/operations.md's 39 operations, naming no host but the
+// services' and the fixture server's, and every synthetic set what
+// generate.ts makes of its committed snapshot, byte for byte.
+//
+// Seen failing (T006): the coverage test with the cases of one operation
+// (found/interactors, 31) removed from a saved copy of the corpus; a case
+// whose body names an outside address; a synthetic set (human, then yeast)
+// with one line changed; generate.ts drawing with a different seed.
+// Seen failing (review of #1525), each from a saved copy: the report's one
+// successful case moved out (39 then covered by an error case alone); a
+// follow-up's expect removed; the GSA import's type set back to
+// OVERREPRESENTATION; the database family's error case moved out; a filter
+// left off one operation (species on pathways/binned); a site example edited;
+// a set with more than its share of ChEBI.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { identifiersOf, setName, specOf, synthetic } from './generate.ts';
+import { type Case, type CaseRequest, type Context, readCorpus, vetted } from './replay.ts';
+
+const HERE = import.meta.dirname;
+const ROOT = path.join(HERE, '../../..');
+const CORPUS = path.join(HERE, 'corpus');
+const INPUTS = path.join(CORPUS, 'inputs');
+const EXAMPLES = path.join(ROOT, 'projects/pathway-browser/src/assets/data/analysis-examples');
+const OPERATIONS = path.join(ROOT, 'specs/040-analysis-service/contracts/operations.md');
+
+/** One row of operations.md's table, and what matches a request path to it. */
+interface Operation {
+  number: number;
+  method: string;
+  path: string;
+  pattern: RegExp;
+}
+
+/** operations.md's table: `| 1 | GET | `/database/name` | database | T029 |`. */
+function operations(): Operation[] {
+  const rows = readFileSync(OPERATIONS, 'utf8').matchAll(
+    /^\|\s*(\d+)\s*\|\s*(GET|POST)\s*\|\s*`([^`]+)`\s*\|/gm
+  );
+  return [...rows].map(([, number = '', method = '', at = '']) => ({
+    number: Number(number),
+    method,
+    path: at,
+    // A parameter is one segment (a filename keeps its extension); Spring's trailing slash allowed.
+    pattern: new RegExp(
+      `^/AnalysisService${at
+        .replace(/\/$/, '')
+        .replace(/[.]/g, '\\.')
+        .replace(/\{[^}]+\}/g, '[^/]+')}/?$`
+    ),
+  }));
+}
+
+/** The operation a request is, by its method and its path without the query. */
+const operationOf = (request: CaseRequest, ops: readonly Operation[]) =>
+  ops.find(
+    (op) => op.method === request.method && op.pattern.test(request.path.replace(/\?.*$/, ''))
+  );
+
+const requestsOf = (kase: Case) => [kase.submit, ...kase.followUps];
+
+/** Whether a request is expected to succeed: an expect set, its status below 400. */
+const succeeds = (request: CaseRequest) =>
+  request.expect !== undefined && request.expect.status < 400;
+
+/** Whether a case has a request of `op` expected to succeed. */
+const succeedsAt = (kase: Case, op: Operation, ops: readonly Operation[]) =>
+  requestsOf(kase).some((r) => succeeds(r) && operationOf(r, ops) === op);
+
+/** The operations no request expected to succeed is: an error case alone covers nothing. */
+const uncovered = (cases: readonly Case[], ops: readonly Operation[]) =>
+  ops.filter((op) => !cases.some((kase) => succeedsAt(kase, op, ops))).map((op) => op.number);
+
+/** A run's context as the replay's: a fixture server on a loopback port. */
+const context = (corpus: string): Context => ({
+  corpus,
+  timeout: 1,
+  fixture: 'http://127.0.0.1:9',
+  humanSecret: undefined,
+});
+
+/** Each case with a request the replay refuses to send (another host, a body outside the inputs), and why. */
+function refused(cases: readonly Case[], corpus: string): string[] {
+  return cases.flatMap((kase) =>
+    requestsOf(kase).flatMap((request) => {
+      try {
+        vetted(request, context(corpus));
+        return [];
+      } catch (error) {
+        return [`${kase.id}: ${error instanceof Error ? error.message : String(error)}`];
+      }
+    })
+  );
+}
+
+/** The case files as written: readCase keeps neither `exercises` nor `species`. */
+function caseFiles(): { family: string; id: string; json: Record<string, unknown> }[] {
+  return readdirSync(path.join(CORPUS, 'cases')).flatMap((family) =>
+    readdirSync(path.join(CORPUS, 'cases', family)).map((file) => ({
+      family,
+      id: file.replace(/\.json$/, ''),
+      json: JSON.parse(readFileSync(path.join(CORPUS, 'cases', family, file), 'utf8')) as Record<
+        string,
+        unknown
+      >,
+    }))
+  );
+}
+
+const ops = operations();
+const cases = readCorpus(CORPUS);
+const queries = cases.flatMap(requestsOf).map((r) => new URL(r.path, 'http://corpus.invalid'));
+
+describe('the corpus', () => {
+  it('is read whole by readCase, which refuses an unknown field', () => {
+    const files = caseFiles();
+    expect(cases.map((c) => `${c.family}/${c.id}`).sort()).toEqual(
+      files.map((f) => `${f.family}/${f.id}`).sort()
+    );
+    // An id is unique across families, so --only names one case.
+    expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
+  });
+
+  it("covers each of operations.md's 39 operations", () => {
+    expect(ops.map((op) => op.number)).toEqual(Array.from({ length: 39 }, (_, i) => i + 1));
+    expect(uncovered(cases, ops)).toEqual([]);
+  });
+
+  it('fails the coverage when the successful cases of any one operation are removed, its error cases kept', () => {
+    for (const op of ops) {
+      const without = cases.filter((kase) => !succeedsAt(kase, op, ops));
+      expect(uncovered(without, ops)).toContain(op.number);
+    }
+  });
+
+  it('says what every request should answer', () => {
+    const silent = cases.flatMap((kase) =>
+      requestsOf(kase)
+        .filter((r) => r.expect === undefined)
+        .map((r) => `${kase.id}: ${r.method} ${r.path}`)
+    );
+    expect(silent).toEqual([]);
+  });
+
+  it('holds an error case in every family', () => {
+    const families = [
+      'identifiers',
+      'identifier',
+      'mapping',
+      'import',
+      'species',
+      'token',
+      'download',
+      'report',
+      'database',
+    ];
+    const erring = new Set(
+      cases
+        .filter((kase) => requestsOf(kase).some((r) => (r.expect?.status ?? 0) >= 400))
+        .map((kase) => kase.family)
+    );
+    expect(families.filter((family) => !erring.has(family))).toEqual([]);
+  });
+
+  it('asks each filter of the operations that take it', () => {
+    const asked = (number: number, name: string) =>
+      cases
+        .flatMap(requestsOf)
+        .some(
+          (r) =>
+            operationOf(r, ops)?.number === number &&
+            new URL(r.path, 'http://corpus.invalid').searchParams.has(name)
+        );
+    const wanted: [number, string[]][] = [
+      [23, ['species', 'resource', 'pValue', 'includeDisease', 'min', 'max']],
+      [27, ['species', 'resource', 'pValue', 'includeDisease', 'binSize']],
+      [26, ['min', 'max', 'importableOnly', 'pValue', 'resource', 'sortBy', 'order']],
+      [32, ['min', 'max', 'importableOnly', 'pValue', 'includeDisease']],
+      [33, ['resource', 'pValue', 'includeDisease']],
+      [22, ['sortBy', 'order', 'resource', 'importableOnly']],
+    ];
+    const missing = wanted.flatMap(([number, names]) =>
+      names.filter((name) => !asked(number, name)).map((name) => `${number} ${name}`)
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it('sends nothing but the 39 operations', () => {
+    const strays = cases.flatMap((kase) =>
+      requestsOf(kase)
+        .filter((r) => !operationOf(r, ops))
+        .map((r) => `${kase.id}: ${r.method} ${r.path}`)
+    );
+    expect(strays).toEqual([]);
+  });
+
+  it('names no host but the fixture server, and reads every body from the inputs or the examples', () => {
+    expect(refused(cases, CORPUS)).toEqual([]);
+    // What the check refuses: an outside address in a body, and a path that is one.
+    const outside: Case = {
+      id: 'outside',
+      family: 'identifiers',
+      submit: {
+        method: 'POST',
+        path: '/AnalysisService/identifiers/url',
+        headers: {},
+        body: 'https://example.org/list.txt',
+      },
+      followUps: [
+        { method: 'GET', path: '//example.org/AnalysisService/database/name', headers: {} },
+      ],
+    };
+    expect(refused([outside], CORPUS)).toEqual([
+      'outside: the case names a host other than the fixture server',
+      'outside: the case names a host other than the fixture server',
+    ]);
+  });
+
+  it('asks every sort, both orders and every filter', () => {
+    // Java's description's sortBy values (contracts/operations.md, "Parameters").
+    // NOT_A_SORT is token-wrong-input's: Java takes an unknown sortBy as ENTITIES_PVALUE.
+    const sorts = queries
+      .map((url) => url.searchParams.get('sortBy'))
+      .filter((sort) => sort && sort !== 'NOT_A_SORT');
+    expect(new Set(sorts)).toEqual(
+      new Set([
+        'NAME',
+        'TOTAL_ENTITIES',
+        'TOTAL_INTERACTORS',
+        'TOTAL_REACTIONS',
+        'FOUND_ENTITIES',
+        'FOUND_INTERACTORS',
+        'FOUND_REACTIONS',
+        'ENTITIES_RATIO',
+        'ENTITIES_PVALUE',
+        'ENTITIES_FDR',
+        'REACTIONS_RATIO',
+      ])
+    );
+    expect(new Set(queries.map((url) => url.searchParams.get('order')).filter(Boolean))).toEqual(
+      new Set(['ASC', 'DESC'])
+    );
+    const asked = new Set(queries.flatMap((url) => [...url.searchParams.keys()]));
+    for (const name of [
+      'page',
+      'pageSize',
+      'resource',
+      'pValue',
+      'includeDisease',
+      'min',
+      'max',
+      'importableOnly',
+      'interactors',
+      'species',
+      'binSize',
+    ])
+      expect(asked, name).toContain(name);
+    for (const value of ['true', 'false'])
+      expect(queries.some((url) => url.searchParams.get('interactors') === value)).toBe(true);
+    expect(queries.some((url) => url.searchParams.get('resource') === 'UNIPROT')).toBe(true);
+  });
+
+  it("exercises each of T006's kinds of case", () => {
+    const tags = new Set(caseFiles().flatMap(({ json }) => json['exercises'] as string[]));
+    for (const tag of [
+      'projection',
+      'interactors',
+      'expression',
+      'species-comparison',
+      'isoform',
+      'multi-route',
+      'empty',
+      'error',
+      'filter:importableOnly',
+    ])
+      expect(tags, tag).toContain(tag);
+    // Projection on and off, among the analyses that have both.
+    const analyses = cases
+      .map((c) => c.submit.path)
+      .filter((at) => /\/(identifiers|mapping)\//.test(at));
+    expect(analyses.some((at) => at.includes('/projection'))).toBe(true);
+    expect(analyses.some((at) => !at.includes('/projection'))).toBe(true);
+  });
+
+  it("submits each of the site's analysis examples, as pinned", () => {
+    const submitted = new Set(cases.map((c) => c.submit.bodyFile).filter(Boolean));
+    for (const example of readdirSync(EXAMPLES)) expect(submitted).toContain(`examples/${example}`);
+    // An edited example changes its cases' answers, and golden with them: a
+    // new pin is a decision, made with the corpus (`sha256sum *.tsv`).
+    const pins = readFileSync(path.join(CORPUS, 'examples.sha256'), 'utf8')
+      .trim()
+      .split('\n')
+      .map((line) => line.split(/\s+/).reverse().join(' '));
+    const actual = readdirSync(EXAMPLES).map(
+      (name) =>
+        `${name} ${createHash('sha256')
+          .update(readFileSync(path.join(EXAMPLES, name)))
+          .digest('hex')}`
+    );
+    expect(actual.sort()).toEqual(pins.sort());
+  });
+
+  it("makes ReactomeGSA's four operations as its workers do, from synthetic data", () => {
+    const gsa = cases
+      .filter((c) => c.id.startsWith('gsa-'))
+      .flatMap(requestsOf)
+      .filter((r) => r.headers['user-agent']?.startsWith('python-requests/'));
+    expect(new Set(gsa.map((r) => operationOf(r, ops)?.number))).toEqual(new Set([6, 12, 18, 37]));
+    expect(gsa.every((r) => !r.bodyFile?.startsWith('examples/'))).toBe(true);
+    // What it imports is a result of a GSA type (analysis-core's AnalysisType),
+    // with its method and expression columns, as ReactomeGSA delivers one.
+    const imported = gsa.filter((r) => operationOf(r, ops)?.number === 18);
+    expect(imported).toHaveLength(1);
+    const form = readFileSync(path.join(INPUTS, imported[0]?.bodyFile ?? ''), 'utf8');
+    const stored = JSON.parse(
+      form.slice(form.indexOf('\r\n\r\n') + 4, form.lastIndexOf('\r\n--'))
+    ) as {
+      summary: { type: string; gsaMethod: string | null };
+      expressionSummary: { columnNames: string[] };
+    };
+    expect(['GSA_REGULATION', 'GSA_STATISTICS', 'GSVA']).toContain(stored.summary.type);
+    expect(stored.summary.gsaMethod).toBeTruthy();
+    expect(stored.expressionSummary.columnNames.length).toBeGreaterThan(0);
+  });
+
+  it('holds tokens dated within seven days and older, and an undecodable one', () => {
+    const paths = cases.map((c) => c.submit.path);
+    expect(paths.some((at) => at.includes('{recent-token}'))).toBe(true);
+    expect(paths).toContain('/AnalysisService/token/MjAyMDAxMDEwMDAwMDBfMQ%3D%3D');
+    expect(paths).toContain('/AnalysisService/token/%21%21%21%21');
+  });
+});
+
+describe('the synthetic sets', () => {
+  const sets = readdirSync(path.join(INPUTS, 'synthetic'));
+  const snapshot = (species: string) =>
+    identifiersOf(readFileSync(path.join(INPUTS, 'identifiers', `${species}.txt`), 'utf8'));
+
+  it("are each generate.ts's output from the committed snapshot, byte for byte", () => {
+    // T006's four species: human, mouse, a yeast, and Plasmodium for a plant (none has pathways in Release 99).
+    expect(new Set(sets.map((name) => specOf(name)?.species))).toEqual(
+      new Set(['human', 'mouse', 'yeast', 'plasmodium'])
+    );
+    for (const name of sets) {
+      const spec = specOf(name);
+      expect(spec, name).toBeDefined();
+      if (!spec) continue;
+      expect(setName(spec)).toBe(name);
+      const text = readFileSync(path.join(INPUTS, 'synthetic', name), 'utf8');
+      expect(synthetic(snapshot(spec.species), spec), name).toBe(text);
+      expect(text.length).toBeLessThan(64 * 1024);
+      // A non-human set stays mostly its species' own proteins: ChEBI ids (digits) at most 12%.
+      if (spec.species !== 'human') {
+        const chebi = text.split('\n').filter((line) => /^\d+$/.test(line)).length;
+        expect(chebi / spec.size, name).toBeLessThanOrEqual(0.12);
+      }
+    }
+  });
+
+  it('change with the seed, and refuse a size the snapshot cannot give', () => {
+    const ids = snapshot('human');
+    const spec = { species: 'human', seed: 1, size: 20, columns: 0 };
+    expect(synthetic(ids, spec)).not.toBe(synthetic(ids, { ...spec, seed: 2 }));
+    expect(synthetic(ids, spec)).toBe(synthetic(ids, { ...spec }));
+    expect(() => synthetic(ids, { ...spec, size: ids.length + 1 })).toThrow(/a set of/);
+    expect(() => identifiersOf('#x\nA\nB\nA\n')).toThrow('the snapshot gives A twice');
+  });
+
+  it('are written so by the command line', () => {
+    const out = mkdtempSync(path.join(tmpdir(), 'generate-'));
+    try {
+      const name = 'human-s3-n12.txt';
+      const run = spawnSync(
+        process.execPath,
+        [
+          path.join(HERE, 'generate.ts'),
+          ...['--data', path.join(INPUTS, 'identifiers/human.txt'), '--species', 'human'],
+          ...['--seed', '3', '--size', '12', '--out', out],
+        ],
+        { encoding: 'utf8' }
+      );
+      expect(run.status).toBe(0);
+      expect(readFileSync(path.join(out, name), 'utf8')).toBe(
+        readFileSync(path.join(INPUTS, 'synthetic', name), 'utf8')
+      );
+      const usage = spawnSync(process.execPath, [path.join(HERE, 'generate.ts'), '--seed', 'x']);
+      expect(usage.status).toBe(3);
+    } finally {
+      rmSync(out, { recursive: true, force: true });
+    }
+  });
+
+  it('are each wrapped whole by the multipart bodies that name them', () => {
+    const forms = readdirSync(path.join(INPUTS, 'form'));
+    expect(forms.length).toBeGreaterThan(0);
+    for (const form of forms) {
+      const body = readFileSync(path.join(INPUTS, 'form', form), 'latin1');
+      const name = /filename="([^"]+)"/.exec(body)?.[1] ?? '';
+      const source = ['synthetic', 'import']
+        .map((dir) => path.join(INPUTS, dir, name))
+        .find((file) => existsSync(file));
+      expect(source, form).toBeDefined();
+      const part = body.slice(body.indexOf('\r\n\r\n') + 4, body.lastIndexOf('\r\n--'));
+      expect(part).toBe(readFileSync(source ?? '', 'latin1'));
+    }
+  });
+});

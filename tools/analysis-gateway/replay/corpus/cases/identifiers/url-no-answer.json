@@ -1,0 +1,17 @@
+{
+  "id": "url-no-answer",
+  "family": "identifiers",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/identifiers/url",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "{fixture}/never"
+  },
+  "expect": {
+    "status": 504,
+    "error": true
+  },
+  "exercises": ["error"]
+}

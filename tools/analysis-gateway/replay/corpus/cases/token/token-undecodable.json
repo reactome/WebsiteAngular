@@ -1,0 +1,13 @@
+{
+  "id": "token-undecodable",
+  "family": "token",
+  "submit": {
+    "method": "GET",
+    "path": "/AnalysisService/token/%21%21%21%21"
+  },
+  "expect": {
+    "status": 400,
+    "error": true
+  },
+  "exercises": ["error"]
+}

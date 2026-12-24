@@ -14,6 +14,9 @@
  *   may be the fixture server (`--fixture`, written `{fixture}`) and nothing
  *   else: any other address-like text in a path, header or body, encoded or
  *   not, refuses the case before any of its requests is sent (hostGuard).
+ * - A case's body is inline, a file of the corpus's inputs/, or one of the
+ *   site's analysis examples (`examples/<name>`); `{recent-token}` is filled
+ *   with a token dated a day before the run (recentToken).
  * - Each follow-up is judged against golden for the shape its own request asks
  *   (shapeOf: compare.ts's Shape), never one chosen by hand.
  * - `llp` is judged against each pathway's routes as T007's `dump` gives them
@@ -670,8 +673,33 @@ export function humanCookie(secret: string, now = Date.now()): string {
   return `ra_human=${signed}.${createHmac('sha256', secret).update(signed).digest('base64url')}`;
 }
 
+/**
+ * The site's analysis examples, which a case names as `bodyFile:
+ * "examples/<name>"`: read where the site serves them from, so the corpus
+ * holds no copy to drift (and no copy of the 2.6 MB tissue example).
+ */
+const EXAMPLES = path.join(
+  import.meta.dirname,
+  '../../../projects/pathway-browser/src/assets/data/analysis-examples'
+);
+
+/**
+ * `{recent-token}`: a token analysis-core could have made a day before the
+ * run (its name `yyyyMMddHHmmss_1`, local time, Base64, URL-encoded), which no
+ * service holds: Tokenizer.shouldBeAlive's "within 7 days" case, which a fixed
+ * date would leave after a week.
+ */
+export function recentToken(now = Date.now()): string {
+  const day = new Date(now - 86_400_000);
+  const two = (n: number) => String(n).padStart(2, '0');
+  const name =
+    `${day.getFullYear()}${two(day.getMonth() + 1)}${two(day.getDate())}` +
+    `${two(day.getHours())}${two(day.getMinutes())}${two(day.getSeconds())}`;
+  return encodeURIComponent(Buffer.from(`${name}_1`).toString('base64'));
+}
+
 /** What one run needs to send a case. */
-interface Context {
+export interface Context {
   corpus: string;
   timeout: number;
   fixture: string | undefined;
@@ -683,8 +711,9 @@ interface Context {
  * anything in it names a host but the fixture server. Every request of a
  * case is made so before any is sent.
  */
-function vetted(request: CaseRequest, context: Context): Outgoing {
+export function vetted(request: CaseRequest, context: Context): Outgoing {
   const fill = (text: string) => {
+    text = text.replaceAll('{recent-token}', () => recentToken());
     if (!text.includes('{fixture}')) return text;
     if (!context.fixture) throw new Failure('the case names {fixture}, and no --fixture was given');
     return text.replaceAll('{fixture}', context.fixture);
@@ -693,9 +722,10 @@ function vetted(request: CaseRequest, context: Context): Outgoing {
   if (request.bodyFile !== undefined) {
     let inputs: string;
     let file: string;
+    const example = /^examples\/(.+)$/.exec(request.bodyFile)?.[1];
     try {
-      inputs = realpathSync(path.join(context.corpus, 'inputs'));
-      file = realpathSync(path.join(inputs, request.bodyFile));
+      inputs = realpathSync(example ? EXAMPLES : path.join(context.corpus, 'inputs'));
+      file = realpathSync(path.join(inputs, example ?? request.bodyFile));
     } catch (error) {
       throw new Failure(
         `bodyFile ${request.bodyFile} is not in the corpus inputs (${kindOf(error)})`

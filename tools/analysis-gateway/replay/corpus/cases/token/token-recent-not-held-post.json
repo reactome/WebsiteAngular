@@ -1,0 +1,17 @@
+{
+  "id": "token-recent-not-held-post",
+  "family": "token",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/token/{recent-token}/filter/pathways",
+    "headers": {
+      "content-type": "text/plain"
+    },
+    "body": "R-HSA-2514856,R-HSA-3656237,R-HSA-2514859"
+  },
+  "expect": {
+    "status": 410,
+    "error": true
+  },
+  "exercises": ["error"]
+}

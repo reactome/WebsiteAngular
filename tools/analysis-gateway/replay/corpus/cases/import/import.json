@@ -1,0 +1,36 @@
+{
+  "id": "import",
+  "family": "import",
+  "submit": {
+    "method": "POST",
+    "path": "/AnalysisService/import/",
+    "headers": {
+      "content-type": "application/json"
+    },
+    "bodyFile": "import/demo-stored.json"
+  },
+  "expect": {
+    "status": 200,
+    "contentType": "application/json;charset=UTF-8"
+  },
+  "followUps": [
+    {
+      "path": "/AnalysisService/token/{token}?pageSize=1&page=1",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/token/{token}/resources",
+      "expect": {
+        "status": 200
+      }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/result.json",
+      "expect": {
+        "status": 200
+      }
+    }
+  ]
+}
