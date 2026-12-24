@@ -104,7 +104,7 @@ another and against golden.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
     with one entry per route; the importable-only list left out; the R check with one row
     perturbed by 1e-11. (#1518, #1521)
-- [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
+- [x] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
       report (data-model.md, "Comparison report"). The report case signs a human pass with
@@ -127,7 +127,7 @@ another and against golden.
     Node's `llp` would be checked against its own input.
   - Seen failing against two local stub services: B's follow-up sent with A's token; a
     run that compared nothing exiting 0; a request to a host outside the run allowed; a
-    body written into the report.
+    body written into the report. (#1524)
 - [ ] T005a [US1] The Java image, parameterised by commit: `deploy/analysis/Dockerfile`
       builds analysis-service and analysis-core (and the `-SNAPSHOT` parent and graph-core
       they need) from source at commits given as build arguments, as spec 010 T036 plans,
@@ -177,9 +177,13 @@ another and against golden.
   - Seen failing: the derivation without the not-found count; the derivation counting
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
+  - Record one real found-mapping download (`entities/found/TOTAL`) for the site's demo
+    example, and check that the replay's n derivation (T005: distinct (resource, id)
+    main identifiers plus the not-found count) gives 82, golden's n for it. T005 could
+    not: no recording holds that download, and it made no live request.
 - [ ] T008 [server] [US1] Run the harness on beta.
-  - Today's Java against itself: exit 0, with tie order and `llp` reported as
-    information.
+  - Today's Java against itself, with `--llp information`: exit 0, with tie order and
+    `llp` reported as information.
   - Today's Java against golden: build and commit `corpus/golden/99.tsv` after the R
     check.
   - Record #1492's effect over the whole corpus in `research.md` R4: FDRs changed, and
