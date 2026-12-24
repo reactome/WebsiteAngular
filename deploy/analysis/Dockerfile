@@ -37,15 +37,14 @@ ARG ANALYSIS_SERVICE_COMMIT
 ENV MAVEN_ARGS="-B -q --no-snapshot-updates -Daether.connector.http.retryHandler.count=6 -Daether.connector.http.retryHandler.interval=10000"
 
 WORKDIR /src
-# Each repository at its commit, from GitHub's archive of it. The archive's
-# top folder is named <repository>-<commit>, the commit GitHub resolved: that,
-# not the argument, is what COMMITS records.
+# Each repository at its commit, from GitHub's archive of it. COMMITS records
+# the commit the archive holds, read from the archive itself (git writes it in
+# the tar header), not the argument: an argument that names a branch or a short
+# commit is recorded as the full commit GitHub served.
 RUN set -eu; \
     fetch() { \
       curl -fsSL --retry 3 "https://codeload.github.com/reactome/$1/tar.gz/$2" -o "$1.tar.gz"; \
-      top=$(tar -tzf "$1.tar.gz" | head -n 1); \
-      top=${top%%/*}; \
-      commit=${top#"$1"-}; \
+      commit=$(gzip -dc "$1.tar.gz" | git get-tar-commit-id); \
       printf '%s=%s\n' "$1" "$commit" >> COMMITS; \
       mkdir "$1"; \
       tar -xzf "$1.tar.gz" -C "$1" --strip-components=1; \
@@ -88,8 +87,9 @@ RUN for try in 1 2 3 4 5 6; do \
 # The WAR, unpacked as Tomcat would unpack it, less Aspose.Slides: only
 # diagram-exporter's PPTX path uses it, which the service never calls, and no
 # licence for it is loaded (spec 010 research R8). Its only snapshots must be
-# the three built above, each the very jar installed here (none resolved
-# from a repository: no remote copy is in the local repository).
+# the three built above, each the very jar installed here: byte for byte the
+# installed jar, and no timestamped copy beside it, which is what a snapshot
+# resolved from a repository leaves.
 RUN set -eu; \
     mkdir /webapp; \
     cd /webapp; \
@@ -101,6 +101,8 @@ RUN set -eu; \
     cmp WEB-INF/lib/graph-core-3.0.0-SNAPSHOT.jar $m2/graph/graph-core/3.0.0-SNAPSHOT/graph-core-3.0.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-core-3.6.0-SNAPSHOT.jar $m2/tools/analysis-core/3.6.0-SNAPSHOT/analysis-core-3.6.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-report-1.4.0-SNAPSHOT.jar $m2/tools/analysis-report/1.4.0-SNAPSHOT/analysis-report-1.4.0-SNAPSHOT.jar; \
+    ! find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT \
+      -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; \
     ! ls WEB-INF/lib | grep -i aspose
 
 FROM tomcat:9.0.113-jre11-temurin-noble

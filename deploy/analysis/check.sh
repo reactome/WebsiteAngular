@@ -2,9 +2,9 @@
 # Today's Java AnalysisService image (spec 040 T005a), checked: its labels
 # name, for each of the five repositories it is built from, the commit the
 # build actually fetched. The labels come from the build arguments; COMMITS in
-# the image comes from the archives GitHub served (each archive's top folder is
-# named for the commit it holds). A build argument a stage ignored, or one
-# never passed through to the labels, makes the two disagree.
+# the image comes from the archives GitHub served (the commit each archive's
+# tar header names). A build argument a stage ignored, or one never passed
+# through to the labels, makes the two disagree.
 #
 # With EXPECT_<ARGUMENT> set (EXPECT_ANALYSIS_CORE_COMMIT=<commit>, and the
 # others), the commit must also be that one: what the build was given.

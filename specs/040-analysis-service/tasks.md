@@ -150,7 +150,15 @@ another and against golden.
     those T002 records), its classes match what production deploys, compared as spec
     010 R1 compared them, and it answers as today's service does: the harness, run with
     beta's service as the other side, finds no difference between the two sides, and every
-    statistic is bit-equal. This is today's Java for research R9.
+    statistic is bit-equal. A case the harness errors on is not compared, so the run in
+    T005b's mode, exit 0 with every case compared, is recorded on T005b's pull request.
+    This is today's Java for research R9.
+  - The class comparison (#1529): analysis-service, analysis-core and analysis-report
+    byte-identical, the released jars identical; graph-core 172 classes byte-identical
+    and 203 equal by `javap`, the deployed jar having been built with JDK 17, and two
+    (`LazyFetchAspect`, `DatabaseObject`) differing only in the order the compiler wrote
+    an AspectJ accessor, a handler table and the weave time. Production's deployment is
+    compared when T002 records it.
   - Reworded on 24 Dec 2026 from "the harness against beta, exit 0". Run that way, the
     harness exits 2 for reasons that are not this image: the corpus's `expect` values are
     the fixed Java's (T020's 400s, the import cases' tokens, the fetch rules), and T005b's
@@ -172,8 +180,9 @@ another and against golden.
   - Order is judged on a resource with no rows (`token-wrong-input` with an unknown
     resource): with no p-values to order by, the hash-set tie order is not judged.
   - A mode for comparing two unfixed Javas, in which the corpus's `expect` values are
-    reported, not judged (the sides are still compared), so T005a's criterion can be run
-    as exit 0.
+    reported, not judged (the sides are still compared).
+  - Done when T005a's image, with beta's service as the other side, exits 0 in that mode
+    with every case compared (none in error), recorded on this task's pull request.
 
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in

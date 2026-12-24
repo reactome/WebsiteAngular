@@ -1155,3 +1155,34 @@ esac
     expect(copies()).toEqual([]);
   });
 });
+
+// Today's Java AnalysisService image (spec 040 T005a) is built in a workflow of
+// its own: its build downloads from a repository that cuts downloads short, and
+// a failure in Tests would keep a passing commit from its images.
+describe('analysis-java-image.yml', () => {
+  const on = mappingOf(workflow('analysis-java-image.yml')['on']);
+  const pushed = mappingOf(on['push']);
+  const paths = listOf(pushed['paths']).map(textOf);
+  const dockerfile = readFileSync('deploy/analysis/Dockerfile', 'utf8');
+  const covered = (file: string) =>
+    paths.some((glob) =>
+      glob.endsWith('/**') ? file.startsWith(glob.slice(0, -2)) : file === glob
+    );
+
+  it('is no job of Tests', () => {
+    expect(readFileSync(path.join(DIR, 'tests.yml'), 'utf8')).not.toMatch(/deploy\/analysis\//);
+  });
+
+  it('runs when anything the image is built from changes, pushed or proposed', () => {
+    const copied = [...dockerfile.matchAll(/^COPY (?!--from)(\S+)/gm)].map(([, from = '']) => from);
+    expect(copied.length).toBeGreaterThan(0);
+    for (const file of ['deploy/analysis/Dockerfile', ...copied])
+      expect(covered(file), file).toBe(true);
+    expect(listOf(mappingOf(on['pull_request'])['paths']).map(textOf)).toEqual(paths);
+  });
+
+  it('is pushed on the branches Tests runs on', () => {
+    const tests = mappingOf(mappingOf(workflow('tests.yml')['on'])['push'])['branches'];
+    expect(pushed['branches']).toEqual(tests);
+  });
+});

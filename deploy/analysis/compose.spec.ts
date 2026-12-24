@@ -31,6 +31,7 @@ interface Service {
   profiles?: string[];
   image?: string;
   restart?: string;
+  user?: string;
   network_mode?: string;
   ports?: { host_ip?: string; published?: string; target?: number }[];
   environment?: Record<string, string | null>;
@@ -220,6 +221,14 @@ describe('today’s Java AnalysisService in compose', () => {
     expect(service.build?.dockerfile).toBe('deploy/analysis/Dockerfile');
     expect(service.image).toBeUndefined();
     expect(service.restart ?? 'no').toBe('no');
+  });
+
+  // Never root (spec 010 T036): the image's own user is nobody, and the user
+  // compose gives it (the host's, for the files it shares) is not root either.
+  it('never runs as root', () => {
+    const runtime = dockerfile.split(/^FROM /m)[2] ?? '';
+    expect([...runtime.matchAll(/^USER (\S+)/gm)].map(([, user]) => user).at(-1)).toBe('nobody');
+    expect(service.user === undefined || !/^(0|root)(:|$)/.test(service.user)).toBe(true);
   });
 
   it('passes each commit it is given to the build, and the Dockerfile’s default otherwise', () => {
