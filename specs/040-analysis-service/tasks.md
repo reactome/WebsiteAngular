@@ -148,12 +148,33 @@ another and against golden.
       Tomcat, as it needs, with the JVM settings given as arguments.
   - Built at today's commits (analysis-core `74e3ffe`, analysis-service `9b147e1`, or
     those T002 records), its classes match what production deploys, compared as spec
-    010 R1 compared them, and it answers as today's service does (the harness against
-    beta, exit 0). This is today's Java for research R9.
+    010 R1 compared them, and it answers as today's service does: the harness, run with
+    beta's service as the other side, finds no difference between the two sides, and every
+    statistic is bit-equal. This is today's Java for research R9.
+  - Reworded on 24 Dec 2026 from "the harness against beta, exit 0". Run that way, the
+    harness exits 2 for reasons that are not this image: the corpus's `expect` values are
+    the fixed Java's (T020's 400s, the import cases' tokens, the fetch rules), and T005b's
+    harness faults. Both sides fail those cases alike.
   - This is spec 010 T036/T037's image. Those tasks are ticked only if this pull request
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels).
+- [ ] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
+      case in the replay's specs seen failing first:
+  - Spring's error `timestamp` is compared: `empty-submission` and `mapping-empty` differ
+    only there. It is normalised, as other volatile fields are.
+  - rows.tsv refuses an interactor case's rows ("k (3) is more than n (1)") and so ends
+    the whole run with exit 2. Until T007 checks n with interactors on, such rows are "not
+    judged until T007", as importable-only answers are.
+  - The `downloads` case errors with "a found mapping download without its Found
+    identifier and Resource columns": the column check is matched to the download's real
+    header.
+  - Order is judged on a resource with no rows (`token-wrong-input` with an unknown
+    resource): with no p-values to order by, the hash-set tie order is not judged.
+  - A mode for comparing two unfixed Javas, in which the corpus's `expect` values are
+    reported, not judged (the sides are still compared), so T005a's criterion can be run
+    as exit 0.
+
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in
       Release 99) and a yeast, drawn from the release's
@@ -777,6 +798,12 @@ decision with its date and reasons.
       reactome/fireworks-exporter are archived. Every deployment then sends report
       requests to pdf-export (T044, T050b); the two libraries' other users,
       content-service and event-pdf, are replaced by content-node and pdf-export.
+  - The code removal was done early, on the owner's decision of 24 Dec 2026 that the
+    analysis service makes no more reports: reactome/analysis-service #27 removed the
+    report, its library and the Fireworks layouts setting from main. A WAR built from
+    main is therefore deployed only where report requests already go to pdf-export. The
+    archiving waits as written; T005a's image still builds today's commit, report
+    included.
 
 ## Phase 7: Polish and cross-cutting
 
