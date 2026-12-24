@@ -23,7 +23,8 @@
 - **IDs with a letter** (T002a, T005a, T018a, T050a, T050b and the like) were added
   after the first review, to keep the other IDs, which the contracts cite, stable.
   T051a, T051b and T051c were added on 23 Dec 2026, when the owner decided
-  biomodels-mapper calls the service over HTTP.
+  biomodels-mapper calls the service over HTTP; T051d on 24 Dec 2026, by the periodic
+  review of that day.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -93,7 +94,7 @@ another and against golden.
   - Seen failing, each with its rule removed: a pathway dropped; a count +1; a ratio one
     ulp off; a p-value × (1 + 1e-9); an FDR across 0.05; a tie group with another member;
     `llp` against the rule; a CSV row missing; a status changed; a content type changed.
-    (#1516)
+    (#1516, #1521)
 - [x] T004 [P] [US1] Golden statistics: `tools/analysis-gateway/replay/golden.ts` and
       `golden.spec.ts`, using 80-digit fixed-point `BigInt` (research R3). BH over one
       entry per pathway, for all three of analysis-core's lists: per resource, combined,
@@ -102,7 +103,7 @@ another and against golden.
   - Known values: n = 10, k = 10, p = 0.00869 gives 2.456e-21, where Colt gives 2^-53.
   - Seen failing: the sum started at k + 1 (an off-by-one); BH with integer division; BH
     with one entry per route; the importable-only list left out; the R check with one row
-    perturbed by 1e-11. (#1518)
+    perturbed by 1e-11. (#1518, #1521)
 - [ ] T005 [US1] The replay: `tools/analysis-gateway/replay/replay.ts`,
       `fixture-server.ts` and their specs. Two base URLs, each side's follow-ups with its
       own token, over `node:http` (as `tools/java-parity/parity.ts`), `--redact`, and the
@@ -111,11 +112,16 @@ another and against golden.
       writes `rows.tsv` (`case`, `stId`, `resource`, `n`, `p_hex`, `k`) per research R3
       into `--out`, checked against T007's `dump`: `golden.ts --from` reads it (T004).
   - Each follow-up's answer is judged against golden for its shape (research R2, "Golden
-    and follow-ups"; compare.ts's `Shape`): a subset answer (a page, a `pValue` filter,
-    one `resource`) only on the rows it holds, a full answer on every golden row of its
-    case, and an `importableOnly` answer's `TOTAL` against `TOTAL-importable`.
-  - Differences come first (exit 1); "nothing compared" (exit 2) means both sides held
-    nothing (research R2).
+    and follow-ups"; compare.ts's `Shape`), taken from the case's request parameters,
+    never chosen by hand: a subset answer (a page, one `resource`) only on the rows it
+    holds, a full answer on every golden row of its case, a `pValue` filter by its
+    presence and bound rules, and an `importableOnly` answer's `TOTAL` against
+    `TOTAL-importable`. Page membership is judged between the two services (the pathway
+    set, by exactFields), not against golden. A spec shows a full follow-up is never
+    marked subset.
+  - The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;
+    otherwise nothing compared exits 2; otherwise 0 ("nothing compared": both sides held
+    nothing; research R2).
   - `llp` is judged against each pathway's routes as T007's `dump` gives them, from
     `analysis.bin` through analysis-core. Taken from the Node service's own data file,
     Node's `llp` would be checked against its own input.
@@ -622,11 +628,6 @@ decision with its date and reasons.
       today's Java ready to come back. Rehearsed on dev with the release candidate first:
       a switch and a rollback, each followed by the smoke tests and one analysis. Record
       the rehearsal (counts and verdicts only) in `decision.md`.
-  - When every deployment sends report requests to pdf-export, the Java PDF report code
-    is removed from reactome/analysis-service, and reactome/analysis-report and
-    reactome/fireworks-exporter are archived. Both are used only by that report: their
-    other users, content-service and event-pdf, are retired or replaced. The archiving
-    waits until Release100 is out and no deployment runs the old report.
 - [ ] T051 [user] [US4] After Release100 is live: retire or keep the losing
       implementation as decided. For Node, analysis-service is archived when the fallback
       is no longer wanted; analysis-core stays while the builder uses it, and while
@@ -682,6 +683,12 @@ decision with its date and reasons.
     `research.md` R8.
   - Seen failing: the comparison with one model's FDR changed by hand, and with one row
     dropped.
+- [ ] T051d [user] [US4] After Release100, once no deployment runs the Java report,
+      content-service's or event-pdf's use of them: the Java PDF report code is removed
+      from reactome/analysis-service, and reactome/analysis-report and
+      reactome/fireworks-exporter are archived. Every deployment then sends report
+      requests to pdf-export (T044, T050b); the two libraries' other users,
+      content-service and event-pdf, are replaced by content-node and pdf-export.
 
 ## Phase 7: Polish and cross-cutting
 
@@ -731,7 +738,8 @@ decision with its date and reasons.
   its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
   Release100.
 - **After Release100.** T051a after T050b; T051b after T051a; T051c after T051b, at
-  Release101's dry run, with T021's build kept to re-run for its comparison.
+  Release101's dry run, with T021's build kept to re-run for its comparison. T051d after
+  T050b, once no deployment runs the Java report.
 - **Polish.** T052 with T009. T053 after T050. T054 after T049 and T021.
 
 ## Parallel opportunities

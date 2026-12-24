@@ -67,7 +67,8 @@ There are four pieces, in order.
 - The replay harness for both services, end to end.
 - JUnit in analysis-core and analysis-service. These are analysis-core's first real
   tests.
-- Mutants for "seen failing": each defect reintroduced, each comparison rule removed.
+- Mutants for "seen failing": defects (a)–(d) and the tail reintroduced, each comparison
+  rule removed; (e) by T014's test and the bench.
 
 **Target Platform**: Linux containers in this repository's compose, behind nginx and the
 analysis gateway. Beta's candidate slot first; Release100's servers after the decision.

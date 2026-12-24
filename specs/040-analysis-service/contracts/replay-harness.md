@@ -20,11 +20,13 @@ node tools/analysis-gateway/replay/replay.ts \
   "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
   `p_hex` and `k`, derived from the answers as research R3 says and checked against the
   exporter's `dump` (T007). It is what `golden.ts --from` reads.
-- The exit codes: 0 pass; 1 differences; 2 errors, or nothing compared; 3 usage.
+- The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;
+  otherwise nothing compared exits 2; otherwise 0; 3 usage.
 
 ```text
 node tools/analysis-gateway/replay/compare.ts A.json|A.csv B.json|B.csv|golden.tsv \
-  [--case ID] [--tolerance 1e-10] [--resource TOTAL] [--subset] [--importable-only]
+  [--case ID] [--tolerance 1e-10] [--resource TOTAL] [--subset] [--importable-only] \
+  [--p-value X]
 ```
 
 This compares one pair of saved answers by the same rules. It is used by the unit specs
@@ -33,13 +35,19 @@ and for one-off checks.
 - A JSON answer may be gzipped (`result.json.gz`). A CSV is compared with a CSV or with
   golden; `--resource` names the resource it was downloaded for.
 - **Golden and follow-ups** (research R2): golden is keyed by case, so a follow-up's
-  answer is judged for its shape. A subset answer (a page, a `pValue` filter, one
-  `resource`) is judged only on the rows it holds, and golden's other rows are not
-  reported; a full answer reports every golden row it lacks. An `importableOnly`
-  follow-up's `TOTAL` is judged against golden's `TOTAL-importable` list. Against golden,
-  `--subset` and `--importable-only` say which; between two answers they are usage.
-- The exit codes are the replay's: differences first. A flag that takes a value given
-  none is usage (3), and the golden line names the tolerance used.
+  answer is judged for its shape, taken from the case's request parameters and never
+  chosen by hand.
+  - A subset answer (a page, one `resource`; `--subset`) is judged only on the rows it
+    holds; a full answer reports every golden row it lacks. Page membership is judged
+    between the two services (the pathway set, by exactFields), not against golden.
+  - A `pValue=X` filter (`--p-value X`): every golden row below X·(1 − tolerance)
+    present, every answer row at most X·(1 + tolerance).
+  - `importableOnly` (`--importable-only`): the answer's `TOTAL` against golden's
+    `TOTAL-importable`. An answer or `--resource` naming `TOTAL-importable` is refused.
+  - Between two answers, these flags are usage.
+- The exit codes are the replay's. Usage (3) is also an unknown flag, a flag given twice
+  or given no value, and a tolerance looser than 1e-10; the golden line names the
+  tolerance used.
 
 ```text
 node tools/analysis-gateway/replay/golden.ts --from ROWS.tsv \
