@@ -357,6 +357,18 @@ describe('publish-images.yml', () => {
       expect(mappingOf(build['env'])['SHA']).toBe('${{ github.event.workflow_run.head_sha }}');
     });
 
+    // Belt and braces for tagsWritten, which reads only `-t`/`--tag`/`docker
+    // push`: no other job's scripts name `main` at all, so a tag written some
+    // other way (an `aws ecr-public put-image --image-tag main`, say) still fails.
+    it('names `main` in no job but the one that moves it', () => {
+      for (const [name, node] of Object.entries(jobs)) {
+        if (name === 'main-tag') continue;
+        for (const step of listOf(mappingOf(node)['steps']).map(mappingOf)) {
+          expect(code(textOf(step['run'] ?? '')), name).not.toMatch(/\bmain\b/);
+        }
+      }
+    });
+
     it('names no `latest` tag anywhere', () => {
       // The runner image, ubuntu-latest, is not an image tag.
       expect(code(text)).not.toMatch(/(?<!ubuntu-)latest/);
