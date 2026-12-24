@@ -7,7 +7,7 @@
 // one answer (spec 011).
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { PATH_KINDS, RECORD, declaredQuery, standardForm } from './parameters.ts';
+import { PATH_KINDS, RECORD, declaredQuery, javaPathOf, standardForm } from './parameters.ts';
 
 const { endpoints } = await import('./registry.ts');
 // The GETs: an endpoint with no method (Endpoint's only method is 'post').
@@ -17,6 +17,16 @@ const OPENAPI = JSON.parse(
 ) as { paths: Record<string, { get?: unknown } | undefined> };
 const variables = (path: string) => [...path.matchAll(/\{([^}]+)\}/g)].map((m) => m[1]);
 const shape = (path: string) => path.replace(/\{[^}]+\}/g, '{}');
+
+/**
+ * The routes node names otherwise than Java (renamed when Fireworks was
+ * retired, 24 Dec 2026), each with Java's path: none has a variable, so the
+ * parity harness can ask Java there (javaPathOf).
+ */
+const RENAMED_FROM: Record<string, string> = {
+  '/ContentService/search/overview/flag': '/search/fireworks/flag',
+  '/ContentService/search/overview': '/search/fireworks',
+};
 
 describe('the record', () => {
   it('has one entry for each GET endpoint node answers, and no other, in the order Express routes them', () => {
@@ -34,15 +44,29 @@ describe('the record', () => {
       }
       expect([path, OPENAPI.paths[entry.java]?.get !== undefined]).toEqual([path, true]);
       // The attribute forms answer for Java's /query/{id}/{attributeName};
-      // a route node names otherwise, for Java's at its javaPath.
-      const javaPath = endpoints.find((e) => e.path === path)?.javaPath ?? path;
+      // the overview's search, for Java's at its old name.
       if (!entry.attributeOf)
         expect([path, shape(entry.java)]).toEqual([
           path,
-          shape(javaPath.replace('/ContentService', '')),
+          shape(RENAMED_FROM[path] ?? path.replace('/ContentService', '')),
         ]);
       expect([path, entry.query]).toEqual([path, undefined]);
     }
+  });
+
+  it('has the parity harness ask Java for a renamed route at its old path, and every other at its own', () => {
+    for (const [path, java] of Object.entries(RENAMED_FROM)) {
+      expect([path, variables(path)]).toEqual([path, []]);
+      expect(javaPathOf(`${path}?query=KNTC1`)).toBe(`/ContentService${java}?query=KNTC1`);
+      expect(javaPathOf(path)).toBe(`/ContentService${java}`);
+    }
+    for (const url of [
+      '/ContentService/search/query?query=TP53',
+      '/ContentService/data/query/R-HSA-109581',
+      '/ContentService/search/overview/',
+      '/ContentService/data/query/{id}',
+    ])
+      expect(javaPathOf(url)).toBe(url);
   });
 
   it('gives each path variable a kind it knows, and no other', () => {

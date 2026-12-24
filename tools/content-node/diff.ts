@@ -17,6 +17,7 @@
  */
 import type { Endpoint } from './endpoint.ts';
 import { endpointFor, endpoints } from './registry.ts';
+import { javaPathOf } from './parameters.ts';
 
 const JAVA = process.env['JAVA_CONTENT_SERVICE'] || 'http://localhost:8080';
 const NODE = process.env['NODE_CONTENT_SERVICE'] || 'http://127.0.0.1:4400';
@@ -54,8 +55,7 @@ async function fetchBoth(path: string) {
       body: await response.text(),
     };
   };
-  const javaAt = endpoint?.javaPath ? path.replace(endpoint.path, endpoint.javaPath) : path;
-  const [java, node] = await Promise.all([get(JAVA, javaAt), get(NODE)]);
+  const [java, node] = await Promise.all([get(JAVA, javaPathOf(path)), get(NODE)]);
   return { java, node };
 }
 

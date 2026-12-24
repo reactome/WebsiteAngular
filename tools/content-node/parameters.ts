@@ -724,6 +724,20 @@ export const RECORD: Record<string, RecordEntry> = {
   },
 };
 
+/**
+ * Where Java answers a request: at the path of the operation the record names,
+ * for a route without variables that node names otherwise (the species
+ * overview's search, /search/overview, which Java answers at
+ * /search/fireworks); anywhere else at the same path. The parity harness asks
+ * Java there.
+ */
+export function javaPathOf(url: string): string {
+  const at = url.indexOf('?');
+  const [path, query] = at === -1 ? [url, ''] : [url.slice(0, at), url.slice(at)];
+  const java = RECORD[path]?.java;
+  return java && !path.includes('{') ? `/ContentService${java}${query}` : url;
+}
+
 /** The query parameters an endpoint declares: Java's, or the record's own. */
 export function declaredQuery(endpoint: string): Parameter[] {
   const entry = RECORD[endpoint];

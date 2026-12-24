@@ -4,8 +4,11 @@
 // table held to the service's registry, and the committed file current.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { DOCUMENTATION, type JavaDocumentation } from './snapshot-java-documentation.ts';
 import {
   DESCRIPTION,
+  RENAMED,
+  RETIRED,
   componentName,
   components,
   contractRoutes,
@@ -145,17 +148,31 @@ describe('the API description', { timeout: 60_000 }, () => {
   it('lists none of the retired Fireworks paths, and the overview search at its own name', () => {
     // Retired 24 Dec 2026: Java documents /exporter/fireworks/ and
     // /search/fireworks*, which the service no longer answers.
-    const { paths } = generate();
-    expect(Object.keys(paths).filter((path) => /fireworks/i.test(path))).toEqual([]);
-    const search = paths['/ContentService/search/overview']?.['get'];
-    const flag = paths['/ContentService/search/overview/flag']?.['get'];
-    expect(JSON.stringify([search?.['operationId'], search?.['summary']])).not.toMatch(
-      /fireworks/i
-    );
-    expect(JSON.stringify([flag?.['operationId'], flag?.['summary']])).not.toMatch(/fireworks/i);
+    const document = generate();
+    // No path, operation id, summary or description names it: only the wire
+    // names fixed outside the service, Solr's field and Java's enum value.
+    const text = JSON.stringify(document).replace(/"(fireworksSpecies|FIREWORKS_SPECIES)"/g, '');
+    expect(text.match(/.{0,60}fireworks.{0,60}/gi) ?? []).toEqual([]);
+    const search = document.paths['/ContentService/search/overview']?.['get'];
     // Java's parameters still describe it.
     const names = (search?.['parameters'] ?? []) as { name: string }[];
     expect(names.map((p) => p.name)).toContain('species');
+  });
+
+  it('retires only what Java documents and the service no longer serves, and renames only what it serves', () => {
+    const java = JSON.parse(readFileSync(DOCUMENTATION, 'utf8')) as JavaDocumentation;
+    const documented = Object.entries(java.paths).flatMap(([where, methods]) =>
+      Object.keys(methods).map((method) => `${method.toUpperCase()} /ContentService${where}`)
+    );
+    const served = servedRoutes();
+    for (const route of RETIRED)
+      expect([route, documented.includes(route), served.includes(route)]).toEqual([
+        route,
+        true,
+        false,
+      ]);
+    for (const route of Object.keys(RENAMED))
+      expect([route, served.includes(route)]).toEqual([route, true]);
   });
 
   it('is the committed file: regenerate it with `node tools/contract/generate.ts`', () => {

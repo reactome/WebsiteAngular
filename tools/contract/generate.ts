@@ -356,13 +356,13 @@ const NODE_RESPONSES: Record<string, Record<string, Schema>> = {
  * out: Fireworks, the old species overview (decided 24 Dec 2026). Its image
  * is gone, and its search is at /search/overview* (RENAMED).
  */
-const RETIRED = new Set(['GET /ContentService/exporter/fireworks/{species}.{ext}']);
+export const RETIRED = new Set(['GET /ContentService/exporter/fireworks/{species}.{ext}']);
 
 /**
  * The routes answering a Java operation under another name, with what of
  * Java's documentation named the old one: Java's parameters and notes stay.
  */
-const RENAMED: Record<string, Pick<DocumentedOperation, 'operationId' | 'summary'>> = {
+export const RENAMED: Record<string, Pick<DocumentedOperation, 'operationId' | 'summary'>> = {
   'GET /ContentService/search/overview': {
     operationId: 'getSpeciesOverviewResult',
     summary: 'Performs a Solr query (species overview scoped) for a given QueryObject',

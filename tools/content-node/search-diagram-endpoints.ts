@@ -492,7 +492,6 @@ export const searchDiagramEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/search/overview/flag',
-    javaPath: '/ContentService/search/fireworks/flag',
     // SearchController.fireworksFlagging, at Java's /search/fireworks/flag,
     // which the Pathway Browser asks to flag a term across the whole species
     // overview.
@@ -541,7 +540,6 @@ export const searchDiagramEndpoints: Endpoint[] = [
   },
   {
     path: '/ContentService/search/overview',
-    javaPath: '/ContentService/search/fireworks',
     // A deleted entry's reason, which Java never writes (search-core.ts).
     differs: [DELETED_REASON_DIFFERS],
     // SearchController.getFireworksResult, at Java's /search/fireworks: the
