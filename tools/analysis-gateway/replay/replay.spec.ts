@@ -2,14 +2,20 @@
 //
 // The replay (spec 040 T005) against two stub AnalysisServices on loopback,
 // started here, never a real service. Each stub answers the recorded demo
-// answers of fixtures/ (compare.spec.ts) under a token of its own, and
-// refuses any other token, as the services do.
+// answers of fixtures/ (compare.spec.ts) under a token of its own, refuses
+// any other token, as the services do, and honours pageSize, page and
+// resource.
 //
-// Seen failing (T005), each by mutating replay.ts from a saved copy:
-// - B's follow-up sent with A's token ("each side's follow-ups carry its own token");
+// Seen failing, each by mutating replay.ts from a saved copy (T005, and the
+// review of #1524):
+// - B's follow-up sent with A's token ("sends each side's follow-ups with its own token");
 // - a run that compared nothing exiting 0 ("exits 2 when the two sides held nothing");
-// - a request to a host outside the run allowed ("refuses a case naming a host ...");
-// - a body written into the report ("writes no answer body into the report").
+// - a request to a host outside the run allowed ("refuses a case naming a host ...",
+//   "namesOtherHost");
+// - a body written into the report ("writes no answer text into the report");
+// - each shape applied wrongly ("judges each follow-up for its own shape");
+// - the timeout a no-op ("gives up on a side that does not finish answering");
+// - one side's failed submission an error ("judges a submission one side fails").
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -18,13 +24,15 @@ import path from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { humanPass } from '../human-pass.ts';
-import { decompressed, type Json, statisticsOf } from './compare.ts';
+import { decompressed, isObject, type Json, relative, statisticsOf } from './compare.ts';
 import { startFixtureServer, type FixtureServer } from './fixture-server.ts';
-import { golden, parseHexDouble, readRows } from './golden.ts';
+import { golden, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
 import {
   type CaseReport,
   exitOf,
   hexDouble,
+  mainIdentifiers,
+  namesOtherHost,
   readCase,
   readRoutes,
   redacted,
@@ -33,6 +41,7 @@ import {
   reportMarkdown,
   rowsOf,
   rowsTsv,
+  safeText,
   shapeOf,
 } from './replay.ts';
 
@@ -46,14 +55,17 @@ const RECORDED = 'MjAwMDAxMDEwMDAwMDBfMA%3D%3D';
 const tokenOfSide = (n: number) =>
   encodeURIComponent(Buffer.from(`20000101000000_${n}`).toString('base64'));
 const SECRET = 'replay-test-secret';
+const MARKER = 'MARKER-from-the-body-7f3a';
 
 interface Pathway {
   stId: string;
   name: string;
-  llp: boolean;
-  entities: { found: number };
+  llp: Json;
+  entities: { [key: string]: Json };
+  [key: string]: Json;
 }
 interface Projection {
+  summary: { [key: string]: Json };
   pathways: Pathway[];
 }
 const isProjection = (value: unknown): value is Projection =>
@@ -61,6 +73,29 @@ const isProjection = (value: unknown): value is Projection =>
   value !== null &&
   'pathways' in value &&
   Array.isArray(value.pathways);
+
+/** The demo's stored result, as JSON objects. */
+interface StoredPathway {
+  stId: string;
+  data: { entities: { mapsTo: { resource: string; id: string }[] }[]; statistics: Json[] };
+}
+const storedPathways = (): StoredPathway[] => {
+  const value = stored();
+  const pathways = isObject(value) ? value['pathways'] : undefined;
+  if (!Array.isArray(pathways)) throw new Error('no stored pathways');
+  return pathways as unknown as StoredPathway[];
+};
+
+/** A found mapping download for `resource` made from the stored result's entities (TOTAL: all). */
+function mappingOf(resource: string): string {
+  const rows = new Set<string>();
+  for (const { data } of storedPathways())
+    for (const entity of data.entities)
+      for (const main of entity.mapsTo)
+        if (resource === 'TOTAL' || main.resource === resource)
+          rows.add(`${main.id},${main.id},${main.resource}`);
+  return ['Submitted identifier,Found identifier,Resource', ...rows].join('\n') + '\n';
+}
 
 /** A stub service: its origin, every request it was sent, and how to stop it. */
 interface Stub {
@@ -78,6 +113,10 @@ interface StubOptions {
   empty?: boolean;
   /** What /AnalysisService/database/version answers. */
   version?: string;
+  /** The submission's status: other than 200, an error envelope with no token. */
+  submitStatus?: number;
+  /** The found mapping download, in place of mappingOf's. */
+  mapping?: string;
 }
 
 /** The body at `url`, fetched as a service's URL operation fetches it. */
@@ -100,32 +139,73 @@ async function stubService({
   tweak,
   empty = false,
   version = '99',
+  submitStatus = 200,
+  mapping,
 }: StubOptions): Promise<Stub> {
   const token = tokenOfSide(side);
-  const answer = () => {
+  /** The token's answer, paged and for one resource as asked. */
+  const answer = (query: URLSearchParams) => {
     const parsed: unknown = JSON.parse(projectionText.replaceAll(RECORDED, token));
     if (!isProjection(parsed)) throw new Error('no projection');
     tweak?.(parsed);
+    const resource = query.get('resource');
+    if (resource && resource !== 'TOTAL') {
+      const statistics = new Map(
+        storedPathways().map((p) => [
+          p.stId,
+          p.data.statistics.find((row) => isObject(row) && row['resource'] === resource),
+        ])
+      );
+      parsed.pathways = parsed.pathways.flatMap((pathway) => {
+        const row = statistics.get(pathway.stId);
+        if (!isObject(row)) return [];
+        const { entitiesCount, entitiesFound, entitiesRatio, entitiesPValue, entitiesFDR } = row;
+        pathway.entities = {
+          resource,
+          total: entitiesCount ?? null,
+          found: entitiesFound ?? null,
+          ratio: entitiesRatio ?? null,
+          pValue: entitiesPValue ?? null,
+          fdr: entitiesFDR ?? null,
+          exp: [],
+        };
+        return [pathway];
+      });
+    }
+    const size = query.get('pageSize');
+    if (size !== null) {
+      const page = Number(query.get('page') ?? '1');
+      parsed.pathways = parsed.pathways.slice((page - 1) * Number(size), page * Number(size));
+    }
     return JSON.stringify(parsed);
   };
   const json = (res: ServerResponse, status: number, body: string) =>
     res.writeHead(status, { 'Content-Type': 'application/json;charset=UTF-8' }).end(body);
-  const analysis = (res: ServerResponse) => json(res, 200, empty ? '{}' : answer());
+  const analysis = (res: ServerResponse, query = new URLSearchParams()) =>
+    json(res, 200, empty ? '{}' : answer(query));
   const requests: Stub['requests'] = [];
   const handle = async (req: IncomingMessage, res: ServerResponse, body: string) => {
     const url = req.url ?? '/';
+    const { pathname, searchParams } = new URL(url, 'http://stub.invalid');
     requests.push({ method: req.method ?? '', url, cookie: req.headers.cookie });
     if (url === '/health')
       return json(res, 200, '{"ok":true,"upstream":"http://upstream.invalid:1","queueLength":4}');
     if (url === '/AnalysisService/database/version')
       return res.writeHead(200, { 'Content-Type': 'text/plain;charset=UTF-8' }).end(version);
+    if (url === '/AnalysisService/hang') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.write('{');
+      return; // the rest never comes
+    }
     if (req.method === 'POST' && url.startsWith('/AnalysisService/identifiers/url')) {
       const fetched = await fetchText(body.trim()).catch(() => ({ status: 0, body: '' }));
       return fetched.status === 200 ? analysis(res) : json(res, 400, '{"code":400}');
     }
     if (req.method === 'POST' && url.startsWith('/AnalysisService/identifiers/'))
-      return analysis(res);
-    const match = /^\/AnalysisService\/(token|download|report)\/([^/?]+)(.*)$/.exec(url);
+      return submitStatus === 200
+        ? analysis(res, searchParams)
+        : json(res, submitStatus, `{"code":${submitStatus},"reason":"failed"}`);
+    const match = /^\/AnalysisService\/(token|download|report)\/([^/?]+)(.*)$/.exec(pathname);
     if (!match) return json(res, 404, '{"code":404}');
     const [, operation, given, rest = ''] = match;
     if (given !== token)
@@ -134,7 +214,7 @@ async function stubService({
         404,
         `{"code":404,"reason":"Not Found","messages":["token ${given} unknown"]}`
       );
-    if (operation === 'token') return analysis(res);
+    if (operation === 'token') return analysis(res, searchParams);
     if (operation === 'report') {
       if (humanPass(req.headers.cookie, SECRET) !== 'valid')
         return res.writeHead(403, { 'Content-Type': 'text/html' }).end('<p>human check</p>');
@@ -148,6 +228,11 @@ async function stubService({
         .writeHead(200, { 'Content-Type': 'application/x-gzip;charset=UTF-8' })
         .end(gzipSync(text));
     }
+    const found = /^\/entities\/found\/([^/]+)\//.exec(rest)?.[1];
+    if (found)
+      return res
+        .writeHead(200, { 'Content-Type': 'text/csv;charset=UTF-8' })
+        .end(mapping ?? mappingOf(found));
     if (rest.startsWith('/pathways/TOTAL/'))
       return res.writeHead(200, { 'Content-Type': 'text/csv;charset=UTF-8' }).end(csv);
     return json(res, 404, '{"code":404}');
@@ -207,6 +292,8 @@ function corpus(cases: Record<string, unknown>[]): string {
 }
 
 const JSON_TYPE = 'application/json;charset=UTF-8';
+const FULL = '/AnalysisService/token/{token}';
+const PAGE = '/AnalysisService/token/{token}?pageSize=5&page=1';
 /** The demo submission with a follow-up for each kind of answer. */
 const demoCase = (extra: Record<string, unknown> = {}) => ({
   id: 'demo',
@@ -214,10 +301,13 @@ const demoCase = (extra: Record<string, unknown> = {}) => ({
   submit: { method: 'POST', path: '/AnalysisService/identifiers/projection', bodyFile: 'demo.txt' },
   expect: { status: 200, contentType: JSON_TYPE },
   followUps: [
-    { path: '/AnalysisService/token/{token}' },
-    { path: '/AnalysisService/token/{token}?pageSize=5&page=1' },
+    { path: FULL },
+    { path: PAGE },
+    { path: '/AnalysisService/token/{token}?resource=UNIPROT' },
     { path: '/AnalysisService/download/{token}/result.json.gz' },
     { path: '/AnalysisService/download/{token}/pathways/TOTAL/result.csv' },
+    { path: '/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv' },
+    { path: '/AnalysisService/download/{token}/entities/found/UNIPROT/mapping.csv' },
   ],
   ...extra,
 });
@@ -264,8 +354,8 @@ describe('the replay against two stubs', () => {
       stub.requests
         .map((r) => /^\/AnalysisService\/(?:token|download)\/([^/?]+)/.exec(r.url)?.[1])
         .filter((t) => t !== undefined);
-    expect(used(a)).toEqual(Array(4).fill(tokenOfSide(1)));
-    expect(used(b)).toEqual(Array(4).fill(tokenOfSide(2)));
+    expect(used(a)).toEqual(Array(7).fill(tokenOfSide(1)));
+    expect(used(b)).toEqual(Array(7).fill(tokenOfSide(2)));
     expect(report.exit).toBe(0);
   });
 
@@ -276,6 +366,9 @@ describe('the replay against two stubs', () => {
     ];
     const { report } = await run(a, b, corpus([demoCase({ followUps: [] })]));
     expect(verdicts(report.cases)).toEqual(['demo nothing compared']);
+    // No float lines for answers with no statistics.
+    expect(report.cases[0]?.information).toEqual(['strict order: identical']);
+    expect(reportMarkdown(report)).toContain('nothing compared (status only), 0 compared');
     expect(report.exit).toBe(2);
     expect((await run(a, b, corpus([]))).report.exit).toBe(2);
   });
@@ -287,7 +380,7 @@ describe('the replay against two stubs', () => {
         side: 2,
         tweak: (answer) => {
           const first = answer.pathways[0];
-          if (first) first.entities.found += 1;
+          if (first && typeof first.entities['found'] === 'number') first.entities['found'] += 1;
         },
       }),
     ];
@@ -297,26 +390,45 @@ describe('the replay against two stubs', () => {
       'pathways[R-HSA-3656237].entities.found'
     );
     expect(differ.report.exit).toBe(1);
-    const unknown = {
-      id: 'no-token',
+    const hang = {
+      id: 'hang',
       family: 'token',
-      submit: { path: '/AnalysisService/database/version' },
+      submit: { path: '/AnalysisService/hang' },
+      expect: { status: 200 },
     };
-    const both = await run(
-      a,
-      b,
-      corpus([
-        demoCase({ followUps: [] }),
-        {
-          ...unknown,
-          expect: { status: 200 },
-          followUps: [{ path: '/AnalysisService/token/{token}' }],
-        },
-      ])
-    );
-    expect(verdicts(both.report.cases)).toEqual(['demo differ', 'no-token error']);
-    expect(both.report.cases[1]?.error).toBe('the submission gave no token for its follow-ups');
+    const both = await run(a, b, corpus([demoCase({ followUps: [] }), hang]), { timeout: 300 });
+    expect(verdicts(both.report.cases)).toEqual(['demo differ', 'hang error']);
     expect(both.report.exit).toBe(2);
+  });
+
+  it('gives up on a side that does not finish answering, at --timeout', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const hang = {
+      id: 'hang',
+      family: 'token',
+      submit: { path: '/AnalysisService/hang' },
+      expect: { status: 200 },
+    };
+    const began = Date.now();
+    const { report } = await run(a, b, corpus([hang]), { timeout: 300 });
+    expect(report.cases[0]?.error).toBe('timeout');
+    expect(Date.now() - began).toBeLessThan(2500);
+  }, 4000);
+
+  it('judges a submission one side fails: a difference, its follow-ups not sent there', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2, submitStatus: 500 })];
+    const { report } = await run(a, b, corpus([demoCase()]));
+    expect(verdicts(report.cases)).toEqual(['demo differ']);
+    const differences = report.cases[0]?.differences ?? [];
+    expect(differences.filter((d) => d.rule === 'status')).toHaveLength(1);
+    expect(differences.filter((d) => d.side === 'B' && d.rule === 'expect').length).toBeGreaterThan(
+      0
+    );
+    expect(
+      differences.filter((d) => d.rule === 'follow-up').map((d) => `${d.side} ${String(d.a)}`)
+    ).toEqual(Array(7).fill('B not sent: no token'));
+    expect(a.requests.filter((r) => r.url.includes(tokenOfSide(1)))).toHaveLength(7);
+    expect(report.exit).toBe(1);
   });
 
   it('judges each side against what the case expects', async () => {
@@ -324,11 +436,13 @@ describe('the replay against two stubs', () => {
     const { report } = await run(
       a,
       b,
-      corpus([demoCase({ expect: { status: 201 }, followUps: [] })])
+      corpus([demoCase({ expect: { status: 201, error: true }, followUps: [] })])
     );
     expect(report.cases[0]?.differences.map((d) => `${d.side} ${d.rule} ${d.at}`)).toEqual([
       'A expect status',
+      'A expect error',
       'B expect status',
+      'B expect error',
     ]);
   });
 
@@ -346,6 +460,8 @@ describe('the replay against two stubs', () => {
       const dir = corpus([
         urlCase('fixture', '{fixture}/inputs/demo.pathways.csv'),
         urlCase('outside', `${outside.origin}/inputs/x`),
+        urlCase('at', `{fixture};@${outside.origin.slice('http://'.length)}/x`),
+        urlCase('encoded', encodeURIComponent(`${outside.origin}/x`)),
         {
           ...urlCase('address', ''),
           submit: { path: `${outside.origin}/AnalysisService/database/version` },
@@ -357,18 +473,28 @@ describe('the replay against two stubs', () => {
             headers: { referer: `${outside.origin}/` },
           },
         },
+        // The host check covers every request of a case before any is sent.
+        {
+          ...demoCase({ id: 'late' }),
+          followUps: [{ path: FULL }, { path: FULL, headers: { referer: `${outside.origin}/` } }],
+        },
       ]);
       const { report } = await run(a, b, dir, { fixture: fixture.origin });
       expect(verdicts(report.cases)).toEqual([
         'address error',
+        'at error',
+        'encoded error',
         'fixture pass',
         'header error',
+        'late error',
         'outside error',
       ]);
       expect(report.cases.find((c) => c.id === 'outside')?.error).toBe(
         'the case names a host other than the fixture server'
       );
       expect(outside.requests).toEqual([]);
+      // Only the fixture case's submission was sent: nothing of `late`.
+      expect(a.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
       // {fixture} with no --fixture: refused, not sent with the placeholder.
       const without = await run(a, b, dir, { only: ['fixture'] });
       expect(without.report.cases[0]?.error).toBe(
@@ -379,15 +505,19 @@ describe('the replay against two stubs', () => {
     }
   });
 
-  it('writes no answer body into the report: a string from an answer as its digest', async () => {
-    const MARKER = 'MARKER-from-the-body-7f3a';
+  it('writes no answer text into the report: values, keys, llp, tokens and messages digested', async () => {
     const [a, b] = [
       await started({ side: 1 }),
       await started({
         side: 2,
         tweak: (answer) => {
           const first = answer.pathways[0];
-          if (first) first.name = `${MARKER} name`;
+          if (first) {
+            first.name = `${MARKER} name`;
+            first[`${MARKER} key`] = 1;
+            first.llp = MARKER;
+          }
+          answer.summary['token'] = MARKER;
         },
         version: `99 ${MARKER}`,
       }),
@@ -398,16 +528,36 @@ describe('the replay against two stubs', () => {
       submit: { path: '/AnalysisService/database/version' },
       expect: { status: 200 },
     };
-    const { report } = await run(a, b, corpus([demoCase(), versionCase]), { routes: routesFile() });
+    const { report } = await run(a, b, corpus([demoCase({ followUps: [] }), versionCase]), {
+      routes: routesFile(),
+    });
     expect(report.exit).toBe(1);
     const name = report.cases[0]?.differences.find((d) => d.at === 'pathways[R-HSA-3656237].name');
     expect(name?.b).toMatch(/^sha256:[0-9a-f]{12} \(\d+ chars\)$/);
+    expect(report.cases[0]?.differences.map((d) => d.rule)).toEqual(
+      expect.arrayContaining(['exact', 'token', 'llp'])
+    );
     expect(report.cases[1]?.differences.map((d) => `${d.rule} ${d.at}`)).toEqual(['body text']);
     const text = `${JSON.stringify(report)}\n${reportMarkdown(report)}`;
-    expect(text).not.toContain('MARKER-from-the-body');
+    expect(text).not.toContain('MARKER');
     // Nor a host from either side's /health.
     expect(text).not.toContain('upstream.invalid');
     expect(report.run.health.a).toEqual({ status: 200, fields: { ok: true, queueLength: 4 } });
+    // An error a rule raises names a pathway the answer gave: digested too.
+    const c = await started({
+      side: 4,
+      tweak: (answer) => {
+        const first = answer.pathways[0];
+        if (first) {
+          first.stId = MARKER;
+          first.entities['resource'] = 'TOTAL-importable';
+        }
+      },
+    });
+    const erred = await run(a, c, corpus([demoCase({ followUps: [] })]));
+    expect(erred.report.cases[0]?.verdict).toBe('error');
+    expect(erred.report.cases[0]?.error).toMatch(/^sha256:[0-9a-f]{12}: an answer never names/);
+    expect(JSON.stringify(erred.report)).not.toContain('MARKER');
   });
 
   it('signs a report request with the candidate test secret, and errs without one', async () => {
@@ -438,12 +588,63 @@ describe('the replay against two stubs', () => {
   });
 });
 
+describe('judges each follow-up for its own shape', () => {
+  /** Both sides' answers without the pathway at `index`: they agree, and only golden sees it. */
+  const without = (index: number) => (answer: Projection) => {
+    answer.pathways.splice(index, 1);
+  };
+
+  it('a full answer on every golden row of its case, a page on its own rows', async () => {
+    const [a, b] = [
+      await started({ side: 1, tweak: without(10) }),
+      await started({ side: 2, tweak: without(10) }),
+    ];
+    const { report } = await run(
+      a,
+      b,
+      corpus([demoCase({ followUps: [{ path: FULL }, { path: PAGE }] })]),
+      { golden: demoGolden() }
+    );
+    const dropped = JSON.parse(projectionText) as Projection;
+    const stId = dropped.pathways[10]?.stId ?? '';
+    const missing = (report.cases[0]?.differences ?? []).map(
+      (d) => `${d.exchange} ${d.side} ${d.rule} ${d.at} ${String(d.b)}`
+    );
+    expect(missing).toEqual([
+      `POST /AnalysisService/identifiers/projection A golden ${stId} TOTAL in golden only`,
+      `POST /AnalysisService/identifiers/projection B golden ${stId} TOTAL in golden only`,
+      `GET ${FULL} A golden ${stId} TOTAL in golden only`,
+      `GET ${FULL} B golden ${stId} TOTAL in golden only`,
+    ]);
+  });
+
+  it('each side against golden with its own statistics', async () => {
+    const [a, b] = [
+      await started({ side: 1 }),
+      await started({
+        side: 2,
+        tweak: (answer) => {
+          const pathway = answer.pathways[30];
+          const p = pathway?.entities['pValue'];
+          if (pathway && typeof p === 'number') pathway.entities['pValue'] = p * (1 + 1e-9);
+        },
+      }),
+    ];
+    const { report } = await run(a, b, corpus([demoCase({ followUps: [{ path: FULL }] })]), {
+      golden: demoGolden(),
+    });
+    const golden = (report.cases[0]?.differences ?? []).filter((d) => d.rule === 'golden');
+    expect(golden.map((d) => d.side)).toEqual(['B', 'B']);
+    expect(report.exit).toBe(1);
+  });
+});
+
 /** Routes for the demo pathways, each with one route flagged as the recorded answer flags it. */
 function routesFile(flip?: string): string {
   const parsed: unknown = JSON.parse(projectionText);
   if (!isProjection(parsed)) throw new Error('no projection');
   const lines = parsed.pathways.map(
-    (p) => `${p.stId}\tR-HSA-1;${p.stId}\t${String(p.stId === flip ? !p.llp : p.llp)}`
+    (p) => `${p.stId}\tR-HSA-1;${p.stId}\t${String(p.stId === flip ? p.llp !== true : p.llp)}`
   );
   const file = path.join(scratch, `routes-${++corpora}.tsv`);
   writeFileSync(file, `${['stId\troute\tllp', ...lines].join('\n')}\n`);
@@ -454,25 +655,26 @@ describe('llp', () => {
   it('is reported as not judged without the routes file, never passed in silence', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const { report } = await run(a, b, corpus([demoCase({ followUps: [] })]));
-    expect(report.llp).toEqual({ judged: false, differences: [] });
-    expect(reportMarkdown(report)).toContain(
-      '- llp: NOT JUDGED (not judged: no --routes file (T007 dump))'
-    );
+    expect(report.llp).toEqual({ judged: 'not judged', differences: [] });
+    expect(reportMarkdown(report)).toContain("- llp: NOT JUDGED (no --routes file: T007's dump)");
   });
 
-  it('is judged against the routes, as information', async () => {
+  it('gates against the routes, or with --llp information is reported only', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const dir = corpus([demoCase({ followUps: [] })]);
-    expect((await run(a, b, dir, { routes: routesFile() })).report.llp).toEqual({
-      judged: true,
-      differences: [],
-    });
-    const flipped = await run(a, b, dir, { routes: routesFile('R-HSA-3656237') });
-    expect(flipped.report.llp.differences.map((d) => `${d.side} ${d.at}`)).toEqual([
-      'A pathways[R-HSA-3656237].llp',
-      'B pathways[R-HSA-3656237].llp',
-    ]);
-    expect(flipped.report.exit).toBe(0);
+    const agreeing = await run(a, b, dir, { routes: routesFile() });
+    expect(agreeing.report.llp).toEqual({ judged: 'gate', differences: [] });
+    expect(agreeing.report.exit).toBe(0);
+    const routes = routesFile('R-HSA-3656237');
+    const gated = await run(a, b, dir, { routes });
+    const flipped = ['A pathways[R-HSA-3656237].llp', 'B pathways[R-HSA-3656237].llp'];
+    expect(gated.report.llp.differences.map((d) => `${d.side} ${d.at}`)).toEqual(flipped);
+    expect(gated.report.cases[0]?.verdict).toBe('differ');
+    expect(gated.report.exit).toBe(1);
+    const informed = await run(a, b, dir, { routes, llp: 'information' });
+    expect(informed.report.llp.differences.map((d) => `${d.side} ${d.at}`)).toEqual(flipped);
+    expect(informed.report.exit).toBe(0);
+    expect(reportMarkdown(informed.report)).toContain('(information, --llp information)');
   });
 
   it('reads "llp if any route is" from several routes, and refuses a flag that is not true or false', () => {
@@ -484,12 +686,71 @@ describe('llp', () => {
   });
 });
 
+describe('namesOtherHost', () => {
+  const FIXTURE = 'http://127.0.0.1:4999';
+  it('allows the fixture origin followed by a slash, and identifiers with colons', () => {
+    for (const text of [
+      `${FIXTURE}/inputs/ids.txt`,
+      'P35052\nCHEBI:15377\nGO:0008150',
+      'text/plain',
+      '/AnalysisService/identifiers/url',
+    ])
+      expect(namesOtherHost(text, FIXTURE), text).toBe(false);
+  });
+
+  it('refuses any other address-like text, encoded or not', () => {
+    for (const text of [
+      `${FIXTURE};@evil.example/x`,
+      `${FIXTURE},@evil.example/x`,
+      `${FIXTURE}'@evil.example/x`,
+      `${FIXTURE}"@evil.example/x`,
+      `${FIXTURE}<@evil.example/x`,
+      `${FIXTURE}>@evil.example/x`,
+      `${FIXTURE}\\@evil.example/x`,
+      `${FIXTURE}@evil.example/x`,
+      `${FIXTURE}.evil.example/x`,
+      'http%3A%2F%2Fevil.example/x',
+      'http%253A%252F%252Fevil.example/x',
+      'http%3Aevil.example',
+      'http:/evil.example/x',
+      'http:\\\\evil.example/x',
+      'http:evil.example',
+      'HTTP://EVIL.EXAMPLE/',
+      'ftp://evil.example/x',
+      'file:///etc/x',
+      'gopher://evil.example/x',
+      'xhttp://evil.example/x',
+    ]) {
+      expect(namesOtherHost(text, FIXTURE), text).toBe(true);
+      expect(namesOtherHost(text, undefined), text).toBe(true);
+    }
+    expect(namesOtherHost(`${FIXTURE}/x`, undefined)).toBe(true);
+  });
+});
+
+describe('safeText', () => {
+  it('keeps known names, stable ids, numbers and resources, and digests other words', () => {
+    expect(safeText('pathways[R-HSA-1].entities.pValue')).toBe('pathways[R-HSA-1].entities.pValue');
+    expect(safeText('row R-HSA-1 Entities pValue')).toBe('row R-HSA-1 Entities pValue');
+    expect(safeText(`pathways[R-HSA-1].${MARKER}`)).toMatch(
+      /^pathways\[R-HSA-1\]\.sha256:[0-9a-f]{12}$/
+    );
+    expect(safeText('pathways[R-HSA-1].SECRETWORD TOTAL UNIPROT')).toMatch(
+      /^pathways\[R-HSA-1\]\.sha256:[0-9a-f]{12} TOTAL UNIPROT$/
+    );
+    expect(safeText('golden holds no row for case demo-2', 'lower')).toBe(
+      'golden holds no row for case demo-2'
+    );
+  });
+});
+
 describe('shapeOf', () => {
   it('never marks a full follow-up as a subset', () => {
     for (const full of [
       '/AnalysisService/token/{token}',
       '/AnalysisService/token/{token}?sortBy=ENTITIES_PVALUE&order=ASC',
       '/AnalysisService/token/{token}?resource=TOTAL',
+      '/AnalysisService/token/{token}?includeDisease=true',
       '/AnalysisService/identifiers/projection?interactors=false',
       '/AnalysisService/download/{token}/pathways/TOTAL/result.csv',
       '/AnalysisService/download/{token}/result.json.gz',
@@ -502,20 +763,29 @@ describe('shapeOf', () => {
       '/AnalysisService/token/{token}?pageSize=20&page=1',
       '/AnalysisService/token/{token}?page=2',
       '/AnalysisService/token/{token}?resource=UNIPROT',
+      '/AnalysisService/token/{token}?resource=TOTAL&resource=UNIPROT',
       '/AnalysisService/token/{token}?min=5&max=500',
       '/AnalysisService/token/{token}?includeDisease=false',
+      '/AnalysisService/token/{token}?includeDisease=0',
+      '/AnalysisService/token/{token}?includeDisease=OFF',
+      '/AnalysisService/token/{token}?includeDisease=no',
       '/AnalysisService/token/{token}/filter/species/48887',
       '/AnalysisService/download/{token}/pathways/UNIPROT/result.csv',
     ])
-      expect(shapeOf(part)).toEqual({ subset: true });
+      expect(shapeOf(part), part).toEqual({ subset: true });
   });
 
-  it('reads a pValue filter and importableOnly, and refuses a pValue that is not one', () => {
+  it('reads a pValue filter and importableOnly as Spring does, and refuses a pValue that is not one', () => {
     expect(shapeOf('/AnalysisService/token/{token}?pValue=0.05')).toEqual({ pValue: 0.05 });
-    expect(shapeOf('/AnalysisService/token/{token}?importableOnly=TRUE')).toEqual({
-      importableOnly: true,
-    });
+    for (const yes of ['TRUE', '1', 'yes', 'On'])
+      expect(shapeOf(`/AnalysisService/token/{token}?importableOnly=${yes}`)).toEqual({
+        importableOnly: true,
+      });
+    expect(shapeOf('/AnalysisService/token/{token}?importableOnly=off')).toEqual({});
     expect(() => shapeOf('/AnalysisService/token/{token}?pValue=x')).toThrow(/not a p-value/);
+    expect(() => shapeOf('/AnalysisService/token/{token}?pValue=0.05&pValue=0.1')).toThrow(
+      /not a p-value/
+    );
   });
 });
 
@@ -540,58 +810,80 @@ describe('rows.tsv', () => {
     expect(() => hexDouble(Number.NaN)).toThrow();
   });
 
-  it('derives n as distinct main identifiers plus the not-found count', () => {
-    const answer = {
-      summary: { interactors: false },
-      notFound: [{ id: 'X1' }, { id: 'X2' }],
-      pathways: [
-        {
-          stId: 'R-HSA-1',
-          data: {
-            entities: [
-              { id: 'a', mapsTo: [{ resource: 'UNIPROT', id: 'P1' }] },
-              { id: 'b', mapsTo: [{ resource: 'UNIPROT', id: 'P1' }] },
-            ],
-            statistics: [
-              {
-                resource: 'TOTAL',
-                entitiesFound: 2,
-                entitiesAndInteractorsFound: 3,
-                entitiesRatio: 0.25,
-              },
-              {
-                resource: 'UNIPROT',
-                entitiesFound: 2,
-                entitiesAndInteractorsFound: 3,
-                entitiesRatio: 0.5,
-              },
-            ],
-          },
-        },
-        {
-          stId: 'R-HSA-2',
-          data: {
-            entities: [{ id: 'c', mapsTo: [{ resource: 'CHEBI', id: '15422' }] }],
-            statistics: [],
-          },
-        },
-      ],
+  it("takes n from research R3's found mapping download: n = 82 reproduces Java's demo p-values, result.json's 79 does not", () => {
+    // The fixture's stored result is cut to 51 pathways, whose found entities
+    // hold 79 distinct main identifiers; golden's n, 82, is the whole
+    // analysis's (77 identifiers, none not found). Java's p-values above its
+    // floor are its upper tail at n = 82, not at 79.
+    const pathways = storedPathways();
+    const fromStored = new Set(
+      pathways.flatMap((p) => p.data.entities.flatMap((e) => e.mapsTo.map((m) => m.id)))
+    ).size;
+    expect(fromStored).toBe(79);
+    const worst = (n: number) => {
+      let max = 0;
+      for (const { data } of pathways) {
+        const total = data.statistics.find((row) => isObject(row) && row['resource'] === 'TOTAL');
+        if (!isObject(total)) throw new Error('no TOTAL');
+        const { entitiesFound: k, entitiesRatio: p, entitiesPValue: java } = total;
+        if (typeof k !== 'number' || typeof p !== 'number' || typeof java !== 'number')
+          throw new Error('no numbers');
+        if (java < 1e-9) continue; // Colt's floor, not the tail
+        const tail = Number(scientific(upperTail(n, k, parseHexDouble(hexDouble(p)))));
+        max = Math.max(max, relative(tail, java));
+      }
+      return max;
     };
-    expect(rowsOf('c', answer)).toEqual([
-      ['c', 'R-HSA-1', 'TOTAL', '4', '0x1.0p-2', '2'],
-      ['c', 'R-HSA-1', 'UNIPROT', '3', '0x1.0p-1', '2'],
-    ]);
-    expect(rowsOf('c', { ...answer, summary: { interactors: true } }).map((r) => r[5])).toEqual([
-      '3',
-      '3',
-    ]);
-    expect(() => rowsOf('c', { pathways: [] })).toThrow(/notFound/);
+    expect(worst(82)).toBeLessThan(1e-12);
+    expect(worst(fromStored)).toBeGreaterThan(0.1);
+    // The derivation: distinct main identifiers of the mapping, plus the not-found count.
+    const mapping = ['Submitted identifier,Found identifier,Resource']
+      .concat(
+        Array.from({ length: 82 }, (_, i) => `S${i},M${i},UNIPROT`),
+        ['S0,M0,UNIPROT']
+      )
+      .join('\n');
+    expect(mainIdentifiers(mapping)).toBe(82);
+    const { rows } = rowsOf('demo', stored(), new Map([['TOTAL', mapping]]));
+    expect(new Set(rows.map((row) => row[3]))).toEqual(new Set(['82']));
+    expect(() => mainIdentifiers('Submitted identifier,Resource\nA,UNIPROT\n')).toThrow(
+      /Found identifier/
+    );
+  });
+
+  it('derives k and p, names the resources it has no mapping for, and refuses what it cannot read', () => {
+    const answer = (interactors: boolean, statistics: Json[]): Json => ({
+      summary: { interactors },
+      notFound: [{ id: 'X1' }, { id: 'X2' }],
+      pathways: [{ stId: 'R-HSA-1', data: { entities: [], statistics } }],
+    });
+    const statistics: Json[] = [
+      { resource: 'TOTAL', entitiesFound: 2, entitiesAndInteractorsFound: 3, entitiesRatio: 0.25 },
+      { resource: 'CHEBI', entitiesFound: 1, entitiesAndInteractorsFound: 1, entitiesRatio: 0.5 },
+    ];
+    const mapping = 'Submitted identifier,Found identifier,Resource\na,P1,UNIPROT\nb,P1,UNIPROT\n';
+    expect(rowsOf('c', answer(false, statistics), new Map([['TOTAL', mapping]]))).toEqual({
+      rows: [['c', 'R-HSA-1', 'TOTAL', '3', '0x1.0p-2', '2']],
+      underived: ['CHEBI'],
+    });
+    expect(rowsOf('c', answer(true, statistics), new Map([['TOTAL', mapping]])).rows[0]?.[5]).toBe(
+      '3'
+    );
+    const refused = (value: Json) => () => rowsOf('c', value, new Map());
+    expect(refused({ pathways: [] })).toThrow(/notFound/);
+    expect(refused({ summary: {}, notFound: [], pathways: [] })).toThrow(/interactors/);
+    expect(
+      refused({ summary: { interactors: false }, notFound: [], pathways: [{ stId: 'R-HSA-1' }] })
+    ).toThrow(/without its stId, data or statistics/);
+    expect(refused(answer(false, [{ resource: 'TOTAL', entitiesRatio: 0.5 }]))).toThrow(
+      /without its resource, found count or ratio/
+    );
   });
 
   it('is what golden.ts --from reads: written by a run, read back and built into golden', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
-    const { rows } = await run(a, b, corpus([demoCase()]));
-    expect(rows.length).toBeGreaterThan(51);
+    const { rows, report } = await run(a, b, corpus([demoCase()]));
+    expect(report.rows).toEqual({ count: 102, underived: [] });
     const text = rowsTsv(rows);
     const back = readRows(text);
     expect(back).toHaveLength(rows.length);
@@ -606,13 +898,26 @@ describe('rows.tsv', () => {
     expect(cli.stderr).toBe('');
     expect(cli.status).toBe(0);
   });
+
+  it('is refused, exit 2, when golden.ts --from would refuse it (k above n)', async () => {
+    const empty = 'Submitted identifier,Found identifier,Resource\n';
+    const [a, b] = [
+      await started({ side: 1, mapping: empty }),
+      await started({ side: 2, mapping: empty }),
+    ];
+    const { rows, report } = await run(a, b, corpus([demoCase()]));
+    expect(rows).toEqual([]);
+    expect(report.errors).toEqual([expect.stringMatching(/^rows\.tsv refused: rows line 2: k/)]);
+    expect(report.exit).toBe(2);
+  });
 });
 
 describe('the report', () => {
-  it('hides every token with --redact, encoded once or not at all', () => {
+  it('hides every token with --redact, encoded once or not at all, a malformed one too', () => {
     const token = tokenOfSide(1);
     const text = `a ${token} b ${decodeURIComponent(token)} c`;
     expect(redacted(text, [token])).toBe('a <token> b <token> c');
+    expect(redacted('x %E0%A4%A y', ['%E0%A4%A'])).toBe('x <token> y');
   });
 
   it('exits as parity.ts: error over difference over nothing compared over pass', () => {
@@ -628,63 +933,91 @@ describe('the report', () => {
     expect(exitOf([entry('pass'), entry('differ'), entry('nothing compared')])).toBe(1);
     expect(exitOf([entry('pass'), entry('nothing compared')])).toBe(2);
     expect(exitOf([entry('pass')])).toBe(0);
+    expect(exitOf([entry('pass')], ['rows.tsv refused'])).toBe(2);
     expect(exitOf([])).toBe(2);
   });
 
-  it('refuses a case file out of its place or without what it needs', () => {
-    const good = JSON.stringify(demoCase());
-    expect(readCase(good, 'identifiers', 'demo').followUps).toHaveLength(4);
+  it('refuses a case file out of its place, without what it needs, or with a field it does not know', () => {
+    const good = JSON.stringify(demoCase({ exercises: ['projection'], species: 'Homo sapiens' }));
+    expect(readCase(good, 'identifiers', 'demo').followUps).toHaveLength(7);
     expect(() => readCase(good, 'token', 'demo')).toThrow(/its file's and folder's/);
-    expect(() =>
-      readCase(JSON.stringify({ ...demoCase(), expect: undefined }), 'identifiers', 'demo')
-    ).toThrow(/no expect/);
+    const refused = (extra: Record<string, unknown>) => () =>
+      readCase(JSON.stringify(demoCase(extra)), 'identifiers', 'demo');
+    expect(refused({ expect: undefined })).toThrow(/no expect/);
+    expect(refused({ expects: {} })).toThrow(/unknown field expects/);
+    expect(refused({ expect: { status: 200, eror: true } })).toThrow(/unknown field eror/);
+    expect(refused({ expect: { status: 200, error: 'yes' } })).toThrow(
+      /error must be true or false/
+    );
+    expect(refused({ exercises: 'projection' })).toThrow(/exercises must be a list/);
+    expect(refused({ species: ['Homo sapiens'] })).toThrow(/species must be/);
+    expect(refused({ followUps: [{ path: FULL, bodyfile: 'x' }] })).toThrow(
+      /unknown field bodyfile/
+    );
     expect(() => readCase('{', 'identifiers', 'demo')).toThrow(/not JSON/);
   });
 });
 
 describe('the command line', () => {
-  const cli = (args: string[], env: Record<string, string> = {}) =>
-    spawnSync(process.execPath, [path.join(HERE, 'replay.ts'), ...args], {
-      encoding: 'utf8',
-      env: { ...process.env, ...env },
+  const cli = (args: string[]) =>
+    spawnSync(process.execPath, [path.join(HERE, 'replay.ts'), ...args], { encoding: 'utf8' });
+
+  /** The script against the stubs, awaited (spawnSync would block the stubs' own event loop). */
+  const cliAsync = (args: string[]) =>
+    new Promise<{ status: number | null; stdout: string }>((resolve) => {
+      const child = spawn(process.execPath, [path.join(HERE, 'replay.ts'), ...args]);
+      let stdout = '';
+      child.stdout.on('data', (chunk: Buffer) => (stdout += chunk.toString('utf8')));
+      child.on('exit', (status) => resolve({ status, stdout }));
     });
 
   it('writes report.md, report.json and rows.tsv into --out, with tokens redacted', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const out = path.join(scratch, 'out');
     const dir = corpus([demoCase()]);
-    // spawnSync would block the stubs' own event loop: a child that is awaited.
-    const status = await new Promise<number | null>((resolve) => {
-      const child = spawn(
-        process.execPath,
-        [
-          path.join(HERE, 'replay.ts'),
-          '--a',
-          a.origin,
-          '--b',
-          b.origin,
-          '--corpus',
-          dir,
-          '--out',
-          out,
-          '--redact',
-        ],
-        { stdio: 'ignore' }
-      );
-      child.on('exit', resolve);
-    });
+    const { status } = await cliAsync([
+      '--a',
+      a.origin,
+      '--b',
+      b.origin,
+      '--corpus',
+      dir,
+      '--out',
+      out,
+      '--redact',
+    ]);
     expect(status).toBe(0);
     const report = readFileSync(path.join(out, 'report.md'), 'utf8');
     expect(report).toContain('- Exit: 0');
     expect(JSON.parse(readFileSync(path.join(out, 'report.json'), 'utf8'))).toMatchObject({
       exit: 0,
     });
-    expect(readRows(readFileSync(path.join(out, 'rows.tsv'), 'utf8')).length).toBeGreaterThan(51);
+    expect(readRows(readFileSync(path.join(out, 'rows.tsv'), 'utf8')).length).toBe(102);
     for (const file of ['report.md', 'report.json'])
       expect(readFileSync(path.join(out, file), 'utf8')).not.toMatch(/MjAwMDAxMDEwMDAwMDBf/);
   });
 
-  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family', () => {
+  it('exits 2 when --out cannot be written, the report still printed', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const file = path.join(scratch, 'a-file');
+    writeFileSync(file, '');
+    const { status, stdout } = await cliAsync([
+      '--a',
+      a.origin,
+      '--b',
+      b.origin,
+      '--corpus',
+      corpus([demoCase({ followUps: [] })]),
+      '--out',
+      path.join(file, 'out'),
+      '--redact',
+    ]);
+    expect(stdout).toContain('- Error: --out not written: ENOTDIR');
+    expect(stdout).toContain('- Exit: 2');
+    expect(status).toBe(2);
+  });
+
+  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family or llp', () => {
     const base = ['--a', 'http://127.0.0.1:9', '--b', 'http://127.0.0.1:9'];
     for (const args of [
       [...base, '--a', 'http://127.0.0.1:9'],
@@ -692,6 +1025,7 @@ describe('the command line', () => {
       [...base, '--golden'],
       [...base, '--tolerance', '1e-9'],
       [...base, '--family', 'nope'],
+      [...base, '--llp', 'sometimes'],
       ['--a', 'ftp://x', '--b', 'http://127.0.0.1:9'],
       ['--a', 'http://127.0.0.1:9'],
     ])

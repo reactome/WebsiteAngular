@@ -93,7 +93,7 @@ const UNORDERED_CSV = new Set([
   'Interacts with',
 ]);
 
-const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
+export const isObject = (value: Json | undefined): value is { [key: string]: Json } =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /** The relative difference of two numbers: 0 when equal, else |a - b| over the larger magnitude (NaN if either is). */

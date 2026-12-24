@@ -8,8 +8,8 @@ own modules only.
 ```text
 node tools/analysis-gateway/replay/replay.ts \
   --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
-  [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--fixture URL] \
-  [--out DIR] [--redact] [--timeout MS]
+  [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--llp gate|information] \
+  [--fixture URL] [--out DIR] [--redact] [--timeout MS]
 ```
 
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
@@ -19,16 +19,24 @@ node tools/analysis-gateway/replay/replay.ts \
   other's timings.
 - `--out` gets `report.md` and `report.json` ([data-model.md](../data-model.md),
   "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
-  `p_hex` and `k`, derived from the answers as research R3 says and checked against the
-  exporter's `dump` (T007). It is what `golden.ts --from` reads.
+  `p_hex` and `k`, derived from the answers as research R3 says (n from the case's found
+  mapping downloads, `entities/found/{resource}`, plus the not-found count; a resource
+  the case did not download is named in the report, not derived) and checked against
+  the exporter's `dump` (T007). It is what `golden.ts --from` reads, and is held to
+  `golden.ts --from`'s rules before it is written: a row they refuse is an error.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
-  them, which `llp` is judged against (as information: T008's self run exits 0 with it
-  reported). Until `dump`'s format exists it is a TSV of columns `stId`, `route` (text
-  naming the route, once per pathway) and `llp` (`true` or `false`). Without it the
-  report says `llp` was not judged.
+  them, which `llp` is judged against: a gate (a difference, exit 1), or with
+  `--llp information` reported only, for T008's run of today's Java against itself,
+  whose `llp` R2 measured changing on two pathways. Until `dump`'s format exists it is
+  a TSV of columns `stId`, `route` (text naming the route, once per pathway) and `llp`
+  (`true` or `false`). Without it the report says `llp` was not judged.
 - `--fixture` is the fixture server's base URL, written `{fixture}` in a case. A case
-  naming any other host (an `http(s)://` address in its path, headers or body) is
-  refused, an error, before anything is sent.
+  naming any other host -- any scheme followed by `/` or `\`, or any of `http`,
+  `https`, `ftp`, `file`, `ws` and `wss` whatever follows, in its path, headers or body,
+  percent-encoded or not, that is not exactly the fixture's origin followed by `/` -- is
+  refused, an error, before any of its requests is sent.
+- A side whose submission gives no token has its follow-ups marked not sent: a
+  difference, not an error.
 - A report request carries a human pass signed with the candidate's test-only secret,
   from the environment (`REPLAY_HUMAN_SECRET`), never the command line.
 - The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;

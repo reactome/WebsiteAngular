@@ -178,8 +178,8 @@ another and against golden.
     identifiers instead of main identifiers; `dump` with the trial's interactor count.
   - The image build joins CI's image checks.
 - [ ] T008 [server] [US1] Run the harness on beta.
-  - Today's Java against itself: exit 0, with tie order and `llp` reported as
-    information.
+  - Today's Java against itself, with `--llp information`: exit 0, with tie order and
+    `llp` reported as information.
   - Today's Java against golden: build and commit `corpus/golden/99.tsv` after the R
     check.
   - Record #1492's effect over the whole corpus in `research.md` R4: FDRs changed, and
