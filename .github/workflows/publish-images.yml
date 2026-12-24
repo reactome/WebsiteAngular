@@ -6,6 +6,13 @@ name: Publish images
 # to it. A server pins IMAGE_TAG to a commit id, so it always runs one commit's
 # images, never a mix.
 #
+# A release branch (`v` and a number, `v100`: work for the next release kept
+# off main, spec 040 T002a) gets its images the same way, built from the
+# commit Tests passed on it and tagged with that commit's id, and nothing else:
+# its run moves no `main` tag, nor any tag but its commit's. A server testing
+# that branch pins IMAGE_TAG to one of its commits. Only a run for main moves
+# `main` (the main-tag job's condition, tools/workflows.spec.ts).
+#
 # A commit's tag is written once: a re-run finds it in the registry and builds
 # nothing, so the image a server pinned never changes under it. Each image is
 # labelled org.opencontainers.image.revision with the commit. mcp's image is
@@ -37,8 +44,10 @@ on:
   workflow_run:
     workflows: ['Tests']
     types: [completed]
+    # Tests runs on pushes to these, and only these (tests.yml).
     branches:
       - main
+      - 'v[0-9]+'
 
 permissions:
   id-token: write
@@ -162,8 +171,13 @@ jobs:
     name: Move the main tags
     # Only after every image of this commit is in the registry: a failed or
     # cancelled build above skips this, and `main` stays on the last commit
-    # whose images were all published.
+    # whose images were all published. With no status function in it, the
+    # condition below keeps that (GitHub adds `success()`).
     needs: publish
+    # Only for a commit pushed to main: a release branch's run publishes its
+    # commit's tags and stops there. The publish job has already required a
+    # push to this repository, so the branch is this repository's.
+    if: github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
