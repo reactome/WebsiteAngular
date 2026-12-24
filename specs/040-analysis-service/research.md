@@ -69,7 +69,7 @@ working files are not in this repository. Host names and paths are left out on p
 | Expression values (`exp` averages)                                                                                                                                                                                                                                       | Within 1e-12 relative between the sides (an average of the same doubles in a possibly different order)                                                                                               |
 | Order of pathways                                                                                                                                                                                                                                                        | Two pathways both sides order strictly (their p-values differ on each side, or one has none) are in the same order on both; a pair tied on either side is not judged. Strict order: information only |
 | `llp`                                                                                                                                                                                                                                                                    | Against the rule "llp if any route is", from the release's hierarchy, not against the other side                                                                                                     |
-| The token                                                                                                                                                                                                                                                                | Not compared (each side mints its own); both sides carry one or neither, and its format is checked: Base64, URL-encoded once                                                                         |
+| The token                                                                                                                                                                                                                                                                | Not compared (each side mints its own); both sides carry one or neither, and its format is checked: Base64, URL-encoded once. A repeated submission gets that side's first token back                |
 | `summary.server`                                                                                                                                                                                                                                                         | Information only: analysis-service writes the host the request named (`AnalysisHelper.getServerName`), which differs between two deployments for no fault of either                                  |
 | `result.json.gz`                                                                                                                                                                                                                                                         | Decompressed, then compared as the token's answer                                                                                                                                                    |
 | Number text                                                                                                                                                                                                                                                              | Compared as values. Whether each side writes Java's notation is a separate check on the Node service (R6)                                                                                            |
@@ -95,7 +95,11 @@ working files are not in this repository. Host names and paths are left out on p
   answer with no statistics against golden), exits 2, not 0. A mapping answer, a
   `database` answer and an all-not-found answer hold their identifiers and counts, and
   are judged like any other. A golden file with no row, or none for the case named, is
-  an error (exit 2).
+  an error (exit 2). So every corpus case whose answers carry statistics downloads what
+  golden's rows are derived from (its `result.json` and `entities/found/TOTAL`, R3), or
+  is an imported one (below), and a spec runs the whole corpus against golden built from
+  its own rows. A run with golden also judges `llp` (`--routes`): `--golden` without it
+  is usage.
 - **Golden and follow-ups.** Golden is keyed by case, so a follow-up's answer is judged
   for its shape, and the shape comes from the case's own request parameters, never
   chosen by hand: a follow-up asking for everything is never judged as a subset.
@@ -107,7 +111,19 @@ working files are not in this repository. Host names and paths are left out on p
     in the answer, and every answer row's p-value must be at most X·(1 + tolerance).
   - An `importableOnly` follow-up's `TOTAL` is judged against golden's
     `TOTAL-importable` list. No answer names `TOTAL-importable` itself, and one that
-    does is refused.
+    does is refused. No answer gives that list's n, p and k either (R3), so its rows
+    come from T007's `dump`. Until then the replay reports each `importableOnly`
+    answer "not judged" against golden, by name: never a failure, never a pass.
+  - **Imported results are not judged against golden.** An imported result's p-values
+    and FDRs are the file's: the service stores them and gives them back, computing
+    nothing, since an import has no input to compute from (R6, "Rejected"). A GSA
+    type's (`GSA_REGULATION`, `GSA_STATISTICS`, `GSVA`) come from another test entirely,
+    which a binomial golden does not describe; an `OVERREPRESENTATION` file's were
+    computed by whatever service wrote the file. Either way golden would judge the
+    file, not the service. Such a case is marked `"golden": "imported"`: it is judged
+    between the sides by the other rules, gets no golden row, and is listed in the
+    report as not judged. That each side gives the file's statistics back unchanged is
+    T039's to show.
   - `compare.ts`'s `Shape`, and on its command line `--subset`, `--p-value X` and
     `--importable-only`.
 - **Exit codes**, as `parity.ts`: an error exits 2 whatever else; otherwise any difference
@@ -149,8 +165,15 @@ working files are not in this repository. Host names and paths are left out on p
     are on (fix c).
   - p is the answer's ratio.
   - n, the sample size, is not in the answer. The harness derives it from the found
-    mapping download and the not-found count: distinct main identifiers of the resource,
-    or of all resources, plus the not-found count.
+    mapping download and the not-found count: the distinct (resource, id) pairs of main
+    identifiers of the resource, or of all resources (one id in two resources counts
+    twice), plus the not-found count. A resource's pairs are its own download's, or else
+    `TOTAL`'s rows naming it; a case holding both checks that they agree.
+  - The importable-only list (`TOTAL-importable`) has n, p and k of its own, over the
+    importable resources alone, and no answer gives enough to derive them: an
+    `importableOnly` answer gives at most its p and k, and nothing says which
+    identifiers its n counts. T007's `dump` prints them, and the replay takes those
+    rows from it (R2).
   - This derivation is an inference, so it is checked before it is trusted
     (constitution I). The exporter's `dump` mode (R7) prints analysis-core's own n, p and
     k per pathway. The derivation must equal it on every row of the site's examples,

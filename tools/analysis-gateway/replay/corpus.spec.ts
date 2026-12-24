@@ -22,7 +22,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { identifiersOf, setName, specOf, synthetic } from './generate.ts';
-import { type Case, type CaseRequest, type Context, readCorpus, vetted } from './replay.ts';
+import {
+  type Case,
+  type CaseRequest,
+  type Context,
+  FAMILIES,
+  readCorpus,
+  vetted,
+} from './replay.ts';
 
 const HERE = import.meta.dirname;
 const ROOT = path.join(HERE, '../../..');
@@ -150,23 +157,12 @@ describe('the corpus', () => {
   });
 
   it('holds an error case in every family', () => {
-    const families = [
-      'identifiers',
-      'identifier',
-      'mapping',
-      'import',
-      'species',
-      'token',
-      'download',
-      'report',
-      'database',
-    ];
     const erring = new Set(
       cases
         .filter((kase) => requestsOf(kase).some((r) => (r.expect?.status ?? 0) >= 400))
         .map((kase) => kase.family)
     );
-    expect(families.filter((family) => !erring.has(family))).toEqual([]);
+    expect(FAMILIES.filter((family) => !erring.has(family))).toEqual([]);
   });
 
   it('asks each filter of the operations that take it', () => {
@@ -344,7 +340,7 @@ describe('the synthetic sets', () => {
     identifiersOf(readFileSync(path.join(INPUTS, 'identifiers', `${species}.txt`), 'utf8'));
 
   it("are each generate.ts's output from the committed snapshot, byte for byte", () => {
-    // T006's four species: human, mouse, a yeast, and Plasmodium for a plant (none has pathways in Release 99).
+    // T006's four species: human, mouse, a yeast, and Plasmodium in place of a plant (none has pathways in Release 99).
     expect(new Set(sets.map((name) => specOf(name)?.species))).toEqual(
       new Set(['human', 'mouse', 'yeast', 'plasmodium'])
     );

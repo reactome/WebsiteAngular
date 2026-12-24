@@ -18,6 +18,7 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 | `expect`    | Status, content type, and optionally `error: true`                                                                                                  |
 | `exercises` | Tags: `projection`, `interactors`, `expression`, `species-comparison`, `filter:<name>`, `format:<name>`, `isoform`, `multi-route`, `empty`, `error` |
 | `species`   | For synthetic sets: the species they were drawn from                                                                                                |
+| `golden`    | Absent, or `imported`: an imported result, whose statistics are the file's, not judged against golden (research R2)                                 |
 
 **Rules.**
 
@@ -30,6 +31,10 @@ One request, or one submission and its follow-ups. It is stored as JSON in
   set is committed, so a replay never depends on regenerating it.
 - The corpus as a whole covers every operation in [contracts/operations.md](contracts/operations.md).
   A test fails when any operation has no case.
+- A case whose answers carry statistics downloads its `result.json` and
+  `entities/found/TOTAL`, what the replay derives its golden rows from, unless it is
+  `golden: imported`. A spec runs the whole corpus against golden built from its own
+  rows, and fails on a case golden holds no row for.
 
 ## Golden row
 
@@ -49,7 +54,9 @@ Per analysis case, pathway and resource. Stored in
 R cross-check passes, at 1e-12 relative, before a file is committed. Golden is keyed by
 case, and judges a follow-up's answer for its shape (research R2, "Golden and
 follow-ups"): a subset answer on the rows it holds, an `importableOnly` answer's `TOTAL`
-against `TOTAL-importable`. No key appears twice, and none is empty.
+against `TOTAL-importable`. No key appears twice, and none is empty. `TOTAL-importable`
+rows come from T007's `dump`, which prints that list's n, p and k: no answer gives them,
+and until then the replay reports an `importableOnly` answer as not judged.
 
 ## Comparison report
 
@@ -58,10 +65,11 @@ One per run, written as Markdown and JSON.
 | Field         | Rule                                                                                                                   |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------- |
 | `run`         | Date, both base URLs (redacted to names), release, both `/health` answers                                              |
-| `cases[]`     | Per case: verdict (`pass`, `differ`, `error`), each exact field that differs with pathway ids                          |
+| `cases[]`     | Per case: verdict (`pass`, `differ`, `nothing compared`, `error`), each exact field that differs with pathway ids      |
 | `floats`      | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides |
 | `crossings`   | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                         |
 | `ties`, `llp` | Tie groups whose order differs (information); `llp` against the rule                                                   |
+| `notJudged`   | What golden, though given, did not judge, and why: an `importableOnly` answer until T007, an imported case             |
 | `exit`        | 0, 1, 2 or 3, as `parity.ts`                                                                                           |
 
 **Rules.** No answer bodies and no real users' tokens. Identifiers appear only where they

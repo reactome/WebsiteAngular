@@ -13,7 +13,8 @@ node tools/analysis-gateway/replay/replay.ts \
 ```
 
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
-  each compared with golden as well as with each other.
+  each compared with golden as well as with each other. `--golden` needs `--routes`
+  (usage without it): a gated run judges `llp` too, never passes with it not judged.
 - Each submission goes to both sides. Each side's follow-ups use its own token. Sides
   run one after the other, never interleaved, so that one side's load does not touch the
   other's timings.
@@ -22,10 +23,22 @@ node tools/analysis-gateway/replay/replay.ts \
   `p_hex` and `k`, derived from the answers as research R3 says (n from the case's found
   mapping downloads, `entities/found/{resource}`, counting distinct (resource, id) main
   identifiers as data-model.md's stored result has them, plus the not-found count; a
-  resource the case did not download is named in the report, not derived; with
-  interactors on, the report marks n unverified until T007) and checked against
-  the exporter's `dump` (T007). It is what `golden.ts --from` reads, and is held to
-  `golden.ts --from`'s rules before it is written: a row they refuse is an error.
+  resource with no download of its own takes its rows of `TOTAL`'s, and a case holding
+  both is an error if they disagree; a resource with neither is named in the report, not
+  derived; with interactors on, the report marks n unverified until T007) and checked
+  against the exporter's `dump` (T007). It is what `golden.ts --from` reads, and is held to
+  `golden.ts --from`'s rules before it is written: a row they refuse is an error. Rows
+  come from the case's main `result.json`, never an `importableOnly` one, and from no
+  imported case.
+- Every corpus case whose answers carry statistics downloads its `result.json` and
+  `entities/found/TOTAL`, so golden has its rows, or is marked `"golden": "imported"`
+  (research R2). The corpus's whole-run spec holds that: the corpus against stubs, then
+  against golden built from that run's own rows, exits 0.
+- What golden, though given, does not judge is listed in the report under "Golden not
+  judged", with why: an `importableOnly` answer until T007, and an imported case. It is
+  never a failure, and never a silent pass.
+- A follow-up that is its case's submission again (`same-input-twice`) must get that
+  side's first token back: a new token is a difference.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
   them, which `llp` is judged against: a gate (a difference, exit 1), or with
   `--llp information` (usage without `--routes`) reported only, for T008's run of
@@ -48,8 +61,9 @@ node tools/analysis-gateway/replay/replay.ts \
   other.
 - A side whose submission gives no token has its follow-ups marked not sent: a
   difference, not an error.
-- A report request carries a human pass signed with the candidate's test-only secret,
-  from the environment (`REPLAY_HUMAN_SECRET`), never the command line.
+- Every report request, a submission as well as a follow-up, carries a human pass signed
+  with the candidate's test-only secret, from the environment (`REPLAY_HUMAN_SECRET`),
+  never the command line.
 - The exit codes: an error exits 2 whatever else; otherwise any difference exits 1;
   otherwise nothing compared (no case, or a case whose two sides held nothing) exits 2;
   otherwise 0; 3 usage.
@@ -75,6 +89,8 @@ and for one-off checks.
     present, every answer row at most X·(1 + tolerance).
   - `importableOnly` (`--importable-only`): the answer's `TOTAL` against golden's
     `TOTAL-importable`. An answer or `--resource` naming `TOTAL-importable` is refused.
+    No answer gives that list's n, p and k: until T007's `dump` prints them, the replay
+    reports such an answer "not judged" against golden.
   - Between two answers, these flags are usage.
 - The exit codes are the replay's. Usage (3) is also an unknown flag, a flag given twice
   or given no value, and a tolerance looser than 1e-10; the golden line names the
@@ -139,7 +155,7 @@ downloads.
 
 **The report (operation 39).** The candidate's gateways have a candidate-only
 human-pass secret. The harness signs its own pass with it, and sends the cookie with
-report requests.
+every report request, submissions included.
 
 ## Corpus layout
 

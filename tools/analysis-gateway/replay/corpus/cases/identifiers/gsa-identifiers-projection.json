@@ -25,6 +25,12 @@
       "expect": {
         "status": 200
       }
+    },
+    {
+      "path": "/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv",
+      "expect": {
+        "status": 200
+      }
     }
   ]
 }

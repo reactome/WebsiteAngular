@@ -18,20 +18,26 @@
  *   site's analysis examples (`examples/<name>`); `{recent-token}` is filled
  *   with a token dated a day before the run (recentToken).
  * - Each follow-up is judged against golden for the shape its own request asks
- *   (shapeOf: compare.ts's Shape), never one chosen by hand.
+ *   (shapeOf: compare.ts's Shape), never one chosen by hand. Golden does not
+ *   judge an importable-only answer until T007's dump gives its rows, nor an
+ *   imported result (a case's `golden: "imported"`); the report lists each
+ *   under "Golden not judged" (NOT_JUDGED).
+ * - A follow-up that sends its case's submission again must get the side's
+ *   first token back (`same-input-twice`).
  * - `llp` is judged against each pathway's routes as T007's `dump` gives them
  *   (`--routes`, readRoutes): a gate, or, with `--llp information`, reported
  *   only (T008's run of today's Java against itself, whose `llp` R2 measured
  *   changing on two pathways). Without the file the report says `llp` was not
- *   judged; it never passes in silence.
+ *   judged; it never passes in silence. `--golden` needs it: a gated run
+ *   judges `llp` too.
  * - The report (data-model.md, "Comparison report") holds no answer text: a
  *   string from an answer is written as its digest, and so is any word of a
  *   path, key or message that is not one the harness or the contract knows
  *   (safeText). `--redact` also writes every token either side minted as
  *   `<token>`.
- * - A report request (`/report/`) carries the human pass the candidate's
- *   gateways read (human-pass.ts), signed here with their test-only secret
- *   from REPLAY_HUMAN_SECRET.
+ * - Every report request (`/report/`), a submission or a follow-up, carries
+ *   the human pass the candidate's gateways read (human-pass.ts), signed here
+ *   with their test-only secret from REPLAY_HUMAN_SECRET.
  * - `--out` gets report.md, report.json and rows.tsv: each pathway's n, p and
  *   k as research R3 derives them from A's answers (rowsOf), checked by
  *   golden.ts's own reader before it is written, what golden.ts --from reads.
@@ -46,7 +52,7 @@
  * exits 2; otherwise 0. Usage is 3.
  */
 import { createHash, createHmac } from 'node:crypto';
-import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
 import path from 'node:path';
@@ -78,6 +84,7 @@ import {
   tokenOf,
 } from './compare.ts';
 import { readRows } from './golden.ts';
+import { fileInside } from './inside.ts';
 import { readTsv } from './tsv.ts';
 import type { AnalysisResource } from '../../../projects/contract/analysis.ts';
 
@@ -85,7 +92,7 @@ import type { AnalysisResource } from '../../../projects/contract/analysis.ts';
 // The corpus
 
 /** The families of data-model.md, "Corpus case", each a folder of cases/. */
-const FAMILIES = [
+export const FAMILIES: readonly string[] = [
   'identifiers',
   'identifier',
   'mapping',
@@ -121,6 +128,12 @@ export interface Case {
   family: string;
   submit: CaseRequest;
   followUps: CaseRequest[];
+  /**
+   * `imported`: the case imports a result, whose p-values and FDRs are the
+   * file's, stored and given back, never computed, so not judged against
+   * golden (research R2, "Golden and follow-ups").
+   */
+  golden?: 'imported';
 }
 
 /** A refusal or failure whose message is the harness's own words, never an answer's. */
@@ -192,7 +205,7 @@ export function readCase(text: string, family: string, id: string): Case {
   if (!isObject(value)) throw new Error(`${where} is not an object`);
   onlyKnown(
     value,
-    ['id', 'family', 'submit', 'followUps', 'expect', 'exercises', 'species'],
+    ['id', 'family', 'submit', 'followUps', 'expect', 'exercises', 'species', 'golden'],
     where
   );
   if (value['id'] !== id || value['family'] !== family)
@@ -209,11 +222,15 @@ export function readCase(text: string, family: string, id: string): Case {
   const species = value['species'];
   if (species !== undefined && typeof species !== 'string' && typeof species !== 'number')
     throw new Error(`${where}: species must be a name or an id`);
+  const golden = value['golden'];
+  if (golden !== undefined && golden !== 'imported')
+    throw new Error(`${where}: golden is "imported" or absent`);
   return {
     id,
     family,
     submit: requestOf(value['submit'], `${where} submit`, value['expect']),
     followUps: followUps.map((f, i) => requestOf(f, `${where} followUps[${i}]`)),
+    ...(golden === undefined ? {} : { golden }),
   };
 }
 
@@ -334,9 +351,10 @@ const MAIN_IDENTIFIER = ['Found identifier', 'Resource'];
  * The distinct main identifiers a found mapping download
  * (`entities/found/{resource}`) holds, each a (resource, id) pair, as
  * data-model.md's stored result has a main identifier: TOTAL's download holds
- * every resource's, and one id in two resources is two.
+ * every resource's, and one id in two resources is two. With `only`, those of
+ * that resource alone.
  */
-export function mainIdentifiers(csv: string): number {
+export function mainIdentifiers(csv: string, only?: string): number {
   const [head = [], ...rows] = parseCsv(csv);
   const [id, resource] = MAIN_IDENTIFIER.map((name) => head.indexOf(name));
   if (id === undefined || resource === undefined || id === -1 || resource === -1)
@@ -346,7 +364,8 @@ export function mainIdentifiers(csv: string): number {
   const ids = new Set<string>();
   for (const row of rows) {
     const main = row[id] ?? '';
-    if (main !== '') ids.add(`${row[resource] ?? ''}\t${main}`);
+    const of = row[resource] ?? '';
+    if (main !== '' && (only === undefined || of === only)) ids.add(`${of}\t${main}`);
   }
   return ids.size;
 }
@@ -368,12 +387,17 @@ interface Derived {
  * (`result.json`): k its found count (`entitiesAndInteractorsFound` with
  * interactors on, else `entitiesFound`), p its `entitiesRatio`, and n the
  * distinct main identifiers of the resource's found mapping download
- * (`mappings`, by resource: `TOTAL`'s holds every resource) plus the not-found
- * count. A resource whose mapping the case did not download is not derived,
- * and named (`underived`). A stored result of any other shape -- a pathway
- * without its data or statistics, a statistics row without its numbers -- is
- * refused, never skipped. This derivation is an inference: T007 checks it
- * against analysis-core's own n in `dump`.
+ * (`mappings`, by resource) plus the not-found count.
+ * - A resource the case downloaded no mapping for takes its rows of `TOTAL`'s,
+ *   which holds every resource's, each row naming its own. A case that
+ *   downloads both is refused if they disagree.
+ * - A resource with neither, or none of whose rows TOTAL's holds, is not
+ *   derived, and named (`underived`).
+ * - A stored result of any other shape -- a pathway without its data or
+ *   statistics, a statistics row without its numbers -- is refused, never
+ *   skipped.
+ * This derivation is an inference: T007 checks it against analysis-core's own
+ * n in `dump`.
  */
 export function rowsOf(
   caseId: string,
@@ -387,7 +411,26 @@ export function rowsOf(
     throw new Failure('the stored result does not say whether interactors were on');
   const interactors = summary['interactors'];
   const notFound = stored['notFound'].length;
-  const sizes = new Map([...mappings].map(([resource, csv]) => [resource, mainIdentifiers(csv)]));
+  const total = mappings.get('TOTAL');
+  const sizes = new Map<string, number | undefined>();
+  /** The resource's main identifiers: by its own download, else by TOTAL's rows of it. */
+  const size = (resource: string) => {
+    if (!sizes.has(resource)) {
+      const own = mappings.get(resource);
+      // None of TOTAL's rows naming it: TOTAL's says nothing of it.
+      const fromTotal =
+        resource === 'TOTAL' || total === undefined
+          ? undefined
+          : mainIdentifiers(total, resource) || undefined;
+      const n = own === undefined ? fromTotal : mainIdentifiers(own);
+      if (fromTotal !== undefined && n !== fromTotal)
+        throw new Failure(
+          "a resource's found mapping download and TOTAL's rows of it hold different main identifiers"
+        );
+      sizes.set(resource, n);
+    }
+    return sizes.get(resource);
+  };
   const rows: Row[] = [];
   const underived = new Set<string>();
   for (const pathway of stored['pathways']) {
@@ -404,7 +447,7 @@ export function rowsOf(
         : undefined;
       if (typeof resource !== 'string' || typeof p !== 'number' || typeof k !== 'number')
         throw new Failure('a statistics row without its resource, found count or ratio');
-      const main = sizes.get(resource);
+      const main = size(resource);
       if (main === undefined) underived.add(resource);
       else rows.push([caseId, stId, resource, String(main + notFound), hexDouble(p), String(k)]);
     }
@@ -720,19 +763,19 @@ export function vetted(request: CaseRequest, context: Context): Outgoing {
   };
   let body: Buffer | undefined;
   if (request.bodyFile !== undefined) {
-    let inputs: string;
-    let file: string;
+    let file: string | undefined;
     const example = /^examples\/(.+)$/.exec(request.bodyFile)?.[1];
     try {
-      inputs = realpathSync(example ? EXAMPLES : path.join(context.corpus, 'inputs'));
-      file = realpathSync(path.join(inputs, example ?? request.bodyFile));
+      file = fileInside(
+        example ? EXAMPLES : path.join(context.corpus, 'inputs'),
+        example ?? request.bodyFile
+      );
     } catch (error) {
       throw new Failure(
         `bodyFile ${request.bodyFile} is not in the corpus inputs (${kindOf(error)})`
       );
     }
-    if (!file.startsWith(inputs + path.sep))
-      throw new Failure('a bodyFile must be in the corpus inputs');
+    if (!file) throw new Failure('a bodyFile must be in the corpus inputs');
     body = Buffer.from(fill(readFileSync(file, 'latin1')), 'latin1');
   } else if (request.body !== undefined) body = Buffer.from(fill(request.body));
   const headers = Object.fromEntries(Object.entries(request.headers).map(([k, v]) => [k, fill(v)]));
@@ -748,16 +791,18 @@ export function vetted(request: CaseRequest, context: Context): Outgoing {
   return { method: request.method, path: at, headers, body };
 }
 
-/** A vetted request for one side: its token in, the human pass on a report. Undefined: not sendable, no token. */
+/** A request with the human pass the contract gives every report request, a submission's too. */
+function passed(request: Outgoing, context: Context): Outgoing {
+  if (!/\/report\//.test(request.path)) return request;
+  if (!context.humanSecret) throw new Failure('a report request needs REPLAY_HUMAN_SECRET');
+  return { ...request, headers: { ...request.headers, cookie: humanCookie(context.humanSecret) } };
+}
+
+/** A vetted follow-up for one side: its token in, the human pass on a report. Undefined: not sendable, no token. */
 function forSide(request: Outgoing, token: string | undefined, context: Context) {
   if (request.path.includes('{token}') && token === undefined) return undefined;
   const at = token === undefined ? request.path : request.path.replaceAll('{token}', token);
-  const headers = { ...request.headers };
-  if (/\/report\//.test(at)) {
-    if (!context.humanSecret) throw new Failure('a report request needs REPLAY_HUMAN_SECRET');
-    headers['cookie'] = humanCookie(context.humanSecret);
-  }
-  return { ...request, path: at, headers };
+  return passed({ ...request, path: at }, context);
 }
 
 /** Whether a body is gzip (`result.json.gz`), by its magic bytes. */
@@ -787,18 +832,22 @@ interface Side {
   token: string | undefined;
 }
 
+/** The token an answer carries, if it is JSON that holds one; any other answer is judged as it is. */
+function tokenIn(answer: Answer): string | undefined {
+  if (bodyKind(answer) !== 'json' || !answer.body.length) return undefined;
+  try {
+    return tokenOf(jsonOf(answer));
+  } catch {
+    return undefined;
+  }
+}
+
 async function runSide(base: string, requests: Outgoing[], context: Context): Promise<Side> {
   const [submit, ...followUps] = requests;
   if (!submit) throw new Failure('a case without a submission');
-  const submitted = await send(base, submit, context.timeout);
-  let token: string | undefined;
-  if (bodyKind(submitted) === 'json' && submitted.body.length) {
-    try {
-      token = tokenOf(jsonOf(submitted));
-    } catch {
-      token = undefined; // judged as the answer it is; its follow-ups go unsent
-    }
-  }
+  const submitted = await send(base, passed(submit, context), context.timeout);
+  // Without one, the submission is judged as the answer it is, and its follow-ups go unsent.
+  const token = tokenIn(submitted);
   const answers: (Answer | undefined)[] = [submitted];
   for (const followUp of followUps) {
     const outgoing = forSide(followUp, token, context);
@@ -855,6 +904,8 @@ export interface Report {
   crossings: { golden: Found[]; between: Found[] };
   ties: string[];
   llp: { judged: 'gate' | 'information' | 'not judged'; differences: Found[] };
+  /** What golden, when given, did not judge, and why: never a failure, never a silent pass. */
+  notJudged: string[];
   /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose n is unverified. */
   rows: { count: number; underived: string[]; unverified: string[] };
   exit: 0 | 1 | 2;
@@ -898,6 +949,8 @@ interface Judged {
   between: Found[];
   ordered: boolean;
   llp: Found[];
+  /** Why golden, though given, did not judge this exchange's statistics. */
+  notJudged?: string;
 }
 
 /** The status an answer had against what its request expects. */
@@ -925,6 +978,18 @@ interface Part {
   compared: number;
   floats?: FloatSummary;
 }
+
+/**
+ * Why golden does not judge some statistics (research R2, "Golden and
+ * follow-ups"). An importable-only answer's `TOTAL` is golden's
+ * `TOTAL-importable`, whose n, p and k no answer gives: T007's `dump` prints
+ * them, and until then those rows are not judged. An imported result's are the
+ * file's, which no service computes.
+ */
+const NOT_JUDGED = {
+  importableOnly: "importableOnly: golden's TOTAL-importable waits for T007's dump",
+  imported: "an imported result: its statistics are the file's, not computed",
+};
 
 /** One exchange's answers. Either side's may be missing: its follow-up was not sent, having no token. */
 function judge(
@@ -1039,8 +1104,12 @@ function judge(
     judged.information.push(`0.05 crossings between the sides: ${judged.between.length}`);
   if (by.llp === 'gate') judged.differences.push(...judged.llp);
   if (by.golden && (left.size || right.size)) {
-    const truth = by.golden(caseId);
     const shape = shapeOf(request.path);
+    if (shape.importableOnly) {
+      judged.notJudged = NOT_JUDGED.importableOnly;
+      return judged;
+    }
+    const truth = by.golden(caseId);
     const label = `p-values and FDRs against golden, within ${by.tolerance}`;
     const goldenA = add(compareWithGolden(left, truth, shape, by.tolerance), label, 'A');
     const goldenB = add(compareWithGolden(right, truth, shape, by.tolerance), label, 'B');
@@ -1106,6 +1175,16 @@ async function about(
   return { health, release };
 }
 
+/** What makes two requests of a case the same request: a follow-up that equals its submission sends it again. */
+const sameRequest = ({ method, path: at, headers, body, bodyFile }: CaseRequest) =>
+  JSON.stringify([method, at, headers, body, bodyFile]);
+
+/** A repeated submission's answer must give the side's first token back, as Java does (T033). */
+function firstToken(side: Side, answer: Answer | undefined): Difference[] {
+  if (!answer || side.token === undefined || tokenIn(answer) === side.token) return [];
+  return [{ rule: 'repeat', at: 'token', a: 'not the first token', b: 'the first token' }];
+}
+
 /** The resource a found mapping download was made for, from its path. */
 const mappingResource = (at: string) =>
   /\/download\/[^/]+\/entities\/found\/([^/]+)\//.exec(at)?.[1];
@@ -1114,6 +1193,9 @@ const mappingResource = (at: string) =>
 export async function replay(options: ReplayOptions): Promise<Replay> {
   if (options.llp === 'information' && options.routes === undefined)
     throw new Failure('--llp information needs --routes');
+  // A gated run judges llp too (spec.md Story 1, scenario 4): never "NOT JUDGED" beside a pass.
+  if (options.golden !== undefined && options.routes === undefined)
+    throw new Failure('--golden needs --routes');
   const timeout = options.timeout ?? 60_000;
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const cases = readCorpus(options.corpus, options.only, options.families);
@@ -1158,6 +1240,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     crossings: { golden: [], between: [] },
     ties: [],
     llp: { judged: by.routes ? by.llp : 'not judged', differences: [] },
+    notJudged: [],
     rows: { count: 0, underived: [], unverified: [] },
     exit: 2,
   };
@@ -1180,11 +1263,21 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       const sideA = await runSide(options.a, outgoing, context);
       const sideB = await runSide(options.b, outgoing, context);
       for (const token of [sideA.token, sideB.token]) if (token) tokens.add(token);
+      const imported = kase.golden === 'imported';
+      if (imported && by.golden) report.notJudged.push(`${kase.id}: ${NOT_JUDGED.imported}`);
+      const caseBy = imported ? { ...by, golden: undefined } : by;
       let stored: Json | undefined;
       const mappings = new Map<string, string>();
       requests.forEach((request, i) => {
         const [a, b] = [sideA.answers[i], sideB.answers[i]];
-        const judged = judge(kase.id, request, a, b, by);
+        const judged = judge(kase.id, request, a, b, caseBy);
+        if (judged.notJudged)
+          report.notJudged.push(`${kase.id}: ${judged.floats.exchange}: ${judged.notJudged}`);
+        if (i > 0 && sameRequest(request) === sameRequest(kase.submit))
+          entry.differences.push(
+            ...found(firstToken(sideA, a), judged.floats.exchange, 'A'),
+            ...found(firstToken(sideB, b), judged.floats.exchange, 'B')
+          );
         entry.differences.push(...judged.differences);
         entry.information.push(...judged.information);
         entry.compared += judged.compared;
@@ -1194,11 +1287,16 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         if (!judged.ordered) report.ties.push(`${kase.id}: ${judged.floats.exchange}`);
         report.llp.differences.push(...judged.llp);
         if (a?.status !== 200) return;
-        if (/\/result\.json(?:\.gz)?(?:\?|$)/.test(request.path)) stored = jsonOf(a);
+        // The main stored result, never an importable-only one, whatever their order.
+        if (
+          /\/result\.json(?:\.gz)?(?:\?|$)/.test(request.path) &&
+          !shapeOf(request.path).importableOnly
+        )
+          stored = jsonOf(a);
         const resource = mappingResource(request.path);
         if (resource) mappings.set(resource, a.body.toString('utf8'));
       });
-      if (stored !== undefined) {
+      if (stored !== undefined && !imported) {
         const derived = rowsOf(kase.id, stored, mappings);
         rows.push(...derived.rows);
         report.rows.underived.push(
@@ -1263,6 +1361,9 @@ export function reportMarkdown(report: Report): string {
     `- Release: A ${run.release.a ?? 'unknown'}, B ${run.release.b ?? 'unknown'}`,
     `- Health: A ${health(run.health.a)}; B ${health(run.health.b)}`,
     `- Golden: ${run.golden ?? 'none (the floats were not gated)'}, tolerance ${run.tolerance}`,
+    ...(report.notJudged.length
+      ? [`- Golden NOT JUDGED for ${report.notJudged.length} (under "Golden not judged")`]
+      : []),
     `- llp: ${llpLine}`,
     `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}${report.rows.unverified.length ? `; n unverified until T007 (interactors on): ${report.rows.unverified.join(', ')}` : ''}`,
     ...report.errors.map((error) => `- Error: ${error}`),
@@ -1303,6 +1404,8 @@ export function reportMarkdown(report: Report): string {
   );
   out.push(...report.ties.map((t) => `  - ${t}`));
   out.push('', '## llp', '', `- ${llpLine}`, ...llp.differences.map(line));
+  if (report.notJudged.length)
+    out.push('', '## Golden not judged', '', ...report.notJudged.map((why) => `- ${why}`));
   return `${out.join('\n')}\n`;
 }
 
@@ -1372,6 +1475,7 @@ if (isEntry(import.meta.url)) {
   if (values.family.some((family) => !FAMILIES.includes(family))) usage();
   if (llp !== 'gate' && llp !== 'information') usage();
   if (llp === 'information' && values.routes === undefined) usage();
+  if (values.golden !== undefined && values.routes === undefined) usage();
   const secret = process.env['REPLAY_HUMAN_SECRET'];
   let run: Replay;
   try {

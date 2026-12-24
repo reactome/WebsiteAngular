@@ -19,12 +19,12 @@
  * `--port 0` takes a free port. The address it listens on is printed once
  * listening. Exit: 3 usage; 2 it cannot listen.
  */
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
-import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { repeated } from './cli.ts';
+import { fileInside } from './inside.ts';
 
 /** A running fixture server: its origin, and how to stop it. */
 export interface FixtureServer {
@@ -33,11 +33,9 @@ export interface FixtureServer {
 }
 
 /** The file `name` names inside `dir`, or undefined when it names nothing there (a link out included). */
-async function inputFile(dir: string, name: string): Promise<string | undefined> {
+function inputFile(dir: string, name: string): string | undefined {
   try {
-    const root = await realpath(dir);
-    const file = await realpath(path.join(root, name));
-    return file.startsWith(root + path.sep) ? file : undefined;
+    return fileInside(dir, name);
   } catch {
     return undefined;
   }
@@ -70,15 +68,15 @@ export function startFixtureServer(dir: string, port = 0): Promise<FixtureServer
       notFound();
       return;
     }
-    void inputFile(dir, file)
-      .then((file) => (file ? readFile(file) : undefined))
-      .then(
-        (body) => {
-          if (!body) notFound();
-          else res.writeHead(200, { 'Content-Type': 'text/plain' }).end(body);
-        },
-        () => notFound()
-      );
+    const found = inputFile(dir, file);
+    if (!found) {
+      notFound();
+      return;
+    }
+    void readFile(found).then(
+      (body) => res.writeHead(200, { 'Content-Type': 'text/plain' }).end(body),
+      () => notFound()
+    );
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);

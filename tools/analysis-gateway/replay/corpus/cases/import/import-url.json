@@ -13,6 +13,7 @@
     "status": 200,
     "contentType": "application/json;charset=UTF-8"
   },
+  "golden": "imported",
   "followUps": [
     {
       "path": "/AnalysisService/token/{token}?pageSize=1&page=1",
