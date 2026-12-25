@@ -168,7 +168,7 @@ another and against golden.
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels). (#1529)
-  - The periodic review of 25 Dec 2026 (#RRRR): the timestamped-jar guard was a negated
+  - The periodic review of 25 Dec 2026 (#1534): the timestamped-jar guard was a negated
     command mid-RUN, which `set -e` never stops on, so it could not fail. It is an
     `if` now, and `deploy/analysis-export/image.spec.ts` refuses a negated check
     anywhere but at a RUN's end, in both Dockerfiles. Seen failing on the guard as it
@@ -323,7 +323,7 @@ another and against golden.
     a subset now.
   - The demo's found mapping downloads (`fixtures/demo.found.TOTAL.csv`,
     `demo.found.UNIPROT.csv`) give n = 82, and the two agree. (#1531)
-  - The periodic review of 25 Dec 2026 (#RRRR), each seen failing first: the exporter's
+  - The periodic review of 25 Dec 2026 (#1534), each seen failing first: the exporter's
     image has the service image's timestamped-jar guard, and its labels are checked in
     its workflow by `deploy/analysis/check.sh`, which takes the image's `COMMITS` file
     and reads the repositories from its labels (`check.spec.ts`); a URL case's input
@@ -425,7 +425,7 @@ another and against golden.
     leaves out (T007), and a run without it reported 5,680 rows "in golden only". T009's
     step gives `--dump` with `--golden`.
   - #1492's effect over the corpus, in research R4. (#1532)
-  - The periodic review of 25 Dec 2026 (#RRRR): `corpus.spec.ts` holds each committed
+  - The periodic review of 25 Dec 2026 (#1534): `corpus.spec.ts` holds each committed
     golden file to the cases `dump-cases.ts` writes rows for, and to golden.ts's order
     (seen failing with one case's rows removed, and with two rows swapped); compare.ts
     reads a golden file once for all its cases (that spec took about 30 s, now about 8).
@@ -521,7 +521,7 @@ another and against golden.
     `identifiers` family too large for the test host's memory in one run. The step runs
     the corpus in one run, so the host it runs on needs that memory (to confirm at its
     first run).
-  - The periodic review of 25 Dec 2026 (#RRRR), each seen failing first: both runs give
+  - The periodic review of 25 Dec 2026 (#1534), each seen failing first: both runs give
     `--timeout 60000`, the bound the step's outer timeout counts with, not the
     replay's default taken on trust; and `--golden` without `--dump` beside a case
     with interactors on exits 3 (usage), as the contract says, not 2.
