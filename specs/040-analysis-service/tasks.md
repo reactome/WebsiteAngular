@@ -182,28 +182,38 @@ another and against golden.
   - A mode for comparing two unfixed Javas, in which the corpus's `expect` values are
     reported, not judged (the sides are still compared).
   - Done when T005a's image, with beta's service as the other side, exits 0 in that mode
-    with every case compared (none in error), recorded on this task's pull request.
-  - Found by the done-when run (25 Dec 2026): the import cases' follow-ups went unsent on
-    both sides. Java answers an import with its `AnalysisSummary`, the token at its top
-    (`ImporterController`), and the harness read only `summary.token`; the stubs had
-    answered an import with a whole analysis. `tokenOf` reads both, and the stubs answer
-    as Java does. Seen failing first: the three import cases "not sent: no token".
-  - The five items and the import token are in the pull request; seen failing on #1529's
-    harness, each in the replay's specs. The done-when run (`--expect information`,
-    family by family, one request at a time) compared 75 cases: 69 pass, every
-    statistic bit-equal between the sides, and the import cases pass with the fix. Six
-    are left, none a fault of this harness's five items, each needing a decision:
-    - `database-not-acceptable`: both Javas answer 406 with no body, which R2 counts as
-      nothing compared (exit 2).
-    - `url-no-answer`: today's Java waits on a URL that never answers (no fetch
-      timeout; FR-025's 504 is the fixed Java's), so the harness times out: an error.
+    with every case compared (none in error) but those marked `fixedOnly`, which the
+    report lists, recorded on this task's pull request. Amended on 25 Dec 2026 from
+    "every case compared": `url-no-answer` cannot be answered by today's Java at all (it
+    waits forever on a URL that never answers; FR-025's 504 is the fixed Java's), so it
+    is marked `fixedOnly`, the only case that is, and that mode does not send it.
+  - Found by the done-when run (25 Dec 2026):
+    - The import cases' follow-ups went unsent on both sides. Java answers an import
+      with its `AnalysisSummary`, the token at its top (`ImporterController`), and the
+      harness read only `summary.token`; the stubs had answered an import with a whole
+      analysis. `tokenOf` reads both, and the stubs answer as Java does. Seen failing
+      first: the three import cases "not sent: no token".
+    - `database-not-acceptable`: both Javas answer 406 with no body, which R2 counted as
+      nothing compared. R2 is amended: an answer with no body on both sides is compared
+      by its status and content type. Seen failing first: 406 against 406, both empty,
+      "nothing compared".
+    - `url-no-answer`, marked `fixedOnly` (above). Seen failing first: the field refused.
     - `example-cancer-gene-census`, `example-metabolomics`, `example-microarray`,
-      `example-tissue`: beta gives back a result it stored on 24 Dec for the example's
-      exact bytes (the same input gets its first token back), whose `exp` averages
-      differ from what both compute today. Checked on `example-microarray`: submitted
-      with its sample-name line changed, beta and the image gave the same averages each
-      time, and beta's stored token for the example's own bytes did not. The four
-      examples' tokens on beta are all dated 24 Dec; every statistic was bit-equal.
+      `example-tissue` differ on `exp` averages only. Measured on T005a's image
+      (`example-microarray`): three fresh starts gave the same averages, bit for bit, so
+      it is not the JVM; but the same input sent again, which gives back the stored
+      result, answers different averages from the fresh submission, as beta's stored
+      result does (equal to it, bit for bit): 1,096 of 7,760 values, in 220 of 1,552
+      pathways, up to 39.5% apart. The likely cause, read in analysis-core `74e3ffe`
+      and not yet shown by a test:
+      `PathwayNodeData.groupEntitiesExpressionValues` (lines 251-273) puts the
+      pathway's identifiers into a `HashSet<AnalysisIdentifier>`, whose `equals` and
+      `hashCode` are by id alone (`AnalysisIdentifier.java` 51-66), so of several
+      submitted rows mapped to one main identifier only the first added is averaged, and
+      the order they are added in differs between the computed result and the stored one
+      read back. The harness compares a fresh answer on one side with a stored one on
+      the other, so these cases differ until that is decided; the comparison is not
+      changed for it.
 
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in

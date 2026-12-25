@@ -138,6 +138,12 @@ interface Stub {
   close: () => Promise<void>;
 }
 
+/** A status alone, or with a body. */
+interface Bare {
+  status: number;
+  body?: string;
+}
+
 interface StubOptions {
   /** Its token's number: 1 for A, 2 for B. */
   side: number;
@@ -157,6 +163,8 @@ interface StubOptions {
   importableTweak?: (value: { [key: string]: Json }) => void;
   /** Each submission given a new token, never the first one back. */
   freshTokens?: boolean;
+  /** What /AnalysisService/bare answers: a status, with no body unless one is given. */
+  bare?: Bare;
 }
 
 /** The body at `url`, fetched as a service's URL operation fetches it. */
@@ -184,6 +192,7 @@ async function stubService({
   storedTweak,
   importableTweak,
   freshTokens = false,
+  bare,
 }: StubOptions): Promise<Stub> {
   let token = tokenOfSide(side);
   const held = new Set([token]);
@@ -236,6 +245,11 @@ async function stubService({
       return json(res, 200, '{"ok":true,"upstream":"http://upstream.invalid:1","queueLength":4}');
     if (url === '/AnalysisService/database/version')
       return res.writeHead(200, { 'Content-Type': 'text/plain;charset=UTF-8' }).end(version);
+    // A status alone, as Spring answers a 406, or with the body given.
+    if (url === '/AnalysisService/bare' && bare)
+      return bare.body === undefined
+        ? res.writeHead(bare.status).end()
+        : res.writeHead(bare.status, { 'Content-Type': 'application/json' }).end(bare.body);
     if (url === '/AnalysisService/hang') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.write('{');
@@ -531,6 +545,80 @@ describe('the replay against two stubs', () => {
     await expect(
       run(a, b, dir, { expect: 'information', golden: demoGolden(), routes: routesFile() })
     ).rejects.toThrow('--expect information is for two unfixed Javas, never a run with --golden');
+  });
+
+  it('with --expect information, sends no case marked fixedOnly, listing each by name; with the gate, runs it (T005b)', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const fixedOnly = {
+      id: 'needs-the-fix',
+      family: 'identifiers',
+      fixedOnly: true,
+      submit: {
+        method: 'POST',
+        path: '/AnalysisService/identifiers/projection',
+        bodyFile: 'demo.txt',
+      },
+      expect: { status: 504, error: true },
+    };
+    const dir = corpus([demoCase({ followUps: [] }), fixedOnly]);
+    const sent = () => a.requests.filter((r) => r.method === 'POST').length;
+    const informed = await run(a, b, dir, { expect: 'information' });
+    expect(sent()).toBe(1);
+    expect(informed.report.cases.map((c) => `${c.id} ${c.verdict}`)).toEqual(['demo pass']);
+    expect(informed.report.fixedOnly).toEqual(['needs-the-fix']);
+    expect(reportMarkdown(informed.report)).toContain(
+      "## Not sent: the fixed Java's rules only (--expect information)\n\n- needs-the-fix"
+    );
+    expect(informed.report.exit).toBe(0);
+    // Nothing but such cases: nothing compared.
+    const alone = await run(a, b, corpus([fixedOnly]), { expect: 'information' });
+    expect(alone.report.exit).toBe(2);
+    // The gate runs it, and judges its expect.
+    const gated = await run(a, b, dir);
+    expect(gated.report.cases.map((c) => `${c.id} ${c.verdict}`)).toEqual([
+      'demo pass',
+      'needs-the-fix differ',
+    ]);
+    expect(gated.report.fixedOnly).toEqual([]);
+  });
+
+  it('compares an answer with no body by its status and content type: compared when both agree (T005b)', async () => {
+    // Spring's 406 has no body: the answer is its status (database-not-acceptable).
+    const bareCase = corpus([
+      {
+        id: 'bare',
+        family: 'database',
+        submit: { path: '/AnalysisService/bare' },
+        expect: { status: 406, error: true },
+      },
+    ]);
+    const pair = async (left: Bare, right: Bare) => {
+      const [a, b] = [
+        await started({ side: 1, bare: left }),
+        await started({ side: 2, bare: right }),
+      ];
+      return (await run(a, b, bareCase)).report;
+    };
+    const same = await pair({ status: 406 }, { status: 406 });
+    expect(same.cases.map((c) => `${c.verdict} ${c.compared}`)).toEqual(['pass 1']);
+    expect(same.exit).toBe(0);
+    // Another status, or a body on one side: a difference, never a pass or nothing compared.
+    const status = await pair({ status: 406 }, { status: 404 });
+    expect(status.cases[0]?.differences.map((d) => d.rule)).toContain('status');
+    expect(status.exit).toBe(1);
+    const body = await pair({ status: 406 }, { status: 406, body: '{"code":406}' });
+    expect(body.cases[0]?.differences.map((d) => `${d.rule} ${d.at}`)).toEqual([
+      'content type content-type',
+      'body length',
+    ]);
+    expect(body.exit).toBe(1);
+    // A body on both sides is judged by its body, as before.
+    const bodies = await pair(
+      { status: 500, body: '{"code":1}' },
+      { status: 500, body: '{"code":2}' }
+    );
+    const judged = bodies.cases[0]?.differences.filter((d) => d.rule !== 'expect');
+    expect(judged?.map((d) => `${d.rule} ${d.at}`)).toEqual(['exact code']);
   });
 
   it('refuses a case naming a host other than the fixture server, before sending it', async () => {
@@ -871,6 +959,7 @@ describe('judges each follow-up for its own shape', () => {
       readCase(JSON.stringify(kase), String(kase['family']), String(kase['id']));
     expect(read(importCase())).not.toThrow();
     expect(read(importCase({ golden: 'none' }))).toThrow('golden is "imported" or absent');
+    expect(read(importCase({ fixedOnly: false }))).toThrow('fixedOnly is true or absent');
     expect(read(demoCase({ id: 'imported', golden: 'imported' }))).toThrow(
       'golden "imported" is for an import case'
     );

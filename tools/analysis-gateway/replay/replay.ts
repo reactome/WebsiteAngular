@@ -142,6 +142,12 @@ export interface Case {
    * golden (research R2, "Golden and follow-ups").
    */
   golden?: 'imported';
+  /**
+   * The case needs the fixed Java's fetch rules (FR-025) to be answered at
+   * all: today's Java waits forever on a URL that never answers. Not sent
+   * with `--expect information` (two unfixed Javas), listed instead.
+   */
+  fixedOnly?: true;
 }
 
 /** A refusal or failure whose message is the harness's own words, never an answer's. */
@@ -216,7 +222,17 @@ export function readCase(text: string, family: string, id: string): Case {
   if (!isObject(value)) throw new Error(`${where} is not an object`);
   onlyKnown(
     value,
-    ['id', 'family', 'submit', 'followUps', 'expect', 'exercises', 'species', 'golden'],
+    [
+      'id',
+      'family',
+      'submit',
+      'followUps',
+      'expect',
+      'exercises',
+      'species',
+      'golden',
+      'fixedOnly',
+    ],
     where
   );
   if (value['id'] !== id || value['family'] !== family)
@@ -236,6 +252,9 @@ export function readCase(text: string, family: string, id: string): Case {
   const golden = value['golden'];
   if (golden !== undefined && golden !== 'imported')
     throw new Error(`${where}: golden is "imported" or absent`);
+  const fixedOnly = value['fixedOnly'];
+  if (fixedOnly !== undefined && fixedOnly !== true)
+    throw new Error(`${where}: fixedOnly is true or absent`);
   const submit = requestOf(value['submit'], `${where} submit`, value['expect']);
   if (golden !== undefined && (family !== 'import' || !IMPORT.test(submit.path)))
     throw new Error(`${where}: golden "imported" is for an import case, submitted to /import/`);
@@ -245,6 +264,7 @@ export function readCase(text: string, family: string, id: string): Case {
     submit,
     followUps: followUps.map((f, i) => requestOf(f, `${where} followUps[${i}]`)),
     ...(golden === undefined ? {} : { golden }),
+    ...(fixedOnly === undefined ? {} : { fixedOnly }),
   };
 }
 
@@ -926,6 +946,8 @@ export interface Report {
   llp: { judged: 'gate' | 'information' | 'not judged'; differences: Found[] };
   /** What the corpus's expect values found: a gate, or with --expect information reported only. */
   expect: { judged: Mode; differences: Found[] };
+  /** With --expect information, the cases marked fixedOnly: not sent, neither compared nor passed. */
+  fixedOnly: string[];
   /** How many p-values and FDRs golden judged over the run: none, with golden given, exits 2. */
   goldenJudged: number;
   /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose rows wait for T007. */
@@ -1067,6 +1089,8 @@ function judge(
       ...found([{ rule: 'body', at: 'length', a: a.body.length, b: b.body.length }], exchange)
     );
   const kind = bodyKind(a);
+  // An answer with no body (Spring's 406) is its status and content type, compared above.
+  if (a.body.length === 0 && b.body.length === 0) judged.compared += 1;
   if (a.body.length === 0 || b.body.length === 0) return judged;
   if (kind !== bodyKind(b)) {
     judged.differences.push(
@@ -1296,6 +1320,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     ties: [],
     llp: { judged: by.routes ? by.llp : 'not judged', differences: [] },
     expect: { judged: by.expect, differences: [] },
+    fixedOnly: [],
     goldenJudged: 0,
     rows: { count: 0, underived: [], notJudged: [] },
     exit: 2,
@@ -1303,6 +1328,10 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
   const rows: Row[] = [];
   const tokens = new Set<string>();
   for (const kase of cases) {
+    if (kase.fixedOnly && by.expect === 'information') {
+      report.fixedOnly.push(kase.id);
+      continue;
+    }
     const entry: CaseReport = {
       id: kase.id,
       family: kase.family,
@@ -1494,6 +1523,13 @@ export function reportMarkdown(report: Report): string {
   out.push('', '## llp', '', `- ${llpLine}`, ...llp.differences.map(line));
   if (expect.judged === 'information')
     out.push('', '## Expect (information)', '', `- ${expectLine}`, ...expect.differences.map(line));
+  if (report.fixedOnly.length)
+    out.push(
+      '',
+      "## Not sent: the fixed Java's rules only (--expect information)",
+      '',
+      ...report.fixedOnly.map((id) => `- ${id}`)
+    );
   if (notJudged.length)
     out.push('', '## Golden not judged', '', ...notJudged.map((why) => `- ${why}`));
   return `${out.join('\n')}\n`;

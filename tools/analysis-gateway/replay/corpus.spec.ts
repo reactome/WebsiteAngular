@@ -136,6 +136,10 @@ describe('the corpus', () => {
     expect(new Set(cases.map((c) => c.id)).size).toBe(cases.length);
   });
 
+  it("marks only url-no-answer fixedOnly: today's Java waits on it forever (T005b)", () => {
+    expect(cases.filter((c) => c.fixedOnly).map((c) => c.id)).toEqual(['url-no-answer']);
+  });
+
   it("covers each of operations.md's 39 operations", () => {
     expect(ops.map((op) => op.number)).toEqual(Array.from({ length: 39 }, (_, i) => i + 1));
     expect(uncovered(cases, ops)).toEqual([]);

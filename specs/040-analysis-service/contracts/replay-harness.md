@@ -52,7 +52,13 @@ node tools/analysis-gateway/replay/replay.ts \
   service; T008's run of today's Java against itself). The corpus's `expect` values are
   the fixed Java's (FR-024, FR-025, research R4), so both unfixed sides miss them alike.
   The two sides are still compared with each other by every other rule. With `--golden`
-  it is usage: a gated run judges the `expect` values too.
+  it is usage: a gated run judges the `expect` values too. A case marked `fixedOnly`
+  (`url-no-answer` alone: today's Java waits forever on a URL that never answers, and
+  FR-025's 504 is the fix) is not sent in that mode; the report lists it by name under
+  "Not sent: the fixed Java's rules only", and it counts neither as compared nor as
+  passing. A gated run sends it as any other case.
+- An answer with no body on both sides is compared by its status and content type, and
+  counts as compared when they agree (research R2).
 - A follow-up that is its case's submission again (`same-input-twice`) must get that
   side's first token back: a new token is a difference.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives

@@ -1,6 +1,7 @@
 {
   "id": "url-no-answer",
   "family": "identifiers",
+  "fixedOnly": true,
   "submit": {
     "method": "POST",
     "path": "/AnalysisService/identifiers/url",

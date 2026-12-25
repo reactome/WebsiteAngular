@@ -95,7 +95,11 @@ working files are not in this repository. Host names and paths are left out on p
   nothing counted, both sides holding nothing (`{}` against `{}`, a header-only CSV, an
   answer with no statistics against golden), exits 2, not 0. A mapping answer, a
   `database` answer and an all-not-found answer hold their identifiers and counts, and
-  are judged like any other. A golden file with no row, or none for the case named, is
+  are judged like any other. An answer with no body on both sides (Spring's 406 has
+  none) is its status and content type: compared when the two agree, counted as one
+  compared; a body on one side only, or another status, is a difference (amended 25 Dec
+  2026, T005b: `database-not-acceptable` could otherwise never be compared). A body on
+  both sides is judged by its body, whatever the status. A golden file with no row, or none for the case named, is
   an error (exit 2). So every corpus case whose answers carry statistics downloads what
   golden's rows are derived from (its `result.json` and `entities/found/TOTAL`, R3), or
   is an imported one (below), and a spec runs the whole corpus against golden built from
