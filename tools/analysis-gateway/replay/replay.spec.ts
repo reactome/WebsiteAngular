@@ -247,9 +247,16 @@ async function stubService({
     }
     if (req.method === 'POST' && /^\/AnalysisService\/(?:identifiers|import)\//.test(url)) {
       if (freshTokens) held.add((token = tokenOfSide(side + 10 * held.size)));
-      return submitStatus === 200
-        ? analysis(res, searchParams)
-        : json(res, submitStatus, `{"code":${submitStatus},"reason":"failed"}`);
+      if (submitStatus !== 200)
+        return json(res, submitStatus, `{"code":${submitStatus},"reason":"failed"}`);
+      // An import is answered as Java's ImporterController answers it: the summary alone.
+      if (url.startsWith('/AnalysisService/import/'))
+        return json(
+          res,
+          200,
+          JSON.stringify({ token, projection: true, type: 'OVERREPRESENTATION' })
+        );
+      return analysis(res, searchParams);
     }
     // The gateways check a report request's human pass before anything else.
     if (

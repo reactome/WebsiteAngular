@@ -686,6 +686,19 @@ describe('statusAndType', () => {
   });
 });
 
+describe('tokenOf', () => {
+  it("reads an import's token at its top: Java answers an import with an AnalysisSummary (T005b)", () => {
+    const token = tokenOf(projection());
+    // ImporterController: the summary itself, not an analysis holding one.
+    const imported: Json = { token: token ?? null, projection: true, type: 'OVERREPRESENTATION' };
+    expect(token).toBeDefined();
+    expect(tokenOf(imported)).toBe(token);
+    // An analysis answer's token is its summary's, whatever else it holds.
+    expect(tokenOf({ token: 'not-this-one', summary: { token: token ?? null } })).toBe(token);
+    expect(tokens(imported, projection())).toEqual([]);
+  });
+});
+
 describe('tokenFormat', () => {
   it("passes analysis-core's form, and fails anything else", () => {
     const token = tokenOf(projection());

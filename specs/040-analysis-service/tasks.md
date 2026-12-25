@@ -183,6 +183,27 @@ another and against golden.
     reported, not judged (the sides are still compared).
   - Done when T005a's image, with beta's service as the other side, exits 0 in that mode
     with every case compared (none in error), recorded on this task's pull request.
+  - Found by the done-when run (25 Dec 2026): the import cases' follow-ups went unsent on
+    both sides. Java answers an import with its `AnalysisSummary`, the token at its top
+    (`ImporterController`), and the harness read only `summary.token`; the stubs had
+    answered an import with a whole analysis. `tokenOf` reads both, and the stubs answer
+    as Java does. Seen failing first: the three import cases "not sent: no token".
+  - The five items and the import token are in the pull request; seen failing on #1529's
+    harness, each in the replay's specs. The done-when run (`--expect information`,
+    family by family, one request at a time) compared 75 cases: 69 pass, every
+    statistic bit-equal between the sides, and the import cases pass with the fix. Six
+    are left, none a fault of this harness's five items, each needing a decision:
+    - `database-not-acceptable`: both Javas answer 406 with no body, which R2 counts as
+      nothing compared (exit 2).
+    - `url-no-answer`: today's Java waits on a URL that never answers (no fetch
+      timeout; FR-025's 504 is the fixed Java's), so the harness times out: an error.
+    - `example-cancer-gene-census`, `example-metabolomics`, `example-microarray`,
+      `example-tissue`: beta gives back a result it stored on 24 Dec for the example's
+      exact bytes (the same input gets its first token back), whose `exp` averages
+      differ from what both compute today. Checked on `example-microarray`: submitted
+      with its sample-name line changed, beta and the image gave the same averages each
+      time, and beta's stored token for the example's own bytes did not. The four
+      examples' tokens on beta are all dated 24 Dec; every statistic was bit-equal.
 
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in

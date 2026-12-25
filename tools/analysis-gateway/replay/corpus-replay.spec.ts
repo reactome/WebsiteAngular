@@ -212,7 +212,10 @@ async function stubService(side: number): Promise<Stub> {
           return error(400);
         }
       }
-      if (/^\/(?:identifiers|import)\//.test(op))
+      // An import is answered as Java's ImporterController answers it: the summary alone.
+      if (op.startsWith('/import/'))
+        return json(200, JSON.stringify({ token, projection: true, type: 'OVERREPRESENTATION' }));
+      if (op.startsWith('/identifiers/'))
         return json(200, analysis(query, input.includes('CORPUS-NOT-FOUND')));
     }
     if (/^\/(?:identifier|species)\//.test(op)) {

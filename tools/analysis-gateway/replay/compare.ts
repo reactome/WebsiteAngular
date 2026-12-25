@@ -770,10 +770,15 @@ export function tokenFormat(token: string): Difference[] {
   return /^\d{14}_\d+$/.test(name) ? [] : refused;
 }
 
-/** The token an answer carries, from its summary. */
+/**
+ * The token an answer carries: from its summary, or, an answer that is a
+ * summary (Java's ImporterController answers an import with its
+ * AnalysisSummary), from its top.
+ */
 export function tokenOf(answer: Json): string | undefined {
-  const summary = isObject(answer) ? answer['summary'] : undefined;
-  const token = isObject(summary) ? summary['token'] : undefined;
+  if (!isObject(answer)) return undefined;
+  const summary = answer['summary'];
+  const token = isObject(summary) ? summary['token'] : answer['token'];
   return typeof token === 'string' ? token : undefined;
 }
 
