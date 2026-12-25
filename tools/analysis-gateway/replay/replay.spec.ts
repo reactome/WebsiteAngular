@@ -1438,6 +1438,45 @@ describe('rows.tsv', () => {
     );
   });
 
+  it('holds each row of a found mapping download to its header, and reads no quotes (T005b review)', () => {
+    // Java writes the download unquoted: a `"` in a submitted identifier is part of it.
+    const total = 'Submitted identifier,Found identifier,Resource\n"a,P1,UNIPROT\nb,P2,UNIPROT\n';
+    expect(mainIdentifiers(total)).toBe(2);
+    expect(
+      mainIdentifiers('Submitted identifier,Found identifier\na"b,P1\nc,P2\n', 'UNIPROT')
+    ).toBe(2);
+    // A resource's own row with a third cell, a TOTAL row missing its resource: refused.
+    expect(() =>
+      mainIdentifiers('Submitted identifier,Found identifier\na,P1,UNIPROT\n', 'UNIPROT')
+    ).toThrow(/row 2 has 3 cells where Java's header has 2/);
+    expect(() => mainIdentifiers('Submitted identifier,Found identifier,Resource\na,P1\n')).toThrow(
+      /row 2 has 2 cells where Java's header has 3/
+    );
+    // Line ends as Java's and Windows', and a blank last line, are read.
+    expect(mainIdentifiers('Submitted identifier,Found identifier\r\na,P1\r\n\n', 'CHEBI')).toBe(1);
+  });
+
+  it("keeps a case's differences when its rows cannot be derived: the case an error (T005b review)", async () => {
+    // The stored result without its notFound list: rowsOf refuses it.
+    const storedTweak = (value: { [key: string]: Json }) => {
+      delete value['notFound'];
+    };
+    const tweak = (answer: Projection) => {
+      const first = answer.pathways[0];
+      if (first && typeof first.entities['found'] === 'number') first.entities['found'] += 1;
+    };
+    const [a, b] = [
+      await started({ side: 1, storedTweak }),
+      await started({ side: 2, storedTweak, tweak }),
+    ];
+    const { report } = await run(a, b, corpus([demoCase()]));
+    expect(report.cases[0]?.verdict).toBe('error');
+    expect(report.cases[0]?.error).toMatch(/notFound/);
+    expect(report.cases[0]?.differences.map((d) => d.at)).toContain(
+      'pathways[R-HSA-3656237].entities.found'
+    );
+  });
+
   it('writes no rows for a case run with interactors, which golden does not judge until T007 (T005b)', async () => {
     // With interactors on, k counts what the found mapping leaves out, so k may pass n.
     const storedTweak = (value: { [key: string]: Json }) => {

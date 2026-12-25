@@ -184,8 +184,10 @@ another and against golden.
     reported, not judged (the sides are still compared).
   - Done when T005a's image, with beta's service as the other side, in that mode, compares
     every case (none in error) but those marked `fixedOnly`, which the report lists, and
-    every difference left is traced to a Java defect that has its own task; recorded on
-    this task's pull request. Amended on 25 Dec 2026 from "exits 0 with every case
+    every difference left between the sides is traced to a Java defect that has its own
+    task; recorded on this task's pull request. The "Expect (information)" mismatches
+    are not differences in this sense: the corpus's `expect` values are the fixed Java's
+    by definition, and both sides miss them alike. Amended on 25 Dec 2026 from "exits 0 with every case
     compared": `url-no-answer` cannot be answered by today's Java at all (it waits
     forever on a URL that never answers; FR-025's 504 is the fixed Java's), so it is
     marked `fixedOnly`, the only case that is, and that mode does not send it; and the
@@ -212,6 +214,16 @@ another and against golden.
     `--expect information`: exit 1; 74 cases compared, none in error, `url-no-answer`
     listed as not sent; 70 pass, every p-value and FDR bit-equal between the sides; the
     4 expression examples differ on 1,517 `exp` values, traced to T015a. (#1530)
+    - Its "Expect (information)" count was not kept: the run's report was deleted with
+      its scratch folder, and the run was not repeated against beta for it. The first
+      done-when run (the same expect handling, but its import follow-ups unsent and
+      `url-no-answer` an error, so the final count may differ) listed 22 mismatches, 11 a side and
+      the same on both: `error` false where the case expects true (3), and statuses 200
+      where the case expects 400 (3), 422 for 400 (2; among them
+      `POST /mapping/url/projection`), 422 for 502 (2; among them `POST /import/url`)
+      and 500 for 400 (1). By family: `identifier` 4, `token` 6, `mapping` 2, `import` 2,
+      `identifiers` 8. All are the fixed Java's statuses (FR-024, FR-025, research
+      R4).
 
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in
@@ -383,10 +395,14 @@ built at the branch's commit.
     and counts unchanged.
   - The candidate fix: keep every row, averaged in a deterministic order (the input's),
     the same in a fresh and a stored result.
+  - The weighting is the owner's decision, not settled here: every row averaged equally
+    (three rows of one identifier then outweigh one row of another), or one value per
+    identifier (its rows averaged first). Either is deterministic; today's Java is
+    neither.
   - The test that would show it: a JUnit fixture with three submitted rows mapped to one
-    main identifier and one to another, its average equal to all four rows' and the
-    same before and after the result is written and read back. Seen failing on
-    `74e3ffe`.
+    main identifier and one to another, its average the chosen weighting's and the same
+    before and after the result is written and read back. It would fail on `74e3ffe`;
+    it has not been written or run.
   - Whether Release100's fixed Java includes it is the owner's decision: research R9
     narrowed the Java work to the listed fixes, and this is not one of them. Until then
     the replay shows the four expression examples differing between a fresh side and a

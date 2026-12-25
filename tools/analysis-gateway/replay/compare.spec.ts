@@ -199,6 +199,28 @@ describe('exactFields', () => {
     ).toEqual([{ rule: 'exact', at: 'summary.timestamp', a: first, b: later }]);
   });
 
+  it("leaves an import answer's top-level server to the information too: it is Java's AnalysisSummary (T005b review)", () => {
+    const token = tokenOf(projection()) ?? '';
+    const imported = (server: string, sampleName = 'corpus import'): Json => ({
+      token,
+      projection: true,
+      type: 'OVERREPRESENTATION',
+      sampleName,
+      server,
+    });
+    const [a, b] = [imported('http://127.0.0.1:8080/'), imported('https://beta.invalid/')];
+    expect(exactFields(a, b)).toEqual([]);
+    expect(exitCode(compareAnswers(a, b))).toBe(0);
+    expect(compareAnswers(a, b).information).toContainEqual(expect.stringMatching(/^server: /));
+    // Another top-level field is compared.
+    expect(exactFields(a, imported('http://127.0.0.1:8080/', 'another')).map((d) => d.at)).toEqual([
+      'sampleName',
+    ]);
+    // A top-level server in an answer that has a summary is not the summary's: compared.
+    const withSummary = (server: string): Json => ({ summary: { token }, server });
+    expect(exactFields(withSummary('x'), withSummary('y')).map((d) => d.at)).toEqual(['server']);
+  });
+
   it('compares hash-ordered lists as multisets, duplicates counted', () => {
     const result = stored();
     for (const pathway of result.pathways) {

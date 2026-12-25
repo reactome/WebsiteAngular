@@ -196,10 +196,19 @@ export function leaves(value: Json, at = '', into = new Map<string, Json>()): Ma
 /** Which rule judges a leaf, by the name of the field it is in. */
 type Kind = 'exact' | 'ratio' | 'float' | 'expression' | 'llp' | 'token' | 'server' | 'volatile';
 
-function kindOf(path: string): Kind {
+/**
+ * Where an answer's server is: in its summary, or at its top for an answer
+ * that is a summary (Java's AnalysisSummary, as an import is answered).
+ */
+const serverAt = (answer: Json) =>
+  isObject(answer) && !isObject(answer['summary']) && typeof answer['token'] === 'string'
+    ? 'server'
+    : 'summary.server';
+
+function kindOf(path: string, server = 'summary.server'): Kind {
   if (/(^|\.)exp(\[|$)/.test(path)) return 'expression';
   // analysis-service writes the host the request named (AnalysisHelper.getServerName).
-  if (path === 'summary.server') return 'server';
+  if (path === server) return 'server';
   // Spring Boot's error envelope says when it was written: its presence is compared, not its value.
   if (path === 'timestamp') return 'volatile';
   const field = fieldOf(path);
@@ -223,8 +232,9 @@ function pairs(a: Json, b: Json, kind: Kind): [string, Json | undefined, Json | 
   );
   const under = (path: string) => missing.some((m) => path !== m && path.startsWith(m));
   const paths = new Set([...left.keys(), ...right.keys()]);
+  const server = serverAt(a) === serverAt(b) ? serverAt(a) : 'summary.server';
   return [...paths]
-    .filter((path) => kindOf(path) === kind && !under(path))
+    .filter((path) => kindOf(path, server) === kind && !under(path))
     .sort()
     .map((path) => [path, left.get(path), right.get(path)]);
 }
@@ -849,10 +859,16 @@ const JUDGED = new Set<Kind>(['exact', 'float', 'ratio', 'expression', 'token'])
  */
 function heldLeaves(a: Json, b: Json): number {
   const held = new Set<string>();
-  for (const side of [leaves(a), leaves(b)])
-    for (const [path, value] of side)
-      if (path !== '' && JUDGED.has(kindOf(path)) && (typeof value !== 'object' || value === null))
+  for (const answer of [a, b]) {
+    const server = serverAt(answer);
+    for (const [path, value] of leaves(answer))
+      if (
+        path !== '' &&
+        JUDGED.has(kindOf(path, server)) &&
+        (typeof value !== 'object' || value === null)
+      )
         held.add(path);
+  }
   return held.size;
 }
 
@@ -866,7 +882,9 @@ export function compareAnswers(a: Json, b: Json): Comparison {
   const right = statisticsOf(b);
   const floats = floatSummary(left, right);
   const servers = [a, b].map((answer) => {
-    const summary = isObject(answer) ? answer['summary'] : undefined;
+    if (!isObject(answer)) return undefined;
+    const summary = answer['summary'];
+    if (serverAt(answer) === 'server') return answer['server'];
     return isObject(summary) ? summary['server'] : undefined;
   });
   return {

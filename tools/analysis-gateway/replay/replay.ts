@@ -81,7 +81,6 @@ import {
   isObject,
   type Json,
   llpRule,
-  parseCsv,
   goldenCases,
   type Shape,
   type Statistics,
@@ -378,32 +377,44 @@ const ROW_COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'];
 /** One rows.tsv line, cells in ROW_COLUMNS's order. */
 type Row = string[];
 
-/**
- * A found mapping download's header, as Java writes it
- * (DownloadHelper.getIdentifiersFoundMappingCVS): TOTAL's names each main
- * identifier's resource; a resource's own download holds that resource alone,
- * with no such column.
- */
-const mappingHeader = (total: boolean) =>
-  ['Submitted identifier', 'Found identifier', ...(total ? ['Resource'] : [])].join(',');
+/** A found mapping download's header, as Java writes it (DownloadHelper.getIdentifiersFoundMappingCVS). */
+const mappingHeader = (total: boolean) => [
+  'Submitted identifier',
+  'Found identifier',
+  ...(total ? ['Resource'] : []),
+];
 
 /**
  * The distinct main identifiers a found mapping download
  * (`entities/found/{download}`) holds, each a (resource, id) pair, as
  * data-model.md's stored result has a main identifier: TOTAL's download holds
  * every resource's, and one id in two resources is two. With `only`, those of
- * that resource alone (of TOTAL's). A header other than Java's for the
- * download is refused.
+ * that resource alone (of TOTAL's).
+ *
+ * Read as Java writes it: TOTAL's names each main identifier's resource, a
+ * resource's own download holds that resource alone with no such column, and
+ * every line is its cells joined by commas, unquoted (a `"` in a submitted
+ * identifier is part of it). A header other than Java's for the download,
+ * or a row whose cells do not fit it, is refused.
  */
 export function mainIdentifiers(csv: string, download = 'TOTAL', only?: string): number {
-  const [head = [], ...rows] = parseCsv(csv);
+  const lines = csv.split('\n').map((line) => line.replace(/\r$/, ''));
+  while (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  const [head = '', ...rows] = lines;
   // Java reads the path's resource in any case (resource.toUpperCase()).
-  const total = download.toUpperCase() === 'TOTAL';
-  if (head.join(',') !== mappingHeader(total))
-    throw new Failure(`a found mapping download without Java's header, ${mappingHeader(total)}`);
+  const header = mappingHeader(download.toUpperCase() === 'TOTAL');
+  if (head !== header.join(','))
+    throw new Failure(`a found mapping download without Java's header, ${header.join(',')}`);
   const ids = new Set<string>();
-  for (const [, main = '', of = download] of rows)
+  rows.forEach((line, i) => {
+    const cells = line.split(',');
+    if (cells.length !== header.length)
+      throw new Failure(
+        `a found mapping download's row ${i + 2} has ${cells.length} cells where Java's header has ${header.length}`
+      );
+    const [, main = '', of = download] = cells;
     if (main !== '' && (only === undefined || of === only)) ids.add(`${of}\t${main}`);
+  });
   return ids.size;
 }
 
@@ -1366,15 +1377,23 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         const resource = mappingResource(request.path);
         if (resource) mappings.set(resource, a.body.toString('utf8'));
       });
-      const derived =
-        stored === undefined || imported ? undefined : rowsOf(kase.id, stored, mappings);
+      // A refusal deriving the rows makes the case an error, but only once its
+      // exchanges are judged, so that their differences are reported with it;
+      // golden does not judge a case whose rows could not be read.
+      let derived: Derived | undefined;
+      let refused: Error | undefined;
+      try {
+        derived = stored === undefined || imported ? undefined : rowsOf(kase.id, stored, mappings);
+      } catch (error) {
+        refused = error instanceof Error ? error : new Failure('the rows could not be derived');
+      }
       const unjudged = imported
         ? NOT_JUDGED.imported
         : derived?.interactors
           ? NOT_JUDGED.interactors
           : undefined;
       if (unjudged && by.golden) entry.notJudged.push(unjudged);
-      const caseBy = unjudged ? { ...by, golden: undefined } : by;
+      const caseBy = unjudged || refused !== undefined ? { ...by, golden: undefined } : by;
       requests.forEach((request, i) => {
         const [a, b] = [sideA.answers[i], sideB.answers[i]];
         const judged = judge(kase.id, request, a, b, caseBy);
@@ -1396,6 +1415,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         report.llp.differences.push(...judged.llp);
         report.expect.differences.push(...judged.expect);
       });
+      if (refused !== undefined) throw refused;
       if (derived) {
         report.rows.underived.push(
           ...derived.underived.map((resource) => `${kase.id} ${safeText(resource)}`)
