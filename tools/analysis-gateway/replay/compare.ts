@@ -677,7 +677,8 @@ export function strictOrder(a: Json, b: Json): boolean {
  * R2: a pathway is `llp` if any of its routes in the release's hierarchy is
  * (`routes`: each pathway's routes' flags), judged against that rule, never
  * against the other side. A pathway the hierarchy does not hold is a
- * difference too. The routes come from the exporter's `dump` (T007), read
+ * difference too; a pathway an answer gives without `llp` (Java's
+ * species filter, SpeciesFilteredResult) is not judged. The routes come from the exporter's `dump` (T007), read
  * from `analysis.bin` through analysis-core: taken from the Node service's
  * own data file, Node's `llp` would be checked against its own input.
  */
@@ -687,6 +688,9 @@ export function llpRule(
 ): Difference[] {
   const found: Difference[] = [];
   for (const { stId, pathway } of pathwaysOf(answer)) {
+    // An answer that gives no llp (the species filter's pathways) has none to
+    // judge; the two sides still compare the fields each holds (T008).
+    if (!('llp' in pathway)) continue;
     const flags = routes.get(stId);
     const expected = flags ? flags.some(Boolean) : 'not in the hierarchy';
     if (pathway['llp'] !== expected)

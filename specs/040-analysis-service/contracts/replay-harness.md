@@ -93,7 +93,8 @@ node tools/analysis-gateway/replay/replay.ts \
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
   them (its `routes.tsv`), which `llp` is judged against: a gate (a difference, exit 1),
   or with `--llp information` (usage without `--routes`) reported only, for T008's run of
-  today's Java against itself, whose `llp` R2 measured changing on two pathways. It is a
+  today's Java against itself, whose `llp` R2 measured changing on two pathways. A
+  pathway an answer gives without `llp` (Java's species filter) is not judged (T008). It is a
   TSV of columns `stId`, `route` (the stable ids from the top-level pathway down, joined
   by `/`, once per route) and `llp` (`true` or `false`), read from `analysis.bin`
   through analysis-core, never the Node service's own data file. Without it the report
