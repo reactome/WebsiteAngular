@@ -56,24 +56,23 @@ R cross-check passes, at 1e-12 relative, before a file is committed. Golden is k
 case, and judges a follow-up's answer for its shape (research R2, "Golden and
 follow-ups"): a subset answer on the rows it holds, an `importableOnly` answer's `TOTAL`
 against `TOTAL-importable`. No key appears twice, and none is empty. `TOTAL-importable`
-rows come from T007's `dump`, which prints that list's n, p and k: no answer gives them,
-and until then the replay reports an `importableOnly` answer as not judged.
+rows come from T007's `dump`, which prints that list's n, p and k: no answer gives them.
 
 ## Comparison report
 
 One per run, written as Markdown and JSON.
 
-| Field          | Rule                                                                                                                                                                                                                                                                                                                        |
-| -------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `run`          | Date, both base URLs (redacted to names), release, both `/health` answers                                                                                                                                                                                                                                                   |
-| `cases[]`      | Per case: verdict (`pass`, `differ`, `nothing compared`, `error`), each exact field that differs with pathway ids, and `notJudged`: what golden, though given, did not judge and why (an `importableOnly` answer until T007, a case run with interactors until T007, an imported case), listed and not a failure on its own |
-| `floats`       | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides                                                                                                                                                                                                      |
-| `crossings`    | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                                                                                                                                                                                                                              |
-| `ties`, `llp`  | Tie groups whose order differs (information); `llp` against the rule                                                                                                                                                                                                                                                        |
-| `expect`       | What the corpus's `expect` values found: a gate, or with `--expect information` (two unfixed Javas) reported only                                                                                                                                                                                                           |
-| `fixedOnly`    | With `--expect information`, the cases marked `fixedOnly`, by name: not sent, neither compared nor passed                                                                                                                                                                                                                   |
-| `goldenJudged` | How many p-values and FDRs golden judged over the run: with golden given, none exits 2, as nothing compared does                                                                                                                                                                                                            |
-| `exit`         | 0, 1, 2 or 3, as `parity.ts`                                                                                                                                                                                                                                                                                                |
+| Field          | Rule                                                                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `run`          | Date, both base URLs (redacted to names), release, both `/health` answers                                                                                                                                                                    |
+| `cases[]`      | Per case: verdict (`pass`, `differ`, `nothing compared`, `error`), each exact field that differs with pathway ids, and `notJudged`: what golden, though given, did not judge and why (an imported case), listed and not a failure on its own |
+| `floats`       | Per case and field: count, share bit-equal between sides, share within 1e-12, max relative to golden and between sides                                                                                                                       |
+| `crossings`    | Every pathway on a different side of 0.05: against golden (fails) and between sides (reported)                                                                                                                                               |
+| `ties`, `llp`  | Tie groups whose order differs (information); `llp` against the rule                                                                                                                                                                         |
+| `expect`       | What the corpus's `expect` values found: a gate, or with `--expect information` (two unfixed Javas) reported only                                                                                                                            |
+| `fixedOnly`    | With `--expect information`, the cases marked `fixedOnly`, by name: not sent, neither compared nor passed                                                                                                                                    |
+| `goldenJudged` | How many p-values and FDRs golden judged over the run: with golden given, none exits 2, as nothing compared does                                                                                                                             |
+| `exit`         | 0, 1, 2 or 3, as `parity.ts`                                                                                                                                                                                                                 |
 
 **Rules.** No answer bodies and no real users' tokens. Identifiers appear only where they
 come from the corpus's own inputs.

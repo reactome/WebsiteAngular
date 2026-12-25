@@ -117,8 +117,9 @@ working files are not in this repository. Host names and paths are left out on p
   - An `importableOnly` follow-up's `TOTAL` is judged against golden's
     `TOTAL-importable` list. No answer names `TOTAL-importable` itself, and one that
     does is refused. No answer gives that list's n, p and k either (R3), so its rows
-    come from T007's `dump`. Until then the replay lists each `importableOnly` answer,
-    in its case, as "not judged" against golden: not a failure on its own.
+    come from T007's `dump`: the replay adds them to rows.tsv (`--dump`), and golden
+    built from it judges each `importableOnly` answer (T007; until then the replay
+    listed each as "not judged").
   - **Imported results are not judged against golden.** An imported result's p-values
     and FDRs are the file's: the service stores them and gives them back, computing
     nothing, since an import has no input to compute from (R6, "Rejected"). A GSA
@@ -172,13 +173,21 @@ working files are not in this repository. Host names and paths are left out on p
   regeneration (a release's new data), not on every replay.
 - **Where n, p and k come from.**
   - k is the answer's found count, entities and interactors together where interactors
-    are on (fix c).
-  - p is the answer's ratio.
+    are on (`entitiesAndInteractorsFound`; fix c).
+  - p is the answer's ratio: `interactorsRatio` where interactors are on, which is what
+    analysis-core passes then (`PathwayNodeData.setResultStatistics`), else
+    `entitiesRatio`.
   - n, the sample size, is not in the answer. The harness derives it from the found
     mapping download and the not-found count: the distinct (resource, id) pairs of main
     identifiers of the resource, or of all resources (one id in two resources counts
     twice), plus the not-found count. A resource's pairs are its own download's, or else
     `TOTAL`'s rows naming it; a case holding both checks that they agree.
+  - Where interactors are on, analysis-core's sample also holds each interactor found
+    (`EnrichmentAnalysis.analyse`): its accession, under the resource of the main
+    identifier it interacts with. The found mapping download leaves those out, so the
+    harness adds them from the stored result's pathways (each found interactor's
+    interactions: the interaction's `id` under each `interactsWith` resource), one pair
+    once whether an entity or an interactor found it (T007).
   - The importable-only list (`TOTAL-importable`) has n, p and k of its own, over the
     importable resources alone, and no answer gives enough to derive them: an
     `importableOnly` answer gives at most its p and k, and nothing says which
@@ -191,6 +200,26 @@ working files are not in this repository. Host names and paths are left out on p
     expression data.
   - The trial's dump gave a wrong n with interactors on. `dump` is fixed for that first,
     and checked against a hand-counted fixture, before it is used as the reference.
+  - **Done (T007).** `dump` (`deploy/analysis-export`) runs analysis-core's own analysis
+    and counts n as `EnrichmentAnalysis.analyse` does, interactors included (the trial
+    left them out); every row it prints is refused unless Colt's p-value from its (n, p,
+    the k analysis-core passed) is bit-equal to analysis-core's own, so its n is the one
+    analysis-core used. Its n is also checked against a release built in its test and
+    counted by hand. The replay's `--dump` holds every row of rows.tsv to it.
+  - **Found by T007's check (25 Dec 2026), open: the derivation does not agree on every
+    row.** Run on T005a's image over the corpus (release 99), 30 cases agree on all
+    50,668 rows: interactors off, projection off, mouse, yeast and Plasmodium, the three
+    species comparisons and every expression case. Nine do not, for two reasons the
+    answers themselves cause:
+    - Interactors on (6 cases): every row `result.json` holds agrees, n included, but
+      `result.json` leaves out each pathway found through an interactor alone
+      (`ExternalAnalysisResult` keeps only pathways with entities), so those rows cannot
+      be derived from it (1,056 of 1,848 for the demo).
+    - `example-chebi`, `example-kegg`, `example-metabolomics`: n is 8 short. analysis-core
+      counts every main identifier found (`newSample`), and the found mapping download
+      holds only those in a hit pathway (`AnalysisStoredResult.getFoundEntitiesMap`).
+      Which rows golden takes from where is the owner's decision; until it is made T007 is
+      not done.
 - **Golden files** are committed per release in the corpus
   (`tools/analysis-gateway/replay/corpus/golden/<release>.tsv`),
   so a replay needs no high-precision run.

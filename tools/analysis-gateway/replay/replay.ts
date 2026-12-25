@@ -18,11 +18,10 @@
  *   site's analysis examples (`examples/<name>`); `{recent-token}` is filled
  *   with a token dated a day before the run (recentToken).
  * - Each follow-up is judged against golden for the shape its own request asks
- *   (shapeOf: compare.ts's Shape), never one chosen by hand. Golden does not
- *   judge an importable-only answer until T007's dump gives its rows, nor a
- *   case run with interactors until it checks their n, nor an imported result
- *   (a case's `golden: "imported"`); the report lists each under "Golden not
- *   judged" (NOT_JUDGED).
+ *   (shapeOf: compare.ts's Shape), never one chosen by hand: an importable-only
+ *   answer's TOTAL against golden's TOTAL-importable. Golden does not judge an
+ *   imported result (a case's `golden: "imported"`); the report lists each
+ *   under "Golden not judged" (NOT_IMPORTED).
  * - A follow-up that sends its case's submission again must get the side's
  *   first token back (`same-input-twice`).
  * - `llp` is judged against each pathway's routes as T007's `dump` gives them
@@ -47,13 +46,15 @@
  * - `--out` gets report.md, report.json and rows.tsv: each pathway's n, p and
  *   k as research R3 derives them from A's answers (rowsOf), checked by
  *   golden.ts's own reader before it is written, what golden.ts --from reads.
- *   A case run with interactors writes none, and golden does not judge it,
- *   until T007's dump checks n with interactors on (its k may pass this n).
+ *   With `--dump` (T007's dump of the corpus's cases, deploy/analysis-export)
+ *   every row is checked against analysis-core's own, a case whose rows
+ *   disagree an error, and the dump's TOTAL-importable rows are added: no
+ *   answer gives that list's n.
  *
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
  *     [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10]
- *     [--routes FILE] [--llp gate|information] [--expect gate|information]
+ *     [--routes FILE] [--dump FILE] [--llp gate|information] [--expect gate|information]
  *     [--fixture URL] [--out DIR] [--redact] [--timeout MS]
  * Exit: an error exits 2 whatever else; otherwise any difference exits 1;
  * otherwise nothing compared (no case, or a case whose two sides held nothing)
@@ -321,7 +322,7 @@ export function readRoutes(tsv: string): Map<string, boolean[]> {
  * A boolean parameter as Spring reads it: true, on, yes, 1 or false, off, no,
  * 0, in any case; anything else is not one (undefined).
  */
-function springBoolean(text: string | undefined): boolean | undefined {
+export function springBoolean(text: string | undefined): boolean | undefined {
   const value = text?.trim().toLowerCase();
   if (value === undefined) return undefined;
   if (['true', 'on', 'yes', '1'].includes(value)) return true;
@@ -397,12 +398,13 @@ const mappingHeader = (total: boolean) => [
  * identifier is part of it). A header other than Java's for the download,
  * or a row whose cells do not fit it, is refused.
  */
-export function mainIdentifiers(csv: string, download = 'TOTAL', only?: string): number {
+function mainIdentifierPairs(csv: string, download = 'TOTAL', only?: string): Set<string> {
   const lines = csv.split('\n').map((line) => line.replace(/\r$/, ''));
   while (lines.length > 1 && lines.at(-1) === '') lines.pop();
   const [head = '', ...rows] = lines;
   // Java reads the path's resource in any case (resource.toUpperCase()).
-  const header = mappingHeader(download.toUpperCase() === 'TOTAL');
+  const total = download.toUpperCase() === 'TOTAL';
+  const header = mappingHeader(total);
   if (head !== header.join(','))
     throw new Failure(`a found mapping download without Java's header, ${header.join(',')}`);
   const ids = new Set<string>();
@@ -415,28 +417,66 @@ export function mainIdentifiers(csv: string, download = 'TOTAL', only?: string):
     const [, main = '', of = download] = cells;
     if (main !== '' && (only === undefined || of === only)) ids.add(`${of}\t${main}`);
   });
-  return ids.size;
+  return ids;
 }
 
+/** How many distinct main identifiers a found mapping download holds (mainIdentifierPairs). */
+export const mainIdentifiers = (csv: string, download = 'TOTAL', only?: string) =>
+  mainIdentifierPairs(csv, download, only).size;
+
 /**
- * What rowsOf made of one case: its rows, the resources it could not derive n
- * for, and whether interactors were on -- the found mapping leaves out an
- * identifier found through an interactor alone (identifier-counts.ts), so such
- * an n is unverified, and k may pass it: the replay writes no such rows until
- * T007's dump checks n with interactors on.
+ * What a stored result's pathways found through an interactor, each the
+ * (resource, id) pair analysis-core's sample counts it as
+ * (`EnrichmentAnalysis.analyse`): the interactor's accession (an interaction's
+ * `id`) under the resource of each main identifier it interacts with. With
+ * `only`, those of that resource alone. The found mapping download leaves
+ * them out: it holds the entities' main identifiers alone.
  */
+export function interactorIdentifiers(stored: Json, only?: string): Set<string> {
+  const ids = new Set<string>();
+  const pathways = isObject(stored) ? stored['pathways'] : undefined;
+  for (const pathway of Array.isArray(pathways) ? pathways : []) {
+    const data = isObject(pathway) ? pathway['data'] : undefined;
+    const interactors = isObject(data) ? (data['interactors'] ?? []) : [];
+    if (!Array.isArray(interactors))
+      throw new Failure("a stored pathway's interactors are not a list");
+    for (const interactor of interactors) {
+      const mapsTo = isObject(interactor) ? interactor['mapsTo'] : undefined;
+      if (!Array.isArray(mapsTo)) throw new Failure('a found interactor without its mapsTo');
+      for (const interaction of mapsTo) {
+        const id = isObject(interaction) ? interaction['id'] : undefined;
+        const withs = isObject(interaction) ? interaction['interactsWith'] : undefined;
+        if (typeof id !== 'string' || !Array.isArray(withs))
+          throw new Failure('an interaction without its id or interactsWith');
+        for (const main of withs) {
+          const resource = isObject(main) ? main['resource'] : undefined;
+          if (typeof resource !== 'string')
+            throw new Failure('an interaction whose interactsWith has no resource');
+          if (only === undefined || resource === only) ids.add(`${resource}\t${id}`);
+        }
+      }
+    }
+  }
+  return ids;
+}
+
+/** What rowsOf made of one case: its rows, and the resources it could not derive n for. */
 interface Derived {
   rows: Row[];
   underived: string[];
-  interactors: boolean;
 }
 
 /**
  * Research R3's n, p and k for each pathway and resource of a stored result
- * (`result.json`): k its found count (`entitiesAndInteractorsFound` with
- * interactors on, else `entitiesFound`), p its `entitiesRatio`, and n the
- * distinct main identifiers of the resource's found mapping download
- * (`mappings`, by resource) plus the not-found count.
+ * (`result.json`), as analysis-core passes them to its binomial test (T007's
+ * `dump` checks each against analysis-core's own):
+ * - k its found count: `entitiesAndInteractorsFound` with interactors on, else
+ *   `entitiesFound`.
+ * - p its ratio: `interactorsRatio` with interactors on, else `entitiesRatio`.
+ * - n the distinct main identifiers (resource, id) of the resource's found
+ *   mapping download (`mappings`, by resource), with interactors on together
+ *   with those found through an interactor (interactorIdentifiers), plus the
+ *   not-found count.
  * - A resource the case downloaded no mapping for takes its rows of `TOTAL`'s,
  *   which holds every resource's, each row naming its own. A case that
  *   downloads both is refused if they disagree.
@@ -445,8 +485,6 @@ interface Derived {
  * - A stored result of any other shape -- a pathway without its data or
  *   statistics, a statistics row without its numbers -- is refused, never
  *   skipped.
- * This derivation is an inference: T007 checks it against analysis-core's own
- * n in `dump`.
  */
 export function rowsOf(
   caseId: string,
@@ -462,21 +500,31 @@ export function rowsOf(
   const notFound = stored['notFound'].length;
   const total = mappings.get('TOTAL');
   const sizes = new Map<string, number | undefined>();
-  /** The resource's main identifiers: by its own download, else by TOTAL's rows of it. */
+  /** The resource's main identifiers: by its own download, else by TOTAL's rows of it; and its interactors. */
   const size = (resource: string) => {
     if (!sizes.has(resource)) {
       const own = mappings.get(resource);
       const inTotal =
-        resource === 'TOTAL' || total === undefined
+        total === undefined
           ? undefined
-          : mainIdentifiers(total, 'TOTAL', resource);
-      const n = own === undefined ? undefined : mainIdentifiers(own, resource);
-      if (n !== undefined && inTotal !== undefined && n !== inTotal)
+          : mainIdentifierPairs(total, 'TOTAL', resource === 'TOTAL' ? undefined : resource);
+      const ids =
+        own === undefined || resource === 'TOTAL' ? inTotal : mainIdentifierPairs(own, resource);
+      if (ids !== undefined && inTotal !== undefined && ids.size !== inTotal.size)
         throw new Failure(
           "a resource's found mapping download and TOTAL's rows of it hold different main identifiers"
         );
-      // None of TOTAL's rows naming it, and no download of its own: not derived.
-      sizes.set(resource, n ?? (inTotal || undefined));
+      const found = new Set([
+        ...(ids ?? []),
+        ...(interactors && ids !== undefined
+          ? interactorIdentifiers(stored, resource === 'TOTAL' ? undefined : resource)
+          : []),
+      ]);
+      // No download of its own, and none of TOTAL's rows naming it: not derived.
+      sizes.set(
+        resource,
+        ids === undefined || (own === undefined && found.size === 0) ? undefined : found.size
+      );
     }
     return sizes.get(resource);
   };
@@ -490,7 +538,7 @@ export function rowsOf(
       throw new Failure('a stored pathway without its stId, data or statistics');
     for (const row of statistics) {
       const resource = isObject(row) ? row['resource'] : undefined;
-      const p = isObject(row) ? row['entitiesRatio'] : undefined;
+      const p = isObject(row) ? row[interactors ? 'interactorsRatio' : 'entitiesRatio'] : undefined;
       const k = isObject(row)
         ? row[interactors ? 'entitiesAndInteractorsFound' : 'entitiesFound']
         : undefined;
@@ -501,7 +549,59 @@ export function rowsOf(
       else rows.push([caseId, stId, resource, String(main + notFound), hexDouble(p), String(k)]);
     }
   }
-  return { rows, underived: [...underived], interactors };
+  return { rows, underived: [...underived] };
+}
+
+/**
+ * T007's `dump` (deploy/analysis-export): analysis-core's own n, p and k for
+ * each case, pathway and resource, in rows.tsv's columns, by case. It is what
+ * the replay's rows are checked against, and where rows.tsv's
+ * `TOTAL-importable` rows come from: no answer gives that list's n.
+ */
+export function readDump(tsv: string): Map<string, Row[]> {
+  const byCase = new Map<string, Row[]>();
+  for (const { cells } of readTsv(tsv, {
+    what: 'dump',
+    columns: ROW_COLUMNS,
+    key: ['case', 'stId', 'resource'],
+  })) {
+    const row = ROW_COLUMNS.map((column) => cells[column] ?? '');
+    const [caseId = ''] = row;
+    byCase.set(caseId, [...(byCase.get(caseId) ?? []), row]);
+  }
+  readRows(tsv);
+  return byCase;
+}
+
+/**
+ * A case's rows checked against the dump's: every row of the one is a row of
+ * the other, with the same n, p and k, `TOTAL-importable` aside (no answer has
+ * it). Refused, naming what differs, when they do not agree; else the rows
+ * with the dump's `TOTAL-importable` rows added.
+ */
+export function checkedAgainstDump(rows: readonly Row[], dump: readonly Row[] | undefined): Row[] {
+  if (!dump) throw new Failure('the dump holds no row for the case');
+  const keyed = (list: readonly Row[]) =>
+    new Map(
+      list.map(([, stId = '', resource = '', ...values]) => [
+        `${stId} ${resource}`,
+        values.join(' '),
+      ])
+    );
+  const mine = keyed(rows);
+  const theirs = keyed(dump.filter(([, , resource]) => resource !== 'TOTAL-importable'));
+  const differ: string[] = [];
+  for (const key of new Set([...mine.keys(), ...theirs.keys()]))
+    if (mine.get(key) !== theirs.get(key))
+      // The key is the answer's (scrubbed); the values are numbers, and the dump's own.
+      differ.push(
+        `${safeText(key)}: ${mine.get(key) ?? 'none'} | dump ${theirs.get(key) ?? 'none'}`
+      );
+  if (differ.length)
+    throw new Failure(
+      `${differ.length} of its rows (n p k) differ from the dump's: ${differ.slice(0, 3).join('; ')}`
+    );
+  return [...rows, ...dump.filter(([, , resource]) => resource === 'TOTAL-importable')];
 }
 
 /** rows.tsv's text: its header, then a line per row. */
@@ -770,7 +870,7 @@ export function humanCookie(secret: string, now = Date.now()): string {
  * "examples/<name>"`: read where the site serves them from, so the corpus
  * holds no copy to drift (and no copy of the 2.6 MB tissue example).
  */
-const EXAMPLES = path.join(
+export const EXAMPLES = path.join(
   import.meta.dirname,
   '../../../projects/pathway-browser/src/assets/data/analysis-examples'
 );
@@ -947,6 +1047,7 @@ export interface Report {
     golden: string | undefined;
     tolerance: number;
     routes: string | undefined;
+    dump: string | undefined;
   };
   /** What failed outside any case: rows.tsv refused, the report not written. */
   errors: string[];
@@ -961,8 +1062,16 @@ export interface Report {
   fixedOnly: string[];
   /** How many p-values and FDRs golden judged over the run: none, with golden given, exits 2. */
   goldenJudged: number;
-  /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose rows wait for T007. */
-  rows: { count: number; underived: string[]; notJudged: string[] };
+  /**
+   * rows.tsv: how many rows; the resources not derived; with --dump, the rows
+   * found equal to the dump's (TOTAL-importable aside) and the TOTAL-importable
+   * rows taken from it, over how many cases.
+   */
+  rows: {
+    count: number;
+    underived: string[];
+    dump?: { cases: number; equal: number; importable: number };
+  };
   exit: 0 | 1 | 2;
 }
 
@@ -1007,8 +1116,6 @@ interface Judged {
   llp: Found[];
   /** What the request's expect found, either side: in `differences` too when a gate. */
   expect: Found[];
-  /** Why golden, though given, did not judge this exchange's statistics. */
-  notJudged?: string;
   /** The p-values and FDRs golden judged, both sides. */
   goldenJudged: number;
 }
@@ -1040,17 +1147,10 @@ interface Part {
 }
 
 /**
- * Why golden does not judge some statistics (research R2, "Golden and
- * follow-ups"). An importable-only answer's `TOTAL` is golden's
- * `TOTAL-importable`, whose n, p and k no answer gives: T007's `dump` prints
- * them, and until then those rows are not judged. An imported result's are the
- * file's, which no service computes.
+ * Why golden does not judge an imported result (research R2, "Golden and
+ * follow-ups"): its statistics are the file's, which no service computes.
  */
-const NOT_JUDGED = {
-  importableOnly: "importableOnly: golden's TOTAL-importable waits for T007's dump",
-  imported: "an imported result: its statistics are the file's, not computed",
-  interactors: "interactors on: the case's rows wait for T007's dump to check n",
-};
+const NOT_IMPORTED = "an imported result: its statistics are the file's, not computed";
 
 /** One exchange's answers. Either side's may be missing: its follow-up was not sent, having no token. */
 function judge(
@@ -1172,11 +1272,9 @@ function judge(
     judged.information.push(`0.05 crossings between the sides: ${judged.between.length}`);
   if (by.llp === 'gate') judged.differences.push(...judged.llp);
   if (by.golden && (left.size || right.size)) {
+    // An importable-only answer's TOTAL is judged against golden's
+    // TOTAL-importable, rows.tsv's from the dump (compare.ts's goldenFor).
     const shape = shapeOf(request.path);
-    if (shape.importableOnly) {
-      judged.notJudged = NOT_JUDGED.importableOnly;
-      return judged;
-    }
     const truth = by.golden(caseId);
     const label = `p-values and FDRs against golden, within ${by.tolerance}`;
     const againstA = compareWithGolden(left, truth, shape, by.tolerance);
@@ -1200,6 +1298,8 @@ export interface ReplayOptions {
   golden?: string;
   tolerance?: number;
   routes?: string;
+  /** T007's dump of the corpus's cases (deploy/analysis-export): rows.tsv checked against it, and its TOTAL-importable rows. */
+  dump?: string;
   llp?: Mode;
   /** `information`: two unfixed Javas, the corpus's expect values (the fixed Java's) reported only. */
   expect?: Mode;
@@ -1306,6 +1406,8 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     llp: options.llp ?? 'gate',
     expect: options.expect ?? 'gate',
   };
+  // The dump read whole before anything is sent, as golden is.
+  const dump = options.dump === undefined ? undefined : readDump(flagFile('--dump', options.dump));
   const context: Context = {
     corpus: options.corpus,
     timeout,
@@ -1323,6 +1425,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       golden: options.golden === undefined ? undefined : path.basename(options.golden),
       tolerance,
       routes: options.routes === undefined ? undefined : path.basename(options.routes),
+      dump: options.dump === undefined ? undefined : path.basename(options.dump),
     },
     errors: [],
     cases: [],
@@ -1333,7 +1436,11 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     expect: { judged: by.expect, differences: [] },
     fixedOnly: [],
     goldenJudged: 0,
-    rows: { count: 0, underived: [], notJudged: [] },
+    rows: {
+      count: 0,
+      underived: [],
+      ...(dump === undefined ? {} : { dump: { cases: 0, equal: 0, importable: 0 } }),
+    },
     exit: 2,
   };
   const rows: Row[] = [];
@@ -1362,8 +1469,8 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       for (const token of [sideA.token, sideB.token]) if (token) tokens.add(token);
       const imported = kase.golden === 'imported';
       // rows.tsv's rows, from A's main stored result (never an importable-only
-      // one, whatever their order) and found mapping downloads, before judging:
-      // with interactors on, golden does not judge the case.
+      // one, whatever their order) and found mapping downloads, before judging,
+      // and checked against the dump's when one is given.
       let stored: Json | undefined;
       const mappings = new Map<string, string>();
       requests.forEach((request, i) => {
@@ -1384,21 +1491,15 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       let refused: Error | undefined;
       try {
         derived = stored === undefined || imported ? undefined : rowsOf(kase.id, stored, mappings);
+        if (derived && dump) derived.rows = checkedAgainstDump(derived.rows, dump.get(kase.id));
       } catch (error) {
         refused = error instanceof Error ? error : new Failure('the rows could not be derived');
       }
-      const unjudged = imported
-        ? NOT_JUDGED.imported
-        : derived?.interactors
-          ? NOT_JUDGED.interactors
-          : undefined;
-      if (unjudged && by.golden) entry.notJudged.push(unjudged);
-      const caseBy = unjudged || refused !== undefined ? { ...by, golden: undefined } : by;
+      if (imported && by.golden) entry.notJudged.push(NOT_IMPORTED);
+      const caseBy = imported || refused !== undefined ? { ...by, golden: undefined } : by;
       requests.forEach((request, i) => {
         const [a, b] = [sideA.answers[i], sideB.answers[i]];
         const judged = judge(kase.id, request, a, b, caseBy);
-        if (judged.notJudged)
-          entry.notJudged.push(`${judged.floats.exchange}: ${judged.notJudged}`);
         report.goldenJudged += judged.goldenJudged;
         if (i > 0 && repeats(kase.submit, request))
           entry.differences.push(
@@ -1420,8 +1521,15 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         report.rows.underived.push(
           ...derived.underived.map((resource) => `${kase.id} ${safeText(resource)}`)
         );
-        if (derived.interactors) report.rows.notJudged.push(kase.id);
-        else rows.push(...derived.rows);
+        rows.push(...derived.rows);
+        if (report.rows.dump) {
+          const importable = derived.rows.filter(
+            ([, , resource]) => resource === 'TOTAL-importable'
+          );
+          report.rows.dump.cases++;
+          report.rows.dump.equal += derived.rows.length - importable.length;
+          report.rows.dump.importable += importable.length;
+        }
       }
       const code = exitCode({ ...entry, golden: by.golden !== undefined });
       entry.verdict = code === 0 ? 'pass' : code === 1 ? 'differ' : 'nothing compared';
@@ -1465,6 +1573,12 @@ export function exitOf(
   return goldenJudgedNothing || cases.some((c) => c.verdict === 'nothing compared') ? 2 : 0;
 }
 
+/** What report.md says of rows.tsv and the dump. */
+const rowsDump = ({ run, rows }: Report) =>
+  rows.dump
+    ? `, checked against ${run.dump}: ${rows.dump.equal} equal to its rows over ${rows.dump.cases} cases, and its ${rows.dump.importable} TOTAL-importable rows taken`
+    : ", NOT checked against T007's dump (no --dump), and no TOTAL-importable rows";
+
 const summary = (f: FloatSummary) =>
   `${f.count} values, ${f.bitEqual} bit-equal, ${f.within} within 1e-12, max ${f.max}${f.maxAt ? ` (${f.maxAt})` : ''}`;
 
@@ -1501,7 +1615,7 @@ export function reportMarkdown(report: Report): string {
             : '- Golden JUDGED NOTHING in the whole run (exit 2)',
         ]),
     `- llp: ${llpLine}`,
-    `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}${report.rows.notJudged.length ? `; not written until T007 checks n with interactors on: ${report.rows.notJudged.join(', ')}` : ''}`,
+    `- rows.tsv: ${report.rows.count} rows${rowsDump(report)}${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}`,
     `- Expect: ${expectLine}`,
     ...report.errors.map((error) => `- Error: ${error}`),
     `- Exit: ${report.exit}`,
@@ -1574,7 +1688,7 @@ export function redacted(text: string, tokens: readonly string[]): string {
 if (isEntry(import.meta.url)) {
   const usage: () => never = () => {
     console.error(
-      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
+      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump FILE] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
     );
     process.exit(3);
   };
@@ -1591,6 +1705,7 @@ if (isEntry(import.meta.url)) {
         golden: { type: 'string' },
         tolerance: { type: 'string', default: String(GOLDEN_TOLERANCE) },
         routes: { type: 'string' },
+        dump: { type: 'string' },
         llp: { type: 'string', default: 'gate' },
         expect: { type: 'string', default: 'gate' },
         fixture: { type: 'string' },
@@ -1640,6 +1755,7 @@ if (isEntry(import.meta.url)) {
       expect,
       ...(values.golden === undefined ? {} : { golden: values.golden }),
       ...(values.routes === undefined ? {} : { routes: values.routes }),
+      ...(values.dump === undefined ? {} : { dump: values.dump }),
       ...(values.fixture === undefined ? {} : { fixture: values.fixture }),
       ...(secret ? { humanSecret: secret } : {}),
     });

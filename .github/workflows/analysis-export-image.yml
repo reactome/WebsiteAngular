@@ -1,0 +1,52 @@
+name: Analysis exporter image
+
+# The analysis exporter (spec 040 T007): analysis-core and the -SNAPSHOT
+# libraries under it built from source at the Dockerfile's commits, and the
+# exporter's tests run in the build, dump's n counted by hand among them. It
+# reads only a release's analysis.bin, which this runner does not have; its
+# dump is checked on the server (the replay's --dump). CI's alone: preflight
+# builds no images.
+#
+# A workflow of its own, run only when what the image is built from changes,
+# not a job in Tests, as analysis-java-image.yml: its build downloads from a
+# repository that cuts downloads short, and publish-images.yml publishes a
+# commit's images only when its Tests run passes, so a failed download here
+# must never hold them back.
+on:
+  push:
+    branches:
+      - main
+      - 'v[0-9]+'
+    paths:
+      - deploy/analysis-export/**
+      - .github/workflows/analysis-export-image.yml
+  pull_request:
+    paths:
+      - deploy/analysis-export/**
+      - .github/workflows/analysis-export-image.yml
+  # GitHub's merge queue, which is off, as in tests.yml (it takes no paths).
+  merge_group:
+
+permissions:
+  contents: read
+
+# A pull request's new push makes its running build moot; every other run is a
+# group of its own.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('analysis-export-pr-{0}', github.event.pull_request.number) || format('analysis-export-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  analysis-export:
+    name: Analysis exporter image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image, its tests run
+        run: docker build -f deploy/analysis-export/Dockerfile -t analysis-export .
+      - name: It starts with no network, and asks for its data
+        run: |
+          status=0
+          docker run --rm --network none analysis-export || status=$?
+          test "$status" -eq 3

@@ -388,9 +388,13 @@ describe('publish-images.yml', () => {
   // publishing pdf-export is that repository's decision (specs/032 R1): both
   // are built on the server, never pushed to a public registry. So is today's
   // Java AnalysisService (deploy/analysis, spec 040 T005a), a reference for the
-  // candidate slot that carries analysis-report (AGPL-3.0).
-  it('never builds java-library, pdf-export or the Java AnalysisService', () => {
-    expect(code(text)).not.toMatch(/java-library|pdf-export|deploy\/java\/|deploy\/analysis\//);
+  // candidate slot that carries analysis-report (AGPL-3.0), and the analysis
+  // exporter (deploy/analysis-export, spec 040 T007), which carries
+  // analysis-core and graph-core at commits that declare no licence.
+  it('never builds java-library, pdf-export, the Java AnalysisService or the analysis exporter', () => {
+    expect(code(text)).not.toMatch(
+      /java-library|pdf-export|deploy\/java\/|deploy\/analysis\/|deploy\/analysis-export\//
+    );
   });
 
   // github.sha under workflow_run is the default branch's tip, not the commit
@@ -1156,28 +1160,32 @@ esac
   });
 });
 
-// Today's Java AnalysisService image (spec 040 T005a) is built in a workflow of
-// its own: its build downloads from a repository that cuts downloads short, and
-// a failure in Tests would keep a passing commit from its images.
-describe('analysis-java-image.yml', () => {
-  const on = mappingOf(workflow('analysis-java-image.yml')['on']);
+/**
+ * An image built in a workflow of its own (spec 040 T005a's lesson): its build
+ * downloads from a repository that cuts downloads short, and a failure in
+ * Tests would keep a passing commit from its images. So it is no job of Tests,
+ * runs when anything it is built from changes, pushed or proposed, and is
+ * pushed on the branches Tests runs on.
+ */
+function ownWorkflow(file: string, dir: string): void {
+  const on = mappingOf(workflow(file)['on']);
   const pushed = mappingOf(on['push']);
   const paths = listOf(pushed['paths']).map(textOf);
-  const dockerfile = readFileSync('deploy/analysis/Dockerfile', 'utf8');
-  const covered = (file: string) =>
+  const dockerfile = readFileSync(`${dir}/Dockerfile`, 'utf8');
+  const covered = (name: string) =>
     paths.some((glob) =>
-      glob.endsWith('/**') ? file.startsWith(glob.slice(0, -2)) : file === glob
+      glob.endsWith('/**') ? name.startsWith(glob.slice(0, -2)) : name === glob
     );
 
   it('is no job of Tests', () => {
-    expect(readFileSync(path.join(DIR, 'tests.yml'), 'utf8')).not.toMatch(/deploy\/analysis\//);
+    expect(readFileSync(path.join(DIR, 'tests.yml'), 'utf8')).not.toContain(`${dir}/`);
   });
 
   it('runs when anything the image is built from changes, pushed or proposed', () => {
     const copied = [...dockerfile.matchAll(/^COPY (?!--from)(\S+)/gm)].map(([, from = '']) => from);
     expect(copied.length).toBeGreaterThan(0);
-    for (const file of ['deploy/analysis/Dockerfile', ...copied])
-      expect(covered(file), file).toBe(true);
+    for (const name of [`${dir}/Dockerfile`, `.github/workflows/${file}`, ...copied])
+      expect(covered(name), name).toBe(true);
     expect(listOf(mappingOf(on['pull_request'])['paths']).map(textOf)).toEqual(paths);
   });
 
@@ -1185,4 +1193,14 @@ describe('analysis-java-image.yml', () => {
     const tests = mappingOf(mappingOf(workflow('tests.yml')['on'])['push'])['branches'];
     expect(pushed['branches']).toEqual(tests);
   });
-});
+}
+
+// The analysis exporter (spec 040 T007), built and its tests run likewise.
+describe('analysis-export-image.yml', () =>
+  ownWorkflow('analysis-export-image.yml', 'deploy/analysis-export'));
+
+// Today's Java AnalysisService image (spec 040 T005a) is built in a workflow of
+// its own: its build downloads from a repository that cuts downloads short, and
+// a failure in Tests would keep a passing commit from its images.
+describe('analysis-java-image.yml', () =>
+  ownWorkflow('analysis-java-image.yml', 'deploy/analysis'));

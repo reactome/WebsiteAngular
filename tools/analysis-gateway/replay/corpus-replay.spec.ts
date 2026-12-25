@@ -2,9 +2,10 @@
 //
 // The whole corpus through replay.ts (the second review of 24 Dec 2026, A-H1),
 // against two stub AnalysisServices on loopback and the real fixture server,
-// never a real service. The run is made once for its rows.tsv, golden is
-// built from those rows by golden.ts, and the run is made again against that
-// golden, with --routes, as the release step and the parity run make it: it
+// never a real service. The run is made once for its rows.tsv, again with
+// those rows and their TOTAL-importable as T007's dump (--dump), golden is
+// built from that run's rows by golden.ts, and the run is made again against
+// that golden, with --routes, as the release step and the parity run make it: it
 // must exit 0, no case an error ("golden holds no row"), and no statistic
 // missing from golden. So every case whose answers carry statistics downloads
 // what rowsOf needs, or says why golden does not judge it.
@@ -286,7 +287,7 @@ const only = readCorpus(CORPUS)
   .map((kase) => kase.id)
   .filter((id) => id !== 'url-allowlist-empty');
 
-const runCorpus = (golden?: string): Promise<Replay> => {
+const runCorpus = (more: { golden?: string; dump?: string } = {}): Promise<Replay> => {
   const [a, b] = stubs;
   const routesFile = path.join(scratch, 'routes.tsv');
   writeFileSync(routesFile, `${routes}\n`);
@@ -299,7 +300,7 @@ const runCorpus = (golden?: string): Promise<Replay> => {
     humanSecret: SECRET,
     routes: routesFile,
     timeout: 10_000,
-    ...(golden === undefined ? {} : { golden }),
+    ...more,
   });
 };
 
@@ -317,10 +318,20 @@ describe('the whole corpus through the replay', () => {
     const first = await runCorpus();
     expect(failures(first)).toEqual([]);
     expect(first.report.rows.underived).toEqual([]);
+    // T007's dump stands in: the run's own rows, and TOTAL's again as
+    // TOTAL-importable, which the stubs answer an importable-only read with.
+    const dump = path.join(scratch, 'dump.tsv');
+    const importable = first.rows
+      .filter((row) => row[2] === 'TOTAL')
+      .map(([c = '', s = '', , ...rest]) => [c, s, 'TOTAL-importable', ...rest]);
+    writeFileSync(dump, rowsTsv([...first.rows, ...importable]));
+    const checked = await runCorpus({ dump });
+    expect(failures(checked)).toEqual([]);
+    expect(checked.report.rows.dump?.importable).toBe(importable.length);
     const goldenFile = path.join(scratch, 'golden.tsv');
-    writeFileSync(goldenFile, goldenTsv(golden(readRows(rowsTsv(first.rows)))));
+    writeFileSync(goldenFile, goldenTsv(golden(readRows(rowsTsv(checked.rows)))));
 
-    const judged = await runCorpus(goldenFile);
+    const judged = await runCorpus({ golden: goldenFile, dump });
     expect(failures(judged)).toEqual([]);
     expect(judged.report.errors).toEqual([]);
     expect(judged.report.exit).toBe(0);
@@ -331,9 +342,8 @@ describe('the whole corpus through the replay', () => {
     // What golden did not judge is said, never passed in silence.
     const notJudged = (id: string) => judged.report.cases.find((c) => c.id === id)?.notJudged;
     expect(notJudged('gsa-import-form')).toEqual([expect.stringMatching(/^an imported result/)]);
-    expect(notJudged('downloads')).toEqual([
-      expect.stringMatching(/^GET .*importableOnly=true: importableOnly/),
-    ]);
+    // An importable-only answer is judged against TOTAL-importable (T007).
+    expect(notJudged('downloads')).toEqual([]);
     expect(judged.report.goldenJudged).toBeGreaterThan(0);
     // Every report request is signed: the report-*-not-held submissions reached the
     // service, and had its 404 and 410 (each case's expect), not the human check's 403.
@@ -341,5 +351,5 @@ describe('the whole corpus through the replay', () => {
     expect(
       judged.report.cases.filter((c) => c.family === 'report').map((c) => `${c.id} ${c.verdict}`)
     ).toEqual(['report-old-not-held pass', 'report-recent-not-held pass', 'report pass']);
-  }, 180_000);
+  }, 240_000);
 });
