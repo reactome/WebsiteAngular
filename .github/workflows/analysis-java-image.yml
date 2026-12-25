@@ -1,0 +1,52 @@
+name: Java AnalysisService image
+
+# Today's Java AnalysisService (spec 040 T005a): analysis-service and the
+# -SNAPSHOT libraries under it built from source at the Dockerfile's commits,
+# and the image's labels checked against what the build fetched. It answers
+# only over a release's data, which this runner does not have; that is checked
+# on the server (the replay against beta). CI's alone: preflight builds no
+# images.
+#
+# A workflow of its own, run only when what the image is built from changes,
+# not a job in Tests: its build downloads from a repository that cuts
+# downloads short, and publish-images.yml publishes a commit's images only when
+# its Tests run passes, so a failed download here must never hold them back.
+on:
+  push:
+    branches:
+      - main
+      - 'v[0-9]+'
+    paths:
+      - deploy/analysis/**
+      - deploy/java/PINS.md
+      - deploy/pdf-export/entrypoint.sh
+      - .github/workflows/analysis-java-image.yml
+  pull_request:
+    paths:
+      - deploy/analysis/**
+      - deploy/java/PINS.md
+      - deploy/pdf-export/entrypoint.sh
+      - .github/workflows/analysis-java-image.yml
+  # GitHub's merge queue, which is off, as in tests.yml (it takes no paths).
+  merge_group:
+
+permissions:
+  contents: read
+
+# A pull request's new push makes its running build moot; every other run is a
+# group of its own.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('analysis-java-pr-{0}', github.event.pull_request.number) || format('analysis-java-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  analysis-java:
+    name: Java AnalysisService image
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - name: Build the image
+        run: docker build -f deploy/analysis/Dockerfile -t analysis-java .
+      - name: Its labels name the commits it was built from
+        run: deploy/analysis/check.sh analysis-java
