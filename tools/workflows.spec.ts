@@ -1193,6 +1193,22 @@ function ownWorkflow(file: string, dir: string): void {
     const tests = mappingOf(mappingOf(workflow('tests.yml')['on'])['push'])['branches'];
     expect(pushed['branches']).toEqual(tests);
   });
+
+  // A cold build has run past 40 minutes, downloading; each layer kept in
+  // GitHub's cache spares the next build every download its commits share.
+  it('builds its Dockerfile with every layer kept in a cache of its own', () => {
+    const [job, ...others] = Object.values(mappingOf(workflow(file)['jobs'])).map(mappingOf);
+    expect(others).toEqual([]);
+    const build = stepsOf(job ?? {}).find((step) =>
+      textOf(step['uses']).startsWith('docker/build-push-action@')
+    );
+    const using = mappingOf(build?.['with']);
+    const scope = textOf(using['tags']);
+    expect(textOf(using['file'])).toBe(`${dir}/Dockerfile`);
+    expect(using['load']).toBe(true);
+    expect(textOf(using['cache-from'])).toBe(`type=gha,scope=${scope}`);
+    expect(textOf(using['cache-to'])).toBe(`type=gha,scope=${scope},mode=max`);
+  });
 }
 
 // The analysis exporter (spec 040 T007), built and its tests run likewise.
