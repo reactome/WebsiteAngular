@@ -5,8 +5,9 @@
  * service.ts.
  */
 import { readFileSync } from 'node:fs';
-import { javaParseDouble, javaTrim, javaUtf8, unitsText } from './java-text.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { javaParseDouble, javaTrim } from '../java-compat/java-strings.ts';
+import { javaUtf8, unitsText } from '../java-compat/java-decoding.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { multibyteText } from './java-multibyte.ts';
 
 /**

@@ -31,7 +31,12 @@ function check(base: Files, head: Files) {
   const dir = path.join(repo, 'tools/content-node');
   mkdirSync(dir, { recursive: true });
   const put = (files: Files) => {
-    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(dir, name), text);
+    // A name from tools/content-node: `../java-compat/x.ts` is the shared module's.
+    for (const [name, text] of Object.entries(files)) {
+      const file = path.join(dir, name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, text);
+    }
   };
   const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
   git('init', '-q');
@@ -173,5 +178,58 @@ export function serve() {
     const { status, output } = check(service('../render/x.ts'), moved('../other/y.ts'));
     expect(status).toBe(1);
     expect(output).toContain('rebound');
+  });
+});
+
+describe('check-move, into the shared java-compat module', () => {
+  // A helper and its caller in the service; the helper then moves to
+  // tools/java-compat (spec 040 T025), and the caller imports it from there.
+  const service = {
+    'service.ts': `export function javaTrim(text: string) {
+  return text.replace(/^[\\x00-\\x20]+|[\\x00-\\x20]+$/g, '');
+}
+export function serve(text: string) {
+  return javaTrim(text);
+}
+`,
+  };
+  const moved = (trim: string, from = '../java-compat/java-strings.ts') => ({
+    'server.ts': `import { javaTrim } from '${from}';
+export function serve(text: string) {
+  return javaTrim(text);
+}
+`,
+    '../java-compat/java-strings.ts': `export function javaTrim(text: string) {
+  return ${trim};
+}
+`,
+  });
+  const same = "text.replace(/^[\\x00-\\x20]+|[\\x00-\\x20]+$/g, '')";
+
+  it('passes the helper moved there unchanged', () => {
+    const { status, output } = check(service, moved(same));
+    expect(output).toContain('moved 2 declarations');
+    expect(output).toContain('0 changed; 0 missing; 0 added; 0 rebound');
+    expect(status).toBe(0);
+  });
+
+  it('refuses the helper edited on the way', () => {
+    const { status, output } = check(service, moved('text.trim()'));
+    expect(status).toBe(1);
+    expect(output).toContain(
+      'changed: javaTrim (now in ../java-compat/java-strings.ts) differs from service.ts'
+    );
+  });
+
+  it('refuses the caller importing another module’s helper of the same name', () => {
+    const { status, output } = check(service, {
+      ...moved(same, '../java-compat/other.ts'),
+      '../java-compat/other.ts': `export function javaTrim(text: string) {
+  return text;
+}
+`,
+    });
+    expect(status).toBe(1);
+    expect(output).toContain('rebound: javaTrim');
   });
 });

@@ -12,14 +12,13 @@ import type { MediaType } from './body.ts';
 import {
   JavaNumberFormat,
   caseInsensitive,
-  javaParseDouble,
   javaParseInt,
   javaParseInteger,
-  javaTrim,
   javaTrimAll,
-  javaUtf8,
   present,
 } from './java-text.ts';
+import { javaParseDouble, javaTrim } from '../java-compat/java-strings.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { VIEW } from './domain.ts';
 
 /**

@@ -14,7 +14,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { javaDecode, plainText } from './body.ts';
 import type * as Body from './body.ts';
-import { javaUtf8 } from './java-text.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import {
   type Kind,
   kindBytes,
@@ -319,7 +319,7 @@ describe('a 50 MB text, the most an upload may hold', () => {
         const { parentPort } = require('node:worker_threads');
         (async () => {
           const { javaDecode, plainText } = await import(${JSON.stringify(new URL('body.ts', import.meta.url).href)});
-          const { javaUtf8 } = await import(${JSON.stringify(new URL('java-text.ts', import.meta.url).href)});
+          const { javaUtf8 } = await import(${JSON.stringify(new URL('../java-compat/java-decoding.ts', import.meta.url).href)});
           const { readForm } = await import(${JSON.stringify(new URL('multipart.ts', import.meta.url).href)});
           const MB50 = ${String(MB50)};
           const started = performance.now();

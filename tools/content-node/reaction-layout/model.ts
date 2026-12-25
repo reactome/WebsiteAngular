@@ -3,7 +3,7 @@
  * (research D22). Every glyph takes the next id from one counter, and Java's
  * hash sets of glyphs hash Objects.hash(id): GlyphSet gives their order.
  */
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import { Bounds } from './bounds.ts';
 import type { Connector, Coordinate } from './shapes.ts';
 import type { Segment } from './sizes.ts';

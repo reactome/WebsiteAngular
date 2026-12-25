@@ -10,14 +10,9 @@ import type { Request } from './endpoint.ts';
 import type { Failure } from './answers.ts';
 import { javaError } from './answers.ts';
 import type { SolrAnswer, SolrDoc, SolrValue } from './solr.ts';
-import {
-  JavaNumberFormat,
-  caseInsensitive,
-  javaParseInt,
-  javaSplit,
-  javaTrimAll,
-} from './java-text.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaNumberFormat, caseInsensitive, javaParseInt, javaTrimAll } from './java-text.ts';
+import { javaSplit } from '../java-compat/java-strings.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { databaseVersion } from './release.ts';
 import { solr } from './solr.ts';
 import { SCOPE_FILTER, pair } from './search-params.ts';

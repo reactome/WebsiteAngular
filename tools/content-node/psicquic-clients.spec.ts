@@ -13,7 +13,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { jdk11DoubleText } from './java-double.ts';
+import { jdk11DoubleText } from '../java-compat/java-double.ts';
 import { jdk11FloatText } from './java-float.ts';
 import { clientFor, clientInteraction, withScore } from './psicquic-clients.ts';
 import { clusterInteractions, pairOf } from './psicquic-cluster.ts';

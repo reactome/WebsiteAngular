@@ -38,7 +38,8 @@ import type {
   ReactionLayoutDiagram,
   ReactionLayoutGraph,
 } from '../../../projects/contract/reaction-layout.ts';
-import { javaDouble, javaString } from '../domain.ts';
+import { javaDouble } from '../../java-compat/java-double.ts';
+import { javaString } from '../domain.ts';
 import type { Answer } from '../endpoint.ts';
 import { layOut } from './algorithm.ts';
 import type { Laid } from './algorithm.ts';

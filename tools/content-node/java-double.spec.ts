@@ -5,8 +5,7 @@
 // shortest form; the fixture is JDK 11's own text, run on the JDK itself.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { javaDouble } from './domain.ts';
-import { jdk11DoubleText } from './java-double.ts';
+import { javaDouble, jdk11DoubleText } from '../java-compat/java-double.ts';
 
 /** The double with these IEEE 754 bits, given in hex. */
 function fromBits(hex: string): number {

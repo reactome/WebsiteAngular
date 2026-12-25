@@ -31,8 +31,9 @@ import {
 } from './answers.ts';
 import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
-import { caseInsensitive, javaSplit, javaTrim } from './java-text.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { caseInsensitive } from './java-text.ts';
+import { javaSplit, javaTrim } from '../java-compat/java-strings.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { psicquicResources, registryServices, setRegistryReading } from './psicquic.ts';
 import type { Failure, JsonWritten } from './answers.ts';
 import type {

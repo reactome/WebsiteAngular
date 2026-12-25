@@ -23,7 +23,9 @@ import type { AnalysisFigures } from './analysis-sizes.ts';
 import { settings } from './settings.ts';
 import { isTimeoutError } from './timeout-error.ts';
 import type { EventsHierarchyNode } from '../../projects/contract/events-hierarchy.ts';
-import { asciiDigits, javaNumeric, javaTrim, javaUrlDecode, tomcatHeader } from './java-text.ts';
+import { asciiDigits, javaNumeric, javaTrim } from '../java-compat/java-strings.ts';
+import { javaUrlDecode } from '../java-compat/java-decoding.ts';
+import { tomcatHeader } from './java-text.ts';
 import {
   AnalysisServiceFailure,
   TOKEN_REFUSED,
@@ -47,7 +49,8 @@ import {
 import { read } from './graph.ts';
 import type { GraphNode, GraphRelationship } from './graph.ts';
 import neo4j from 'neo4j-driver';
-import { inDepthQuery, javaDouble, mapResult, mapResults, writeDomain } from './domain.ts';
+import { inDepthQuery, mapResult, mapResults, writeDomain } from './domain.ts';
+import { javaDouble } from '../java-compat/java-double.ts';
 import type { MappedRow } from './domain.ts';
 import {
   pathId,
@@ -60,7 +63,7 @@ import {
 } from './spring.ts';
 import type { Bound } from './spring.ts';
 import type { Props } from './objects.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { schemaClassOf } from './schema.ts';
 import type { SimpleDatabaseObject } from '../../projects/contract/content.ts';
 

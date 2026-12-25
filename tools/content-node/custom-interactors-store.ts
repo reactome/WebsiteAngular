@@ -42,7 +42,7 @@ import { type FileHandle, link, lstat, open, readdir, rm, stat } from 'node:fs/p
 import path from 'node:path';
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import type { ParsedUpload } from './custom-interactors-parse.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { settings } from './settings.ts';
 
 /**

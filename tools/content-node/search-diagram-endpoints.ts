@@ -6,7 +6,8 @@
  * only they use. Moved unchanged from service.ts.
  */
 import type { Endpoint } from './endpoint.ts';
-import { hashSetOf, javaSplit, javaTrim } from './java-text.ts';
+import { hashSetOf } from './java-text.ts';
+import { javaSplit, javaTrim } from '../java-compat/java-strings.ts';
 import { longPastRange, resolveId } from './objects.ts';
 import { read } from './graph.ts';
 import type { SolrAnswer } from './solr.ts';
@@ -29,7 +30,7 @@ import {
 } from './search-core.ts';
 import type { SolrParams } from './search-params.ts';
 import { SCOPE_FILTER, pair } from './search-params.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import type { Failure, JsonWritten } from './answers.ts';
 import type {
   DiagramFlagResult,

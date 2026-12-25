@@ -39,7 +39,7 @@ vi.mock('./graph.ts', () => ({
 }));
 
 const { app } = await import('./server.ts');
-const { JavaHashMap } = await import('./java-hashmap.ts');
+const { JavaHashMap } = await import('../java-compat/java-hashmap.ts');
 
 let base: string;
 let server: Server;

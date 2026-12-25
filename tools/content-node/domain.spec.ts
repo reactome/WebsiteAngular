@@ -7,13 +7,13 @@
 import { describe, expect, it } from 'vitest';
 import {
   findByIdParameters,
-  javaDouble,
   mapNodes,
   mapResult,
   summaryEntity,
   VIEW,
   writeDomain,
 } from './domain.ts';
+import { javaDouble } from '../java-compat/java-double.ts';
 import type { MappedRow } from './domain.ts';
 import type { GraphNode, GraphRelationship, Properties } from './graph.ts';
 

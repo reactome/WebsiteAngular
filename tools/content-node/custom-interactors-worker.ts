@@ -67,7 +67,7 @@ import {
 import type { TupleResult } from '../../projects/contract/interactors.ts';
 import { CUSTOM, pairsAnswer } from './custom-interactors-pairs.ts';
 import { UploadRefusal, parseUpload } from './custom-interactors-parse.ts';
-import { javaUtf8 } from './java-text.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { StoreRefusal, readToken, reserveRoom, storeUpload } from './custom-interactors-store.ts';
 import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
 import {

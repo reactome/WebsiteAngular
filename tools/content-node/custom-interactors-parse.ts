@@ -73,10 +73,11 @@
  * parameterGroups, which does not recurse). A run of plain digits is one
  * piece, read by both at any length.
  */
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { JavaNumberFormat, clientFor, clientInteraction, parseDouble } from './psicquic-clients.ts';
 import { clusterInteractions, pairOf } from './psicquic-cluster.ts';
 import { jdk11FloatText } from './java-float.ts';
+import { messageFormat } from '../java-compat/java-strings.ts';
 import { MitabError, readMitab } from './psicquic-mitab.ts';
 import { miScore, type Ontology } from './psicquic-score.ts';
 
@@ -100,33 +101,6 @@ const MESSAGES = {
 // UNEXPECTED_ERROR, EMPTY_FILE, INLINE_PROBLEM, POTENTIAL_HEADER and
 // DUPLICATE_BA are kept as Response.java has them, but no parser writes them:
 // EMPTY_FILE only for a tuple file of no lines, which PSI-MITAB claims first.
-
-type MessageArgument = number | string | string[] | null;
-
-/** A number as NumberFormat.getInstance writes it in English: grouped, at most three decimals. */
-function javaNumber(value: number): string {
-  const [whole = '', fraction = ''] = Math.abs(value).toFixed(3).split('.');
-  const grouped = whole.replace(/\B(?=(\d{3})+$)/g, ',');
-  const decimals = fraction.replace(/0+$/, '');
-  return `${value < 0 ? '-' : ''}${grouped}${decimals ? `.${decimals}` : ''}`;
-}
-
-/**
- * java.text.MessageFormat.format for Response's patterns, which have no
- * quotes and no format types: a number through NumberFormat, a list as
- * List.toString, null as "null", text as it is.
- */
-export function messageFormat(pattern: string, ...args: MessageArgument[]): string {
-  return pattern.replace(/\{(\d+)\}/g, (placeholder, index: string) => {
-    const i = Number(index);
-    if (i >= args.length) return placeholder;
-    const arg = args[i];
-    if (arg === null || arg === undefined) return 'null';
-    if (typeof arg === 'number') return javaNumber(arg);
-    if (Array.isArray(arg)) return `[${arg.join(', ')}]`;
-    return arg;
-  });
-}
 
 /**
  * Why Java gave no result: its exception's class and message, and for a

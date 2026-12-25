@@ -10,7 +10,7 @@
  * relationship query), and a single value is there only when exactly one
  * relationship leads to it.
  */
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import { read } from '../graph.ts';
 import { LAYOUT_QUERY } from './layout-query.ts';
 import { masterTree, readCellularComponents, treeWithIntermediateNodes } from './go-tree.ts';
