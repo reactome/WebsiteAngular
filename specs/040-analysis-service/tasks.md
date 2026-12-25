@@ -439,7 +439,7 @@ another and against golden.
   - Seen failing: the step skipped when the candidate's analysis service does not answer
     (it must fail as "nothing compared", exit 2); the step reading another release's
     golden file.
-  - Done, but for the two Release100 items above (#NNNN): the script's `analysis-replay`
+  - Done, but for the two Release100 items above (#1533): the script's `analysis-replay`
     mode (`<release> <commit>`), from a tree of the commit, in Playwright's image (its
     node; the replay needs no package), with host networking, since the candidates
     listen on loopback alone. Each need is a setting or a file, checked before anything
