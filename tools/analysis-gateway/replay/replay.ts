@@ -19,9 +19,10 @@
  *   with a token dated a day before the run (recentToken).
  * - Each follow-up is judged against golden for the shape its own request asks
  *   (shapeOf: compare.ts's Shape), never one chosen by hand. Golden does not
- *   judge an importable-only answer until T007's dump gives its rows, nor an
- *   imported result (a case's `golden: "imported"`); the report lists each
- *   under "Golden not judged" (NOT_JUDGED).
+ *   judge an importable-only answer until T007's dump gives its rows, nor a
+ *   case run with interactors until it checks their n, nor an imported result
+ *   (a case's `golden: "imported"`); the report lists each under "Golden not
+ *   judged" (NOT_JUDGED).
  * - A follow-up that sends its case's submission again must get the side's
  *   first token back (`same-input-twice`).
  * - `llp` is judged against each pathway's routes as T007's `dump` gives them
@@ -30,6 +31,11 @@
  *   changing on two pathways). Without the file the report says `llp` was not
  *   judged; it never passes in silence. `--golden` needs it: a gated run
  *   judges `llp` too.
+ * - Each request is judged against its case's `expect` (status, content type,
+ *   error): a gate, or, with `--expect information`, reported only, for two
+ *   unfixed Javas compared with each other (T005a, T008), the corpus's expect
+ *   values being the fixed Java's; the sides are judged against each other
+ *   all the same. A gated run (`--golden`) judges them: usage with it.
  * - The report (data-model.md, "Comparison report") holds no answer text: a
  *   string from an answer is written as its digest, and so is any word of a
  *   path, key or message that is not one the harness or the contract knows
@@ -41,12 +47,14 @@
  * - `--out` gets report.md, report.json and rows.tsv: each pathway's n, p and
  *   k as research R3 derives them from A's answers (rowsOf), checked by
  *   golden.ts's own reader before it is written, what golden.ts --from reads.
+ *   A case run with interactors writes none, and golden does not judge it,
+ *   until T007's dump checks n with interactors on (its k may pass this n).
  *
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
  *     [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10]
- *     [--routes FILE] [--llp gate|information] [--fixture URL] [--out DIR]
- *     [--redact] [--timeout MS]
+ *     [--routes FILE] [--llp gate|information] [--expect gate|information]
+ *     [--fixture URL] [--out DIR] [--redact] [--timeout MS]
  * Exit: an error exits 2 whatever else; otherwise any difference exits 1;
  * otherwise nothing compared (no case, or a case whose two sides held nothing)
  * exits 2; otherwise 0. Usage is 3.
@@ -73,7 +81,6 @@ import {
   isObject,
   type Json,
   llpRule,
-  parseCsv,
   goldenCases,
   type Shape,
   type Statistics,
@@ -134,6 +141,12 @@ export interface Case {
    * golden (research R2, "Golden and follow-ups").
    */
   golden?: 'imported';
+  /**
+   * The case needs the fixed Java's fetch rules (FR-025) to be answered at
+   * all: today's Java waits forever on a URL that never answers. Not sent
+   * with `--expect information` (two unfixed Javas), listed instead.
+   */
+  fixedOnly?: true;
 }
 
 /** A refusal or failure whose message is the harness's own words, never an answer's. */
@@ -208,7 +221,17 @@ export function readCase(text: string, family: string, id: string): Case {
   if (!isObject(value)) throw new Error(`${where} is not an object`);
   onlyKnown(
     value,
-    ['id', 'family', 'submit', 'followUps', 'expect', 'exercises', 'species', 'golden'],
+    [
+      'id',
+      'family',
+      'submit',
+      'followUps',
+      'expect',
+      'exercises',
+      'species',
+      'golden',
+      'fixedOnly',
+    ],
     where
   );
   if (value['id'] !== id || value['family'] !== family)
@@ -228,6 +251,9 @@ export function readCase(text: string, family: string, id: string): Case {
   const golden = value['golden'];
   if (golden !== undefined && golden !== 'imported')
     throw new Error(`${where}: golden is "imported" or absent`);
+  const fixedOnly = value['fixedOnly'];
+  if (fixedOnly !== undefined && fixedOnly !== true)
+    throw new Error(`${where}: fixedOnly is true or absent`);
   const submit = requestOf(value['submit'], `${where} submit`, value['expect']);
   if (golden !== undefined && (family !== 'import' || !IMPORT.test(submit.path)))
     throw new Error(`${where}: golden "imported" is for an import case, submitted to /import/`);
@@ -237,6 +263,7 @@ export function readCase(text: string, family: string, id: string): Case {
     submit,
     followUps: followUps.map((f, i) => requestOf(f, `${where} followUps[${i}]`)),
     ...(golden === undefined ? {} : { golden }),
+    ...(fixedOnly === undefined ? {} : { fixedOnly }),
   };
 }
 
@@ -350,29 +377,44 @@ const ROW_COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'];
 /** One rows.tsv line, cells in ROW_COLUMNS's order. */
 type Row = string[];
 
-/** The found mapping download's columns of a main identifier: its id, and its resource. */
-const MAIN_IDENTIFIER = ['Found identifier', 'Resource'];
+/** A found mapping download's header, as Java writes it (DownloadHelper.getIdentifiersFoundMappingCVS). */
+const mappingHeader = (total: boolean) => [
+  'Submitted identifier',
+  'Found identifier',
+  ...(total ? ['Resource'] : []),
+];
 
 /**
  * The distinct main identifiers a found mapping download
- * (`entities/found/{resource}`) holds, each a (resource, id) pair, as
+ * (`entities/found/{download}`) holds, each a (resource, id) pair, as
  * data-model.md's stored result has a main identifier: TOTAL's download holds
  * every resource's, and one id in two resources is two. With `only`, those of
- * that resource alone.
+ * that resource alone (of TOTAL's).
+ *
+ * Read as Java writes it: TOTAL's names each main identifier's resource, a
+ * resource's own download holds that resource alone with no such column, and
+ * every line is its cells joined by commas, unquoted (a `"` in a submitted
+ * identifier is part of it). A header other than Java's for the download,
+ * or a row whose cells do not fit it, is refused.
  */
-export function mainIdentifiers(csv: string, only?: string): number {
-  const [head = [], ...rows] = parseCsv(csv);
-  const [id, resource] = MAIN_IDENTIFIER.map((name) => head.indexOf(name));
-  if (id === undefined || resource === undefined || id === -1 || resource === -1)
-    throw new Failure(
-      `a found mapping download without its ${MAIN_IDENTIFIER.join(' and ')} columns`
-    );
+export function mainIdentifiers(csv: string, download = 'TOTAL', only?: string): number {
+  const lines = csv.split('\n').map((line) => line.replace(/\r$/, ''));
+  while (lines.length > 1 && lines.at(-1) === '') lines.pop();
+  const [head = '', ...rows] = lines;
+  // Java reads the path's resource in any case (resource.toUpperCase()).
+  const header = mappingHeader(download.toUpperCase() === 'TOTAL');
+  if (head !== header.join(','))
+    throw new Failure(`a found mapping download without Java's header, ${header.join(',')}`);
   const ids = new Set<string>();
-  for (const row of rows) {
-    const main = row[id] ?? '';
-    const of = row[resource] ?? '';
+  rows.forEach((line, i) => {
+    const cells = line.split(',');
+    if (cells.length !== header.length)
+      throw new Failure(
+        `a found mapping download's row ${i + 2} has ${cells.length} cells where Java's header has ${header.length}`
+      );
+    const [, main = '', of = download] = cells;
     if (main !== '' && (only === undefined || of === only)) ids.add(`${of}\t${main}`);
-  }
+  });
   return ids.size;
 }
 
@@ -380,7 +422,8 @@ export function mainIdentifiers(csv: string, only?: string): number {
  * What rowsOf made of one case: its rows, the resources it could not derive n
  * for, and whether interactors were on -- the found mapping leaves out an
  * identifier found through an interactor alone (identifier-counts.ts), so such
- * an n is unverified until T007's dump checks it.
+ * an n is unverified, and k may pass it: the replay writes no such rows until
+ * T007's dump checks n with interactors on.
  */
 interface Derived {
   rows: Row[];
@@ -424,8 +467,10 @@ export function rowsOf(
     if (!sizes.has(resource)) {
       const own = mappings.get(resource);
       const inTotal =
-        resource === 'TOTAL' || total === undefined ? undefined : mainIdentifiers(total, resource);
-      const n = own === undefined ? undefined : mainIdentifiers(own);
+        resource === 'TOTAL' || total === undefined
+          ? undefined
+          : mainIdentifiers(total, 'TOTAL', resource);
+      const n = own === undefined ? undefined : mainIdentifiers(own, resource);
       if (n !== undefined && inTotal !== undefined && n !== inTotal)
         throw new Failure(
           "a resource's found mapping download and TOTAL's rows of it hold different main identifiers"
@@ -910,10 +955,14 @@ export interface Report {
   crossings: { golden: Found[]; between: Found[] };
   ties: string[];
   llp: { judged: 'gate' | 'information' | 'not judged'; differences: Found[] };
+  /** What the corpus's expect values found: a gate, or with --expect information reported only. */
+  expect: { judged: Mode; differences: Found[] };
+  /** With --expect information, the cases marked fixedOnly: not sent, neither compared nor passed. */
+  fixedOnly: string[];
   /** How many p-values and FDRs golden judged over the run: none, with golden given, exits 2. */
   goldenJudged: number;
-  /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose n is unverified. */
-  rows: { count: number; underived: string[]; unverified: string[] };
+  /** rows.tsv: how many rows; the resources not derived; the cases run with interactors, whose rows wait for T007. */
+  rows: { count: number; underived: string[]; notJudged: string[] };
   exit: 0 | 1 | 2;
 }
 
@@ -935,15 +984,16 @@ function found(differences: Difference[], exchange: string, side?: 'A' | 'B'): F
   }));
 }
 
-/** How `llp` is judged: against the routes, as a gate or as information, or not at all. */
-type LlpMode = 'gate' | 'information';
+/** How `llp` (against the routes) or the corpus's expect values are judged: as a gate, or as information. */
+type Mode = 'gate' | 'information';
 
 /** What the run judges with beyond the two answers. */
 interface Judge {
   golden: ((caseId: string) => Statistics) | undefined;
   tolerance: number;
   routes: Map<string, boolean[]> | undefined;
-  llp: LlpMode;
+  llp: Mode;
+  expect: Mode;
 }
 
 /** The judgement of one exchange: one request's answers from A and B. */
@@ -955,6 +1005,8 @@ interface Judged {
   between: Found[];
   ordered: boolean;
   llp: Found[];
+  /** What the request's expect found, either side: in `differences` too when a gate. */
+  expect: Found[];
   /** Why golden, though given, did not judge this exchange's statistics. */
   notJudged?: string;
   /** The p-values and FDRs golden judged, both sides. */
@@ -997,6 +1049,7 @@ interface Part {
 const NOT_JUDGED = {
   importableOnly: "importableOnly: golden's TOTAL-importable waits for T007's dump",
   imported: "an imported result: its statistics are the file's, not computed",
+  interactors: "interactors on: the case's rows wait for T007's dump to check n",
 };
 
 /** One exchange's answers. Either side's may be missing: its follow-up was not sent, having no token. */
@@ -1016,6 +1069,7 @@ function judge(
     between: [],
     ordered: true,
     llp: [],
+    expect: [],
     goldenJudged: 0,
   };
   if (!a || !b) {
@@ -1033,16 +1087,21 @@ function judge(
         );
     return judged;
   }
+  judged.expect = [
+    ...found(expected(a, request.expect), exchange, 'A'),
+    ...found(expected(b, request.expect), exchange, 'B'),
+  ];
   judged.differences.push(
     ...found(statusAndType(a, b), exchange),
-    ...found(expected(a, request.expect), exchange, 'A'),
-    ...found(expected(b, request.expect), exchange, 'B')
+    ...(by.expect === 'gate' ? judged.expect : [])
   );
   if ((a.body.length === 0) !== (b.body.length === 0))
     judged.differences.push(
       ...found([{ rule: 'body', at: 'length', a: a.body.length, b: b.body.length }], exchange)
     );
   const kind = bodyKind(a);
+  // An answer with no body (Spring's 406) is its status and content type, compared above.
+  if (a.body.length === 0 && b.body.length === 0) judged.compared += 1;
   if (a.body.length === 0 || b.body.length === 0) return judged;
   if (kind !== bodyKind(b)) {
     judged.differences.push(
@@ -1141,7 +1200,9 @@ export interface ReplayOptions {
   golden?: string;
   tolerance?: number;
   routes?: string;
-  llp?: LlpMode;
+  llp?: Mode;
+  /** `information`: two unfixed Javas, the corpus's expect values (the fixed Java's) reported only. */
+  expect?: Mode;
   fixture?: string;
   timeout?: number;
   humanSecret?: string;
@@ -1220,6 +1281,9 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
   // A gated run judges llp too (spec.md Story 1, scenario 4): never "NOT JUDGED" beside a pass.
   if (options.golden !== undefined && options.routes === undefined)
     throw new Failure('--golden needs --routes');
+  // A gated run is judged whole; the expect values are the fixed Java's, as golden is.
+  if (options.expect === 'information' && options.golden !== undefined)
+    throw new Failure('--expect information is for two unfixed Javas, never a run with --golden');
   const timeout = options.timeout ?? 60_000;
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const cases = readCorpus(options.corpus, options.only, options.families);
@@ -1240,6 +1304,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     routes:
       options.routes === undefined ? undefined : readRoutes(flagFile('--routes', options.routes)),
     llp: options.llp ?? 'gate',
+    expect: options.expect ?? 'gate',
   };
   const context: Context = {
     corpus: options.corpus,
@@ -1265,13 +1330,19 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     crossings: { golden: [], between: [] },
     ties: [],
     llp: { judged: by.routes ? by.llp : 'not judged', differences: [] },
+    expect: { judged: by.expect, differences: [] },
+    fixedOnly: [],
     goldenJudged: 0,
-    rows: { count: 0, underived: [], unverified: [] },
+    rows: { count: 0, underived: [], notJudged: [] },
     exit: 2,
   };
   const rows: Row[] = [];
   const tokens = new Set<string>();
   for (const kase of cases) {
+    if (kase.fixedOnly && by.expect === 'information') {
+      report.fixedOnly.push(kase.id);
+      continue;
+    }
     const entry: CaseReport = {
       id: kase.id,
       family: kase.family,
@@ -1290,10 +1361,39 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       const sideB = await runSide(options.b, outgoing, context);
       for (const token of [sideA.token, sideB.token]) if (token) tokens.add(token);
       const imported = kase.golden === 'imported';
-      if (imported && by.golden) entry.notJudged.push(NOT_JUDGED.imported);
-      const caseBy = imported ? { ...by, golden: undefined } : by;
+      // rows.tsv's rows, from A's main stored result (never an importable-only
+      // one, whatever their order) and found mapping downloads, before judging:
+      // with interactors on, golden does not judge the case.
       let stored: Json | undefined;
       const mappings = new Map<string, string>();
+      requests.forEach((request, i) => {
+        const a = sideA.answers[i];
+        if (a?.status !== 200) return;
+        if (
+          /\/result\.json(?:\.gz)?(?:\?|$)/.test(request.path) &&
+          !shapeOf(request.path).importableOnly
+        )
+          stored = jsonOf(a);
+        const resource = mappingResource(request.path);
+        if (resource) mappings.set(resource, a.body.toString('utf8'));
+      });
+      // A refusal deriving the rows makes the case an error, but only once its
+      // exchanges are judged, so that their differences are reported with it;
+      // golden does not judge a case whose rows could not be read.
+      let derived: Derived | undefined;
+      let refused: Error | undefined;
+      try {
+        derived = stored === undefined || imported ? undefined : rowsOf(kase.id, stored, mappings);
+      } catch (error) {
+        refused = error instanceof Error ? error : new Failure('the rows could not be derived');
+      }
+      const unjudged = imported
+        ? NOT_JUDGED.imported
+        : derived?.interactors
+          ? NOT_JUDGED.interactors
+          : undefined;
+      if (unjudged && by.golden) entry.notJudged.push(unjudged);
+      const caseBy = unjudged || refused !== undefined ? { ...by, golden: undefined } : by;
       requests.forEach((request, i) => {
         const [a, b] = [sideA.answers[i], sideB.answers[i]];
         const judged = judge(kase.id, request, a, b, caseBy);
@@ -1313,23 +1413,15 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         report.crossings.between.push(...judged.between);
         if (!judged.ordered) report.ties.push(`${kase.id}: ${judged.floats.exchange}`);
         report.llp.differences.push(...judged.llp);
-        if (a?.status !== 200) return;
-        // The main stored result, never an importable-only one, whatever their order.
-        if (
-          /\/result\.json(?:\.gz)?(?:\?|$)/.test(request.path) &&
-          !shapeOf(request.path).importableOnly
-        )
-          stored = jsonOf(a);
-        const resource = mappingResource(request.path);
-        if (resource) mappings.set(resource, a.body.toString('utf8'));
+        report.expect.differences.push(...judged.expect);
       });
-      if (stored !== undefined && !imported) {
-        const derived = rowsOf(kase.id, stored, mappings);
-        rows.push(...derived.rows);
+      if (refused !== undefined) throw refused;
+      if (derived) {
         report.rows.underived.push(
           ...derived.underived.map((resource) => `${kase.id} ${safeText(resource)}`)
         );
-        if (derived.interactors && derived.rows.length) report.rows.unverified.push(kase.id);
+        if (derived.interactors) report.rows.notJudged.push(kase.id);
+        else rows.push(...derived.rows);
       }
       const code = exitCode({ ...entry, golden: by.golden !== undefined });
       entry.verdict = code === 0 ? 'pass' : code === 1 ? 'differ' : 'nothing compared';
@@ -1378,7 +1470,7 @@ const summary = (f: FloatSummary) =>
 
 /** report.md: the run, each case's verdict and differences, the floats, crossings, ties, llp and rows. */
 export function reportMarkdown(report: Report): string {
-  const { run, llp } = report;
+  const { run, llp, expect } = report;
   const notJudged = report.cases.flatMap((c) => c.notJudged.map((why) => `${c.id}: ${why}`));
   const line = (d: Found) =>
     `  - ${d.side ? `${d.side} ` : ''}${d.rule} ${d.at} (${d.exchange}): ${JSON.stringify(d.a ?? null)} | ${JSON.stringify(d.b ?? null)}`;
@@ -1390,6 +1482,10 @@ export function reportMarkdown(report: Report): string {
     llp.judged === 'not judged'
       ? "NOT JUDGED (no --routes file: T007's dump)"
       : `judged against ${run.routes}, ${llp.differences.length} against the rule (${llp.judged === 'gate' ? 'a gate' : 'information, --llp information'})`;
+  const expectLine =
+    expect.judged === 'gate'
+      ? 'a gate'
+      : `information (--expect information), ${expect.differences.length} against the corpus's expect values`;
   const out = [
     '# Replay report',
     '',
@@ -1405,7 +1501,8 @@ export function reportMarkdown(report: Report): string {
             : '- Golden JUDGED NOTHING in the whole run (exit 2)',
         ]),
     `- llp: ${llpLine}`,
-    `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}${report.rows.unverified.length ? `; n unverified until T007 (interactors on): ${report.rows.unverified.join(', ')}` : ''}`,
+    `- rows.tsv: ${report.rows.count} rows (to be checked against T007's dump)${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}${report.rows.notJudged.length ? `; not written until T007 checks n with interactors on: ${report.rows.notJudged.join(', ')}` : ''}`,
+    `- Expect: ${expectLine}`,
     ...report.errors.map((error) => `- Error: ${error}`),
     `- Exit: ${report.exit}`,
     '',
@@ -1444,6 +1541,15 @@ export function reportMarkdown(report: Report): string {
   );
   out.push(...report.ties.map((t) => `  - ${t}`));
   out.push('', '## llp', '', `- ${llpLine}`, ...llp.differences.map(line));
+  if (expect.judged === 'information')
+    out.push('', '## Expect (information)', '', `- ${expectLine}`, ...expect.differences.map(line));
+  if (report.fixedOnly.length)
+    out.push(
+      '',
+      "## Not sent: the fixed Java's rules only (--expect information)",
+      '',
+      ...report.fixedOnly.map((id) => `- ${id}`)
+    );
   if (notJudged.length)
     out.push('', '## Golden not judged', '', ...notJudged.map((why) => `- ${why}`));
   return `${out.join('\n')}\n`;
@@ -1468,7 +1574,7 @@ export function redacted(text: string, tokens: readonly string[]): string {
 if (isEntry(import.meta.url)) {
   const usage: () => never = () => {
     console.error(
-      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--llp gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
+      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
     );
     process.exit(3);
   };
@@ -1486,6 +1592,7 @@ if (isEntry(import.meta.url)) {
         tolerance: { type: 'string', default: String(GOLDEN_TOLERANCE) },
         routes: { type: 'string' },
         llp: { type: 'string', default: 'gate' },
+        expect: { type: 'string', default: 'gate' },
         fixture: { type: 'string' },
         out: { type: 'string' },
         redact: { type: 'boolean', default: false },
@@ -1507,7 +1614,7 @@ if (isEntry(import.meta.url)) {
   };
   const tolerance = Number(values.tolerance);
   const timeout = Number(values.timeout);
-  const llp = values.llp;
+  const { llp, expect } = values;
   if (!values.a || !values.b || !base(values.a) || !base(values.b)) usage();
   if (values.fixture !== undefined && !base(values.fixture)) usage();
   if (!(tolerance > 0 && tolerance <= GOLDEN_TOLERANCE)) usage();
@@ -1516,6 +1623,8 @@ if (isEntry(import.meta.url)) {
   if (llp !== 'gate' && llp !== 'information') usage();
   if (llp === 'information' && values.routes === undefined) usage();
   if (values.golden !== undefined && values.routes === undefined) usage();
+  if (expect !== 'gate' && expect !== 'information') usage();
+  if (expect === 'information' && values.golden !== undefined) usage();
   const secret = process.env['REPLAY_HUMAN_SECRET'];
   let run: Replay;
   try {
@@ -1528,6 +1637,7 @@ if (isEntry(import.meta.url)) {
       tolerance,
       timeout,
       llp,
+      expect,
       ...(values.golden === undefined ? {} : { golden: values.golden }),
       ...(values.routes === undefined ? {} : { routes: values.routes }),
       ...(values.fixture === undefined ? {} : { fixture: values.fixture }),

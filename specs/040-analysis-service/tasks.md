@@ -24,7 +24,8 @@
   after the first review, to keep the other IDs, which the contracts cite, stable.
   T051a, T051b and T051c were added on 23 Dec 2026, when the owner decided
   biomodels-mapper calls the service over HTTP; T051d on 24 Dec 2026, by the periodic
-  review of that day.
+  review of that day; T005b on 24 Dec 2026, from T005a's runs; T015a on 25 Dec 2026,
+  from T005b's done-when run.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -167,7 +168,7 @@ another and against golden.
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels). (#1529)
-- [ ] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
+- [x] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
       case in the replay's specs seen failing first:
   - Spring's error `timestamp` is compared: `empty-submission` and `mapping-empty` differ
     only there. It is normalised, as other volatile fields are.
@@ -181,8 +182,48 @@ another and against golden.
     resource): with no p-values to order by, the hash-set tie order is not judged.
   - A mode for comparing two unfixed Javas, in which the corpus's `expect` values are
     reported, not judged (the sides are still compared).
-  - Done when T005a's image, with beta's service as the other side, exits 0 in that mode
-    with every case compared (none in error), recorded on this task's pull request.
+  - Done when T005a's image, with beta's service as the other side, in that mode, compares
+    every case (none in error) but those marked `fixedOnly`, which the report lists, and
+    every difference left between the sides is traced to a Java defect that has its own
+    task; recorded on this task's pull request. The "Expect (information)" mismatches
+    are not differences in this sense: the corpus's `expect` values are the fixed Java's
+    by definition, and both sides miss them alike. Amended on 25 Dec 2026 from "exits 0 with every case
+    compared": `url-no-answer` cannot be answered by today's Java at all (it waits
+    forever on a URL that never answers; FR-025's 504 is the fixed Java's), so it is
+    marked `fixedOnly`, the only case that is, and that mode does not send it; and the
+    run found a Java defect (T015a) that makes a fresh side and a stored side differ.
+  - Found by the done-when run (25 Dec 2026):
+    - The import cases' follow-ups went unsent on both sides. Java answers an import
+      with its `AnalysisSummary`, the token at its top (`ImporterController`), and the
+      harness read only `summary.token`; the stubs had answered an import with a whole
+      analysis. `tokenOf` reads both, and the stubs answer as Java does. Seen failing
+      first: the three import cases "not sent: no token".
+    - `database-not-acceptable`: both Javas answer 406 with no body, which R2 counted as
+      nothing compared. R2 is amended: an answer with no body on both sides is compared
+      by its status and content type. Seen failing first: 406 against 406, both empty,
+      "nothing compared".
+    - `url-no-answer`, marked `fixedOnly` (above). Seen failing first: the field refused.
+    - `example-cancer-gene-census`, `example-metabolomics`, `example-microarray`,
+      `example-tissue` differ on `exp` averages only, traced to T015a (research R12):
+      averages are taken over one submitted row per main identifier, and which row is
+      kept differs between a fresh result (the image's) and a stored one (beta's, for
+      bytes it had analysed before). Confirmed by hand on R-HSA-110056 and
+      R-HSA-9912633: each side's averages are bit-equal (or within 1e-12) to one choice
+      of row, a different one on each side.
+  - The done-when run (25 Dec 2026), family by family, one request at a time,
+    `--expect information`: exit 1; 74 cases compared, none in error, `url-no-answer`
+    listed as not sent; 70 pass, every p-value and FDR bit-equal between the sides; the
+    4 expression examples differ on 1,517 `exp` values, traced to T015a. (#1530)
+    - Its "Expect (information)" count was not kept: the run's report was deleted with
+      its scratch folder, and the run was not repeated against beta for it. The first
+      done-when run (the same expect handling, but its import follow-ups unsent and
+      `url-no-answer` an error, so the final count may differ) listed 22 mismatches, 11 a side and
+      the same on both: `error` false where the case expects true (3), and statuses 200
+      where the case expects 400 (3), 422 for 400 (2; among them
+      `POST /mapping/url/projection`), 422 for 502 (2; among them `POST /import/url`)
+      and 500 for 400 (1). By family: `identifier` 4, `token` 6, `mapping` 2, `import` 2,
+      `identifiers` 8. All are the fixed Java's statuses (FR-024, FR-025, research
+      R4).
 
 - [x] T006 [US1] The corpus: `tools/analysis-gateway/replay/corpus/` and `generate.ts`
       (seeded synthetic sets for human, mouse, Plasmodium falciparum (no plant has pathways in
@@ -343,6 +384,29 @@ built at the branch's commit.
   - Seen failing: the n = 10, k = 10, p = 0.00869 case under Colt, and the off-by-one
     (`k`).
   - The harness against golden passes.
+- [ ] T015a [user] [US2] **[owner decides]** reactome/analysis-core: expression values: a
+      stored result's averages differ from a fresh computation's when several submitted
+      rows map to one identifier (research R12).
+  - The defect: `PathwayNodeData.groupEntitiesExpressionValues` averages over a
+    `HashSet<AnalysisIdentifier>` whose equality is the id alone, so of several rows
+    mapped to one main identifier one is kept, and which one differs between a fresh
+    result and the same result read back. Measured on `example-microarray`: 1,096 of
+    7,760 `exp` values, in 220 of 1,552 pathways, up to 39.5% relative; p-values, FDRs
+    and counts unchanged.
+  - The candidate fix: keep every row, averaged in a deterministic order (the input's),
+    the same in a fresh and a stored result.
+  - The weighting is the owner's decision, not settled here: every row averaged equally
+    (three rows of one identifier then outweigh one row of another), or one value per
+    identifier (its rows averaged first). Either is deterministic; today's Java is
+    neither.
+  - The test that would show it: a JUnit fixture with three submitted rows mapped to one
+    main identifier and one to another, its average the chosen weighting's and the same
+    before and after the result is written and read back. It would fail on `74e3ffe`;
+    it has not been written or run.
+  - Whether Release100's fixed Java includes it is the owner's decision: research R9
+    narrowed the Java work to the listed fixes, and this is not one of them. Until then
+    the replay shows the four expression examples differing between a fresh side and a
+    stored one (T005b).
 - [ ] T016 [US2] **Parked: taken up only if the fixed Java ships, after Release100 (T049).**
       reactome/analysis-core: each entity's pathway and reaction rows computed once at
       load, and the UniProt pattern compiled once. Answers are unchanged (the harness
