@@ -5,9 +5,10 @@
  * (contracts/replay-harness.md) applies them to every case; this script
  * applies them to one pair of saved answers.
  *
- * - exactFields: everything but the floats' values, ratios, `llp`, the token
- *   and the server is equal, the pathway set (by stable id) first; a float
- *   present, absent or null on one side only is a difference here.
+ * - exactFields: everything but the floats' values, ratios, `llp`, the token,
+ *   the server and Spring's error `timestamp` is equal, the pathway set (by
+ *   stable id) first; a float or timestamp present, absent or null on one side
+ *   only is a difference here.
  * - sameStatistics: each side has a p-value and FDR for the same pathways and
  *   resources.
  * - ratioBits: entity, interactor and reaction ratios are bit-equal.
@@ -18,8 +19,8 @@
  *   reported between the sides).
  * - expressionValues: `exp` averages within 1e-12 relative between the sides.
  * - tieGroups: no two pathways that both sides order strictly (their p-values
- *   differ on each side) are in opposite orders. The order within a tie is
- *   information only (strictOrder).
+ *   differ on each side) are in opposite orders. The order within a tie, or
+ *   among pathways with no p-value, is information only (strictOrder).
  * - llpRule: `llp` if any of the pathway's routes in the hierarchy is, never
  *   against the other side.
  * - csvRows: the CSV header and rows equal, numbers as values; its p-value and
@@ -193,12 +194,14 @@ export function leaves(value: Json, at = '', into = new Map<string, Json>()): Ma
 }
 
 /** Which rule judges a leaf, by the name of the field it is in. */
-type Kind = 'exact' | 'ratio' | 'float' | 'expression' | 'llp' | 'token' | 'server';
+type Kind = 'exact' | 'ratio' | 'float' | 'expression' | 'llp' | 'token' | 'server' | 'volatile';
 
 function kindOf(path: string): Kind {
   if (/(^|\.)exp(\[|$)/.test(path)) return 'expression';
   // analysis-service writes the host the request named (AnalysisHelper.getServerName).
   if (path === 'summary.server') return 'server';
+  // Spring Boot's error envelope says when it was written: its presence is compared, not its value.
+  if (path === 'timestamp') return 'volatile';
   const field = fieldOf(path);
   if (field === 'token') return 'token';
   if (field === 'llp') return 'llp';
@@ -235,16 +238,21 @@ const typeOf = (value: Json | undefined) =>
 
 /**
  * R2 "Equal": status aside, every field but the floats' values, ratios, `llp`,
- * the token and the server -- the not-found count and list, `pathwaysFound`,
- * the pathway set, every count, `name`, `species`, `inDisease`, `dbId`, the
- * summaries, the warnings. A p-value or FDR must be on both sides and of one
- * type: its value is the float rules', its presence is this one's. A token's
- * answer and a decompressed `result.json.gz` alike.
+ * the token, the server and Spring's error `timestamp` -- the not-found count
+ * and list, `pathwaysFound`, the pathway set, every count, `name`, `species`,
+ * `inDisease`, `dbId`, the summaries, the warnings. A p-value or FDR must be on both sides and of one
+ * type: its value is the float rules', its presence is this one's, and so is
+ * the timestamp's. A token's answer and a decompressed `result.json.gz` alike.
  */
 export function exactFields(a: Json, b: Json): Difference[] {
   const values = pairs(a, b, 'exact').filter(([, x, y]) => JSON.stringify(x) !== JSON.stringify(y));
-  const floats = pairs(a, b, 'float').filter(([, x, y]) => typeOf(x) !== typeOf(y));
-  return [...values, ...floats].map(([at, x, y]) => ({ rule: 'exact', at, a: x, b: y }));
+  const typed = (kind: Kind) => pairs(a, b, kind).filter(([, x, y]) => typeOf(x) !== typeOf(y));
+  return [...values, ...typed('float'), ...typed('volatile')].map(([at, x, y]) => ({
+    rule: 'exact',
+    at,
+    a: x,
+    b: y,
+  }));
 }
 
 /** R2: entity, interactor and reaction ratios bit-equal, both sides reading the same release. */
@@ -560,9 +568,12 @@ function orderOf(answer: Json, resource: string): { stId: string; pValue: number
 
 /**
  * R2's order rule, pair by pair: two pathways both sides order strictly --
- * their p-values differ on each side, or either has none -- must be in the
+ * their p-values differ on each side, or one has none -- must be in the
  * same order on both. Java orders a tie by a HashSet's order, so a pair tied
- * on either side is not judged (strictOrder reports the order as a whole).
+ * on either side is not judged (strictOrder reports the order as a whole);
+ * nor is a pair with no p-value on either pathway, having nothing to order by
+ * (a token read for a resource that is not one: Java sorts by TOTAL's, which
+ * the answer does not show).
  * Each pair out of order is one difference: a p-value a unit off on one side
  * breaks a tie there and nothing else.
  */
@@ -571,12 +582,11 @@ export function tieGroups(a: Json, b: Json, resource = 'TOTAL'): Difference[] {
   const position = new Map(right.map(({ stId }, i) => [stId, i]));
   const theirs = new Map(right.map(({ stId, pValue }) => [stId, pValue]));
   const common = orderOf(a, resource).filter(({ stId }) => position.has(stId));
-  const strict = (x: number | undefined, y: number | undefined) =>
-    x === undefined || y === undefined || x !== y;
   const found: Difference[] = [];
   common.forEach((x, i) => {
     for (const y of common.slice(i + 1)) {
-      if (!strict(x.pValue, y.pValue) || !strict(theirs.get(x.stId), theirs.get(y.stId))) continue;
+      // Equal p-values, or none on either, are a tie.
+      if (x.pValue === y.pValue || theirs.get(x.stId) === theirs.get(y.stId)) continue;
       if ((position.get(x.stId) ?? 0) > (position.get(y.stId) ?? 0))
         found.push({
           rule: 'order',

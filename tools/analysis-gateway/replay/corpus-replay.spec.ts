@@ -56,18 +56,23 @@ stored['pathways'] = objects(stored['pathways']).slice(0, 8);
 const kept = new Set(objects(stored['pathways']).map((p) => p['stId']));
 projection['pathways'] = objects(projection['pathways']).filter((p) => kept.has(p['stId']));
 
-/** A found mapping download for `resource` (TOTAL: every resource) from the stored entities. */
+/**
+ * A found mapping download for `resource` (TOTAL: every resource) from the
+ * stored entities, with Java's header: only TOTAL's names each row's resource.
+ */
 function mapping(resource: string): string {
+  const total = resource === 'TOTAL';
   const rows = new Set<string>();
   for (const pathway of objects(stored['pathways'])) {
     const data = pathway['data'];
     for (const entity of objects(isObject(data) ? data['entities'] : undefined))
       for (const main of objects(entity['mapsTo'])) {
         const [id, of] = [String(main['id']), String(main['resource'])];
-        if (resource === 'TOTAL' || of === resource) rows.add(`${id},${id},${of}`);
+        if (total || of === resource) rows.add(`${id},${id}${total ? `,${of}` : ''}`);
       }
   }
-  return ['Submitted identifier,Found identifier,Resource', ...rows].join('\n') + '\n';
+  const head = `Submitted identifier,Found identifier${total ? ',Resource' : ''}`;
+  return [head, ...rows].join('\n') + '\n';
 }
 
 // Golden's values for the demo's own n, p and k, written into every answer.

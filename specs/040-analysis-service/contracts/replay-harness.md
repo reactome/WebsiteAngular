@@ -9,7 +9,7 @@ own modules only.
 node tools/analysis-gateway/replay/replay.ts \
   --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
   [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--llp gate|information] \
-  [--fixture URL] [--out DIR] [--redact] [--timeout MS]
+  [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]
 ```
 
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
@@ -25,20 +25,34 @@ node tools/analysis-gateway/replay/replay.ts \
   identifiers as data-model.md's stored result has them, plus the not-found count; a
   resource with no download of its own takes its rows of `TOTAL`'s, and a case holding
   both is an error if they disagree; a resource with neither is named in the report, not
-  derived; with interactors on, the report marks n unverified until T007) and checked
+  derived) and checked
   against the exporter's `dump` (T007). It is what `golden.ts --from` reads, and is held to
   `golden.ts --from`'s rules before it is written: a row they refuse is an error. Rows
   come from the case's main `result.json`, never an `importableOnly` one, and from no
-  imported case.
+  imported case. A found mapping download is read by Java's header: TOTAL's is
+  `Submitted identifier,Found identifier,Resource`, a resource's own
+  `Submitted identifier,Found identifier`, its rows all that resource's; any other
+  header is an error.
+- A case run with interactors writes no rows, and golden does not judge it, until T007's
+  `dump` checks n with interactors on: the found mapping leaves out what was found
+  through an interactor alone, so its k may pass the n derived here. The report lists
+  each such case.
 - Every corpus case whose answers carry statistics downloads its `result.json` and
   `entities/found/TOTAL`, so golden has its rows, or is marked `"golden": "imported"`
   (research R2), which only an `import` case submitted to `/import/` may carry. The corpus's whole-run spec holds that: the corpus against stubs, then
   against golden built from that run's own rows, exits 0.
 - What golden, though given, does not judge is listed in its case (`notJudged`) and in
   the report under "Golden not judged", with why: an `importableOnly` answer until T007,
-  and an imported case. It is not a failure on its own; but a run with golden in which
+  a case run with interactors until T007, and an imported case. It is not a failure on its own; but a run with golden in which
   golden judged no statistic at all exits 2, as nothing compared does. The golden file
   is read whole and checked before anything is sent: a malformed one is an error.
+- Each request is judged against its case's `expect` (status, content type, error): a
+  gate (a difference, exit 1), or with `--expect information` reported only, under
+  "Expect (information)", for comparing two unfixed Javas (T005a's image with beta's
+  service; T008's run of today's Java against itself). The corpus's `expect` values are
+  the fixed Java's (FR-024, FR-025, research R4), so both unfixed sides miss them alike.
+  The two sides are still compared with each other by every other rule. With `--golden`
+  it is usage: a gated run judges the `expect` values too.
 - A follow-up that is its case's submission again (`same-input-twice`) must get that
   side's first token back: a new token is a difference.
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives

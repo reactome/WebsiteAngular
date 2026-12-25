@@ -16,6 +16,10 @@
 // - demo.answers.json: each one's status and content type;
 // - demo.golden.tsv: golden rows for those pathways (TOTAL), from the 80-digit
 //   arithmetic of the trials that research R3's golden.ts (T004) builds on.
+//
+// T005b: Spring's error timestamp, and the order of pathways with no p-value
+// (a token read for a resource that is not one), each seen judged on #1529's
+// compare.ts.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -173,6 +177,26 @@ describe('exactFields', () => {
     expect(compareAnswers(answer, projection()).information).toContainEqual(
       expect.stringMatching(/^server: /)
     );
+  });
+
+  it("leaves Spring's error timestamp aside, but not its presence (T005b)", () => {
+    // Spring Boot's error envelope, as both sides answer an empty submission.
+    const error = (timestamp: Json | undefined): Json => ({
+      ...(timestamp === undefined ? {} : { timestamp }),
+      status: 400,
+      error: 'Bad Request',
+      path: '/AnalysisService/identifiers/projection',
+    });
+    const [first, later] = ['2026-12-24T10:00:00.000+00:00', '2026-12-24T10:00:01.123+00:00'];
+    expect(exactFields(error(first), error(later))).toEqual([]);
+    expect(exitCode(compareAnswers(error(first), error(later)))).toBe(0);
+    expect(exactFields(error(first), error(undefined))).toEqual([
+      { rule: 'exact', at: 'timestamp', a: first, b: undefined },
+    ]);
+    // Only the envelope's own: a timestamp anywhere else is compared.
+    expect(
+      exactFields({ summary: { timestamp: first } }, { summary: { timestamp: later } })
+    ).toEqual([{ rule: 'exact', at: 'summary.timestamp', a: first, b: later }]);
   });
 
   it('compares hash-ordered lists as multisets, duplicates counted', () => {
@@ -486,10 +510,31 @@ describe('tieGroups', () => {
     expect(tieGroups(answer, projection())).toEqual([]);
   });
 
-  it('judges pathways without a p-value by their order, never as one run', () => {
-    const bare = (ids: string[]): Json => ({ pathways: ids.map((stId) => ({ stId })) });
+  it('judges a pathway without a p-value against one with, by their order', () => {
+    const some = (rows: [string, number | undefined][]): Json => ({
+      pathways: rows.map(([stId, pValue]) => ({
+        stId,
+        entities: pValue === undefined ? { resource: 'TOTAL' } : { resource: 'TOTAL', pValue },
+      })),
+    });
+    const both: [string, number | undefined][] = [
+      ['R-HSA-1', 0.01],
+      ['R-HSA-2', undefined],
+    ];
+    expect(tieGroups(some(both), some(both))).toEqual([]);
+    expect(tieGroups(some([...both].reverse()), some(both))).toHaveLength(1);
+  });
+
+  it('leaves the order of pathways with no p-value to order by unjudged (T005b)', () => {
+    // A token read for a resource that is not one (`token-wrong-input`): Java
+    // sorts by TOTAL's p-values, which the answer does not show, its ties in
+    // hash-set order, and shows no p-value for the resource asked.
+    const bare = (ids: string[]): Json => ({
+      pathways: ids.map((stId) => ({ stId, entities: { resource: 'NOT_A_RESOURCE' } })),
+    });
     expect(tieGroups(bare(['R-HSA-1', 'R-HSA-2']), bare(['R-HSA-1', 'R-HSA-2']))).toEqual([]);
-    expect(tieGroups(bare(['R-HSA-2', 'R-HSA-1']), bare(['R-HSA-1', 'R-HSA-2']))).toHaveLength(1);
+    expect(tieGroups(bare(['R-HSA-2', 'R-HSA-1']), bare(['R-HSA-1', 'R-HSA-2']))).toEqual([]);
+    expect(strictOrder(bare(['R-HSA-2', 'R-HSA-1']), bare(['R-HSA-1', 'R-HSA-2']))).toBe(false);
   });
 });
 

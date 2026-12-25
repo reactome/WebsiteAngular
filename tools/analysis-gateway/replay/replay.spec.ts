@@ -26,6 +26,16 @@
 // malformed golden accepted when no case asked it; a run golden judged nothing
 // in exiting 0; a repeat missed for its header names' case or order; a resource
 // TOTAL's download holds none of beside its own download; a folder as bodyFile.
+// T005b (the faults T005a's runs found), each seen failing on #1529's replay.ts:
+// a resource's own found mapping download, read by Java's header (no Resource
+// column), an error; a case run with interactors ending the run with rows.tsv
+// refused (k above n), seen so on a mutant writing its rows; the expect values
+// judged with --expect information.
+// T005b (the faults T005a's runs found), each seen failing on #1529's replay.ts:
+// a resource's own found mapping download, read by Java's header (no Resource
+// column), an error; a case run with interactors ending the run with rows.tsv
+// refused (k above n), seen so on a mutant writing its rows; the expect values
+// judged with --expect information.
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -104,15 +114,21 @@ const storedPathways = (): StoredPathway[] => {
   return pathways as unknown as StoredPathway[];
 };
 
-/** A found mapping download for `resource` made from the stored result's entities (TOTAL: all). */
+/**
+ * A found mapping download for `resource` made from the stored result's
+ * entities, with Java's header (DownloadHelper.getIdentifiersFoundMappingCVS):
+ * TOTAL's names each row's resource, a resource's own has no such column.
+ */
 function mappingOf(resource: string): string {
+  const total = resource === 'TOTAL';
   const rows = new Set<string>();
   for (const { data } of storedPathways())
     for (const entity of data.entities)
       for (const main of entity.mapsTo)
-        if (resource === 'TOTAL' || main.resource === resource)
-          rows.add(`${main.id},${main.id},${main.resource}`);
-  return ['Submitted identifier,Found identifier,Resource', ...rows].join('\n') + '\n';
+        if (total || main.resource === resource)
+          rows.add(`${main.id},${main.id}${total ? `,${main.resource}` : ''}`);
+  const head = `Submitted identifier,Found identifier${total ? ',Resource' : ''}`;
+  return [head, ...rows].join('\n') + '\n';
 }
 
 /** A stub service: its origin, every request it was sent, and how to stop it. */
@@ -133,8 +149,8 @@ interface StubOptions {
   version?: string;
   /** The submission's status: other than 200, an error envelope with no token. */
   submitStatus?: number;
-  /** The found mapping download, in place of mappingOf's. */
-  mapping?: string;
+  /** The found mapping download for a resource, in place of mappingOf's. */
+  mapping?: (resource: string) => string;
   /** A change to the stored result (`result.json.gz`). */
   storedTweak?: (value: { [key: string]: Json }) => void;
   /** A change to the importable-only stored result (`result.json.gz?importableOnly=true`) alone. */
@@ -269,7 +285,7 @@ async function stubService({
     if (found)
       return res
         .writeHead(200, { 'Content-Type': 'text/csv;charset=UTF-8' })
-        .end(mapping ?? mappingOf(found));
+        .end((mapping ?? mappingOf)(found));
     if (rest.startsWith('/pathways/TOTAL/'))
       return res.writeHead(200, { 'Content-Type': 'text/csv;charset=UTF-8' }).end(csv);
     return json(res, 404, '{"code":404}');
@@ -481,6 +497,33 @@ describe('the replay against two stubs', () => {
       'B expect status',
       'B expect error',
     ]);
+  });
+
+  it("with --expect information, reports the corpus's expect values and still judges the sides (T005b)", async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([demoCase({ expect: { status: 201, error: true }, followUps: [] })]);
+    const { report } = await run(a, b, dir, { expect: 'information' });
+    expect(report.cases.map((c) => `${c.verdict} ${c.differences.length}`)).toEqual(['pass 0']);
+    expect(report.expect.judged).toBe('information');
+    expect(report.expect.differences.map((d) => `${d.side} ${d.rule} ${d.at}`)).toEqual([
+      'A expect status',
+      'A expect error',
+      'B expect status',
+      'B expect error',
+    ]);
+    expect(reportMarkdown(report)).toContain(
+      "- Expect: information (--expect information), 4 against the corpus's expect values"
+    );
+    expect(report.exit).toBe(0);
+    // The sides are still compared: a difference between them exits 1.
+    const c = await started({ side: 3, submitStatus: 500 });
+    const differ = await run(a, c, dir, { expect: 'information' });
+    expect(differ.report.cases[0]?.differences.map((d) => d.rule)).toContain('status');
+    expect(differ.report.exit).toBe(1);
+    // A gated run judges the expect values: --expect information with --golden is refused.
+    await expect(
+      run(a, b, dir, { expect: 'information', golden: demoGolden(), routes: routesFile() })
+    ).rejects.toThrow('--expect information is for two unfixed Javas, never a run with --golden');
   });
 
   it('refuses a case naming a host other than the fixture server, before sending it', async () => {
@@ -1140,7 +1183,7 @@ describe('rows.tsv', () => {
     const { rows } = rowsOf('demo', stored(), new Map([['TOTAL', mapping]]));
     expect(new Set(rows.map((row) => row[3]))).toEqual(new Set(['82']));
     expect(() => mainIdentifiers('Submitted identifier,Resource\nA,UNIPROT\n')).toThrow(
-      /Found identifier and Resource/
+      /without Java's header/
     );
     // A main identifier is a (resource, id) pair: one id in two resources is two.
     expect(
@@ -1179,7 +1222,7 @@ describe('rows.tsv', () => {
       underived: [],
       interactors: false,
     });
-    const chebi = 'Submitted identifier,Found identifier,Resource\nc,C1,CHEBI\ne,C2,CHEBI\n';
+    const chebi = 'Submitted identifier,Found identifier\nc,C1\ne,C2\n';
     expect(() =>
       rowsOf(
         'c',
@@ -1215,7 +1258,7 @@ describe('rows.tsv', () => {
   it('is what golden.ts --from reads: written by a run, read back and built into golden', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const { rows, report } = await run(a, b, corpus([demoCase()]));
-    expect(report.rows).toEqual({ count: 102, underived: [], unverified: [] });
+    expect(report.rows).toEqual({ count: 102, underived: [], notJudged: [] });
     const text = rowsTsv(rows);
     const back = readRows(text);
     expect(back).toHaveLength(rows.length);
@@ -1279,22 +1322,62 @@ describe('rows.tsv', () => {
     expect(JSON.stringify(report).toLowerCase()).not.toContain('marker');
   });
 
-  it('says n is unverified until T007 for an analysis run with interactors', async () => {
+  it("reads a resource's own found mapping download by Java's header, without a Resource column (T005b)", async () => {
+    // DownloadHelper.getIdentifiersFoundMappingCVS: TOTAL's names each row's resource.
+    const total = 'Submitted identifier,Found identifier,Resource\na,P1,UNIPROT\nb,C1,CHEBI\n';
+    const uniprot = 'Submitted identifier,Found identifier\na,P1\nc,P1\nd,P2\n';
+    expect(mainIdentifiers(total)).toBe(2);
+    expect(mainIdentifiers(total, 'TOTAL', 'CHEBI')).toBe(1);
+    expect(mainIdentifiers(uniprot, 'UNIPROT')).toBe(2);
+    // Each download is held to its own header.
+    expect(() => mainIdentifiers(uniprot)).toThrow(/without Java's header/);
+    expect(() => mainIdentifiers(total, 'UNIPROT')).toThrow(/without Java's header/);
+    // The demo case downloads UNIPROT's own: its n is that download's.
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const { report, rows } = await run(a, b, corpus([demoCase()]));
+    expect(report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
+    const n = (resource: string) => new Set(rows.filter((r) => r[2] === resource).map((r) => r[3]));
+    expect(n('UNIPROT')).toEqual(
+      new Set([String(mainIdentifiers(mappingOf('UNIPROT'), 'UNIPROT'))])
+    );
+  });
+
+  it('writes no rows for a case run with interactors, which golden does not judge until T007 (T005b)', async () => {
+    // With interactors on, k counts what the found mapping leaves out, so k may pass n.
     const storedTweak = (value: { [key: string]: Json }) => {
       const summary = value['summary'];
       if (isObject(summary)) summary['interactors'] = true;
+      for (const pathway of Array.isArray(value['pathways']) ? value['pathways'] : []) {
+        const data = isObject(pathway) ? pathway['data'] : undefined;
+        const statistics = isObject(data) ? data['statistics'] : undefined;
+        for (const row of Array.isArray(statistics) ? statistics : [])
+          if (isObject(row)) row['entitiesAndInteractorsFound'] = 100_000;
+      }
     };
     const [a, b] = [
       await started({ side: 1, storedTweak }),
       await started({ side: 2, storedTweak }),
     ];
-    const { report } = await run(a, b, corpus([demoCase()]));
-    expect(report.rows.unverified).toEqual(['demo']);
-    expect(reportMarkdown(report)).toContain('n unverified until T007 (interactors on): demo');
+    const plain = await run(a, b, corpus([demoCase()]));
+    expect(plain.report.errors).toEqual([]);
+    expect(plain.rows).toEqual([]);
+    expect(plain.report.rows.notJudged).toEqual(['demo']);
+    expect(reportMarkdown(plain.report)).toContain(
+      'not written until T007 checks n with interactors on: demo'
+    );
+    expect(plain.report.exit).toBe(0);
+    // Against golden, holding no row for the case: listed, not judged, not an error.
+    const judged = await run(a, b, corpus([demoCase(), { ...demoCase(), id: 'other' }]), {
+      golden: demoGolden(),
+      routes: routesFile(),
+    });
+    expect(judged.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass', 'pass']);
+    expect(judged.report.cases[0]?.notJudged).toEqual([expect.stringMatching(/^interactors on: /)]);
   });
 
   it('is refused, exit 2, when golden.ts --from would refuse it (k above n)', async () => {
-    const empty = 'Submitted identifier,Found identifier,Resource\n';
+    // Each download its header alone.
+    const empty = (resource: string) => `${mappingOf(resource).split('\n')[0]}\n`;
     const [a, b] = [
       await started({ side: 1, mapping: empty }),
       await started({ side: 2, mapping: empty }),
@@ -1415,7 +1498,7 @@ describe('the command line', () => {
     expect(status).toBe(2);
   });
 
-  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family or llp, golden without routes', () => {
+  it('exits 3 on misuse: a flag twice, an unknown one, no value, a loose tolerance, an unknown family, llp or expect, golden without routes, golden with --expect information', () => {
     const base = ['--a', 'http://127.0.0.1:9', '--b', 'http://127.0.0.1:9'];
     for (const args of [
       [...base, '--a', 'http://127.0.0.1:9'],
@@ -1427,6 +1510,8 @@ describe('the command line', () => {
       [...base, '--llp', 'information'],
       [...base, '--golden', 'golden.tsv'],
       [...base, '--golden', 'golden.tsv', '--llp', 'information'],
+      [...base, '--expect', 'sometimes'],
+      [...base, '--expect', 'information', '--golden', 'golden.tsv', '--routes', 'routes.tsv'],
       ['--a', 'ftp://x', '--b', 'http://127.0.0.1:9'],
       ['--a', 'http://127.0.0.1:9'],
     ])
