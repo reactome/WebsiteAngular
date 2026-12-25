@@ -6,7 +6,7 @@
 // repository here standing for the job's workspace. Its analysis-replay mode
 // (spec 040 T009) is also run for real once: with STUB_EXEC, docker runs the
 // container's command on this host, the replay's own scripts among it.
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   chmodSync,
   copyFileSync,
@@ -14,6 +14,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -29,11 +30,14 @@ afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 const bin = join(scratch, 'bin');
 mkdirSync(bin);
 // docker: logs its arguments one per line, then a blank line; for a test run it
-// leaves the reports a run would, and exits STUB_CODE.
+// leaves the reports a run would, and exits STUB_CODE (after STUB_SLEEP
+// seconds, if given). `docker rm` is logged and does nothing else.
 writeFileSync(
   join(bin, 'docker'),
   `#!/bin/bash
 printf '%s\\n' "$@" '' >>"$STUB_CALLS"
+[ "$1" = rm ] && exit 0
+[ -z "\${STUB_SLEEP:-}" ] || sleep "$STUB_SLEEP"
 for arg in "$@"; do
   case "$arg" in *:/work) tree="\${arg%:/work}" ;; esac
 done
@@ -82,7 +86,7 @@ writeFileSync(join(workspace, '.nvmrc'), '24\n');
 const REPLAY = join(import.meta.dirname, '../../tools/analysis-gateway/replay');
 const replayHere = join(workspace, 'tools/analysis-gateway/replay');
 mkdirSync(join(replayHere, 'corpus/golden'), { recursive: true });
-for (const name of ['replay.ts', 'fixture-server.ts', 'corpus/inputs'])
+for (const name of ['replay.ts', 'fixture-server.ts', 'corpus/inputs', 'corpus/cases'])
   symlinkSync(join(REPLAY, name), join(replayHere, name));
 copyFileSync(join(REPLAY, 'fixtures/demo.golden.tsv'), join(replayHere, 'corpus/golden/99.tsv'));
 writeFileSync(
@@ -118,6 +122,38 @@ git('checkout', '--quiet', commit, '--', '.');
 writeFileSync(join(workspace, '.nvmrc'), 'lts/latest\n');
 git('commit', '--quiet', '-am', 'no version');
 const noVersion = git('rev-parse', 'HEAD');
+// Two more for analysis-replay: one whose golden for 99 is a link to another
+// file, and one whose replay.ts is a stand-in. The stand-in logs its arguments
+// to FAKE_LOG, then does as FAKE_CORPUS (the corpus run) or FAKE_EMPTY (the
+// url-allowlist-empty run) say: 0, 1 or 2 (a report.json saying so, and that
+// exit), crash (a throw at load, node's exit 1, no report), or lie (exit 1, its
+// report.json saying 0).
+git('reset', '--quiet', '--hard', commit);
+copyFileSync(join(replayHere, 'corpus/golden/99.tsv'), join(replayHere, 'corpus/golden/98.tsv'));
+rmSync(join(replayHere, 'corpus/golden/99.tsv'));
+symlinkSync('98.tsv', join(replayHere, 'corpus/golden/99.tsv'));
+git('add', '.');
+git('commit', '--quiet', '-m', 'golden a link');
+const linkedGolden = git('rev-parse', 'HEAD');
+git('reset', '--quiet', '--hard', commit);
+rmSync(join(replayHere, 'replay.ts'));
+writeFileSync(
+  join(replayHere, 'replay.ts'),
+  `import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+const args = process.argv.slice(2);
+const out = args[args.indexOf('--out') + 1];
+const how = process.env[args.includes('--only') ? 'FAKE_EMPTY' : 'FAKE_CORPUS'] || '0';
+appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + '\\n');
+if (how === 'crash') throw new Error('crashed at load');
+mkdirSync(out, { recursive: true });
+const exit = how === 'lie' ? 0 : Number(how);
+writeFileSync(out + '/report.json', JSON.stringify({ cases: [], exit }, null, 2) + '\\n');
+process.exit(how === 'lie' ? 1 : exit);
+`
+);
+git('add', '.');
+git('commit', '--quiet', '-m', 'a stand-in replay');
+const fakeReplay = git('rev-parse', 'HEAD');
 git('reset', '--quiet', '--hard', commit);
 
 let runs = 0;
@@ -352,8 +388,18 @@ describe('release-checks.sh analysis-replay (spec 040 T009)', () => {
     } = run(['analysis-replay', '99', commit], ANALYSIS_SETTINGS);
     expect(err).toBe('');
     expect(code).toBe(0);
-    expect(asked).toHaveLength(1);
+    // The run, then its container removed as the step ends (the trap).
+    expect(asked.map((one) => one[0])).toEqual(['run', 'rm']);
     const args = asked[0] ?? [];
+    const name = args[args.indexOf('--name') + 1] ?? '';
+    expect(name).toMatch(
+      new RegExp(`^release-checks-analysis-replay-${commit.slice(0, 12)}-\\d+$`)
+    );
+    expect(asked[1]).toEqual(['rm', '-f', name]);
+    expect(args).toContain('--init');
+    // The tree read-only, at its own path.
+    const tree = realpathSync(join(work, 'tree'));
+    expect(args).toContain(`${tree}:${tree}:ro`);
     // Host networking (the candidates listen on loopback alone), the secret by name only.
     expect(args).toContain('--network');
     expect(args[args.indexOf('--network') + 1]).toBe('host');
@@ -563,6 +609,13 @@ describe('release-checks.sh analysis-replay (spec 040 T009)', () => {
       { ANALYSIS_FIXTURE: 'http://127.0.0.1:18085' },
       { ANALYSIS_DUMP: 'dumps' },
       { ANALYSIS_DUMP: `${dumps}:b` },
+      // Settings that would let the step pass having tested nothing.
+      { ANALYSIS: 'http://127.0.0.1:18081 http://127.0.0.1:18081' },
+      { ANALYSIS_EMPTY_ALLOWLIST: 'http://127.0.0.1:18081 http://127.0.0.1:18082' },
+      { ANALYSIS_EMPTY_ALLOWLIST: 'http://127.0.0.1:18083 http://127.0.0.1:18081' },
+      { ANALYSIS_EMPTY_ALLOWLIST: 'http://127.0.0.1:18083 http://127.0.0.1:18083' },
+      { ANALYSIS_FIXTURE: '127.0.0.1:18081' },
+      { ANALYSIS_FIXTURE: '127.0.0.1:18084' },
     ] as Record<string, string>[]) {
       const {
         code,
@@ -577,4 +630,155 @@ describe('release-checks.sh analysis-replay (spec 040 T009)', () => {
       expect(asked).toEqual([]);
     }
   });
+  it("refuses a golden file or a dump folder that is a link, as another release's", () => {
+    const golden = run(['analysis-replay', '99', linkedGolden], ANALYSIS_SETTINGS);
+    expect(golden.code).toBe(2);
+    expect(golden.runs).toEqual([]);
+    expect(golden.err).toContain("- MISSING: release 99's own golden file in the commit");
+    const links = join(scratch, 'linked-dumps');
+    mkdirSync(links);
+    symlinkSync(join(dumps, '100'), join(links, '99'));
+    const dump = run(['analysis-replay', '99', commit], {
+      ...ANALYSIS_SETTINGS,
+      ANALYSIS_DUMP: links,
+    });
+    expect(dump.code).toBe(2);
+    expect(dump.runs).toEqual([]);
+    expect(dump.err).toContain(
+      "- MISSING: release 99's own dump folder, ANALYSIS_DUMP/99, not a link"
+    );
+  });
+
+  /** The step run with the stand-in replay: each run doing as `corpus` and `empty` say. */
+  function standIn(
+    corpus: string,
+    empty: string,
+    script = SCRIPT,
+    extra: Record<string, string> = {}
+  ) {
+    const log = join(scratch, `fake-${++runs}.log`);
+    writeFileSync(log, '');
+    const dir = join(scratch, `run-${runs}`);
+    mkdirSync(dir);
+    const result = spawnSync('bash', [script, 'analysis-replay', '99', fakeReplay], {
+      cwd: workspace,
+      encoding: 'utf8',
+      timeout: 30_000,
+      env: {
+        PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`,
+        HOME: scratch,
+        WORK: join(dir, 'work'),
+        STUB_CALLS: join(dir, 'calls.log'),
+        STUB_DIR: dir,
+        STUB_EXEC: '1',
+        FAKE_LOG: log,
+        FAKE_CORPUS: corpus,
+        FAKE_EMPTY: empty,
+        ...ANALYSIS_SETTINGS,
+        ...extra,
+      },
+    });
+    const calls = readFileSync(log, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as string[]);
+    return { code: result.status, out: result.stdout, err: result.stderr, calls };
+  }
+
+  // node exits 1 on a crash as well as the replay on a difference: only a
+  // report.json saying 1 makes it a difference.
+  it('takes a crash, or an exit its report does not hold, as an error, never a difference', () => {
+    for (const [corpus, empty] of [
+      ['crash', '0'],
+      ['0', 'crash'],
+      ['lie', '0'],
+      ['0', 'lie'],
+    ]) {
+      const { code, out } = standIn(corpus ?? '', empty ?? '');
+      expect(code, `${corpus} ${empty}`).toBe(2);
+      expect(out).toContain('nothing compared, or an error (exit 2)');
+    }
+  });
+
+  it("judges url-allowlist-empty's run as the corpus's: its error fails, its difference counts", () => {
+    for (const corpus of ['0', '1']) {
+      const { code } = standIn(corpus, '2');
+      expect(code, `corpus ${corpus}, the case alone 2`).toBe(2);
+    }
+    const reported = standIn('0', '1');
+    expect(reported.code).toBe(0);
+    expect(reported.out).toContain('analysis-replay: differences, reported only');
+    const gated = standIn('0', '1', switched('gate'));
+    expect(gated.code).toBe(1);
+    const clean = standIn('0', '0');
+    expect(clean.code).toBe(0);
+    expect(clean.out).toContain('analysis-replay: no difference');
+  });
+
+  it('runs both replays with --redact, each into its own report folder', () => {
+    const { code, calls } = standIn('0', '0');
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(2);
+    for (const args of calls) expect(args).toContain('--redact');
+    expect(calls[0]).toContain('--except');
+    expect(calls[1]?.slice(calls[1].indexOf('--only'), calls[1].indexOf('--only') + 2)).toEqual([
+      '--only',
+      'url-allowlist-empty',
+    ]);
+  });
+
+  it('fails, exit 2, when the fixture server cannot listen (its port taken)', async () => {
+    const taken = createServer();
+    await new Promise<void>((done) => taken.listen(0, '127.0.0.1', done));
+    const address = taken.address();
+    const port = typeof address === 'object' && address ? address.port : 0;
+    try {
+      const { code, err, calls } = standIn('0', '0', SCRIPT, {
+        ANALYSIS_FIXTURE: `127.0.0.1:${port}`,
+      });
+      expect(code).toBe(2);
+      expect(err).toContain(`the fixture server did not start on 127.0.0.1:${port}`);
+      expect(calls).toEqual([]);
+    } finally {
+      await new Promise<void>((done) => taken.close(() => done()));
+    }
+  });
+
+  // A signal to the step (an abort, the job's timeout) removes the container,
+  // which docker would otherwise leave running.
+  it('removes its container when stopped', async () => {
+    const dir = join(scratch, `run-${++runs}`);
+    mkdirSync(dir);
+    const calls = join(dir, 'calls.log');
+    const child = spawn('bash', [SCRIPT, 'analysis-replay', '99', commit], {
+      cwd: workspace,
+      env: {
+        PATH: `${bin}:/usr/bin:/bin`,
+        HOME: scratch,
+        WORK: join(dir, 'work'),
+        STUB_CALLS: calls,
+        STUB_DIR: dir,
+        STUB_SLEEP: '5',
+        ...ANALYSIS_SETTINGS,
+      },
+    });
+    const exited = new Promise<number | null>((done) => child.on('exit', (code) => done(code)));
+    const deadline = Date.now() + 10_000;
+    while (!(existsSync(calls) && readFileSync(calls, 'utf8').startsWith('run\n'))) {
+      if (Date.now() > deadline) throw new Error('docker run was never called');
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    // At once, not when docker returns (the stub sleeps 5 s).
+    const stopped = Date.now();
+    child.kill('SIGTERM');
+    expect(await exited).toBe(143);
+    expect(Date.now() - stopped).toBeLessThan(2_500);
+    const logged = readFileSync(calls, 'utf8')
+      .split('\n\n')
+      .filter(Boolean)
+      .map((one) => one.split('\n'));
+    const args = logged[0] ?? [];
+    const name = args[args.indexOf('--name') + 1];
+    expect(logged.slice(1)).toEqual([['rm', '-f', name]]);
+  }, 20_000);
 });

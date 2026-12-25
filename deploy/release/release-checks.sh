@@ -99,6 +99,18 @@ if [ "$mode" = analysis-replay ]; then
   done
   [ -z "${ANALYSIS_FIXTURE:-}" ] || [[ $ANALYSIS_FIXTURE =~ ^127\.0\.0\.1:$port$ ]] ||
     usage 'ANALYSIS_FIXTURE is 127.0.0.1:<port>'
+  # Settings that would let the step pass having tested nothing: a service
+  # compared with itself, one service standing for both allowlists, or the
+  # fixture server where a service should be.
+  read -r -a services <<<"${ANALYSIS:-} ${ANALYSIS_EMPTY_ALLOWLIST:-}"
+  for ((i = 0; i < ${#services[@]}; i++)); do
+    for ((j = i + 1; j < ${#services[@]}; j++)); do
+      [ "${services[i]}" != "${services[j]}" ] ||
+        usage "${services[i]} is given twice in ANALYSIS and ANALYSIS_EMPTY_ALLOWLIST: each is a service of its own"
+    done
+    [ "${services[i]##*:}" != "${ANALYSIS_FIXTURE##*:}" ] ||
+      usage "ANALYSIS_FIXTURE's port is ${services[i]}'s"
+  done
   # A path docker can mount as it is: absolute, no colon or space.
   [ -z "${ANALYSIS_DUMP:-}" ] || [[ $ANALYSIS_DUMP =~ ^/[A-Za-z0-9._/-]+$ ]] ||
     usage 'ANALYSIS_DUMP is not an absolute path of letters, digits and ._/-'
@@ -200,6 +212,9 @@ if [ "$mode" = analysis-replay ]; then
   need "$met" "release $release's own golden file in the commit, $golden (made from the release's data and checked with R); no other release's is read in its place"
   need "$(given ANALYSIS_DUMP)" "ANALYSIS_DUMP, the folder of the releases' dumps (deploy/analysis-export)"
   if [ -n "$dump" ]; then
+    # The release's own folder, never a link to another's.
+    ! [ -L "$dump" ] && met=yes || met=no
+    need "$met" "release $release's own dump folder, ANALYSIS_DUMP/$release, not a link"
     for file in stats.tsv unplaced.tsv routes.tsv; do
       [ -f "$dump/$file" ] && met=yes || met=no
       need "$met" "release $release's dump: $file in ANALYSIS_DUMP/$release (the replay's $([ "$file" = routes.tsv ] && echo --routes || echo --dump))"
@@ -248,20 +263,47 @@ if ! grep -q "^fixture server on " "$out/fixture.log"; then
   kill "$server" 2>/dev/null
   exit 2
 fi
-corpus=0
+# A run'"'"'s exit is taken as 0 or 1 only when its report.json says the same:
+# node exits 1 on a crash too (a throw, a module not found), with no report.
+judged() { # <exit> <report.json>
+  if { [ "$1" = 0 ] || [ "$1" = 1 ]; } && grep -Eq "^  \"exit\": $1,?\$" "$2" 2>/dev/null; then
+    echo "$1"
+  else
+    echo 2
+  fi
+}
+code=0
 node "$replay/replay.ts" --a "$a" --b "$b" --golden "$golden" --routes "$dump/routes.tsv" --dump "$dump" \
-  --fixture "$fixture" --except url-allowlist-empty --redact --out "$out/corpus" >"$out/corpus.log" 2>&1 || corpus=$?
-echo "analysis-replay: the corpus against golden, exit $corpus (corpus/report.md)"
-empty=0
+  --fixture "$fixture" --except url-allowlist-empty --redact --out "$out/corpus" >"$out/corpus.log" 2>&1 || code=$?
+corpus=$(judged "$code" "$out/corpus/report.json")
+echo "analysis-replay: the corpus against golden, exit $code, taken as $corpus (corpus/report.md)"
+code=0
 node "$replay/replay.ts" --a "$empty_a" --b "$empty_b" --only url-allowlist-empty \
-  --fixture "$fixture" --redact --out "$out/allowlist-empty" >"$out/allowlist-empty.log" 2>&1 || empty=$?
-echo "analysis-replay: url-allowlist-empty with the allowlist empty, exit $empty (allowlist-empty/report.md)"
+  --fixture "$fixture" --redact --out "$out/allowlist-empty" >"$out/allowlist-empty.log" 2>&1 || code=$?
+empty=$(judged "$code" "$out/allowlist-empty/report.json")
+echo "analysis-replay: url-allowlist-empty with the allowlist empty, exit $code, taken as $empty (allowlist-empty/report.md)"
 kill "$server" 2>/dev/null
 wait "$server" 2>/dev/null
-for code in "$corpus" "$empty"; do [ "$code" = 0 ] || [ "$code" = 1 ] || exit 2; done
+[ "$corpus" != 2 ] && [ "$empty" != 2 ] || exit 2
 [ "$corpus" = 0 ] && [ "$empty" = 0 ] || exit 1'
+  # Stopped and removed however the step ends: an abort, a timeout or a
+  # signal to this script leaves no container running. The run is in the
+  # background so that a signal is taken at once, not when docker returns.
+  name="release-checks-analysis-replay-${commit:0:12}-$$"
+  # shellcheck disable=SC2329,SC2317 # run by the trap
+  remove() { docker rm -f "$name" >/dev/null 2>&1 || true; }
+  trap remove EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  # The longest a run can honestly take: the replay bounds each request at 60 s
+  # (its --timeout) and sends them one at a time, each of the corpus's
+  # requests to both sides, and url-allowlist-empty's to both again; five
+  # minutes over that for the fixture server, the image and golden's reading.
+  # Past it the run is hung, not slow: an error, exit 2.
+  requests=$(find "$tree/$replay/corpus/cases/" -name '*.json' -exec cat {} + | grep -c '"path":' || true)
+  limit=$(((requests * 2 + 2) * 60 + 300))
   code=0
-  docker run --rm --network host \
+  timeout --kill-after=30 "$limit" docker run --rm --init --name "$name" --network host \
     --user "$(id -u):$(id -g)" \
     --env HOME=/tmp \
     --env CI=1 \
@@ -271,8 +313,8 @@ for code in "$corpus" "$empty"; do [ "$code" = 0 ] || [ "$code" = 1 ] || exit 2;
     --volume "$out:$out" \
     --workdir "$tree" \
     -- "$image" bash -c "( $node_check ) || exit 2; $in_container" analysis-replay \
-    "$replay" "$golden" "$dump" "$out" "${ANALYSIS_FIXTURE##*:}" "$a" "$b" "$empty_a" "$empty_b" ||
-    code=$?
+    "$replay" "$golden" "$dump" "$out" "${ANALYSIS_FIXTURE##*:}" "$a" "$b" "$empty_a" "$empty_b" &
+  wait "$!" || code=$?
   case "$code" in
     0) verdict='no difference' ;;
     1)
