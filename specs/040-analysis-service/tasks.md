@@ -412,7 +412,7 @@ another and against golden.
     leaves out (T007), and a run without it reported 5,680 rows "in golden only". T009's
     step gives `--dump` with `--golden`.
   - #1492's effect over the corpus, in research R4. (#1532)
-- [ ] T009 [US1] The harness in the release checks: `deploy/release/release-checks.sh`
+- [x] T009 [US1] The harness in the release checks: `deploy/release/release-checks.sh`
       and its spec gain an `analysis-replay` step against the release's candidate. Until
       the decision is applied (T050), the step reports and does not fail; after it, it
       fails on any difference from golden.
@@ -429,13 +429,63 @@ another and against golden.
     - `--dump`, the same dump's rows for the corpus's cases, beside `--golden`: without
       it the interactor cases' stored results are asked for the pathways result.json
       leaves out (T008).
-  - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
-    and committed, and the step uses the release's own golden file.
-  - The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
-    refuses an import whose version is not its own: they move to 100 with it.
+  - [ ] When Release100's data exists, `corpus/golden/100.tsv` is generated from it,
+        R-checked and committed, and the step uses the release's own golden file. Left for
+        Release100's data: until it is committed, the step run for release 100 names it
+        missing and fails, exit 2.
+  - [ ] The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
+        refuses an import whose version is not its own: they move to 100 with it. Left for
+        Release100's data, not changed here.
   - Seen failing: the step skipped when the candidate's analysis service does not answer
     (it must fail as "nothing compared", exit 2); the step reading another release's
     golden file.
+  - Done, but for the two Release100 items above (#NNNN): the script's `analysis-replay`
+    mode (`<release> <commit>`), from a tree of the commit, in Playwright's image (its
+    node; the replay needs no package), with host networking, since the candidates
+    listen on loopback alone. Each need is a setting or a file, checked before anything
+    runs; every one missing is listed in the step's report (`analysis-replay/step.md`,
+    "MISSING: ...") and the step fails, exit 2, running nothing:
+    - `ANALYSIS`: `<candidate> <other side>`, each `http://127.0.0.1:<port>`, the
+      replay's `--a` and `--b`;
+    - `ANALYSIS_FIXTURE`: `127.0.0.1:<port>`, where the step starts the fixture server
+      (`fixture-server.ts --dir corpus/inputs/`), given to the replay as `--fixture`;
+    - the candidates' allowlist naming the fixture (T040): the step cannot read it, and
+      its report says so ("not checked here"); the URL cases on the fixture show it;
+    - `ANALYSIS_EMPTY_ALLOWLIST`: the same two services started with the allowlist
+      empty. The corpus run gives `--except url-allowlist-empty`, and a second run gives
+      `--only url-allowlist-empty` against these, without golden (the case has no
+      statistics);
+    - `REPLAY_HUMAN_SECRET`, passed to the container by name, never on a command line;
+    - `ANALYSIS_DUMP`: a folder whose `<release>/` holds deploy/analysis-export's dump of
+      that release's `analysis.bin` for the commit's corpus (`dump-cases.ts`'s
+      `cases.tsv`, `--routes`): `stats.tsv` and `unplaced.tsv` (`--dump`), `routes.tsv`
+      (`--routes`), each a need of its own. Only the release's own folder is read;
+    - golden: the commit's `corpus/golden/<release>.tsv`, not a link. There is no
+      fallback to another release's file.
+  - The switch: `ANALYSIS_REPLAY_DIFFERENCES=report` at the top of the script. The
+    replay's exit 1 (a difference) passes the step while it is `report`, the report
+    saying "differences, reported only", and fails it once T050 sets it to `gate`. Any
+    other value is refused. Exit 2 (an error or nothing compared, a candidate that does
+    not answer among them), a usage error, docker's own failure and an image whose node
+    is too old all fail the step, exit 2, whatever the switch. The node check exits 2
+    in this mode, not 1, so a too-old image is not read as a difference.
+  - Seen failing, each by a mutant of the script made from a kept copy, against
+    `release-checks.spec.ts`. The candidate test is a real run: the stub docker runs the
+    container's command on the host, the real fixture server and replay, with every
+    service at a port nothing answers on. It must exit 2 with every case in error and
+    none compared. It failed with report mode letting any non-zero exit through, and
+    with the container reading the replay's exit 2 as nothing to fail. Another
+    release's golden: release 100, with only 99's golden in the commit, must name
+    `100.tsv` missing and run nothing. It failed with golden taken as the newest file in
+    `corpus/golden/`. Also seen failing: the switch ignored (the copy set to `gate`
+    passed a difference); the node check left at exit 1 (an old image passed); the
+    `--except` dropped.
+  - Not built here: no Jenkinsfile runs the step yet. The release checks job (spec 035
+    T057) runs it, its settings that job's credentials. No task yet gives the candidate's
+    gateways their test-only human-pass secret (research R11); the step names it
+    missing until one does. T008 found the whole `identifiers` family too large for
+    beta's memory in one run. The step runs the corpus in one run, so the host it runs
+    on needs that memory (to confirm at its first run).
 
 **Checkpoint**: the harness is the instrument for everything after it, shown failing and
 shown passing.

@@ -238,6 +238,17 @@ downloads.
 human-pass secret. The harness signs its own pass with it, and sends the cookie with
 every report request, submissions included.
 
+## The release step
+
+`deploy/release/release-checks.sh analysis-replay <release> <commit>` (T009) runs the
+harness against the release's candidate: the fixture server on loopback, the corpus
+against the release's own golden file (`corpus/golden/<release>.tsv`, never another
+release's) with `--routes` and `--dump` from that release's dump, `url-allowlist-empty`
+left out with `--except` and run alone against the candidates started with the allowlist
+empty. Each need is a setting the script's header names; a missing one is listed in the
+step's report and fails the step, exit 2. The replay's exit 2 fails the step always. Its
+exit 1 fails it only once `ANALYSIS_REPLAY_DIFFERENCES` is `gate` (T050).
+
 ## Corpus layout
 
 ```text
