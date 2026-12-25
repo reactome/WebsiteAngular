@@ -562,7 +562,7 @@ describe('release-checks.sh analysis-replay (spec 040 T009)', () => {
       { ANALYSIS_FIXTURE: 'localhost:18085' },
       { ANALYSIS_FIXTURE: 'http://127.0.0.1:18085' },
       { ANALYSIS_DUMP: 'dumps' },
-      { ANALYSIS_DUMP: '/srv/a:b' },
+      { ANALYSIS_DUMP: `${dumps}:b` },
     ] as Record<string, string>[]) {
       const {
         code,
