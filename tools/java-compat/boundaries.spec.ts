@@ -5,7 +5,8 @@
 // ones named in NODE are browser-safe: no `node:` or other built-in module,
 // no package, and no Node global (Buffer, process), so the analysis core can
 // run them in a browser as well as in Node; and a browser-safe module imports
-// only other browser-safe ones.
+// only other browser-safe ones. It has no subdirectories, so every module is
+// one this spec reads.
 import { builtinModules } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
@@ -29,12 +30,38 @@ const NODE_GLOBALS = new Set([
 
 const BUILT_IN = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
 
+/** What reaches a global by name, or runs text as code, beside Node's own. */
+const BY_NAME = new Set([...NODE_GLOBALS, 'eval', 'Function']);
+
+/** An expression without the parentheses and type assertions around it. */
+function bare(e: ts.Expression): ts.Expression {
+  let x = e;
+  while (
+    ts.isParenthesizedExpression(x) ||
+    ts.isAsExpression(x) ||
+    ts.isSatisfiesExpression(x) ||
+    ts.isNonNullExpression(x) ||
+    ts.isTypeAssertionExpression(x)
+  )
+    x = x.expression;
+  return x;
+}
+const isGlobalThis = (e: ts.Expression) => {
+  const x = bare(e);
+  return ts.isIdentifier(x) && x.text === 'globalThis';
+};
+const isImportMeta = (e: ts.Expression) => {
+  const x = bare(e);
+  return ts.isMetaProperty(x) && x.keywordToken === ts.SyntaxKind.ImportKeyword;
+};
+
 /** Every rule a module breaks, as "module: why". */
 function violations(modules: Record<string, string>): string[] {
   const found: string[] = [];
   for (const [name, source] of Object.entries(modules)) {
     const node = NODE.has(name);
     const say = (why: string) => found.push(`${name}: ${why}`);
+    if (name.includes('/')) say('java-compat has no subdirectories');
     const file = ts.createSourceFile(`${name}.ts`, source, ts.ScriptTarget.Latest, true);
     const specifiers: string[] = [];
     const visit = (n: ts.Node) => {
@@ -52,6 +79,27 @@ function violations(modules: Record<string, string>): string[] {
         const [first] = n.arguments;
         if (first && ts.isStringLiteralLike(first)) specifiers.push(first.text);
         else say('imports a path not written out');
+      } else if (!node && ts.isPropertyAccessExpression(n) && isGlobalThis(n.expression)) {
+        if (BY_NAME.has(n.name.text)) say(`uses globalThis.${n.name.text}`);
+      } else if (!node && ts.isElementAccessExpression(n) && isGlobalThis(n.expression)) {
+        const key = n.argumentExpression;
+        if (!ts.isStringLiteralLike(key)) say('reads a global not written out');
+        else if (BY_NAME.has(key.text)) say(`uses globalThis.${key.text}`);
+      } else if (
+        !node &&
+        ts.isPropertyAccessExpression(n) &&
+        isImportMeta(n.expression) &&
+        ['dirname', 'filename'].includes(n.name.text)
+      ) {
+        say(`uses import.meta.${n.name.text}, which a browser has not got`);
+      } else if (ts.isIdentifier(n) && (n.text === 'eval' || n.text === 'Function')) {
+        const p = n.parent;
+        const isPropertyName =
+          (ts.isPropertyAccessExpression(p) && p.name === n) ||
+          (ts.isPropertyAssignment(p) && p.name === n);
+        // Text run as code is code no check here reads, in any module.
+        if (!isPropertyName && !ts.isTypeReferenceNode(p))
+          say(`uses ${n.text}, which runs text as code`);
       } else if (!node && ts.isIdentifier(n) && NODE_GLOBALS.has(n.text)) {
         const p = n.parent;
         const isPropertyName =
@@ -74,6 +122,10 @@ function violations(modules: Record<string, string>): string[] {
         const other = path.posix
           .relative('tools/java-compat', resolved)
           .replace(/\.[cm]?[jt]s$/, '');
+        if (other.includes('/')) {
+          say(`imports ${specifier}: java-compat has no subdirectories`);
+          continue;
+        }
         if (!node && NODE.has(other))
           say(`imports ${other}: a browser-safe module imports only browser-safe ones`);
       } else if (!node)
@@ -87,7 +139,8 @@ function violations(modules: Record<string, string>): string[] {
 
 const DIR = new URL('./', import.meta.url);
 const real = Object.fromEntries(
-  readdirSync(DIR)
+  // Subdirectories' modules too, which the rules refuse.
+  readdirSync(DIR, { recursive: true, encoding: 'utf8' })
     .filter((file) => file.endsWith('.ts') && !/\.(spec|d)\.ts$/.test(file))
     .map((file) => [file.replace(/\.ts$/, ''), readFileSync(new URL(file, DIR), 'utf8')])
 );
@@ -116,6 +169,15 @@ describe('java-compat', () => {
           "const c = require('node:fs');",
           'setImmediate(() => {});',
           'const d = globalThis.process;',
+          'const e = globalThis.Buffer;',
+          "const f = globalThis['setImmediate'];",
+          "const g = (globalThis as Record<string, unknown>)['process'];",
+          'const h = (globalThis as Record<string, unknown>)[name];',
+          'const i = import.meta.dirname;',
+          'const j = import.meta.filename;',
+          "const k = new Function('return process')();",
+          "const l = eval('process');",
+          "const m = globalThis.eval('process');",
         ].join('\n'),
       })
     ).toEqual([
@@ -124,6 +186,16 @@ describe('java-compat', () => {
       'java-strings: uses process, which a browser has not got',
       'java-strings: uses require, which a browser has not got',
       'java-strings: uses setImmediate, which a browser has not got',
+      'java-strings: uses globalThis.process',
+      'java-strings: uses globalThis.Buffer',
+      'java-strings: uses globalThis.setImmediate',
+      'java-strings: uses globalThis.process',
+      'java-strings: reads a global not written out',
+      'java-strings: uses import.meta.dirname, which a browser has not got',
+      'java-strings: uses import.meta.filename, which a browser has not got',
+      'java-strings: uses Function, which runs text as code',
+      'java-strings: uses eval, which runs text as code',
+      'java-strings: uses globalThis.eval',
       'java-strings: imports node:buffer: a browser-safe module imports no package or built-in',
       'java-strings: imports fs: a browser-safe module imports no package or built-in',
       'java-strings: imports some-package: a browser-safe module imports no package or built-in',
@@ -145,6 +217,20 @@ describe('java-compat', () => {
       'java-double: imports java-decoding: a browser-safe module imports only browser-safe ones',
       'java-decoding: imports ../content-node/java-text.ts: java-compat imports only its own modules',
       'java-hashmap: imports ../java-compat-other/x.ts: java-compat imports only its own modules',
+    ]);
+  });
+
+  it('refuses a subdirectory, and an import of one', () => {
+    expect(
+      violations({
+        'sub/deep': "import { isUtf8 } from 'node:buffer';\nexport const d = Buffer.from([1]);",
+        'java-strings': "import { d } from './sub/deep.ts';",
+      })
+    ).toEqual([
+      'sub/deep: java-compat has no subdirectories',
+      'sub/deep: uses Buffer, which a browser has not got',
+      'sub/deep: imports node:buffer: a browser-safe module imports no package or built-in',
+      'java-strings: imports ./sub/deep.ts: java-compat has no subdirectories',
     ]);
   });
 
