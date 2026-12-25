@@ -55,7 +55,7 @@
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
  *     [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10]
- *     [--routes FILE] [--dump FILE] [--llp gate|information] [--expect gate|information]
+ *     [--routes FILE] [--dump DIR] [--llp gate|information] [--expect gate|information]
  *     [--fixture URL] [--out DIR] [--redact] [--timeout MS]
  * Exit: an error exits 2 whatever else; otherwise any difference exits 1;
  * otherwise nothing compared (no case, or a case whose two sides held nothing)
@@ -584,6 +584,12 @@ export function readDump(stats: string, unplaced: string): Dump {
     dump.rows.set(caseId, [...(dump.rows.get(caseId) ?? []), { row, entities }]);
   }
   readRows(stats);
+  // analysis-core lists a case's hit pathways from a HashSet of objects hashed by
+  // identity, so two dumps of one analysis.bin can list tied rows in other orders;
+  // sorted, rows.tsv and golden's file are the same for the same numbers.
+  const by = ({ row: [, stId = '', resource = ''] }: { row: Row }) => `${stId}\t${resource}`;
+  for (const rows of dump.rows.values())
+    rows.sort((x, y) => (by(x) < by(y) ? -1 : by(x) > by(y) ? 1 : 0));
   // A header alone is an empty list: no case's sample need hold any.
   if (unplaced.trim() !== 'case\tresource\tid')
     for (const { cells } of readTsv(unplaced, {
@@ -1798,7 +1804,7 @@ export function redacted(text: string, tokens: readonly string[]): string {
 if (isEntry(import.meta.url)) {
   const usage: () => never = () => {
     console.error(
-      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump FILE] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
+      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
     );
     process.exit(3);
   };

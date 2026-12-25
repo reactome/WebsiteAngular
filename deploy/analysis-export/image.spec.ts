@@ -38,8 +38,14 @@ describe('the analysis exporter image', () => {
   );
 
   it('runs its tests in the build, and runs as no one', () => {
-    expect(build).not.toMatch(/analysis-export\/pom\.xml[^\n]*-DskipTests/);
-    expect(build).toMatch(/mvn -f analysis-export\/pom\.xml package /);
+    // The whole RUN that packages it, continuation lines joined: no way of
+    // skipping its tests anywhere in it.
+    const packaging = build
+      .replace(/\\\n/g, ' ')
+      .split('\n')
+      .filter((line) => /mvn -f analysis-export\/pom\.xml package /.test(line));
+    expect(packaging).toHaveLength(1);
+    expect(packaging[0]).not.toMatch(/-D(?:skipTests|maven\.test\.skip|skipITs|surefire\.skip)\b/);
     expect(runtime).toMatch(/^USER nobody$/m);
   });
 });

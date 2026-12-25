@@ -274,8 +274,11 @@ another and against golden.
     leaves out (`ExternalAnalysisResult`), so not a difference either when golden judges
     a stored result; and a row whose n is short by exactly the main identifiers found in
     no hit pathway, which the found mapping download leaves out. Any other disagreement
-    is an error. Every answer is judged against golden: its k and ratio exactly, its
-    p-values and FDRs by the tolerance.
+    is an error. Every answer is judged against golden: its p-values and FDRs by the
+    tolerance, and its k and ratio exactly wherever it gives the test's own (the token
+    answers' `found`/`ratio`, a stored result's interactor columns with interactors on,
+    a pathways CSV's columns with them off); a pathways CSV with interactors on gives
+    the entities' alone, so its k and ratio are not golden's to judge.
   - `dump` also prints each pathway's routes and their `llp` flags, read from
     `analysis.bin` through analysis-core: what the replay's `llpRule` judges against
     (T005), never the Node service's own data file.

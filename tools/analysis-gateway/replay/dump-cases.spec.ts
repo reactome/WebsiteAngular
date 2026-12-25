@@ -64,6 +64,30 @@ describe('dump-cases', () => {
       projection: false,
       interactors: true,
     });
+    // interactors read as Spring reads a boolean, and a case whose only stored
+    // result is the importable list makes no analysis.
+    const kase = cases.find((c) => c.id === 'identifier-projection-interactors');
+    if (!kase) throw new Error('no case identifier-projection-interactors');
+    const asked = (query: string) =>
+      dumpCaseOf(
+        { ...kase, submit: { ...kase.submit, path: kase.submit.path.replace(/\?.*$/, query) } },
+        CORPUS
+      )?.interactors;
+    expect(['?interactors=ON', '?interactors=1', '?interactors=yes'].map(asked)).toEqual([
+      true,
+      true,
+      true,
+    ]);
+    expect(['?interactors=Off', '?interactors=maybe', ''].map(asked)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    const importable = kase.followUps
+      .filter((f) => /\/result\.json/.test(f.path))
+      .map((f) => ({ ...f, path: `${f.path.replace(/\?.*$/, '')}?importableOnly=true` }));
+    expect(importable.length).toBeGreaterThan(0);
+    expect(dumpCaseOf({ ...kase, followUps: importable }, CORPUS)).toBeUndefined();
     expect(of('example-demo')?.input).toBe(
       readFileSync(
         path.join(

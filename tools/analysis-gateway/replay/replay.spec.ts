@@ -1689,6 +1689,10 @@ describe('--dump', () => {
     );
     return dir;
   };
+  const byPathway = (rows: string[][]) =>
+    [...rows].sort(([, s1 = '', r1 = ''], [, s2 = '', r2 = '']) =>
+      `${s1}\t${r1}` < `${s2}\t${r2}` ? -1 : 1
+    );
   const importableOf = (rows: string[][]) =>
     rows
       .filter((r) => r[2] === 'TOTAL')
@@ -1709,9 +1713,12 @@ describe('--dump', () => {
     const plain = await run(a, b, dir);
     expect(reportMarkdown(plain.report)).toContain("NOT checked against T007's dump (no --dump)");
     const importable = importableOf(plain.rows);
-    const checked = await run(a, b, dir, { dump: dumpDir([...plain.rows, ...importable]) });
+    // Given in reverse, its rows are written sorted by pathway and resource: a
+    // dump's order is analysis-core's hash order, not the same twice.
+    const all = [...plain.rows, ...importable];
+    const checked = await run(a, b, dir, { dump: dumpDir([...all].reverse()) });
     expect(checked.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
-    expect(checked.rows).toEqual([...plain.rows, ...importable]);
+    expect(checked.rows).toEqual(byPathway(all));
     expect(checked.report.rows.dump).toEqual({
       cases: 1,
       rows: plain.rows.length + importable.length,
@@ -1776,10 +1783,22 @@ describe('--dump', () => {
     const taken = await run(a, b, dir, { dump: dumpDir(plus(2), unshown) });
     expect(taken.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
     expect(taken.report.rows.dump?.unplaced).toBe(rows.length);
-    expect(taken.rows).toEqual(plus(2));
+    expect(taken.rows).toEqual(byPathway(plus(2)));
     // Short by another count: a disagreement.
     const other = await run(a, b, dir, { dump: dumpDir(plus(3), unshown) });
     expect(other.report.cases[0]?.error).toMatch(/^\d+ of its rows \(n p k\) differ/);
+    // Short by exactly those, but with another p or k: a disagreement, one row.
+    for (const at of [4, 5]) {
+      const changed = plus(2).map((row, i) =>
+        i === 0
+          ? row.map((v, j) => (j === at ? (at === 5 ? String(Number(v) + 1) : '0x1.0p-1') : v))
+          : row
+      );
+      const wrong = await run(a, b, dir, { dump: dumpDir(changed, unshown) });
+      expect(wrong.report.cases[0]?.error, `column ${at}`).toMatch(
+        /^1 of its rows \(n p k\) differ/
+      );
+    }
     // An identifier the download holds is not one result.json shows nowhere.
     const shownId = mappingOf('UNIPROT').split('\n')[1]?.split(',')[1] ?? '';
     const held = await run(a, b, dir, {
