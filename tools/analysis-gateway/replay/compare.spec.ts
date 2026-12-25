@@ -36,6 +36,8 @@ import {
   decompressed,
   exactFields,
   exitCode,
+  isObject,
+  fromHexDouble,
   expressionValues,
   type Exchange,
   type Json,
@@ -53,6 +55,7 @@ import {
   tokenOf,
   tokens,
 } from './compare.ts';
+import { hexDouble } from './replay.ts';
 
 const FIXTURES = path.join(import.meta.dirname, 'fixtures');
 const read = (name: string) => readFileSync(path.join(FIXTURES, name));
@@ -920,5 +923,71 @@ describe('compare.ts as a command', () => {
   it('agrees with compareAnswers on the stored result against itself', () => {
     expect(compareAnswers(stored(), stored()).differences).toEqual([]);
     expect(run(fixture('demo.result.json.gz'), fixture('demo.result.json.gz')).status).toBe(0);
+  });
+});
+
+// T007: each answer's k and ratio equal golden's (the dump's) exactly, as
+// analysis-core reports them: a token answer's `found` and `ratio`; a stored
+// result's interactors columns with interactors on; a pathways CSV's only
+// without interactors (its columns are then the entities' alone). Seen failing
+// with the exact check removed, and with a stored result read by its entities
+// columns whatever its summary says.
+describe("golden's k and ratio", () => {
+  const judged = (answer: Statistics) =>
+    againstGolden(answer, golden()).filter((d) => / (found|ratio)$/.test(d.at));
+
+  it('are read from golden and judged exactly, the token answer, result.json and the CSV', () => {
+    const truth = golden();
+    const first = [...truth.values()][0];
+    expect(first?.found).toBe(12);
+    expect(first?.ratio).toBe(fromHexDouble('0x1.fd831c1cdbed1p-11'));
+    expect(judged(statisticsOf(projection()))).toEqual([]);
+    expect(judged(statisticsOf(stored()))).toEqual([]);
+    const fromCsv = statisticsOfCsv(csv());
+    expect([...fromCsv.values()].every((s) => typeof s.found === 'number')).toBe(true);
+    expect(judged(fromCsv)).toEqual([]);
+  });
+
+  it('fail on a found count off by one or a ratio off by one ulp', () => {
+    const answer = projection();
+    const at = pathwayAt(answer, 0);
+    at.entities.found += 1;
+    const next = pathwayAt(answer, 1);
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, next.entities.ratio);
+    view.setBigUint64(0, view.getBigUint64(0) + 1n);
+    next.entities.ratio = view.getFloat64(0);
+    expect(judged(statisticsOf(answer)).map((d) => d.at)).toEqual([
+      `${at.stId} TOTAL found`,
+      `${next.stId} TOTAL ratio`,
+    ]);
+  });
+
+  it("read a stored result's interactors columns with interactors on, and a CSV's only without", () => {
+    const value: Json = decompressed(read('demo.result.json.gz'));
+    if (!isObject(value) || !isObject(value['summary']) || !Array.isArray(value['pathways']))
+      throw new Error('no stored result');
+    value['summary']['interactors'] = true;
+    for (const pathway of value['pathways']) {
+      const data = isObject(pathway) ? pathway['data'] : undefined;
+      const rows = isObject(data) ? data['statistics'] : undefined;
+      for (const row of Array.isArray(rows) ? rows : [])
+        if (isObject(row)) {
+          row['entitiesAndInteractorsFound'] = Number(row['entitiesFound']) + 1;
+          row['interactorsRatio'] = row['entitiesRatio'] ?? null;
+        }
+    }
+    expect(judged(statisticsOf(value)).length).toBeGreaterThan(0);
+    const withInteractors = csv().replace(
+      '#Entities total,',
+      '#Entities total,#Interactors found,'
+    );
+    expect([...statisticsOfCsv(withInteractors).values()].some((s) => 'found' in s)).toBe(false);
+  });
+
+  it('reads Java’s hexadecimal doubles exactly, subnormal ones too', () => {
+    for (const x of [0.5, 1 / 3, 2.2250738585072014e-308, Number.MIN_VALUE, 0.0009718172983479105])
+      expect(fromHexDouble(hexDouble(x))).toBe(x);
+    expect(() => fromHexDouble('0.5')).toThrow(/not a hexadecimal double/);
   });
 });

@@ -23,7 +23,7 @@
 // mapping download; same-input-twice's result.json; the import cases'
 // `golden: "imported"`; the human pass on a report submission (the
 // report-*-not-held cases 403).
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -320,14 +320,29 @@ describe('the whole corpus through the replay', () => {
     expect(first.report.rows.underived).toEqual([]);
     // T007's dump stands in: the run's own rows, and TOTAL's again as
     // TOTAL-importable, which the stubs answer an importable-only read with.
-    const dump = path.join(scratch, 'dump.tsv');
+    // Every stub pathway has entities found, and no identifier is unshown.
+    const dump = path.join(scratch, 'dump');
+    mkdirSync(dump);
     const importable = first.rows
       .filter((row) => row[2] === 'TOTAL')
       .map(([c = '', s = '', , ...rest]) => [c, s, 'TOTAL-importable', ...rest]);
-    writeFileSync(dump, rowsTsv([...first.rows, ...importable]));
+    writeFileSync(
+      path.join(dump, 'stats.tsv'),
+      rowsTsv([...first.rows, ...importable])
+        .split('\n')
+        .map((line, i) => (line === '' ? line : `${line}\t${i === 0 ? 'entities' : '1'}`))
+        .join('\n')
+    );
+    writeFileSync(path.join(dump, 'unplaced.tsv'), 'case\tresource\tid\n');
     const checked = await runCorpus({ dump });
     expect(failures(checked)).toEqual([]);
-    expect(checked.report.rows.dump?.importable).toBe(importable.length);
+    expect(checked.report.rows.dump).toEqual({
+      cases: new Set(first.rows.map(([kase]) => kase)).size,
+      rows: first.rows.length + importable.length,
+      agree: first.rows.length,
+      interactorOnly: 0,
+      unplaced: 0,
+    });
     const goldenFile = path.join(scratch, 'golden.tsv');
     writeFileSync(goldenFile, goldenTsv(golden(readRows(rowsTsv(checked.rows)))));
 

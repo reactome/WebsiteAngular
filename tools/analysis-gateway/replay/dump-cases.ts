@@ -24,7 +24,14 @@ import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { repeated } from './cli.ts';
 import { fileInside } from './inside.ts';
-import { type Case, EXAMPLES, readCorpus, shapeOf, springBoolean } from './replay.ts';
+import {
+  type Case,
+  EXAMPLES,
+  isStoredResult,
+  readCorpus,
+  shapeOf,
+  springBoolean,
+} from './replay.ts';
 
 /** One analysis, as cases.tsv's row holds it, its input's text beside it. */
 export interface DumpCase {
@@ -47,7 +54,7 @@ function inputFile(corpus: string, name: string): string {
 /** The analysis a case submits, or undefined when it writes no rows (no stored result, or imported). */
 export function dumpCaseOf(kase: Case, corpus: string): DumpCase | undefined {
   const stored = kase.followUps.some(
-    (f) => /\/result\.json(?:\.gz)?(?:\?|$)/.test(f.path) && !shapeOf(f.path).importableOnly
+    (f) => isStoredResult(f.path) && !shapeOf(f.path).importableOnly
   );
   if (!stored || kase.golden === 'imported') return undefined;
   const { path: at, body, bodyFile } = kase.submit;

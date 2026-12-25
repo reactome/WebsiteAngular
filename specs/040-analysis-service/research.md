@@ -171,55 +171,44 @@ working files are not in this repository. Host names and paths are left out on p
   network. The R code is a string inside the TypeScript, so there is no `.R` file under
   `tools/`. It fails when any row differs by more than 1e-12 relative. It runs once per
   regeneration (a release's new data), not on every replay.
-- **Where n, p and k come from.**
-  - k is the answer's found count, entities and interactors together where interactors
-    are on (`entitiesAndInteractorsFound`; fix c).
-  - p is the answer's ratio: `interactorsRatio` where interactors are on, which is what
-    analysis-core passes then (`PathwayNodeData.setResultStatistics`), else
-    `entitiesRatio`.
-  - n, the sample size, is not in the answer. The harness derives it from the found
-    mapping download and the not-found count: the distinct (resource, id) pairs of main
-    identifiers of the resource, or of all resources (one id in two resources counts
-    twice), plus the not-found count. A resource's pairs are its own download's, or else
-    `TOTAL`'s rows naming it; a case holding both checks that they agree.
-  - Where interactors are on, analysis-core's sample also holds each interactor found
-    (`EnrichmentAnalysis.analyse`): its accession, under the resource of the main
-    identifier it interacts with. The found mapping download leaves those out, so the
-    harness adds them from the stored result's pathways (each found interactor's
-    interactions: the interaction's `id` under each `interactsWith` resource), one pair
-    once whether an entity or an interactor found it (T007).
-  - The importable-only list (`TOTAL-importable`) has n, p and k of its own, over the
-    importable resources alone, and no answer gives enough to derive them: an
-    `importableOnly` answer gives at most its p and k, and nothing says which
-    identifiers its n counts. T007's `dump` prints them, and the replay takes those
-    rows from it (R2).
-  - This derivation is an inference, so it is checked before it is trusted
-    (constitution I). The exporter's `dump` mode (R7) prints analysis-core's own n, p and
-    k per pathway. The derivation must equal it on every row of the site's examples,
-    with interactors off and on, projection off, other species, species comparison and
-    expression data.
-  - The trial's dump gave a wrong n with interactors on. `dump` is fixed for that first,
-    and checked against a hand-counted fixture, before it is used as the reference.
-  - **Done (T007).** `dump` (`deploy/analysis-export`) runs analysis-core's own analysis
-    and counts n as `EnrichmentAnalysis.analyse` does, interactors included (the trial
-    left them out); every row it prints is refused unless Colt's p-value from its (n, p,
-    the k analysis-core passed) is bit-equal to analysis-core's own, so its n is the one
-    analysis-core used. Its n is also checked against a release built in its test and
-    counted by hand. The replay's `--dump` holds every row of rows.tsv to it.
-  - **Found by T007's check (25 Dec 2026), open: the derivation does not agree on every
-    row.** Run on T005a's image over the corpus (release 99), 30 cases agree on all
-    50,668 rows: interactors off, projection off, mouse, yeast and Plasmodium, the three
-    species comparisons and every expression case. Nine do not, for two reasons the
-    answers themselves cause:
-    - Interactors on (6 cases): every row `result.json` holds agrees, n included, but
-      `result.json` leaves out each pathway found through an interactor alone
-      (`ExternalAnalysisResult` keeps only pathways with entities), so those rows cannot
-      be derived from it (1,056 of 1,848 for the demo).
-    - `example-chebi`, `example-kegg`, `example-metabolomics`: n is 8 short. analysis-core
-      counts every main identifier found (`newSample`), and the found mapping download
-      holds only those in a hit pathway (`AnalysisStoredResult.getFoundEntitiesMap`).
-      Which rows golden takes from where is the owner's decision; until it is made T007 is
-      not done.
+- **Where n, p and k come from** (amended 25 Dec 2026, T007): from the release's `dump`
+  (R7, `deploy/analysis-export`), analysis-core at the pinned commit (today `74e3ffe`;
+  the fixed Java's golden uses T018's commit) run offline, with no network, against the
+  release's `analysis.bin`. Its rows are committed with golden per release. Why: T007
+  measured that n cannot always be derived from Java's answers (below), and the dump's
+  n is analysis-core's own, every row checked against analysis-core's p-value.
+  - k is the found count, entities and interactors together where interactors are on
+    (fix c), and p the ratio, `interactorsRatio` where interactors are on (what
+    analysis-core passes then, `PathwayNodeData.setResultStatistics`), else
+    `entitiesRatio`. Each answer's k and ratio must equal golden's row exactly; its
+    p-values and FDRs are judged by the tolerance, as before (R2).
+  - n is analysis-core's sample (`EnrichmentAnalysis.analyse`'s `newSample`): each main
+    identifier found, and, where interactors are on, each interactor found, under the
+    resource of what it interacts with, plus the not-found count. The trial's dump left
+    the interactors out; T007's counts them, is checked against a release built in its
+    test and counted by hand, and refuses any row whose Colt p-value from its (n, p, the k
+    analysis-core passed) is not bit-equal to analysis-core's own.
+  - The importable-only list (`TOTAL-importable`) has n, p and k of its own, which no
+    answer gives enough to derive; the dump prints them like the rest.
+  - **The derivation from an answer stays, as a cross-check** on every row it can
+    derive, which must agree: n from the found mapping download (distinct (resource, id)
+    main identifiers, a resource's own download or else `TOTAL`'s rows naming it, a case
+    holding both checking that they agree), with interactors on together with what the
+    stored result's pathways found through an interactor (the interaction's `id` under
+    each `interactsWith` resource), plus the not-found count; p and k from the stored
+    result as above. Two kinds of row are not derivable, each measured, not assumed (the
+    replay takes each only when it is exactly that, and reports them by reason):
+    - a pathway found through an interactor alone: `result.json` leaves out every
+      pathway with no entity found (`ExternalAnalysisResult`), so it has no row;
+    - a row whose n is short by exactly the identifiers result.json shows nowhere:
+      main identifiers found in no hit pathway, which the found mapping download
+      (`AnalysisStoredResult.getFoundEntitiesMap`, over the hit pathways) leaves out;
+      the dump lists them (`unplaced.tsv`), and none may be in a download.
+  - **Measured on T005a's image, release 99, the corpus (25 Dec 2026):** of 73,034 rows
+    an answer could cross-check, 55,312 agree; 5,680 are pathways found through an
+    interactor alone (six interactor cases), and 12,042 rows of three ChEBI examples
+    are short by the same eight main identifiers found in no hit pathway. Nothing else
+    differs (T007's record in tasks.md).
 - **Golden files** are committed per release in the corpus
   (`tools/analysis-gateway/replay/corpus/golden/<release>.tsv`),
   so a replay needs no high-precision run.
@@ -228,7 +217,10 @@ working files are not in this repository. Host names and paths are left out on p
 
 - Python's `decimal` or mpmath under `tools/`: not TypeScript.
 - Taking n from either service's debug output at replay time: that would make the
-  instrument depend on the thing measured.
+  instrument depend on the thing measured. The release's `dump` is not that: it is
+  analysis-core at a pinned commit, run offline against the release's file once per
+  release, and committed with golden; the same code path the service uses, but not the
+  service under test, whose answers are judged against it.
 
 ## R4. The Java fixes, and their order
 

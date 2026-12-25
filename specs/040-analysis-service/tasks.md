@@ -265,7 +265,17 @@ another and against golden.
       with interactors on is fixed first, and checked against a hand-counted fixture.
   - The harness's derivation of n from an answer (research R3) is checked against `dump`
     on the site's examples: interactors off and on, projection off, another species,
-    species comparison and expression. It must agree on every row.
+    species comparison and expression. It agrees on every row it can derive. Amended 25
+    Dec 2026 from "it must agree on every row": T007's run found two kinds of row Java's
+    answers cannot give, so golden's rows are the release's `dump` (research R3, as
+    amended), and the derivation is a cross-check, every derivable row agreeing. The two
+    kinds are measured, each taken only when it is exactly that, and reported by reason,
+    not as differences: a pathway found through an interactor alone, which result.json
+    leaves out (`ExternalAnalysisResult`), so not a difference either when golden judges
+    a stored result; and a row whose n is short by exactly the main identifiers found in
+    no hit pathway, which the found mapping download leaves out. Any other disagreement
+    is an error. Every answer is judged against golden: its k and ratio exactly, its
+    p-values and FDRs by the tolerance.
   - `dump` also prints each pathway's routes and their `llp` flags, read from
     `analysis.bin` through analysis-core: what the replay's `llpRule` judges against
     (T005), never the Node service's own data file.
@@ -287,6 +297,24 @@ another and against golden.
     example, and check that the replay's n derivation (T005: distinct (resource, id)
     main identifiers plus the not-found count) gives 82, golden's n for it. T005 could
     not: no recording holds that download, and it made no live request.
+  - Measured on T005a's image, release 99 (25 Dec 2026), the corpus's 39 cases with a
+    stored result (all but `report`), one request at a time: `dump` checked every one of
+    its 108,871 rows against analysis-core's own p-value; of the 73,034 rows an answer
+    could cross-check (`TOTAL-importable` aside), 55,312 agree, and 17,722 are not
+    derivable, each for its reason: 5,680 rows of pathways found through an interactor
+    alone, absent from result.json, in the six interactor cases (demo 1,056 of 1,848),
+    and 12,042 rows of `example-chebi`, `example-kegg` and `example-metabolomics`, whose n
+    is 8 short in TOTAL and CHEBI: the same eight ChEBI main identifiers, found and in no
+    hit pathway, none in the downloads. Every other case agrees on every row: interactors
+    off, projection off, mouse, yeast and Plasmodium, the three species comparisons and
+    the expression cases. Against golden built from the dump's rows, the nine cases and
+    the demo: every answer's k and ratio equal golden's exactly (0 differences over
+    161,000 values judged), and no stored result is asked for a pathway it leaves out;
+    the p-value and FDR differences are today's Java's defects, as golden is the fixed
+    Java's. That run found the replay reading a `species` filter as a full answer; it is
+    a subset now.
+  - The demo's found mapping downloads (`fixtures/demo.found.TOTAL.csv`,
+    `demo.found.UNIPROT.csv`) give n = 82, and the two agree.
 - [ ] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's

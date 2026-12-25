@@ -285,10 +285,16 @@ export function expressionValues(a: Json, b: Json, tolerance = SIDES_TOLERANCE):
     .map(([at, x, y]) => ({ rule: 'expression', at, a: x, b: y }));
 }
 
-/** One pathway's p-value and FDR for one resource. */
+/**
+ * One pathway's p-value and FDR for one resource, and, where the answer or
+ * golden gives them, the found count and ratio the test was made with (k and
+ * p: golden's `k` and `p_hex`, T007), which golden judges exactly.
+ */
 export interface Statistic {
   pValue: number;
   fdr: number;
+  found?: number;
+  ratio?: number;
 }
 
 /** p-values and FDRs by `<stId> <resource>`, from an answer, a CSV or golden. */
@@ -320,22 +326,35 @@ const IMPORTABLE = 'TOTAL-importable';
 
 export function statisticsOf(answer: Json): Statistics {
   const found: Statistics = new Map();
-  const add = (stId: string, row: Json | undefined, p: string, f: string) => {
+  const add = (stId: string, row: Json | undefined, names: readonly string[]) => {
     if (!isObject(row)) return;
+    const [pValue, fdr, count, ratio] = names.map((name) => row[name]);
     const resource = row['resource'];
-    const pValue = row[p];
-    const fdr = row[f];
     if (resource === IMPORTABLE)
       throw new Error(`${stId}: an answer never names ${IMPORTABLE} (importable-only is TOTAL)`);
     if (typeof resource === 'string' && typeof pValue === 'number' && typeof fdr === 'number')
-      found.set(`${stId} ${resource}`, { pValue, fdr });
+      found.set(`${stId} ${resource}`, {
+        pValue,
+        fdr,
+        ...(typeof count === 'number' ? { found: count } : {}),
+        ...(typeof ratio === 'number' ? { ratio } : {}),
+      });
   };
+  // A stored result's columns for k and p are the interactors' with interactors on, as the
+  // token answer's `found` and `ratio` are already (analysis-core's EntityStatistics).
+  const summary = isObject(answer) ? answer['summary'] : undefined;
+  const interactors = isObject(summary) && summary['interactors'] === true;
+  const stored = [
+    'entitiesPValue',
+    'entitiesFDR',
+    interactors ? 'entitiesAndInteractorsFound' : 'entitiesFound',
+    interactors ? 'interactorsRatio' : 'entitiesRatio',
+  ];
   for (const { stId, pathway } of pathwaysOf(answer)) {
-    add(stId, pathway['entities'], 'pValue', 'fdr');
+    add(stId, pathway['entities'], ['pValue', 'fdr', 'found', 'ratio']);
     const data = pathway['data'];
     const rows = isObject(data) ? data['statistics'] : undefined;
-    if (Array.isArray(rows))
-      for (const row of rows) add(stId, row, 'entitiesPValue', 'entitiesFDR');
+    if (Array.isArray(rows)) for (const row of rows) add(stId, row, stored);
   }
   return found;
 }
@@ -355,12 +374,23 @@ export function statisticsOfCsv(text: string, resource = 'TOTAL'): Statistics {
   const [head = [], ...rows] = parseCsv(text);
   const column = (name: string) => head.indexOf(name);
   const [s, p, f] = ['Pathway identifier', 'Entities pValue', 'Entities FDR'].map(column);
+  // With interactors on, its found count and ratio are the entities' alone, not the test's k
+  // and p (DownloadHelper), so they are judged only without (no interactor columns).
+  const [k, r] = head.includes('#Interactors found')
+    ? [-1, -1]
+    : ['#Entities found', 'Entities ratio'].map(column);
   const found: Statistics = new Map();
   if (s === undefined || p === undefined || f === undefined || [s, p, f].includes(-1)) return found;
   for (const row of rows) {
     const [stId = '', pValue = '', fdr = ''] = [row[s], row[p], row[f]];
+    const [count = '', ratio = ''] = [row[k ?? -1], row[r ?? -1]];
     if (stId && numeric(pValue) && numeric(fdr))
-      found.set(`${stId} ${resource}`, { pValue: Number(pValue), fdr: Number(fdr) });
+      found.set(`${stId} ${resource}`, {
+        pValue: Number(pValue),
+        fdr: Number(fdr),
+        ...(numeric(count) ? { found: Number(count) } : {}),
+        ...(numeric(ratio) ? { ratio: Number(ratio) } : {}),
+      });
   }
   return found;
 }
@@ -399,15 +429,37 @@ export function readGolden(tsv: string, caseId?: string): Statistics {
     throw new Error(`golden holds ${cases.size} cases: name one with --case`);
   if (caseId !== undefined && !cases.has(caseId))
     throw new Error(`golden holds no row for case ${caseId}`);
+  // Golden as golden.ts writes it also holds each row's k and p (`k`, `p_hex`).
+  const inputs = tsv.slice(0, tsv.indexOf('\n')).split('\t');
+  const kp =
+    inputs.includes('k') && inputs.includes('p_hex')
+      ? readTsv(tsv, { ...GOLDEN, columns: [...GOLDEN.columns, 'k', 'p_hex'] })
+      : undefined;
   const golden: Statistics = new Map();
-  for (const { line, cells } of rows) {
+  rows.forEach(({ line, cells }, i) => {
     const { case: id, stId, resource, pValue = '', fdr = '' } = cells;
-    if (caseId !== undefined && id !== caseId) continue;
+    if (caseId !== undefined && id !== caseId) return;
     if (!numeric(pValue) || !numeric(fdr))
       throw new Error(`golden line ${line}: pValue and fdr must be numbers`);
-    golden.set(`${stId} ${resource}`, { pValue: Number(pValue), fdr: Number(fdr) });
-  }
+    const { k = '', p_hex: ratio = '' } = kp?.[i]?.cells ?? {};
+    golden.set(`${stId} ${resource}`, {
+      pValue: Number(pValue),
+      fdr: Number(fdr),
+      ...(kp ? { found: Number(k), ratio: fromHexDouble(ratio, line) } : {}),
+    });
+  });
   return golden;
+}
+
+/** A double as Java's Double.toHexString writes it (golden's `p_hex`), read exactly. */
+export function fromHexDouble(text: string, line = 0): number {
+  const match = /^0x([01])\.([0-9a-f]+)p(-?\d+)$/.exec(text);
+  if (!match) throw new Error(`golden line ${line}: p_hex is not a hexadecimal double`);
+  const [, lead = '', fraction = '', exponent = ''] = match;
+  // The mantissa is at most 53 bits, exact as a Number; each power of two scales it exactly.
+  const mantissa = Number(BigInt(`0x${lead}${fraction}`));
+  const shift = Number(exponent) - 4 * fraction.length;
+  return shift < -1000 ? mantissa * 2 ** (shift + 600) * 2 ** -600 : mantissa * 2 ** shift;
 }
 
 /**
@@ -514,6 +566,12 @@ export function againstGolden(
       if (x < FLOOR && y < FLOOR) continue;
       // Written so that NaN fails: NaN <= tolerance is false.
       if (!(relative(x, y) <= tolerance))
+        found.push({ rule: 'golden', at: `${key} ${field}`, a: x, b: y });
+    }
+    // k and p, exactly: the test golden made is the one the answer reports.
+    for (const field of ['found', 'ratio'] as const) {
+      const [x, y] = [mine[field], theirs[field]];
+      if (x !== undefined && y !== undefined && !Object.is(x, y))
         found.push({ rule: 'golden', at: `${key} ${field}`, a: x, b: y });
     }
   }

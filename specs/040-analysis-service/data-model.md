@@ -42,21 +42,22 @@ One request, or one submission and its follow-ups. It is stored as JSON in
 Per analysis case, pathway and resource. Stored in
 `tools/analysis-gateway/replay/corpus/golden/<release>.tsv`.
 
-| Field                      | Rule                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------ |
-| `case`, `stId`, `resource` | The key. `resource` is `TOTAL`, `TOTAL-importable` (the importable-only list) or a main resource |
-| `n`                        | Sample size, derived as research R3 says, and checked against the exporter's `dump`              |
-| `p_hex`                    | The ratio as an exact hexadecimal double                                                         |
-| `k`                        | Found count (entities and interactors where interactors are on)                                  |
-| `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                                   |
-| `note`                     | Empty, or `underflow` when below 1e-300                                                          |
+| Field                      | Rule                                                                                                      |
+| -------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `case`, `stId`, `resource` | The key. `resource` is `TOTAL`, `TOTAL-importable` (the importable-only list) or a main resource          |
+| `n`                        | Sample size, from the exporter's `dump` (research R3), cross-checked by the derivation from the answers   |
+| `p_hex`                    | The ratio as an exact hexadecimal double, from `dump`; each answer's ratio must equal it exactly          |
+| `k`                        | Found count (entities and interactors where interactors are on), from `dump`; each answer's must equal it |
+| `pValue`, `fdr`            | 26 significant digits from 80-digit arithmetic                                                            |
+| `note`                     | Empty, or `underflow` when below 1e-300                                                                   |
 
 **Rules.** FDR is BH over one entry per pathway within each (case, resource) group. The
 R cross-check passes, at 1e-12 relative, before a file is committed. Golden is keyed by
 case, and judges a follow-up's answer for its shape (research R2, "Golden and
 follow-ups"): a subset answer on the rows it holds, an `importableOnly` answer's `TOTAL`
-against `TOTAL-importable`. No key appears twice, and none is empty. `TOTAL-importable`
-rows come from T007's `dump`, which prints that list's n, p and k: no answer gives them.
+against `TOTAL-importable`. No key appears twice, and none is empty. Every row comes from
+T007's `dump` of the release (research R3, amended 25 Dec 2026), `TOTAL-importable` among
+them: no answer gives that list's n.
 
 ## Comparison report
 

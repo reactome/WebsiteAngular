@@ -51,7 +51,13 @@ import java.util.TreeSet;
  *       projected main identifiers, those found through an interactor among them when
  *       interactors are on, per resource, plus the not-found count. Every row is then checked:
  *       Colt's p-value from this (n, p, k) must be bit-equal to the one analysis-core computed,
- *       or nothing is written.</li>
+ *       or nothing is written. Each row also gives the entities found in its pathway: none for
+ *       a pathway found through an interactor alone, which result.json leaves out
+ *       ({@code ExternalAnalysisResult}).</li>
+ *   <li>{@code unplaced.tsv}: what each analysis's sample holds that no pathway its result.json
+ *       keeps shows ({@code case}, {@code resource}, {@code id}): a main identifier found in no
+ *       hit pathway, or an interactor found only in a pathway result.json leaves out. The found
+ *       mapping download leaves these out, so n derived from the answer misses them.</li>
  *   <li>k is the found count analysis-core computes, entities and interactors together with
  *       interactors on. For {@code TOTAL} and {@code TOTAL-importable} with interactors on,
  *       analysis-core 74e3ffe passes the entities alone to the test instead (research R4, defect
@@ -88,18 +94,34 @@ public final class Dump {
         final int n;
         final double p;
         final int k;
+        /** The entities found in the pathway, every resource's: 0 for one found through an interactor alone. */
+        final int entities;
 
-        Row(String caseId, String stId, String resource, int n, double p, int k) {
+        Row(String caseId, String stId, String resource, int n, double p, int k, int entities) {
             this.caseId = caseId;
             this.stId = stId;
             this.resource = resource;
             this.n = n;
             this.p = p;
             this.k = k;
+            this.entities = entities;
         }
 
         String line() {
-            return String.join("\t", caseId, stId, resource, Integer.toString(n), Double.toHexString(p), Integer.toString(k));
+            return String.join("\t", caseId, stId, resource, Integer.toString(n), Double.toHexString(p), Integer.toString(k),
+                    Integer.toString(entities));
+        }
+    }
+
+    /** One analysis's rows, and what its sample holds that no pathway of its result.json shows. */
+    static final class Stats {
+        final List<Row> rows;
+        /** {@code case}, {@code resource}, {@code id}: sorted. */
+        final List<String> unplaced;
+
+        Stats(List<Row> rows, List<String> unplaced) {
+            this.rows = rows;
+            this.unplaced = unplaced;
         }
     }
 
@@ -129,7 +151,8 @@ public final class Dump {
         }
     }
 
-    static final String STATS_HEADER = "case\tstId\tresource\tn\tp_hex\tk";
+    static final String STATS_HEADER = "case\tstId\tresource\tn\tp_hex\tk\tentities";
+    static final String UNPLACED_HEADER = "case\tresource\tid";
     static final String ROUTES_HEADER = "stId\troute\tllp";
 
     private final DataContainer data;
@@ -153,7 +176,7 @@ public final class Dump {
      * ({@code getUniqueHitPathways}) and their resources, each checked against analysis-core's
      * own p-value.
      */
-    List<Row> stats(Analysis analysis) throws Exception {
+    Stats stats(Analysis analysis) throws Exception {
         SpeciesNode human = SpeciesNodeFactory.getHumanNode();
         Set<AnalysisIdentifier> identifiers;
         SpeciesNode projectTo;
@@ -172,7 +195,9 @@ public final class Dump {
         HierarchiesDataContainer.put(data.getHierarchiesData());
         HierarchiesData result = enrichment.overRepresentation(identifiers, projectTo, interactors);
 
-        Map<MainResource, Integer> sample = sampleSizes(identifiers, projectTo, interactors);
+        Set<MainIdentifier> found = sample(identifiers, projectTo, interactors);
+        Map<MainResource, Integer> sample = new HashMap<>();
+        for (MainIdentifier main : found) sample.merge(main.getResource(), 1, Integer::sum);
         int notFound = result.getNotFound().size();
         int total = notFound;
         int importable = notFound;
@@ -182,37 +207,54 @@ public final class Dump {
         }
 
         List<Row> rows = new ArrayList<>();
+        Set<MainIdentifier> shown = new HashSet<>();
         for (PathwayNode pathway : result.getUniqueHitPathways(projectTo)) {
             PathwayNodeData d = pathway.getPathwayNodeData();
             if (d.getEntitiesPValue() == null) continue;
             String stId = pathway.getStId();
+            int entities = d.getEntitiesFound(false);
+            // What result.json shows of the sample: the main identifiers and the interactors of
+            // each pathway it keeps, those with an entity found (ExternalAnalysisResult).
+            if (entities > 0) {
+                for (MainIdentifier main : d.getIdentifierMap().values()) shown.add(key(main.getResource(), main.getValue().getId()));
+                d.getInteractorMap().stream().forEach(entry -> entry.getValue()
+                        .forEach(interactor -> shown.add(key(entry.getKey().getResource(), interactor.getMapsTo()))));
+            }
             rows.add(checked(analysis.caseId, stId, "TOTAL", total,
                     interactors ? d.getInteractorsRatio() : d.getEntitiesRatio(),
                     interactors ? d.getEntitiesAndInteractorsFound(false) : d.getEntitiesFound(false),
-                    d.getEntitiesFound(false), d.getEntitiesPValue()));
+                    d.getEntitiesFound(false), d.getEntitiesPValue(), entities));
             if (d.getEntitiesPValue(true) != null)
                 rows.add(checked(analysis.caseId, stId, "TOTAL-importable", importable,
                         interactors ? d.getInteractorsRatio(true) : d.getEntitiesRatio(true),
                         interactors ? d.getEntitiesAndInteractorsFound(true) : d.getEntitiesFound(true),
-                        d.getEntitiesFound(true), d.getEntitiesPValue(true)));
+                        d.getEntitiesFound(true), d.getEntitiesPValue(true), entities));
             for (MainResource resource : d.getResources()) {
                 if (d.getEntitiesPValue(resource) == null) continue;
                 int k = interactors ? d.getEntitiesAndInteractorsFound(resource) : d.getEntitiesFound(resource);
                 rows.add(checked(analysis.caseId, stId, resource.getName(), sample.get(resource) + notFound,
                         interactors ? d.getInteractorsRatio(resource) : d.getEntitiesRatio(resource),
-                        k, k, d.getEntitiesPValue(resource)));
+                        k, k, d.getEntitiesPValue(resource), entities));
             }
         }
-        return rows;
+        Set<String> unplaced = new TreeSet<>();
+        for (MainIdentifier main : found)
+            if (!shown.contains(main))
+                unplaced.add(String.join("\t", analysis.caseId, main.getResource().getName(), main.getValue().getId()));
+        return new Stats(rows, new ArrayList<>(unplaced));
+    }
+
+    private static MainIdentifier key(MainResource resource, String id) {
+        return new MainIdentifier(resource, new AnalysisIdentifier(id));
     }
 
     /**
-     * The sample analysis-core's n counts, per main resource: {@code EnrichmentAnalysis.analyse}'s
-     * {@code newSample}, each main identifier its submitted identifiers are projected to and,
-     * with interactors on, each interactor found, under the resource of what it interacts with.
-     * A main identifier counts once however many submitted identifiers reach it.
+     * The sample analysis-core's n counts: {@code EnrichmentAnalysis.analyse}'s {@code newSample},
+     * each main identifier its submitted identifiers are projected to and, with interactors on,
+     * each interactor found, under the resource of what it interacts with. A main identifier
+     * counts once however many submitted identifiers reach it.
      */
-    Map<MainResource, Integer> sampleSizes(Set<AnalysisIdentifier> identifiers, SpeciesNode projectTo, boolean interactors) {
+    Set<MainIdentifier> sample(Set<AnalysisIdentifier> identifiers, SpeciesNode projectTo, boolean interactors) {
         Set<MainIdentifier> sample = new HashSet<>();
         for (AnalysisIdentifier identifier : identifiers) {
             MapSet<Resource, EntityNode> entities = data.getEntitiesMap().get(identifier);
@@ -220,8 +262,7 @@ public final class Dump {
                 for (EntityNode node : entities.getElements(resource)) {
                     if (projectTo != null) node = node.getProjection(projectTo);
                     if (node == null || node.getIdentifier() == null) continue;
-                    MainIdentifier main = node.getIdentifier();
-                    sample.add(new MainIdentifier(main.getResource(), new AnalysisIdentifier(main.getValue().getId())));
+                    sample.add(key(node.getIdentifier().getResource(), node.getIdentifier().getValue().getId()));
                 }
             }
             if (!interactors) continue;
@@ -230,25 +271,23 @@ public final class Dump {
                 for (InteractorNode interactor : found.getElements(resource)) {
                     for (Long pathway : interactor.getPathwayReactions().keySet()) {
                         for (MainIdentifier with : interactor.getInteractsWith(pathway)) {
-                            sample.add(new MainIdentifier(with.getResource(), interactor.getAccession(), null));
+                            sample.add(key(with.getResource(), interactor.getAccession()));
                         }
                     }
                 }
             }
         }
-        Map<MainResource, Integer> sizes = new HashMap<>();
-        for (MainIdentifier main : sample) sizes.merge(main.getResource(), 1, Integer::sum);
-        return sizes;
+        return sample;
     }
 
     /** The row, once Colt's p-value from (n, p, the k analysis-core passed) is bit-equal to analysis-core's. */
-    private static Row checked(String caseId, String stId, String resource, int n, double p, int k, int passed, double pValue)
-            throws NotAnalysisCore {
+    private static Row checked(String caseId, String stId, String resource, int n, double p, int k, int passed, double pValue,
+                               int entities) throws NotAnalysisCore {
         double mine = MathUtilities.calculatePValue(p, n, passed);
         if (Double.doubleToLongBits(mine) != Double.doubleToLongBits(pValue))
             throw new NotAnalysisCore(String.format("%s %s %s: n %d, p %s, k %d give %s, where analysis-core computed %s",
                     caseId, stId, resource, n, Double.toHexString(p), passed, mine, pValue));
-        return new Row(caseId, stId, resource, n, p, k);
+        return new Row(caseId, stId, resource, n, p, k, entities);
     }
 
     /** Each route of each pathway, in every species' hierarchy: its stable ids from the top, and its llp flag. */
@@ -342,12 +381,15 @@ public final class Dump {
             Dump dump = new Dump(AnalysisDataUtils.getDataContainer(dataFile));
             if (cases != null) {
                 List<String> lines = new ArrayList<>();
+                List<String> unplaced = new ArrayList<>();
                 for (Analysis analysis : analyses) {
-                    List<Row> rows = dump.stats(analysis);
-                    for (Row row : rows) lines.add(row.line());
-                    System.err.printf("%s: %d rows%n", analysis.caseId, rows.size());
+                    Stats stats = dump.stats(analysis);
+                    for (Row row : stats.rows) lines.add(row.line());
+                    unplaced.addAll(stats.unplaced);
+                    System.err.printf("%s: %d rows, %d not shown%n", analysis.caseId, stats.rows.size(), stats.unplaced.size());
                 }
                 write(dir.resolve("stats.tsv"), STATS_HEADER, lines);
+                write(dir.resolve("unplaced.tsv"), UNPLACED_HEADER, unplaced);
             }
             if (routes) write(dir.resolve("routes.tsv"), ROUTES_HEADER, dump.routes());
             if (identifiers != null) {

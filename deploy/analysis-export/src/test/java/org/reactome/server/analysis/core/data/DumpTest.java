@@ -95,6 +95,8 @@ public class DumpTest {
         IdentifiersMap<InteractorNode> interactorsMap = new IdentifiersMap<>();
         interactor(interactorsMap, uniprot, "Q99999", p1, 1L);
         interactor(interactorsMap, uniprot, "P00002", p1, 1L);
+        // Found through an interactor alone, in a pathway with no entity of the submission.
+        interactor(interactorsMap, uniprot, "Q88888", entitiesMap.get("P00010").values().iterator().next(), 3L);
 
         for (EntityNode node : entities.getAllNodes())
             for (Long pathway : node.getPathwayIds())
@@ -133,7 +135,7 @@ public class DumpTest {
 
     /** n by resource for one pathway's rows, every resource's the same across pathways. */
     private static Map<String, Integer> n(boolean projection, boolean interactors) throws Exception {
-        List<Dump.Row> rows = dump.stats(new Dump.Analysis("fixture", INPUT, null, projection, interactors));
+        List<Dump.Row> rows = dump.stats(new Dump.Analysis("fixture", INPUT, null, projection, interactors)).rows;
         Map<String, Integer> n = new HashMap<>();
         for (Dump.Row row : rows) {
             Integer before = n.put(row.resource, row.n);
@@ -169,11 +171,30 @@ public class DumpTest {
     @Test
     public void foundWithInteractors() throws Exception {
         Map<String, Integer> k = new HashMap<>();
-        for (Dump.Row row : dump.stats(new Dump.Analysis("fixture", INPUT, null, true, true)))
+        for (Dump.Row row : dump.stats(new Dump.Analysis("fixture", INPUT, null, true, true)).rows)
             if (row.stId.equals("R-HSA-1")) k.put(row.resource, row.k);
         assertEquals(4, (int) k.get("TOTAL"));
         assertEquals(3, (int) k.get("UNIPROT"));
         assertEquals(1, (int) k.get("CHEBI"));
+    }
+
+    /**
+     * What result.json cannot show: P00003, found and in no pathway (projection off, the mouse
+     * Q00005 too); and Q88888, found through an interactor alone in R-HSA-3, a pathway with no
+     * entity found, which result.json leaves out, as the row's entities say.
+     */
+    @Test
+    public void unplacedAndInteractorOnly() throws Exception {
+        assertEquals(List.of("fixture\tUNIPROT\tP00003"), dump.stats(new Dump.Analysis("fixture", INPUT, null, true, true)).unplaced);
+        assertEquals(List.of("fixture\tUNIPROT\tP00003", "fixture\tUNIPROT\tQ00005"),
+                dump.stats(new Dump.Analysis("fixture", INPUT, null, false, false)).unplaced);
+        Dump.Stats alone = dump.stats(new Dump.Analysis("alone", "Q88888\n", null, true, true));
+        assertEquals(List.of("alone\tUNIPROT\tQ88888"), alone.unplaced);
+        for (Dump.Row row : alone.rows) {
+            assertEquals("R-HSA-3", row.stId);
+            assertEquals(0, row.entities);
+            assertEquals(1, row.n);
+        }
     }
 
     @Test

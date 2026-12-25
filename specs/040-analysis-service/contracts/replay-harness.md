@@ -8,7 +8,7 @@ own modules only.
 ```text
 node tools/analysis-gateway/replay/replay.ts \
   --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
-  [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump FILE] [--llp gate|information] \
+  [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] \
   [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]
 ```
 
@@ -20,7 +20,8 @@ node tools/analysis-gateway/replay/replay.ts \
   other's timings.
 - `--out` gets `report.md` and `report.json` ([data-model.md](../data-model.md),
   "Comparison report"), and `rows.tsv`: each pathway's `case`, `stId`, `resource`, `n`,
-  `p_hex` and `k`, derived from the answers as research R3 says (n from the case's found
+  `p_hex` and `k`. With `--dump` they are the dump's (research R3, golden's rows); without
+  it, and as the cross-check `--dump` holds them to, derived from the answers (n from the case's found
   mapping downloads, `entities/found/{resource}`, counting distinct (resource, id) main
   identifiers as data-model.md's stored result has them, with interactors on together
   with what the stored result's pathways found through an interactor (the interaction's
@@ -36,15 +37,30 @@ node tools/analysis-gateway/replay/replay.ts \
   `Submitted identifier,Found identifier,Resource`, a resource's own
   `Submitted identifier,Found identifier`, its rows all that resource's; any other
   header is an error.
-- `--dump` is T007's `dump` of the corpus's cases (`deploy/analysis-export`, its
-  `stats.tsv`; `dump-cases.ts` writes what it reads): analysis-core's own n, p and k per
-  case, pathway and resource, in rows.tsv's columns, read whole and checked by
-  `golden.ts --from`'s rules before anything is sent. Each case's rows must be the
-  dump's, every row on each side and the same n, p and k (`TOTAL-importable` aside): a
-  case whose rows disagree, or that the dump does not hold, is an error. The dump's
-  `TOTAL-importable` rows for the case are added to rows.tsv: no answer gives that list's
-  n. Without `--dump` the report says rows.tsv was not checked and holds no
-  `TOTAL-importable` row.
+- `--dump DIR` is T007's `dump` of the corpus's cases (`deploy/analysis-export`;
+  `dump-cases.ts` writes what it reads), read whole before anything is sent: `stats.tsv`,
+  analysis-core's own n, p and k per case, pathway and resource in rows.tsv's columns, and
+  `entities`, the entities found in the pathway, checked by `golden.ts --from`'s rules;
+  and `unplaced.tsv` (`case`, `resource`, `id`), what each case's sample holds that no
+  pathway its result.json keeps shows. rows.tsv is then the dump's rows, `TOTAL-importable`
+  among them (no answer gives that list's n), and the rows derived from the answers
+  cross-check them: every row they can derive must equal the dump's. Two kinds are not
+  derivable, each taken only when it is exactly that (research R3): a pathway found
+  through an interactor alone (no entity found in it, and absent from result.json, which
+  Java's `ExternalAnalysisResult` leaves it out of), and a row whose n is short by exactly
+  the case's identifiers of its resource that result.json shows nowhere (p and k equal,
+  and none of them in a download or the stored result's interactors). The report counts
+  "derivable rows: N agree; M not derivable, by reason". Any other disagreement, or a
+  case the dump does not hold, is an error. Without `--dump` the report says rows.tsv was
+  not checked and holds no `TOTAL-importable` row.
+- Golden judges each answer's k and ratio for each pathway exactly against its row (`k`,
+  `p_hex`), as well as its p-value and FDR by the tolerance: a token answer's `found` and
+  `ratio`; a stored result's `entitiesAndInteractorsFound` and `interactorsRatio` with
+  interactors on, else `entitiesFound` and `entitiesRatio`; a pathways CSV's
+  `#Entities found` and `Entities ratio` only without interactors (with them its columns
+  are the entities' alone, not the test's). A stored result is not asked for a pathway
+  found through an interactor alone: it leaves such pathways out by Java's rule, which is
+  not a difference.
 - Every corpus case whose answers carry statistics downloads its `result.json` and
   `entities/found/TOTAL`, so golden has its rows, or is marked `"golden": "imported"`
   (research R2), which only an `import` case submitted to `/import/` may carry. The corpus's whole-run spec holds that: the corpus against stubs, then
@@ -172,8 +188,9 @@ docker run --rm --network none analysis-export --data analysis.bin --out DIR \
   [--cases CASES.tsv] [--routes] [--identifiers name=dbId,...]
 ```
 
-T007's `dump` (`deploy/analysis-export`): `stats.tsv` (`--dump`'s file), `routes.tsv`
-(`--routes`'s) and `identifiers/<name>.txt` (generate.ts's snapshots), each read from
+T007's `dump` (`deploy/analysis-export`): `stats.tsv` and `unplaced.tsv` (`--dump`'s
+folder), `routes.tsv` (`--routes`'s) and `identifiers/<name>.txt` (generate.ts's
+snapshots), each read from
 `analysis.bin` through analysis-core. A row whose n is not the one analysis-core used
 (Colt's p-value from its n, p and k not bit-equal to analysis-core's) writes nothing,
 exit 1.

@@ -46,10 +46,11 @@
  * - `--out` gets report.md, report.json and rows.tsv: each pathway's n, p and
  *   k as research R3 derives them from A's answers (rowsOf), checked by
  *   golden.ts's own reader before it is written, what golden.ts --from reads.
- *   With `--dump` (T007's dump of the corpus's cases, deploy/analysis-export)
- *   every row is checked against analysis-core's own, a case whose rows
- *   disagree an error, and the dump's TOTAL-importable rows are added: no
- *   answer gives that list's n.
+ *   With `--dump DIR` (T007's dump of the corpus's cases,
+ *   deploy/analysis-export) rows.tsv is the dump's rows, golden's (research
+ *   R3), and the derived rows cross-check every row they can derive
+ *   (crossChecked): what does not agree, but for the two kinds of row Java's
+ *   answers cannot give, is an error.
  *
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
@@ -334,7 +335,7 @@ export function springBoolean(text: string | undefined): boolean | undefined {
  * What a request asks of its case's golden rows (compare.ts's Shape), from its
  * own parameters, read as Spring reads them (a parameter given twice is its
  * values joined by commas): a subset when it narrows the pathways (a page or
- * page size, `min` or `max`, `includeDisease` false, one resource other than
+ * page size, `min` or `max`, `species` (T007: golden holds every species'), `includeDisease` false, one resource other than
  * TOTAL, by parameter or by a download's path, or a `/filter/` or `/page/`
  * operation); `pValue=X`, the filter; `importableOnly` true. Anything else is
  * a full answer, judged on every golden row of its case.
@@ -346,7 +347,7 @@ export function shapeOf(requestPath: string): Shape {
   const resource =
     param('resource') ?? /\/download\/[^/]+\/pathways\/([^/]+)\//.exec(url.pathname)?.[1];
   const subset =
-    ['page', 'pageSize', 'min', 'max'].some((name) => url.searchParams.has(name)) ||
+    ['page', 'pageSize', 'min', 'max', 'species'].some((name) => url.searchParams.has(name)) ||
     springBoolean(param('includeDisease')) === false ||
     (resource !== undefined && resource.toUpperCase() !== 'TOTAL') ||
     /\/(?:filter|page)\//.test(url.pathname);
@@ -371,6 +372,9 @@ export function hexDouble(value: number): string {
     (bits & ((1n << 52n) - 1n)).toString(16).padStart(13, '0').replace(/0+$/, '') || '0';
   return exponent === 0 ? `0x0.${fraction}p-1022` : `0x1.${fraction}p${exponent - 1023}`;
 }
+
+/** A download of the stored result (`result.json`, gzipped or not), in any shape. */
+export const isStoredResult = (at: string) => /\/result\.json(?:\.gz)?(?:\?|$)/.test(at);
 
 /** rows.tsv's columns (data-model.md, "Golden row"; golden.ts's input). */
 const ROW_COLUMNS = ['case', 'stId', 'resource', 'n', 'p_hex', 'k'];
@@ -553,55 +557,136 @@ export function rowsOf(
 }
 
 /**
- * T007's `dump` (deploy/analysis-export): analysis-core's own n, p and k for
- * each case, pathway and resource, in rows.tsv's columns, by case. It is what
- * the replay's rows are checked against, and where rows.tsv's
- * `TOTAL-importable` rows come from: no answer gives that list's n.
+ * T007's `dump` of the corpus's cases (deploy/analysis-export), read whole:
+ * analysis-core's own n, p and k for each case, pathway and resource
+ * (`stats.tsv`, rows.tsv's columns and `entities`, the entities found in the
+ * pathway), and what each case's sample holds that no pathway its
+ * result.json keeps shows (`unplaced.tsv`, `case`, `resource`, `id`). Golden's
+ * rows are the dump's (research R3); the answer's derivation cross-checks them.
  */
-export function readDump(tsv: string): Map<string, Row[]> {
-  const byCase = new Map<string, Row[]>();
-  for (const { cells } of readTsv(tsv, {
+export interface Dump {
+  rows: Map<string, { row: Row; entities: number }[]>;
+  unplaced: Map<string, Set<string>>;
+}
+
+export function readDump(stats: string, unplaced: string): Dump {
+  const dump: Dump = { rows: new Map(), unplaced: new Map() };
+  for (const { line, cells } of readTsv(stats, {
     what: 'dump',
-    columns: ROW_COLUMNS,
+    columns: [...ROW_COLUMNS, 'entities'],
     key: ['case', 'stId', 'resource'],
   })) {
     const row = ROW_COLUMNS.map((column) => cells[column] ?? '');
+    const entities = Number(cells['entities']);
+    if (!Number.isInteger(entities) || entities < 0)
+      throw new Error(`dump line ${line}: entities must be a whole number`);
     const [caseId = ''] = row;
-    byCase.set(caseId, [...(byCase.get(caseId) ?? []), row]);
+    dump.rows.set(caseId, [...(dump.rows.get(caseId) ?? []), { row, entities }]);
   }
-  readRows(tsv);
-  return byCase;
+  readRows(stats);
+  // A header alone is an empty list: no case's sample need hold any.
+  if (unplaced.trim() !== 'case\tresource\tid')
+    for (const { cells } of readTsv(unplaced, {
+      what: 'unplaced',
+      columns: ['case', 'resource', 'id'],
+      key: ['case', 'resource', 'id'],
+    })) {
+      const { case: caseId = '', resource = '', id = '' } = cells;
+      dump.unplaced.set(caseId, (dump.unplaced.get(caseId) ?? new Set()).add(`${resource}\t${id}`));
+    }
+  return dump;
+}
+
+/** What the cross-check found in one case: research R3's two known reasons a row is not derivable, counted. */
+export interface CrossCheck {
+  /** Golden's rows for the case: the dump's. */
+  rows: Row[];
+  /** Derived rows equal to the dump's. */
+  agree: number;
+  /** The dump's rows for a pathway found through an interactor alone, which result.json leaves out. */
+  interactorOnly: number;
+  /** Rows whose n the answer cannot give: the sample holds identifiers result.json shows nowhere. */
+  unplaced: number;
+  /** The pathways result.json leaves out, so golden does not ask it for them. */
+  absent: Set<string>;
 }
 
 /**
- * A case's rows checked against the dump's: every row of the one is a row of
- * the other, with the same n, p and k, `TOTAL-importable` aside (no answer has
- * it). Refused, naming what differs, when they do not agree; else the rows
- * with the dump's `TOTAL-importable` rows added.
+ * A case's derived rows (rowsOf) checked against the dump's, every row it can
+ * derive, which must agree. Two kinds of row cannot be derived from Java's
+ * answers, each recognised only when it is exactly that (research R3, T007):
+ * - a pathway found through an interactor alone: no entity found in it, and
+ *   result.json (`ExternalAnalysisResult`) leaves it out, so it has no row;
+ * - a row whose n is short by exactly the identifiers of its resource that the
+ *   sample holds and no pathway of result.json shows (a main identifier found
+ *   in no hit pathway, which the found mapping download leaves out), its p
+ *   and k equal; none of those identifiers may be in the downloads or the
+ *   stored result's interactors.
+ * Anything else that differs refuses the case.
  */
-export function checkedAgainstDump(rows: readonly Row[], dump: readonly Row[] | undefined): Row[] {
-  if (!dump) throw new Failure('the dump holds no row for the case');
-  const keyed = (list: readonly Row[]) =>
-    new Map(
-      list.map(([, stId = '', resource = '', ...values]) => [
-        `${stId} ${resource}`,
-        values.join(' '),
-      ])
+export function crossChecked(
+  derived: readonly Row[],
+  stored: Json,
+  mappings: ReadonlyMap<string, string>,
+  dump: Dump,
+  caseId: string
+): CrossCheck {
+  const dumped = dump.rows.get(caseId);
+  if (!dumped) throw new Failure('the dump holds no row for the case');
+  const unplaced = dump.unplaced.get(caseId) ?? new Set<string>();
+  const shown = new Set(unplaced.size ? interactorIdentifiers(stored) : []);
+  for (const [resource, csv] of unplaced.size ? mappings : [])
+    for (const pair of mainIdentifierPairs(csv, resource)) shown.add(pair);
+  if ([...unplaced].some((pair) => shown.has(pair)))
+    throw new Failure(
+      "an identifier the dump says result.json shows nowhere is in the case's answers"
     );
-  const mine = keyed(rows);
-  const theirs = keyed(dump.filter(([, , resource]) => resource !== 'TOTAL-importable'));
+  const inStored = new Set(
+    isObject(stored) && Array.isArray(stored['pathways'])
+      ? stored['pathways'].map((p) => (isObject(p) ? p['stId'] : undefined))
+      : []
+  );
+  const key = ([, stId = '', resource = '']: Row) => `${stId} ${resource}`;
+  const mine = new Map(derived.map((row) => [key(row), row]));
+  const check: CrossCheck = {
+    rows: [],
+    agree: 0,
+    interactorOnly: 0,
+    unplaced: 0,
+    absent: new Set(),
+  };
   const differ: string[] = [];
-  for (const key of new Set([...mine.keys(), ...theirs.keys()]))
-    if (mine.get(key) !== theirs.get(key))
-      // The key is the answer's (scrubbed); the values are numbers, and the dump's own.
-      differ.push(
-        `${safeText(key)}: ${mine.get(key) ?? 'none'} | dump ${theirs.get(key) ?? 'none'}`
-      );
+  const said = (row: Row | undefined) => (row ? row.slice(3).join(' ') : 'none');
+  for (const { row, entities } of dumped) {
+    check.rows.push(row);
+    const [, stId = '', resource = '', n = ''] = row;
+    if (resource === 'TOTAL-importable') continue;
+    const ours = mine.get(key(row));
+    mine.delete(key(row));
+    const short = [...unplaced].filter(
+      (pair) => resource === 'TOTAL' || pair.startsWith(`${resource}\t`)
+    ).length;
+    if (!ours && entities === 0 && !inStored.has(stId)) {
+      check.interactorOnly++;
+      check.absent.add(stId);
+    } else if (ours && said(ours) === said(row)) check.agree++;
+    else if (
+      ours &&
+      ours[4] === row[4] &&
+      ours[5] === row[5] &&
+      short > 0 &&
+      Number(ours[3]) + short === Number(n)
+    )
+      check.unplaced++;
+    // The key is the answer's (scrubbed); the values are numbers, and the dump's own.
+    else differ.push(`${safeText(key(row))}: ${said(ours)} | dump ${said(row)}`);
+  }
+  for (const [at, ours] of mine) differ.push(`${safeText(at)}: ${said(ours)} | dump none`);
   if (differ.length)
     throw new Failure(
       `${differ.length} of its rows (n p k) differ from the dump's: ${differ.slice(0, 3).join('; ')}`
     );
-  return [...rows, ...dump.filter(([, , resource]) => resource === 'TOTAL-importable')];
+  return check;
 }
 
 /** rows.tsv's text: its header, then a line per row. */
@@ -1063,14 +1148,20 @@ export interface Report {
   /** How many p-values and FDRs golden judged over the run: none, with golden given, exits 2. */
   goldenJudged: number;
   /**
-   * rows.tsv: how many rows; the resources not derived; with --dump, the rows
-   * found equal to the dump's (TOTAL-importable aside) and the TOTAL-importable
-   * rows taken from it, over how many cases.
+   * rows.tsv: how many rows; the resources not derived; with --dump, its rows
+   * (the dump's) over how many cases, the derivable ones that agree with it,
+   * and those not derivable, by reason (CrossCheck).
    */
   rows: {
     count: number;
     underived: string[];
-    dump?: { cases: number; equal: number; importable: number };
+    dump?: {
+      cases: number;
+      rows: number;
+      agree: number;
+      interactorOnly: number;
+      unplaced: number;
+    };
   };
   exit: 0 | 1 | 2;
 }
@@ -1103,6 +1194,12 @@ interface Judge {
   routes: Map<string, boolean[]> | undefined;
   llp: Mode;
   expect: Mode;
+  /**
+   * The case's pathways found through an interactor alone, which result.json
+   * leaves out (Java's ExternalAnalysisResult rule, not a difference): golden
+   * does not ask a stored result for them.
+   */
+  absent?: Set<string>;
 }
 
 /** The judgement of one exchange: one request's answers from A and B. */
@@ -1275,7 +1372,11 @@ function judge(
     // An importable-only answer's TOTAL is judged against golden's
     // TOTAL-importable, rows.tsv's from the dump (compare.ts's goldenFor).
     const shape = shapeOf(request.path);
-    const truth = by.golden(caseId);
+    const whole = by.golden(caseId);
+    const truth =
+      by.absent?.size && isStoredResult(request.path)
+        ? new Map([...whole].filter(([key]) => !by.absent?.has(key.slice(0, key.indexOf(' ')))))
+        : whole;
     const label = `p-values and FDRs against golden, within ${by.tolerance}`;
     const againstA = compareWithGolden(left, truth, shape, by.tolerance);
     const againstB = compareWithGolden(right, truth, shape, by.tolerance);
@@ -1407,7 +1508,13 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     expect: options.expect ?? 'gate',
   };
   // The dump read whole before anything is sent, as golden is.
-  const dump = options.dump === undefined ? undefined : readDump(flagFile('--dump', options.dump));
+  const dump =
+    options.dump === undefined
+      ? undefined
+      : readDump(
+          flagFile('--dump', path.join(options.dump, 'stats.tsv')),
+          flagFile('--dump', path.join(options.dump, 'unplaced.tsv'))
+        );
   const context: Context = {
     corpus: options.corpus,
     timeout,
@@ -1439,7 +1546,9 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     rows: {
       count: 0,
       underived: [],
-      ...(dump === undefined ? {} : { dump: { cases: 0, equal: 0, importable: 0 } }),
+      ...(dump === undefined
+        ? {}
+        : { dump: { cases: 0, rows: 0, agree: 0, interactorOnly: 0, unplaced: 0 } }),
     },
     exit: 2,
   };
@@ -1476,10 +1585,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       requests.forEach((request, i) => {
         const a = sideA.answers[i];
         if (a?.status !== 200) return;
-        if (
-          /\/result\.json(?:\.gz)?(?:\?|$)/.test(request.path) &&
-          !shapeOf(request.path).importableOnly
-        )
+        if (isStoredResult(request.path) && !shapeOf(request.path).importableOnly)
           stored = jsonOf(a);
         const resource = mappingResource(request.path);
         if (resource) mappings.set(resource, a.body.toString('utf8'));
@@ -1488,15 +1594,20 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       // exchanges are judged, so that their differences are reported with it;
       // golden does not judge a case whose rows could not be read.
       let derived: Derived | undefined;
+      let check: CrossCheck | undefined;
       let refused: Error | undefined;
       try {
         derived = stored === undefined || imported ? undefined : rowsOf(kase.id, stored, mappings);
-        if (derived && dump) derived.rows = checkedAgainstDump(derived.rows, dump.get(kase.id));
+        if (derived && dump && stored !== undefined)
+          check = crossChecked(derived.rows, stored, mappings, dump, kase.id);
       } catch (error) {
         refused = error instanceof Error ? error : new Failure('the rows could not be derived');
       }
       if (imported && by.golden) entry.notJudged.push(NOT_IMPORTED);
-      const caseBy = imported || refused !== undefined ? { ...by, golden: undefined } : by;
+      const caseBy: Judge =
+        imported || refused !== undefined
+          ? { ...by, golden: undefined }
+          : { ...by, absent: check?.absent ?? new Set() };
       requests.forEach((request, i) => {
         const [a, b] = [sideA.answers[i], sideB.answers[i]];
         const judged = judge(kase.id, request, a, b, caseBy);
@@ -1521,14 +1632,13 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
         report.rows.underived.push(
           ...derived.underived.map((resource) => `${kase.id} ${safeText(resource)}`)
         );
-        rows.push(...derived.rows);
-        if (report.rows.dump) {
-          const importable = derived.rows.filter(
-            ([, , resource]) => resource === 'TOTAL-importable'
-          );
+        rows.push(...(check?.rows ?? derived.rows));
+        if (report.rows.dump && check) {
           report.rows.dump.cases++;
-          report.rows.dump.equal += derived.rows.length - importable.length;
-          report.rows.dump.importable += importable.length;
+          report.rows.dump.rows += check.rows.length;
+          report.rows.dump.agree += check.agree;
+          report.rows.dump.interactorOnly += check.interactorOnly;
+          report.rows.dump.unplaced += check.unplaced;
         }
       }
       const code = exitCode({ ...entry, golden: by.golden !== undefined });
@@ -1576,7 +1686,7 @@ export function exitOf(
 /** What report.md says of rows.tsv and the dump. */
 const rowsDump = ({ run, rows }: Report) =>
   rows.dump
-    ? `, checked against ${run.dump}: ${rows.dump.equal} equal to its rows over ${rows.dump.cases} cases, and its ${rows.dump.importable} TOTAL-importable rows taken`
+    ? `, the dump's (${run.dump}, ${rows.dump.rows} rows over ${rows.dump.cases} cases); derivable rows: ${rows.dump.agree} agree; ${rows.dump.interactorOnly + rows.dump.unplaced} not derivable, by reason: ${rows.dump.interactorOnly} a pathway found through an interactor alone (result.json leaves it out), ${rows.dump.unplaced} an n short by identifiers result.json shows nowhere`
     : ", NOT checked against T007's dump (no --dump), and no TOTAL-importable rows";
 
 const summary = (f: FloatSummary) =>
