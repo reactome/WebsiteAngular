@@ -1167,7 +1167,7 @@ esac
  * runs when anything it is built from changes, pushed or proposed, and is
  * pushed on the branches Tests runs on.
  */
-function ownWorkflow(file: string, dir: string): void {
+function ownWorkflow(file: string, dir: string, check: string): void {
   const on = mappingOf(workflow(file)['on']);
   const pushed = mappingOf(on['push']);
   const paths = listOf(pushed['paths']).map(textOf);
@@ -1209,14 +1209,40 @@ function ownWorkflow(file: string, dir: string): void {
     expect(textOf(using['cache-from'])).toBe(`type=gha,scope=${scope}`);
     expect(textOf(using['cache-to'])).toBe(`type=gha,scope=${scope},mode=max`);
   });
+
+  // Each image's labels name the commits it was built from, held by the one
+  // script to what the build fetched (its COMMITS file). Seen failing (the
+  // periodic review of 25 Dec 2026): the exporter's workflow ran no check.
+  it('checks that its labels name the commits its build fetched', () => {
+    const [job] = Object.values(mappingOf(workflow(file)['jobs'])).map(mappingOf);
+    const runs = stepsOf(job ?? {}).map((step) => textOf(step['run']).trim());
+    expect(runs).toContain(check);
+    expect(covered('deploy/analysis/check.sh')).toBe(true);
+    // The file it names is where the image keeps what was fetched.
+    const commits = check.split(' ')[2] ?? '/usr/local/tomcat/COMMITS';
+    expect(dockerfile).toMatch(
+      new RegExp(
+        `(?:COPY --from=build \\S+COMMITS|cp COMMITS) ${commits.replace(/\//g, '\\/')}$`,
+        'm'
+      )
+    );
+  });
 }
 
 // The analysis exporter (spec 040 T007), built and its tests run likewise.
 describe('analysis-export-image.yml', () =>
-  ownWorkflow('analysis-export-image.yml', 'deploy/analysis-export'));
+  ownWorkflow(
+    'analysis-export-image.yml',
+    'deploy/analysis-export',
+    'deploy/analysis/check.sh analysis-export /export/COMMITS'
+  ));
 
 // Today's Java AnalysisService image (spec 040 T005a) is built in a workflow of
 // its own: its build downloads from a repository that cuts downloads short, and
 // a failure in Tests would keep a passing commit from its images.
 describe('analysis-java-image.yml', () =>
-  ownWorkflow('analysis-java-image.yml', 'deploy/analysis'));
+  ownWorkflow(
+    'analysis-java-image.yml',
+    'deploy/analysis',
+    'deploy/analysis/check.sh analysis-java'
+  ));

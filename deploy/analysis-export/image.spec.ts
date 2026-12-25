@@ -37,6 +37,50 @@ describe('the analysis exporter image', () => {
     }
   );
 
+  // The two Dockerfiles fetch, build and guard alike, each a copy (a Dockerfile
+  // cannot share a function): fetched by the same function, Maven run with the
+  // same arguments, and every snapshot the image carries the one built here,
+  // never one a repository resolved, which leaves a timestamped jar beside it.
+  // Seen failing (the periodic review of 25 Dec 2026): the exporter's build had
+  // no timestamped-jar guard.
+  it('fetches, runs Maven and guards its snapshots as the service image does', () => {
+    const fetchOf = (text: string) => /^ {4}fetch\(\) \{ \\\n[\s\S]*?^ {4}\}; \\$/m.exec(text)?.[0];
+    expect(fetchOf(dockerfile)).toBeDefined();
+    expect(fetchOf(dockerfile)).toBe(fetchOf(service));
+    const mavenOf = (text: string) => /^ENV MAVEN_ARGS=.*$/m.exec(text)?.[0];
+    expect(mavenOf(dockerfile)).toBeDefined();
+    expect(mavenOf(dockerfile)).toBe(mavenOf(service));
+    const guard = "-regextype posix-extended -regex '.*-[0-9]{8}\\.[0-9]{6}-[0-9]+\\.jar' | grep .";
+    expect(service).toContain(guard);
+    expect(build).toContain(guard);
+    for (const snapshot of [
+      '$m2/graph/graph-core/3.0.0-SNAPSHOT',
+      '$m2/tools/analysis-core/3.6.0-SNAPSHOT',
+    ])
+      expect(build).toMatch(new RegExp(`if find [^\\n]*\\${snapshot.slice(1)}`));
+  });
+
+  // `set -e` (and a RUN's own `sh -c`) never stops on a command whose status is
+  // inverted with `!`: `! find … | grep .` mid-RUN fails nothing, whatever it
+  // finds. Only a RUN's last command decides its exit, so a negated check
+  // anywhere else is a guard that cannot fail. Seen failing (the periodic review
+  // of 25 Dec 2026): the service image's timestamped-jar guard, mid-RUN.
+  it.each([
+    ['deploy/analysis-export/Dockerfile', dockerfile],
+    ['deploy/analysis/Dockerfile', service],
+  ])('%s: no negated check that cannot fail its RUN', (_file, text) => {
+    const runs = text
+      .replace(/\\\n/g, ' ')
+      .split('\n')
+      .filter((line) => line.startsWith('RUN '));
+    expect(runs.length).toBeGreaterThan(0);
+    for (const run of runs) {
+      const commands = run.split(/;\s|&&|\|\|/).map((command) => command.trim());
+      const negated = commands.slice(0, -1).filter((command) => command.startsWith('!'));
+      expect(negated, run.slice(0, 60)).toEqual([]);
+    }
+  });
+
   it('runs its tests in the build, and runs as no one', () => {
     // The whole RUN that packages it, continuation lines joined: no way of
     // skipping its tests anywhere in it.

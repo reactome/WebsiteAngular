@@ -32,7 +32,7 @@ import { parseArgs } from 'node:util';
 import { isEntry } from '../../../scripts/is-entry.mjs';
 import { FLOOR } from './compare.ts';
 import { repeated } from './cli.ts';
-import { readTsv } from './tsv.ts';
+import { byText, readTsv } from './tsv.ts';
 
 /** Significant digits every p-value and FDR is carried to (research R3). */
 const DIGITS = 80;
@@ -262,7 +262,7 @@ export function goldenTsv(rows: GoldenRow[]): string {
   // Sorted by case, pathway and list: a golden file made from one whole run and
   // one pasted from several runs are the same file (T008's review).
   const key = (r: GoldenRow) => `${r.case}\t${r.stId}\t${r.resource}`;
-  const sorted = [...rows].sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
+  const sorted = [...rows].sort((x, y) => byText(key(x), key(y)));
   const lines = sorted.map((r) =>
     [r.case, r.stId, r.resource, r.n, r.pHex, r.k, r.pValue, r.fdr, r.note].join('\t')
   );

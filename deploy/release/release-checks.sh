@@ -274,12 +274,12 @@ judged() { # <exit> <report.json>
 }
 code=0
 node "$replay/replay.ts" --a "$a" --b "$b" --golden "$golden" --routes "$dump/routes.tsv" --dump "$dump" \
-  --fixture "$fixture" --except url-allowlist-empty --redact --out "$out/corpus" >"$out/corpus.log" 2>&1 || code=$?
+  --fixture "$fixture" --except url-allowlist-empty --timeout 60000 --redact --out "$out/corpus" >"$out/corpus.log" 2>&1 || code=$?
 corpus=$(judged "$code" "$out/corpus/report.json")
 echo "analysis-replay: the corpus against golden, exit $code, taken as $corpus (corpus/report.md)"
 code=0
 node "$replay/replay.ts" --a "$empty_a" --b "$empty_b" --only url-allowlist-empty \
-  --fixture "$fixture" --redact --out "$out/allowlist-empty" >"$out/allowlist-empty.log" 2>&1 || code=$?
+  --fixture "$fixture" --timeout 60000 --redact --out "$out/allowlist-empty" >"$out/allowlist-empty.log" 2>&1 || code=$?
 empty=$(judged "$code" "$out/allowlist-empty/report.json")
 echo "analysis-replay: url-allowlist-empty with the allowlist empty, exit $code, taken as $empty (allowlist-empty/report.md)"
 kill "$server" 2>/dev/null
@@ -296,9 +296,10 @@ wait "$server" 2>/dev/null
   trap 'exit 130' INT
   trap 'exit 143' TERM
   # The longest a run can honestly take: the replay bounds each request at 60 s
-  # (its --timeout) and sends them one at a time, each of the corpus's
-  # requests to both sides, and url-allowlist-empty's to both again; five
-  # minutes over that for the fixture server, the image and golden's reading.
+  # (each run's --timeout 60000 above) and sends them one at a time, each of
+  # the corpus's requests to both sides, and url-allowlist-empty's to both
+  # again; five minutes over that for the fixture server, the image and
+  # golden's reading.
   # Past it the run is hung, not slow: an error, exit 2.
   requests=$(find "$tree/$replay/corpus/cases/" -name '*.json' -exec cat {} + | grep -c '"path":' || true)
   limit=$(((requests * 2 + 2) * 60 + 300))

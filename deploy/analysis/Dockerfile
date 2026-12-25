@@ -101,9 +101,11 @@ RUN set -eu; \
     cmp WEB-INF/lib/graph-core-3.0.0-SNAPSHOT.jar $m2/graph/graph-core/3.0.0-SNAPSHOT/graph-core-3.0.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-core-3.6.0-SNAPSHOT.jar $m2/tools/analysis-core/3.6.0-SNAPSHOT/analysis-core-3.6.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-report-1.4.0-SNAPSHOT.jar $m2/tools/analysis-report/1.4.0-SNAPSHOT/analysis-report-1.4.0-SNAPSHOT.jar; \
-    ! find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT \
-      -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; \
-    ! ls WEB-INF/lib | grep -i aspose
+    if find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT \
+      -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; then \
+      echo 'a snapshot above was resolved from a repository' >&2; exit 1; \
+    fi; \
+    if ls WEB-INF/lib | grep -i aspose; then echo 'Aspose.Slides is still in the WAR' >&2; exit 1; fi
 
 FROM tomcat:9.0.113-jre11-temurin-noble
 ARG REACTOME_PARENT_COMMIT

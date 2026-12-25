@@ -403,51 +403,59 @@ const GOLDEN: TsvShape = {
 };
 
 /**
- * Every case's golden rows, the whole file read and checked as readGolden
- * checks one case's, so a malformed file is refused before anything is
- * judged. A file with no row is refused too (research R2).
+ * Every case's golden rows (data-model.md, "Golden row") as Statistics, the
+ * whole file read and checked, so a malformed file is refused before anything
+ * is judged: columns `case`, `stId`, `resource`, `pValue`, `fdr` by name (and
+ * `k`, `p_hex` where golden.ts wrote them), read by the replay's one TSV
+ * reader (tsv.ts: no key twice, none empty, no short row, no blank line). A
+ * p-value or FDR that is empty or not a finite number is refused: golden is
+ * the reference, and a value read as 0 or NaN would pass or fail for nothing.
+ * A file with no row is refused too (research R2).
  */
 export function goldenCases(tsv: string): Map<string, Statistics> {
-  const cases = new Set(readTsv(tsv, GOLDEN).map(({ cells }) => cells['case'] ?? ''));
-  if (cases.size === 0) throw new Error('golden holds no row');
-  return new Map([...cases].map((id) => [id, readGolden(tsv, id)]));
-}
-
-/**
- * Golden rows (data-model.md, "Golden row") as Statistics: columns `case`,
- * `stId`, `resource`, `pValue`, `fdr` by name, read by the replay's one TSV
- * reader (tsv.ts: no key twice, none empty, no short row, no blank line), one
- * case's rows. With no case named, the file must hold only one; a case named
- * must have rows. A p-value or FDR that is empty or not a finite number is
- * refused: golden is the reference, and a value read as 0 or NaN would pass or
- * fail for nothing.
- */
-export function readGolden(tsv: string, caseId?: string): Statistics {
-  const rows = readTsv(tsv, GOLDEN);
-  const cases = new Set(rows.map(({ cells }) => cells['case']));
-  if (caseId === undefined && cases.size > 1)
-    throw new Error(`golden holds ${cases.size} cases: name one with --case`);
-  if (caseId !== undefined && !cases.has(caseId))
-    throw new Error(`golden holds no row for case ${caseId}`);
+  // The file read once, every case's rows at a time: read again for each case,
+  // a release's file (110,059 rows, 40 cases) took half a minute.
+  const golden = new Map<string, Statistics>();
   // Golden as golden.ts writes it also holds each row's k and p (`k`, `p_hex`).
   const inputs = tsv.slice(0, tsv.indexOf('\n')).split('\t');
-  const kp =
-    inputs.includes('k') && inputs.includes('p_hex')
-      ? readTsv(tsv, { ...GOLDEN, columns: [...GOLDEN.columns, 'k', 'p_hex'] })
-      : undefined;
-  const golden: Statistics = new Map();
-  rows.forEach(({ line, cells }, i) => {
-    const { case: id, stId, resource, pValue = '', fdr = '' } = cells;
-    if (caseId !== undefined && id !== caseId) return;
+  const kp = inputs.includes('k') && inputs.includes('p_hex');
+  for (const { line, cells } of readTsv(tsv, {
+    ...GOLDEN,
+    columns: [...GOLDEN.columns, ...(kp ? ['k', 'p_hex'] : [])],
+  })) {
+    const {
+      case: id = '',
+      stId,
+      resource,
+      pValue = '',
+      fdr = '',
+      k = '',
+      p_hex: ratio = '',
+    } = cells;
     if (!numeric(pValue) || !numeric(fdr))
       throw new Error(`golden line ${line}: pValue and fdr must be numbers`);
-    const { k = '', p_hex: ratio = '' } = kp?.[i]?.cells ?? {};
-    golden.set(`${stId} ${resource}`, {
+    const rows = golden.get(id) ?? new Map<string, Statistic>();
+    golden.set(id, rows);
+    rows.set(`${stId} ${resource}`, {
       pValue: Number(pValue),
       fdr: Number(fdr),
       ...(kp ? { found: Number(k), ratio: fromHexDouble(ratio, line) } : {}),
     });
-  });
+  }
+  return golden;
+}
+
+/**
+ * One case's golden rows, the whole file read and checked as goldenCases
+ * reads it. With no case named, the file must hold only one; a case named
+ * must have rows.
+ */
+export function readGolden(tsv: string, caseId?: string): Statistics {
+  const cases = goldenCases(tsv);
+  if (caseId === undefined && cases.size > 1)
+    throw new Error(`golden holds ${cases.size} cases: name one with --case`);
+  const golden = caseId === undefined ? [...cases.values()][0] : cases.get(caseId);
+  if (!golden) throw new Error(`golden holds no row for case ${caseId}`);
   return golden;
 }
 

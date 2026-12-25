@@ -50,7 +50,11 @@
  *   deploy/analysis-export) rows.tsv is the dump's rows, golden's (research
  *   R3), and the derived rows cross-check every row they can derive
  *   (crossChecked): what does not agree, but for the two kinds of row Java's
- *   answers cannot give, is an error.
+ *   answers cannot give, is an error. With `--golden` too, golden must hold
+ *   the dump's rows for each case of the run it holds (heldToDump), and a
+ *   picked case with interactors on needs `--dump` beside `--golden` (usage
+ *   without it, exit 3: only the dump says which pathways result.json leaves
+ *   out).
  *
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
@@ -94,7 +98,7 @@ import {
 } from './compare.ts';
 import { readRows } from './golden.ts';
 import { fileInside } from './inside.ts';
-import { readTsv } from './tsv.ts';
+import { byText, readTsv } from './tsv.ts';
 import type { AnalysisResource } from '../../../projects/contract/analysis.ts';
 
 // ---------------------------------------------------------------------------
@@ -153,6 +157,14 @@ export interface Case {
 
 /** A refusal or failure whose message is the harness's own words, never an answer's. */
 class Failure extends Error {}
+
+/**
+ * Options that do not go together (contracts/replay-harness.md: usage), found
+ * by replay() itself where the command line cannot tell (a picked case with
+ * interactors on, read from the corpus): the command line exits 3 on it, as
+ * on any other misuse, never 2.
+ */
+class Usage extends Failure {}
 
 /** Refuses an object with a field not in `known`: a misspelt one would otherwise be ignored. */
 function onlyKnown(value: { [key: string]: Json }, known: readonly string[], where: string): void {
@@ -611,8 +623,7 @@ export function readDump(stats: string, unplaced: string): Dump {
   // identity, so two dumps of one analysis.bin can list tied rows in other orders;
   // sorted, rows.tsv and golden's file are the same for the same numbers.
   const by = ({ row: [, stId = '', resource = ''] }: { row: Row }) => `${stId}\t${resource}`;
-  for (const rows of dump.rows.values())
-    rows.sort((x, y) => (by(x) < by(y) ? -1 : by(x) > by(y) ? 1 : 0));
+  for (const rows of dump.rows.values()) rows.sort((x, y) => byText(by(x), by(y)));
   // A header alone is an empty list: no case's sample need hold any.
   if (unplaced.trim() !== 'case\tresource\tid')
     for (const { cells } of readTsv(unplaced, {
@@ -716,6 +727,43 @@ export function crossChecked(
       `${differ.length} of its rows (n p k) differ from the dump's: ${differ.slice(0, 3).join('; ')}`
     );
   return check;
+}
+
+/**
+ * Golden and the dump are one release's numbers twice: golden is made from the
+ * dump's rows (research R3). So every case of the run that golden holds must
+ * have the dump's rows in golden, n, p and k alike, row for row. Golden made
+ * from another dump (another release's, or an older corpus's) is refused
+ * before anything is sent: its rows would otherwise be judged as the services'
+ * differences. A golden file without its n, p_hex and k (golden.ts writes
+ * them) cannot be held to the dump, and is refused with it.
+ */
+function heldToDump(goldenText: string, dump: Dump, cases: readonly Case[]): void {
+  const header = goldenText.slice(0, goldenText.indexOf('\n')).split('\t');
+  if (!['n', 'p_hex', 'k'].every((column) => header.includes(column)))
+    throw new Failure('golden has no n, p_hex and k to hold to the dump (golden.ts writes them)');
+  const inGolden = new Map<string, Set<string>>();
+  for (const { cells } of readTsv(goldenText, {
+    what: 'golden',
+    columns: ROW_COLUMNS,
+    key: ['case', 'stId', 'resource'],
+  })) {
+    const row = ROW_COLUMNS.map((column) => cells[column] ?? '');
+    const [caseId = ''] = row;
+    inGolden.set(caseId, (inGolden.get(caseId) ?? new Set()).add(row.join('\t')));
+  }
+  for (const { id } of cases) {
+    const golden = inGolden.get(id);
+    if (!golden) continue;
+    const dumped = new Set((dump.rows.get(id) ?? []).map(({ row }) => row.join('\t')));
+    const differ =
+      [...golden].filter((row) => !dumped.has(row)).length +
+      [...dumped].filter((row) => !golden.has(row)).length;
+    if (differ)
+      throw new Failure(
+        `golden and the dump differ on case ${id} (${differ} rows): golden was not made from this dump`
+      );
+  }
 }
 
 /** rows.tsv's text: its header, then a line per row. */
@@ -1005,6 +1053,22 @@ export function recentToken(now = Date.now()): string {
 }
 
 /** What one run needs to send a case. */
+/**
+ * A case's `bodyFile`: a file of the corpus's inputs/, or `examples/<name>`, one
+ * of the site's analysis examples; undefined if it is neither (fileInside).
+ * The replay sends it, and dump-cases.ts gives the exporter the same file.
+ */
+export function bodyFileOf(corpus: string, name: string): string | undefined {
+  const example = /^examples\/(.+)$/.exec(name)?.[1];
+  return fileInside(example ? EXAMPLES : path.join(corpus, 'inputs'), example ?? name);
+}
+
+/** Whether a submission's path turns interactors on, as Spring reads `interactors`. */
+export const interactorsOn = (submitPath: string): boolean =>
+  springBoolean(
+    new URL(submitPath, 'http://case.invalid').searchParams.get('interactors') ?? undefined
+  ) === true;
+
 export interface Context {
   corpus: string;
   timeout: number;
@@ -1027,12 +1091,8 @@ export function vetted(request: CaseRequest, context: Context): Outgoing {
   let body: Buffer | undefined;
   if (request.bodyFile !== undefined) {
     let file: string | undefined;
-    const example = /^examples\/(.+)$/.exec(request.bodyFile)?.[1];
     try {
-      file = fileInside(
-        example ? EXAMPLES : path.join(context.corpus, 'inputs'),
-        example ?? request.bodyFile
-      );
+      file = bodyFileOf(context.corpus, request.bodyFile);
     } catch (error) {
       throw new Failure(
         `bodyFile ${request.bodyFile} is not in the corpus inputs (${kindOf(error)})`
@@ -1513,13 +1573,13 @@ const mappingResource = (at: string) =>
 /** Runs every case on both sides and judges them. Usage problems throw before anything is sent. */
 export async function replay(options: ReplayOptions): Promise<Replay> {
   if (options.llp === 'information' && options.routes === undefined)
-    throw new Failure('--llp information needs --routes');
+    throw new Usage('--llp information needs --routes');
   // A gated run judges llp too (spec.md Story 1, scenario 4): never "NOT JUDGED" beside a pass.
   if (options.golden !== undefined && options.routes === undefined)
-    throw new Failure('--golden needs --routes');
+    throw new Usage('--golden needs --routes');
   // A gated run is judged whole; the expect values are the fixed Java's, as golden is.
   if (options.expect === 'information' && options.golden !== undefined)
-    throw new Failure('--expect information is for two unfixed Javas, never a run with --golden');
+    throw new Usage('--expect information is for two unfixed Javas, never a run with --golden');
   const timeout = options.timeout ?? 60_000;
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const except = options.except ?? [];
@@ -1527,15 +1587,9 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
   // With interactors on, result.json leaves out the pathways found through an
   // interactor alone; only the dump says which (research R3), so without it
   // golden would report each as a row missing from the answer (T008).
-  const interacting = cases.find(
-    (kase) =>
-      springBoolean(
-        new URL(kase.submit.path, 'http://case.invalid').searchParams.get('interactors') ??
-          undefined
-      ) === true
-  );
+  const interacting = cases.find((kase) => interactorsOn(kase.submit.path));
   if (options.golden !== undefined && options.dump === undefined && interacting)
-    throw new Failure(`--golden needs --dump for a case with interactors on (${interacting.id})`);
+    throw new Usage(`--golden needs --dump for a case with interactors on (${interacting.id})`);
   const goldenText =
     options.golden === undefined ? undefined : flagFile('--golden', options.golden);
   // Golden read whole before anything is sent: a malformed file is an error, never a pass.
@@ -1563,6 +1617,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
           flagFile('--dump', path.join(options.dump, 'stats.tsv')),
           flagFile('--dump', path.join(options.dump, 'unplaced.tsv'))
         );
+  if (goldenText !== undefined && dump !== undefined) heldToDump(goldenText, dump, cases);
   const context: Context = {
     corpus: options.corpus,
     timeout,
@@ -1923,7 +1978,7 @@ if (isEntry(import.meta.url)) {
     });
   } catch (error) {
     console.error(`replay.ts: ${kindOf(error)}`);
-    process.exit(2);
+    process.exit(error instanceof Usage ? 3 : 2);
   }
   const hide = (text: string) => (values.redact ? redacted(text, run.tokens) : text);
   if (values.out) {

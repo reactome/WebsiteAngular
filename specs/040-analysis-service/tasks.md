@@ -168,6 +168,11 @@ another and against golden.
     does all they ask; otherwise they cite this task.
   - Seen failing: the compose spec with the service bound beyond loopback; the image
     built with one build argument ignored (its commit not in the image's labels). (#1529)
+  - The periodic review of 25 Dec 2026 (#RRRR): the timestamped-jar guard was a negated
+    command mid-RUN, which `set -e` never stops on, so it could not fail. It is an
+    `if` now, and `deploy/analysis-export/image.spec.ts` refuses a negated check
+    anywhere but at a RUN's end, in both Dockerfiles. Seen failing on the guard as it
+    was.
 - [x] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
       case in the replay's specs seen failing first:
   - Spring's error `timestamp` is compared: `empty-submission` and `mapping-empty` differ
@@ -318,6 +323,12 @@ another and against golden.
     a subset now.
   - The demo's found mapping downloads (`fixtures/demo.found.TOTAL.csv`,
     `demo.found.UNIPROT.csv`) give n = 82, and the two agree. (#1531)
+  - The periodic review of 25 Dec 2026 (#RRRR), each seen failing first: the exporter's
+    image has the service image's timestamped-jar guard, and its labels are checked in
+    its workflow by `deploy/analysis/check.sh`, which takes the image's `COMMITS` file
+    and reads the repositories from its labels (`check.spec.ts`); a URL case's input
+    is read as the fixture server serves it, never a site example; with `--golden`
+    and `--dump`, golden must hold the dump's rows for every case of the run it holds.
 - [x] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's
@@ -388,8 +399,10 @@ another and against golden.
     `TokenController`). The case stands.
   - The harness judged `llp` on Java's species filter (`/token/{token}/filter/species/…`),
     whose pathways carry no `llp`: 5,104 of the self run's 5,202 `llp` lines. `llpRule`
-    now judges only a pathway that gives `llp`; the sides still compare the fields each
-    holds. Seen failing first: 51 differences for an answer with no `llp`.
+    now leaves a pathway without `llp` unjudged in the species filter's answer alone;
+    in every other answer one without it is still a difference (the contract's
+    `--routes`), and the sides still compare the fields each holds. Seen failing first:
+    51 differences for an answer with no `llp`.
   - Today's Java against itself, `--expect information --llp information --routes
 --dump`, the fixed rules' cases left out: exit 0 in every part, 67 cases compared and
     passing, none in error. 314,588 p-values and FDRs bit-equal between the sides, no 0.05
@@ -412,10 +425,16 @@ another and against golden.
     leaves out (T007), and a run without it reported 5,680 rows "in golden only". T009's
     step gives `--dump` with `--golden`.
   - #1492's effect over the corpus, in research R4. (#1532)
+  - The periodic review of 25 Dec 2026 (#RRRR): `corpus.spec.ts` holds each committed
+    golden file to the cases `dump-cases.ts` writes rows for, and to golden.ts's order
+    (seen failing with one case's rows removed, and with two rows swapped); compare.ts
+    reads a golden file once for all its cases (that spec took about 30 s, now about 8).
 - [x] T009 [US1] The harness in the release checks: `deploy/release/release-checks.sh`
       and its spec gain an `analysis-replay` step against the release's candidate. Until
-      the decision is applied (T050), the step reports and does not fail; after it, it
-      fails on any difference from golden.
+      the decision is applied (T050), the step reports differences and does not fail on
+      them; after it, it fails on any difference (between the sides, from golden, from
+      the `llp` rule or from the `expect` values). An error or nothing compared fails it
+      always.
   - What the step needs, each named in it:
     - the fixture server (`fixture-server.ts --dir corpus/inputs/`) on loopback, and
       `--fixture` naming it;
@@ -502,12 +521,24 @@ another and against golden.
     `identifiers` family too large for the test host's memory in one run. The step runs
     the corpus in one run, so the host it runs on needs that memory (to confirm at its
     first run).
+  - The periodic review of 25 Dec 2026 (#RRRR), each seen failing first: both runs give
+    `--timeout 60000`, the bound the step's outer timeout counts with, not the
+    replay's default taken on trust; and `--golden` without `--dump` beside a case
+    with interactors on exits 3 (usage), as the contract says, not 2.
 - [ ] T009a [US1] Release100's golden file and import inputs, when Release100's data
       exists: `corpus/golden/100.tsv` generated from the release's dump, R-checked and
       committed, so that T009's step run for release 100 finds its own golden file (it
       names it missing until then, and reads no other release's); and the corpus's
       import inputs (`inputs/import/`) moved from `summary.version` 99 to 100, since
       Java refuses an import whose version is not its own.
+  - Decided when it is made, as #1532's review left it: golden's size (99's is 14.7 MB;
+    gzip it, or trim its digits).
+  - **For the owner** (the periodic review of 25 Dec 2026): which analysis-core commit
+    makes the dump. Research R3 says the fixed Java's golden uses T018's commit; the
+    exporter is pinned to today's Java's commits (`deploy/java/PINS.md`, and
+    `deploy/analysis-export/image.spec.ts` holds the two Dockerfiles equal). The dump's
+    n, p and k should not depend on which, since the dump prints the fixed Java's k,
+    but `100.tsv` should say which it was made with.
 
 **Checkpoint**: the harness is the instrument for everything after it, shown failing and
 shown passing.
@@ -857,13 +888,14 @@ answering 501 first.
       the step names the secret missing and fails, and the report cases cannot run.
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
       service and the fixed Java on the candidate slot, both against golden, with
-      `--routes` from T007's `dump` (`--golden` without it is usage). Record the
+      `--routes` and `--dump` from T007's `dump` (`--golden` without `--routes` is
+      usage, and so is it without `--dump` beside the interactor cases). Record the
       result per operation in `research.md` R10, by 12 Feb 2027. "The whole corpus" is
       two runs: every case with the fixture allowed, then `url-allowlist-empty` alone
       with the allowlist empty (T040). Anything short of a pass
       on every operation is recorded as "not at parity", and Release100 ships the fixed
       Java (FR-033). If Release100's data exists by then, the run is repeated on it, with
-      the import inputs moved to version 100 (T009) and Release100's golden file, and an
+      the import inputs moved to version 100 and Release100's golden file (T009a), and an
       exporter refusal on it counts as "not at parity".
 
 **Checkpoint**: the Node service answers all 39 operations, or the cutoff is recorded.
@@ -959,7 +991,12 @@ decision with its date and reasons.
   - Compose: the chosen service started. For Node, the fixed Java kept under a fallback
     profile, not started. For Java, the Node service and the exporter step removed (T028
     reverted).
-  - T009's release check becomes a gate.
+  - T009's release check becomes a gate. **For the owner** (the periodic review of 25
+    Dec 2026): which service is the step's other side (`ANALYSIS`'s second address)
+    in each outcome. With `--golden` both sides are judged against golden and the
+    `expect` values, so today's Java there fails the gate on its own defects; the
+    fixed Java is "kept under a fallback profile, not started" in the Node outcome,
+    and in the Java outcome the Node service is removed.
   - A fallback smoke check joins the release checks: one analysis, one token read and
     one report through the fallback's four addresses (Node outcome only).
 

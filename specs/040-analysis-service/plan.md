@@ -182,6 +182,8 @@ tools/analysis-gateway/replay/          # Story 1 (with the gateway's tests, FR-
 ├── compare.ts                          # the rules (R2); exit 0 pass, 1 differences, 2 errors or nothing compared
 ├── golden.ts                           # high-precision tail and BH (R3); R cross-check in a container
 ├── fixture-server.ts                   # loopback server for /identifiers/url and /import/url cases
+├── dump-cases.ts                       # the corpus's analyses, as the exporter's dump reads them (T007)
+├── tsv.ts, inside.ts, cli.ts           # shared: the one TSV reader, the inside-a-folder check, flags
 ├── bench.ts                            # Story 4: latency, throughput, memory, load time (research R9)
 └── *.spec.ts                           # each rule seen failing
 
@@ -206,9 +208,13 @@ tools/analysis-node/                    # Story 3, on v100
 
 tools/java-compat/                      # Java number and text helpers, moved from content-node (R6);
                                         #   a browser-safe module of them that core/ may import (T025)
-deploy/analysis-export/                 # Maven project + Dockerfile: analysis.bin -> flat file
+deploy/analysis-export/                 # Maven project + Dockerfile on analysis-core: its dump (n, p, k, routes,
+                                        #   identifiers) for golden (T007); later the flat file (T027)
 deploy/analysis-node/Dockerfile
-deploy/analysis/                        # spec 010 T036's Java image, built from source at commits given as arguments (T005a)
+deploy/analysis/                        # spec 010 T036's Java image, built from source at commits given as arguments (T005a);
+                                        #   check.sh holds both analysis images' labels to what they fetched
+deploy/release/release-checks.sh        # its analysis-replay mode: the harness against the release's candidate (T009)
+.github/workflows/analysis-java-image.yml, analysis-export-image.yml   # the two images, built and checked (T005a, T007)
 deploy/release/deploy-release.sh        # the chosen service's image, data file and rollback (T050a)
 .github/workflows/publish-images.yml    # v100 images by commit, no main tag moved (T002a)
 projects/contract/analysis.ts           # every answer of the 39, measured against recorded answers

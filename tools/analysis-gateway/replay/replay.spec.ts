@@ -1872,6 +1872,40 @@ describe('--dump', () => {
     ).rejects.toThrow('--dump stats.tsv cannot be read (ENOENT)');
     expect(a.requests).toEqual([]);
   });
+
+  // Golden made from another dump would have its rows judged as the services'
+  // differences. Seen failing (the periodic review of 25 Dec 2026): the run
+  // with one n changed in golden went ahead and reported the case as differing.
+  it('refuses golden that does not hold the dump’s rows, before anything is sent', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([storedOnly()]);
+    const { rows } = await run(a, b, dir);
+    const all = [...rows, ...importableOf(rows)];
+    const dump = dumpDir(all);
+    const goldenOf = (from: string[][]) => {
+      const file = path.join(scratch, `golden-held-${++dumps}.tsv`);
+      writeFileSync(file, goldenTsv(golden(readRows(rowsTsv(from)))));
+      return file;
+    };
+    const gated = { dump, routes: routesFile() };
+    // The same rows: judged as ever.
+    const same = await run(a, b, dir, { ...gated, golden: goldenOf(all) });
+    expect(same.report.cases.map((c) => c.error ?? c.verdict)).not.toContain('error');
+    const before = a.requests.length;
+    const [first = [], ...rest] = all;
+    const changed = [first.map((cell, i) => (i === 3 ? String(Number(cell) + 1) : cell)), ...rest];
+    await expect(run(a, b, dir, { ...gated, golden: goldenOf(changed) })).rejects.toThrow(
+      'golden and the dump differ on case demo (2 rows): golden was not made from this dump'
+    );
+    await expect(run(a, b, dir, { ...gated, golden: goldenOf(rest) })).rejects.toThrow(
+      'golden and the dump differ on case demo (1 rows)'
+    );
+    // Golden without its inputs cannot be held to the dump.
+    await expect(run(a, b, dir, { ...gated, golden: demoGolden() })).rejects.toThrow(
+      'golden has no n, p_hex and k to hold to the dump'
+    );
+    expect(a.requests).toHaveLength(before);
+  });
 });
 
 describe('the report', () => {
@@ -2052,6 +2086,23 @@ describe('the command line', () => {
     await expect(replay({ ...gated, corpus: interacting })).rejects.toThrow(
       '--golden needs --dump for a case with interactors on (with-interactors)'
     );
+    expect(a.requests).toHaveLength(before);
+    // On the command line it is misuse, exit 3, as the contract says, not an error (2).
+    // Seen failing (the periodic review of 25 Dec 2026): exit 2.
+    const misuse = cli([
+      '--a',
+      a.origin,
+      '--b',
+      b.origin,
+      '--corpus',
+      interacting,
+      '--golden',
+      demoGolden(),
+      '--routes',
+      routesFile(),
+    ]);
+    expect(misuse.stderr).toContain('--golden needs --dump for a case with interactors on');
+    expect(misuse.status).toBe(3);
     expect(a.requests).toHaveLength(before);
   });
 

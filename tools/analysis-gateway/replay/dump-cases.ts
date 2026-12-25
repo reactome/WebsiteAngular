@@ -25,12 +25,12 @@ import { isEntry } from '../../../scripts/is-entry.mjs';
 import { repeated } from './cli.ts';
 import { fileInside } from './inside.ts';
 import {
+  bodyFileOf,
   type Case,
-  EXAMPLES,
+  interactorsOn,
   isStoredResult,
   readCorpus,
   shapeOf,
-  springBoolean,
 } from './replay.ts';
 
 /** One analysis, as cases.tsv's row holds it, its input's text beside it. */
@@ -43,11 +43,17 @@ export interface DumpCase {
   input: string;
 }
 
-/** A file of the corpus's inputs, or of the site's examples (`examples/<name>`), as the replay reads it. */
-function inputFile(corpus: string, name: string): string {
-  const example = /^examples\/(.+)$/.exec(name)?.[1];
-  const file = fileInside(example ? EXAMPLES : path.join(corpus, 'inputs'), example ?? name);
+/** A case's bodyFile, as the replay reads it (bodyFileOf). */
+function bodyText(corpus: string, name: string): string {
+  const file = bodyFileOf(corpus, name);
   if (!file) throw new Error(`${name} is not a file of the corpus inputs`);
+  return readFileSync(file, 'latin1');
+}
+
+/** A corpus input the fixture server serves (`{fixture}/inputs/<name>`): of inputs/ alone, as it serves them. */
+function servedText(corpus: string, name: string): string {
+  const file = fileInside(path.join(corpus, 'inputs'), name);
+  if (!file) throw new Error(`${name} is not a file the fixture server serves`);
   return readFileSync(file, 'latin1');
 }
 
@@ -75,16 +81,16 @@ export function dumpCaseOf(kase: Case, corpus: string): DumpCase | undefined {
   if (!operation) throw new Error(`case ${kase.id}: ${url.pathname} is not an analysis`);
   const [, how, toHuman, identifier, identifierToHuman] = operation;
   const projection = toHuman !== undefined || identifierToHuman !== undefined;
-  const interactors = springBoolean(url.searchParams.get('interactors') ?? undefined) ?? false;
+  const interactors = interactorsOn(at);
   let input: string;
   if (identifier !== undefined) input = decodeURIComponent(identifier);
   else {
-    const sent = bodyFile === undefined ? body : inputFile(corpus, bodyFile);
+    const sent = bodyFile === undefined ? body : bodyText(corpus, bodyFile);
     if (sent === undefined) throw new Error(`case ${kase.id}: no body`);
     if (how === 'url') {
       const name = /^\{fixture\}\/inputs\/(.+)$/.exec(sent.trim())?.[1];
       if (name === undefined) throw new Error(`case ${kase.id}: the URL is not a fixture input`);
-      input = inputFile(corpus, name);
+      input = servedText(corpus, name);
     } else if (how === 'form')
       // The one file a form wraps, whole (corpus.spec.ts holds that).
       input = sent.slice(sent.indexOf('\r\n\r\n') + 4, sent.lastIndexOf('\r\n--'));

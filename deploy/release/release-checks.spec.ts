@@ -430,6 +430,11 @@ describe('release-checks.sh analysis-replay (spec 040 T009)', () => {
     expect(script).toContain(
       'node "$replay/replay.ts" --a "$empty_a" --b "$empty_b" --only url-allowlist-empty \\\n  --fixture "$fixture"'
     );
+    // Each run bounds a request at the 60 s the step's outer timeout counts
+    // with, given, never the replay's default taken on trust. Seen failing (the
+    // periodic review of 25 Dec 2026): neither run gave --timeout.
+    expect(script.match(/ --timeout 60000 /g)).toHaveLength(2);
+    expect(readFileSync(SCRIPT, 'utf8')).toContain('limit=$(((requests * 2 + 2) * 60 + 300))');
     // The dump and the tree read-only, at their own paths.
     expect(args).toContain(`${join(dumps, '99')}:${join(dumps, '99')}:ro`);
     const step = readFileSync(join(work, 'analysis-replay/step.md'), 'utf8');
