@@ -36,6 +36,9 @@
 // column), an error; a case run with interactors ending the run with rows.tsv
 // refused (k above n), seen so on a mutant writing its rows; the expect values
 // judged with --expect information.
+// T008: --except, seen failing before it existed: the cases it names still sent
+// (three verdicts for one), and the command line refusing the flag (usage);
+// then a case of a family the run does not pick refused ("no case out").
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -2031,5 +2034,54 @@ describe('the command line', () => {
     ]);
     expect(result.stderr).toContain('no case x, y in the corpus');
     expect(result.status).toBe(2);
+  });
+
+  it('leaves out each case --except names, given more than once, and the report lists them (T008)', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([
+      demoCase({ followUps: [] }),
+      demoCase({ id: 'left', followUps: [] }),
+      demoCase({ id: 'out', family: 'token', followUps: [] }),
+    ]);
+    const { report } = await run(a, b, dir, { except: ['left', 'out'] });
+    expect(verdicts(report.cases)).toEqual(['demo pass']);
+    expect(a.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    expect(report.run.except).toEqual(['left', 'out']);
+    expect(reportMarkdown(report)).toContain('- Left out (--except): left, out');
+    expect(report.exit).toBe(0);
+    // A case of a family the run does not pick may be named: one list for a
+    // run made family by family.
+    const picked = await run(a, b, dir, { families: ['identifiers'], except: ['out'] });
+    expect(verdicts(picked.report.cases)).toEqual(['demo pass', 'left pass']);
+    // Nothing left out: the report says so.
+    expect(reportMarkdown((await run(a, b, dir)).report)).toContain('- Left out (--except): none');
+    // On the command line, more than once.
+    const { status, stdout } = await cliAsync([
+      '--a',
+      a.origin,
+      '--b',
+      b.origin,
+      '--corpus',
+      dir,
+      '--except',
+      'left',
+      '--except',
+      'out',
+    ]);
+    expect(stdout).toContain('- Left out (--except): left, out');
+    expect(stdout).toContain('- identifiers/demo: pass');
+    expect(stdout).not.toContain('/left:');
+    expect(status).toBe(0);
+  });
+
+  it('exits 2 when --except names a case the corpus lacks, or one --only names too (T008)', () => {
+    const dir = corpus([demoCase({ followUps: [] })]);
+    const base = ['--a', 'http://127.0.0.1:9', '--b', 'http://127.0.0.1:9', '--corpus', dir];
+    const lacking = cli([...base, '--except', 'x', '--except', 'y']);
+    expect(lacking.stderr).toContain('no case x, y in the corpus');
+    expect(lacking.status).toBe(2);
+    const both = cli([...base, '--only', 'demo', '--except', 'demo']);
+    expect(both.stderr).toContain('--only and --except both name demo');
+    expect(both.status).toBe(2);
   });
 });

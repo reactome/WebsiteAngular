@@ -7,7 +7,7 @@ own modules only.
 
 ```text
 node tools/analysis-gateway/replay/replay.ts \
-  --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
+  --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--except CASE]... \
   [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] \
   [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]
 ```
@@ -15,6 +15,12 @@ node tools/analysis-gateway/replay/replay.ts \
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
   each compared with golden as well as with each other. `--golden` needs `--routes`
   (usage without it): a gated run judges `llp` too, never passes with it not judged.
+- `--except CASE` (repeatable) leaves that case out of the run, after `--only` and
+  `--family` have picked theirs: T008's runs of today's Java leave out the cases whose
+  `expect` is a fixed rule (research R4, FR-024, FR-025), and T009's release step leaves
+  out `url-allowlist-empty`, run alone with the allowlist empty. The report names every
+  case left out ("Left out (--except)"). A name that is no corpus case, or one `--only`
+  gives too, is an error (exit 2).
 - Each submission goes to both sides. Each side's follow-ups use its own token. Sides
   run one after the other, never interleaved, so that one side's load does not touch the
   other's timings.
