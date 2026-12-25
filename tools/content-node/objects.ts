@@ -6,14 +6,8 @@
  */
 import type { Request } from './endpoint.ts';
 import type { GraphNode, Properties } from './graph.ts';
-import {
-  asciiDigits,
-  databaseObjectSet,
-  javaNumeric,
-  javaSplit,
-  javaTrim,
-  present,
-} from './java-text.ts';
+import { asciiDigits, javaNumeric, javaSplit, javaTrim } from '../java-compat/java-strings.ts';
+import { databaseObjectSet, present } from './java-text.ts';
 import { notFound, unexpected } from './answers.ts';
 import { read } from './graph.ts';
 import type { DomainEntity } from './domain.ts';

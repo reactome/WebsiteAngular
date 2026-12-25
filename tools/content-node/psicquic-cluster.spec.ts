@@ -8,7 +8,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import type { JavaHashMap } from './java-hashmap.ts';
+import type { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { type Cluster, clusterInteractions, firstShared, pairOf } from './psicquic-cluster.ts';
 import { readMitab } from './psicquic-mitab.ts';
 

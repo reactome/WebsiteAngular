@@ -17,10 +17,10 @@ import {
   type ParsedUpload,
   UploadRefusal,
   duplicateChecks,
-  messageFormat,
   parseUpload,
 } from './custom-interactors-parse.ts';
-import { jdk11DoubleText } from './java-double.ts';
+import { messageFormat } from '../java-compat/java-strings.ts';
+import { jdk11DoubleText } from '../java-compat/java-double.ts';
 import type { Ontology } from './psicquic-score.ts';
 
 const CORPUS = new URL('fixtures/custom-interactors/', import.meta.url);

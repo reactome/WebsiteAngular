@@ -21,7 +21,7 @@
  *   HashMap order** of the parents, as Java's map is filled.
  */
 import { readFileSync } from 'node:fs';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 
 const f = Math.fround;
 

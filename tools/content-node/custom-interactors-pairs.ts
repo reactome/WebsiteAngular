@@ -16,7 +16,7 @@
  * and reversed.
  */
 import type { StoredPairs } from './custom-interactors-store.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { javaUpperCase } from './java-upper-case.ts';
 import { type AnswerInteraction, detailsJson } from './psicquic-answer.ts';
 

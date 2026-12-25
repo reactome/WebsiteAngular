@@ -24,7 +24,7 @@
  *   left out; Mentha's and InnateDB's are `id#db`, in their database list's
  *   order, empty ones kept.
  */
-import type { JavaHashMap } from './java-hashmap.ts';
+import type { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { javaUpperCase } from './java-upper-case.ts';
 import type { Cluster } from './psicquic-cluster.ts';
 import type { Confidence } from './psicquic-mitab.ts';

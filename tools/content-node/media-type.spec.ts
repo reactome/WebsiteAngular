@@ -13,7 +13,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { consumesProblem, encodeText, mediaType, plainText, unreadableCharset } from './body.ts';
 import type { MediaType } from './body.ts';
-import { javaParseDouble } from './java-text.ts';
+import { javaParseDouble } from '../java-compat/java-strings.ts';
 import {
   negotiate,
   resourceAnswer,

@@ -13,7 +13,7 @@
  * the behaviour of OpenJDK 11's `jdk.internal.math.FloatingDecimal`; no
  * OpenJDK source text is copied.
  */
-import { floatingDecimalDigits, layOut } from './java-double.ts';
+import { floatingDecimalDigits, layOut } from '../java-compat/java-double.ts';
 
 /** Bits of a float's significand below its leading one. */
 const FRACTION_BITS = 23;

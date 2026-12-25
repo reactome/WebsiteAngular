@@ -4,7 +4,7 @@
  * person-endpoints.ts. Shared, so that the person family and the ORCID
  * router both read them without one family importing another.
  */
-import { asciiDigits, javaNumeric } from './java-text.ts';
+import { asciiDigits, javaNumeric } from '../java-compat/java-strings.ts';
 import { read } from './graph.ts';
 import { findByIdParameters, findByIdQuery, mapResult, rootLabelsQuery } from './domain.ts';
 import type { MappedRow } from './domain.ts';

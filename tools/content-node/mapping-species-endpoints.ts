@@ -7,7 +7,7 @@
  */
 import type { Endpoint, Request } from './endpoint.ts';
 import type { GraphNode } from './graph.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { inDepthId, longPastRange, speciesFilter, speciesTaxId } from './objects.ts';
 import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
@@ -33,7 +33,7 @@ import {
 import type { Props } from './objects.ts';
 import type { Failure, Written } from './answers.ts';
 import { orthologyIds, plainText, plainTextProblem, unreadableCharset } from './body.ts';
-import { javaSplit, javaTrim } from './java-text.ts';
+import { javaSplit, javaTrim } from '../java-compat/java-strings.ts';
 import { referenceEntityJson } from './reference-entities.ts';
 import { JsonMap, mapNodes, writeDomain } from './domain.ts';
 

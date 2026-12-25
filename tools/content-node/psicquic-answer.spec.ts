@@ -7,7 +7,7 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { plainIds } from './body.ts';
 import { countOf, detailsJson, detailsOf, postOrder, summaryJson } from './psicquic-answer.ts';
 import { clientFor } from './psicquic-clients.ts';

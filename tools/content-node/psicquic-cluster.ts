@@ -31,7 +31,7 @@
  * there (the review of 17 Dec 2026: one line of 6,000 publications took
  * 0.45 s, a scan for each against all before it), in the order Java gives.
  */
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import type { Confidence, MitabInteraction, Xref } from './psicquic-mitab.ts';
 
 /** A pair's key: the method and the type, either absent. */

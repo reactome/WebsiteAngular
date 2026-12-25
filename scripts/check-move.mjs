@@ -23,26 +23,47 @@
  *
  *   node scripts/check-move.mjs [base]        # base defaults to origin/main
  *
+ * The modules read are the content service's and those of the shared module
+ * beside it, tools/java-compat (spec 040 T025), so a move between the two is
+ * read as one. A content-service module is named as before (`answers.ts`), a
+ * java-compat one from the content service's directory
+ * (`../java-compat/java-strings.ts`).
+ *
  * Not compared: a statement that stayed where it was (an edit there is
  * reviewed as an edit) and import statements themselves (a moved module
  * imports what it needs; what each imported name resolves to is checked).
  */
 import { execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 
 const DIR = 'tools/content-node';
+/** The directories read, each as named from DIR: '' for DIR itself. */
+const SHARED_DIRS = ['', '../java-compat/'];
 const base = process.argv[2] ?? 'origin/main';
 
 execFileSync('git', ['rev-parse', '--verify', '--quiet', `${base}^{commit}`]);
 const isModule = (name) => name.endsWith('.ts') && !/\.(spec|d)\.ts$/.test(name);
-const atBase = execFileSync('git', ['ls-tree', '--name-only', `${base}:${DIR}`], {
-  encoding: 'utf8',
-})
-  .split('\n')
-  .filter(isModule);
-const now = readdirSync(DIR).filter(isModule);
+/** Where a module named from DIR is in the repository. */
+const inRepository = (file) => path.posix.normalize(path.posix.join(DIR, file));
+const atBase = SHARED_DIRS.flatMap((dir) =>
+  // A directory the base has not got lists nothing.
+  execFileSync('git', ['ls-tree', '--name-only', base, '--', `${inRepository(dir)}/`], {
+    encoding: 'utf8',
+  })
+    .split('\n')
+    .map((file) => path.posix.basename(file))
+    .filter(isModule)
+    .map((file) => `${dir}${file}`)
+);
+const now = SHARED_DIRS.flatMap((dir) =>
+  existsSync(inRepository(dir))
+    ? readdirSync(inRepository(dir))
+        .filter(isModule)
+        .map((file) => `${dir}${file}`)
+    : []
+);
 
 /**
  * A node as a move may not change it: its tokens, literals exactly, the
@@ -192,7 +213,7 @@ function pieces(file, text) {
   let unnamed = 0;
   for (const statement of sf.statements) {
     if (ts.isImportDeclaration(statement)) {
-      const from = specifier(statement.moduleSpecifier.text);
+      const from = specifier(statement.moduleSpecifier.text, file);
       const clause = statement.importClause;
       if (!clause) effects.push(from);
       if (clause?.name) imports.set(clause.name.text, [from, 'default']);
@@ -205,7 +226,7 @@ function pieces(file, text) {
     }
     if (ts.isExportDeclaration(statement)) {
       if (statement.moduleSpecifier) {
-        const from = specifier(statement.moduleSpecifier.text);
+        const from = specifier(statement.moduleSpecifier.text, file);
         const clause = statement.exportClause;
         if (!clause) stars.push(from);
         else if (ts.isNamedExports(clause))
@@ -350,12 +371,15 @@ function bindingOf(modules, file, name) {
 }
 
 /**
- * An import specifier as one string: a module of this service by its name
- * (`local:answers`), anything else as written (`neo4j-driver`, `node:fs`,
- * `../render/params.ts`).
+ * An import specifier in `file` as one string: a module of this service or
+ * of java-compat by its name from DIR (`local:answers`,
+ * `local:../java-compat/java-strings`), anything else as written
+ * (`neo4j-driver`, `node:fs`, `../render/params.ts`).
  */
-function specifier(text) {
-  const local = /^\.\/([\w-]+)(?:\.(?:ts|mjs|js))?$/.exec(text);
+function specifier(text, file) {
+  if (!text.startsWith('./') && !text.startsWith('../')) return text;
+  const resolved = path.posix.normalize(path.posix.join(path.posix.dirname(file), text));
+  const local = /^((?:\.\.\/java-compat\/)?[\w-]+)(?:\.(?:ts|mjs|js))?$/.exec(resolved);
   return local ? `local:${local[1]}` : text;
 }
 
@@ -385,11 +409,11 @@ function identity(modules, spec, name, seen = new Set()) {
 
 const read = (file, fromBase) =>
   fromBase
-    ? execFileSync('git', ['show', `${base}:${DIR}/${file}`], {
+    ? execFileSync('git', ['show', `${base}:${inRepository(file)}`], {
         encoding: 'utf8',
         maxBuffer: 1 << 26,
       })
-    : readFileSync(path.join(DIR, file), 'utf8');
+    : readFileSync(inRepository(file), 'utf8');
 
 const before = new Map(atBase.map((file) => [file, pieces(file, read(file, true))]));
 const after = new Map(now.map((file) => [file, pieces(file, read(file, false))]));

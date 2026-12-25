@@ -20,6 +20,15 @@ const COPIED: Record<string, string> = {
 };
 
 /**
+ * The shared modules outside this directory whose values any module may
+ * import, because the image copies each directory in at the same place
+ * (checked below): java-compat, Java's text and number helpers, which the
+ * analysis service shares (spec 040 T025). Its own rules are its own
+ * boundaries spec's.
+ */
+const COPIED_DIRECTORIES = ['tools/java-compat'];
+
+/**
  * The shared modules and what each may import besides the leaves
  * (contracts/boundaries.md): each only those beneath it, as the table names
  * them.
@@ -182,8 +191,9 @@ function specHooks(modules: Record<string, string>): string[] {
 /**
  * Every reach outside this directory that survives when Node strips the
  * types, as "module imports target" or "module reads target". The service's
- * image holds only this directory (and tools/package.json), so such a reach
- * passes every check here and fails there (spec 016, research R1).
+ * image holds only this directory (and tools/package.json, and the shared
+ * modules of COPIED_DIRECTORIES), so such a reach passes every check here and
+ * fails there (spec 016, research R1).
  *
  * Read: imports and re-exports that are not `import type` or `export type`
  * (`import { type X }` leaves `import {}` behind, which loads the module),
@@ -211,7 +221,9 @@ function valueEscapes(modules: Record<string, string>): string[] {
     const resolved = path.posix.normalize(
       path.posix.join('tools', 'content-node', path.posix.dirname(name), target)
     );
-    return resolved === 'tools/content-node' || resolved.startsWith('tools/content-node/')
+    return ['tools/content-node', ...COPIED_DIRECTORIES].some(
+      (directory) => resolved === directory || resolved.startsWith(`${directory}/`)
+    )
       ? null
       : target;
   };
@@ -422,7 +434,7 @@ describe('the content service boundaries', () => {
     ).toEqual([]);
   });
 
-  it('reach outside this directory only for types, which Node erases, or for a file the image copies', () => {
+  it('reach outside this directory only for types, which Node erases, or for a file or shared module the image copies', () => {
     expect(
       valueEscapes(real).filter(
         (escape) =>
@@ -431,7 +443,7 @@ describe('the content service boundaries', () => {
     ).toEqual([]);
   });
 
-  it('copy into the image every file outside this directory a module reads', () => {
+  it('copy into the image every file and shared module outside this directory a module reads', () => {
     const dockerfile = readFileSync(
       path.join(import.meta.dirname, '../../deploy/content-node/Dockerfile'),
       'utf8'
@@ -441,6 +453,8 @@ describe('the content service boundaries', () => {
       const inRepository = path.posix.normalize(path.posix.join('tools/content-node', file));
       expect(dockerfile, inRepository).toContain(`COPY ${inRepository} ./${inRepository}`);
     }
+    for (const directory of COPIED_DIRECTORIES)
+      expect(dockerfile, directory).toContain(`COPY ${directory}/ ./${directory}/`);
   });
 
   it('refuse a value import or a read from outside this directory, in any form', () => {
@@ -452,6 +466,7 @@ describe('the content service boundaries', () => {
           "import '../../projects/contract/search.ts';",
           "export { Facet } from '../../projects/contract/search.ts';",
           "const m = await import('../java-parity/parity.ts');",
+          "import { x } from '../java-compat-other/x.ts';",
           "import x = require('../render/render.ts');",
           'const t = await import(`../java-parity/parity.ts`);',
           'const c = await import(where);',
@@ -469,6 +484,7 @@ describe('the content service boundaries', () => {
       'search-core imports ../../projects/contract/search.ts',
       'search-core imports ../../projects/contract/search.ts',
       'search-core imports ../java-parity/parity.ts',
+      'search-core imports ../java-compat-other/x.ts',
       'search-core imports ../render/render.ts',
       'search-core imports ../java-parity/parity.ts',
       'search-core imports a path not written out',
@@ -490,6 +506,7 @@ describe('the content service boundaries', () => {
           "type T = import('../../projects/contract/search.ts').Facet;",
           "import { read } from './graph.ts';",
           "import { read as r } from '../content-node/graph.ts';",
+          "import { javaTrim } from '../java-compat/java-strings.ts';",
           "import express from 'express';",
           "const snapshot = readFileSync(new URL('./domain-snapshot.json', import.meta.url));",
           'const render = new URL(`${RENDER_SERVICE}/render/x.png`);',

@@ -9,7 +9,7 @@ import { masterTree, treeWithIntermediateNodes } from './go-tree.ts';
 import type { CellularComponent } from './go-tree.ts';
 import { prepare } from './inputs.ts';
 import type { Inputs } from './inputs.ts';
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import {
   AttachmentGlyph,
   CompartmentGlyph,

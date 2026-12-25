@@ -4,7 +4,7 @@
  * Spring's error envelope and its 404s, the 500s and 503s a failure becomes,
  * and the cache a built answer is kept in. Moved unchanged from service.ts.
  */
-import { javaDouble } from './domain.ts';
+import { javaDouble } from '../java-compat/java-double.ts';
 import type { Answer, Handler, Request } from './endpoint.ts';
 import { errorPage } from './spring.ts';
 

@@ -4,7 +4,7 @@
  * multipart.spec.ts to hold against Java's.
  */
 import { createHash } from 'node:crypto';
-import { javaUtf8 } from './java-text.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { multipartFailureMessage, originalFilename, readForm } from './multipart.ts';
 
 /** What the probe prints for one request (MultipartProbe's batch mode). */
