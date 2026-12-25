@@ -54,7 +54,7 @@
  *
  * Usage:
  *   node tools/analysis-gateway/replay/replay.ts --a URL --b URL [--corpus DIR]
- *     [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10]
+ *     [--only CASE]... [--family NAME]... [--except CASE]... [--golden FILE] [--tolerance 1e-10]
  *     [--routes FILE] [--dump DIR] [--llp gate|information] [--expect gate|information]
  *     [--fixture URL] [--out DIR] [--redact] [--timeout MS]
  * Exit: an error exits 2 whatever else; otherwise any difference exits 1;
@@ -269,24 +269,47 @@ export function readCase(text: string, family: string, id: string): Case {
   };
 }
 
-/** The corpus's cases, by family then id, those `only` and `families` name (all when empty). */
-export function readCorpus(dir: string, only: string[] = [], families: string[] = []): Case[] {
+/**
+ * The corpus's cases, by family then id, those `only` and `families` name (all
+ * when empty), but for those `except` names (T008: the fixed rules' cases, left
+ * out of a run of today's Java), which may name a case of any family. A name
+ * that is no case (for `only`, none of the families picked), or that both
+ * `only` and `except` give, is refused.
+ */
+export function readCorpus(
+  dir: string,
+  only: string[] = [],
+  families: string[] = [],
+  except: string[] = []
+): Case[] {
+  const both = only.filter((id) => except.includes(id));
+  if (both.length) throw new Error(`--only and --except both name ${both.join(', ')}`);
   const cases: Case[] = [];
+  // The ids of the families picked, and of the whole corpus: --except may name
+  // a case of any family, so one list serves a run made family by family.
+  const picked: string[] = [];
+  const all: string[] = [];
   for (const family of FAMILIES) {
-    if (families.length && !families.includes(family)) continue;
     let files: string[];
     try {
       files = readdirSync(path.join(dir, 'cases', family));
     } catch {
       continue;
     }
+    const pick = !families.length || families.includes(family);
     for (const file of files.filter((f) => f.endsWith('.json')).sort()) {
       const id = file.slice(0, -'.json'.length);
-      if (only.length && !only.includes(id)) continue;
+      all.push(id);
+      if (!pick) continue;
+      picked.push(id);
+      if ((only.length && !only.includes(id)) || except.includes(id)) continue;
       cases.push(readCase(readFileSync(path.join(dir, 'cases', family, file), 'utf8'), family, id));
     }
   }
-  const missing = only.filter((id) => !cases.some((c) => c.id === id));
+  const missing = [
+    ...only.filter((id) => !picked.includes(id)),
+    ...except.filter((id) => !all.includes(id)),
+  ];
   if (missing.length) throw new Error(`no case ${missing.join(', ')} in the corpus`);
   return cases;
 }
@@ -1139,6 +1162,8 @@ export interface Report {
     tolerance: number;
     routes: string | undefined;
     dump: string | undefined;
+    /** The cases --except left out. */
+    except: string[];
   };
   /** What failed outside any case: rows.tsv refused, the report not written. */
   errors: string[];
@@ -1341,11 +1366,13 @@ function judge(
     right = fromAnswer(() => statisticsOf(y));
     judged.ordered = strictOrder(x, y);
     judged.information.unshift(`strict order: ${judged.ordered ? 'identical' : 'differs'}`);
-    if (by.routes)
+    if (by.routes) {
+      const filtered = /\/filter\/species\//.test(request.path);
       judged.llp = [
-        ...found(llpRule(x, by.routes), exchange, 'A'),
-        ...found(llpRule(y, by.routes), exchange, 'B'),
+        ...found(llpRule(x, by.routes, filtered), exchange, 'A'),
+        ...found(llpRule(y, by.routes, filtered), exchange, 'B'),
       ];
+    }
   } else if (kind === 'csv') {
     const resource = /\/pathways\/([^/]+)\//.exec(request.path)?.[1] ?? 'TOTAL';
     const [x, y] = [a.body.toString('utf8'), b.body.toString('utf8')];
@@ -1402,6 +1429,8 @@ export interface ReplayOptions {
   corpus: string;
   only?: string[];
   families?: string[];
+  /** Cases left out of the run, by id (T008), listed in the report. */
+  except?: string[];
   golden?: string;
   tolerance?: number;
   routes?: string;
@@ -1493,7 +1522,20 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
     throw new Failure('--expect information is for two unfixed Javas, never a run with --golden');
   const timeout = options.timeout ?? 60_000;
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
-  const cases = readCorpus(options.corpus, options.only, options.families);
+  const except = options.except ?? [];
+  const cases = readCorpus(options.corpus, options.only, options.families, except);
+  // With interactors on, result.json leaves out the pathways found through an
+  // interactor alone; only the dump says which (research R3), so without it
+  // golden would report each as a row missing from the answer (T008).
+  const interacting = cases.find(
+    (kase) =>
+      springBoolean(
+        new URL(kase.submit.path, 'http://case.invalid').searchParams.get('interactors') ??
+          undefined
+      ) === true
+  );
+  if (options.golden !== undefined && options.dump === undefined && interacting)
+    throw new Failure(`--golden needs --dump for a case with interactors on (${interacting.id})`);
   const goldenText =
     options.golden === undefined ? undefined : flagFile('--golden', options.golden);
   // Golden read whole before anything is sent: a malformed file is an error, never a pass.
@@ -1539,6 +1581,7 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
       tolerance,
       routes: options.routes === undefined ? undefined : path.basename(options.routes),
       dump: options.dump === undefined ? undefined : path.basename(options.dump),
+      except,
     },
     errors: [],
     cases: [],
@@ -1733,6 +1776,7 @@ export function reportMarkdown(report: Report): string {
     `- llp: ${llpLine}`,
     `- rows.tsv: ${report.rows.count} rows${rowsDump(report)}${report.rows.underived.length ? `; not derived, no found mapping download: ${report.rows.underived.join(', ')}` : ''}`,
     `- Expect: ${expectLine}`,
+    `- Left out (--except): ${run.except.length ? run.except.join(', ') : 'none'}`,
     ...report.errors.map((error) => `- Error: ${error}`),
     `- Exit: ${report.exit}`,
     '',
@@ -1804,7 +1848,7 @@ export function redacted(text: string, tokens: readonly string[]): string {
 if (isEntry(import.meta.url)) {
   const usage: () => never = () => {
     console.error(
-      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
+      'usage: replay.ts --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--except CASE]... [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]'
     );
     process.exit(3);
   };
@@ -1818,6 +1862,7 @@ if (isEntry(import.meta.url)) {
         corpus: { type: 'string', default: path.join(import.meta.dirname, 'corpus') },
         only: { type: 'string', multiple: true, default: [] },
         family: { type: 'string', multiple: true, default: [] },
+        except: { type: 'string', multiple: true, default: [] },
         golden: { type: 'string' },
         tolerance: { type: 'string', default: String(GOLDEN_TOLERANCE) },
         routes: { type: 'string' },
@@ -1833,7 +1878,7 @@ if (isEntry(import.meta.url)) {
   } catch {
     usage();
   }
-  if (repeated(parsed.tokens, ['only', 'family'])) usage();
+  if (repeated(parsed.tokens, ['only', 'family', 'except'])) usage();
   const { values } = parsed;
   const base = (text: string | undefined) => {
     try {
@@ -1865,6 +1910,7 @@ if (isEntry(import.meta.url)) {
       corpus: values.corpus,
       only: values.only,
       families: values.family,
+      except: values.except,
       tolerance,
       timeout,
       llp,

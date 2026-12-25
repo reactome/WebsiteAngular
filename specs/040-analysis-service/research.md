@@ -238,6 +238,24 @@ working files are not in this repository. Host names and paths are left out on p
 | Entity rows                 | `EntityNode` getters copy a set on every call; the UniProt pattern is compiled per lookup                                                                    | With the arrays: 228 → 115 ms alone, 593 → 360 ms at 8 at once (the pattern about 6 ms of it); throughput at 8 about 16 times the full path's |
 | Result reuse                | `AnalysisHelper.analyse` gives back the token of an identical input (an MD5 of the input text, with projection and interactors); species comparison likewise | A repeated benchmark input measures a file read, not an analysis                                                                              |
 
+**#1492 over the whole corpus** (T008, 25 Dec 2026): today's Java (T005a's image, and
+beta's service alike) against `corpus/golden/99.tsv`, every case with statistics but the
+fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and list
+(per resource, `TOTAL`, `TOTAL-importable`), however many answers repeat it:
+
+- **FDRs:** 71,409 differ from golden by more than 1e-10, in all 40 cases; 65,468 below
+  golden (the integer division rounds `size / (i + 1)` down), 5,941 above. 1,267 cross
+  0.05: 1,060 significant in Java and not in golden, 207 the other way.
+  - Without interactors ((a), (b), and the tail's small p-values beneath them): 64,369
+    differ; 677 cross into significance
+    and 5 out of it.
+  - The six interactor cases, where (c) changes the p-values too: 585 cross.
+- **p-values:** 5,147 differ. Without interactors, 3,093, every one with golden below
+  4.9e-7 (the tail, Colt), none crossing. With interactors, (c): 306 cross 0.05, every one
+  not significant in Java and significant in golden.
+- **k and ratio:** equal to golden everywhere; `llp` against the rule on 4 pathways
+  (defect (d)).
+
 **Chosen.**
 
 - **Order of the analysis-core pull requests**, one open at a time:

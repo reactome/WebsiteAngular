@@ -17,6 +17,8 @@
 // - demo.golden.tsv: golden rows for those pathways (TOTAL), from the 80-digit
 //   arithmetic of the trials that research R3's golden.ts (T004) builds on.
 //
+// T008: an answer with no llp field (Java's species filter) judged by the llp
+// rule, seen failing as 51 differences before the rule skipped it.
 // T005b: Spring's error timestamp, and the order of pathways with no p-value
 // (a token read for a resource that is not one), each seen judged on #1529's
 // compare.ts.
@@ -595,6 +597,19 @@ describe('llpRule', () => {
     const hierarchy = routes();
     hierarchy.delete(pathwayAt(projection(), 0).stId);
     expect(llpRule(projection(), hierarchy)).toHaveLength(1);
+  });
+  it("judges no pathway an answer gives without llp, as Java's species filter does (T008)", () => {
+    // SpeciesFilteredResult's pathways are dbId, stId, disease and entities:
+    // no llp to judge. The sides still compare the fields each holds.
+    const answer = projection();
+    for (const pathway of answer.pathways) delete (pathway as { llp?: boolean }).llp;
+    expect(llpRule(answer, routes(), true)).toEqual([]);
+    // Any other answer without llp (a token or identifiers answer) is a difference.
+    expect(llpRule(answer, routes())).toHaveLength(answer.pathways.length);
+    // An llp that is there but not a flag still fails.
+    const odd = projection();
+    (pathwayAt(odd, 3) as { llp: unknown }).llp = null;
+    expect(llpRule(odd, routes(), true)).toHaveLength(1);
   });
 });
 

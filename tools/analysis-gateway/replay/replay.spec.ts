@@ -36,6 +36,9 @@
 // column), an error; a case run with interactors ending the run with rows.tsv
 // refused (k above n), seen so on a mutant writing its rows; the expect values
 // judged with --expect information.
+// T008: --except, seen failing before it existed: the cases it names still sent
+// (three verdicts for one), and the command line refusing the flag (usage);
+// then a case of a family the run does not pick refused ("no case out").
 import { spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, get, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -49,6 +52,7 @@ import { startFixtureServer, type FixtureServer } from './fixture-server.ts';
 import { golden, goldenTsv, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
 import {
   type CaseReport,
+  type Report,
   type CaseRequest,
   exitOf,
   hexDouble,
@@ -1031,6 +1035,28 @@ describe('llp', () => {
     expect(reportMarkdown(report)).toContain("- llp: NOT JUDGED (no --routes file: T007's dump)");
   });
 
+  // Seen failing with the skip on any answer without llp (a token answer
+  // without it passed), and with the species filter's path not recognised.
+  it("skips llp only in the species filter's answer: anywhere else a missing llp differs", async () => {
+    const tweak = (answer: Projection) => {
+      for (const pathway of answer.pathways) delete (pathway as { llp?: boolean }).llp;
+    };
+    const [a, b] = [await started({ side: 1, tweak }), await started({ side: 2, tweak })];
+    const filtered = corpus([
+      demoCase({ followUps: [{ path: '/AnalysisService/token/{token}/filter/species/48887' }] }),
+    ]);
+    // The stub drops llp from the submission's answer too: only the follow-up is looked at.
+    const at = (report: Report, path: string) =>
+      report.llp.differences.filter((d) => d.exchange === `GET ${path}`);
+    const filter = '/AnalysisService/token/{token}/filter/species/48887';
+    const quiet = await run(a, b, filtered, { routes: routesFile() });
+    expect(at(quiet.report, filter)).toEqual([]);
+    const full = await run(a, b, corpus([demoCase({ followUps: [{ path: FULL }] })]), {
+      routes: routesFile(),
+    });
+    expect(at(full.report, FULL).length).toBeGreaterThan(0);
+  });
+
   it('gates against the routes, or with --llp information is reported only', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const dir = corpus([demoCase({ followUps: [] })]);
@@ -2009,6 +2035,24 @@ describe('the command line', () => {
     await expect(
       replay({ a: a.origin, b: b.origin, corpus: corpus([]), golden: demoGolden() })
     ).rejects.toThrow('--golden needs --routes');
+    // A case with interactors on needs the dump beside golden; one without does not.
+    const interacting = corpus([
+      demoCase({
+        id: 'with-interactors',
+        submit: {
+          method: 'POST',
+          path: '/AnalysisService/identifiers/projection?interactors=TRUE',
+          bodyFile: 'demo.txt',
+        },
+        followUps: [],
+      }),
+    ]);
+    const gated = { a: a.origin, b: b.origin, golden: demoGolden(), routes: routesFile() };
+    const before = a.requests.length;
+    await expect(replay({ ...gated, corpus: interacting })).rejects.toThrow(
+      '--golden needs --dump for a case with interactors on (with-interactors)'
+    );
+    expect(a.requests).toHaveLength(before);
   });
 
   it('takes --only and --family more than once, and exits 2 on a case the corpus lacks', () => {
@@ -2031,5 +2075,65 @@ describe('the command line', () => {
     ]);
     expect(result.stderr).toContain('no case x, y in the corpus');
     expect(result.status).toBe(2);
+  });
+
+  it('leaves out each case --except names, given more than once, and the report lists them (T008)', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([
+      demoCase({ followUps: [] }),
+      demoCase({ id: 'left', followUps: [] }),
+      demoCase({ id: 'out', family: 'token', followUps: [] }),
+    ]);
+    const { report } = await run(a, b, dir, { except: ['left', 'out'] });
+    expect(verdicts(report.cases)).toEqual(['demo pass']);
+    expect(a.requests.filter((r) => r.method === 'POST')).toHaveLength(1);
+    expect(report.run.except).toEqual(['left', 'out']);
+    expect(reportMarkdown(report)).toContain('- Left out (--except): left, out');
+    expect(report.exit).toBe(0);
+    // A case of a family the run does not pick may be named: one list for a
+    // run made family by family.
+    const picked = await run(a, b, dir, { families: ['identifiers'], except: ['out'] });
+    expect(verdicts(picked.report.cases)).toEqual(['demo pass', 'left pass']);
+    // Nothing left out: the report says so.
+    expect(reportMarkdown((await run(a, b, dir)).report)).toContain('- Left out (--except): none');
+    // On the command line, more than once.
+    const { status, stdout } = await cliAsync([
+      '--a',
+      a.origin,
+      '--b',
+      b.origin,
+      '--corpus',
+      dir,
+      '--except',
+      'left',
+      '--except',
+      'out',
+    ]);
+    expect(stdout).toContain('- Left out (--except): left, out');
+    expect(stdout).toContain('- identifiers/demo: pass');
+    expect(stdout).not.toContain('/left:');
+    expect(status).toBe(0);
+  });
+
+  it('exits 2 when --except names a case the corpus lacks, or one --only names too (T008)', () => {
+    const dir = corpus([demoCase({ followUps: [] })]);
+    const base = ['--a', 'http://127.0.0.1:9', '--b', 'http://127.0.0.1:9', '--corpus', dir];
+    const lacking = cli([...base, '--except', 'x', '--except', 'y']);
+    expect(lacking.stderr).toContain('no case x, y in the corpus');
+    expect(lacking.status).toBe(2);
+    const both = cli([...base, '--only', 'demo', '--except', 'demo']);
+    expect(both.stderr).toContain('--only and --except both name demo');
+    expect(both.status).toBe(2);
+    // --only, unlike --except, names a case of the families picked.
+    const other = cli([
+      ...base.slice(0, 5),
+      corpus([demoCase({ followUps: [] }), demoCase({ id: 'elsewhere', family: 'token' })]),
+      '--family',
+      'identifiers',
+      '--only',
+      'elsewhere',
+    ]);
+    expect(other.stderr).toContain('no case elsewhere in the corpus');
+    expect(other.status).toBe(2);
   });
 });

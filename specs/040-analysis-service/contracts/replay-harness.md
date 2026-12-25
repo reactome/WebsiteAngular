@@ -7,7 +7,7 @@ own modules only.
 
 ```text
 node tools/analysis-gateway/replay/replay.ts \
-  --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... \
+  --a URL --b URL [--corpus DIR] [--only CASE]... [--family NAME]... [--except CASE]... \
   [--golden FILE] [--tolerance 1e-10] [--routes FILE] [--dump DIR] [--llp gate|information] \
   [--expect gate|information] [--fixture URL] [--out DIR] [--redact] [--timeout MS]
 ```
@@ -15,6 +15,12 @@ node tools/analysis-gateway/replay/replay.ts \
 - `--a` is the service under test and `--b` the other side. With `--golden`, A and B are
   each compared with golden as well as with each other. `--golden` needs `--routes`
   (usage without it): a gated run judges `llp` too, never passes with it not judged.
+- `--except CASE` (repeatable) leaves that case out of the run, after `--only` and
+  `--family` have picked theirs: T008's runs of today's Java leave out the cases whose
+  `expect` is a fixed rule (research R4, FR-024, FR-025), and T009's release step leaves
+  out `url-allowlist-empty`, run alone with the allowlist empty. The report names every
+  case left out ("Left out (--except)"). A name that is no corpus case, or one `--only`
+  gives too, is an error (exit 2).
 - Each submission goes to both sides. Each side's follow-ups use its own token. Sides
   run one after the other, never interleaved, so that one side's load does not touch the
   other's timings.
@@ -52,7 +58,9 @@ node tools/analysis-gateway/replay/replay.ts \
   and none of them in a download or the stored result's interactors). The report counts
   "derivable rows: N agree; M not derivable, by reason". Any other disagreement, or a
   case the dump does not hold, is an error. Without `--dump` the report says rows.tsv was
-  not checked and holds no `TOTAL-importable` row.
+  not checked and holds no `TOTAL-importable` row, and `--golden` with a picked case
+  whose submission has interactors on is usage: only the dump says which pathways
+  result.json leaves out.
 - Golden judges each answer's k and ratio for each pathway exactly against its row (`k`,
   `p_hex`), as well as its p-value and FDR by the tolerance: a token answer's `found` and
   `ratio`; a stored result's `entitiesAndInteractorsFound` and `interactorsRatio` with
@@ -87,7 +95,9 @@ node tools/analysis-gateway/replay/replay.ts \
 - `--routes` is each pathway's routes and their `llp` flags, as T007's `dump` gives
   them (its `routes.tsv`), which `llp` is judged against: a gate (a difference, exit 1),
   or with `--llp information` (usage without `--routes`) reported only, for T008's run of
-  today's Java against itself, whose `llp` R2 measured changing on two pathways. It is a
+  today's Java against itself, whose `llp` R2 measured changing on two pathways. A
+  pathway without `llp` is a difference, except in the species filter's answer
+  (`/filter/species/`, Java's SpeciesFilteredResult gives none), where it is not judged (T008). It is a
   TSV of columns `stId`, `route` (the stable ids from the top-level pathway down, joined
   by `/`, once per route) and `llp` (`true` or `false`), read from `analysis.bin`
   through analysis-core, never the Node service's own data file. Without it the report
