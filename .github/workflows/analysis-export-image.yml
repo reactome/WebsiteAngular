@@ -1,0 +1,64 @@
+name: Analysis exporter image
+
+# The analysis exporter (spec 040 T007): analysis-core and the -SNAPSHOT
+# libraries under it built from source at the Dockerfile's commits, and the
+# exporter's tests run in the build, dump's n counted by hand among them. It
+# reads only a release's analysis.bin, which this runner does not have; its
+# dump is checked on the server (the replay's --dump). CI's alone: preflight
+# builds no images.
+#
+# A workflow of its own, run only when what the image is built from changes,
+# not a job in Tests, as analysis-java-image.yml: its build downloads from a
+# repository that cuts downloads short, and publish-images.yml publishes a
+# commit's images only when its Tests run passes, so a failed download here
+# must never hold them back.
+on:
+  push:
+    branches:
+      - main
+      - 'v[0-9]+'
+    paths:
+      - deploy/analysis-export/**
+      - .github/workflows/analysis-export-image.yml
+  pull_request:
+    paths:
+      - deploy/analysis-export/**
+      - .github/workflows/analysis-export-image.yml
+  # GitHub's merge queue, which is off, as in tests.yml (it takes no paths).
+  merge_group:
+
+permissions:
+  contents: read
+
+# A pull request's new push makes its running build moot; every other run is a
+# group of its own.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('analysis-export-pr-{0}', github.event.pull_request.number) || format('analysis-export-run-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  analysis-export:
+    name: Analysis exporter image
+    runs-on: ubuntu-latest
+    # A cold build downloads the libraries' dependencies from repositories that
+    # can be slow: 11 to 26 minutes on 24 Dec, past 40 three times on 25 Dec.
+    # Every layer is kept in GitHub's cache (cache-to, mode=max), so once a build
+    # passes, a later one downloads only what its changed commits need.
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build the image, its tests run
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: deploy/analysis-export/Dockerfile
+          tags: analysis-export
+          load: true
+          cache-from: type=gha,scope=analysis-export
+          cache-to: type=gha,scope=analysis-export,mode=max
+      - name: It starts with no network, and asks for its data
+        run: |
+          status=0
+          docker run --rm --network none analysis-export || status=$?
+          test "$status" -eq 3

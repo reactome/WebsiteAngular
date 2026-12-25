@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- The analysis exporter (spec 040 T007, research R7): what analysis-core computes from a release's
+         analysis.bin, read through analysis-core's own classes. Its parent and analysis-core are the -SNAPSHOTs
+         the Dockerfile builds from source at deploy/java/PINS.md's commits, never resolved from a repository. -->
+    <parent>
+        <groupId>org.reactome.maven</groupId>
+        <artifactId>reactome-parent</artifactId>
+        <version>1.0.5-SNAPSHOT</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>org.reactome.server.tools</groupId>
+    <artifactId>analysis-export</artifactId>
+    <version>0.1.0</version>
+    <packaging>jar</packaging>
+
+    <dependencies>
+        <dependency>
+            <groupId>org.reactome.server.tools</groupId>
+            <artifactId>analysis-core</artifactId>
+            <version>3.6.0-SNAPSHOT</version>
+        </dependency>
+        <dependency>
+            <groupId>junit</groupId>
+            <artifactId>junit</artifactId>
+            <scope>test</scope>
+        </dependency>
+    </dependencies>
+</project>

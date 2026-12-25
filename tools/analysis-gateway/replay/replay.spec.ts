@@ -46,12 +46,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { humanPass } from '../human-pass.ts';
 import { decompressed, isObject, type Json, relative, statisticsOf } from './compare.ts';
 import { startFixtureServer, type FixtureServer } from './fixture-server.ts';
-import { golden, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
+import { golden, goldenTsv, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
 import {
   type CaseReport,
   type CaseRequest,
   exitOf,
   hexDouble,
+  interactorIdentifiers,
   mainIdentifiers,
   headerNamesOtherHost,
   namesOtherHost,
@@ -61,7 +62,9 @@ import {
   redacted,
   repeats,
   replay,
+  type Replay,
   type ReplayOptions,
+  readDump,
   reportMarkdown,
   rowsOf,
   rowsTsv,
@@ -386,15 +389,24 @@ const demoCase = (extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-/** Golden for the demo case: the stubs' own p-values and FDRs, so that only a mutation differs. */
-function demoGolden(): string {
+/**
+ * Golden for the demo case: the stubs' own p-values and FDRs, so that only a
+ * mutation differs. With `importable`, TOTAL's rows again as TOTAL-importable,
+ * each p-value through it: the stubs answer an importable-only token read as a
+ * full one.
+ */
+function demoGolden(importable?: (pValue: number) => number): string {
   const rows = new Map([
     ...statisticsOf(stored()),
     ...statisticsOf(JSON.parse(projectionText) as Json),
   ]);
-  const lines = [...rows].map(([key, { pValue, fdr }]) => {
+  const lines = [...rows].flatMap(([key, { pValue, fdr }]) => {
     const [stId, resource] = key.split(' ');
-    return ['demo', stId, resource, String(pValue), String(fdr)].join('\t');
+    const line = (as = resource, p = pValue) =>
+      ['demo', stId, as, String(p), String(fdr)].join('\t');
+    return importable && resource === 'TOTAL'
+      ? [line(), line('TOTAL-importable', importable(pValue))]
+      : [line()];
   });
   const file = path.join(scratch, `golden-${++corpora}.tsv`);
   writeFileSync(file, `${['case\tstId\tresource\tpValue\tfdr', ...lines].join('\n')}\n`);
@@ -911,19 +923,33 @@ describe('judges each follow-up for its own shape', () => {
     expect(report.exit).toBe(1);
   });
 
-  it("an importableOnly answer is not judged by golden until T007's dump, and the report says so", async () => {
+  // T007: until then the replay listed such an answer as not judged.
+  it("judges an importableOnly answer's TOTAL against golden's TOTAL-importable (T007)", async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const importable = `${FULL}?importableOnly=true`;
-    const { report } = await run(a, b, corpus([demoCase({ followUps: [{ path: importable }] })]), {
-      golden: demoGolden(),
-      routes: routesFile(),
-    });
-    expect(report.cases[0]?.differences).toEqual([]);
-    expect(report.cases[0]?.notJudged).toEqual([
-      `GET ${importable}: importableOnly: golden's TOTAL-importable waits for T007's dump`,
-    ]);
-    expect(reportMarkdown(report)).toContain('NOT JUDGED: 1 (under "Golden not judged")');
-    expect(report.exit).toBe(0);
+    const dir = corpus([demoCase({ followUps: [{ path: importable }] })]);
+    const judged = (golden: string) => run(a, b, dir, { golden, routes: routesFile() });
+    const same = await judged(demoGolden((p) => p));
+    expect(same.report.cases[0]?.differences).toEqual([]);
+    expect(same.report.cases[0]?.notJudged).toEqual([]);
+    expect(same.report.exit).toBe(0);
+    // Each side's TOTAL against TOTAL-importable's p-values, not TOTAL's.
+    const moved = await judged(demoGolden((p) => p * (1 + 1e-9)));
+    const at = (r: Replay) =>
+      new Set(
+        (r.report.cases[0]?.differences ?? [])
+          .filter((d) => d.exchange === `GET ${importable}`)
+          .map((d) => `${d.side} ${d.rule}`)
+      );
+    expect(at(moved)).toEqual(new Set(['A golden', 'B golden']));
+    expect(moved.report.exit).toBe(1);
+    // Golden without TOTAL-importable rows: each answer row is not in golden.
+    const none = await judged(demoGolden());
+    expect(
+      (none.report.cases[0]?.differences ?? []).some(
+        (d) => d.exchange === `GET ${importable}` && d.a === 'not in golden'
+      )
+    ).toBe(true);
   });
 
   /** An import case: the demo's answers stand for the imported result's. */
@@ -1207,6 +1233,14 @@ describe('shapeOf', () => {
       expect(shapeOf(part), part).toEqual({ subset: true });
   });
 
+  // T007: found judging an interactor case against golden, whose rows hold
+  // every species' pathways. Seen failing without `species`.
+  it('reads a species filter as a subset', () => {
+    expect(shapeOf('/AnalysisService/identifiers/?interactors=true&species=48887')).toEqual({
+      subset: true,
+    });
+  });
+
   it('reads a pValue filter and importableOnly as Spring does, and refuses a pValue that is not one', () => {
     expect(shapeOf('/AnalysisService/token/{token}?pValue=0.05')).toEqual({ pValue: 0.05 });
     for (const yes of ['TRUE', '1', 'yes', 'On'])
@@ -1289,6 +1323,38 @@ describe('rows.tsv', () => {
     ).toBe(2);
   });
 
+  // T007: real found mapping downloads for the site's demo (entities/found/TOTAL
+  // and UNIPROT), recorded from today's Java (T005a's image) on release 99.
+  it("derives golden's n, 82, from the demo's recorded found mapping downloads, which agree (T007)", () => {
+    const total = read('demo.found.TOTAL.csv').toString('utf8');
+    const uniprot = read('demo.found.UNIPROT.csv').toString('utf8');
+    expect(mainIdentifiers(total)).toBe(82);
+    expect(mainIdentifiers(uniprot, 'UNIPROT')).toBe(mainIdentifiers(total, 'TOTAL', 'UNIPROT'));
+    const mappings = new Map([
+      ['TOTAL', total],
+      ['UNIPROT', uniprot],
+    ]);
+    const { rows, underived } = rowsOf('demo', stored(), mappings);
+    expect(underived).toEqual([]);
+    expect(new Set(rows.map((row) => row[3]))).toEqual(new Set(['82']));
+    const goldenN = read('demo.golden.tsv')
+      .toString('utf8')
+      .trim()
+      .split('\n')
+      .slice(1)
+      .map((line) => line.split('\t')[3]);
+    expect(new Set(goldenN)).toEqual(new Set(['82']));
+    // Counting submitted identifiers, not main identifiers, gives another n.
+    const submitted = new Set(
+      total
+        .trim()
+        .split('\n')
+        .slice(1)
+        .map((line) => line.split(',')[0])
+    );
+    expect(submitted.size).not.toBe(82);
+  });
+
   it('derives k and p, names the resources it has no mapping for, and refuses what it cannot read', () => {
     const answer = (interactors: boolean, statistics: Json[]): Json => ({
       summary: { interactors },
@@ -1296,18 +1362,30 @@ describe('rows.tsv', () => {
       pathways: [{ stId: 'R-HSA-1', data: { entities: [], statistics } }],
     });
     const statistics: Json[] = [
-      { resource: 'TOTAL', entitiesFound: 2, entitiesAndInteractorsFound: 3, entitiesRatio: 0.25 },
-      { resource: 'CHEBI', entitiesFound: 1, entitiesAndInteractorsFound: 1, entitiesRatio: 0.5 },
+      {
+        resource: 'TOTAL',
+        entitiesFound: 2,
+        entitiesAndInteractorsFound: 3,
+        entitiesRatio: 0.25,
+        interactorsRatio: 0.375,
+      },
+      {
+        resource: 'CHEBI',
+        entitiesFound: 1,
+        entitiesAndInteractorsFound: 1,
+        entitiesRatio: 0.5,
+        interactorsRatio: 0.5,
+      },
     ];
     const mapping = 'Submitted identifier,Found identifier,Resource\na,P1,UNIPROT\nb,P1,UNIPROT\n';
     expect(rowsOf('c', answer(false, statistics), new Map([['TOTAL', mapping]]))).toEqual({
       rows: [['c', 'R-HSA-1', 'TOTAL', '3', '0x1.0p-2', '2']],
       underived: ['CHEBI'],
-      interactors: false,
     });
-    expect(rowsOf('c', answer(true, statistics), new Map([['TOTAL', mapping]])).rows[0]?.[5]).toBe(
-      '3'
-    );
+    // With interactors on, k counts the interactors and p is their ratio (T007).
+    expect(rowsOf('c', answer(true, statistics), new Map([['TOTAL', mapping]])).rows).toEqual([
+      ['c', 'R-HSA-1', 'TOTAL', '3', '0x1.8p-2', '3'],
+    ]);
     // A resource with no download of its own takes TOTAL's rows of it; both must agree.
     const withChebi = `${mapping}c,C1,CHEBI\nd,C1,CHEBI\n`;
     expect(rowsOf('c', answer(false, statistics), new Map([['TOTAL', withChebi]]))).toEqual({
@@ -1316,7 +1394,6 @@ describe('rows.tsv', () => {
         ['c', 'R-HSA-1', 'CHEBI', '3', '0x1.0p-1', '1'],
       ],
       underived: [],
-      interactors: false,
     });
     const chebi = 'Submitted identifier,Found identifier\nc,C1\ne,C2\n';
     expect(() =>
@@ -1354,7 +1431,7 @@ describe('rows.tsv', () => {
   it('is what golden.ts --from reads: written by a run, read back and built into golden', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const { rows, report } = await run(a, b, corpus([demoCase()]));
-    expect(report.rows).toEqual({ count: 102, underived: [], notJudged: [] });
+    expect(report.rows).toEqual({ count: 102, underived: [] });
     const text = rowsTsv(rows);
     const back = readRows(text);
     expect(back).toHaveLength(rows.length);
@@ -1477,17 +1554,37 @@ describe('rows.tsv', () => {
     );
   });
 
-  it('writes no rows for a case run with interactors, which golden does not judge until T007 (T005b)', async () => {
-    // With interactors on, k counts what the found mapping leaves out, so k may pass n.
+  // T007: T005b wrote no rows for such a case, golden not judging it, until
+  // dump checked n with interactors on. Seen failing on #1530's replay.ts.
+  it('derives n with interactors on: the found mapping and what was found through an interactor (T007)', async () => {
+    // The demo's stored result as if run with interactors: its first pathway
+    // finds Q99999, which no entity is, through O00468, and P35052, one of its
+    // entities, again so. k and p are then the interactors' columns.
     const storedTweak = (value: { [key: string]: Json }) => {
       const summary = value['summary'];
       if (isObject(summary)) summary['interactors'] = true;
-      for (const pathway of Array.isArray(value['pathways']) ? value['pathways'] : []) {
+      const pathways = Array.isArray(value['pathways']) ? value['pathways'] : [];
+      pathways.forEach((pathway, i) => {
         const data = isObject(pathway) ? pathway['data'] : undefined;
-        const statistics = isObject(data) ? data['statistics'] : undefined;
-        for (const row of Array.isArray(statistics) ? statistics : [])
-          if (isObject(row)) row['entitiesAndInteractorsFound'] = 100_000;
-      }
+        if (!isObject(data)) return;
+        const statistics = Array.isArray(data['statistics']) ? data['statistics'] : [];
+        for (const row of statistics)
+          if (isObject(row) && typeof row['entitiesFound'] === 'number') {
+            row['entitiesAndInteractorsFound'] = row['entitiesFound'] + (i === 0 ? 1 : 0);
+            row['interactorsRatio'] = row['entitiesRatio'] ?? null;
+          }
+        if (i === 0)
+          data['interactors'] = [
+            {
+              id: 'O00468',
+              exp: [],
+              mapsTo: ['Q99999', 'P35052'].map((id) => ({
+                id,
+                interactsWith: [{ resource: 'UNIPROT', id: 'O00468' }],
+              })),
+            },
+          ];
+      });
     };
     const [a, b] = [
       await started({ side: 1, storedTweak }),
@@ -1495,19 +1592,63 @@ describe('rows.tsv', () => {
     ];
     const plain = await run(a, b, corpus([demoCase()]));
     expect(plain.report.errors).toEqual([]);
-    expect(plain.rows).toEqual([]);
-    expect(plain.report.rows.notJudged).toEqual(['demo']);
-    expect(reportMarkdown(plain.report)).toContain(
-      'not written until T007 checks n with interactors on: demo'
+    const n = (resource: string) =>
+      new Set(plain.rows.filter((r) => r[2] === resource).map((r) => r[3]));
+    expect(n('TOTAL')).toEqual(new Set([String(mainIdentifiers(mappingOf('TOTAL')) + 1)]));
+    expect(n('UNIPROT')).toEqual(
+      new Set([String(mainIdentifiers(mappingOf('UNIPROT'), 'UNIPROT') + 1)])
     );
-    expect(plain.report.exit).toBe(0);
-    // Against golden, holding no row for the case: listed, not judged, not an error.
-    const judged = await run(a, b, corpus([demoCase(), { ...demoCase(), id: 'other' }]), {
+    const first = plain.rows.find((r) => r[2] === 'TOTAL');
+    const firstFound = storedPathways()[0]?.data.statistics.find(
+      (row) => isObject(row) && row['resource'] === 'TOTAL'
+    );
+    expect(first?.[5]).toBe(
+      String(Number(isObject(firstFound) ? firstFound['entitiesFound'] : 0) + 1)
+    );
+    // Golden judges the case.
+    const judged = await run(a, b, corpus([demoCase()]), {
       golden: demoGolden(),
       routes: routesFile(),
     });
-    expect(judged.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass', 'pass']);
-    expect(judged.report.cases[0]?.notJudged).toEqual([expect.stringMatching(/^interactors on: /)]);
+    expect(judged.report.cases[0]?.notJudged).toEqual([]);
+    expect(judged.report.goldenJudged).toBeGreaterThan(0);
+  });
+
+  it("reads what was found through an interactor from the stored result's pathways, by resource", () => {
+    const stored = (interactors: Json): Json => ({
+      pathways: [
+        { stId: 'R-HSA-1', data: { interactors } },
+        { stId: 'R-HSA-2', data: {} },
+      ],
+    });
+    const found = stored([
+      {
+        id: 'a',
+        mapsTo: [
+          {
+            id: 'Q1',
+            interactsWith: [
+              { resource: 'UNIPROT', id: 'P1' },
+              { resource: 'ENSEMBL', id: 'E1' },
+            ],
+          },
+          { id: 'Q2', interactsWith: [{ resource: 'UNIPROT', id: 'P1' }] },
+        ],
+      },
+      { id: 'b', mapsTo: [{ id: 'Q1', interactsWith: [{ resource: 'UNIPROT', id: 'P2' }] }] },
+    ]);
+    expect(interactorIdentifiers(found)).toEqual(
+      new Set(['UNIPROT\tQ1', 'ENSEMBL\tQ1', 'UNIPROT\tQ2'])
+    );
+    expect(interactorIdentifiers(found, 'ENSEMBL')).toEqual(new Set(['ENSEMBL\tQ1']));
+    expect(() => interactorIdentifiers(stored({}))).toThrow(/not a list/);
+    expect(() => interactorIdentifiers(stored([{ id: 'a' }]))).toThrow(/mapsTo/);
+    expect(() => interactorIdentifiers(stored([{ id: 'a', mapsTo: [{ id: 'Q1' }] }]))).toThrow(
+      /interactsWith/
+    );
+    expect(() =>
+      interactorIdentifiers(stored([{ id: 'a', mapsTo: [{ id: 'Q1', interactsWith: [{}] }] }]))
+    ).toThrow(/no resource/);
   });
 
   it('is refused, exit 2, when golden.ts --from would refuse it (k above n)', async () => {
@@ -1521,6 +1662,189 @@ describe('rows.tsv', () => {
     expect(rows).toEqual([]);
     expect(report.errors).toEqual([expect.stringMatching(/^rows\.tsv refused: rows line 2: k/)]);
     expect(report.exit).toBe(2);
+  });
+});
+
+// T007: golden's rows are the dump's (research R3, as amended 25 Dec 2026), and
+// the rows derived from the answers cross-check every row they can derive.
+// Seen failing: the check removed (each derived row written as it is); each
+// reason a row is not derivable taken without its condition (an interactor-only
+// pathway with entities found, an n short by other than the unshown identifiers,
+// an unshown identifier present in the download); and golden asking a stored
+// result for a pathway it leaves out.
+describe('--dump', () => {
+  let dumps = 0;
+  /** A dump folder: stats.tsv (a row given no entities found has 1) and unplaced.tsv. */
+  const dumpDir = (rows: string[][], unplaced: string[][] = []) => {
+    const dir = path.join(scratch, `dump-${++dumps}`);
+    mkdirSync(dir);
+    const lines = rows.map((row) => (row.length === 7 ? row : [...row, '1']));
+    writeFileSync(
+      path.join(dir, 'stats.tsv'),
+      `${[[...['case', 'stId', 'resource', 'n', 'p_hex', 'k'], 'entities'], ...lines].map((l) => l.join('\t')).join('\n')}\n`
+    );
+    writeFileSync(
+      path.join(dir, 'unplaced.tsv'),
+      `${[['case', 'resource', 'id'], ...unplaced].map((l) => l.join('\t')).join('\n')}\n`
+    );
+    return dir;
+  };
+  const byPathway = (rows: string[][]) =>
+    [...rows].sort(([, s1 = '', r1 = ''], [, s2 = '', r2 = '']) =>
+      `${s1}\t${r1}` < `${s2}\t${r2}` ? -1 : 1
+    );
+  const importableOf = (rows: string[][]) =>
+    rows
+      .filter((r) => r[2] === 'TOTAL')
+      .map(([c = '', s = '', , ...rest]) => [c, s, 'TOTAL-importable', ...rest]);
+  const storedOnly = (extra: Record<string, unknown> = {}) =>
+    demoCase({
+      followUps: [
+        { path: '/AnalysisService/download/{token}/result.json.gz' },
+        { path: '/AnalysisService/download/{token}/entities/found/TOTAL/mapping.csv' },
+        { path: '/AnalysisService/download/{token}/entities/found/UNIPROT/mapping.csv' },
+      ],
+      ...extra,
+    });
+
+  it("writes the dump's rows, every derived one agreeing, and says so", async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([demoCase()]);
+    const plain = await run(a, b, dir);
+    expect(reportMarkdown(plain.report)).toContain("NOT checked against T007's dump (no --dump)");
+    const importable = importableOf(plain.rows);
+    // Given in reverse, its rows are written sorted by pathway and resource: a
+    // dump's order is analysis-core's hash order, not the same twice.
+    const all = [...plain.rows, ...importable];
+    const checked = await run(a, b, dir, { dump: dumpDir([...all].reverse()) });
+    expect(checked.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
+    expect(checked.rows).toEqual(byPathway(all));
+    expect(checked.report.rows.dump).toEqual({
+      cases: 1,
+      rows: plain.rows.length + importable.length,
+      agree: plain.rows.length,
+      interactorOnly: 0,
+      unplaced: 0,
+    });
+    expect(reportMarkdown(checked.report)).toContain(
+      `derivable rows: ${plain.rows.length} agree; 0 not derivable, by reason`
+    );
+  });
+
+  it('takes a pathway found through an interactor alone, which result.json leaves out, and judges what result.json holds', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([storedOnly()]);
+    const { rows } = await run(a, b, dir);
+    const alone = ['demo', 'R-HSA-9999999', 'TOTAL', rows[0]?.[3] ?? '', '0x1.0p-10', '1'];
+    const dumped = (entities: string) => dumpDir([...rows, [...alone, entities]]);
+    const taken = await run(a, b, dir, { dump: dumped('0') });
+    expect(taken.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
+    expect(taken.rows).toContainEqual(alone);
+    expect(taken.report.rows.dump?.interactorOnly).toBe(1);
+    // Golden holding it does not ask result.json for it (the stubs' token answers lack it
+    // too, and carry Java's p-values, not golden's: only result.json is looked at here).
+    const goldenFile = path.join(scratch, `golden-alone-${dumps}.tsv`);
+    writeFileSync(goldenFile, goldenTsv(golden(readRows(rowsTsv(taken.rows)))));
+    const judged = await run(a, b, dir, {
+      dump: dumped('0'),
+      golden: goldenFile,
+      routes: routesFile(),
+    });
+    const fromStored = (judged.report.cases[0]?.differences ?? []).filter(
+      (d) => d.rule === 'golden' && d.exchange.includes('result.json')
+    );
+    expect(fromStored.filter((d) => d.at.startsWith('R-HSA-9999999'))).toEqual([]);
+    // Every row result.json holds is judged: its k and ratio equal golden's exactly.
+    expect(fromStored.filter((d) => / (found|ratio)$/.test(d.at))).toEqual([]);
+    expect(fromStored.length).toBeGreaterThan(0);
+    // A pathway with entities found is no such pathway: its missing row is a disagreement.
+    const refused = await run(a, b, dir, { dump: dumped('2') });
+    expect(refused.report.cases[0]?.error).toMatch(
+      /^1 of its rows .*R-HSA-9999999 TOTAL: none \| dump/
+    );
+  });
+
+  it('takes an n short by exactly the identifiers result.json shows nowhere, and nothing else', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([storedOnly()]);
+    const { rows } = await run(a, b, dir);
+    const plus = (by: number) =>
+      rows.map(([c = '', s = '', r = '', n = '', ...rest]) => [
+        c,
+        s,
+        r,
+        String(Number(n) + by),
+        ...rest,
+      ]);
+    const unshown = [
+      ['demo', 'UNIPROT', 'Q0UNSHOWN1'],
+      ['demo', 'UNIPROT', 'Q0UNSHOWN2'],
+    ];
+    const taken = await run(a, b, dir, { dump: dumpDir(plus(2), unshown) });
+    expect(taken.report.cases.map((c) => c.error ?? c.verdict)).toEqual(['pass']);
+    expect(taken.report.rows.dump?.unplaced).toBe(rows.length);
+    expect(taken.rows).toEqual(byPathway(plus(2)));
+    // Short by another count: a disagreement.
+    const other = await run(a, b, dir, { dump: dumpDir(plus(3), unshown) });
+    expect(other.report.cases[0]?.error).toMatch(/^\d+ of its rows \(n p k\) differ/);
+    // Short by exactly those, but with another p or k: a disagreement, one row.
+    for (const at of [4, 5]) {
+      const changed = plus(2).map((row, i) =>
+        i === 0
+          ? row.map((v, j) => (j === at ? (at === 5 ? String(Number(v) + 1) : '0x1.0p-1') : v))
+          : row
+      );
+      const wrong = await run(a, b, dir, { dump: dumpDir(changed, unshown) });
+      expect(wrong.report.cases[0]?.error, `column ${at}`).toMatch(
+        /^1 of its rows \(n p k\) differ/
+      );
+    }
+    // An identifier the download holds is not one result.json shows nowhere.
+    const shownId = mappingOf('UNIPROT').split('\n')[1]?.split(',')[1] ?? '';
+    const held = await run(a, b, dir, {
+      dump: dumpDir(plus(2), [unshown[0] ?? [], ['demo', 'UNIPROT', shownId]]),
+    });
+    expect(held.report.cases[0]?.error).toBe(
+      "an identifier the dump says result.json shows nowhere is in the case's answers"
+    );
+  });
+
+  it("makes a case an error when its rows and the dump's differ, or the dump has none of it", async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([demoCase()]);
+    const { rows } = await run(a, b, dir);
+    const [first = [], ...rest] = rows;
+    const errorWith = async (dumped: string[][]) => {
+      const { report, rows: written } = await run(a, b, dir, { dump: dumpDir(dumped) });
+      expect(written).toEqual([]);
+      expect(report.exit).toBe(2);
+      return report.cases[0]?.error;
+    };
+    const n = Number(first[3]);
+    expect(
+      await errorWith([[...first.slice(0, 3), String(n + 1), ...first.slice(4)], ...rest])
+    ).toBe(
+      `1 of its rows (n p k) differ from the dump's: ${first[1]} ${first[2]}: ${n} ${first[4]} ${first[5]} | dump ${n + 1} ${first[4]} ${first[5]}`
+    );
+    expect(await errorWith(rest)).toMatch(/^1 of its rows .*\| dump none$/);
+    expect(await errorWith([['other', ...first.slice(1)]])).toBe(
+      'the dump holds no row for the case'
+    );
+  });
+
+  it('is read whole, and refused as golden.ts --from refuses a row, before anything is sent', async () => {
+    const header = 'case\tstId\tresource\tn\tp_hex\tk\tentities\n';
+    expect(() =>
+      readDump(`${header}c\tR-HSA-1\tTOTAL\t2\t0x1.0p-1\t3\t1\n`, 'case\tresource\tid\n')
+    ).toThrow(/k/);
+    expect(() =>
+      readDump(`${header}c\tR-HSA-1\tTOTAL\t2\t0x1.0p-1\t1\tx\n`, 'case\tresource\tid\n')
+    ).toThrow(/entities must be a whole number/);
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    await expect(
+      run(a, b, corpus([demoCase()]), { dump: path.join(scratch, 'no-such-dump') })
+    ).rejects.toThrow('--dump stats.tsv cannot be read (ENOENT)');
+    expect(a.requests).toEqual([]);
   });
 });
 
