@@ -258,7 +258,7 @@ another and against golden.
     runs it again against that golden: exit 0. Seen failing on #1525's corpus: twelve
     cases "golden holds no row".
 
-- [ ] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
+- [x] T007 [US1] The exporter's `dump` mode: `deploy/analysis-export/` (a Maven project
       on analysis-core built from source at `74e3ffe`, with a class in its `data` package
       to reach the loader, and a Dockerfile, run with `--network none`). `dump` prints n,
       p and k per analysis, pathway and resource, as analysis-core computes them. Its n
@@ -314,7 +314,7 @@ another and against golden.
     Java's. That run found the replay reading a `species` filter as a full answer; it is
     a subset now.
   - The demo's found mapping downloads (`fixtures/demo.found.TOTAL.csv`,
-    `demo.found.UNIPROT.csv`) give n = 82, and the two agree.
+    `demo.found.UNIPROT.csv`) give n = 82, and the two agree. (#1531)
 - [ ] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's
