@@ -21,6 +21,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { goldenCases } from './compare.ts';
+import { dumpCaseOf } from './dump-cases.ts';
+import { goldenTsv, readRows } from './golden.ts';
 import { identifiersOf, setName, specOf, synthetic } from './generate.ts';
 import {
   type Case,
@@ -417,5 +420,59 @@ describe('the synthetic sets', () => {
       const part = body.slice(body.indexOf('\r\n\r\n') + 4, body.lastIndexOf('\r\n--'));
       expect(part).toBe(readFileSync(source ?? '', 'latin1'));
     }
+  });
+});
+
+// Each committed golden file (corpus/golden/<release>.tsv) is what the release
+// step judges that release's candidate against (T009): it must hold rows for
+// exactly the cases the replay writes rows for (dump-cases.ts's), so that no case
+// meets "golden holds no row" for the first time at release; be read whole by
+// compare.ts and golden.ts alike; and be in goldenTsv's order, as golden.ts
+// writes it. Seen failing (the periodic review of 25 Dec 2026), each from a
+// kept copy of 99.tsv: one case's rows removed; two rows swapped.
+describe('the golden files', () => {
+  const dir = path.join(CORPUS, 'golden');
+  const files = readdirSync(dir).filter((file) => file.endsWith('.tsv'));
+  const cases = readCorpus(CORPUS);
+  const withRows = cases.flatMap((kase) => (dumpCaseOf(kase, CORPUS) ? [kase.id] : [])).sort();
+
+  it('are one per release', () => {
+    expect(files.length).toBeGreaterThan(0);
+    for (const file of files) expect(file).toMatch(/^[1-9]\d{0,3}\.tsv$/);
+  });
+
+  it.each(files)('%s holds every case with rows and no other, in golden.ts’s order', (file) => {
+    const text = readFileSync(path.join(dir, file), 'utf8');
+    expect([...goldenCases(text).keys()].sort()).toEqual(withRows);
+    // Re-written by goldenTsv from its own cells, the file is unchanged: sorted as
+    // golden.ts sorts, nothing between the columns.
+    const [head = '', ...lines] = text.trimEnd().split('\n');
+    expect(head).toBe('case\tstId\tresource\tn\tp_hex\tk\tpValue\tfdr\tnote');
+    const rows = lines.map((line) => {
+      const [
+        c = '',
+        stId = '',
+        resource = '',
+        n = '',
+        pHex = '',
+        k = '',
+        pValue = '',
+        fdr = '',
+        note = '',
+      ] = line.split('\t');
+      return {
+        case: c,
+        stId,
+        resource,
+        n: Number(n),
+        pHex,
+        k: Number(k),
+        pValue,
+        fdr,
+        note: note as '' | 'underflow',
+      };
+    });
+    expect(goldenTsv(rows)).toBe(text);
+    expect(readRows(text)).toHaveLength(lines.length);
   });
 });

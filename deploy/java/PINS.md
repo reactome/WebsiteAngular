@@ -69,7 +69,7 @@ interactor-core 1.1.5 is pinned in the first table, and Kryo 5.3.0 is frozen bel
 
 ## The analysis exporter (spec 040 T007)
 
-`deploy/analysis-export/Dockerfile` builds the exporter on analysis-core from source, with the parent and graph-core under it, at the AnalysisService's first three commits above, the ones that wrote release 99's `analysis.bin`; `deploy/analysis-export/image.spec.ts` checks the two Dockerfiles agree. It is never pushed to a registry. Changing analysis-core's commit for another release's data means rerunning the replay with `--dump` against that release's service.
+`deploy/analysis-export/Dockerfile` builds the exporter on analysis-core from source, with the parent and graph-core under it, at the AnalysisService's first three commits above, the ones that wrote release 99's `analysis.bin`; `deploy/analysis-export/image.spec.ts` checks the two Dockerfiles agree, and `deploy/analysis/check.sh` that the image's labels name the commits it was built from, as for the AnalysisService. It is never pushed to a registry. Changing analysis-core's commit for another release's data means rerunning the replay with `--dump` against that release's service.
 
 ## Changing a pin
 

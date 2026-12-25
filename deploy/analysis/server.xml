@@ -5,8 +5,9 @@
   loopback only: compose runs the container in the host's network, so an
   address other than 127.0.0.1 would be the host's public interface.
   ${analysis.port} is the system property the start script sets from
-  ANALYSIS_PORT. No shutdown port (-1): the host's own Tomcat holds 8005. No
-  AJP connector, no user database, no manager.
+  ANALYSIS_PORT. No shutdown port (-1): in the host's network one would be any
+  local process's to use, and could be another server's port; the container is
+  stopped as a whole. No AJP connector, no user database, no manager.
 -->
 <Server port="-1" shutdown="SHUTDOWN">
   <Listener className="org.apache.catalina.startup.VersionLoggerListener" />

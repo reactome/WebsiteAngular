@@ -77,3 +77,10 @@ export function readTsv(text: string, shape: TsvShape): TsvRow[] {
   if (seen.size === 0) throw new Error(`no row in ${what}`);
   return [...seen.values()];
 }
+
+/**
+ * Text in UTF-16 code-unit order, as `<` orders it: golden's file and the
+ * dump's rows are sorted by it (golden.ts goldenTsv, replay.ts readDump), so
+ * the two orders are one.
+ */
+export const byText = (x: string, y: string): number => (x < y ? -1 : x > y ? 1 : 0);

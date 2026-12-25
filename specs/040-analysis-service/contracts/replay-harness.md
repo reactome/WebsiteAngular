@@ -59,8 +59,10 @@ node tools/analysis-gateway/replay/replay.ts \
   "derivable rows: N agree; M not derivable, by reason". Any other disagreement, or a
   case the dump does not hold, is an error. Without `--dump` the report says rows.tsv was
   not checked and holds no `TOTAL-importable` row, and `--golden` with a picked case
-  whose submission has interactors on is usage: only the dump says which pathways
-  result.json leaves out.
+  whose submission has interactors on is usage (exit 3): only the dump says which
+  pathways result.json leaves out. With both, golden must hold the dump's rows (n,
+  `p_hex`, k) for every case of the run it holds, row for row: golden made from
+  another dump is an error (exit 2) before anything is sent.
 - Golden judges each answer's k and ratio for each pathway exactly against its row (`k`,
   `p_hex`), as well as its p-value and FDR by the tolerance: a token answer's `found` and
   `ratio`; a stored result's `entitiesAndInteractorsFound` and `interactorsRatio` with
@@ -203,7 +205,9 @@ folder), `routes.tsv` (`--routes`'s) and `identifiers/<name>.txt` (generate.ts's
 snapshots), each read from
 `analysis.bin` through analysis-core. A row whose n is not the one analysis-core used
 (Colt's p-value from its n, p and k not bit-equal to analysis-core's) writes nothing,
-exit 1.
+exit 1. Exit: 0 written; 1 that; 2 an error; 3 usage. The image's labels name the
+commits it was built from, and `deploy/analysis/check.sh analysis-export /export/COMMITS`
+holds them to what its build fetched, as it holds today's Java image's.
 
 ```text
 node tools/analysis-gateway/replay/fixture-server.ts --port P --dir corpus/inputs/

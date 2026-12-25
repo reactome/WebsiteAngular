@@ -88,6 +88,17 @@ describe('dump-cases', () => {
       .map((f) => ({ ...f, path: `${f.path.replace(/\?.*$/, '')}?importableOnly=true` }));
     expect(importable.length).toBeGreaterThan(0);
     expect(dumpCaseOf({ ...kase, followUps: importable }, CORPUS)).toBeUndefined();
+    // A URL case's input is what the fixture server serves, a file of inputs/ alone:
+    // never a site example, which it does not serve. Seen failing (the periodic
+    // review of 25 Dec 2026): the example read in its place.
+    const url = cases.find((c) => c.id === 'url');
+    if (!url) throw new Error('no case url');
+    expect(() =>
+      dumpCaseOf(
+        { ...url, submit: { ...url.submit, body: '{fixture}/inputs/examples/demo.tsv' } },
+        CORPUS
+      )
+    ).toThrow(/ENOENT.*inputs\/examples/);
     expect(of('example-demo')?.input).toBe(
       readFileSync(
         path.join(

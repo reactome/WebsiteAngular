@@ -9,9 +9,16 @@ Node 24 on `PATH`. Servers are named by role, never by host.
 # Unit specs: each rule seen failing with the rule removed
 npx vitest run tools/analysis-gateway/replay
 
-# Golden for a release, cross-checked with R (no network), from the rows.tsv a replay
-# wrote into its --out (out/ here): each pathway's n, p and k (research R3)
-node tools/analysis-gateway/replay/golden.ts --from out/rows.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
+# The release's dump of the corpus's cases (T007, deploy/analysis-export, no network):
+# what dump reads, then analysis-core's own n, p and k, the routes and nothing else
+node tools/analysis-gateway/replay/dump-cases.ts --out out/cases
+docker run --rm --network none -v <analysis.bin>:/data/analysis.bin:ro -v "$PWD/out/cases":/in:ro \
+  -v "$PWD/out/dump":/out analysis-export --data /data/analysis.bin --out /out --cases /in/cases.tsv --routes
+mv out/dump/routes.tsv out/routes.tsv
+
+# Golden for a release, cross-checked with R (no network), from the dump's rows
+# (research R3): golden.ts --from reads stats.tsv's columns by name
+node tools/analysis-gateway/replay/golden.ts --from out/dump/stats.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
 
 # Today's Java against itself on the same data: passes, with tie order, llp and the corpus's
 # expect values (the fixed Java's) reported as information, the fixed rules' cases left out

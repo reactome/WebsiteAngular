@@ -89,7 +89,9 @@ RUN for try in 1 2 3 4 5 6; do \
 # licence for it is loaded (spec 010 research R8). Its only snapshots must be
 # the three built above, each the very jar installed here: byte for byte the
 # installed jar, and no timestamped copy beside it, which is what a snapshot
-# resolved from a repository leaves.
+# resolved from a repository leaves (a timestamped .jar: the guard looks for
+# jars alone). Each folder it searches must exist first: a find of a missing
+# one prints nothing, and would pass.
 RUN set -eu; \
     mkdir /webapp; \
     cd /webapp; \
@@ -101,9 +103,14 @@ RUN set -eu; \
     cmp WEB-INF/lib/graph-core-3.0.0-SNAPSHOT.jar $m2/graph/graph-core/3.0.0-SNAPSHOT/graph-core-3.0.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-core-3.6.0-SNAPSHOT.jar $m2/tools/analysis-core/3.6.0-SNAPSHOT/analysis-core-3.6.0-SNAPSHOT.jar; \
     cmp WEB-INF/lib/analysis-report-1.4.0-SNAPSHOT.jar $m2/tools/analysis-report/1.4.0-SNAPSHOT/analysis-report-1.4.0-SNAPSHOT.jar; \
-    ! find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT \
-      -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; \
-    ! ls WEB-INF/lib | grep -i aspose
+    for dir in $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT; do \
+      [ -d "$dir" ] || { echo "$dir: not installed here" >&2; exit 1; }; \
+    done; \
+    if find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT $m2/tools/analysis-report/1.4.0-SNAPSHOT \
+      -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; then \
+      echo 'a snapshot above was resolved from a repository' >&2; exit 1; \
+    fi; \
+    if ls WEB-INF/lib | grep -i aspose; then echo 'Aspose.Slides is still in the WAR' >&2; exit 1; fi
 
 FROM tomcat:9.0.113-jre11-temurin-noble
 ARG REACTOME_PARENT_COMMIT
