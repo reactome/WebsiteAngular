@@ -603,11 +603,13 @@ describe('llpRule', () => {
     // no llp to judge. The sides still compare the fields each holds.
     const answer = projection();
     for (const pathway of answer.pathways) delete (pathway as { llp?: boolean }).llp;
-    expect(llpRule(answer, routes())).toEqual([]);
+    expect(llpRule(answer, routes(), true)).toEqual([]);
+    // Any other answer without llp (a token or identifiers answer) is a difference.
+    expect(llpRule(answer, routes())).toHaveLength(answer.pathways.length);
     // An llp that is there but not a flag still fails.
     const odd = projection();
     (pathwayAt(odd, 3) as { llp: unknown }).llp = null;
-    expect(llpRule(odd, routes())).toHaveLength(1);
+    expect(llpRule(odd, routes(), true)).toHaveLength(1);
   });
 });
 

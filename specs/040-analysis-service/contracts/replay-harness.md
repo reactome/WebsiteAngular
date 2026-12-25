@@ -58,7 +58,9 @@ node tools/analysis-gateway/replay/replay.ts \
   and none of them in a download or the stored result's interactors). The report counts
   "derivable rows: N agree; M not derivable, by reason". Any other disagreement, or a
   case the dump does not hold, is an error. Without `--dump` the report says rows.tsv was
-  not checked and holds no `TOTAL-importable` row.
+  not checked and holds no `TOTAL-importable` row, and `--golden` with a picked case
+  whose submission has interactors on is usage: only the dump says which pathways
+  result.json leaves out.
 - Golden judges each answer's k and ratio for each pathway exactly against its row (`k`,
   `p_hex`), as well as its p-value and FDR by the tolerance: a token answer's `found` and
   `ratio`; a stored result's `entitiesAndInteractorsFound` and `interactorsRatio` with
@@ -94,7 +96,8 @@ node tools/analysis-gateway/replay/replay.ts \
   them (its `routes.tsv`), which `llp` is judged against: a gate (a difference, exit 1),
   or with `--llp information` (usage without `--routes`) reported only, for T008's run of
   today's Java against itself, whose `llp` R2 measured changing on two pathways. A
-  pathway an answer gives without `llp` (Java's species filter) is not judged (T008). It is a
+  pathway without `llp` is a difference, except in the species filter's answer
+  (`/filter/species/`, Java's SpeciesFilteredResult gives none), where it is not judged (T008). It is a
   TSV of columns `stId`, `route` (the stable ids from the top-level pathway down, joined
   by `/`, once per route) and `llp` (`true` or `false`), read from `analysis.bin`
   through analysis-core, never the Node service's own data file. Without it the report

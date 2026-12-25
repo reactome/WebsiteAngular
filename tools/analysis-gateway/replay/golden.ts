@@ -259,7 +259,11 @@ export function golden(rows: Row[]): GoldenRow[] {
 /** The golden file (data-model.md, "Golden row"), as compare.ts's readGolden reads it. */
 export function goldenTsv(rows: GoldenRow[]): string {
   const head = ['case', 'stId', 'resource', 'n', 'p_hex', 'k', 'pValue', 'fdr', 'note'];
-  const lines = rows.map((r) =>
+  // Sorted by case, pathway and list: a golden file made from one whole run and
+  // one pasted from several runs are the same file (T008's review).
+  const key = (r: GoldenRow) => `${r.case}\t${r.stId}\t${r.resource}`;
+  const sorted = [...rows].sort((x, y) => (key(x) < key(y) ? -1 : key(x) > key(y) ? 1 : 0));
+  const lines = sorted.map((r) =>
     [r.case, r.stId, r.resource, r.n, r.pHex, r.k, r.pValue, r.fdr, r.note].join('\t')
   );
   return `${[head.join('\t'), ...lines].join('\n')}\n`;

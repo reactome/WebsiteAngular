@@ -356,6 +356,21 @@ it('pulls the R image the check runs, in Tests, by digest: a tag can be pushed a
   expect(workflow).toMatch(/GOLDEN_NEEDS_R: '1'/);
 });
 
+// T008's review: golden/99.tsv was pasted from several runs, cases out of order.
+// Seen failing with goldenTsv writing rows in the order given.
+it('writes golden sorted by case, pathway and list, whatever order its rows come in', () => {
+  const rows = golden(readRows(fixture));
+  const text = goldenTsv(rows);
+  expect(goldenTsv([...rows].reverse())).toBe(text);
+  const keys = text
+    .trim()
+    .split('\n')
+    .slice(1)
+    .map((line) => line.split('\t').slice(0, 3).join('\t'));
+  expect(keys).toEqual([...keys].sort());
+  expect(new Set(rows.map((r) => r.case)).size).toBeGreaterThan(0);
+});
+
 describe.skipIf(!haveR && !needR)('the R check', () => {
   const text = goldenTsv(golden(readRows(fixture)));
   const perturbed = (column: number) =>

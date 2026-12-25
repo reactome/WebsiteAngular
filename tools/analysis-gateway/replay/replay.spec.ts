@@ -52,6 +52,7 @@ import { startFixtureServer, type FixtureServer } from './fixture-server.ts';
 import { golden, goldenTsv, parseHexDouble, readRows, scientific, upperTail } from './golden.ts';
 import {
   type CaseReport,
+  type Report,
   type CaseRequest,
   exitOf,
   hexDouble,
@@ -1034,6 +1035,28 @@ describe('llp', () => {
     expect(reportMarkdown(report)).toContain("- llp: NOT JUDGED (no --routes file: T007's dump)");
   });
 
+  // Seen failing with the skip on any answer without llp (a token answer
+  // without it passed), and with the species filter's path not recognised.
+  it("skips llp only in the species filter's answer: anywhere else a missing llp differs", async () => {
+    const tweak = (answer: Projection) => {
+      for (const pathway of answer.pathways) delete (pathway as { llp?: boolean }).llp;
+    };
+    const [a, b] = [await started({ side: 1, tweak }), await started({ side: 2, tweak })];
+    const filtered = corpus([
+      demoCase({ followUps: [{ path: '/AnalysisService/token/{token}/filter/species/48887' }] }),
+    ]);
+    // The stub drops llp from the submission's answer too: only the follow-up is looked at.
+    const at = (report: Report, path: string) =>
+      report.llp.differences.filter((d) => d.exchange === `GET ${path}`);
+    const filter = '/AnalysisService/token/{token}/filter/species/48887';
+    const quiet = await run(a, b, filtered, { routes: routesFile() });
+    expect(at(quiet.report, filter)).toEqual([]);
+    const full = await run(a, b, corpus([demoCase({ followUps: [{ path: FULL }] })]), {
+      routes: routesFile(),
+    });
+    expect(at(full.report, FULL).length).toBeGreaterThan(0);
+  });
+
   it('gates against the routes, or with --llp information is reported only', async () => {
     const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
     const dir = corpus([demoCase({ followUps: [] })]);
@@ -2012,6 +2035,24 @@ describe('the command line', () => {
     await expect(
       replay({ a: a.origin, b: b.origin, corpus: corpus([]), golden: demoGolden() })
     ).rejects.toThrow('--golden needs --routes');
+    // A case with interactors on needs the dump beside golden; one without does not.
+    const interacting = corpus([
+      demoCase({
+        id: 'with-interactors',
+        submit: {
+          method: 'POST',
+          path: '/AnalysisService/identifiers/projection?interactors=TRUE',
+          bodyFile: 'demo.txt',
+        },
+        followUps: [],
+      }),
+    ]);
+    const gated = { a: a.origin, b: b.origin, golden: demoGolden(), routes: routesFile() };
+    const before = a.requests.length;
+    await expect(replay({ ...gated, corpus: interacting })).rejects.toThrow(
+      '--golden needs --dump for a case with interactors on (with-interactors)'
+    );
+    expect(a.requests).toHaveLength(before);
   });
 
   it('takes --only and --family more than once, and exits 2 on a case the corpus lacks', () => {
@@ -2083,5 +2124,16 @@ describe('the command line', () => {
     const both = cli([...base, '--only', 'demo', '--except', 'demo']);
     expect(both.stderr).toContain('--only and --except both name demo');
     expect(both.status).toBe(2);
+    // --only, unlike --except, names a case of the families picked.
+    const other = cli([
+      ...base.slice(0, 5),
+      corpus([demoCase({ followUps: [] }), demoCase({ id: 'elsewhere', family: 'token' })]),
+      '--family',
+      'identifiers',
+      '--only',
+      'elsewhere',
+    ]);
+    expect(other.stderr).toContain('no case elsewhere in the corpus');
+    expect(other.status).toBe(2);
   });
 });

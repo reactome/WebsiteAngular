@@ -365,7 +365,9 @@ another and against golden.
     `mapping-url-host-404`, `import-url-host-500` and `identifier-wrong-resource` (eight of
     the corpus's 75 cases).
   - The statuses, measured on both sides with every case sent and `--expect information`:
-    22 expect mismatches, 11 a side and the same on both, each a fixed rule:
+    22 expect mismatches, 11 a side and the same on both, all within these eight
+    exchanges, each a fixed rule (the eight statuses below; the run's reports, deleted,
+    did not keep which other fields made up the 11):
     `identifier-wrong-resource` and `token-wrong-input`'s `resource=NOT_A_RESOURCE`
     follow-up 200 for 400 (FR-024), `token-undecodable` 500 for 400, `url-allowlist-empty`
     200 for 400, `url-host-404` and `mapping-url-host-404` 422 for 400, `url-host-500` and

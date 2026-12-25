@@ -15,8 +15,11 @@ node tools/analysis-gateway/replay/golden.ts --from out/rows.tsv --out tools/ana
 
 # Today's Java against itself on the same data: passes, with tie order, llp and the corpus's
 # expect values (the fixed Java's) reported as information, the fixed rules' cases left out
-# (T008 lists them; --except once for each)
-node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --routes out/routes.tsv --dump out/dump --llp information --expect information --except token-undecodable --out out/self
+# (the eight cases T008 lists, --except once for each)
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --routes out/routes.tsv --dump out/dump --llp information --expect information \
+  --except token-undecodable --except url-allowlist-empty --except url-host-404 \
+  --except url-host-500 --except url-no-answer --except mapping-url-host-404 \
+  --except import-url-host-500 --except identifier-wrong-resource --out out/self
 ```
 
 **Expected.**

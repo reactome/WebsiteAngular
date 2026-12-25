@@ -1366,11 +1366,13 @@ function judge(
     right = fromAnswer(() => statisticsOf(y));
     judged.ordered = strictOrder(x, y);
     judged.information.unshift(`strict order: ${judged.ordered ? 'identical' : 'differs'}`);
-    if (by.routes)
+    if (by.routes) {
+      const filtered = /\/filter\/species\//.test(request.path);
       judged.llp = [
-        ...found(llpRule(x, by.routes), exchange, 'A'),
-        ...found(llpRule(y, by.routes), exchange, 'B'),
+        ...found(llpRule(x, by.routes, filtered), exchange, 'A'),
+        ...found(llpRule(y, by.routes, filtered), exchange, 'B'),
       ];
+    }
   } else if (kind === 'csv') {
     const resource = /\/pathways\/([^/]+)\//.exec(request.path)?.[1] ?? 'TOTAL';
     const [x, y] = [a.body.toString('utf8'), b.body.toString('utf8')];
@@ -1522,6 +1524,18 @@ export async function replay(options: ReplayOptions): Promise<Replay> {
   const tolerance = options.tolerance ?? GOLDEN_TOLERANCE;
   const except = options.except ?? [];
   const cases = readCorpus(options.corpus, options.only, options.families, except);
+  // With interactors on, result.json leaves out the pathways found through an
+  // interactor alone; only the dump says which (research R3), so without it
+  // golden would report each as a row missing from the answer (T008).
+  const interacting = cases.find(
+    (kase) =>
+      springBoolean(
+        new URL(kase.submit.path, 'http://case.invalid').searchParams.get('interactors') ??
+          undefined
+      ) === true
+  );
+  if (options.golden !== undefined && options.dump === undefined && interacting)
+    throw new Failure(`--golden needs --dump for a case with interactors on (${interacting.id})`);
   const goldenText =
     options.golden === undefined ? undefined : flagFile('--golden', options.golden);
   // Golden read whole before anything is sent: a malformed file is an error, never a pass.
