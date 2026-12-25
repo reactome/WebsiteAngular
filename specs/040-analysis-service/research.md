@@ -810,3 +810,43 @@ that risk off the release.
      whether the Node service is at least as good as today's Java, the Java that runs now,
      data design included. The trials already showed the flat data file's gain comes from
      the design, which Java would get too.
+
+## R12. Expression averages: one row per identifier, and not the same row twice
+
+Found by T005b's done-when run (25 Dec 2026), measured on T005a's image (analysis-core
+`74e3ffe`) with the site's `example-microarray`, and confirmed by computing each
+candidate by hand.
+
+- **What is seen.** A fresh submission and the same input's stored result (read back
+  when the same bytes are sent again, or by its token) give different `exp` averages:
+  1,096 of 7,760 values differ, in 220 of 1,552 pathways, up to 39.5% relative. Three
+  fresh starts of the image gave bit-identical averages, so it is not the JVM; beta's
+  stored result for the example is bit-equal to the image's stored one. p-values, FDRs
+  and counts do not change.
+- **Why.** A pathway's average is taken over its identifiers grouped in a
+  `HashSet<AnalysisIdentifier>` (`PathwayNodeData.groupEntitiesExpressionValues`,
+  `PathwayNodeData.java` lines 251-273, fed by `getEntitiesDuplication`, 296-304). Each
+  element is a main identifier carrying one submitted row's values (`new
+MainIdentifier(emi, entity.getExp())`, line 122), and `AnalysisIdentifier`'s `equals`
+  and `hashCode` are its id alone (`AnalysisIdentifier.java` lines 51-66). So when
+  several submitted rows map to one main identifier, the set keeps the first one added
+  and drops the rest, and which one comes first differs between the result as computed
+  and the result read back from its file.
+- **The worked example.** R-HSA-110056 holds four submitted rows and two main
+  identifiers: P06493 from `203213_at`, `203214_x_at` and `210559_s_at`, and P27361
+  from `212046_x_at`.
+  - The fresh answer, `[8.527732, 8.419993999999999, 8.6114535, 8.523278,
+8.504363999999999]`, is bit-equal to the average of `210559_s_at` and
+    `212046_x_at`.
+  - The stored answer, `[7.9914275, 7.584821, 7.638724, 7.655567,
+7.575917499999999]`, is bit-equal to the average of `203213_at` and `212046_x_at`.
+  - The average over all four rows, `[8.595017, 8.0919135, …]`, is neither.
+  - R-HSA-9912633 (25 rows, 18 main identifiers, six of them with two or three rows)
+    differs only in P28070's row: `202243_s_at` fresh, `202244_at` stored, each
+    within 1e-12 of the answer (the sum taken in another order). R-HSA-166658, one
+    row per identifier, is the same both ways.
+- **What it means.** The averages are not a property of the input alone: every row
+  but one per identifier is ignored, and which one is kept depends on how the result
+  was reached. A replay with one side fresh and the other stored differs on them; two
+  fresh or two stored sides agree. The candidate fix is task T015a, for the owner to
+  decide.
