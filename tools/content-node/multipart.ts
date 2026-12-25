@@ -53,7 +53,9 @@
  * never their bytes.
  */
 import { type MediaType, javaCharsetName, javaDecode, mediaType } from './body.ts';
-import { isJavaWhitespace, javaTrim, javaUtf8 } from './java-text.ts';
+import { isJavaWhitespace } from './java-text.ts';
+import { javaTrim } from '../java-compat/java-strings.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 
 /** An exception thrown out of the resolver, as Java names it, and its message. */
 export interface JavaThrown {

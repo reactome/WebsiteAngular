@@ -262,3 +262,14 @@ export function layOut({ digits, exponent }: Decimal): string {
   const rest = digits.length > 1 ? digits.slice(1) : '0';
   return `${digits.charAt(0)}.${rest}E${String(exponent - 1)}`;
 }
+
+/**
+ * Double.toString as JDK 11 writes it (java-double.ts): always a decimal
+ * point; scientific notation, as `1.0E-4`, below 10^-3 and from 10^7; negative
+ * zero keeps its sign, `-0.0`; and not always the shortest form. NaN and the
+ * infinities are written as Jackson writes them, quoted.
+ */
+export function javaDouble(value: number): string {
+  if (!Number.isFinite(value)) return JSON.stringify(String(value));
+  return jdk11DoubleText(value);
+}

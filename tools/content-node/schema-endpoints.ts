@@ -17,7 +17,7 @@ import {
   schemaClassOf,
   schemaModelTree,
 } from './schema.ts';
-import { javaNumeric } from './java-text.ts';
+import { javaNumeric } from '../java-compat/java-strings.ts';
 import { read } from './graph.ts';
 import neo4j from 'neo4j-driver';
 import type { SimpleDatabaseObject } from '../../projects/contract/content.ts';

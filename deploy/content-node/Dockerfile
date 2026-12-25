@@ -62,6 +62,9 @@ RUN node -e " \
     && rm root-package.json root-lock.json
 
 COPY tools/content-node/ ./tools/content-node/
+# Java's text and number helpers, which the service imports from beside it and
+# shares with the analysis service (spec 040 T025), at the same place.
+COPY tools/java-compat/ ./tools/java-compat/
 # The nearest package.json is what tells Node a .ts module is a module (spec
 # 013): without it Node warns on every start, loads each file twice and the
 # type checker reads them as CommonJS. The one npm writes above has no type.

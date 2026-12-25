@@ -7,7 +7,7 @@
 // examples of service.spec.ts and on random text full of escapes, malformed
 // ones, '+', '=', '&', multi-byte characters and lone surrogates.
 import { describe, expect, it } from 'vitest';
-import { javaUtf8 } from './java-text.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { servletParameter, servletParameters } from './spring.ts';
 
 /** The decoder as it was before the one pass, kept to compare with. */

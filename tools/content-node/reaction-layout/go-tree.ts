@@ -9,7 +9,7 @@
  * which hash as their id does (GoTerm.hashCode): JavaHashMap keyed by the id
  * gives the same order. A TreeSet of terms is a list sorted by id.
  */
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import { read } from '../graph.ts';
 import { JavaNullPointerException as NullPointerException } from './model.ts';
 

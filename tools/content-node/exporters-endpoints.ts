@@ -29,7 +29,8 @@ import {
   springBoolean,
   springIntegerWithDefault,
 } from './spring.ts';
-import { javaTrim, present } from './java-text.ts';
+import { javaTrim } from '../java-compat/java-strings.ts';
+import { present } from './java-text.ts';
 import { AnalysisServiceFailure, TOKEN_REFUSED, tokenRefusal } from './analysis-token.ts';
 import type { Failure } from './answers.ts';
 import {

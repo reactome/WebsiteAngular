@@ -19,6 +19,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 const SERVICES = [
   'release-check',
   'content-node',
+  'java-compat',
   'render',
   'analysis-gateway',
   'api-types',

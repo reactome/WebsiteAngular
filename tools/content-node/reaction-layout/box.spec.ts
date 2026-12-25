@@ -3,7 +3,7 @@
 // Step 3 of the reaction layout (research D22): the rules of Box that the
 // live comparison seldom meets, on an invented compartment tree.
 import { describe, expect, it } from 'vitest';
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import { Box } from './box.ts';
 import { LayoutIndex } from './layout-index.ts';
 import { GlyphsLayout } from './layouts.ts';

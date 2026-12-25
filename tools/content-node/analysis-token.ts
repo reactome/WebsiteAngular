@@ -11,7 +11,8 @@
  * The AnalysisService's own failure is a third party's: 504 when it timed
  * out, 502 for any other.
  */
-import { javaBase64Decode, javaUrlDecode } from './java-text.ts';
+import { javaBase64Decode } from '../java-compat/java-strings.ts';
+import { javaUrlDecode } from '../java-compat/java-decoding.ts';
 import { settings } from './settings.ts';
 import { isTimeoutError } from './timeout-error.ts';
 
