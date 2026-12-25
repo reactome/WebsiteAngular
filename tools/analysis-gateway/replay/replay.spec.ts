@@ -69,6 +69,7 @@ import {
   type Replay,
   type ReplayOptions,
   readDump,
+  Usage,
   reportMarkdown,
   rowsOf,
   rowsTsv,
@@ -1906,6 +1907,39 @@ describe('--dump', () => {
     );
     expect(a.requests).toHaveLength(before);
   });
+
+  // Golden is held to the dump only for the cases the run sends and golden holds.
+  // Seen failing (the review of #1534), each a mutant of a kept copy: every golden
+  // case checked (an --only run with the whole golden file and a partial dump
+  // refused); a run case golden lacks refused rather than passed over.
+  it('holds golden to the dump only for the run’s cases that golden holds', async () => {
+    const [a, b] = [await started({ side: 1 }), await started({ side: 2 })];
+    const dir = corpus([storedOnly(), storedOnly({ id: 'other' })]);
+    const { rows } = await run(a, b, dir, { only: ['demo'] });
+    const all = [...rows, ...importableOf(rows)];
+    const asOther = all.map(([, ...rest]) => ['other', ...rest]);
+    const file = path.join(scratch, `golden-two-${++dumps}.tsv`);
+    writeFileSync(file, goldenTsv(golden(readRows(rowsTsv([...all, ...asOther])))));
+    // The whole golden file, a dump of demo alone, a run of demo alone: judged.
+    const partial = await run(a, b, dir, {
+      only: ['demo'],
+      golden: file,
+      dump: dumpDir(all),
+      routes: routesFile(),
+    });
+    expect(partial.report.cases.map((c) => c.error ?? c.verdict)).not.toContain('error');
+    // A case of the run that golden does not hold is not golden's to hold to the
+    // dump: the run goes ahead, and judges it as ever.
+    const demoOnly = path.join(scratch, `golden-demo-${++dumps}.tsv`);
+    writeFileSync(demoOnly, goldenTsv(golden(readRows(rowsTsv(all)))));
+    const lacking = await run(a, b, dir, {
+      golden: demoOnly,
+      dump: dumpDir([...all, ...asOther]),
+      routes: routesFile(),
+    });
+    expect(lacking.report.cases.map((c) => c.id)).toEqual(['demo', 'other']);
+    expect(lacking.report.cases[1]?.error).toBe('golden holds no row for case other');
+  });
 });
 
 describe('the report', () => {
@@ -2063,12 +2097,31 @@ describe('the command line', () => {
       ])
     );
     expect(report.cases[0]?.error).toBe('bodyFile none.txt is not in the corpus inputs (ENOENT)');
-    await expect(
-      replay({ a: a.origin, b: b.origin, corpus: corpus([]), llp: 'information' })
-    ).rejects.toThrow('--llp information needs --routes');
-    await expect(
-      replay({ a: a.origin, b: b.origin, corpus: corpus([]), golden: demoGolden() })
-    ).rejects.toThrow('--golden needs --routes');
+    // Each is misuse (Usage), which the command line exits 3 on. Seen failing (the
+    // review of #1534): each thrown as a plain failure.
+    const llpAlone = replay({ a: a.origin, b: b.origin, corpus: corpus([]), llp: 'information' });
+    await expect(llpAlone).rejects.toThrow('--llp information needs --routes');
+    await expect(llpAlone).rejects.toBeInstanceOf(Usage);
+    const goldenAlone = replay({
+      a: a.origin,
+      b: b.origin,
+      corpus: corpus([]),
+      golden: demoGolden(),
+    });
+    await expect(goldenAlone).rejects.toThrow('--golden needs --routes');
+    await expect(goldenAlone).rejects.toBeInstanceOf(Usage);
+    const expectInformation = replay({
+      a: a.origin,
+      b: b.origin,
+      corpus: corpus([]),
+      golden: demoGolden(),
+      routes: routesFile(),
+      expect: 'information',
+    });
+    await expect(expectInformation).rejects.toThrow(
+      '--expect information is for two unfixed Javas'
+    );
+    await expect(expectInformation).rejects.toBeInstanceOf(Usage);
     // A case with interactors on needs the dump beside golden; one without does not.
     const interacting = corpus([
       demoCase({
@@ -2083,9 +2136,11 @@ describe('the command line', () => {
     ]);
     const gated = { a: a.origin, b: b.origin, golden: demoGolden(), routes: routesFile() };
     const before = a.requests.length;
-    await expect(replay({ ...gated, corpus: interacting })).rejects.toThrow(
+    const noDump = replay({ ...gated, corpus: interacting });
+    await expect(noDump).rejects.toThrow(
       '--golden needs --dump for a case with interactors on (with-interactors)'
     );
+    await expect(noDump).rejects.toBeInstanceOf(Usage);
     expect(a.requests).toHaveLength(before);
     // On the command line it is misuse, exit 3, as the contract says, not an error (2).
     // Seen failing (the periodic review of 25 Dec 2026): exit 2.

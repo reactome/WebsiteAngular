@@ -173,6 +173,10 @@ another and against golden.
     `if` now, and `deploy/analysis-export/image.spec.ts` refuses a negated check
     anywhere but at a RUN's end, in both Dockerfiles. Seen failing on the guard as it
     was.
+    #1534's review: each folder the guard searches must exist first (a find of a
+    missing one prints nothing), and `image.spec.ts` pins both guards and the Aspose
+    check in the RUN that checks the built jars, after every build, each refusing
+    with `exit 1`; each seen failing on a mutant.
 - [x] T005b [US1] The harness's faults found by T005a's runs (24 Dec 2026), each with a
       case in the replay's specs seen failing first:
   - Spring's error `timestamp` is compared: `empty-submission` and `mapping-empty` differ

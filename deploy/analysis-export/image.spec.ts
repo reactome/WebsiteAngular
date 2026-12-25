@@ -50,14 +50,47 @@ describe('the analysis exporter image', () => {
     const mavenOf = (text: string) => /^ENV MAVEN_ARGS=.*$/m.exec(text)?.[0];
     expect(mavenOf(dockerfile)).toBeDefined();
     expect(mavenOf(dockerfile)).toBe(mavenOf(service));
-    const guard = "-regextype posix-extended -regex '.*-[0-9]{8}\\.[0-9]{6}-[0-9]+\\.jar' | grep .";
-    expect(service).toContain(guard);
-    expect(build).toContain(guard);
-    for (const snapshot of [
-      '$m2/graph/graph-core/3.0.0-SNAPSHOT',
-      '$m2/tools/analysis-core/3.6.0-SNAPSHOT',
-    ])
-      expect(build).toMatch(new RegExp(`if find [^\\n]*\\${snapshot.slice(1)}`));
+  });
+
+  // The guards, each where it can fail the build: in the RUN that checks the
+  // built jars (`cmp`), after every Maven build, each folder it searches made to
+  // exist first (a find of a missing folder prints nothing, so the guard would
+  // pass), and refusing with exit 1. It looks for timestamped .jar files alone.
+  // Seen failing (the review of #1534), each a mutant of a kept copy: `exit 1`
+  // dropped from either guard; the service's analysis-report folder left out;
+  // the guard moved to an earlier RUN; the folder check removed; the service's
+  // Aspose check deleted, or its `exit 1` dropped.
+  const runsOf = (text: string) =>
+    text
+      .replace(/\\\n/g, ' ')
+      .split('\n')
+      .filter((line) => line.startsWith('RUN '));
+  const M2 = '$m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT';
+  it.each([
+    ['deploy/analysis-export/Dockerfile', dockerfile, M2],
+    ['deploy/analysis/Dockerfile', service, `${M2} $m2/tools/analysis-report/1.4.0-SNAPSHOT`],
+  ])('%s: refuses a snapshot a repository resolved, after the builds', (_file, text, dirs) => {
+    const runs = runsOf(text);
+    const at = runs.findIndex((run) => run.includes(`if find ${dirs} `));
+    expect(at).toBeGreaterThan(-1);
+    const run = runs[at] ?? '';
+    // Every Maven build before it, and the jars compared in the same RUN.
+    expect(runs.slice(at + 1).some((later) => /\bmvn /.test(later))).toBe(false);
+    expect(run).toMatch(/\bcmp \S+-SNAPSHOT\.jar /);
+    const squeezed = run.replace(/\s+/g, ' ');
+    expect(squeezed).toContain(
+      `for dir in ${dirs}; do [ -d "$dir" ] || { echo "$dir: not installed here" >&2; exit 1; }; done; if find ${dirs} `
+    );
+    expect(squeezed).toContain(
+      "-regextype posix-extended -regex '.*-[0-9]{8}\\.[0-9]{6}-[0-9]+\\.jar' | grep .; then echo 'a snapshot above was resolved from a repository' >&2; exit 1; fi;"
+    );
+  });
+
+  it('deploy/analysis/Dockerfile: refuses a WAR that still holds Aspose.Slides', () => {
+    const run = runsOf(service).find((line) => line.includes('rm WEB-INF/lib/aspose-slides-*.jar'));
+    expect(run?.replace(/\s+/g, ' ')).toMatch(
+      /rm WEB-INF\/lib\/aspose-slides-\*\.jar; .*if ls WEB-INF\/lib \| grep -i aspose; then echo [^;]+>&2; exit 1; fi$/
+    );
   });
 
   // `set -e` (and a RUN's own `sh -c`) never stops on a command whose status is

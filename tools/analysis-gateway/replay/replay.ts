@@ -164,7 +164,7 @@ class Failure extends Error {}
  * interactors on, read from the corpus): the command line exits 3 on it, as
  * on any other misuse, never 2.
  */
-class Usage extends Failure {}
+export class Usage extends Failure {}
 
 /** Refuses an object with a field not in `known`: a misspelt one would otherwise be ignored. */
 function onlyKnown(value: { [key: string]: Json }, known: readonly string[], where: string): void {

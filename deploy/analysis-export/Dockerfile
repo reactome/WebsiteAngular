@@ -72,7 +72,8 @@ RUN for try in 1 2 3 4 5 6; do \
 # The exporter, its tests run, and the jars it runs with. Its only snapshots
 # are the two built above, each the very jar installed here: byte for byte the
 # installed jar, and no timestamped copy beside it, which is what a snapshot
-# resolved from a repository leaves (as deploy/analysis/Dockerfile checks).
+# resolved from a repository leaves (as deploy/analysis/Dockerfile checks, each
+# folder searched made to exist first, timestamped .jar files alone).
 COPY deploy/analysis-export/pom.xml analysis-export/pom.xml
 COPY deploy/analysis-export/src analysis-export/src
 RUN for try in 1 2 3 4 5 6; do \
@@ -86,6 +87,9 @@ RUN set -eu; \
     m2=/root/.m2/repository/org/reactome/server; \
     cmp $lib/graph-core-3.0.0-SNAPSHOT.jar $m2/graph/graph-core/3.0.0-SNAPSHOT/graph-core-3.0.0-SNAPSHOT.jar; \
     cmp $lib/analysis-core-3.6.0-SNAPSHOT.jar $m2/tools/analysis-core/3.6.0-SNAPSHOT/analysis-core-3.6.0-SNAPSHOT.jar; \
+    for dir in $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT; do \
+      [ -d "$dir" ] || { echo "$dir: not installed here" >&2; exit 1; }; \
+    done; \
     if find $m2/graph/graph-core/3.0.0-SNAPSHOT $m2/tools/analysis-core/3.6.0-SNAPSHOT \
       -regextype posix-extended -regex '.*-[0-9]{8}\.[0-9]{6}-[0-9]+\.jar' | grep .; then \
       echo 'a snapshot above was resolved from a repository' >&2; exit 1; \
