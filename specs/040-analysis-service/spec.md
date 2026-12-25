@@ -389,8 +389,9 @@ is stated, and the owner's decision is recorded with its date and reasons.
 - **FR-023**: Every JSON answer the site reads MUST be a type in `projects/contract`. The
   service MUST write through those types.
 - **FR-024**: A caller's wrong input MUST be a 4xx: 400 for a malformed request or token,
-  404 for an unknown token, pathway, species or resource, and 410 for a token no longer
-  held. It is never a 500.
+  404 for an unknown token, pathway or species, and 410 for a token no longer held. It is
+  never a 500. A `resource` query parameter that names no resource is a malformed request:
+  400, not 404 (the owner, 25 Dec 2026, from T008, where today's Java answers it 200).
 - **FR-025**: An outside service's failure MUST be a 502, 503 or 504, never a 500. A 500
   is for the service's own fault.
 - **FR-026**: Every difference from Java MUST be a row in

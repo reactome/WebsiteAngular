@@ -13,14 +13,17 @@ npx vitest run tools/analysis-gateway/replay
 # wrote into its --out (out/ here): each pathway's n, p and k (research R3)
 node tools/analysis-gateway/replay/golden.ts --from out/rows.tsv --out tools/analysis-gateway/replay/corpus/golden/99.tsv --check-with-r
 
-# Today's Java against itself on the same data: passes, with tie order and llp reported as information
-node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --routes out/routes.tsv --llp information --out out/self
+# Today's Java against itself on the same data: passes, with tie order, llp and the corpus's
+# expect values (the fixed Java's) reported as information, the fixed rules' cases left out
+# (T008 lists them; --except once for each)
+node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<java-a> --b http://127.0.0.1:<java-b> --routes out/routes.tsv --dump out/dump --llp information --expect information --except token-undecodable --out out/self
 ```
 
 **Expected.**
 
 - The self run exits 0.
-- The same run with `--golden` exits 1: today's FDRs (#1492) and Colt's small p-values
+- The same run with `--golden`, and without `--expect information` (a gated run judges
+  the expect values), exits 1: today's FDRs (#1492) and Colt's small p-values
   fail. The report counts both, and that is the #1492 effect (SC-002).
 
 ## Story 2: the fixed Java
@@ -36,7 +39,7 @@ In this repository, on beta's candidate slot, with the fixed image (`deploy/anal
 
 ```bash
 node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<fixed-java> --b http://127.0.0.1:<current-java> \
-  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --out out/fixed
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --dump out/dump --out out/fixed
 ```
 
 **Expected.**
@@ -57,7 +60,7 @@ docker compose -p analysis-candidate --profile analysis-candidate up -d analysis
 
 # Parity, every operation
 node tools/analysis-gateway/replay/replay.ts --a http://127.0.0.1:<node> --b http://127.0.0.1:<fixed-java> \
-  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --out out/node
+  --golden tools/analysis-gateway/replay/corpus/golden/<release>.tsv --routes out/routes.tsv --dump out/dump --out out/node
 ```
 
 **Expected.**

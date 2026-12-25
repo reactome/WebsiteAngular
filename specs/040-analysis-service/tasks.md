@@ -318,7 +318,7 @@ another and against golden.
     a subset now.
   - The demo's found mapping downloads (`fixtures/demo.found.TOTAL.csv`,
     `demo.found.UNIPROT.csv`) give n = 82, and the two agree. (#1531)
-- [ ] T008 [server] [US1] Run the harness on beta.
+- [x] T008 [server] [US1] Run the harness on beta.
   - Several corpus cases expect the fixed rules (research R4, FR-024, FR-025), not
     today's Java: `token-undecodable` (400), the URL cases on the fixture server's
     `/missing`, `/fail` and `/never`, and `url-allowlist-empty`. The harness cannot yet
@@ -349,6 +349,67 @@ another and against golden.
   - Record #1492's effect over the whole corpus in `research.md` R4: FDRs changed, and
     crossings of 0.05 in each direction (SC-002).
   - Reports carry counts only.
+  - Done on beta, 25 Dec 2026: A was T005a's image (release 99's `analysis.bin`,
+    read-only, its tokens on a tmpfs), B beta's own AnalysisService, the fixture server on
+    loopback, one request at a time, family by family. The four expression examples ran
+    one case at a time (`--only`), every other case of their family through `--except`, so
+    that the replay held one large answer at a time: a run of the whole `identifiers`
+    family was stopped for want of memory on the host.
+  - `--except CASE` (repeatable): it leaves a case out after `--only` and `--family`, may
+    name a case of any family (one list for a run made family by family), and the report
+    names each case left out. A name that is no case, or one `--only` gives too, is an
+    error. Seen failing first: the cases named still sent; the flag refused as usage; a
+    case of a family the run does not pick refused.
+  - The fixed rules' cases, left out of both runs below: `token-undecodable`,
+    `url-allowlist-empty`, `url-host-404`, `url-host-500`, `url-no-answer`,
+    `mapping-url-host-404`, `import-url-host-500` and `identifier-wrong-resource` (eight of
+    the corpus's 75 cases).
+  - The statuses, measured on both sides with every case sent and `--expect information`:
+    22 expect mismatches, 11 a side and the same on both, each a fixed rule:
+    `identifier-wrong-resource` and `token-wrong-input`'s `resource=NOT_A_RESOURCE`
+    follow-up 200 for 400 (FR-024), `token-undecodable` 500 for 400, `url-allowlist-empty`
+    200 for 400, `url-host-404` and `mapping-url-host-404` 422 for 400, `url-host-500` and
+    `import-url-host-500` 422 for 502. An empty submission 400, an all-not-found one 200,
+    an unknown species 404, an unreadable import 400, `database/version` asked for
+    `image/png` 406, and a token, report or download token dated within 7 days and not
+    held 410 (one older 404) are today's Java's answers: no `expect` is corrected. Read
+    from the source (analysis-service `9b147e1`, analysis-core `74e3ffe`): a pathway not in
+    the result 404 (`TokenController`), an unknown `sortBy` `ENTITIES_PVALUE`
+    (`AnalysisSortType.getSortType`).
+  - FR-024's wrong resource: a `resource` query parameter naming no resource is a
+    malformed request, 400, not 404 (the owner, 25 Dec 2026). FR-024 is reworded so; the
+    corpus keeps its 400s.
+  - `same-input-twice`: today's Java gives each side's first token back. Nothing to
+    declare; the check stays a gate.
+  - `found/interactors/R-HSA-2514856` after the demo with interactors on: 200 on both
+    sides, `found` 1 (Java answers 404 only for a pathway with none found,
+    `TokenController`). The case stands.
+  - The harness judged `llp` on Java's species filter (`/token/{token}/filter/species/…`),
+    whose pathways carry no `llp`: 5,104 of the self run's 5,202 `llp` lines. `llpRule`
+    now judges only a pathway that gives `llp`; the sides still compare the fields each
+    holds. Seen failing first: 51 differences for an answer with no `llp`.
+  - Today's Java against itself, `--expect information --llp information --routes
+--dump`, the fixed rules' cases left out: exit 0 in every part, 67 cases compared and
+    passing, none in error. 314,588 p-values and FDRs bit-equal between the sides, no 0.05
+    crossing; tie order differs in 113 exchanges (information). The four expression
+    examples differ while A's result is fresh and B's stored (T015a); run again with
+    both stored, they pass. `llp` against the rule (information): 4 pathways, R-HSA-199977,
+    R-HSA-2173793 and R-MMU-2173793 on both sides (defect (d), one route's flag taken) and
+    R-MMU-450282 on A alone (the flag changing between runs). The expect values left
+    (information): `token-wrong-input`'s wrong-resource follow-up, 200 for 400 (FR-024).
+  - Golden: `corpus/golden/99.tsv`, from the dump's rows for the corpus's 40 cases with
+    statistics (110,059 rows in 145 lists), checked with R: pbinom within 8.5e-14,
+    p.adjust within 3.6e-16, no row over 1e-12.
+  - Today's Java against golden, `--golden --routes --dump`, the same cases left out: exit
+    1 (the families with no statistics exit 2 alone, golden judging nothing in them).
+    67 cases compared, none in error; 27 pass (the database, mapping, import and error
+    cases, `identifier-not-found` and `all-not-found`), 40 differ. Every answer's k and ratio equal golden's (no
+    difference); every difference is in the p-values and FDRs (#1492, research R4), `llp`
+    (the 4 pathways above) and `token-wrong-input`'s 400 (FR-024). The interactor cases
+    were run with `--dump`: without it the replay cannot tell the pathways result.json
+    leaves out (T007), and a run without it reported 5,680 rows "in golden only". T009's
+    step gives `--dump` with `--golden`.
+  - #1492's effect over the corpus, in research R4. (#1532)
 - [ ] T009 [US1] The harness in the release checks: `deploy/release/release-checks.sh`
       and its spec gain an `analysis-replay` step against the release's candidate. Until
       the decision is applied (T050), the step reports and does not fail; after it, it
@@ -363,6 +424,9 @@ another and against golden.
       report cases;
     - `--routes`, from T007's `dump` of the release's data (`--golden` without it is
       usage), and `--golden` naming the release's own golden file.
+    - `--dump`, the same dump's rows for the corpus's cases, beside `--golden`: without
+      it the interactor cases' stored results are asked for the pathways result.json
+      leaves out (T008).
   - When Release100's data exists, `corpus/golden/100.tsv` is generated from it, R-checked
     and committed, and the step uses the release's own golden file.
   - The corpus's import inputs (`inputs/import/`) carry `summary.version` 99, and Java
