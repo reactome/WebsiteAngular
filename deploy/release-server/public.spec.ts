@@ -130,6 +130,8 @@ const PATHS = [
   '/data/parity',
   // Today's Java AnalysisService's analysis data, inside its container (spec 040 T005a).
   '/data/analysis.bin',
+  // The Node AnalysisService's flat data file, inside its container (spec 040 T029).
+  '/data/analysis.flat',
   '/etc/nginx-reactome',
   '/etc/cron.d/certbot',
   '/root/.cache/ms-playwright',

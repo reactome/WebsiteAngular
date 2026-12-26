@@ -855,7 +855,8 @@ answering 501 first.
     DBInfo's name (contracts/operations.md, Notes, says all of it). The image installs
     express alone from the root lock and copies `tools/java-compat` beside the service
     for T030's parser (`tools/browser-safe.ts` is the specs' only); it is a leg of Tests'
-    images job and of the publish, its `main` and release tags (`tools/workflows.spec.ts`).
+    images job and of the publish, its `main` and release tags (`tools/workflows.spec.ts`),
+    and spec 032's server override names both services.
     Compose: `analysis-node` and `analysis-node-gateway` under `analysis-candidate`, host
     network on loopback, nothing published, the flat file read-only and required, the
     gateway's report secret the candidate's own (`ANALYSIS_CANDIDATE_SECRET_FILE`), held by

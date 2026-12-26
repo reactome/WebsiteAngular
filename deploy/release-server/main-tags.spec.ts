@@ -27,6 +27,7 @@ const IMAGES = [
   'content-node',
   'render',
   'analysis-gateway',
+  'analysis-node',
   'mcp',
   'nginx-dev',
   'nginx-release',
