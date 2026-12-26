@@ -6,7 +6,7 @@
 // by one or copied with new HashSet<>(list); and GO ids as strings).
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { JavaConcurrentHashMap, JavaHashMap } from './java-hashmap.ts';
+import { JavaConcurrentHashMap, JavaHashMap } from '../java-compat/java-hashmap.ts';
 
 /** A set of glyph ids, hashed as Objects.hash(id). */
 const glyphSet = (options: { capacity?: number } = {}) =>

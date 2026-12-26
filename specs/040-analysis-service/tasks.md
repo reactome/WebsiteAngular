@@ -715,18 +715,36 @@ Each operation's task adds its operations' cases to the harness's run in CI. A l
 stack, the data file from a small fixture release, sees each fail against a stub
 answering 501 first.
 
-- [ ] T025 [US3] **(main)** Move content-node's Java-compatibility helpers
+- [x] T025 [US3] **(main)** (#1535) Move content-node's Java-compatibility helpers
       (`javaDouble`, `JavaHashMap`, Java's URL and Base64 decoding, and the parts of
       `java-text` an analysis needs) into `tools/java-compat/`, a shared module both images
       include, which joins `tools/load.spec.ts`'s `SERVICES`. The move is checked with
       `scripts/check-move.mjs`: nothing changed, missing, added or rebound.
-      content-node's boundaries spec and every content-node spec pass unchanged.
+      Every content-node spec's assertions, cases and fixtures pass unchanged (their import
+      lines follow the move), and content-node's boundaries spec allows `tools/java-compat`
+      alone.
   - The helpers the analysis core's parser needs (`String.trim`, `split`,
     `Double.valueOf` and `MessageFormat`'s grouping, as Java does them) sit in a
     browser-safe module of `tools/java-compat/`, with no `node:` import and no `Buffer`,
     which `tools/analysis-node/core/` may import (FR-029, research R6). The rest may use
     Node.
   - Seen failing: `check-move.mjs` with one helper's body edited during the move.
+  - Done in #1535, on main (25 Dec 2026): 38 declarations moved, 0 changed, missing, added
+    or rebound (`check-move.mjs`, extended to read `tools/java-compat` with content-node).
+    "Pass unchanged" holds for every assertion, case and fixture. The import lines of 15
+    content-node specs and of `deploy/java-library/convert-tokens.spec.ts` point at the new
+    place, since shims re-exporting from the old modules would give content-node two paths
+    to each helper. content-node's boundaries spec allows value imports from
+    `tools/java-compat` alone (`COPIED_DIRECTORIES`) and holds the image's COPY of it.
+    `tools/java-compat/boundaries.spec.ts` holds every module but `java-decoding` (which
+    uses `Buffer`) to no built-in, package or computed `import()`; no `Buffer`, `process`,
+    `require`, `global`, `__dirname`, `__filename`, `setImmediate` or `clearImmediate`,
+    written bare or as a `globalThis` property; no `import.meta.dirname` or `filename`; and
+    no `eval` or `Function` (in any module). The folder has no subdirectories. What T030
+    adds, not moved here: Java's regex `\s`; `split` with a limit, if `InputFormat` uses
+    one; `Double.valueOf`'s failure as Java's `NumberFormatException` with its message,
+    where `javaParseDouble` returns `undefined`, if a 400 carries it; and MessageFormat
+    quotes, format types and choice formats, if analysis-core's messages use them.
 - [ ] T026 [US3] **(main)** The contract: `projects/contract/analysis.ts` gains a type for
       every JSON answer of the 39 operations. Each type is measured against answers
       recorded from today's Java (`tools/analysis-types/recorded`, the contract's rule

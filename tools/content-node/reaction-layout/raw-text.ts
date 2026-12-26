@@ -19,7 +19,7 @@
  *   0.0001) are a difference.
  * Anything else -- a space, a key, a string, a number further apart -- is one.
  */
-import { javaDouble } from '../domain.ts';
+import { javaDouble } from '../../java-compat/java-double.ts';
 import { sameWithin } from './compare-json.ts';
 
 interface Token {

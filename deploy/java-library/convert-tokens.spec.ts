@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { type StoredPairs, readToken } from '../../tools/content-node/custom-interactors-store.ts';
-import { JavaHashMap } from '../../tools/content-node/java-hashmap.ts';
+import { JavaHashMap } from '../../tools/java-compat/java-hashmap.ts';
 import { javaUpperCase } from '../../tools/content-node/java-upper-case.ts';
 
 /**

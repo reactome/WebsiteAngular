@@ -6,7 +6,8 @@
  * unchanged from service.ts.
  */
 import type { Answer, Endpoint, Request } from './endpoint.ts';
-import { asciiDigits, databaseObjectSet, javaNumeric, javaTrim } from './java-text.ts';
+import { asciiDigits, javaNumeric, javaTrim } from '../java-compat/java-strings.ts';
+import { databaseObjectSet } from './java-text.ts';
 import {
   attributeAnswer,
   findByIdFailure,
@@ -31,7 +32,7 @@ import {
   writeDomain,
 } from './domain.ts';
 import type { DomainEntity, MappedRow } from './domain.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import neo4j from 'neo4j-driver';
 import type { Props } from './objects.ts';
 import { databaseVersion } from './release.ts';

@@ -195,7 +195,8 @@ import {
   workerLimits,
 } from './custom-interactors-worker.ts';
 import type { Admitted, Answer, Endpoint, Request } from './endpoint.ts';
-import { hashSetOf, javaUtf8 } from './java-text.ts';
+import { hashSetOf } from './java-text.ts';
+import { javaUtf8 } from '../java-compat/java-decoding.ts';
 import { JavaAnswerFailure, entitiesJson } from './psicquic-answer.ts';
 import { type Made, cacheKey, cachedAnswer } from './psicquic-cache.ts';
 import { JavaNumberFormat } from './psicquic-clients.ts';

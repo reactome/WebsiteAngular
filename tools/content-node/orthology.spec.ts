@@ -9,7 +9,7 @@ import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it, beforeAll, afterAll } from 'vitest';
 import { app } from './server.ts';
-import { JavaHashMap } from './java-hashmap.ts';
+import { JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { orthologyMap } from './mapping-species-endpoints.ts';
 import { orthologyIds } from './body.ts';
 import { springPathLong } from './spring.ts';

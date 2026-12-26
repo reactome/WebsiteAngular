@@ -31,8 +31,8 @@
  *   database (an ArrayIndexOutOfBoundsException), `id##db` an empty one
  *   (ResourceURL.getByName's null, a NullPointerException).
  */
-import { jdk11DoubleText } from './java-double.ts';
-import { JavaConcurrentHashMap, JavaHashMap } from './java-hashmap.ts';
+import { jdk11DoubleText } from '../java-compat/java-double.ts';
+import { JavaConcurrentHashMap, JavaHashMap } from '../java-compat/java-hashmap.ts';
 import { type ClientInteraction, clientFor, clientInteraction } from './psicquic-clients.ts';
 import { type Cluster, pairOf } from './psicquic-cluster.ts';
 import { jdk11FloatText } from './java-float.ts';

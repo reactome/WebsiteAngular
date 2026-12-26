@@ -10,7 +10,7 @@
  * columns change keeps its old cell as well as its new one, as in Java, and
  * so is visited twice.
  */
-import { JavaHashMap } from '../java-hashmap.ts';
+import { JavaHashMap } from '../../java-compat/java-hashmap.ts';
 import { create } from './grid.ts';
 import { HorizontalLayout, VerticalLayout } from './layouts.ts';
 import type { Div } from './layouts.ts';

@@ -19,6 +19,7 @@ const ROOT = path.join(import.meta.dirname, '..');
 const SERVICES = [
   'release-check',
   'content-node',
+  'java-compat',
   'render',
   'analysis-gateway',
   // The replay harness (spec 040): a directory of its own, its scripts loaded here.
