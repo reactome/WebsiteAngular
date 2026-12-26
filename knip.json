@@ -27,6 +27,7 @@
     "tools/site-head/share-card.ts",
     "tools/release-check/smoke.ts",
     "projects/contract/routes.ts",
+    "projects/contract/analysis.ts",
     "projects/contract/graph-core.ts"
   ],
   "project": [
