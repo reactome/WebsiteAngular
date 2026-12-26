@@ -25,7 +25,8 @@
   T051a, T051b and T051c were added on 23 Dec 2026, when the owner decided
   biomodels-mapper calls the service over HTTP; T051d on 24 Dec 2026, by the periodic
   review of that day; T005b on 24 Dec 2026, from T005a's runs; T015a on 25 Dec 2026,
-  from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review.
+  from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
+  T053a on 26 Dec 2026, by the periodic review of that day.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1190,6 +1191,9 @@ decision with its date and reasons.
       once T050 lands. It looks for helpers copied between the harness, the service and
       content-node, and for rules that no longer fit together. Its findings are fixed by
       pull request, and recorded in `documentation/reviews/`.
+- [ ] T053a When `v100` is merged into `main`, `tools/java-compat/boundaries.spec.ts` takes
+      `v100`'s version, whose walk is `tools/browser-safe.ts` (the periodic review of 26 Dec
+      2026, A-L2); `main`'s inline walk lacks that review's rules until then.
 - [ ] T054 [user] Release100's release notes and a news story: the analysis numbers
       change (#1492's FDRs, interactor p-values, very small p-values), with the counts
       from T008 and T022, so reactome2py and ReactomeGSA users know why. They say too

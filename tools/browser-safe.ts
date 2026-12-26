@@ -9,6 +9,9 @@
  * used no other way. Each spec then judges the specifiers by its own rules.
  * What no reading of the source can see (`[].constructor.constructor`, which
  * is Function) is left to T032's run of the bundle in a browser's globals.
+ * Refused though harmless, as a name is judged without its scope: a parameter
+ * or variable named globalThis, and a key named after a Node global in a
+ * destructuring pattern on any object (`const { process } = options`).
  *
  * Only specs import this.
  */
@@ -26,8 +29,13 @@ const NODE_GLOBALS = new Set([
   'clearImmediate',
 ]);
 
-/** What reaches a global by name, or runs text as code, beside Node's own. */
-const BY_NAME = new Set([...NODE_GLOBALS, 'eval', 'Function']);
+/**
+ * What a browser-safe module may not read from globalThis: Node's globals,
+ * what runs text as code, and globalThis itself (`globalThis.globalThis`, or
+ * Node's `global`, already among Node's), whose properties would otherwise be
+ * read with none of these rules.
+ */
+const BY_NAME = new Set([...NODE_GLOBALS, 'eval', 'Function', 'globalThis']);
 
 /** One import or re-export: its specifier, and whether it brings in types alone. */
 export interface Specifier {
@@ -101,6 +109,8 @@ export function scanModule(
   const specifiers: Specifier[] = [];
   const problems: string[] = [];
   const visit = (n: ts.Node) => {
+    // `typeof x` in a type is erased: it reads nothing when the module runs.
+    if (ts.isTypeQueryNode(n)) return;
     if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference)) {
       const reference = n.moduleReference.expression;
       if (ts.isStringLiteralLike(reference))
@@ -154,7 +164,6 @@ export function scanModule(
       !node &&
       ts.isIdentifier(n) &&
       n.text === 'globalThis' &&
-      !ts.isTypeQueryNode(n.parent) &&
       !isPropertyName(n) &&
       !isReadFrom(n)
     ) {

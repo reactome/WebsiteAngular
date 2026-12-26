@@ -154,6 +154,14 @@ describe('the analysis core', () => {
           "const i = import.meta['filename'];",
           'const m = import.meta;',
           "import fs = require('node:fs');",
+          'const j = globalThis.globalThis.process;',
+          "const k = globalThis.globalThis['pro' + 'cess'];",
+          "const l = Reflect.get(globalThis.globalThis, 'process');",
+          'const n = (globalThis satisfies object).globalThis;',
+          'const o = globalThis!.global;',
+          'const q = import.meta[key];',
+          "import contract = require('../../../projects/contract/analysis.ts');",
+          "import type types = require('../../../projects/contract/analysis.ts');",
         ].join('\n'),
       })
     ).toEqual([
@@ -169,17 +177,42 @@ describe('the analysis core', () => {
       'data.ts: uses import.meta.dirname, which a browser has not got',
       'data.ts: uses import.meta.filename, which a browser has not got',
       'data.ts: uses import.meta other than by a name written out',
+      'data.ts: uses globalThis.globalThis',
+      'data.ts: uses globalThis.globalThis',
+      'data.ts: uses globalThis.globalThis',
+      'data.ts: uses globalThis.globalThis',
+      'data.ts: uses globalThis.global',
+      'data.ts: reads import.meta not written out',
       'data.ts: imports node:fs: the core imports no package or built-in',
+      'data.ts: imports ../../../projects/contract/analysis.ts: the contract is imported with import type',
     ]);
+  });
+
+  // Seen failing (the review of #1540): each line below refused when the walk's
+  // guards for names that are not reads were removed.
+  it('lets a name that reads no global pass: a property of another object, a type', () => {
+    expect(
+      violations({
+        [at('data')]: [
+          'const a = other.globalThis;',
+          'const b = { globalThis: 1 };',
+          'const c = other.process;',
+          'type T = typeof globalThis;',
+          'type U = typeof globalThis.process;',
+          'const d: typeof globalThis = other;',
+        ].join('\n'),
+      })
+    ).toEqual([]);
   });
 
   // Seen failing (the review of 26 Dec 2026): a java-compat module with no Node
   // of its own, importing java-decoding, was taken as browser-safe.
   it('takes from java-compat only what reaches no Node through its imports', () => {
+    // Listed with each module before the one it imports, so one pass is not enough.
     const javaCompat = {
-      [`${JAVA_COMPAT}/java-decoding.ts`]: "import { isUtf8 } from 'node:buffer';",
-      [`${JAVA_COMPAT}/java-format.ts`]: "import { javaUtf8 } from './java-decoding.ts';",
       [`${JAVA_COMPAT}/java-deeper.ts`]: "import { f } from './java-format.ts';",
+      [`${JAVA_COMPAT}/java-format.ts`]: "import { javaUtf8 } from './java-decoding.ts';",
+      [`${JAVA_COMPAT}/java-decoding.ts`]: "import { isUtf8 } from 'node:buffer';",
       [`${JAVA_COMPAT}/java-types.ts`]: "import type { X } from './java-decoding.ts';",
       [`${JAVA_COMPAT}/java-strings.ts`]: "import { JavaHashMap } from './java-hashmap.ts';",
       [`${JAVA_COMPAT}/java-hashmap.ts`]: 'export class JavaHashMap {}',
