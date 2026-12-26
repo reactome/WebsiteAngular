@@ -578,7 +578,7 @@ describe('publish-images.yml', () => {
 
 // Tests builds every image the publish builds, before the merge, and builds it
 // the same way (specs/032 T033): a Dockerfile broken in a pull request fails
-// that pull request rather than the publish after it. The four service images
+// that pull request rather than the publish after it. The five service images
 // are legs of Tests' `images` job, the site's is the Site image job, and
 // nginx's are test-config.sh's, one per deployment.
 describe('Tests builds what publish-images.yml publishes', () => {
@@ -615,6 +615,7 @@ describe('Tests builds what publish-images.yml publishes', () => {
       'content-node',
       'render',
       'analysis-gateway',
+      'analysis-node',
       'mcp',
     ]);
     const others = published.filter((leg) => leg !== site && !nginx.includes(leg));

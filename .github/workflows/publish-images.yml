@@ -85,6 +85,10 @@ jobs:
             dockerfile: deploy/render-service/Dockerfile
           - name: analysis-gateway
             dockerfile: deploy/analysis-gateway/Dockerfile
+          # The Node AnalysisService (spec 040 T029): only on v100 until the
+          # decision (research R11), so published by commit from there.
+          - name: analysis-node
+            dockerfile: deploy/analysis-node/Dockerfile
           # Built from reactome-mcp's main at the time, as docker-compose.yml's
           # default MCP_REF is; the image records the commit in /srv/REVISION.
           - name: mcp
@@ -215,7 +219,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          images=(site content-node render analysis-gateway mcp
+          images=(site content-node render analysis-gateway analysis-node mcp
             nginx-dev nginx-release nginx-production nginx-candidate)
           # 0: the tag is there; 1: the registry says it is not. Only that
           # answer means absent: the CLI exits 254 for any error the service

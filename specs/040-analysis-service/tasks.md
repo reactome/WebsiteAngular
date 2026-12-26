@@ -842,6 +842,30 @@ answering 501 first.
   Seen failing: `/health` ready on a refused data file; the boundaries spec with a family
   importing another.
 
+  - Done in #PRNUM, on v100 (26 Dec 2026). The modules: `server.ts` (/health, the 406 →
+    503 → handler order, Spring's 404 and 405, CORS, the 500), `registry.ts`,
+    `settings.ts`, `endpoint.ts`, `data-state.ts` (loading, ready, or not ready and why),
+    the shared `answers.ts` (text, Java's `AnalysisError` envelope with its trailing
+    newline, Spring Boot's error JSON) and `spring.ts` (the Accept against a mapping's
+    one type), and the first family, `database-endpoints.ts`. `/health` is 200 with
+    `ready`, `release`, `formatVersion` and `checksum` (the header's `sha256`); not ready it
+    is 503 with `problem` and `message`, and every operation is a 503 in Java's envelope.
+    `/database/version` answers the header's `release`; `/database/name` the setting
+    `ANALYSIS_DATABASE_NAME`, `reactome` by default, as the header does not carry
+    DBInfo's name (contracts/operations.md, Notes, says all of it). The image installs
+    express alone from the root lock and copies `tools/java-compat` beside the service
+    for T030's parser (`tools/browser-safe.ts` is the specs' only); it is a leg of Tests'
+    images job and of the publish, its `main` and release tags (`tools/workflows.spec.ts`).
+    Compose: `analysis-node` and `analysis-node-gateway` under `analysis-candidate`, host
+    network on loopback, nothing published, the flat file read-only and required, the
+    gateway's report secret the candidate's own (`ANALYSIS_CANDIDATE_SECRET_FILE`), held by
+    `deploy/analysis-node/compose.spec.ts`. Not run on beta (T002 first). Seen failing:
+    `/health`'s not-ready branch answering `ready: true`, and its status always 200 (each
+    caught by the five refused-file cases); a real `token-endpoints.ts` importing
+    `database-endpoints.ts`, and the family rule removed from the boundaries spec; the 406
+    check removed; and in compose, a published port, root, a writable data file and a
+    gateway upstream not moved with the port.
+
 - [ ] T030 [US3] The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
       `InputFormat` (headers, expression columns, warnings, errors). It follows Java's
       `String.trim`, `\s`, `split` and `Double.valueOf`, and `MessageFormat`'s grouping,

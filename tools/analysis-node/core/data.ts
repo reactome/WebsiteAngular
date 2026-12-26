@@ -17,8 +17,8 @@ import type { DataSource } from './source.ts';
 
 /** The first eight bytes of every data file. */
 const MAGIC = 'RANLYS01';
-/** The format version this reader knows. */
-const FORMAT_VERSION = 1;
+/** The format version this reader knows: every file it accepts is of this version. */
+export const FORMAT_VERSION = 1;
 /** The magic, the version and the header's length. */
 const PREFIX = 16;
 

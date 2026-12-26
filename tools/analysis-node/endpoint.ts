@@ -1,0 +1,38 @@
+/**
+ * The shape the analysis service's endpoints are declared in (spec 040 T029,
+ * as content-node's endpoint.ts): types only, a leaf every module may import.
+ * Families declare their lists as `Endpoint[]` without importing the registry
+ * that assembles them, which would be a cycle.
+ */
+import type { Request as ExpressRequest } from 'express';
+import type { AnalysisData } from './core/data.ts';
+
+/** What a handler answers: a status, and the text and headers to write with it. */
+export interface Answer {
+  status: number;
+  /** The Content-Type, as Java writes it (`text/plain;charset=UTF-8`). */
+  type?: string;
+  /** Absent: no body at all, and no Content-Type. */
+  body?: string;
+  headers?: Record<string, string>;
+}
+
+/** The request as handlers read it: Express's, any part of which a spec may leave out. */
+export type Request = Partial<ExpressRequest>;
+
+/**
+ * A handler: run only once the data file is loaded and accepted (the server
+ * answers 503 until then), with the data it holds.
+ */
+type Handler = (request: Request, data: AnalysisData) => Answer | Promise<Answer>;
+
+/** One route the service answers. */
+export interface Endpoint {
+  /** The route as Java's description writes it, under /AnalysisService. */
+  path: string;
+  /** Absent: GET (and HEAD). */
+  method?: 'post';
+  /** The one type Java's mapping produces, which the request's Accept is negotiated against first. */
+  produces: readonly [type: string, subtype: string];
+  handler: Handler;
+}

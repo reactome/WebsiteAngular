@@ -448,6 +448,94 @@ services:
       start_period: 120s
       retries: 3
 
+  # The Node AnalysisService (spec 040 Story 3, T029): the release's flat data
+  # file in memory (contracts/data-file.md), measured in the candidate slot
+  # against the Java services (research R9, R11), behind its own gateway
+  # (analysis-node-gateway). Started only under the `analysis-candidate`
+  # profile, in the slot's own compose project; nothing routes to it.
+  # deploy/analysis-node/compose.spec.ts holds what follows.
+  analysis-node:
+    build:
+      context: .
+      dockerfile: deploy/analysis-node/Dockerfile
+    image: ${REGISTRY:-registry.invalid}/analysis-node:${IMAGE_TAG:-main}
+    profiles: ['analysis-candidate']
+    # No restart policy, as analysis-java: the slot starts each service when
+    # it measures it. Host networking, the image listening on 127.0.0.1, so
+    # nothing is published and only the host's loopback reaches it.
+    network_mode: host
+    volumes:
+      # The release's flat data file, read-only. ANALYSIS_FLAT names it on the
+      # host; unset, the path below does not exist, and compose will not start
+      # the service rather than start it with no data.
+      - type: bind
+        source: ${ANALYSIS_FLAT:-./deploy/analysis-node/no-analysis-data}
+        target: /data/analysis.flat
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      - ANALYSIS_NODE_PORT=${ANALYSIS_NODE_PORT:-4385}
+      - ANALYSIS_DATA_FILE=/data/analysis.flat
+      # The release the file must be: unset, the service starts not ready
+      # and says so on /health, rather than serve whichever file it was given.
+      - ANALYSIS_RELEASE=${ANALYSIS_RELEASE:-}
+    # The same limit as analysis-java's by default; the slot gives every
+    # analysis service the same one (research R9).
+    mem_limit: ${ANALYSIS_NODE_MEM_LIMIT:-4g}
+    healthcheck:
+      # /health is 503 until the data file is loaded and accepted.
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fs',
+          '-m',
+          '5',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:${ANALYSIS_NODE_PORT:-4385}/health',
+        ]
+      interval: 30s
+      timeout: 10s
+      # Loading release 99's file took under a second (research R7).
+      start_period: 30s
+      retries: 3
+
+  # The Node AnalysisService's own gateway (spec 040 research R11): the same
+  # image and limits as analysis-gateway, in front of analysis-node, on
+  # loopback. Its report secret is the candidate's own, never the site's
+  # (contracts/operations.md, "The report"): ANALYSIS_CANDIDATE_SECRET_FILE
+  # names it, and unset, the gateway will not start.
+  analysis-node-gateway:
+    build:
+      context: .
+      dockerfile: deploy/analysis-gateway/Dockerfile
+    image: ${REGISTRY:-registry.invalid}/analysis-gateway:${IMAGE_TAG:-main}
+    profiles: ['analysis-candidate']
+    network_mode: host
+    depends_on:
+      analysis-node:
+        condition: service_healthy
+    environment:
+      - GATEWAY_PORT=${ANALYSIS_NODE_GATEWAY_PORT:-4355}
+      - ANALYSIS_UPSTREAM=http://127.0.0.1:${ANALYSIS_NODE_PORT:-4385}
+      - REPORT_UPSTREAM=${REPORT_UPSTREAM:-http://127.0.0.1:${PDF_EXPORT_PORT:-4370}}
+      - ANALYSIS_LIMIT=${ANALYSIS_LIMIT:-4}
+      - QUEUE_LENGTH=${QUEUE_LENGTH:-40}
+      - PER_CLIENT=${PER_CLIENT:-8}
+      - MAX_WAIT_MS=${MAX_WAIT_MS:-60000}
+      - RETRY_AFTER=${RETRY_AFTER:-10}
+      - UPSTREAM_TIMEOUT_MS=${UPSTREAM_TIMEOUT_MS:-300000}
+    volumes:
+      - type: bind
+        source: ${ANALYSIS_CANDIDATE_SECRET_FILE:-./deploy/analysis-node/no-candidate-secret}
+        target: /run/secrets/answer.env
+        read_only: true
+        bind:
+          create_host_path: false
+    user: '${CONTENT_NODE_UID:-1020}:${CONTENT_NODE_GID:-1001}'
+
   content-node:
     build:
       context: .
