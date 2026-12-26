@@ -468,10 +468,32 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
 - It checked that every route of a multi-route pathway carries the same counters: 0
   mismatches over 75 pathways. That is what lets one row per pathway replace Java's
   per-route nodes.
-- Not measured: the size with every species, projection off and interactors.
+- Not measured by the trial: the size with every species, projection off and interactors
+  (measured by T027, below).
 - **Widened on 23 Dec 2026:** `entities.projection` holds per-species pairs, not human
   only (contracts/data-file.md), so that `projectTo` (R8) needs no second change of
   format. The size is measured again with it (T027).
+- **Measured by T027 (26 Dec 2026)**, the exporter's `flat` mode on release 99's
+  `analysis.bin` (analysis-core `74e3ffe`), on the test host, offline (`--network none`):
+  - **Size:** 138,505,328 bytes (132 MiB), every species, interactors and every species'
+    projection pairs included, against the trial's 64 MiB for human alone without
+    interactors. By group: identifiers 95.1 MiB (2,652,619 keys), pathways 12.0 (23,760
+    pathways, 12 counter slots each), entities 11.4 (122,812; 186,035 projection pairs,
+    1.4 MiB of it), interactors 9.3 (147,508 keys, 21,273 interactors), strings 3.1,
+    reactions 1.1.
+  - **Export:** 49–56 s wall in four runs, 10–14 s of it loading `analysis.bin`. Peak
+    memory (the container's cgroup): 3,449–3,536 MiB with a 4 GiB limit and `-Xmx3g`,
+    4,011 MiB with 5 GiB and `-Xmx4g` (the JVM grows to what it is given); the heap in use
+    at the end was 2.5 GiB.
+  - **The checks:** 911 multi-route pathways over every species, every one's routes
+    carrying equal counters (the trial's 75 were human's). 17 entity pathways have no place
+    in the hierarchies and are skipped, as Java skips them; 79 lie in another species'
+    hierarchy and are written, as Java analyses them; 35 orthologues are keyed by no
+    species and not written (`getProjection` is never asked for one).
+  - **The same file each time:** two runs wrote the same digest (`326192d9…`), the header's
+    time alone differing.
+  - **Load** (`data-file.ts`, then `core/data.ts`'s checks, Node 24, the file in the page
+    cache): 556–688 ms in six runs, 34–61 ms of it the checks; 218 MiB resident after it.
 
 **Chosen.**
 

@@ -18,6 +18,13 @@
 #     analysis-export --data /data/analysis.bin --out /out --cases /in/cases.tsv \
 #     --routes --identifiers human=48887,mouse=48892
 #
+# Its `flat` mode (Flat.java, spec 040 T027) writes the flat data file the
+# Node AnalysisService reads (contracts/data-file.md), analysis_v<release>.flat
+# in the folder given, or refuses to (exit 1) when a check fails:
+#   docker run --rm --network none --memory 4g -e JAVA_TOOL_OPTIONS=-Xmx3g \
+#     -v <analysis.bin>:/data/analysis.bin:ro -v <out>:/out \
+#     analysis-export flat --data /data/analysis.bin --out /out
+#
 # Built only on a server and in CI, and never pushed to a registry: it carries
 # analysis-core and graph-core, whose sources at these commits declare no
 # licence.
@@ -109,5 +116,7 @@ LABEL org.reactome.analysis.reactome-parent=$REACTOME_PARENT_COMMIT \
       org.reactome.analysis.analysis-core=$ANALYSIS_CORE_COMMIT
 
 COPY --from=build /export /export
+# The flat file's header names the analysis-core it was read with.
+ENV ANALYSIS_CORE_COMMIT=$ANALYSIS_CORE_COMMIT
 USER nobody
 ENTRYPOINT ["java", "-cp", "/export/analysis-export.jar:/export/lib/*", "org.reactome.server.analysis.core.data.Dump"]

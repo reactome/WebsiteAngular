@@ -768,7 +768,7 @@ answering 501 first.
     error body. The writer-side types are `@public` for knip until the service's writers
     (T033 on) read them. `known-problems.json` did not rise; the AnalysisService's OpenAPI
     description stays T042's.
-- [ ] T027 [US3] The flat data file: `deploy/analysis-export` gains `flat` mode
+- [x] T027 [US3] (#1539) The flat data file: `deploy/analysis-export` gains `flat` mode
       (contracts/data-file.md: every species, projection to every species as
       `(species, entity)` pairs, interactors, the checks).
   - `tools/analysis-node/core/source.ts` is the interface that hands the core the
@@ -786,6 +786,41 @@ answering 501 first.
   - Seen failing: a fixture with a bad checksum, a wrong release and an unknown version,
     each still loading with its check removed; the exporter writing a file with one
     multi-route pathway's routes made to disagree.
+  - Done in #1539, on v100 (26 Dec 2026). `Dump flat --data … --out …` (`Flat.java`) writes
+    `analysis_v<release>.flat`; the image sets `ANALYSIS_CORE_COMMIT` for its header
+    (`image.spec.ts` holds it). The format as built is in contracts/data-file.md, which
+    now says it section by section. What differs from the contract as first written, each
+    for a reason given there: a key's entities and interactors are `(resource, index)`
+    pairs (the key's resource is reported with each identifier found); a reaction table,
+    and each entity's and interactor's reactions a list per pathway row; interactors as
+    accession, pathways, what they interact with and reactions; four totals and three
+    ratios per counter slot, with `pathways.present` for absent counters and null ratios;
+    species by database id, not in Java's order. `FlatTest` writes the fixture
+    (`deploy/analysis-export/src/test/resources/fixture.flat`, 6,319 bytes, committed) and
+    holds it byte for byte; the reader's specs read it. `core/data.ts` checks the layout
+    too (sections missing, unknown, mistyped, out of bounds or unaligned; columns and list
+    offsets that do not fit). A browser-safe boundary for `core/`
+    (`core/boundaries.spec.ts`) reuses java-compat's walk, moved into `tools/browser-safe.ts`
+    for both specs; T032 widens it. `tools/load.spec.ts`'s `SERVICES` gains `analysis-node`
+    and `analysis-node/core`. Release 99's measurements are in research R7: 132 MiB, export
+    49–56 s at a 3.4–3.5 GiB peak, load 0.56–0.69 s. Seen failing: each of the reader's
+    version, release and checksum checks removed, and its spec's file then loaded; the
+    exporter's route check removed, and `FlatTest` writing the skewed release; in a core
+    module, a `node:fs` import, an `fs` import, a `Buffer` use and a computed `import()`,
+    each caught by the boundary spec.
+  - The review of #1539 (26 Dec 2026), fixed in it: the digest covers the sections, not the
+    header, so swapped or moved section offsets loaded; the reader now holds the section table
+    to the exporter's layout (each section once, in order, each where the one before ends, the
+    last at the file's end), and the contract says why that and not a digest of the header. A
+    header that is not UTF-8 is a `DataFileError`; every list needs its offsets, and a
+    resource's kind is 0, 1 or 2. Each of the reader's 31 checks, mutated from a kept copy, is
+    now caught by a case of its own (22 had survived), among them a TextDecoder that refuses
+    shared views, as some browsers do, and a file that shrinks while read. The exporter's four
+    count checks, which counted the loop that wrote, are gone; `FlatTest` refuses each other
+    defect (routes differing in species, stable id, name or `inDisease`; an unplaced ancestor or
+    interactor pathway; an entity outside those loaded; a reaction with two stable ids), and a
+    failed write leaves no `.partial` file; each of those 10 checks mutated is caught. The
+    fixture's bytes did not change.
 - [ ] T028 [user] [US3] reactome/release-biomodels: a containerised step after
       `analysis.bin` that runs `analysis-export flat` (image from this repository's
       registry) and puts the file beside `analysis.bin`. The pipeline's own checks fail

@@ -10,50 +10,13 @@
 import { builtinModules } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
+import { scanModule } from '../browser-safe.ts';
 
 /** The modules that may use Node: their own `node:` imports and globals. */
 const NODE = new Set(['java-decoding']);
 
-/** Node's globals, which a browser has not got. */
-const NODE_GLOBALS = new Set([
-  'Buffer',
-  'process',
-  'require',
-  'global',
-  '__dirname',
-  '__filename',
-  'setImmediate',
-  'clearImmediate',
-]);
-
 const BUILT_IN = new Set(builtinModules.flatMap((name) => [name, `node:${name}`]));
-
-/** What reaches a global by name, or runs text as code, beside Node's own. */
-const BY_NAME = new Set([...NODE_GLOBALS, 'eval', 'Function']);
-
-/** An expression without the parentheses and type assertions around it. */
-function bare(e: ts.Expression): ts.Expression {
-  let x = e;
-  while (
-    ts.isParenthesizedExpression(x) ||
-    ts.isAsExpression(x) ||
-    ts.isSatisfiesExpression(x) ||
-    ts.isNonNullExpression(x) ||
-    ts.isTypeAssertionExpression(x)
-  )
-    x = x.expression;
-  return x;
-}
-const isGlobalThis = (e: ts.Expression) => {
-  const x = bare(e);
-  return ts.isIdentifier(x) && x.text === 'globalThis';
-};
-const isImportMeta = (e: ts.Expression) => {
-  const x = bare(e);
-  return ts.isMetaProperty(x) && x.keywordToken === ts.SyntaxKind.ImportKeyword;
-};
 
 /** Every rule a module breaks, as "module: why". */
 function violations(modules: Record<string, string>): string[] {
@@ -62,54 +25,9 @@ function violations(modules: Record<string, string>): string[] {
     const node = NODE.has(name);
     const say = (why: string) => found.push(`${name}: ${why}`);
     if (name.includes('/')) say('java-compat has no subdirectories');
-    const file = ts.createSourceFile(`${name}.ts`, source, ts.ScriptTarget.Latest, true);
-    const specifiers: string[] = [];
-    const visit = (n: ts.Node) => {
-      if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) {
-        if (ts.isStringLiteralLike(n.moduleSpecifier)) specifiers.push(n.moduleSpecifier.text);
-      } else if (ts.isImportTypeNode(n)) {
-        const argument = n.argument;
-        if (ts.isLiteralTypeNode(argument) && ts.isStringLiteralLike(argument.literal))
-          specifiers.push(argument.literal.text);
-      } else if (
-        ts.isCallExpression(n) &&
-        (n.expression.kind === ts.SyntaxKind.ImportKeyword ||
-          (ts.isIdentifier(n.expression) && n.expression.text === 'require'))
-      ) {
-        const [first] = n.arguments;
-        if (first && ts.isStringLiteralLike(first)) specifiers.push(first.text);
-        else say('imports a path not written out');
-      } else if (!node && ts.isPropertyAccessExpression(n) && isGlobalThis(n.expression)) {
-        if (BY_NAME.has(n.name.text)) say(`uses globalThis.${n.name.text}`);
-      } else if (!node && ts.isElementAccessExpression(n) && isGlobalThis(n.expression)) {
-        const key = n.argumentExpression;
-        if (!ts.isStringLiteralLike(key)) say('reads a global not written out');
-        else if (BY_NAME.has(key.text)) say(`uses globalThis.${key.text}`);
-      } else if (
-        !node &&
-        ts.isPropertyAccessExpression(n) &&
-        isImportMeta(n.expression) &&
-        ['dirname', 'filename'].includes(n.name.text)
-      ) {
-        say(`uses import.meta.${n.name.text}, which a browser has not got`);
-      } else if (ts.isIdentifier(n) && (n.text === 'eval' || n.text === 'Function')) {
-        const p = n.parent;
-        const isPropertyName =
-          (ts.isPropertyAccessExpression(p) && p.name === n) ||
-          (ts.isPropertyAssignment(p) && p.name === n);
-        // Text run as code is code no check here reads, in any module.
-        if (!isPropertyName && !ts.isTypeReferenceNode(p))
-          say(`uses ${n.text}, which runs text as code`);
-      } else if (!node && ts.isIdentifier(n) && NODE_GLOBALS.has(n.text)) {
-        const p = n.parent;
-        const isPropertyName =
-          (ts.isPropertyAccessExpression(p) && p.name === n) ||
-          (ts.isPropertyAssignment(p) && p.name === n);
-        if (!isPropertyName) say(`uses ${n.text}, which a browser has not got`);
-      }
-      ts.forEachChild(n, visit);
-    };
-    visit(file);
+    const scanned = scanModule(name, source, node);
+    scanned.problems.forEach(say);
+    const specifiers = scanned.specifiers.map((s) => s.text);
     for (const specifier of specifiers) {
       if (specifier.startsWith('.')) {
         const resolved = path.posix.normalize(

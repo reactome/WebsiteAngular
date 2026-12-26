@@ -24,6 +24,9 @@ const SERVICES = [
   'analysis-gateway',
   // The replay harness (spec 040): a directory of its own, its scripts loaded here.
   'analysis-gateway/replay',
+  // The Node AnalysisService (spec 040 T027 on), and its browser-safe core.
+  'analysis-node',
+  'analysis-node/core',
   'api-types',
   'analysis-types',
   'java-parity',
