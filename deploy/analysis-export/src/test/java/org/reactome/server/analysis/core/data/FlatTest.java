@@ -29,6 +29,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.security.MessageDigest;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -55,8 +56,34 @@ public class FlatTest {
     static final String WRITTEN = "2026-12-26T00:00:00Z";
     static final String ANALYSIS_CORE = "fixture";
 
-    /** The release; with {@code skewed}, one route of R-HSA-3 is given an entity the other has not. */
+    /** What a release is given that the exporter must refuse, or nothing. */
+    enum Defect {
+        NONE,
+        /** One route of R-HSA-3 is given an entity the other has not. */
+        COUNTERS,
+        /** Pathway 3 also placed in the mouse hierarchy. */
+        SPECIES,
+        /** A third route of pathway 3 under another stable id. */
+        STABLE_ID,
+        /** A third route of pathway 3 under another name. */
+        NAME,
+        /** A third route of pathway 3 in disease, where the others are not. */
+        IN_DISEASE,
+        /** A pathway whose parent has no place in the hierarchies. */
+        ANCESTOR,
+        /** An interactor in pathway 999, which no hierarchy holds. */
+        INTERACTOR_PATHWAY,
+        /** A key naming an entity not among those loaded. */
+        OUTSIDE_ENTITY,
+        /** Reaction 101 under a second stable id. */
+        TWO_STABLE_IDS
+    }
+
     static DataContainer release(boolean skewed) {
+        return release(skewed ? Defect.COUNTERS : Defect.NONE);
+    }
+
+    static DataContainer release(Defect defect) {
         SpeciesNode human = SpeciesNodeFactory.getSpeciesNode(SpeciesNodeFactory.HUMAN_DB_ID, SpeciesNodeFactory.HUMAN_TAX_ID, SpeciesNodeFactory.HUMAN_STR);
         SpeciesNode mouse = SpeciesNodeFactory.getSpeciesNode(48892L, "10090", "Mus musculus");
         MainResource uniprot = (MainResource) ResourceFactory.getResource("UNIPROT");
@@ -71,6 +98,19 @@ public class FlatTest {
         PathwayNode r3b = child(r2, location, "R-HSA-3", 3L);
         r3a.setLowerLevelPathway(true);
         root(mice, location, "R-MMU-10", 10L, false).setLowerLevelPathway(true);
+        switch (defect) {
+            case SPECIES: root(mice, location, "R-HSA-3", 3L, false); break;
+            case STABLE_ID: child(r1, location, "R-HSA-3X", 3L, "Pathway R-HSA-3", false); break;
+            case NAME: child(r1, location, "R-HSA-3", 3L, "Another name", false); break;
+            case IN_DISEASE: child(r1, location, "R-HSA-3", 3L, "Pathway R-HSA-3", true); break;
+            case ANCESTOR: {
+                PathwayRoot unplaced = new PathwayRoot(humans, "R-HSA-50", 50L, "Pathway R-HSA-50", true, false, 50, "TopLevelPathway");
+                humans.getChildren().add(unplaced);
+                child(unplaced, location, "R-HSA-51", 51L);
+                break;
+            }
+            default: break;
+        }
         Map<SpeciesNode, PathwayHierarchy> hierarchies = new HashMap<>();
         hierarchies.put(human, humans);
         hierarchies.put(mouse, mice);
@@ -85,9 +125,18 @@ public class FlatTest {
         DumpTest.entity(entities, entitiesMap, human, uniprot, "P00004", 2L, 999L);
         EntityNode q5 = DumpTest.entity(entities, entitiesMap, mouse, uniprot, "Q00005", 10L);
         q5.addInferredFrom(p1);
+        if (defect == Defect.OUTSIDE_ENTITY)
+            entitiesMap.add("LOST", uniprot, new EntityNode(human, uniprot, "P00077", new ArrayList<>()));
+        if (defect == Defect.TWO_STABLE_IDS) {
+            EntityNode p8 = DumpTest.entity(entities, entitiesMap, human, uniprot, "P00008", 2L);
+            MapSet<Long, AnalysisReaction> other = new MapSet<>();
+            other.add(1L, new AnalysisReaction(101L, "R-HSA-OTHER"));
+            p8.addPathwayReactions(other);
+        }
 
         IdentifiersMap<InteractorNode> interactorsMap = new IdentifiersMap<>();
         DumpTest.interactor(interactorsMap, uniprot, "Q99999", p1, 3L);
+        if (defect == Defect.INTERACTOR_PATHWAY) DumpTest.interactor(interactorsMap, uniprot, "Q77777", p1, 999L);
 
         for (EntityNode node : entities.getAllNodes())
             for (Long pathway : node.getPathwayIds()) {
@@ -96,11 +145,14 @@ public class FlatTest {
                 for (PathwayNode pNode : routes) pNode.process(node.getIdentifier(), node.getReactions(pathway));
             }
         for (InteractorNode node : interactorsMap.values())
-            for (Long pathway : node.getPathwayReactions().keySet())
+            for (Long pathway : node.getPathwayReactions().keySet()) {
+                Set<PathwayNode> routes = location.getElements(pathway);
+                if (routes == null) continue;
                 for (MainIdentifier with : node.getInteractsWith(pathway))
-                    for (PathwayNode pNode : location.getElements(pathway))
+                    for (PathwayNode pNode : routes)
                         pNode.processInteractor(new InteractorIdentifier(node.getAccession()), with, node.getPathwayReactions().getElements(pathway));
-        if (skewed) {
+            }
+        if (defect == Defect.COUNTERS) {
             Set<AnalysisReaction> reactions = Set.of(new AnalysisReaction(200L, "R-HSA-200"));
             r3b.process(new MainIdentifier(uniprot, new org.reactome.server.analysis.core.model.AnalysisIdentifier("P00009")), reactions);
         }
@@ -119,12 +171,16 @@ public class FlatTest {
     }
 
     private static PathwayNode child(PathwayNode parent, MapSet<Long, PathwayNode> location, String stId, long id) {
+        return child(parent, location, stId, id, "Pathway " + stId, false);
+    }
+
+    private static PathwayNode child(PathwayNode parent, MapSet<Long, PathwayNode> location, String stId, long id, String name, boolean inDisease) {
         Pathway p = new Pathway();
         p.setStId(stId);
         p.setDbId(id);
-        p.setDisplayName("Pathway " + stId);
+        p.setDisplayName(name);
         p.setHasDiagram(false);
-        p.setIsInDisease(false);
+        p.setIsInDisease(inDisease);
         PathwayNode node = parent.addChild(p, 1);
         location.add(id, node);
         return node;
@@ -192,14 +248,61 @@ public class FlatTest {
         assertEquals(1, (int) report.get("interactors"));
     }
 
+    private static String refusal(Defect defect) {
+        try {
+            new Flat(release(defect));
+            fail("written with " + defect);
+            return null;
+        } catch (Flat.Refused e) {
+            return e.getMessage();
+        }
+    }
+
     /** A multi-route pathway whose routes disagree is refused: nothing is written. */
     @Test
     public void refusesRoutesThatDisagree() {
+        assertEquals("pathway R-HSA-3 (3): its 2 routes carry different counters", refusal(Defect.COUNTERS));
+        String differ = "pathway 3: its routes differ in species, stable id, name or inDisease";
+        assertEquals(differ, refusal(Defect.SPECIES));
+        assertEquals(differ, refusal(Defect.STABLE_ID));
+        assertEquals(differ, refusal(Defect.NAME));
+        assertEquals(differ, refusal(Defect.IN_DISEASE));
+    }
+
+    /** What analysis-core could not place, or would fail on, is refused. */
+    @Test
+    public void refusesWhatHasNoPlace() {
+        assertEquals("pathway 51: its ancestor 50 has no place in the hierarchies", refusal(Defect.ANCESTOR));
+        assertEquals("interactor Q77777: pathway 999 has no place in the hierarchies, or nothing it interacts with",
+                refusal(Defect.INTERACTOR_PATHWAY));
+        assertEquals("an entity outside the loaded entities: P00077", refusal(Defect.OUTSIDE_ENTITY));
+        assertEquals("reaction 101: two stable ids, R-HSA-101 and R-HSA-OTHER", refusal(Defect.TWO_STABLE_IDS));
+    }
+
+    /** The file is written beside, then moved into place; the other file goes if the writing fails. */
+    @Test
+    public void writesTheFileOrLeavesNothing() throws Exception {
+        Flat flat = new Flat(release(false));
+        java.nio.file.Path dir = Files.createTempDirectory("flat");
         try {
-            new Flat(release(true));
-            fail("written with R-HSA-3's routes disagreeing");
-        } catch (Flat.Refused e) {
-            assertTrue(e.getMessage(), e.getMessage().contains("R-HSA-3 (3): its 2 routes carry different counters"));
+            java.nio.file.Path file = flat.writeFile(dir, ANALYSIS_CORE, WRITTEN);
+            assertEquals("analysis_v99.flat", file.getFileName().toString());
+            assertArrayEquals(bytes(flat), Files.readAllBytes(file));
+            Files.delete(file);
+            try {
+                // No analysis-core commit: the header cannot be written.
+                flat.writeFile(dir, null, WRITTEN);
+                fail("written with no analysis-core commit");
+            } catch (NullPointerException expected) {
+                // as it should
+            }
+            try (java.util.stream.Stream<java.nio.file.Path> left = Files.list(dir)) {
+                assertEquals(0, left.count());
+            }
+        } finally {
+            Files.deleteIfExists(dir.resolve("analysis_v99.flat"));
+            Files.deleteIfExists(dir.resolve("analysis_v99.flat.partial"));
+            Files.delete(dir);
         }
     }
 

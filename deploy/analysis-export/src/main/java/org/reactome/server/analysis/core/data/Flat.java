@@ -50,10 +50,13 @@ import java.util.TreeSet;
  * so two runs on one {@code analysis.bin} write the same sections, and the same digest.
  *
  * <p>It refuses to write (exit 1, nothing written) when a multi-route pathway's routes carry
- * different counters or names, or a pathway's routes lie in different species; when the data holds
- * what analysis-core itself would fail on (an interactor in a pathway with no place in the
- * hierarchies); and when a count written differs from the loaded data's. An entity's pathway with
- * no place in the hierarchies is skipped, as analysis-core skips it, and counted.
+ * different counters, or differ in species, stable id, name or inDisease; when a pathway's ancestor
+ * has no place in the hierarchies; when the data holds what analysis-core itself would fail on (an
+ * interactor in a pathway with no place in the hierarchies); when a key or a projection names an
+ * entity not among those loaded; and when one reaction has two stable ids. An entity's pathway with
+ * no place in the hierarchies is skipped, as analysis-core skips it, and counted. Each table is
+ * written from the loaded data in one pass, so a count of what was written against what was loaded
+ * would count the same loop twice: there is none (the review of #1539).
  *
  * <pre>
  * Dump flat --data analysis.bin --out DIR
@@ -250,11 +253,10 @@ public final class Flat {
         byte[] flags = new byte[n], present = new byte[n * slots];
         double[] dbId = new double[n], ratios = new double[n * slots * RATIOS];
         Lists ancestors = new Lists();
-        int multiRoute = 0, routes = 0;
+        int multiRoute = 0;
         for (int p = 0; p < n; p++) {
             Long id = ids.get(p);
             List<PathwayNode> nodes = new ArrayList<>(location.getElements(id));
-            routes += nodes.size();
             PathwayNode first = nodes.get(0);
             Counters counters = new Counters(first.getPathwayNodeData(), slots);
             boolean llp = false;
@@ -285,7 +287,6 @@ public final class Flat {
             for (int a : above) ancestors.values.add(a);
             ancestors.endRow();
         }
-        if (routes != location.elementsCount()) throw new Refused("pathway routes written " + routes + ", loaded " + location.elementsCount());
         report.put("pathways", n);
         report.put("multi-route pathways", multiRoute);
         section("pathways.species", "u32", species);
@@ -389,7 +390,7 @@ public final class Flat {
         int n = entities.size();
         int[] species = new int[n], resource = new int[n], mainId = new int[n];
         Lists projection = new Lists(), pathways = new Lists(), reactions = new Lists();
-        int skipped = 0, otherSpecies = 0, loaded = 0, noSpecies = 0;
+        int skipped = 0, otherSpecies = 0, noSpecies = 0;
         for (int e = 0; e < n; e++) {
             EntityNode node = entities.get(e);
             SpeciesNode own = node.getSpecies();
@@ -422,7 +423,6 @@ public final class Flat {
             projection.endRow();
             Map<Integer, Long> rows = new TreeMap<>();
             for (Long pathway : node.getPathwayIds()) {
-                loaded++;
                 Integer p = pathwayIndex.get(pathway);
                 if (p == null) {
                     skipped++;
@@ -441,7 +441,6 @@ public final class Flat {
             }
             pathways.endRow();
         }
-        if (pathways.values.size + skipped != loaded) throw new Refused("entity pathways written " + pathways.values.size + ", loaded " + loaded);
         report.put("entities", n);
         report.put("entity pathways with no place in the hierarchies, skipped", skipped);
         report.put("entity pathways in another species' hierarchy, written", otherSpecies);
@@ -463,10 +462,8 @@ public final class Flat {
     /** Each upper-cased key, sorted by its UTF-8 bytes, to its (resource, entity) pairs. */
     private void identifiers(IdentifiersMap<EntityNode> map, List<String> keys) throws Refused {
         Lists entities = new Lists();
-        long loaded = 0;
         for (String key : keys) {
             MapSet<Resource, EntityNode> found = map.get(key);
-            loaded += found.elementsCount();
             List<int[]> pairs = new ArrayList<>();
             for (Resource r : found.keySet()) for (EntityNode node : found.getElements(r)) pairs.add(new int[]{resourceIndex.get(r), entity(node)});
             pairs.sort(PAIRS);
@@ -476,7 +473,6 @@ public final class Flat {
             }
             entities.endRow();
         }
-        if (entities.values.size != 2 * loaded) throw new Refused("identifier pairs written " + entities.values.size / 2 + ", loaded " + loaded);
         report.put("identifier keys", keys.size());
         keys("identifiers", keys);
         lists("identifiers.entities", entities);
@@ -491,10 +487,8 @@ public final class Flat {
         Map<InteractorNode, Integer> index = new IdentityHashMap<>();
         List<InteractorNode> nodes = new ArrayList<>();
         Lists entities = new Lists();
-        long loaded = 0;
         for (String key : keys) {
             MapSet<Resource, InteractorNode> found = map.get(key);
-            loaded += found.elementsCount();
             List<Resource> rs = new ArrayList<>(found.keySet());
             rs.sort(Comparator.comparing(resourceIndex::get));
             for (Resource r : rs) {
@@ -513,7 +507,6 @@ public final class Flat {
             }
             entities.endRow();
         }
-        if (entities.values.size != 2 * loaded) throw new Refused("interactor pairs written " + entities.values.size / 2 + ", loaded " + loaded);
         int[] accession = new int[nodes.size()];
         Lists pathways = new Lists(), with = new Lists(), reactions = new Lists();
         for (int i = 0; i < nodes.size(); i++) {
@@ -742,6 +735,25 @@ public final class Flat {
         out.flush();
     }
 
+    /**
+     * The file, {@code analysis_v<release>.flat} in the folder, written beside under another name
+     * and moved into place; that other file removed if the writing fails.
+     */
+    Path writeFile(Path dir, String analysisCore, String written) throws IOException {
+        Path file = dir.resolve("analysis_v" + release + ".flat");
+        Path partial = dir.resolve("analysis_v" + release + ".flat.partial");
+        try {
+            try (OutputStream stream = new BufferedOutputStream(Files.newOutputStream(partial), 1 << 20)) {
+                write(stream, analysisCore, written);
+            }
+            Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(partial);
+            throw e;
+        }
+        return file;
+    }
+
     private static String quote(String text) {
         StringBuilder rtn = new StringBuilder("\"");
         for (char c : text.toCharArray()) {
@@ -771,13 +783,7 @@ public final class Flat {
             DataContainer data = AnalysisDataUtils.getDataContainer(dataFile);
             long loaded = System.nanoTime();
             Flat flat = new Flat(data);
-            Path dir = Paths.get(out);
-            Path file = dir.resolve("analysis_v" + flat.release + ".flat");
-            Path partial = dir.resolve("analysis_v" + flat.release + ".flat.partial");
-            try (OutputStream stream = new BufferedOutputStream(Files.newOutputStream(partial), 1 << 20)) {
-                flat.write(stream, analysisCore, Instant.now().toString());
-            }
-            Files.move(partial, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            Path file = flat.writeFile(Paths.get(out), analysisCore, Instant.now().toString());
             long done = System.nanoTime();
             for (Map.Entry<String, Integer> entry : flat.report.entrySet()) System.err.printf("flat: %s: %d%n", entry.getKey(), entry.getValue());
             Runtime rt = Runtime.getRuntime();

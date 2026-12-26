@@ -808,6 +808,19 @@ answering 501 first.
     exporter's route check removed, and `FlatTest` writing the skewed release; in a core
     module, a `node:fs` import, an `fs` import, a `Buffer` use and a computed `import()`,
     each caught by the boundary spec.
+  - The review of #1539 (26 Dec 2026), fixed in it: the digest covers the sections, not the
+    header, so swapped or moved section offsets loaded; the reader now holds the section table
+    to the exporter's layout (each section once, in order, each where the one before ends, the
+    last at the file's end), and the contract says why that and not a digest of the header. A
+    header that is not UTF-8 is a `DataFileError`; every list needs its offsets, and a
+    resource's kind is 0, 1 or 2. Each of the reader's 31 checks, mutated from a kept copy, is
+    now caught by a case of its own (22 had survived), among them a TextDecoder that refuses
+    shared views, as some browsers do, and a file that shrinks while read. The exporter's four
+    count checks, which counted the loop that wrote, are gone; `FlatTest` refuses each other
+    defect (routes differing in species, stable id, name or `inDisease`; an unplaced ancestor or
+    interactor pathway; an entity outside those loaded; a reaction with two stable ids), and a
+    failed write leaves no `.partial` file; each of those 10 checks mutated is caught. The
+    fixture's bytes did not change.
 - [ ] T028 [user] [US3] reactome/release-biomodels: a containerised step after
       `analysis.bin` that runs `analysis-export flat` (image from this repository's
       registry) and puts the file beside `analysis.bin`. The pipeline's own checks fail

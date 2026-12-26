@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import {
   DataFileError,
   PATHWAY_FLAG,
@@ -45,11 +45,20 @@ function parts(file: Uint8Array): { header: Header; body: Uint8Array } {
   return { header, body: file.slice(16 + length) };
 }
 
-/** A file from a header and a body, the header's digest the body's (as the exporter writes it). */
-function build(header: Header, body: Uint8Array, version = 1): Uint8Array {
-  // ASCII, so a character is a byte: spaces after it to the 8-byte boundary.
-  const json = JSON.stringify({ ...header, sha256: sha256(body) });
-  const text = new TextEncoder().encode(json + ' '.repeat((8 - ((16 + json.length) % 8)) % 8));
+/**
+ * A file from a header and a body, the header's digest the body's (as the
+ * exporter writes it) unless given, and spaces after the header to the 8-byte
+ * boundary, or `misalign` bytes past it.
+ */
+function build(
+  header: Header,
+  body: Uint8Array,
+  { version = 1, sha = sha256(body), misalign = 0 } = {}
+): Uint8Array {
+  // ASCII, so a character is a byte.
+  const json = JSON.stringify({ ...header, sha256: sha });
+  const pad = ((8 - ((16 + json.length) % 8)) % 8) + misalign;
+  const text = new TextEncoder().encode(json + ' '.repeat(pad));
   const file = new Uint8Array(16 + text.length + body.length);
   file.set(new TextEncoder().encode('RANLYS01'));
   const view = new DataView(file.buffer);
@@ -60,15 +69,87 @@ function build(header: Header, body: Uint8Array, version = 1): Uint8Array {
   return file;
 }
 
-function refusal(file: Uint8Array, release = 99, digest?: string): Refusal | 'read' {
+type Column = Uint8Array | Int32Array | Uint32Array | Float64Array;
+const COLUMN = { u8: Uint8Array, i32: Int32Array, u32: Uint32Array, f64: Float64Array } as const;
+const isType = (type: string): type is keyof typeof COLUMN => type in COLUMN;
+
+/** The fixture's sections, each a copy, by name. */
+function columns(): Record<string, Column> {
+  const { header, body } = parts(FIXTURE);
+  return Object.fromEntries(
+    header.sections.map(({ name, type, offset, length }) => {
+      if (!isType(type)) throw new Error(type);
+      const column = new COLUMN[type](length);
+      new Uint8Array(column.buffer).set(body.subarray(offset, offset + column.byteLength));
+      return [name, column];
+    })
+  );
+}
+
+/**
+ * A file made as the exporter makes one, from the fixture's sections changed
+ * by `edit`: each section in the header's order, on the next 8-byte boundary.
+ */
+function craft(edit: (c: Record<string, Column>) => void, tail = 0): Uint8Array {
+  const { header } = parts(FIXTURE);
+  const c = columns();
+  edit(c);
+  const sections: Header['sections'][number][] = [];
+  let at = 0;
+  for (const { name, type } of header.sections) {
+    const column = c[name] ?? new Uint8Array(0);
+    sections.push({ name, type, offset: at, length: column.length });
+    at = Math.ceil((at + column.byteLength) / 8) * 8;
+  }
+  const last = sections.at(-1);
+  const end = last ? last.offset + (c[last.name]?.byteLength ?? 0) : 0;
+  const body = new Uint8Array(end + tail);
+  for (const { name, offset } of sections) {
+    const column = c[name];
+    if (column)
+      body.set(new Uint8Array(column.buffer, column.byteOffset, column.byteLength), offset);
+  }
+  return build({ ...header, sections }, body);
+}
+
+/** A column of the same type as another, with these values. */
+function remake(like: Column | undefined, values: number[]): Column {
+  if (like instanceof Uint8Array) return Uint8Array.from(values);
+  if (like instanceof Int32Array) return Int32Array.from(values);
+  if (like instanceof Uint32Array) return Uint32Array.from(values);
+  if (like instanceof Float64Array) return Float64Array.from(values);
+  throw new Error('no such column');
+}
+
+/** A column with one more value at its end. */
+const plus = (column: Column | undefined, value: number) =>
+  remake(column, [...(column ?? []), value]);
+
+/** What the reader says of a file: "refusal: message", or "read". Any other error fails the spec. */
+function why(file: Uint8Array, release = 99, digest?: string): string {
   try {
     readData(digest === undefined ? source(file) : { ...source(file), sha256: digest }, release);
     return 'read';
   } catch (e) {
-    if (e instanceof DataFileError) return e.refusal;
+    if (e instanceof DataFileError) return `${e.refusal}: ${e.message.replace(/^.*?\): /, '')}`;
     throw e;
   }
 }
+const refusal = (file: Uint8Array, release = 99, digest?: string): Refusal | 'read' =>
+  why(file, release, digest).split(':')[0] as Refusal | 'read';
+
+// TextDecoder as some browsers have it: refusing a view on shared memory,
+// which Node's accepts. The reader must decode from a copy (research R6).
+// Stubbed as the module loads, before any describe reads the fixture.
+class BrowserDecoder extends TextDecoder {
+  override decode(input?: AllowSharedBufferSource, options?: TextDecodeOptions): string {
+    const buffer = ArrayBuffer.isView(input) ? input.buffer : input;
+    if (buffer instanceof SharedArrayBuffer) throw new TypeError('a view on a SharedArrayBuffer');
+    return super.decode(input, options);
+  }
+}
+vi.stubGlobal('TextDecoder', BrowserDecoder);
+afterAll(() => vi.unstubAllGlobals());
 
 const strings = (data: AnalysisData, column: Uint32Array) =>
   Array.from(column, (i) => data.string(i));
@@ -234,63 +315,223 @@ describe('the flat data file', () => {
 });
 
 describe('the reader refuses', () => {
-  // Seen failing (T027): each of the checks below removed from data.ts in
-  // turn, and the file it refuses then loaded.
-  it('a file whose digest is not its header’s: one byte of a section changed', () => {
+  // Seen failing (T027 and its review): each check below removed from data.ts
+  // in turn, from a kept copy, and its case then read the file or failed
+  // otherwise. Each case names the one check that refuses it.
+  it('a file whose digest is not its header’s', () => {
     const file = FIXTURE.slice();
     file[file.length - 1] = (file.at(-1) ?? 0) ^ 1;
     expect(refusal(file)).toBe('checksum');
     expect(refusal(FIXTURE, 99, 'not a digest')).toBe('checksum');
+    // A header and a source agreeing on what is not a SHA-256.
+    const { header, body } = parts(FIXTURE);
+    expect(refusal(build(header, body, { sha: 'zz' }), 99, 'zz')).toBe('checksum');
   });
 
   it('another release’s file', () => {
-    expect(refusal(FIXTURE, 100)).toBe('release');
-    expect(() => readData(source(FIXTURE), 100)).toThrow(
-      "the analysis data file is refused (release): it is release 99's, where the service is configured for release 100"
+    expect(why(FIXTURE, 100)).toBe(
+      "release: it is release 99's, where the service is configured for release 100"
     );
   });
 
   it('a format version it does not know, and a file that is not one', () => {
     const { header, body } = parts(FIXTURE);
-    expect(refusal(build(header, body, 2))).toBe('version');
-    expect(refusal(build(header, body, 1))).toBe('read');
+    expect(refusal(build(header, body, { version: 2 }))).toBe('version');
+    expect(refusal(build(header, body))).toBe('read');
+    expect(refusal(craft(() => {}))).toBe('read');
     const file = FIXTURE.slice();
     file[0] = 0x58;
     expect(refusal(file)).toBe('magic');
     expect(refusal(FIXTURE.subarray(0, 10))).toBe('magic');
   });
 
-  it('sections that do not fit together', () => {
-    const { header, body } = parts(FIXTURE);
-    const change = (name: string, to: Partial<Header['sections'][number]>) => ({
-      ...header,
-      sections: header.sections.map((s) => (s.name === name ? { ...s, ...to } : s)),
+  describe('a header that is not one', () => {
+    it('not UTF-8', () => {
+      const file = FIXTURE.slice();
+      file[20] = 0xff;
+      expect(why(file)).toBe('layout: its header is not UTF-8');
     });
-    const last = header.sections.at(-1);
-    expect(last?.name).toBe('strings.values');
-    expect(refusal(build(change('strings.values', { length: 1 << 20 }), body))).toBe('layout');
-    expect(refusal(build(change('species.dbId', { offset: 68 }), body))).toBe('layout');
-    expect(refusal(build(change('species.dbId', { type: 'u32' }), body))).toBe('layout');
-    expect(refusal(build(change('species.dbId', { name: 'species.other' }), body))).toBe('layout');
-    expect(
-      refusal(
-        build(
-          { ...header, sections: header.sections.filter((s) => s.name !== 'reactions.stId') },
-          body
+    it('not JSON', () => {
+      const file = FIXTURE.slice();
+      file[16] = 0x20;
+      file[17] = 0x7b;
+      expect(why(file)).toBe('layout: its header is not JSON');
+    });
+    it('a release or an offset that is not a count', () => {
+      const { header, body } = parts(FIXTURE);
+      const notHeader = 'layout: its header is not a data file header';
+      expect(why(build({ ...header, release: 99.5 }, body))).toBe(notHeader);
+      const [first, ...rest] = header.sections;
+      if (!first) throw new Error('no sections');
+      expect(why(build({ ...header, sections: [{ ...first, offset: 0.5 }, ...rest] }, body))).toBe(
+        notHeader
+      );
+    });
+    it('longer than the file', () => {
+      const file = FIXTURE.slice();
+      new DataView(file.buffer).setUint32(12, file.length, true);
+      expect(why(file)).toBe('layout: its header runs past its end');
+    });
+  });
+
+  describe('a section table other than the exporter’s', () => {
+    const { header, body } = parts(FIXTURE);
+    const moved = (edits: Record<string, Partial<Header['sections'][number]>>) =>
+      build(
+        {
+          ...header,
+          sections: header.sections.map((s) => (edits[s.name] ? { ...s, ...edits[s.name] } : s)),
+        },
+        body
+      );
+    const offset = (name: string) => header.sections.find((s) => s.name === name)?.offset ?? -1;
+
+    it('two sections’ offsets swapped, or one moved (the digest covers neither)', () => {
+      expect(
+        why(
+          moved({
+            'species.name': { offset: offset('species.taxId') },
+            'species.taxId': { offset: offset('species.name') },
+          })
         )
-      )
-    ).toBe('layout');
-    // One entity's projection offset changed: its offsets no longer run in order.
-    const at = header.sections.find((s) => s.name === 'entities.projection.offsets');
-    const broken = body.slice();
-    new DataView(broken.buffer, broken.byteOffset).setUint32((at?.offset ?? 0) + 4, 9, true);
-    expect(refusal(build(header, broken))).toBe('layout');
-    // A table's columns of different lengths.
-    expect(refusal(build(change('pathways.flags', { length: 3 }), body))).toBe('layout');
-    // Not JSON at all.
-    const garbled = FIXTURE.slice();
-    garbled[16] = 0x20;
-    garbled[17] = 0x7b;
-    expect(refusal(garbled)).toBe('layout');
+      ).toMatch(/^layout: species\.name starts at \d+, not at \d+$/);
+      expect(why(moved({ 'pathways.totals': { offset: offset('pathways.totals') + 8 } }))).toMatch(
+        /^layout: pathways\.totals starts at/
+      );
+    });
+
+    it('a section twice, missing, unknown, or out of order', () => {
+      const notOurs = 'layout: its sections are not version 1’s, each once, in order';
+      const [a, b, ...rest] = header.sections;
+      if (!a || !b) throw new Error('no sections');
+      const table = (sections: Header['sections']) => build({ ...header, sections }, body);
+      expect(why(table([a, a, b, ...rest]))).toBe(notOurs);
+      expect(why(table([a, ...rest]))).toBe(notOurs);
+      expect(why(table([a, { ...b, name: 'resources.other' }, ...rest]))).toBe(notOurs);
+      expect(why(table([b, a, ...rest]))).toBe(notOurs);
+    });
+
+    it('a section of another type', () => {
+      expect(why(moved({ 'species.dbId': { type: 'u32' } }))).toBe(
+        'layout: species.dbId is u32, where version 1 has f64'
+      );
+    });
+
+    it('a section running past the file’s end', () => {
+      expect(why(moved({ 'species.name': { length: 1 << 20 } }))).toBe(
+        'layout: species.name runs past the end of the file'
+      );
+    });
+
+    it('bytes after the last section', () => {
+      expect(why(craft(() => {}, 8))).toBe(
+        'layout: strings.values ends before the end of the file'
+      );
+    });
+
+    it('sections off an 8-byte boundary, caught by the check, not by a typed array', () => {
+      expect(why(build(header, body, { misalign: 4 }))).toBe(
+        'layout: resources.name is not on an 8-byte boundary'
+      );
+    });
+  });
+
+  describe('sections that do not fit together', () => {
+    it('a table’s columns of different lengths', () => {
+      const shorter = (name: string) =>
+        craft((c) => {
+          c[name] = c[name]?.slice(0, -1) ?? new Uint8Array(0);
+        });
+      expect(why(shorter('species.name'))).toBe(
+        'layout: species.name has 1 rows, where species has 2'
+      );
+      expect(why(shorter('pathways.flags'))).toMatch(/^layout: pathways\.flags has 3 rows/);
+      expect(why(shorter('pathways.present'))).toMatch(/^layout: pathways\.present has 47 rows/);
+      expect(why(shorter('pathways.ratios'))).toMatch(/^layout: pathways\.ratios has 143 rows/);
+    });
+
+    it('a resource of an unknown kind, or a main resource after the others', () => {
+      expect(
+        why(
+          craft((c) => {
+            c['resources.kind'] = Uint8Array.from([1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 9]);
+          })
+        )
+      ).toBe('layout: a resource of a kind version 1 has not got');
+      // PUBCHEM_COMPOUND marked other and HGNC auxiliary: nine main resources
+      // by the first count, eleven counter slots, the pathways' made to fit.
+      const file = craft((c) => {
+        c['resources.kind'] = Uint8Array.from([1, 1, 1, 1, 1, 1, 2, 2, 2, 0, 2]);
+        const drop = (column: Column | undefined, per: number) =>
+          remake(
+            column,
+            Array.from(column ?? []).filter((_, i) => i % (12 * per) < 11 * per)
+          );
+        c['pathways.present'] = drop(c['pathways.present'], 1);
+        c['pathways.totals'] = drop(c['pathways.totals'], TOTALS.length);
+        c['pathways.ratios'] = drop(c['pathways.ratios'], RATIOS.length);
+      });
+      expect(why(file)).toBe('layout: a main resource after the other resources');
+    });
+
+    it('a list with offsets for more rows than it has', () => {
+      const one = (name: string) =>
+        craft((c) => {
+          const offsets = c[`${name}.offsets`];
+          c[`${name}.offsets`] = plus(offsets, offsets?.at(-1) ?? 0);
+        });
+      expect(why(one('pathways.ancestors'))).toBe(
+        'layout: pathways.ancestors: 6 offsets for 4 rows'
+      );
+      expect(why(one('entities.reactions'))).toBe(
+        'layout: entities.reactions: 8 offsets for 6 rows'
+      );
+      expect(why(one('interactors.with'))).toBe('layout: interactors.with: 3 offsets for 1 rows');
+    });
+
+    it('a list whose offsets end before its values do', () => {
+      const file = craft((c) => {
+        c['pathways.ancestors.values'] = plus(c['pathways.ancestors.values'], 0);
+      });
+      expect(why(file)).toBe('layout: pathways.ancestors: its offsets end at 2, not 3');
+      const strings = craft((c) => {
+        c['strings.values'] = plus(c['strings.values'], 0x41);
+      });
+      expect(why(strings)).toMatch(/^layout: strings: its offsets end at \d+, not \d+$/);
+    });
+
+    it('offsets not starting at 0, running back, or splitting a pair', () => {
+      const offsets = (name: string, values: number[]) =>
+        craft((c) => {
+          c[`${name}.offsets`] = Uint32Array.from(values);
+        });
+      const inOrder = (name: string) => `layout: ${name}: its offsets do not run in order from 0`;
+      // pathways.ancestors' offsets are [0, 0, 0, 2, 2]; entities.projection's [0, 0, 2, 2, 2, 4].
+      expect(why(offsets('pathways.ancestors', [0, 0, 0, 2, 2]))).toBe('read');
+      expect(why(offsets('pathways.ancestors', [1, 1, 1, 2, 2]))).toBe(
+        inOrder('pathways.ancestors')
+      );
+      expect(why(offsets('pathways.ancestors', [0, 0, 2, 0, 2]))).toBe(
+        inOrder('pathways.ancestors')
+      );
+      expect(why(offsets('entities.projection', [0, 0, 1, 2, 2, 4]))).toBe(
+        inOrder('entities.projection')
+      );
+    });
+
+    it('a list with no offsets at all, even an empty one', () => {
+      const keys = craft((c) => {
+        c['identifiers.keys'] = new Uint8Array(0);
+        c['identifiers.keyOffsets'] = new Uint32Array(0);
+        c['identifiers.entities.offsets'] = new Uint32Array(0);
+        c['identifiers.entities.values'] = new Uint32Array(0);
+      });
+      expect(why(keys)).toBe('layout: identifiers.keys: no offsets at all');
+      const strings = craft((c) => {
+        c['strings.offsets'] = new Uint32Array(0);
+        c['strings.values'] = new Uint8Array(0);
+      });
+      expect(why(strings)).toBe('layout: strings: no offsets at all');
+    });
   });
 });

@@ -1,9 +1,10 @@
 // @vitest-environment node
 import { createHash } from 'node:crypto';
+import type * as FsPromises from 'node:fs/promises';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { DataFileError, readData } from './core/data.ts';
 import { readDataFile } from './data-file.ts';
 
@@ -12,6 +13,29 @@ import { readDataFile } from './data-file.ts';
  * fixture (deploy/analysis-export, FlatTest) read into one SharedArrayBuffer,
  * its sections' digest taken on the way.
  */
+// A file made to shrink once its size has been taken, as another process
+// truncating it would: open() as Node's, its handle's stat() then truncating
+// the file named in `shrink`.
+const shrink = vi.hoisted(() => ({ file: '', to: 0 }));
+vi.mock('node:fs/promises', async (original) => {
+  const real = await original<typeof FsPromises>();
+  const { truncateSync: truncate } = await import('node:fs');
+  return {
+    ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const handle = await real.open(...args);
+      const stat = handle.stat.bind(handle);
+      return Object.assign(handle, {
+        stat: async () => {
+          const stats = await stat();
+          if (args[0] === shrink.file) truncate(shrink.file, shrink.to);
+          return stats;
+        },
+      });
+    },
+  };
+});
+
 const FIXTURE = join(__dirname, '../../deploy/analysis-export/src/test/resources/fixture.flat');
 const dir = mkdtempSync(join(tmpdir(), 'analysis-data-file-'));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
@@ -63,4 +87,18 @@ describe('readDataFile', () => {
     );
     expect(() => readData(read, 99)).toThrow(/refused \(checksum\)/);
   });
+
+  it('refuses a file that shrinks while it is read, rather than reading for ever', async () => {
+    const big = new Uint8Array(file.length + (20 << 20));
+    big.set(file);
+    writeFileSync(join(dir, 'shrinking.flat'), big);
+    Object.assign(shrink, { file: join(dir, 'shrinking.flat'), to: 10 << 20 });
+    try {
+      await expect(readDataFile(join(dir, 'shrinking.flat'))).rejects.toThrow(
+        /shrinking\.flat ended at 10485760 bytes of/
+      );
+    } finally {
+      shrink.file = '';
+    }
+  }, 5_000);
 });

@@ -192,20 +192,34 @@ function header(text: string): Header {
   return parsed;
 }
 
-/** Each section as a view on the file's bytes, every section of version 1 there, alone. */
+/**
+ * Each section as a view on the file's bytes. The digest covers the sections,
+ * not the header, so the header's table is held to the one layout the
+ * exporter writes: every section of version 1, once, in this file's order,
+ * each starting where the one before ends (on the next 8-byte boundary), the
+ * first at 0 and the last ending at the file's end. A table that names
+ * sections in another place, or of another length, is refused.
+ */
 function views(bytes: Uint8Array, start: number, entries: Header['sections']): Sections {
+  const names = Object.keys(SECTIONS);
+  if (entries.map((e) => e.name).join(',') !== names.join(','))
+    throw new DataFileError('layout', 'its sections are not version 1’s, each once, in order');
   const found = new Map<string, Uint8Array | Int32Array | Uint32Array | Float64Array>();
-  const body = bytes.length - start;
+  let next = 0;
   for (const { name, type, offset, length } of entries) {
-    const expected = (SECTIONS as Record<string, ElementType | undefined>)[name];
-    if (expected === undefined) throw new DataFileError('layout', `an unknown section, ${name}`);
+    const expected = (SECTIONS as Record<string, ElementType | undefined>)[name] ?? 'u8';
     if (type !== expected)
       throw new DataFileError('layout', `${name} is ${type}, where version 1 has ${expected}`);
-    if (found.has(name)) throw new DataFileError('layout', `${name} twice`);
+    if (offset !== next)
+      throw new DataFileError('layout', `${name} starts at ${offset}, not at ${next}`);
     const at = bytes.byteOffset + start + offset;
     if (at % 8 !== 0) throw new DataFileError('layout', `${name} is not on an 8-byte boundary`);
-    if (offset + length * SIZE[expected] > body)
+    const end = offset + length * SIZE[expected];
+    if (start + end > bytes.length)
       throw new DataFileError('layout', `${name} runs past the end of the file`);
+    next = Math.ceil(end / 8) * 8;
+    if (name === names.at(-1) && start + end !== bytes.length)
+      throw new DataFileError('layout', `${name} ends before the end of the file`);
     const view =
       expected === 'u8'
         ? new Uint8Array(bytes.buffer, at, length)
@@ -216,8 +230,6 @@ function views(bytes: Uint8Array, start: number, entries: Header['sections']): S
             : new Float64Array(bytes.buffer, at, length);
     found.set(name, view);
   }
-  const missing = Object.keys(SECTIONS).filter((name) => !found.has(name));
-  if (missing.length > 0) throw new DataFileError('layout', `no ${missing.join(', ')}`);
   return Object.fromEntries(found) as unknown as Sections;
 }
 
@@ -227,6 +239,7 @@ function views(bytes: Uint8Array, start: number, entries: Header['sections']): S
  * of pairs.
  */
 function offsetsFit(name: string, offsets: Uint32Array, end: number, rows?: number, pairs = false) {
+  if (offsets.length === 0) throw new DataFileError('layout', `${name}: no offsets at all`);
   if (rows !== undefined && offsets.length !== rows + 1)
     throw new DataFileError('layout', `${name}: ${offsets.length} offsets for ${rows} rows`);
   let before = 0;
@@ -255,6 +268,8 @@ function fit(s: Sections): { mainResources: number; slots: number } {
 
   const resources = s['resources.name'].length;
   same('resources', resources, 'resources.kind');
+  if (s['resources.kind'].some((kind) => kind > RESOURCE_KIND.aux))
+    throw new DataFileError('layout', 'a resource of a kind version 1 has not got');
   let mainResources = 0;
   while (mainResources < resources && s['resources.kind'][mainResources] !== RESOURCE_KIND.other)
     mainResources += 1;
@@ -311,10 +326,14 @@ export function readData(source: DataSource, release: number): AnalysisData {
       `format version ${version}, where this reader knows ${FORMAT_VERSION}`
     );
   if (start > bytes.length) throw new DataFileError('layout', 'its header runs past its end');
-  // A copy, which TextDecoder takes in every browser.
-  const parsed = header(
-    new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(PREFIX, start))
-  );
+  let text: string;
+  try {
+    // A copy, which TextDecoder takes in every browser.
+    text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.slice(PREFIX, start));
+  } catch {
+    throw new DataFileError('layout', 'its header is not UTF-8');
+  }
+  const parsed = header(text);
   if (parsed.release !== release)
     throw new DataFileError(
       'release',
