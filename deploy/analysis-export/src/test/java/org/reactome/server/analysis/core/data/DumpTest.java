@@ -114,7 +114,7 @@ public class DumpTest {
         dump = new Dump(data);
     }
 
-    private static EntityNode entity(EntitiesContainer entities, IdentifiersMap<EntityNode> map, SpeciesNode species,
+    static EntityNode entity(EntitiesContainer entities, IdentifiersMap<EntityNode> map, SpeciesNode species,
                                      MainResource resource, String id, Long... pathways) {
         EntityNode node = entities.add(new EntityNode(species, resource, id, new ArrayList<>()));
         MapSet<Long, AnalysisReaction> reactions = new MapSet<>();
@@ -124,7 +124,7 @@ public class DumpTest {
         return node;
     }
 
-    private static void interactor(IdentifiersMap<InteractorNode> map, MainResource resource, String accession, EntityNode with, Long pathway) {
+    static void interactor(IdentifiersMap<InteractorNode> map, MainResource resource, String accession, EntityNode with, Long pathway) {
         InteractorNode node = new InteractorNode(accession);
         node.addInteractsWith(pathway, with.getIdentifier());
         MapSet<Long, AnalysisReaction> reactions = new MapSet<>();

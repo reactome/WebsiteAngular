@@ -16,65 +16,110 @@ All integers are little-endian. Every section starts on an 8-byte boundary.
 | 16     | L    | Header JSON (UTF-8), described below             |
 | …      | …    | Sections, in the order the header lists them     |
 
-The header JSON:
+The header JSON, followed by spaces so that the sections start on an 8-byte boundary:
 
 ```json
 {
   "release": 100,
-  "analysisCore": "<version that wrote analysis.bin>",
+  "analysisCore": "<analysis-core commit the exporter read analysis.bin with>",
   "written": "<ISO 8601 time>",
   "sha256": "<hex digest of every byte after the header, in order>",
-  "sections": [{ "name": "identifiers.keys", "type": "u8", "offset": 0, "length": 0 }]
+  "sections": [{ "name": "resources.name", "type": "u32", "offset": 0, "length": 0 }]
 }
 ```
 
-`type` is one of `u8`, `i32`, `u32`, `f64`. `offset` is counted from the end of the header,
-and `length` is in elements.
+`type` is one of `u8`, `i32`, `u32`, `f64`. `offset` is in bytes, counted from the end of the
+header, and `length` is in elements. The bytes between sections are zeros, and the digest
+covers them. `analysisCore` is the commit the exporter's image was built at, which
+`image.spec.ts` holds to the one that wrote `analysis.bin` (`analysis.bin` names no version of
+its own).
 
 ## Sections
 
-These are grouped as in [data-model.md](../data-model.md), "Compact data file". A
-variable-length list is two sections: `<name>.offsets` (`u32`, one more than the rows) and
-`<name>.values`.
+As built for version 1 (T027, 26 Dec 2026), in the order written. Every table is written in a
+sorted order, so two runs on one `analysis.bin` write the same sections and the same digest
+(measured on release 99). An index is a row of another table, counted from 0.
 
+- **Lists.** A variable-length list is two `u32` sections: `<name>.offsets`, one more than the
+  rows, each an index into `<name>.values`, from 0 to its length. A list of pairs holds two
+  values per pair, and its offsets fall on a pair's start.
+- **Resources.** `resources.name` (string index) and `resources.kind` (`u8`: 0 other, 1 main,
+  2 auxiliary main). The main resources come first, in analysis-core's order
+  (`ResourceFactory.MAIN`, then `AUX`), all of them; then every other resource a key names, by
+  name.
+- **Species.** `species.dbId` (`f64`), `species.name` and `species.taxId` (string indices): each
+  species with a hierarchy or an entity, by database id. An answer that needs Java's order of
+  them takes it from `JavaHashMap`, not from this table.
+- **Pathways**, one row per pathway, by database id, whatever its routes.
+  - `pathways.species` (species index), `pathways.dbId` (`f64`, exact for database ids),
+    `pathways.stId` and `pathways.name` (string indices).
+  - `pathways.flags` (`u8`): bit 0 `inDisease`, bit 1 `llp` on any route, bit 2 multi-route.
+  - The counters as analysis-core loaded them, per counter slot: `TOTAL`, the importable-only
+    `TOTAL`, then each main resource in `resources` order (so 2 + the main resources slots).
+    - `pathways.totals` (`u32`), four per slot: the entities, interactors,
+      entities-and-interactors and reactions totals.
+    - `pathways.ratios` (`f64`), three per slot: the entities, interactors and reactions
+      ratios, copied bit for bit.
+    - `pathways.present` (`u8`), one per slot: bit 0 the counter exists (always for the two
+      `TOTAL` slots; for a resource, when the pathway counts it), bits 1–3 the entities,
+      interactors and reactions ratio is not null. A null ratio is written as 0.
+  - `pathways.ancestors`, a list: every ancestor over every route, by index, once each.
+- **Reactions.** `reactions.dbId` (`f64`) and `reactions.stId` (string index): every reaction an
+  entity or an interactor names, by database id.
+- **Entities**, one row per entity node, by resource name, identifier, species and
+  modifications (which are not written: no answer shows them).
+  - `entities.species` (`i32`, -1 for none, a small molecule's), `entities.resource` (resource
+    index, a main resource) and `entities.mainId` (string index).
+  - `entities.projection`, a list of `(species, entity)` pairs: its projection to every species
+    it has one in, from `inferredFrom` and `inferredTo` as `EntityNode.getProjection` reads them,
+    by species. Not its own species, which a reader takes as itself.
+  - `entities.pathways`, a list of pathway indices, one row per pathway it is in, and
+    `entities.reactions`, a list per such row (its rows are `entities.pathways.values`'s
+    entries): the reactions in that pathway.
 - **Identifiers.**
-  - `identifiers.keys`: sorted upper-cased UTF-8 keys, joined.
-  - `identifiers.keyOffsets`.
-  - `identifiers.entities`, a list of entity node indices per key.
-- **Entity nodes.**
-  - `entities.species` and `entities.resource`.
-  - `entities.mainId`, an index into the string table.
-  - `entities.projection`, a list of `(species, entity)` pairs per entity: its
-    projection to every species it has one in, from analysis-core's `inferredFrom` and
-    `inferredTo`, as `EntityNode.getProjection` reads them. Widened from human only on
-    23 Dec 2026, so that `projectTo` (research R8) needs no second change of format; the
-    file's size is measured again with it (T027).
-  - `entities.pathways`, a list of `(pathway, reactions list)` pairs.
+  - `identifiers.keys`: the upper-cased keys in UTF-8, joined, sorted by their bytes, so a reader
+    can binary-search them; `identifiers.keyOffsets` (`u32`, one more than the keys) into them.
+  - `identifiers.entities`, a list of `(resource, entity)` pairs per key: the resource is the
+    key's own (an HGNC name, say), which analysis-core reports with each identifier found.
 - **Interactors.**
-  - `interactors.keys` and `interactors.keyOffsets`.
-  - `interactors.entities`, a list per key.
-  - `interactors.resource`.
-- **Pathways.**
-  - `pathways.species`, `pathways.dbId` (`f64`, exact for database ids), `pathways.stId`
-    and `pathways.name`, the last two as string table indices.
-  - `pathways.flags`: bit 0 `inDisease`, bit 1 `llp` on any route, bit 2 multi-route.
-  - `pathways.totals`: per resource, the entities and reactions totals.
-  - `pathways.ratios` (`f64`): per resource, copied bit for bit from the loaded counters.
-  - `pathways.ancestors`, a list over every route.
-- **Species and resources:** tables in Java's order.
-- **Strings:** one UTF-8 string table with offsets.
+  - `interactors.keys` and `interactors.keyOffsets`, as the identifiers'.
+  - `interactors.entities`, a list of `(resource, interactor)` pairs per key.
+  - `interactors.accession` (string index), one row per interactor, numbered as first met with
+    the keys in order.
+  - `interactors.pathways`, a list of pathway indices per interactor; and per such row,
+    `interactors.with`, a list of `(resource, identifier)` pairs (string indices: the main
+    identifiers it interacts with there), and `interactors.reactions`, a list of reaction
+    indices.
+- **Strings.** `strings.offsets` and `strings.values` (`u8`): one UTF-8 table, each string once.
+
+**Measured** on release 99 (research R7): 138,505,328 bytes, 43 sections; identifiers 95 MiB,
+pathways 12, entities 11 (186,035 projection pairs, 1.4 MiB), interactors 9, strings 3.
 
 ## Checks
 
-- **The exporter** refuses to write if:
-  - a multi-route pathway's routes carry different counters;
-  - an entity points at a pathway not in its species' hierarchy (Java skips these; they
-    are counted and reported, not written);
-  - any count differs from the loaded data's.
-- **The reader** refuses to start if:
+- **The exporter** refuses to write (exit 1, no file) if:
+  - a multi-route pathway's routes carry different counters, or differ in species, stable id,
+    name or `inDisease`;
+  - a pathway's ancestor, or a pathway an interactor is in, has no place in the hierarchies
+    (analysis-core looks the interactor's up with no check, so an analysis that met it would
+    fail), or an interactor names no main identifier there;
+  - an entity a key, or a projection, names is not among the loaded entities, or one reaction
+    has two stable ids;
+  - any count written differs from the loaded data's (pathway routes, entity pathways, identifier
+    and interactor pairs).
+
+  It skips, counts and reports: an entity's pathway with no place in the hierarchies (Java skips
+  these); an orthologue keyed by no species (a small molecule's: `getProjection` is never asked
+  for one). It writes, counts and reports an entity's pathway in another species' hierarchy, which
+  Java analyses. The file is written beside under another name, then moved into place.
+
+- **The reader** (`tools/analysis-node/core/data.ts`) refuses to start if:
   - the magic or version is unknown;
   - `release` differs from the service's configured release;
-  - the checksum fails.
+  - the checksum fails;
+  - the sections do not fit together: one missing, unknown, of another type, twice, out of
+    bounds or off an 8-byte boundary; a table's columns of different lengths; a list's offsets
+    not running in order from 0 to its values' length. Indices inside sections are not checked.
 
   It says which, and `/health` is never ready on a refused file. The digest is taken by
   the reader's source while it reads the bytes, before they reach shared memory, since
@@ -82,4 +127,6 @@ variable-length list is two sections: `<name>.offsets` (`u32`, one more than the
 
 - **A version change** of this contract is a pull request that changes the exporter and
   the reader together, with a fixture file written by the exporter and read by the
-  reader's spec.
+  reader's spec: `deploy/analysis-export/src/test/resources/fixture.flat` (6,319 bytes),
+  which `FlatTest` holds to what the exporter writes, byte for byte, and
+  `tools/analysis-node`'s specs read.

@@ -76,6 +76,7 @@ import java.util.TreeSet;
  *
  * <pre>
  * Dump --data analysis.bin --out DIR [--cases CASES.tsv] [--routes] [--identifiers name=dbId,...]
+ * Dump flat --data analysis.bin --out DIR      (the flat data file: {@link Flat})
  * </pre>
  *
  * {@code CASES.tsv} has the columns {@code case}, {@code analysis} ({@code identifiers} or
@@ -358,6 +359,10 @@ public final class Dump {
     }
 
     public static void main(String[] args) {
+        if (args.length > 0 && args[0].equals("flat")) {
+            Flat.main(java.util.Arrays.copyOfRange(args, 1, args.length));
+            return;
+        }
         String dataFile = null;
         String out = null;
         String cases = null;
@@ -412,6 +417,7 @@ public final class Dump {
 
     private static void usage() {
         System.err.println("usage: Dump --data analysis.bin --out DIR [--cases CASES.tsv] [--routes] [--identifiers name=dbId,...]");
+        System.err.println("       Dump flat --data analysis.bin --out DIR");
         System.exit(3);
     }
 }

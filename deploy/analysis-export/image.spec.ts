@@ -125,4 +125,10 @@ describe('the analysis exporter image', () => {
     expect(packaging[0]).not.toMatch(/-D(?:skipTests|maven\.test\.skip|skipITs|surefire\.skip)\b/);
     expect(runtime).toMatch(/^USER nobody$/m);
   });
+
+  // The flat file's header names the analysis-core commit (Flat.java refuses
+  // to write without it): the one the image was built at.
+  it('gives its flat mode the analysis-core commit it was built at', () => {
+    expect(runtime).toMatch(/^ENV ANALYSIS_CORE_COMMIT=\$ANALYSIS_CORE_COMMIT$/m);
+  });
 });
