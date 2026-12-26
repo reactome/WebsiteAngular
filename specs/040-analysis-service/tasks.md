@@ -745,12 +745,29 @@ answering 501 first.
     one; `Double.valueOf`'s failure as Java's `NumberFormatException` with its message,
     where `javaParseDouble` returns `undefined`, if a 400 carries it; and MessageFormat
     quotes, format types and choice formats, if analysis-core's messages use them.
-- [ ] T026 [US3] **(main)** The contract: `projects/contract/analysis.ts` gains a type for
+- [x] T026 [US3] **(main)** (#1537) The contract: `projects/contract/analysis.ts` gains a type for
       every JSON answer of the 39 operations. Each type is measured against answers
       recorded from today's Java (`tools/analysis-types/recorded`, the contract's rule
       "the type follows what is written"). `node tools/contract/generate.ts` is rerun
       and `known-problems.json` does not rise. Seen failing: the schema spec with one
       recorded answer's field renamed.
+  - Done in #1537, on main (26 Dec 2026). `AnalysisRoutes` maps each of the 32 JSON
+    operations (and the gateway's `counts`) to its 200 answer's type, with `AnalysisError`
+    and `AnalysisSpringError` for the errors. Seven operations answer no JSON and have no
+    type: 1 and 2 (text), 34–36 (CSV), 38 (gzip) and 39 (PDF; its 202 is
+    `AnalysisReportAccepted`). `tools/analysis-types/analysis-model.spec.ts` compiles
+    every recorded answer as its operation's type, requires a recording for each, and
+    fails on an optional field no recording leaves out unless it is listed with a reason
+    (`compile.ts`'s `optionalFields`). The recordings are the e2e HARs, the earlier
+    `recorded/*.json` and `recorded/operations.json`, recorded from today's Java on
+    loopback from the site's example inputs (its stored result's `server` is rewritten,
+    as `recorded/README.md` says). Measured from them: a stored entity always carries
+    `mapsTo` and a stored not-found identifier never does; `FoundEntities.interactors` is
+    always written (`[]` without interactors). Recorded on the way, for T020 and T043: an
+    undecodable token answers 500, and an empty `POST /identifiers/` gets Spring's own
+    error body. The writer-side types are `@public` for knip until the service's writers
+    (T033 on) read them. `known-problems.json` did not rise; the AnalysisService's OpenAPI
+    description stays T042's.
 - [ ] T027 [US3] The flat data file: `deploy/analysis-export` gains `flat` mode
       (contracts/data-file.md: every species, projection to every species as
       `(species, entity)` pairs, interactors, the checks).
