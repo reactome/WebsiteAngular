@@ -157,13 +157,11 @@ function fieldProblems(
 const step = (at: string, name: string) =>
   /^[A-Za-z_$][\w$]*$/.test(name) ? `${at}.${name}` : `${at}[${JSON.stringify(name)}]`;
 
-/**
- * Compile `answers` ({key, route, source, type, body}) with `header` (the
- * import lines their types need) at the top of each. Returns the problems:
- * {route, source, key, path, message}, sorted; a diagnostic outside the
- * answers (a broken type file) comes back with route 'elsewhere'.
- */
-export function compileAnswers(answers: Answer[], header: string): Problem[] {
+/** A program of `answers`, each a file `answer-<key>.ts` under `header`. */
+function programOf(
+  answers: Answer[],
+  header: string
+): { program: ts.Program; files: Map<string, { answer: Answer; text: string }> } {
   const opts = compilerOptions();
   const prefix = `${header}\nexport const answer: `;
   const files = new Map<string, { answer: Answer; text: string }>();
@@ -182,7 +180,75 @@ export function compileAnswers(answers: Answer[], header: string): Problem[] {
     const file = files.get(f);
     return file ? ts.createSourceFile(f, file.text, language, true) : source(f, language, ...rest);
   };
-  const program = ts.createProgram([...files.keys()], opts, host);
+  return { program: ts.createProgram([...files.keys()], opts, host), files };
+}
+
+/**
+ * A declared field's name as the type file writes it: the interface or alias
+ * it is in, and the fields an inline object type sits under
+ * (`AnalysisResult.expression.min`). Undefined for a field no declaration
+ * names, as a mapped type's.
+ */
+function fieldName(symbol: ts.Symbol): string | undefined {
+  const declaration = symbol.declarations?.[0];
+  if (!declaration || !ts.isPropertySignature(declaration)) return undefined;
+  const names = [symbol.name];
+  for (let node: ts.Node = declaration.parent; ; node = node.parent) {
+    if (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
+      names.unshift(node.name.text);
+      return names.join('.');
+    }
+    if (ts.isPropertySignature(node)) names.unshift(node.name.getText());
+    else if (!ts.isTypeLiteralNode(node) && !ts.isArrayTypeNode(node)) return undefined;
+  }
+}
+
+/**
+ * Every optional field of the types `answers` are read as, among those the
+ * answers reach, with how many objects of its type leave it out. One never
+ * left out is optional on no evidence: the type should require it, or say
+ * why not. Objects whose type is a union are not counted, as fieldProblems
+ * leaves them to the compiler.
+ */
+export function optionalFields(answers: Answer[], header: string): Map<string, number> {
+  const { program, files } = programOf(answers, header);
+  const checker = program.getTypeChecker();
+  const absent = new Map<string, number>();
+  const walk = (node: ts.Node): void => {
+    if (ts.isArrayLiteralExpression(node)) {
+      node.elements.forEach(walk);
+      return;
+    }
+    if (!ts.isObjectLiteralExpression(node)) return;
+    const contextual = checker.getContextualType(node);
+    const type = contextual && checker.getNonNullableType(contextual);
+    const given = new Set<string>();
+    for (const p of node.properties)
+      if (ts.isPropertyAssignment(p)) {
+        given.add(ts.isStringLiteral(p.name) ? p.name.text : p.name.getText());
+        walk(p.initializer);
+      }
+    if (!type || type.isUnion()) return;
+    for (const symbol of checker.getPropertiesOfType(type)) {
+      const name = symbol.flags & ts.SymbolFlags.Optional ? fieldName(symbol) : undefined;
+      if (name) absent.set(name, (absent.get(name) ?? 0) + (given.has(symbol.name) ? 0 : 1));
+    }
+  };
+  for (const fileName of files.keys()) {
+    const initializer = initializerOf(program.getSourceFile(fileName));
+    if (initializer) walk(initializer);
+  }
+  return absent;
+}
+
+/**
+ * Compile `answers` ({key, route, source, type, body}) with `header` (the
+ * import lines their types need) at the top of each. Returns the problems:
+ * {route, source, key, path, message}, sorted; a diagnostic outside the
+ * answers (a broken type file) comes back with route 'elsewhere'.
+ */
+export function compileAnswers(answers: Answer[], header: string): Problem[] {
+  const { program, files } = programOf(answers, header);
   const checker = program.getTypeChecker();
   const problems: Problem[] = [];
   const walked = new Set<string>();

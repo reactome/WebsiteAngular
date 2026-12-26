@@ -115,12 +115,12 @@ export class FoundTableComponent {
           {} as ResourceMap
         ),
       })),
-      ...(found.interactors?.map((interactor) => ({
+      ...found.interactors.map((interactor) => ({
         id: interactor.id,
         exp: interactor.exp,
         entities: { [interactor.interactsWith.resource]: interactor.interactsWith.ids },
         interactors: interactor.mapsTo,
-      })) || []),
+      })),
     ];
   });
 

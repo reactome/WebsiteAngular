@@ -34,7 +34,11 @@ export type AnalysisType =
   | 'GSVA'
   | 'SPECIES_COMPARISON';
 
-/** What an analysis found of a pathway's entities, in one resource. */
+/**
+ * What an analysis found of a pathway's entities, in one resource.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisEntityStatistics {
   resource: AnalysisResource;
   total: number;
@@ -49,7 +53,11 @@ export interface AnalysisEntityStatistics {
   interactorsTotal?: number;
 }
 
-/** What an analysis found of a pathway's reactions, in one resource. */
+/**
+ * What an analysis found of a pathway's reactions, in one resource.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisReactionStatistics {
   resource: AnalysisResource;
   total: number;
@@ -76,7 +84,11 @@ export interface AnalysisPathway {
   };
 }
 
-/** How many pathways of a resource a result has, and how many its filters keep. */
+/**
+ * How many pathways of a resource a result has, and how many its filters keep.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisResourceSummary {
   resource: AnalysisResource;
   pathways: number;
@@ -86,6 +98,8 @@ export interface AnalysisResourceSummary {
 /**
  * What an analysis was: its token and how it ran. An import's whole answer
  * (`/import/`), and the head of a result.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisSummary {
   token: string;
@@ -129,7 +143,11 @@ export interface AnalysisResult {
   summary: AnalysisSummary;
 }
 
-/** A pathway of a result filtered by species: its statistics without its names. */
+/**
+ * A pathway of a result filtered by species: its statistics without its names.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisPathwayBase {
   stId: string;
   dbId: number;
@@ -137,26 +155,38 @@ export interface AnalysisPathwayBase {
   disease: boolean;
 }
 
-/** A result's pathways in one species (`/token/{token}/filter/species/{species}`). */
+/**
+ * A result's pathways in one species (`/token/{token}/filter/species/{species}`).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisSpeciesFilteredResult {
   type: AnalysisType | string;
   expressionSummary: AnalysisResult['expression'];
   pathways: AnalysisPathwayBase[];
 }
 
-/** How many pathways have a size in one bin (`/token/{token}/pathways/binned`). */
+/**
+ * How many pathways have a size in one bin (`/token/{token}/pathways/binned`).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisBin {
   key: number;
   value: number;
 }
 
-/** Identifiers of one resource. */
+/**
+ * Identifiers of one resource.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface MappedIdentifiers {
   ids: string[];
   resource: AnalysisResource;
 }
 
-/** What an analysis found in one pathway: its entities, and its interactors where it ran with them. */
+/** What an analysis found in one pathway: its entities, and its interactors (none where it ran without them). */
 export interface FoundEntities {
   pathway: string;
   foundEntities: number;
@@ -165,17 +195,25 @@ export interface FoundEntities {
   expNames: string[];
   resources: AnalysisResource[];
   entities: FoundEntity[];
-  interactors?: FoundInteractor[];
+  interactors: FoundInteractor[];
 }
 
-/** An identifier found, and what it maps to. */
+/**
+ * An identifier found, and what it maps to.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface FoundEntity {
   id: string;
   mapsTo: MappedIdentifiers[];
   exp: number[];
 }
 
-/** An identifier found as an interactor: what it interacts with, and the entities it stands for. */
+/**
+ * An identifier found as an interactor: what it interacts with, and the entities it stands for.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface FoundInteractor {
   id: string;
   interactsWith: MappedIdentifiers;
@@ -183,7 +221,11 @@ export interface FoundInteractor {
   exp: number[];
 }
 
-/** The identifiers found in a pathway's entities (`/token/{token}/found/entities/{pathway}`). */
+/**
+ * The identifiers found in a pathway's entities (`/token/{token}/found/entities/{pathway}`).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisFoundIdentifiers {
   identifiers: FoundEntity[];
   resources: AnalysisResource[];
@@ -194,7 +236,11 @@ export interface AnalysisFoundIdentifiers {
   resourceToMappedEntitiesCount: Partial<Record<AnalysisResource, number>>;
 }
 
-/** The identifiers found as a pathway's interactors (`/token/{token}/found/interactors/{pathway}`). */
+/**
+ * The identifiers found as a pathway's interactors (`/token/{token}/found/interactors/{pathway}`).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisFoundInteractors {
   identifiers: FoundInteractor[];
   resources: AnalysisResource[];
@@ -202,13 +248,21 @@ export interface AnalysisFoundInteractors {
   found: number;
 }
 
-/** A submitted identifier and what it maps to (`/mapping/`). */
+/**
+ * A submitted identifier and what it maps to (`/mapping/`).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisMappedEntity {
   identifier: string;
   mapsTo: AnalysisMappedIdentifier[];
 }
 
-/** An identifier of one resource; with interactors, those it interacts with. */
+/**
+ * An identifier of one resource; with interactors, those it interacts with.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisMappedIdentifier {
   resource: AnalysisResource;
   identifier: string;
@@ -223,29 +277,38 @@ export interface AnalysisStoredResult {
   summary: AnalysisStoredSummary;
   expressionSummary: AnalysisResult['expression'];
   pathways: AnalysisStoredPathway[];
-  notFound: AnalysisStoredIdentifier[];
+  notFound: AnalysisStoredNotFound[];
   warnings: string[];
 }
 
-/** A stored result's head: no `text`, but the release and the server it ran on. */
+/**
+ * A stored result's head: no `text`, but the release and the server it ran on.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisStoredSummary {
   token: string;
   version: number;
   projection: boolean;
   interactors: boolean;
   type: AnalysisType | string;
+  sampleName: string;
   /**
-   * Optional as a result's summary has it, as are the GSA fields: no stored
-   * species comparison or GSA result is recorded.
+   * The server the analysis ran on. The recordings hold the public site's
+   * address in its place (tools/analysis-types/record.ts).
    */
-  sampleName?: string;
   server: string;
   includeDisease: boolean;
+  /** Java's description has them, for a GSA result; no stored GSA result is recorded. */
   gsaMethod?: string;
   gsaToken?: string;
 }
 
-/** A pathway of a stored result. */
+/**
+ * A pathway of a stored result.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisStoredPathway {
   stId: string;
   dbId: number;
@@ -254,28 +317,50 @@ export interface AnalysisStoredPathway {
   llp: boolean;
   inDisease: boolean;
   data: {
-    entities: AnalysisStoredIdentifier[];
+    entities: AnalysisStoredEntity[];
     interactors: AnalysisStoredInteractor[];
     reactions: { resources: AnalysisResource[]; dbId: number; stId: string }[];
     statistics: AnalysisStoredStatistics[];
   };
 }
 
-/** A submitted identifier of a stored result, with its values and what it maps to. */
-export interface AnalysisStoredIdentifier {
+/**
+ * A submitted identifier found in a stored pathway, with its values and what it maps to.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
+export interface AnalysisStoredEntity {
   id: string;
   exp: number[];
-  mapsTo?: { resource: AnalysisResource; id: string }[];
+  mapsTo: { resource: AnalysisResource; id: string }[];
 }
 
-/** An identifier of a stored result found as an interactor. */
+/**
+ * A submitted identifier a stored result found nowhere, with its values.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
+export interface AnalysisStoredNotFound {
+  id: string;
+  exp: number[];
+}
+
+/**
+ * An identifier of a stored result found as an interactor.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisStoredInteractor {
   id: string;
   exp: number[];
   mapsTo: { id: string; interactsWith: { resource: AnalysisResource; id: string }[] }[];
 }
 
-/** A stored pathway's statistics in one resource. */
+/**
+ * A stored pathway's statistics in one resource.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisStoredStatistics {
   resource: AnalysisResource;
   entitiesCount: number;
@@ -294,7 +379,11 @@ export interface AnalysisStoredStatistics {
   exp: number[];
 }
 
-/** Java's error answer: its status, the status's name, and what went wrong. */
+/**
+ * Java's error answer: its status, the status's name, and what went wrong.
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
+ */
 export interface AnalysisError {
   code: number;
   reason: string;
@@ -304,6 +393,8 @@ export interface AnalysisError {
 /**
  * Spring's own error answer, where Java's handlers never see the request (a
  * body it requires left out).
+ *
+ * @public Kept for the service's writers to come (spec 040, T033 on).
  */
 export interface AnalysisSpringError {
   timestamp: string;

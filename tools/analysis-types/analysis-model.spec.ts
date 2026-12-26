@@ -16,6 +16,7 @@ import type { HarEntry } from '../api-types/answers.ts';
 import {
   compileAnswers,
   describe as describeProblem,
+  optionalFields,
   ROOT,
   type Answer,
 } from '../api-types/compile.ts';
@@ -81,6 +82,22 @@ const RESULTS = {
   'GET /AnalysisService/species/homoSapiens/{species}': true,
   'GET /AnalysisService/token/{token}': true,
 } satisfies Record<ResultOperation, true>;
+
+/** The operations whose answer names an analysis type, its own or its summary's. */
+type TypedOperation = {
+  [K in keyof AnalysisRoutes]: AnalysisRoutes[K] extends
+    { type: string } | { summary: { type: string } }
+    ? K
+    : never;
+}[keyof AnalysisRoutes];
+const TYPED = {
+  ...RESULTS,
+  'POST /AnalysisService/import/': true,
+  'POST /AnalysisService/import/form': true,
+  'POST /AnalysisService/import/url': true,
+  'GET /AnalysisService/token/{token}/filter/species/{species}': true,
+  'GET /AnalysisService/download/{token}/result.json': true,
+} satisfies Record<TypedOperation, true>;
 
 /** The type an answer of `operation` is compiled as. */
 const typeOf = (operation: keyof AnalysisRoutes) => `AnalysisRoutes[${JSON.stringify(operation)}]`;
@@ -158,15 +175,38 @@ function recordedAnswers(dir = HARS): Answer[] {
 }
 
 /** The problems found compiling `answers`, one line each, with where. */
-const typeProblems = (answers: Answer[]) =>
-  compileAnswers(
-    answers,
-    `import type { AnalysisError, AnalysisRoutes, AnalysisSpringError } from ${JSON.stringify(CONTRACT)};\n` +
-      `import type { AnalysisReportAccepted } from ${JSON.stringify(REPORT_CONTRACT)};`
-  ).map(describeProblem);
+const HEADER =
+  `import type { AnalysisError, AnalysisRoutes, AnalysisSpringError } from ${JSON.stringify(CONTRACT)};\n` +
+  `import type { AnalysisReportAccepted } from ${JSON.stringify(REPORT_CONTRACT)};`;
+const typeProblems = (answers: Answer[]) => compileAnswers(answers, HEADER).map(describeProblem);
+
+/**
+ * Optional fields every recorded object of their type has, and why each is
+ * optional all the same. Any other optional field is left out of at least
+ * one recorded answer.
+ */
+const OPTIONAL_UNSEEN: Record<string, string> = {
+  'AnalysisReportAccepted.status': 'absent from a pdf-export before its spec 002 T029',
+  'AnalysisReportStatus.estimate': 'absent until past reports give an estimate',
+};
+
+/** The optional fields no recorded answer leaves out. */
+const neverAbsent = (answers: Answer[]) =>
+  [...optionalFields(answers, HEADER)]
+    .filter(([, absent]) => absent === 0)
+    .map(([name]) => name)
+    .sort();
 
 /** The analysis type an answer read as a result says it is. */
 const summaryType = (a: Answer) => (JSON.parse(a.body) as AnalysisResult).summary.type;
+
+/** The analysis type an answer names, where its operation's answers name one. */
+const typedTypes = new Set(Object.keys(TYPED).map((r) => typeOf(r as TypedOperation)));
+function analysisType(a: Answer): string | undefined {
+  if (!typedTypes.has(a.type)) return undefined;
+  const body = JSON.parse(a.body) as { type?: string; summary?: { type: string } };
+  return body.summary?.type ?? body.type;
+}
 
 /** Whether an answer is read as a result. */
 const resultTypes = new Set(Object.keys(RESULTS).map((r) => typeOf(r as ResultOperation)));
@@ -191,20 +231,27 @@ describe('the analysis model against recorded answers', () => {
   });
 
   it('names only analysis types the site knows', async () => {
-    // `summary.type` is typed `Type | string` on purpose, so an unknown type
-    // degrades rather than breaks; the compile check cannot see it, so this does.
+    // `type` is typed `Type | string` on purpose, so an unknown type degrades
+    // rather than breaks; the compile check cannot see it, so this does, for
+    // every answer that names one.
     const { ANALYSIS_TYPES } =
       await import('../../projects/pathway-browser/src/app/model/analysis-types.ts');
     const known: readonly string[] = ANALYSIS_TYPES;
-    const unknown = answers
-      .filter(isResult)
-      .map(summaryType)
-      .filter((type) => !known.includes(type));
+    const named = answers.filter((a) => analysisType(a) !== undefined);
+    // Every operation whose answer names one: results, imports, a species filter, a stored result.
+    expect(new Set(named.map((a) => a.type))).toEqual(typedTypes);
+    const unknown = named
+      .filter((a) => !known.includes(analysisType(a) ?? ''))
+      .map((a) => `${a.route}: ${analysisType(a) ?? ''}`);
     expect(unknown).toEqual([]);
   });
 
   it('describes every recorded answer exactly', () => {
     expect(typeProblems(answers)).toEqual([]);
+  }, 60_000);
+
+  it('marks a field optional only where an answer leaves it out, or says why', () => {
+    expect(neverAbsent(answers)).toEqual(Object.keys(OPTIONAL_UNSEEN).sort());
   }, 60_000);
 
   it('notices an answer without a field the site reads', () => {

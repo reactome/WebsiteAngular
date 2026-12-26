@@ -13,6 +13,12 @@
  * One request at a time, a pause between them: it runs against a shared
  * service. Only the first page of pathways is kept, as the site's table asks
  * for. Writes tools/analysis-types/recorded/<name>.json.
+ *
+ * `operations` needs the service on this machine (a loopback origin): its
+ * address operations fetch from a server this script runs on loopback. In
+ * what it writes, each stored result's `summary.server` is not Java's value
+ * but the public site's address, put in place of the server it ran on; the
+ * recordings' README says so too.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -99,6 +105,8 @@ function write(name: string, answers: Kept[]): void {
  * asks nothing outside the machine; their routes record no address.
  */
 async function recordOperations(origin: string): Promise<void> {
+  if (!['127.0.0.1', 'localhost', '[::1]'].includes(new URL(origin).hostname))
+    throw new Error(`operations: ${origin} is not this machine; its files are served on loopback`);
   const demo = readFileSync(path.join(EXAMPLES, 'demo.tsv'), 'utf8');
   const uniprot = readFileSync(path.join(EXAMPLES, 'uniprot.tsv'), 'utf8');
   const geneNames = readFileSync(path.join(EXAMPLES, 'gene-name.tsv'), 'utf8');
