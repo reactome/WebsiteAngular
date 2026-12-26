@@ -4,8 +4,11 @@
  * share. It reads one module's source and gives what it imports, each
  * specifier as written, and every use of a Node global (Buffer, process),
  * of `import.meta.dirname` or `filename`, of text run as code (eval,
- * Function), and of an import whose path is not written out. Each spec then
- * judges the specifiers by its own rules.
+ * Function), and of an import whose path is not written out. In a browser-safe
+ * module, globalThis and import.meta are read from by a name written out, and
+ * used no other way. Each spec then judges the specifiers by its own rules.
+ * What no reading of the source can see (`[].constructor.constructor`, which
+ * is Function) is left to T032's run of the bundle in a browser's globals.
  *
  * Only specs import this.
  */
@@ -53,6 +56,29 @@ const isImportMeta = (e: ts.Expression) => {
   const x = bare(e);
   return ts.isMetaProperty(x) && x.keywordToken === ts.SyntaxKind.ImportKeyword;
 };
+/**
+ * Whether `n`, through the parentheses and type assertions around it, is what a
+ * property is read from (`n.x`, `n['x']`): the one way a browser-safe module
+ * may use globalThis or import.meta, so the name read is written where it is
+ * read. Passed on (`Reflect.get(globalThis, …)`), kept (`const g = globalThis`)
+ * or taken apart (`const { process } = globalThis`), it could reach any name.
+ */
+const isReadFrom = (n: ts.Expression) => {
+  let top: ts.Node = n;
+  while (
+    (ts.isParenthesizedExpression(top.parent) ||
+      ts.isAsExpression(top.parent) ||
+      ts.isSatisfiesExpression(top.parent) ||
+      ts.isNonNullExpression(top.parent) ||
+      ts.isTypeAssertionExpression(top.parent)) &&
+    top.parent.expression === top
+  )
+    top = top.parent;
+  const p = top.parent;
+  return (
+    (ts.isPropertyAccessExpression(p) || ts.isElementAccessExpression(p)) && p.expression === top
+  );
+};
 const isPropertyName = (n: ts.Identifier) => {
   const p = n.parent;
   return (
@@ -75,7 +101,12 @@ export function scanModule(
   const specifiers: Specifier[] = [];
   const problems: string[] = [];
   const visit = (n: ts.Node) => {
-    if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) {
+    if (ts.isImportEqualsDeclaration(n) && ts.isExternalModuleReference(n.moduleReference)) {
+      const reference = n.moduleReference.expression;
+      if (ts.isStringLiteralLike(reference))
+        specifiers.push({ text: reference.text, typeOnly: n.isTypeOnly });
+      else problems.push('imports a path not written out');
+    } else if ((ts.isImportDeclaration(n) || ts.isExportDeclaration(n)) && n.moduleSpecifier) {
       const typeOnly = ts.isImportDeclaration(n)
         ? n.importClause?.phaseModifier === ts.SyntaxKind.TypeKeyword
         : n.isTypeOnly;
@@ -107,6 +138,27 @@ export function scanModule(
       ['dirname', 'filename'].includes(n.name.text)
     ) {
       problems.push(`uses import.meta.${n.name.text}, which a browser has not got`);
+    } else if (!node && ts.isElementAccessExpression(n) && isImportMeta(n.expression)) {
+      const key = n.argumentExpression;
+      if (!ts.isStringLiteralLike(key)) problems.push('reads import.meta not written out');
+      else if (['dirname', 'filename'].includes(key.text))
+        problems.push(`uses import.meta.${key.text}, which a browser has not got`);
+    } else if (
+      !node &&
+      ts.isMetaProperty(n) &&
+      n.keywordToken === ts.SyntaxKind.ImportKeyword &&
+      !isReadFrom(n)
+    ) {
+      problems.push('uses import.meta other than by a name written out');
+    } else if (
+      !node &&
+      ts.isIdentifier(n) &&
+      n.text === 'globalThis' &&
+      !ts.isTypeQueryNode(n.parent) &&
+      !isPropertyName(n) &&
+      !isReadFrom(n)
+    ) {
+      problems.push('uses globalThis other than by a name written out');
     } else if (ts.isIdentifier(n) && (n.text === 'eval' || n.text === 'Function')) {
       // Text run as code is code no check here reads, in any module.
       if (!isPropertyName(n) && !ts.isTypeReferenceNode(n.parent))

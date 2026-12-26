@@ -96,6 +96,9 @@ describe('java-compat', () => {
           "const k = new Function('return process')();",
           "const l = eval('process');",
           "const m = globalThis.eval('process');",
+          'const n = globalThis;',
+          'const o = import.meta;',
+          "import q = require('node:fs');",
         ].join('\n'),
       })
     ).toEqual([
@@ -114,12 +117,15 @@ describe('java-compat', () => {
       'java-strings: uses Function, which runs text as code',
       'java-strings: uses eval, which runs text as code',
       'java-strings: uses globalThis.eval',
+      'java-strings: uses globalThis other than by a name written out',
+      'java-strings: uses import.meta other than by a name written out',
       'java-strings: imports node:buffer: a browser-safe module imports no package or built-in',
       'java-strings: imports fs: a browser-safe module imports no package or built-in',
       'java-strings: imports some-package: a browser-safe module imports no package or built-in',
       'java-strings: imports node:util: a browser-safe module imports no package or built-in',
       'java-strings: imports node:crypto: a browser-safe module imports no package or built-in',
       'java-strings: imports node:buffer: a browser-safe module imports no package or built-in',
+      'java-strings: imports node:fs: a browser-safe module imports no package or built-in',
       'java-strings: imports node:fs: a browser-safe module imports no package or built-in',
     ]);
   });

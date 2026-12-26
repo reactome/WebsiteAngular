@@ -398,10 +398,14 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
     - `core/` has its own `tsconfig.json` (`types: []`, `lib` ES2024 and WebWorker), so
       a Node type does not compile there;
     - lint's `no-restricted-globals` refuses `Buffer`, `process`, `require`, `global`,
-      `__dirname` and `setImmediate` under `core/**`;
-    - content-node's boundaries walker, reused, refuses any import outside the allowed
-      list: `node:` and bare built-ins, `import()`, `require`, `createRequire` and
-      computed specifiers;
+      `__dirname`, `__filename`, `setImmediate` and `clearImmediate` under `core/**`, the
+      list `tools/browser-safe.ts` holds;
+    - `core/boundaries.spec.ts` (T027, on the walk `tools/browser-safe.ts` shares with
+      java-compat's boundaries spec) refuses any import outside the allowed list: `node:`
+      and bare built-ins, computed `import()`, `require`, `import … = require`,
+      `createRequire` and computed specifiers; a java-compat module that reaches Node
+      through its own imports; and globalThis or import.meta used other than by a name
+      written out (the periodic review of 26 Dec 2026);
     - esbuild (a direct dev dependency) bundles every core module as an entry point for
       the browser platform, and the bundle runs one analysis on a fixture data file in a
       `node:vm` context given only web globals.
@@ -506,8 +510,12 @@ fixed rules' (40 cases; golden 110,059 rows). Counted once per case, pathway and
   - the release number;
   - a section table;
   - a SHA-256 checksum over the sections.
-- **Its checks.** The multi-route consistency check, and counts against the loaded data.
-  The `dump` mode for R3 is in the same tool.
+- **Its checks.** The multi-route consistency check; that every ancestor, every pathway an
+  interactor is in and every entity a key or projection names is one analysis-core loaded;
+  and one stable id per reaction (contracts/data-file.md, "Checks").
+  Counts against the loaded data were tried and dropped in the review of #1539: each table
+  is written from the loaded data in one pass, so they could not fail. The `dump` mode for
+  R3 is in the same tool.
 - **The release step.**
   - One containerised step after `analysis.bin` is written, in reactome/release-biomodels,
     which builds `analysis.bin` today. The release pipelines are bash glue around

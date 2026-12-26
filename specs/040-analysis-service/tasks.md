@@ -834,7 +834,9 @@ answering 501 first.
   - `deploy/analysis-node/Dockerfile`;
   - an `analysis-node` compose service with its own gateway instance under the
     `analysis-candidate` profile, loopback only;
-  - `tools/load.spec.ts`'s `SERVICES` gains `analysis-node`.
+  - `tools/load.spec.ts`'s `SERVICES` already names `analysis-node` and
+    `analysis-node/core` (T027); `server.ts` and the other modules at the top of
+    `tools/analysis-node/` are loaded from then on.
 
   Seen failing: `/health` ready on a refused data file; the boundaries spec with a family
   importing another.
@@ -851,6 +853,15 @@ answering 501 first.
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
       the fixed Java. Seen failing: isoform expansion removed (the `isoform` cases);
       projection ignored.
+  - **For the owner** (the periodic review of 26 Dec 2026): Java walks a key's entity
+    nodes in `HashSet` order, and `EntityNode.hashCode` hashes the modifications, which
+    the data file leaves out. Where two main identifiers then fall in one bucket of an
+    answer's `HashSet`, the one Java met first comes first, and the file cannot say which
+    that was. In `recorded/operations.json`, all 68 `ids` lists of more than one id are in
+    `HashSet` bucket order, and 10 of them hold two ids in one bucket. Either the corpus's
+    answers are measured for whether that order follows the entity nodes' before T031
+    and T035 rely on it, or the next format version writes each entity's Java hash (an
+    `i32` column, 0.5 MiB on release 99).
 - [ ] T032 [US3] The analysis core, its statistics and the worker pool:
       `core/statistics.ts` (stdlib `betainc` upper tail; BH with one entry per pathway in
       all three lists, in the fixed Java's steps), `core/analysis.ts` (one analysis over
@@ -861,13 +872,17 @@ answering 501 first.
     every module under `core/`, T027's, T030's and T031's too:
     - `core/tsconfig.json` with `types: []` and `lib` ES2024 and WebWorker, run by the
       type check, so a Node type does not compile in `core/`;
-    - lint's `no-restricted-globals` on `core/**` for `Buffer`, `process`, `require`,
-      `global`, `__dirname` and `setImmediate`;
-    - content-node's boundaries walker, reused in T029's boundaries spec: a core module
-      imports only other core modules, `import type` from `projects/contract`,
-      java-compat's browser-safe module and the named browser-safe packages (at first
-      `@stdlib/math-base-special-betainc`); `node:` and bare built-ins (`fs`),
-      `import()`, `require`, `createRequire` and computed specifiers are refused;
+    - lint's `no-restricted-globals` on `core/**` for the globals `tools/browser-safe.ts`
+      refuses: `Buffer`, `process`, `require`, `global`, `__dirname`, `__filename`,
+      `setImmediate` and `clearImmediate`;
+    - `core/boundaries.spec.ts` (T027), on the walk `tools/browser-safe.ts` shares with
+      java-compat's boundaries spec, widened to: a core module imports only other core
+      modules, `import type` from `projects/contract`, java-compat's browser-safe modules
+      (judged through every import they make, the periodic review of 26 Dec 2026) and the
+      named browser-safe packages (at first `@stdlib/math-base-special-betainc`); `node:`
+      and bare built-ins (`fs`), computed `import()`, `require`, `import … = require`,
+      `createRequire` (a built-in's) and computed specifiers are refused, and so are
+      globalThis and import.meta used other than by a name written out;
     - `core/browser.spec.ts`: esbuild, added as a direct dev dependency, bundles every
       core module as an entry point for the browser platform, and the bundle runs one
       analysis on a fixture data file in a `node:vm` context given only web globals.
@@ -892,7 +907,8 @@ answering 501 first.
     is declared (T008).
   - Answers written through T026's types, with Java's number notation (JDK 11's
     `Double.toString`), field order and `resourceSummary` order. Corpus cases pass
-    against the fixed Java and golden.
+    against the fixed Java and golden. Each type a writer reads loses the `@public` tag
+    T026 gave it, so knip holds it from then on (T034–T041 likewise for theirs).
   - Seen failing: a token content-node cannot read; the same input given a new token;
     the folder growing past its bound; `resourceSummary` in insertion order; numbers in
     JavaScript's exponent form (`e-16`).
