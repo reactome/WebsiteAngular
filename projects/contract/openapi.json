@@ -9662,6 +9662,31 @@
         "additionalProperties": false,
         "description": "A person's institution. Recorded only in people's answers (8, each with an address)."
       },
+      "AnalysisReactionStatistics": {
+        "type": "object",
+        "properties": {
+          "resource": {
+            "$ref": "#/components/schemas/AnalysisResource"
+          },
+          "total": {
+            "type": "number"
+          },
+          "found": {
+            "type": "number"
+          },
+          "ratio": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "resource",
+          "total",
+          "found",
+          "ratio"
+        ],
+        "additionalProperties": false,
+        "description": "What an analysis found of a pathway's reactions, in one resource."
+      },
       "AnalysisResource": {
         "type": "string",
         "enum": [
@@ -25496,28 +25521,7 @@
             "description": "With an analysis token, on a pathway the analysis found: the analysis's figures as the AnalysisService gives them, except that `exp` is left out when empty, as the content service leaves out empty lists."
           },
           "reactions": {
-            "type": "object",
-            "properties": {
-              "resource": {
-                "$ref": "#/components/schemas/AnalysisResource"
-              },
-              "total": {
-                "type": "number"
-              },
-              "found": {
-                "type": "number"
-              },
-              "ratio": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "resource",
-              "total",
-              "found",
-              "ratio"
-            ],
-            "additionalProperties": false,
+            "$ref": "#/components/schemas/AnalysisReactionStatistics",
             "description": "With an analysis token, on a pathway the analysis found."
           },
           "children": {
