@@ -2,8 +2,10 @@
  * Java's String and number text as the parsers read and write it (spec 040
  * T025, research R6): String.trim and split, StringUtils.isNumeric,
  * Double.parseDouble's grammar (Double.valueOf's too), java.util.Base64's
- * decoder and MessageFormat's grouped numbers. Moved unchanged from
- * tools/content-node (java-text.ts, custom-interactors-parse.ts).
+ * decoder and MessageFormat's grouped numbers, moved unchanged from
+ * tools/content-node (java-text.ts, custom-interactors-parse.ts); and, for
+ * analysis-core's input parser (T030), regex's \s, StringTokenizer and
+ * commons-lang3's escapeJava.
  *
  * Browser-safe: no `node:` or built-in module and no Node global (Buffer,
  * process), so an analysis can run it in a browser as well (spec 040 FR-029);
@@ -61,6 +63,55 @@ export function javaSplit(text: string, separator: string | RegExp): string[] {
   if (parts.length === 1) return parts;
   while (parts.length > 0 && parts[parts.length - 1] === '') parts.pop();
   return parts;
+}
+
+/**
+ * java.util.regex's `\s` without UNICODE_CHARACTER_CLASS, as the body of a
+ * character class: the ASCII whitespace alone, vertical tab included. A
+ * JavaScript `\s` also takes a no-break space, a byte order mark and the
+ * other Unicode spaces, which Java leaves in the text.
+ */
+export const JAVA_SPACE = ' \\t\\n\\x0B\\f\\r';
+
+/**
+ * java.util.StringTokenizer's tokens, with its default delimiters (space, tab,
+ * newline, carriage return and form feed: not the vertical tab): every run of
+ * other characters, in order, nothing trimmed.
+ */
+export function javaTokens(text: string): string[] {
+  return text.split(/[ \t\n\r\f]+/).filter((token) => token !== '');
+}
+
+/** commons-lang3's escapes for the control characters it names. */
+const JAVA_ESCAPES: Readonly<Record<string, string>> = {
+  '"': '\\"',
+  '\\': '\\\\',
+  '\b': '\\b',
+  '\n': '\\n',
+  '\t': '\\t',
+  '\f': '\\f',
+  '\r': '\\r',
+};
+
+/**
+ * commons-lang3 3.12's StringEscapeUtils.escapeJava: a quote and a backslash
+ * escaped, five control characters by their letters, and every other UTF-16
+ * unit below U+0020 or above U+007F as `\uXXXX` in capitals. A character
+ * outside the BMP is its two surrogates' escapes, as JavaUnicodeEscaper writes
+ * it; a slash and DEL stay as they are.
+ */
+export function escapeJava(text: string): string {
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const unit = text.charCodeAt(i);
+    const char = text.charAt(i);
+    const named = JAVA_ESCAPES[char];
+    if (named !== undefined) out += named;
+    else if (unit < 0x20 || unit > 0x7f)
+      out += `\\u${unit.toString(16).toUpperCase().padStart(4, '0')}`;
+    else out += char;
+  }
+  return out;
 }
 
 const BASE64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
@@ -145,8 +196,34 @@ export function javaParseDouble(text: string): number | undefined {
   if (infinity) return negative * Infinity;
   if (decimal !== undefined) return negative * Number(decimal);
   if (whole === '' && fraction === '') return undefined;
-  const significand = Number.parseInt(`${whole}${fraction}` || '0', 16) / 16 ** fraction.length;
-  return negative * significand * 2 ** Number(exponent);
+  return (
+    negative * hexDouble(BigInt(`0x${whole}${fraction}`), Number(exponent) - 4 * fraction.length)
+  );
+}
+
+/**
+ * significand × 2^exponent rounded once to the nearest double, ties to even,
+ * as FloatingDecimal.parseHexString does: subnormals down to 2^-1074, and
+ * Infinity past the largest double. Exact in BigInt, so no step on the way
+ * overflows or underflows.
+ */
+function hexDouble(significand: bigint, exponent: number): number {
+  if (significand === 0n) return 0;
+  const bits = significand.toString(2).length;
+  const top = bits - 1 + exponent; // the leading bit's power of two
+  if (top > 1024) return Infinity;
+  if (top < -1076) return 0;
+  // The last bit kept: 52 below the leading one, or 2^-1074 for a subnormal.
+  const last = Math.max(top - 52, -1074);
+  const drop = last - exponent;
+  let kept = drop > 0 ? significand >> BigInt(drop) : significand << BigInt(-drop);
+  if (drop > 0) {
+    const rest = significand - (kept << BigInt(drop));
+    const half = 1n << BigInt(drop - 1);
+    if (rest > half || (rest === half && (kept & 1n) === 1n)) kept += 1n;
+  }
+  // At most 2^53 times a power of two: one exact multiplication, or Infinity.
+  return Number(kept) * 2 ** last;
 }
 
 type MessageArgument = number | string | string[] | null;

@@ -904,13 +904,69 @@ answering 501 first.
     are done before `v100` is merged into `main`, or, if Java is chosen (T050), the image
     leaves the lists with the service.
 
-- [ ] T030 [US3] The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
+- [x] T030 [US3] (#1549) The input parser, `tools/analysis-node/core/parse.ts`: analysis-core's
       `InputFormat` (headers, expression columns, warnings, errors). It follows Java's
       `String.trim`, `\s`, `split` and `Double.valueOf`, and `MessageFormat`'s grouping,
       through java-compat's browser-safe module (T025).
       Every parser error is a 400 in Java's envelope. Its spec takes the cases from
       analysis-core's code and from recorded Java answers. Seen failing: a trailing empty
       column kept; "Line 1204" without grouping.
+  - Done in #1549, on v100 (30 Dec 2026). `parseSubmission` is `InputFormat.parseData` and
+    `Response` at `74e3ffe`, step for step: lines split at LF or CRLF, never a lone CR, the
+    empty lines at the end dropped; one non-blank line a list split at `\s`, commas and
+    semicolons under the header `[""]`, refused if it starts `#` or `//`; otherwise the first
+    line not empty (a line of spaces counts) a `#`/`//` header split at tabs, commas and
+    semicolons, each name trimmed and escaped by commons-lang3 3.12's `escapeJava` (the
+    parent's version), or a predicted one: three or more non-numbers a header (warning, names
+    not escaped), fewer a data line under `["", "col1", …]` (warning), its column count Java's
+    split's, so a leading separator is a column. Data lines: Java's trim, an empty one a
+    warning, one of separators alone passed over, another column count an error (all
+    collected, then a `SubmissionError`, 400), a value outside `Double.valueOf`'s grammar a
+    warning that drops the line, the identifier itself not trimmed again; later lines with an
+    identifier already read dropped silently (`LinkedHashSet`, equal by id). Messages through
+    `messageFormat`, grouped. `sampleName` and `expressionColumnNames` are `UserData`'s;
+    `AnalysisIdentifier`'s `null` values never come from the parser (a line with a bad value
+    is dropped), so `exp` is numbers alone. java-compat's `java-strings.ts` gains `JAVA_SPACE`
+    (regex `\s`), `javaTokens` (StringTokenizer) and `escapeJava`; InputFormat uses no
+    `split` limit, no MessageFormat quotes or format types, and no answer carries
+    `NumberFormatException`'s message, so none of those was added. The spec compares, with
+    Java's recordings: sample name, expression columns, the type they make (AnalysisHelper
+    line 114), warnings, the not-found count as a bound, and every `{ id, exp }` an answer
+    reports (found, interactors, not found) against the values read, for demo.tsv,
+    gene-name.tsv, metabolomics.tsv and uniprot.tsv (`recorded/`, the end-to-end recordings'
+    analyses and not-found lists), `/identifier/P04637`, and uniprot.tsv's 60 mapped
+    identifiers; the replay's demo fixture (demo.tsv's identifiers a line each,
+    reconstructed: the text was not recorded) to the same identifier set; research R12's
+    averages, bit-equal from microarray.tsv's rows; and the corpus's 35 text submissions Java
+    answered 200 all parse. Seen failing, each from a kept copy: 28 mutants, one or more per
+    rule (header found after trimming; JavaScript's `\s`; the header split at spaces;
+    later `#` lines dropped; the header the first non-blank line; empty lines unreported;
+    JavaScript's trim; the identifier trimmed; `Number()` for values; "Line 1204" without
+    grouping; the predicted header at more than three; a bad value's column counted from 1;
+    the first error alone; a `#` single line accepted; a trailing empty column kept; a
+    leading separator not a column; a line with a bad value kept; the last duplicate kept;
+    duplicates case-insensitive; a lone CR a line break; trailing empty lines kept; names
+    not escaped; a byte order mark stripped; only `""` refused as empty; single-line
+    identifiers untrimmed; and in java-compat `JAVA_SPACE` as `\s`, the vertical tab a
+    delimiter, U+0080 unescaped). Left for T045's parity run, never recorded from Java: every
+    warning and error but "Missing header" (empty lines, removed lines, column mismatches,
+    the potential header, the `#` single line, the empty text), a `#` header with non-ASCII
+    or control characters, CR-only and CRLF texts, a byte order mark, and grouping past
+    line 999. For T033: the parser reads a string; Java decodes a text/plain body with Spring
+    Boot's UTF-8 but a form's file with `IOUtils.toString`, the JVM's default charset.
+    MessageFormat groups by the Java server's default locale; the port writes English's
+    grouping (T025's `messageFormat`), which T045 confirms against the deployed service.
+  - The review of #1549 (30 Dec 2026) ran analysis-core's own `InputFormat` and `Response`
+    on JDK 11: they agreed with the port on 55 built and 3,000 random inputs, and
+    `escapeJava` on all 65,536 BMP units. Fixed in it: `javaParseDouble` (from T025, read by
+    content-node's `spring.ts` and `body.ts` too) computed a hexadecimal value in doubles,
+    overflowing or underflowing on the way (`0x0.0001p1030` Infinity, `0x100000p-1090` 0, a
+    300-digit fraction NaN); it now builds the value in BigInt and rounds once, ties to even,
+    with subnormals and overflow as Java's, held to JDK 11's bit patterns for 19 texts. The
+    predicted header's trim now has a case (`a\u0001 b c`); the spec's messages are Java's
+    patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
+    each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
+    the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
 - [ ] T031 [US3] Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
