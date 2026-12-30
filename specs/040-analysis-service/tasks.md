@@ -967,7 +967,7 @@ answering 501 first.
     patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
     each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
     the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
-- [ ] T031 [US3] Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
+- [x] T031 [US3] (#1550) Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
       the fixed Java. Seen failing: isoform expansion removed (the `isoform` cases);
@@ -981,6 +981,128 @@ answering 501 first.
     answers are measured for whether that order follows the entity nodes' before T031
     and T035 rely on it, or the next format version writes each entity's Java hash (an
     `i32` column, 0.5 MiB on release 99).
+  - Done in #1550, on v100 (30 Dec 2026). `core/mapping.ts` (browser-safe) and the
+    `mapping` family, `mapping-endpoints.ts`, with a shared `body.ts` (a text body as
+    Spring's StringHttpMessageConverter reads it; an upload's parts as commons-fileupload
+    finds them on a well-formed body, and its refusals of no boundary, a boundary too long,
+    headers or content not ended), `spring.ts`'s Content-Type and Boolean parameter, and
+    the server's order of Spring's checks: an upload's refusal, then 415, 406, 503, the
+    handler; strict routing with Spring's trailing slash added, never removed (`/mapping`
+    is 404, `/mapping/projection/` answers). Ported from analysis-core `74e3ffe`:
+    `IdentifiersMap.get(String)` (upper-cased exact key) and `get(AnalysisIdentifier)`'s
+    `expandIdentifierWithPolimorfism` (`isoformKeys`, for T033); `EntityNode.getProjection`;
+    `IdentifiersMapping.getMapping` and `run`; `MappedIdentifier`'s and `MainIdentifier`'s
+    equality and hashCodes; `InteractorNode.getInteractsWith()` (`MapSet.values()`); and
+    analysis-service `9b147e1`'s MappingController, `AnalysisHelper.getMapping` and
+    `getUserData`, and HandlerExceptionResolverImpl. The mapping operations look a key up
+    exactly: Java adds no isoforms there (`P04637-2` maps to nothing in release 99, and
+    `P21802` to its isoforms only because its own key names them); the expansion goes from
+    an accession to its isoforms, never back, and only in the analyses. So the corpus's
+    `isoforms` case is an `identifiers` one, T033's; here the expansion is held by
+    `isoformKeys`'s spec. `AnalysisMappedIdentifier.resource` is now a string, as measured:
+    an entity's can be `NCBI_NUCLEOTIDE` and an interactor key's `INTACT`, which
+    `AnalysisResource` does not list; the two types lost their `@public`.
+  - **The oracle.** The fixed Java (T018) does not exist yet, and the mapping operations
+    are not touched by defects (a)–(e), so today's Java is the oracle; **the run against the
+    fixed Java is still owed, folded into T045.** Release 99's flat file was written again
+    as T027 wrote it (offline, `--network none`, a 5 GiB container, analysis.bin
+    read-only; the same digest, `326192d9…`), by the exporter's `Flat` compiled against the
+    deployed AnalysisService's own jars, which in the same run gave Java's own mapping
+    answers (IdentifiersMapping, Jackson with `NON_NULL`) for eleven inputs (the site's
+    uniprot, demo, gene-name, chebi and metabolomics examples, the corpus's human, mouse
+    and yeast synthetic sets and its identifier list, and a list of isoforms, gene names,
+    lower case and unknowns), each with projection, interactors and `importableOnly` on and
+    off. Measured against them (the file deleted after): every answer has Java's content
+    (the identifiers, each one's main identifiers and interactors and what they interact
+    with); 46 of the 80 are byte for byte Java's, and the 34 others differ only in order,
+    in 110 of their `mapsTo` lists and 124 of their 2,496 `interactsWith` lists, all
+    within a bucket (below); the outer order is Java's in all 80. The six recordings in
+    `recorded/operations.json` (uniprot.tsv's first ten, by text, upload and address,
+    projected and not, with interactors) are matched byte for byte, and the Java run gives the two by text again; over HTTP, the corpus's six mapping cases of these operations
+    (`mapping`, `gsa-mapping-projection`, `mapping-importable-only`, `mapping-form`,
+    `mapping-form-projection`, `mapping-empty`) are Java's byte for byte and the seventh,
+    `mapping-projection-interactors`, differs in order only. The corpus's mouse identifier list, which the parser refuses, is refused with Java's messages.
+  - **B-L1, measured.** The 10 `ids` lists of `recorded/operations.json` with two ids in
+    one bucket are all interactors' `interactsWith` (found/all and found/interactors), not
+    entities': their ids are copied out of the pathway's `MapSet<MainIdentifier, …>`,
+    whose hash (`31 * resource + id`) holds no modifications. **Reproducible for 10 of 10**, derived from the recordings by the rule: within a bucket of the ids' `HashSet<String>`, the ids come in that
+    map's bucket order (a `computeIfAbsent`-built `HashMap` of 51 keys, so 128 buckets, for
+    R-HSA-162582; 38 and 39 keys, 64 buckets, for the other two pathways); and the two such
+    pairs of gene-names.json (FGFR2's isoforms) likewise, from the identifier's
+    `HashSet<MainIdentifier>`. T035 and T036 implement it. The entity nodes' order enters
+    the mapping operations instead, and there, measured over every key of release 99 with
+    projection off and to human (5,305,238 answers): 50,546 have two main identifiers in
+    one bucket of `mapsTo`, and 34,206 of them (68 %) come out in Java's order with the
+    entity nodes ordered by `EntityNode.hashCode` with no modifications, against 15,433
+    in the file's order; reversing the order of ties changes it by 2 %, so what is left
+    is the build's order, not a rule. Interactors: 5,895 of 21,273 have two of
+    `interactsWith` in one bucket, and 4,970 come out in Java's order, the pathways of
+    `MapSet<Long, …>` simulated; of the 2,596 ties inside one pathway's set, 1,287 are in
+    ascending order, chance. So the order of two main identifiers in one bucket of
+    `mapsTo` or `interactsWith` stays **the open B-L1 question** for these answers (here the
+    file's order is taken), and no hash column was added: the owner's decision. A column
+    would settle `mapsTo` only where the ties are the entity nodes', and
+    `interactsWith` not at all (its ties are the load's order inside each pathway's set).
+    `core/mapping.spec.ts` shows a tie Java orders by the nodes' hash, against the file's
+    order, and that a modification reverses it.
+  - Seen failing, each from a kept copy: isoform expansion removed from `isoformKeys`;
+    projection ignored; isoforms added to the mapping's lookup; `computeIfAbsent` replaced
+    by put (the outer order of fourteen identifiers, among them `Aa` and `BB`, one hash);
+    the entity nodes in the file's order; `importableOnly` ignored; the 415 check removed;
+    the trailing slash matched both ways; a blank flag read as false. The orders the specs
+    expect are Java's, measured on JDK 11 with analysis-core's own `MapSet`,
+    `MappedIdentifier`, `MainIdentifier` and `EntityNode`.
+  - **The review of #1550** (30 Dec 2026), against Spring 5.3.24, commons-fileupload 1.4
+    and JDK 11, fixed in it:
+    - An upload of many fields of one name was read in quadratic time (80,000 took 122 s,
+      `/health` waiting behind it), and every upload was read twice: the fields now grow
+      in place and the form is read once per request. Commons-fileupload 1.4 bounds
+      neither the parts nor their count (its `fileCountMax` came in 1.5), so neither does
+      this.
+    - The outer order for 13, 25, 49, 97… identifiers: every `rtn.add` in `getMapping`
+      is a `computeIfAbsent`, which doubles a table already past three quarters full, so
+      when the identifier that passes the threshold is the last and maps to something,
+      Java's table grows there. `mapIdentifiers` calls it again for each identifier that
+      maps; held to JDK 11 for 13, 25 and 97 identifiers on the fixture
+      (`fixtures/mapping-order-jdk11.json`; no set of 49 with the mapped identifier last
+      was found among the 5,000 tried).
+    - Sixteen identifiers of one hash (`{Aa,BB}^4`) were a 500: java-compat's
+      `JavaHashMap.computeIfAbsent` refused a tree bin. It now finds or adds the key there
+      as JDK 11 does (`getTreeNode`, then `putTreeVal`, the existing port), held to JDK 11
+      for 18 and 34 identifiers, 16 and 32 of them in one bin.
+    - A Content-Type parameter with no `=` (`text/plain;`) is passed over, as MimeTypeUtils
+      does, so `multipart/form-data; boundary=XX;` finds `XX`; a charset not read here is
+      Spring's 415 when the mapping is matched, before the body and the Accept; the JDK's
+      other names for the three charsets (`l1`, `cp819`, `ISO8859-1`, `ANSI_X3.4-1968`,
+      `UTF8` and the rest, from JDK 11's `Charset.aliases`) are read. A body with a
+      Content-Encoding is read as sent, as Tomcat reads it (it was Express's 400). A blank
+      flag is judged after the parser, where Java unboxes it. `/health/` answers again.
+    - Specs for what survived: the first file of a field kept, `interactors=&interactors=`
+      (two empty values, no default), and the upper-case `\u001F`.
+    - Seen failing, each from a kept copy: the fields copied per value (the 40,000-field
+      upload past its 5 s); the second `computeIfAbsent` dropped (13, 13, 25 and 97); the
+      tree bin refused (18, 34, and the sixteen over HTTP); a parameter with no `=`
+      refused; the charset not judged at the match; the JDK's aliases dropped; the body
+      read by `express.raw` (the encoding, and the 413); a blank flag judged before the
+      parser; the last file kept; the empty value's default without the single-value
+      check; the lower-case escape; `/health` strict.
+    - Not fixed, for the record: `String.toUpperCase` in Node's Unicode differs from JDK
+      11's (Unicode 10) on 184 code points added since, so a key with one of them can be
+      looked up differently. The release-99 comparison above was made before these fixes;
+      none of its inputs reached a boundary of the outer order or a tree bin (its outer
+      order was Java's in all 80).
+  - **For T045** (not recorded from Java, no request made): a malformed upload beyond the
+    refusals above (content-node's `multipart.ts` reads them: `,` among the Content-Type's
+    parameters, folded headers, RFC 2047 names, nested parts) and an upload to a path no
+    operation matches (Java resolves it before the 404); a file in a charset other than
+    UTF-8 (`IOUtils.toString` reads the JVM's default); the 413 for an upload past 50 MB;
+    Spring's 415 and 400 bodies on the AnalysisService (taken as its 406's and 404's); an
+    upload's fields as the flags' values.
+  - **Owed by T032a:** Apache Tika's judgement of an uploaded file. Java refuses a file it
+    does not call text (415); here such a file is parsed and mapped (200). T032a moves
+    content-node's reader and Tika port into java-compat and makes `body.ts` use them.
+  - **For the owner:** the brief's "isoform expansion, P04637-2 to P04637" is not what Java
+    does (above).
 - [ ] T032 [US3] The analysis core, its statistics and the worker pool:
       `core/statistics.ts` (stdlib `betainc` upper tail; BH with one entry per pathway in
       all three lists, in the fixed Java's steps), `core/analysis.ts` (one analysis over
@@ -1011,6 +1133,18 @@ answering 501 first.
     `Buffer` use and a computed `import()`, each caught.
   - The stdlib dependency is audited and its package count recorded in the pull request
     (research R5).
+- [ ] T032a [US3] **(main)** One upload reader for both services: content-node's
+      `multipart.ts` (commons-fileupload 1.4 and Spring's CommonsMultipartResolver, read
+      from their sources) and `tika-sniff.ts` (Tika 2.0.0's DefaultDetector, with its
+      `tika-magic.json`), and what they import from content-node's `body.ts` and
+      `java-text.ts`, move into `tools/java-compat/`, a move `scripts/check-move.mjs`
+      confirms (nothing changed, missing, added or rebound), with java-compat's boundaries
+      spec naming the Node modules among them. Then, on `v100`, analysis-node's `body.ts`
+      reads uploads through them in place of its own main-path reader (T031), and a
+      `mapping/form` file Tika does not call text is Java's 415. Done before T033's
+      `/identifiers/form`. Why: T031's thin copy of the reader is what the review of #1550
+      found quadratic and blind to commons-fileupload's parameter parsing, and it skips
+      Tika, so a binary upload is mapped (200) where Java answers 415.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1341,7 +1475,8 @@ decision with its date and reasons.
     need T003–T006.
 - **Story 3.**
   - T025 and T026 on `main` first, which reach `v100` by merge.
-  - Then T027 (and T028 in parallel), T029, T030, T031, T032, T033.
+  - Then T027 (and T028 in parallel), T029, T030, T031, T032, T032a (its move on
+    `main` first, reaching `v100` by merge), T033.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
     Java to compare against.

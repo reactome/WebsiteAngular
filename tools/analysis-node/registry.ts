@@ -5,5 +5,6 @@
  */
 import type { Endpoint } from './endpoint.ts';
 import { databaseEndpoints } from './database-endpoints.ts';
+import { mappingEndpoints } from './mapping-endpoints.ts';
 
-export const endpoints: Endpoint[] = [...databaseEndpoints];
+export const endpoints: Endpoint[] = [...databaseEndpoints, ...mappingEndpoints];

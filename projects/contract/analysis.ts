@@ -249,9 +249,8 @@ export interface AnalysisFoundInteractors {
 }
 
 /**
- * A submitted identifier and what it maps to (`/mapping/`).
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
+ * A submitted identifier and what it maps to (`/mapping/`), as the analysis
+ * service's mapping family writes it (spec 040 T031).
  */
 export interface AnalysisMappedEntity {
   identifier: string;
@@ -260,13 +259,15 @@ export interface AnalysisMappedEntity {
 
 /**
  * An identifier of one resource; with interactors, those it interacts with.
- *
- * @public Kept for the service's writers to come (spec 040, T033 on).
+ * The resource is not only an {@link AnalysisResource}: an entity's is its
+ * main resource, `NCBI_NUCLEOTIDE` among them, and an interactor's the
+ * resource of the key it was found by, `INTACT` among them (measured on
+ * release 99's data, spec 040 T031).
  */
 export interface AnalysisMappedIdentifier {
-  resource: AnalysisResource;
+  resource: string;
   identifier: string;
-  interactsWith?: { resource: AnalysisResource; identifier: string }[];
+  interactsWith?: { resource: string; identifier: string }[];
 }
 
 /**

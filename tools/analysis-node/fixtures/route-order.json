@@ -1,1 +1,8 @@
-["GET /AnalysisService/database/name", "GET /AnalysisService/database/version"]
+[
+  "GET /AnalysisService/database/name",
+  "GET /AnalysisService/database/version",
+  "POST /AnalysisService/mapping/",
+  "POST /AnalysisService/mapping/projection",
+  "POST /AnalysisService/mapping/form",
+  "POST /AnalysisService/mapping/form/projection"
+]

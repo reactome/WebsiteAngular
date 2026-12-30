@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadData } from './data-state.ts';
 import type { DataState } from './data-state.ts';
+import type { Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
 import { app, health } from './server.ts';
 
@@ -40,6 +41,16 @@ beforeAll(async () => {
 });
 afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
 
+/** A request each endpoint takes: a GET, or a POST of what it consumes (identifiers as text, or a file). */
+function asked(endpoint: Endpoint): RequestInit | undefined {
+  if (endpoint.method !== 'post') return undefined;
+  if (endpoint.consumes?.[0] !== 'multipart')
+    return { method: 'POST', body: 'P00001', headers: { 'content-type': 'text/plain' } };
+  const body = new FormData();
+  body.append('file', new Blob(['P00001']), 'ids.txt');
+  return { method: 'POST', body };
+}
+
 const get = async (path: string, init?: RequestInit) => {
   const response = await fetch(base + path, init);
   return { response, body: await response.text() };
@@ -53,6 +64,8 @@ describe('/health', () => {
     const said = JSON.parse(body) as Record<string, unknown>;
     expect(said).toMatchObject({ ready: true, release: 99, formatVersion: 1 });
     expect(said['checksum']).toMatch(/^[0-9a-f]{64}$/);
+    // With a trailing slash too, though routing is strict (the review of #1550).
+    expect((await get('/health/')).body).toBe(body);
     expect(state.kind === 'ready' && said['checksum'] === state.data.header.sha256).toBe(true);
   });
 
@@ -197,7 +210,7 @@ describe('until the data is ready', () => {
   it('every operation is a 503 in Java’s envelope, saying why', async () => {
     state = await loadData(tampered(), 99);
     for (const endpoint of endpoints) {
-      const { response, body } = await get(endpoint.path);
+      const { response, body } = await get(endpoint.path, asked(endpoint));
       expect(response.status, endpoint.path).toBe(503);
       expect(response.headers.get('retry-after')).toBe('10');
       const said = JSON.parse(body) as { code: number; reason: string; messages: string[] };
