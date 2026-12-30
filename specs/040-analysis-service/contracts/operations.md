@@ -88,6 +88,30 @@ as the fixed Java, except for the declared differences. "Task" names the
   headers. The service's own fault is Java's 500 (`AnalysisError`, its help-desk
   message). Spring's Whitelabel HTML page for a browser's Accept is not copied (T043).
 
+- **The mapping operations (11–14)** (T031), as MappingController and analysis-core's
+  `IdentifiersMapping` answer them, from `core/mapping.ts`:
+  - Each identifier is looked up by its upper-cased key exactly (`IdentifiersMap.get(String)`):
+    no UniProt isoforms are added, which only the analyses do (`get(AnalysisIdentifier)`,
+    `core/mapping.ts`'s `isoformKeys`, T033). The `projection` routes project to human
+    (48887); `importableOnly` keeps entities of `ResourceFactory.MAIN`'s resources, judged
+    by the entity's own; `interactors` adds each interactor of the identifier's interactor
+    key, with that key's resource (`INTACT` among them) and everything it interacts with.
+  - The order is Java's hash sets' and maps', simulated with every element's Java
+    hashCode. Two elements in one bucket keep the order they were added in, which comes
+    from how analysis.bin was built and is not in the data file; there the file's order
+    is taken (tasks.md, T031's record, B-L1).
+  - Errors in Spring's order: an upload commons-fileupload refuses (400, Spring's
+    MultipartException message, before anything else), a Content-Type the mapping does
+    not consume (Spring's 415, before the Accept's 406), a body or `file` part missing
+    and a flag Spring cannot read as a Boolean (Spring's 400), an empty file (415, no
+    message), the parser's errors (400, T030), an upload past 50 MB (413).
+  - Declared (`documentation/declared-differences.md`, "AnalysisService: the Node
+    service"): a flag that trims to nothing is 400, where Java unboxes its null into a
+    500; a text body past 50 MB is 413; a text body in a charset other than UTF-8,
+    ISO-8859-1 or US-ASCII is 415.
+  - Not ported yet (T031's record): Apache Tika's judgement of an uploaded file (Java
+    refuses one that is not text, 415), and content-node's fuller reading of malformed
+    uploads (`multipart.ts`).
 - **The report (39).** The gateway sends it to pdf-export (spec 010 T066). pdf-export
   reads the token's results from the analysis service. The Node service does not make
   PDFs; it must answer the token operations pdf-export reads. T044 points pdf-export at

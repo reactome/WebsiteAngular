@@ -15,14 +15,15 @@
 import express from 'express';
 import { realpathSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { analysisError, springError, unexpected } from './answers.ts';
+import { analysisError, springError, tooLarge, unexpected, UPLOAD_LIMIT } from './answers.ts';
+import { isUpload, readForm } from './body.ts';
 import { FORMAT_VERSION } from './core/data.ts';
 import { loadData } from './data-state.ts';
 import type { DataState } from './data-state.ts';
 import type { Answer, Endpoint } from './endpoint.ts';
 import { endpoints } from './registry.ts';
 import { settings } from './settings.ts';
-import { acceptable } from './spring.ts';
+import { acceptable, consumable } from './spring.ts';
 
 /** Why the service is not ready yet, in words. */
 const why = (state: Exclude<DataState, { kind: 'ready' }>) =>
@@ -68,9 +69,12 @@ function write(response: express.Response, answer: Answer) {
 }
 
 /**
- * One endpoint's answer: Spring's 406 first, if the Accept refuses what the
- * mapping produces; then 503 while the data is not ready; then the handler's.
- * A rejection reaches the error handler (Express 5 waits for the promise).
+ * One endpoint's answer, in Spring's order: an upload that commons-fileupload
+ * refuses first (DispatcherServlet resolves it before it looks for the
+ * handler); then Spring's 415, if the mapping does not consume the request's
+ * Content-Type; its 406, if the Accept refuses what the mapping produces;
+ * then 503 while the data is not ready; then the handler's. A rejection
+ * reaches the error handler (Express 5 waits for the promise).
  */
 async function answer(
   endpoint: Endpoint,
@@ -78,6 +82,12 @@ async function answer(
   response: express.Response,
   state: DataState
 ) {
+  if (isUpload(request)) {
+    const form = readForm(request);
+    if ('status' in form) return write(response, form);
+  }
+  if (endpoint.consumes && !consumable(request.get('content-type'), endpoint.consumes))
+    return write(response, springError(request, 415));
   if (!acceptable(request.get('accept'), endpoint.produces))
     return write(response, springError(request, 406));
   if (state.kind !== 'ready')
@@ -105,6 +115,10 @@ export function app(state: () => DataState) {
   server.disable('etag');
   // Spring matches a mapping's literal segments by case; Express, by default, does not.
   server.set('case sensitive routing', true);
+  // Spring's trailing-slash match adds a slash to a mapping, never takes one
+  // away: `/database/name/` is `/database/name`, but `/mapping` is not `/mapping/`.
+  server.set('strict routing', true);
+  const spellings = (path: string) => (path.endsWith('/') ? [path] : [path, `${path}/`]);
 
   server.get('/health', (_request, response) => {
     const said = health(state());
@@ -123,17 +137,21 @@ export function app(state: () => DataState) {
     next();
   });
 
+  // A POST's body as bytes, whatever its type, compressed or not, up to the
+  // upload limit (body.ts reads it as Java does).
+  const body = express.raw({ type: () => true, inflate: false, limit: UPLOAD_LIMIT });
   for (const endpoint of endpoints) {
-    server[endpoint.method ?? 'get'](endpoint.path, (request, response) =>
-      answer(endpoint, request, response, state())
-    );
+    const handle = (request: express.Request, response: express.Response) =>
+      answer(endpoint, request, response, state());
+    if (endpoint.method === 'post') server.post(spellings(endpoint.path), body, handle);
+    else server.get(spellings(endpoint.path), handle);
   }
   for (const path of new Set(endpoints.map((e) => e.path))) {
-    server.options(path, (_request, response) =>
+    server.options(spellings(path), (_request, response) =>
       write(response, { status: 200, headers: { Allow: allowed(path) } })
     );
     // Any other method on the path: Spring's 405, naming those it allows.
-    server.all(path, (request, response) => {
+    server.all(spellings(path), (request, response) => {
       const refused = springError(request, 405);
       write(response, { ...refused, headers: { Allow: allowed(path) } });
     });
@@ -152,12 +170,30 @@ export function app(state: () => DataState) {
       next: (failure: unknown) => void
     ) => {
       if (response.headersSent) return next(failure);
+      // The body's reading: past the upload limit, commons-fileupload's 413;
+      // otherwise a body Express cannot read (one compressed), the caller's.
+      if (isBodyFailure(failure))
+        return write(
+          response,
+          failure.type === 'entity.too.large' ? tooLarge() : springError(request, 400)
+        );
       console.error(`${request.path}: ${failure instanceof Error ? failure.message : 'failed'}`);
       write(response, unexpected());
     }
   );
   return server;
 }
+
+/** A failure body-parser gives for a body it will not read: a 4xx status and its type. */
+const isBodyFailure = (failure: unknown): failure is { status: number; type: string } =>
+  typeof failure === 'object' &&
+  failure !== null &&
+  'status' in failure &&
+  typeof failure.status === 'number' &&
+  failure.status >= 400 &&
+  failure.status < 500 &&
+  'type' in failure &&
+  typeof failure.type === 'string';
 
 /** Whether Node was started with this file (as content-node's server tells), not a spec's import. */
 function startedDirectly() {

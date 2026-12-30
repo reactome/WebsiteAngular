@@ -12,6 +12,7 @@
  * Spring cannot parse as a 500, the Whitelabel page for a browser's Accept)
  * is T043's to measure on the AnalysisService.
  */
+import { javaTrim } from '../java-compat/java-strings.ts';
 
 /** A media range's type and subtype, in lower case. */
 type Range = readonly [type: string, subtype: string];
@@ -44,4 +45,65 @@ const compatible = ([type, subtype]: Range, [wantType, wantSubtype]: Range) =>
 export function acceptable(header: string | undefined, produced: Range): boolean {
   const want: Range = [produced[0].toLowerCase(), produced[1].toLowerCase()];
   return ranges(header)?.some((range) => compatible(range, want)) ?? false;
+}
+
+/** A request's Content-Type as Spring reads it: type, subtype and parameters (names in lower case), or undefined. */
+export interface ContentType {
+  readonly type: string;
+  readonly subtype: string;
+  readonly parameters: ReadonlyMap<string, string>;
+}
+
+/**
+ * The Content-Type, as MimeTypeUtils parses it for a mapping's `consumes`:
+ * none is `application/octet-stream`; undefined where Spring's parse fails
+ * (InvalidMediaTypeException), which it answers as 415. A parameter's value
+ * loses one pair of quotes.
+ */
+export function contentType(header: string | undefined): ContentType | undefined {
+  const [range = '', ...parameters] = (header ?? 'application/octet-stream').split(';');
+  const match = /^([^\s/]+)\/([^\s/]+)$/.exec(range.trim());
+  if (!match?.[1] || !match[2]) return undefined;
+  const read = new Map<string, string>();
+  for (const parameter of parameters) {
+    const at = parameter.indexOf('=');
+    if (at < 1) return undefined;
+    const value = parameter.slice(at + 1).trim();
+    read.set(
+      parameter.slice(0, at).trim().toLowerCase(),
+      /^".*"$/.test(value) && value.length > 1 ? value.slice(1, -1) : value
+    );
+  }
+  return { type: match[1].toLowerCase(), subtype: match[2].toLowerCase(), parameters: read };
+}
+
+/**
+ * Whether a mapping that consumes `consumed` takes a request of this
+ * Content-Type (ConsumesRequestCondition: the consumed type includes the
+ * request's, so a wildcard in the request's does not match); otherwise
+ * Spring's 415, which it decides before the Accept's 406.
+ */
+export function consumable(header: string | undefined, consumed: Range): boolean {
+  const read = contentType(header);
+  return read?.type === consumed[0] && read.subtype === consumed[1];
+}
+
+/** Spring's StringToBooleanConverter's words, after String.trim and toLowerCase. */
+const TRUE = new Set(['true', 'on', 'yes', '1']);
+const FALSE = new Set(['false', 'off', 'no', '0']);
+
+/**
+ * A `Boolean` request parameter with `defaultValue = "false"`, as Spring
+ * converts it: absent, or one empty value, is the default; otherwise its
+ * first value (ArrayToObjectConverter), trimmed as String.trim trims, one of
+ * the converter's words in any case. `null` where it trims to nothing
+ * (StringToBooleanConverter's null), `undefined` where it is no word
+ * (Spring's 400, a MethodArgumentTypeMismatchException).
+ */
+export function booleanParameter(values: readonly string[]): boolean | null | undefined {
+  const [first] = values;
+  if (first === undefined || (values.length === 1 && first === '')) return false;
+  const word = javaTrim(first).toLowerCase();
+  if (word === '') return null;
+  return TRUE.has(word) ? true : FALSE.has(word) ? false : undefined;
 }

@@ -29,6 +29,7 @@ const COPIED_DIRECTORIES = ['tools/java-compat'];
 const SHARED: Record<string, string[]> = {
   spring: [],
   answers: ['spring'],
+  body: ['answers', 'spring'],
 };
 
 const isFamily = (name: string) => name.endsWith('-endpoints');
