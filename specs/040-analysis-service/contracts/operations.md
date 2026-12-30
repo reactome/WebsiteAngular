@@ -100,16 +100,18 @@ as the fixed Java, except for the declared differences. "Task" names the
     hashCode. Two elements in one bucket keep the order they were added in, which comes
     from how analysis.bin was built and is not in the data file; there the file's order
     is taken (tasks.md, T031's record, B-L1).
-  - Errors in Spring's order: an upload commons-fileupload refuses (400, Spring's
-    MultipartException message, before anything else), a Content-Type the mapping does
+  - Errors in Spring's order: a body past 50 MB (413, as the body is read, before
+    anything else), an upload commons-fileupload refuses (400, Spring's
+    MultipartException message), a Content-Type the mapping does
     not consume (Spring's 415, before the Accept's 406), a body or `file` part missing
     and a flag Spring cannot read as a Boolean (Spring's 400), an empty file (415, no
-    message), the parser's errors (400, T030), an upload past 50 MB (413).
+    message), the parser's errors (400, T030).
   - Declared (`documentation/declared-differences.md`, "AnalysisService: the Node
     service"): a flag that trims to nothing is 400, where Java unboxes its null into a
-    500; a text body past 50 MB is 413; a Content-Type naming a charset other than
+    500; a body past 50 MB that is not an upload is 413, before Spring's 415 and 406; a Content-Type naming a charset other than
     UTF-8, ISO-8859-1 or US-ASCII (by any of the JDK's names for them) is 415, judged as
-    Spring matches the mapping, before the body and the Accept. - A body is read as sent, whatever its Content-Encoding, as Tomcat reads it; an upload
+    Spring matches the mapping, before the body and the Accept.
+  - A body is read as sent, whatever its Content-Encoding, as Tomcat reads it; an upload
     is read once, and, as commons-fileupload 1.4, with no bound on its parts.
   - Not ported yet, owed by T032a: Apache Tika's judgement of an uploaded file (Java
     refuses one that is not text, 415; here it is mapped), and content-node's fuller

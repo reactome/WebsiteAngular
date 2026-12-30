@@ -158,6 +158,24 @@ const real = Object.fromEntries(
     ])
 );
 
+/**
+ * The modules of the directories the image copies beside the service
+ * (java-compat), by path from here less `.ts` (`../java-compat/java-strings`),
+ * specs left out: they load in the image as the service's own do, so what they
+ * import and read is held to the image too (the periodic review of 30 Dec 2026).
+ */
+const copied = Object.fromEntries(
+  COPIED_DIRECTORIES.flatMap((directory) => {
+    const absolute = path.join(import.meta.dirname, '../..', directory);
+    return readdirSync(absolute, { recursive: true, encoding: 'utf8' })
+      .filter((file) => file.endsWith('.ts') && !/\.(spec|d)\.ts$/.test(file))
+      .map((file) => [
+        path.posix.relative(HERE, `${directory}/${file}`).replace(/\.ts$/, ''),
+        readFileSync(path.join(absolute, file), 'utf8'),
+      ]);
+  })
+);
+
 describe('the analysis service boundaries', () => {
   it('hold in the service as it is', () => {
     expect(Object.keys(real)).toEqual(
@@ -261,7 +279,29 @@ describe('the analysis service boundaries', () => {
 
   it('load in the image: every package installed there, every file read copied there', () => {
     expect(installed(DOCKERFILE)).toEqual(['express']);
-    expect(imageEscapes(real, installed(DOCKERFILE))).toEqual([]);
+    expect(Object.keys(copied)).toEqual(
+      expect.arrayContaining(['../java-compat/java-strings', '../java-compat/java-decoding'])
+    );
+    expect(imageEscapes({ ...real, ...copied }, installed(DOCKERFILE))).toEqual([]);
+  });
+
+  it('hold a copied module to the image as the service’s own', () => {
+    expect(
+      imageEscapes(
+        {
+          '../java-compat/java-x': [
+            "import { gunzipSync } from 'fflate';",
+            "import { isUtf8 } from 'node:buffer';",
+            "const a = readFileSync(new URL('./x.json', import.meta.url));",
+            "const b = readFileSync(new URL('../content-node/x.json', import.meta.url));",
+          ].join('\n'),
+        },
+        ['express']
+      )
+    ).toEqual([
+      '../java-compat/java-x imports package fflate: not installed in the image',
+      '../java-compat/java-x reads ../content-node/x.json',
+    ]);
   });
 
   it('refuse a package the image does not install, and a read outside what it copies', () => {

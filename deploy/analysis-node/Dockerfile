@@ -33,8 +33,9 @@ RUN node -e " \
 # The service and its core (tools/analysis-node/boundaries.spec.ts holds that
 # nothing it imports lies outside what is copied here).
 COPY tools/analysis-node/ ./tools/analysis-node/
-# Java's text and number helpers, which the core's parser takes from beside
-# it (spec 040 T025, T030), at the same place.
+# Java's text and number helpers, at the same place: the core's parser and
+# mapping take them (spec 040 T025, T030, T031), and body.ts the JDK's UTF-8
+# decoder. The boundaries spec holds what they import and read to the image.
 COPY tools/java-compat/ ./tools/java-compat/
 # The nearest package.json tells Node a .ts module is a module (spec 013).
 COPY tools/package.json ./tools/package.json

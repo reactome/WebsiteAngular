@@ -27,7 +27,8 @@
   review of that day; T005b on 24 Dec 2026, from T005a's runs; T015a on 25 Dec 2026,
   from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
   T053a on 26 Dec 2026, by the periodic review of that day; T029a and T029b on 30 Dec
-  2026, by #1547's review.
+  2026, by #1547's review; T032a on 30 Dec 2026, by #1550; T030a on 30 Dec 2026, by the
+  periodic review of that day (#1551).
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -967,6 +968,40 @@ answering 501 first.
     patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
     each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
     the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
+- [ ] T030a [user] **(main)** Three fixes content-node needs on `main`, the production
+      service, now rather than at the `v100` merge (the periodic review of 30 Dec 2026):
+      two java-compat fixes `v100` already has, and one in content-node's `body.ts`. The
+      java-compat changes are copied from `v100` byte for byte, and the specs go into files
+      `main` already has, so the next merge between the branches meets the same lines on
+      both sides. It changes content-node's answers on `main`, which this file's rule keeps
+      for `v100`, so it waits on the owner's yes. Without it, the first two reach `main`
+      with the `v100` merge, and the third (case 7 of T032a's list below) stays as it is:
+      no other task fixes it.
+  - `tools/java-compat/java-strings.ts`: `javaParseDouble`'s hexadecimal branch
+    (`hexDouble`, #1549's review). content-node reads an Accept's or a Content-Type's
+    quality with it (`body.ts`'s `mediaType`, `spring.ts`'s `parseQuality`), and on `main`
+    `q=0x0p1024` and `q=0x1.` followed by 300 zeros and `p0` reach NaN, so a Content-Type
+    Spring 5.3 reads as quality 0.0 or 1.0 is refused as an invalid media type, and
+    `q=0x100000p-1090` is 0 where Java's is 7.9E-323.
+  - `tools/java-compat/java-hashmap.ts`: `computeIfAbsent` in a tree bin (#1550's review).
+    On `main` it throws, a 500 if reached; content-node's reaction layout calls it on maps
+    whose keys never fill one bucket with eight, so no answer is known to reach it.
+  - `tools/content-node/body.ts`, `plainTextCharset`: Spring takes a body's charset from
+    the last parameter spelt exactly `charset`, even when a later `Charset` replaces it in
+    the parameters (`text/plain;charset=ISO-8859-1;Charset=UTF-8` reads ISO-8859-1, Spring
+    5.3.24 on JDK 11); content-node reads it from the parameters as replaced, so UTF-8.
+  - The specs go with them, each in a file `main` has, as #1551 left them on `v100`:
+    `tools/content-node/media-type.spec.ts`'s hexadecimal cases (the bit patterns of 19
+    texts under `javaParseDouble`, and two hexadecimal qualities `consumesProblem` takes)
+    and `tools/content-node/java-hashmap.spec.ts`'s two tree-bin cases held to JDK 11,
+    copied as they are; and a new case in `media-type.spec.ts` for the charset, added on
+    `v100` too by the next `main`-into-`v100` merge. Seen failing on `main`'s code as it
+    is: the bit patterns, both qualities, both tree-bin cases, and the charset case.
+    (`q=0x100000p-1090`, 0 on `main` where Java's is 7.9E-323, is not seen through
+    `consumesProblem`, which only judges the range; the bit patterns hold it.)
+  - **Before T032a's move.** Both touch `body.ts`: this fixes `plainTextCharset`, and the
+    move takes `mediaType`, which it calls. If the owner says yes, this lands first and
+    the move takes the fixed code; if not, the move goes ahead and case 7 stays open here.
 - [x] T031 [US3] (#1550) Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
@@ -1145,6 +1180,24 @@ answering 501 first.
       `/identifiers/form`. Why: T031's thin copy of the reader is what the review of #1550
       found quadratic and blind to commons-fileupload's parameter parsing, and it skips
       Tika, so a binary upload is mapped (200) where Java answers 415.
+  - **Widened by the periodic review of 30 Dec 2026.** The move also takes content-node's
+    `servletParameters` (Tomcat's query parser), `springBoolean`'s two steps (the
+    converter, then `booleanEditor`) and `answers.ts`'s `javaJson`, and `body.ts`'s
+    `mediaType` is moved already for `multipart.ts`. On `v100`, analysis-node then reads
+    the Content-Type through `mediaType` (its charset found as `plainText` finds it), its
+    flags through the servlet's parameters and Spring's two steps (keeping `null` for a
+    blank one, the declared difference), and its envelope through `javaJson`; its own
+    `contentType`, `booleanParameter`, `queryValues` and private `javaJson` go. Why: T029
+    and T031 wrote thinner copies of rules content-node measured, and they disagree with
+    Spring 5.3.24 and Tomcat (measured on JDK 11 by that review) where content-node does
+    not. Seen failing, each answered otherwise than Java today: `charset='utf-8'` (Java
+    reads UTF-8; here 415); `Charset=ISO-8859-1` and `Charset=bogus` (Java reads UTF-8, no
+    charset named; here ISO-8859-1, and 415); `foo=`, `x=a b` and `q=2` as parameters
+    (Java's 415; here read); `interactors=yeſ` and `falſe` (Java's editor reads true and
+    false; here 400); `interactors=%zz` (Tomcat drops the pair, so the default; here 400).
+    Not in this list: `charset=ISO-8859-1;Charset=UTF-8` (Java ISO-8859-1; here UTF-8,
+    as content-node too). The move changes nothing, so analysis-node takes content-node's
+    reading as it is, and the fix is T030a's alone.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
@@ -1480,6 +1533,10 @@ decision with its date and reasons.
   - Then T034–T041 in any order, one open at a time; then T042–T044; then T045.
   - T036–T038 need T027's interactor and species sections. T045 needs T022, the fixed
     Java to compare against.
+  - T030a on `main` any time, once the owner says yes; it does not wait for the `v100`
+    merge, and comes before T032a's move on `main` (both touch content-node's `body.ts`).
+  - T029a, then T029b, both before `v100` is merged into `main` (T029b's record); T053a at
+    that merge.
 - **Story 4.** T046 any time after T005. T047's today's-Java runs after T046 and T005a;
   its Node runs after T045. Then T048 and T049; then T050, T050a and T050b; T051 after
   Release100.
