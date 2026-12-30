@@ -921,9 +921,11 @@ answering 501 first.
     version (data-file.md). Not ready, an `OPTIONS` is 200 and an unknown path 404, not
     503 (operations.md, Notes). Publishing the image waits on T029a and T029b.
 
-- [ ] T029a [user] [server] [US3] The registry repository for `analysis-node`, made by
+- [x] T029a [user] [server] [US3] The registry repository for `analysis-node`, made by
       hand as spec 032 T010 made one per image, and the CI role's grant to push to it.
-      The server's session makes it (owner, 30 Dec 2026).
+      The server's session makes it (owner, 30 Dec 2026). Done 30 Dec 2026: the public
+      repository `analysis-node` exists, made as `analysis-gateway`'s, and the CI publishing
+      role may push to it as to the others. T029b may go in.
       Before T029b: a publish leg for an image whose repository does not exist fails every
       `main` publish, and then the `main`-tag job moves no image's `main`.
 - [ ] T029b [US3] **(main)** After T029a: `publish-images.yml`'s `analysis-node` leg on
@@ -1439,6 +1441,11 @@ answering 501 first.
     only by the containers' user, named by `ANALYSIS_CANDIDATE_SECRET_FILE`, and the same
     value given to the release checks job as `REPLAY_HUMAN_SECRET`. This repository's
     side (the job's settings and the documentation) is done by pull request.
+  - Done on the servers, 30 Dec 2026: each candidate (the release server's and beta's)
+    has its own fresh secret file, neither a copy of the site's; the release server's
+    environment names it. Beta's candidate project, set up after T002, names its own.
+    Still owed: the Jenkins credential `REPLAY_HUMAN_SECRET` (secret text), made by the
+    server's session from the release server's file once spec 035 T057 names its id.
 - [ ] T045 [server] [US3] The parity run (gate C2): the whole corpus against the Node
       service and the fixed Java on the candidate slot, both against golden, with
       `--routes` and `--dump` from T007's `dump` (`--golden` without `--routes` is
