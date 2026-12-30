@@ -28,7 +28,7 @@
   from T005b's done-when run; T009a and T044a on 25 Dec 2026, by #1533's review;
   T053a on 26 Dec 2026, by the periodic review of that day; T029a and T029b on 30 Dec
   2026, by #1547's review; T032a on 30 Dec 2026, by #1550; T030a on 30 Dec 2026, by the
-  periodic review of that day (#1551).
+  periodic review of that day (#1551); T030b on 30 Dec 2026, by #1555's review.
 - **Parked tasks** (T016, T017, T024) keep their IDs and text. They are parked: taken up
   only if the fixed Java ships, after Release100 (T049). They were parked on 23 Dec 2026,
   when the owner narrowed the Java work to its correctness fixes (research R9). Nothing
@@ -1000,7 +1000,7 @@ answering 501 first.
     patterns copied from Response.java as literals, not parse.ts's constants. Seen failing,
     each from a kept copy: the hexadecimal value in doubles as before, ties away from even,
     the subnormal floor removed, the predicted names untrimmed, and two message texts changed.
-- [ ] T030a **(main)** Three fixes content-node needs on `main`, the production
+- [x] T030a **(main)** (#1555) Three fixes content-node needs on `main`, the production
       service, now rather than at the `v100` merge (the periodic review of 30 Dec 2026;
       the owner said yes on 30 Dec 2026):
       two java-compat fixes `v100` already has, and one in content-node's `body.ts`. The
@@ -1035,6 +1035,24 @@ answering 501 first.
   - **Before T032a's move.** Both touch `body.ts`: this fixes `plainTextCharset`, and the
     move takes `mediaType`, which it calls. If the owner says yes, this lands first and
     the move takes the fixed code; if not, the move goes ahead and case 7 stays open here.
+  - Done in #1555, on `main` (30 Dec 2026). The two java-compat changes are `v100`'s byte
+    for byte: the main→`v100` merge after it changed neither file. `plainTextCharset`
+    reads the last parameter spelt exactly `charset` through a new `givenParameters`,
+    which `mediaType` shares. Measured against Spring 5.3.24 on JDK 11 (28 headers,
+    `parseMediaType` and `StringHttpMessageConverter.read`): content-node gives Spring's
+    answer or its error on each. Hex parsing matches JDK 11's `Double.valueOf` bits on
+    20,031 texts; the tree bin matches JDK 11's `HashMap`. Seen failing on `main`'s code:
+    3 cases in `media-type.spec.ts`, 2 in `java-hashmap.spec.ts`.
+- [ ] T030b **(main)** Two more of content-node's charset readers take `charset` from the
+      case-insensitively merged parameters, where Spring takes the last parameter spelt
+      exactly `charset` (#1555's review, measured on Spring 5.3.24 and JDK 11): a form
+      part's charset (`multipart.ts`, where Spring's `determineEncoding` uses
+      `parseMediaType(...).getCharset()`: for `charset=ISO-8859-1;Charset=UTF-8` Java
+      reads "Ã©" where content-node reads "é"), and the produced `Content-Type`
+      (`spring.ts`'s `stringContentType`: for an Accept of
+      `charset=ISO-8859-1;Charset=UTF-16` the header differs, the body bytes do not). Both
+      read through `givenParameters` (T030a), to be exported; each seen failing first. Rare;
+      before or with T032a's move, which takes `multipart.ts`.
 - [x] T031 [US3] (#1550) Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
       operations without URL (contracts/operations.md 11–14). Corpus cases pass against
@@ -1343,9 +1361,10 @@ answering 501 first.
     charset named; here ISO-8859-1, and 415); `foo=`, `x=a b` and `q=2` as parameters
     (Java's 415; here read); `interactors=yeſ` and `falſe` (Java's editor reads true and
     false; here 400); `interactors=%zz` (Tomcat drops the pair, so the default; here 400).
-    Not in this list: `charset=ISO-8859-1;Charset=UTF-8` (Java ISO-8859-1; here UTF-8,
-    as content-node too). The move changes nothing, so analysis-node takes content-node's
-    reading as it is, and the fix is T030a's alone.
+    And `charset=ISO-8859-1;Charset=UTF-8` (Java ISO-8859-1; here UTF-8, from
+    `spring.ts`'s lowercased parameters, #1556's review): T030a fixed content-node's
+    `plainTextCharset` (#1555), so once analysis-node reads the charset through it, the
+    case turns green with the rest.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
