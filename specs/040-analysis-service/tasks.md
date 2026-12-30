@@ -1051,7 +1051,7 @@ answering 501 first.
       reads "Ã©" where content-node reads "é"), and the produced `Content-Type`
       (`spring.ts`'s `stringContentType`: for an Accept of
       `charset=ISO-8859-1;Charset=UTF-16` the header differs, the body bytes do not). Both
-      read through `givenParameters` (T030a), exported; each seen failing first. Rare;
+      read through `givenParameters` (T030a), to be exported; each seen failing first. Rare;
       before or with T032a's move, which takes `multipart.ts`.
 - [x] T031 [US3] (#1550) Identifier mapping, `core/mapping.ts`: lookup, UniProt isoform
       expansion, and projection on and off, for every species. The four `mapping`
@@ -1361,9 +1361,10 @@ answering 501 first.
     charset named; here ISO-8859-1, and 415); `foo=`, `x=a b` and `q=2` as parameters
     (Java's 415; here read); `interactors=yeſ` and `falſe` (Java's editor reads true and
     false; here 400); `interactors=%zz` (Tomcat drops the pair, so the default; here 400).
-    Not in this list: `charset=ISO-8859-1;Charset=UTF-8` (Java ISO-8859-1; here UTF-8,
-    as content-node too). The move changes nothing, so analysis-node takes content-node's
-    reading as it is, and the fix is T030a's alone.
+    And `charset=ISO-8859-1;Charset=UTF-8` (Java ISO-8859-1; here UTF-8, from
+    `spring.ts`'s lowercased parameters, #1556's review): T030a fixed content-node's
+    `plainTextCharset` (#1555), so once analysis-node reads the charset through it, the
+    case turns green with the rest.
 - [ ] T033 [US3] Overrepresentation, stored results and tokens: `results.ts` and the six
       `identifier`/`identifiers` operations without URL (contracts/operations.md 3–8).
   - Tokens in analysis-core's `Tokenizer` format, readable by content-node's
